@@ -255,3 +255,24 @@ In "Editar" of the deal's people (`PeopleForm`), a `role="status"` region below 
 - Registering in the four places, with each role, without a choice, with a possible match used and refused; in an individual account the field and `ownership` are not there.
 - A broker merging two of theirs, one of theirs with one they only attend, and without `customer:document`.
 - 320x256: the sheet of section 1 keeps the focused field visible.
+
+## The deal held because its broker left
+
+Turned off: without a hold nothing changes. Rules in `../../conventions/customers-ownership.md`, "The end of a hold".
+
+- **Board, list and deal:** badge "Retido até {data}", with a lock.
+- **Deal:** neutral notice with the day, who left ("O corretor" without the name) and what happens after it, by `hold.deal_leaves` and `hold.customer_leaves`: both go to the broker, only the deal, only somebody of the deal (named by `leaving_contact_ids`), or nothing, when it is of the agency and there may be a commission.
+- **Who already left with the broker** (`left_on`): the name without a link, and "O cadastro foi entregue ao corretor em {data}.".
+- **Record of the customer:** the same day, who brought them and left, "Se o negócio não fechar até lá, o cliente é entregue ao corretor. Use os dados do cliente só para este negócio.". "Pedir mudança" is not offered.
+- **Mark as lost, close, "Liberar":** each says what leaves before it is done, and sends only the confirmations of what it said (`confirms_customer_leaves`, `confirms_deal_leaves`). Closing never takes the deal, so it never sends the second. From the board, the sheet reads the deal first: the card has only the day.
+- **"Liberar"** is in the notice of the deal, for `customer:manage` (owner and administrator). It asks first, unless nothing leaves.
+- **Something else leaves (422 in a confirmation):** the page stays, reads the deal again and shows "O que sai da imobiliária mudou. Confira e confirme de novo." with the focus, above the new warning. What was typed stays, and nothing is sent without a new click.
+- **What leaves changes in a read** with the sheet or the question of "Liberar" open: the same warning, focus and new click. The question closes.
+- **Somebody of the broker who is not in the deal** (`hold.leaves_outside_deal`): "um cliente do corretor que não está neste negócio", after the names or alone. They may never have been in it.
+- **A customer leaves:** as in anonymizing, the document is replaced, with the notice in the new page, and the other tabs are told by the ids of the customers and of the deal. Known limit: the API does not say the id of who is not in the deal, so another tab that shows only that person keeps them until it is read again.
+- **Description typed and not saved:** the page asks about it before the question of "Liberar" or the sheet opens. "Continuar editando" goes back to the text; "Descartar" goes on. What is typed while the request is on its way is lost, because the page cannot stay, and the notice says so.
+- **Something typed in another tab** that showed who was delivered or anonymized: the document is replaced without asking, because staying would keep the data. The notice of the new page adds, only when something was typed, "O que você estava digitando ou enviando pode não ter sido salvo. Confira antes de repetir.", and then stays until it is closed. With the recovery codes on the screen it also says "Os códigos de recuperação saíram da tela. Se você não os guardou, desative e ative de novo para gerar outros." A merge still asks: nothing has to go.
+- **Known limit:** a tab that showed Comissões, or the history of who joined or left a deal, is replaced at any delivery or anonymization, because there a name has no id.
+- **The deal is gone (404)** after the page said that a customer leaves: taken as done, with "Não encontramos este negócio. Ele pode já ter saído da imobiliária." An earlier try may have been saved without an answer.
+- **After the deal leaves:** back to the list. A deal that stays keeps its page, also when a customer was delivered.
+- **Refused (409):** the text of the API, where the action was. "Novo negócio" stays, and says why it was refused.

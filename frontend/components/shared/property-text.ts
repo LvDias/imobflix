@@ -1,0 +1,26 @@
+import { CircleCheck, CircleOff, Clock, Handshake, KeyRound } from "lucide-react";
+import type { components } from "@/lib/api/schema";
+import { formatMoney } from "./money";
+import type { Status } from "./status-badge";
+
+type Schemas = components["schemas"];
+
+export const propertyStatuses: Record<Schemas["PropertyStatusDto"], Status> = {
+  available: { label: "Disponível", icon: CircleCheck, tone: "success" },
+  reserved: { label: "Reservado", icon: Clock, tone: "muted" },
+  sold: { label: "Vendido", icon: Handshake, tone: "muted" },
+  rented: { label: "Alugado", icon: KeyRound, tone: "muted" },
+  off_market: { label: "Fora do mercado", icon: CircleOff, tone: "muted" },
+};
+
+export function propertyPrices({
+  purpose,
+  sale_price_cents: sale,
+  rent_cents: rent,
+}: Pick<Schemas["PropertySummaryDto"], "purpose" | "sale_price_cents" | "rent_cents">) {
+  const both = purpose === "sale_and_rent";
+  return [
+    ...(typeof sale === "number" ? [`${both ? "Venda: " : ""}R$ ${formatMoney(sale)}`] : []),
+    ...(typeof rent === "number" ? [`${both ? "Locação: " : ""}R$ ${formatMoney(rent)} por mês`] : []),
+  ];
+}

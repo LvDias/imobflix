@@ -15,6 +15,7 @@ use crate::application::audit::{
 use crate::application::ports::Member;
 use crate::application::repositories::traits::Leaver;
 use crate::application::scope::Scope;
+use crate::application::usecases::departure::preview::contestable;
 use crate::application::usecases::departure::{Plan, version_of};
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityData, BlockAtDeparture, BlockFate, DataBlock, DealFate,
@@ -77,6 +78,10 @@ pub async fn depart(
     if version_of(&confirmed, hold_days, today) != version {
         return Err(UseCaseError::Conflict("departure".into()));
     }
+    // Only by a write outside the API: nobody but the owner, who never leaves, enters without it.
+    let hold_days = hold_days.ok_or_else(|| {
+        UseCaseError::Refused("Falta o aceite da regra da imobiliária, que dá o prazo.".into())
+    })?;
     // Who removes someone may see more than they do: what goes is what they could open.
     let own = Scope::of_member(workspace_id, member);
     let plan = Plan::new(read_snapshot(conn, own, leaver, None).await?, today);
@@ -108,8 +113,10 @@ pub async fn depart(
     insert_contacts(conn, departure, &mine, &going, now).await?;
     insert_fields(conn, departure, &fields).await?;
     insert_files(conn, departure, &files).await?;
-    let held_until = hold_days.map(|days| today + Duration::days(days));
+    insert_follow_ups(conn, departure, leaver, &mine).await?;
+    let held_until = today + Duration::days(hold_days);
     let left_deals = insert_deals(conn, departure, &plan, held_until).await?;
+    insert_settlements(conn, departure, &plan, today).await?;
 
     for (sql, ids) in [
         (
@@ -355,12 +362,32 @@ async fn insert_files(
     Ok(())
 }
 
+async fn insert_follow_ups(
+    conn: &mut PgConnection,
+    (workspace_id, departure_id): Departure,
+    leaver: Leaver,
+    mine: &[Uuid],
+) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "INSERT INTO customers.departure_follow_ups (workspace_id, departure_id, follow_up_id) \
+         SELECT $1, $2, id FROM customers.follow_ups WHERE workspace_id = $1 AND assignee_id = $3 \
+         AND contact_id = ANY ($4) AND deleted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(departure_id)
+    .bind(leaver.user_id)
+    .bind(mine)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// Returns the ones that leave the agency now.
 async fn insert_deals(
     conn: &mut PgConnection,
     (workspace_id, departure_id): Departure,
     plan: &Plan,
-    held_until: Option<Date>,
+    held_until: Date,
 ) -> Result<Vec<Uuid>, UseCaseError> {
     let none: &[HoldFact] = &[];
     let mut left = Vec::new();
@@ -379,8 +406,8 @@ async fn insert_deals(
         let is_held_by = |reason| facts.iter().any(|fact| fact.reason == reason);
         sqlx::query(
             "INSERT INTO customers.departure_deals (workspace_id, departure_id, deal_id, status, \
-             was_seen, held_by_proposal, held_by_documentation, held_until) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+             was_seen, held_by_proposal, held_by_documentation, held_until, follows_the_broker) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
         )
         .bind(workspace_id)
         .bind(departure_id)
@@ -389,11 +416,49 @@ async fn insert_deals(
         .bind(deal.is_seen)
         .bind(is_held_by(HoldReason::Proposal))
         .bind(is_held_by(HoldReason::Documentation))
-        .bind(held_until.filter(|_| status == "held"))
+        .bind((status == "held").then_some(held_until))
+        .bind(deal.at_departure.is_main_customer_of_the_broker)
         .execute(&mut *conn)
         .await?;
     }
     Ok(left)
+}
+
+/// What takes a commission, whoever the customer is of, and what the person may contest.
+async fn insert_settlements(
+    conn: &mut PgConnection,
+    (workspace_id, departure_id): Departure,
+    plan: &Plan,
+    today: Date,
+) -> Result<(), UseCaseError> {
+    for (deal, fate) in &plan.deals {
+        let is_held = matches!(fate, DealFate::Held(_));
+        let at_departure = &deal.at_departure;
+        let is_in_progress = at_departure.stage.is_open() && !at_departure.is_removed;
+        let takes_commission = is_held || (deal.is_attended && is_in_progress);
+        let contest = (!is_held)
+            .then_some(deal)
+            .and_then(|deal| contestable(deal, today));
+        if !takes_commission && contest.is_none() {
+            continue;
+        }
+        sqlx::query(
+            "INSERT INTO customers.departure_settlements (workspace_id, departure_id, deal_id, \
+             property_title, was_seen, takes_commission, contestable_as, contestable_on) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        )
+        .bind(workspace_id)
+        .bind(departure_id)
+        .bind(deal.id)
+        .bind(&deal.property_title)
+        .bind(deal.is_seen)
+        .bind(takes_commission)
+        .bind(contest.as_ref().map(|contest| contest.reason.as_str()))
+        .bind(contest.as_ref().map(|contest| contest.happened_on))
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
 }
 
 /// A person who comes back has a new membership, but is the same user: nothing may still name them.

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use shared_kernel::{Encryption, OutboxEvent, PageRequest, UseCaseError, clock, outbox};
 use sqlx::{PgConnection, PgPool};
@@ -8,6 +10,7 @@ use super::contacts::{LEFT_BEHIND, STILL_STORED};
 use super::departure::refuse_held;
 use super::erasure::{Closings, ONLY_PERSON, erase, last_closing, lock_deals, refuse_open_erasure};
 use super::membership;
+use super::owned_properties::OwnedProperties;
 use super::owner_notices::{self, Notice};
 use super::ownership_requests::{Cancelled, add_history};
 use super::postgres_contact_document_repository::ContactDocumentRow;
@@ -16,12 +19,13 @@ use super::postgres_site_lead_repository::consents;
 use super::scope::{sees_contact, sees_deal, sees_deal_of};
 use super::targets::LIVE;
 use super::{
-    contacts, data_facts, deals, leads, ownership_requests, postgres_erasure_request_repository,
+    closing_owners, contacts, data_facts, deals, leads, ownership_requests,
+    postgres_erasure_request_repository,
 };
 use crate::application::repositories::traits::{
     AnonymizeResult, ContactExport, ContactMerge, ErasureAudit, Exported, ExportedActivity,
-    ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, PrivacyRepository, RemovedContact,
-    SharedDeal,
+    ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, OwnedProperty, PrivacyRepository,
+    RemovedContact, SharedDeal,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactDocument, HistoryChange, OwnerNoticeKind};
@@ -34,11 +38,16 @@ const NEEDS_A_REQUEST: &str = "Este cliente foi trazido por outra pessoa. Para a
 pub struct PostgresPrivacyRepository {
     pool: PgPool,
     encryption: Encryption,
+    properties: Arc<dyn OwnedProperties>,
 }
 
 impl PostgresPrivacyRepository {
-    pub fn new(pool: PgPool, encryption: Encryption) -> Self {
-        Self { pool, encryption }
+    pub fn new(pool: PgPool, encryption: Encryption, properties: Arc<dyn OwnedProperties>) -> Self {
+        Self {
+            pool,
+            encryption,
+            properties,
+        }
     }
 }
 
@@ -108,6 +117,10 @@ async fn move_to(
          RETURNING label_id) \
          INSERT INTO customers.contact_labels (workspace_id, contact_id, label_id) \
          SELECT $1, $2, label_id FROM gone ON CONFLICT DO NOTHING",
+        "WITH gone AS (DELETE FROM customers.closing_owners WHERE workspace_id = $1 AND contact_id = $3 \
+         RETURNING deal_id, closing_id, recorded_at) \
+         INSERT INTO customers.closing_owners (workspace_id, deal_id, closing_id, contact_id, recorded_at) \
+         SELECT $1, deal_id, closing_id, $2, recorded_at FROM gone ON CONFLICT DO NOTHING",
         "UPDATE customers.leads SET contact_id = $2, updated_at = now() \
          WHERE workspace_id = $1 AND contact_id = $3",
         "UPDATE customers.activities SET contact_id = $2, updated_at = now() \
@@ -122,6 +135,10 @@ async fn move_to(
          WHERE workspace_id = $1 AND contact_id = $3",
         "UPDATE customers.erasure_requests SET contact_id = $2 \
          WHERE workspace_id = $1 AND contact_id = $3",
+        "UPDATE customers.arrivals SET contact_id = $2 WHERE workspace_id = $1 AND contact_id = $3 \
+         AND NOT EXISTS (SELECT FROM customers.arrivals WHERE contact_id = $2)",
+        "UPDATE customers.arrivals SET repeated_document_of = NULLIF($2, contact_id) \
+         WHERE workspace_id = $1 AND repeated_document_of IN ($2, $3)",
         "UPDATE customers.contacts SET merged_into_id = $2 \
          WHERE workspace_id = $1 AND merged_into_id = $3",
     ] {
@@ -254,6 +271,9 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .await
         .map_err(contacts::document_taken)?;
         move_to(&mut tx, workspace_id, kept_id, removed_id).await?;
+        let pair = [kept_id, removed_id];
+        let moved = self.properties.move_owner(&mut tx, workspace_id, pair, now);
+        moved.await?;
         let notice = Notice {
             previous: Some((
                 &self.encryption,
@@ -418,6 +438,8 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                 id,
             )
             .await?,
+            closings_as_owner: closing_owners::list(&mut tx, workspace_id, id).await?,
+            properties: self.properties.export(&mut tx, workspace_id, id).await?,
             kept_values: data_facts::list_kept(&mut tx, &self.encryption, &contact).await?,
             contact,
             merged_contacts,
@@ -545,6 +567,19 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         contacts::takes_a_request(&mut conn, scope, id).await
     }
 
+    async fn list_owned_properties(
+        &self,
+        scope: Scope,
+        id: Uuid,
+    ) -> Result<Vec<OwnedProperty>, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        contacts::find_even_removed(&mut conn, &self.encryption, scope, id)
+            .await?
+            .ok_or(UseCaseError::NotFound("contact"))?;
+        let owned = self.properties.list(&mut conn, scope.workspace_id(), id);
+        owned.await
+    }
+
     async fn list_shared_deals(
         &self,
         scope: Scope,
@@ -606,13 +641,27 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         if let Some(closed_on) = closed_on
             && clock::business_date(now) < retention::may_erase_from(closed_on)
         {
-            return Ok(AnonymizeResult::Retained { closed_on });
+            let owned = closing_owners::list(&mut tx, workspace_id, id).await?;
+            let as_owner = owned.last() == Some(&closed_on);
+            return Ok(AnonymizeResult::Retained {
+                closed_on,
+                as_owner,
+            });
         }
         if !same_name {
             return Ok(AnonymizeResult::OtherName);
         }
         let who: Vec<Uuid> = scope.agency_member().iter().map(|who| who.id).collect();
-        let erased = erase(&mut tx, workspace_id, id, &deal_ids, &who, now).await?;
+        let erased = erase(
+            &mut tx,
+            self.properties.as_ref(),
+            workspace_id,
+            id,
+            &deal_ids,
+            &who,
+            now,
+        )
+        .await?;
         let audit = audit(&erased)?;
         let audit =
             ownership_requests::cancel_open(&mut tx, scope, id, Cancelled::Any, audit).await?;

@@ -20,6 +20,19 @@ const DECIDED: &[Decided] = &[
         stays: "author_id contact_id created_at deal_id deleted_at id updated_at version workspace_id",
     },
     Decided {
+        table: "arrivals",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "arrived_at changes contact_id documents_erased_on files_may_name_others missing_files package_id repeated_document_of reviewed_at told_at workspace_id",
+    },
+    // Only of properties, which an agency does not have yet.
+    Decided {
+        table: "closing_owners",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "closing_id contact_id deal_id recorded_at workspace_id",
+    },
+    Decided {
         table: "contact_data_facts",
         goes: "",
         goes_on_a_condition: "kept_value",
@@ -71,7 +84,13 @@ const DECIDED: &[Decided] = &[
         table: "deals",
         goes: "development due_on floor_plan property_title property_type property_use stage_id value_cents",
         goes_on_a_condition: "loss_reason",
-        stays: "closed_on closing_id contract_url created_at deleted_at description external_reference fee_cents fee_percentage id position possible_duplicate transferred_at updated_at version workspace_id",
+        stays: "closed_on closing_id contract_url created_at deleted_at description external_reference fee_cents fee_percentage id position possible_duplicate property_id transferred_at updated_at version workspace_id",
+    },
+    Decided {
+        table: "departure_commissions",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "amount_cents answer answered_at deal_id departure_id id percentage recorded_at recorded_by_member_id workspace_id",
     },
     Decided {
         table: "departure_contacts",
@@ -80,10 +99,16 @@ const DECIDED: &[Decided] = &[
         stays: "contact_id departure_id left_at workspace_id",
     },
     Decided {
+        table: "departure_contests",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "amount_cents answer answered_at answered_by_member_id contested_at deal_id departure_id percentage reason workspace_id",
+    },
+    Decided {
         table: "departure_deals",
         goes: "",
         goes_on_a_condition: "",
-        stays: "deal_id departure_id held_by_documentation held_by_proposal held_until status was_seen workspace_id",
+        stays: "deal_id departure_id ended_as ended_at follows_the_broker held_by_documentation held_by_proposal held_until status was_seen workspace_id",
     },
     Decided {
         table: "departure_fields",
@@ -98,10 +123,53 @@ const DECIDED: &[Decided] = &[
         stays: "contact_id departure_id document_id workspace_id",
     },
     Decided {
+        table: "departure_follow_ups",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "departure_id follow_up_id workspace_id",
+    },
+    // The copy itself, on the way.
+    Decided {
+        table: "departure_package_deals",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "arrived_as content deal_id departure_id workspace_id",
+    },
+    Decided {
+        table: "departure_package_fields",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "block changed_on package_id value workspace_id",
+    },
+    Decided {
+        table: "departure_package_files",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "details document_id id package_id sha256 storage_key workspace_id",
+    },
+    Decided {
+        table: "departure_packages",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "arrived_at checked_at contact_id content departure_id documents_erased_on erased_at erased_blocks id refused_since told_days warned_on workspace_id",
+    },
+    Decided {
+        table: "departure_settlements",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "contestable_as contestable_on deal_id departure_id property_title takes_commission was_seen workspace_id",
+    },
+    Decided {
+        table: "departure_wait_emails",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "attempts day id next_attempt_at provider_worked sent_at user_id",
+    },
+    Decided {
         table: "departures",
         goes: "",
         goes_on_a_condition: "",
-        stays: "ended_by_member_id hold_days id left_at member_id user_id workspace_id",
+        stays: "ended_by_member_id hold_days id left_at member_id next_tell_at tell_attempts told_at user_id workspace_id",
     },
     // What the agency answered about its own 5 years, and who answered.
     Decided {

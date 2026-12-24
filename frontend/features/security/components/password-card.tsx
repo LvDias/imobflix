@@ -15,7 +15,7 @@ import { useChangePassword } from "../api/use-security";
 import { currentPasswordSchema, refusedField } from "./fields";
 import { buttonClass, InlineForm } from "./inline-form";
 import type { Forms } from "./security-page";
-import { useFormFocus } from "./use-form-focus";
+import { isUnderDialog, useFormFocus } from "./use-form-focus";
 
 const schema = z.object({
   current_password: currentPasswordSchema,
@@ -73,7 +73,7 @@ function PasswordForm({ onClose }: { onClose: () => void }) {
     } catch (failure) {
       const refused = refusedField(failure);
       if (refused?.field === "current_password" || refused?.field === "password") {
-        setError(refused.field, { message: refused.message }, { shouldFocus: true });
+        setError(refused.field, { message: refused.message }, { shouldFocus: !isUnderDialog() });
       }
     }
   });

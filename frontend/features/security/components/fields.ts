@@ -7,6 +7,10 @@ export const codeSchema = z
   .string()
   .min(1, requiredField)
   .regex(/^\d{6}$/, "Digite os 6 números do código.");
+export const secondStepSchemas = {
+  app: z.object({ current_password: currentPasswordSchema, code: codeSchema }),
+  recovery: z.object({ current_password: currentPasswordSchema, code: z.string().trim().min(1, requiredField) }),
+};
 export const addressSchemas = {
   email: z
     .string()

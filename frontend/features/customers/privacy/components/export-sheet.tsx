@@ -9,6 +9,7 @@ import { FormSheet, FormSheetFooter } from "@/components/shared/form-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useFiles } from "@/features/customers/shared/api/use-files";
 import { useIsInAgency } from "@/features/customers/shared/api/use-ownership";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { FileList } from "@/features/customers/shared/components/file-list";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
@@ -82,6 +83,7 @@ function ExportForm({
   runningRef: React.RefObject<AbortController | undefined>;
 }) {
   const inAgency = useIsInAgency();
+  const { canRead: readsProperties } = usePropertyAccess();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [unopenable, setUnopenable] = useState(0);
@@ -148,6 +150,13 @@ function ExportForm({
         <p>
           O arquivo reúne tudo o que está guardado sobre esta pessoa, inclusive documentos sem máscara. Entregue só a ela.
         </p>
+        {readsProperties && (
+          <p>
+            Vão também os imóveis de que é proprietário, inclusive os removidos, com endereço, matrícula, preços,
+            descrição e anotações. As fotos dos imóveis ficam de fora. Quando o imóvel tem outro proprietário, a
+            descrição e as anotações podem citar essa pessoa: revise antes de entregar.
+          </p>
+        )}
         <p>A exportação fica registrada na auditoria.</p>
       </div>
       {/* The files of a removed customer cannot be listed. */}

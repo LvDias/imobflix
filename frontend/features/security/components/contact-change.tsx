@@ -21,6 +21,7 @@ import {
 } from "../api/use-security";
 import { addressSchemas, codeSchema, currentPasswordSchema, refusedField } from "./fields";
 import { InlineForm } from "./inline-form";
+import { isUnderDialog } from "./use-form-focus";
 
 const copy = {
   email: {
@@ -116,7 +117,7 @@ function AddressForm({
       const refused = refusedField(failure);
       if (refused) {
         const name = refused.field === "current_password" ? "current_password" : "address";
-        setError(name, { message: refused.message }, { shouldFocus: true });
+        setError(name, { message: refused.message }, { shouldFocus: !isUnderDialog() });
       }
     }
   });
@@ -203,7 +204,7 @@ function CodeForm({
       const refused = refusedField(failure);
       if (refused?.field === "code") {
         setError("code", { message: refused.message });
-        setFocus("code", { shouldSelect: true });
+        if (!isUnderDialog()) setFocus("code", { shouldSelect: true });
       } else if (refused) onRestart({ address: refused.message });
       else if (isStatus(failure, 404)) onRestart({ alert: startAgain });
       else if (failure instanceof Error) setAlert(failureText(failure));

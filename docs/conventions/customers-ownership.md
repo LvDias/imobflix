@@ -150,18 +150,77 @@ WHERE document IS NOT NULL AND deleted_at IS NULL GROUP BY 1, 2 HAVING count(*) 
 
 With a row there, keep the new indexes or restore the backup made before the deploy. Never delete contacts to make the old index fit.
 
+## The arrival in the individual account
+
+`usecases/departure::ArriveUseCase` delivers each package. Nothing starts it yet.
+
+- **Whole or not at all, and once.** The files are copied and compared first; the customer, the deals, the history and the end of the package are one transaction, which locks the package. Who has no individual account goes on waiting. The account comes from `MemberDirectory::individual_account_of`, never from a request.
+- **The CPF or CNPJ does not repeat.** When the account already has it, the customer arrives without it, and `arrivals.repeated_document_of` says where it is. A removed or merged record does not count.
+- **A deal arrives with the first of its customers,** in the stage of the same name or in Novo, and the others join it (`departure_package_deals.arrived_as`). What names a person arrives with them. A lost one stays lost, without a reason when the reason did not go.
+- **The author is the broker or nobody,** and no `deal.closed` nor new lead goes out. The audit in the destination has the `system` channel and never says which account they came from.
+- **Known limit:** a deal the broker removed before the second customer arrives stays removed, and that customer joins it there. In the same way, a deal emptied because its only customer was erased stays empty.
+
+### The card of who arrived
+
+- `GET /contacts/{id}/arrival` answers `data: null` for who did not arrive from an agency. It never says which agency: other people of the account read it.
+- It is pending until "Já avisei" (`POST .../arrival/told`) and "Já conferi" (`POST .../arrival/reviewed`). The first time of each stays. `GET /contacts?arrival=pending` lists them, and its `meta.total` is the number in Início.
+- The Imobflix sends nothing to the customer, and the agency does not see whether they were told.
+- Who has the same CPF or CNPJ is only for who has `customer:document`. The others read `may_be_repeated`, as for the same WhatsApp or e-mail. The names of the missing files too: the others read `missing_files_count`.
+- `changes` has only the block and the day: the value on the page is already the one of the broker. A document that did not arrive is not there.
+- The missing file, without its name, and the erased documents are also in the history, without an author.
+
+## Who waits without an individual account
+
+`usecases/departure::WaitForAccountsUseCase` tells the person and, at the end, erases the documents of the package. The numbers are in `enterprise/entities/waiting_term.rs`. Nothing starts it: `DEPARTURE_WAIT_TERM_ENABLED` is refused while the erasure of the originals (criterion 74) does not exist.
+
+- **90 days for each customer,** in days of São Paulo, from the day they left the agency. On day 90 they arrive whole; the documents go on day 91.
+- **The e-mail of the departure** goes out with it, on every departure, and has no switch and no term (`TellWhoLeftUseCase`). It counts every customer who waits, also without documents. Who was held and leaves later makes it go out again, with the new count. When the term is turned on, this e-mail must also say the date.
+- **Notices of the term** 30, 7 and 1 days before, one e-mail a day for each person, with the nearest date and how many customers have it. One with another date is told on another day. No name of a customer or of the agency.
+- **At least 7 days from the warning,** also for who already waited when this is turned on: the date in the e-mail is then 7 days ahead, not the past one.
+- **When the warning is refused,** the operation gets an e-mail (`ALERT_EMAIL`), the first time and on every day of the warning. The documents go at most on day 120, after 3 days of trying. A day counts only when that alert went out: it proves that the provider was working. Without it the limit moves one day.
+- **It never runs for who owns an individual account,** also when the arrival keeps failing. That is read again with the package locked.
+- **What goes:** the lines of `departure_package_fields` but name, WhatsApp and e-mail, all of `departure_package_files`, and the same lines of `departure_fields` and `departure_files`, so that a copy made again does not bring them. A file without a customer named passes to another customer of the same departure who still waits and has it in their list, the last one who left, and is erased with them. Known limit: with several customers of the same deal who have no document of their own, each passage adds about 8 days. `documents_erased_on` and `erased_blocks` are the record, without values. Nothing is written to the audit of the agency, which would tell who has no account. `arrivals.documents_erased_on` is what the page of a later arrival shows.
+
 ## The preview of a departure
 
 `GET /departure-preview` and its two customer routes only read. Removing someone from an agency is still refused.
 
 - What goes, waits or stays is decided in `enterprise/entities/departure.rs`, and `usecases/departure::Plan` puts a whole account together. The departure itself must use the same two, so that it does what was shown.
 - One `REPEATABLE READ` transaction reads everything. `version` is a hash of it, with the day and the days accepted.
-- `held_until` counts from the rule this person accepted, never from the one the agency has now.
+- `held_until` counts from the rule this person accepted, never from the one the agency has now. A held deal always has it (CHECK): without an acceptance on record, which no path of the API allows, the whole departure is refused (409) and nothing changes.
 - The person is never told what they could not already see: a deal they do not open has no title, and what stays without them seeing it is left out.
 - Without `customer:read_all`, a deal the person does not open is not counted nor listed among those that go: a count would already say that a colleague has a deal with their customer.
 - **Known limit:** `version` also changes when a deal the person does not open changes, or when a colleague attaches a file to it or to the customer. It says neither which nor what, and confirming the departure needs it.
 - The lists have limits (100 deals held, 100 to contest, 100 held customers with 20 other deals each, 20 closed deals per customer) and come with the total. The other deals of a held customer come once per customer, never once per held deal.
 - The owner has no departure (403). Owner and admin see the summary of someone else, not the customers one by one.
+
+## The end of a hold
+
+`infra/database/departure_hold.rs`, turned off: nobody leaves an agency yet, and nothing starts the routine.
+
+- A hold ends when the deal is closed or lost, when owner or admin release it (`POST /deals/{id}/release`), or the day after `held_until` (`ExpireHoldsUseCase`). Moving the deal, or changing the proposal, ends nothing. After the last day the deal no longer closes, even if the routine has not run.
+- Closed in time, the deal stays, also when it is reopened later. Lost, released or expired, it leaves if it followed the broker at the departure (`follows_the_broker`), and stays if it is of the agency.
+- A customer leaves when no other deal of the same departure holds them, in the same transaction. `left_at` is the time of that moment.
+- **Locks:** customers, then the stage, the deal and `departure_deals`, as in every write of a deal. That is what gives a closing and the end of the term at the same instant one result.
+- **Confirmation:** closing, losing or releasing a held deal that takes a customer or the deal itself out of the agency needs `confirms_customer_leaves`, `confirms_deal_leaves`, or both; without one that applies, 422 on that field and nothing changes. They are two because a colleague may end the other hold after the page was read, and then the customer leaves too. The deal says so before, in `hold.customer_leaves` (who is in the deal, in `leaving_contact_ids`; `leaves_outside_deal` when someone who is not in this deal leaves too, without saying who) and `hold.deal_leaves`. With two held deals of the same customer, losing one takes only that deal. Closing never takes the deal. When everything stays, nothing is asked. Known limit: `confirms_customer_leaves` does not say who. With two customers of the broker in one deal, the second may leave too if a colleague ended their other hold after the page was read.
+- **Shown:** `held_until` in the board and in the list; `hold` in the deal and in the customer, with the last day and the name of who left. Everybody who opens the deal or the customer sees it.
+- **Another deal** (409): a held customer enters no other deal, neither a new one nor one that exists. The exception is what the person sends by the form of the site: it never finds the customer of a broker, so it registers a new one, of the agency, with a deal of their own.
+- **During the hold** (409): removing the customer, the deal or a file of the broker, emptying a block, merging, anonymizing without a request, and a request to change who brought them.
+- **Known limits:** `hold.customer_leaves` false may tell that the customer has another held deal, which the reader does not see. And a departure recorded between `hold_customers` and the lock of the deal may make Postgres refuse one of the two: the person repeats it.
+- What each deal became is in `status` (`left`, `closed`, `stayed`), and why in `ended_as`.
+
+## The record of a departure
+
+`usecases/departure/record.rs`. What is still between the agency and who left: `/departures` for the person, by the session and in any account or none, and `/member-departures` for owner and admin.
+
+- For anyone else a departure does not exist (404), and a broker of the agency gets 403. Every query filters the account and the departure, because the foreign keys do not check the account.
+- **What the person reads:** the name of the agency is the one in the rule they accepted last, not the current one. A deal they could not open on the day they left has no property. A customer is the first name and the last initial, and only one they brought: the agency may put someone else in a held deal. A hold is in progress, closed, returned or ended, never why nor by whom.
+- **What the agency reads** of a deal that left: the property, the commission, and the contest of a deal ended before. The name of a customer who left follows `scope::names_who_left`.
+- **Commission:** only of a deal in progress or held at the departure. Each one takes the place of the one before, and the person answers only the newest. After one is accepted, no other is recorded. It moves no money.
+- **Contest:** once per deal, of a hold still in progress or, with the commission asked, of a deal someone else ended in the 30 days before. It changes no term. The agency answers `kept` to a hold, or releases the deal by its own route, and `accepted` or `refused` to a commission.
+- The reason is not kept when someone who is or was in the deal was already anonymized, and is erased with them later.
+- **Locks:** the customers of the deal (only to contest), the departure, then `departure_deals`. The audit has ids and the step, without the amount or the reason.
+- Known limit: the name of the customer is the current one, not the one of the day of the departure. A departure shows at most 500 deals.
 
 ## A customer who left, in the deals that stay
 

@@ -23,6 +23,12 @@ const MANAGER: &[&str] = &[
 async fn app(pool: &PgPool, storage: Arc<InMemoryStorage>) -> Router {
     shared_kernel::migrate(pool).await.unwrap();
     crate::infra::http::router(&CustomersContext {
+        property_directory: Arc::new(
+            crate::application::ports::fakes::InMemoryPropertyDirectory::default(),
+        ),
+        property_lock: Arc::new(
+            crate::application::ports::fakes::InMemoryPropertyDirectory::default(),
+        ),
         managers: Arc::new(crate::infra::database::TheseManagers::default()),
         pool: pool.clone(),
         encryption: encryption(),
@@ -31,6 +37,7 @@ async fn app(pool: &PgPool, storage: Arc<InMemoryStorage>) -> Router {
         limits: Arc::new(InMemoryLimits::default()),
         deal_stopped_after_days: 7,
         storage,
+        properties: crate::test_support::no_properties(),
         site_form_limits: Default::default(),
     })
 }
@@ -281,7 +288,7 @@ async fn a_form_opened_before_the_erasure_cannot_write_the_text_back(pool: PgPoo
     assert_eq!(status, 200);
     assert_eq!(
         preview["data"],
-        json!({ "deals_with_other_people": [], "contest_until": null })
+        json!({ "deals_with_other_people": [], "properties": [], "contest_until": null })
     );
     let name = json!({ "name": ana.data().name });
     assert_eq!(send(&app, &manager, "POST", &anonymize, name).await.0, 204);

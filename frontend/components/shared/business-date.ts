@@ -8,6 +8,8 @@ export function businessDate(daysFromToday = 0) {
   return date.toISOString().slice(0, 10);
 }
 
+export const formatDay = (date: string) => date.split("-").reverse().join("/");
+
 export function isValidDate(text: string) {
   if (!/^(?:19|[2-9]\d)\d{2}-\d{2}-\d{2}$/.test(text)) return false;
   const date = new Date(text);

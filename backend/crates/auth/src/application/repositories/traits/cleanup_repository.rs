@@ -19,6 +19,11 @@ pub trait CleanupRepository: Send + Sync {
         created_before: OffsetDateTime,
     ) -> Result<(), UseCaseError>;
 
+    async fn delete_previous_emails(
+        &self,
+        replaced_before: OffsetDateTime,
+    ) -> Result<(), UseCaseError>;
+
     async fn delete_person_events(
         &self,
         occurred_before: OffsetDateTime,

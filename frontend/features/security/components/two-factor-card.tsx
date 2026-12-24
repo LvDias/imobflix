@@ -27,7 +27,7 @@ export function TwoFactorCard({
   onCodes: (codes: string[] | null) => void;
 }) {
   const { data: status, isFetching, refetch } = useTwoFactor();
-  const { triggerRef, headingRef, close } = useFormFocus(forms);
+  const { triggerRef, headingRef, close, focusHeading } = useFormFocus(forms);
   const confirm = useConfirmTwoFactor(onCodes);
   const [codesMissed, setCodesMissed] = useState(false);
   const open = forms.open === "two-factor";
@@ -40,7 +40,7 @@ export function TwoFactorCard({
       setCodesMissed(missed);
       forms.show(null);
     });
-    headingRef.current?.focus();
+    focusHeading();
   };
 
   function content() {

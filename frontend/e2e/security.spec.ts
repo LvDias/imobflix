@@ -26,6 +26,7 @@ async function mockSecurity(context: BrowserContext) {
     twoFactor: { enabled: false, recovery_codes_left: 0 },
     sessions: [session(1, { device: "Chrome no Windows", mobile: false, current: true }), session(2), session(3, { device: null })],
     total: 0,
+    dataCopyAt: null as string | null,
   };
   await context.route("**/api/sessions?**", (route) =>
     route.fulfill({
@@ -53,12 +54,38 @@ async function mockSecurity(context: BrowserContext) {
       json: { data: body ? { ...body, granted_at: "2026-12-22T15:00:00Z" } : { granted: false } },
     });
   });
+  await context.route("**/api/assistant/conversations?*", (route) =>
+    route.fulfill({ json: { data: [], meta: { page: 1, per_page: 1, total: 2 } } }),
+  );
+  await context.route("**/api/me/data-copy", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: { data: { available_at: api.dataCopyAt } } })
+      : route.fulfill({ contentType: "application/zip", body: "PK" }),
+  );
   await context.route("**/api/contact-changes/*", (route) => refuse(route, 502, "external_service_error"));
   return api;
 }
 
+async function withConversations(context: BrowserContext) {
+  const assistant = {
+    status: "on",
+    text_version: 1,
+    accepted: true,
+    can_manage: true,
+    has_conversations: true,
+    used_percent: null,
+    enabled_at: null,
+    enabled_by_name: null,
+    personal_books: null,
+  } satisfies Partial<Schemas["AssistantDto"]>;
+  await context.route("**/api/assistant", (route) => route.fulfill({ json: { data: assistant } }));
+}
+
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const heading = (page: Page, name: string | RegExp) => page.getByRole("heading", { name });
+
+const shot = (page: Page, name: string) =>
+  process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true }) : undefined;
 
 async function openPage(page: Page, width = 360, colorScheme: "light" | "dark" = "light") {
   await page.setViewportSize({ width, height: 800 });
@@ -113,6 +140,22 @@ for (const width of [360, 1280]) {
       await button(page, "Desativar").click();
       await button(page, "Usar um código de recuperação").click();
       await expectAccessible(page, width);
+
+      await button(page, "Baixar meus dados").click();
+      await expect(page.getByLabel("Senha atual")).toBeFocused();
+      await expect(page.getByText(/^As conversas da Ajuda com IA não vão/)).toBeVisible();
+      await button(page, "Baixar arquivo").click();
+      await expect(page.getByText("Preencha este campo.")).toHaveCount(2);
+      await expectAccessible(page, width);
+      await shot(page, `own-data-${width}-${colorScheme}`);
+      await button(page, "Cancelar").click();
+      await expect(button(page, "Baixar meus dados")).toBeFocused();
+      api.dataCopyAt = "2026-12-25T17:05:00Z";
+      await button(page, "Baixar meus dados").click();
+      await expect(page.getByText("Disponível a partir de 25/12/2026 14:05.")).toBeVisible();
+      await expectAccessible(page, width);
+      await shot(page, `own-data-held-${width}-${colorScheme}`);
+      await button(page, "Fechar").click();
 
       await button(page, "Encerrar todas as sessões").click();
       await expect(button(page, "Cancelar").last()).toBeFocused();
@@ -252,3 +295,218 @@ test("buttons are 44px tall and full width at 360px", async ({ page, context }) 
   await button(page, "Alterar senha").click();
   expect(await button(page, "Cancelar").boundingBox()).toMatchObject({ height: 44, width: 294 });
 });
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`the copy of the own data fits in 320px ${colorScheme}, and leads to the conversations`, async ({ page, context }) => {
+    const api = await mockSecurity(context);
+    api.twoFactor = { enabled: true, recovery_codes_left: 2 };
+    await withConversations(context);
+    await context.route("**/api/me/data-copy", (route) =>
+      route.request().method() === "GET" ? route.fallback() : route.abort("connectionreset"),
+    );
+    await openPage(page, 320, colorScheme);
+    await button(page, "Baixar meus dados").click();
+    await page.getByLabel("Senha atual").fill("senha");
+    await page.getByLabel("Código do aplicativo").fill("123456");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText(/^O arquivo não chegou\. Tente de novo\./)).toBeVisible();
+    await expectAccessible(page, 320);
+    await shot(page, `own-data-320-${colorScheme}`);
+
+    await button(page, "Leia lá").click();
+    await expect(heading(page, "Suas conversas")).toBeFocused();
+    await expectAccessible(page, 320);
+    await page.keyboard.press("Escape");
+    await expect(button(page, "Leia lá")).toBeFocused();
+    await expect(page.getByLabel("Senha atual")).toHaveValue("senha");
+    await button(page, "Cancelar").click();
+
+    api.dataCopyAt = "2026-12-25T17:05:00Z";
+    await button(page, "Baixar meus dados").click();
+    await expect(page.getByText("Disponível a partir de 25/12/2026 14:05.")).toBeVisible();
+    await expectAccessible(page, 320);
+  });
+}
+
+test("the focus goes to the title when the form closes under the conversations", async ({ page, context }) => {
+  await mockSecurity(context);
+  await withConversations(context);
+  let arrive = () => {};
+  const arrived = new Promise<void>((resolve) => (arrive = resolve));
+  await context.route("**/api/me/data-copy", async (route) => {
+    if (route.request().method() !== "GET") await arrived;
+    await route.fallback();
+  });
+  await openPage(page, 1280);
+  await button(page, "Baixar meus dados").click();
+  await page.getByLabel("Senha atual").fill("senha");
+  await page.keyboard.press("Enter");
+  await expect(button(page, "Preparando…")).toBeVisible();
+  await button(page, "Leia lá").click();
+  await expect(heading(page, "Suas conversas")).toBeFocused();
+  arrive();
+  await expect(page.getByText("Arquivo baixado. Avisamos no seu e-mail.")).toBeVisible();
+  await expect(page.getByText("Leia lá")).toHaveCount(0);
+  await expect(heading(page, "Suas conversas")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(heading(page, "Segurança").first()).toBeFocused();
+});
+
+test("the copy of the own data is saved as a file, and nothing of it stays in the address", async ({ page, context }) => {
+  await mockSecurity(context);
+  await openPage(page);
+  await button(page, "Baixar meus dados").click();
+  await page.getByLabel("Senha atual").fill("senha");
+  const saved = page.waitForEvent("download");
+  await page.keyboard.press("Enter");
+  expect((await saved).suggestedFilename()).toBe("meus-dados-imobflix.zip");
+  await expect(page.getByText("Arquivo baixado. Avisamos no seu e-mail.")).toBeVisible();
+  await expect(button(page, "Baixar meus dados")).toBeFocused();
+  await expect(page).toHaveURL("/configuracoes/seguranca");
+});
+
+type Answer = {
+  path: string;
+  landing: string;
+  width: number;
+  refusal?: (route: Route) => unknown;
+  holdsReads?: boolean;
+};
+
+/** Opens the chat while the answer of `path` is on its way, and lets it arrive. */
+async function answerUnderTheChat(
+  { page, context }: { page: Page; context: BrowserContext },
+  { path, landing, refusal, width, holdsReads = false }: Answer,
+  send: () => Promise<void>,
+) {
+  await mockSecurity(context);
+  await withConversations(context);
+  let arrive = () => {};
+  const arrived = new Promise<void>((resolve) => (arrive = resolve));
+  await openPage(page, width);
+  await context.route(path, async (route) => {
+    if (route.request().method() === "GET" && !holdsReads) return route.fallback();
+    await arrived;
+    return refusal ? refusal(route) : route.fallback();
+  });
+  await send();
+  // Nothing is touched inside the chat: only then its own focus trap is not armed yet.
+  const entry = button(page, "Ajuda com IA").filter({ visible: true });
+  await entry.click();
+  const focused = page.getByRole("dialog", { name: "Ajuda com IA" }).locator(":focus");
+  await expect(focused).toHaveCount(1);
+  arrive();
+  await expect(page.getByText(landing)).toBeVisible();
+  await expect(focused).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(entry).toBeFocused();
+  await expect(page.getByText(landing)).toBeVisible();
+}
+
+const wrongPassword = (route: Route) =>
+  refuse(route, 422, "validation_error", "current_password", "Senha incorreta.");
+const wrongCode = (route: Route) => refuse(route, 422, "code_invalid", "code");
+const wrongCodeText = "Código incorreto. Confira também se o horário do celular está certo.";
+
+for (const width of [360, 1280]) {
+  for (const { answer, path, landing, refusal } of [
+    { answer: "the key", path: "**/api/two-factor", landing: "Etapa 2 de 4: adicione ao aplicativo" },
+    { answer: "a wrong password", path: "**/api/two-factor", landing: "Senha incorreta.", refusal: wrongPassword },
+    {
+      answer: "the recovery codes",
+      path: "**/api/two-factor/confirm",
+      landing: "Etapa 4 de 4: guarde os códigos de recuperação",
+    },
+    { answer: "a wrong code", path: "**/api/two-factor/confirm", landing: wrongCodeText, refusal: wrongCode },
+    {
+      answer: "an expired setup",
+      path: "**/api/two-factor/confirm",
+      landing: "Esta ativação não vale mais. Comece de novo.",
+      refusal: (route: Route) => refuse(route, 409, "conflict"),
+    },
+  ]) {
+    test(`${answer} arriving under the open chat leaves the focus in it at ${width}px`, async ({ page, context }) => {
+      await answerUnderTheChat({ page, context }, { path, landing, refusal, width }, async () => {
+        await button(page, "Ativar").click();
+        await page.getByLabel("Senha atual").fill("senha");
+        await page.keyboard.press("Enter");
+        if (!path.endsWith("/confirm")) return;
+        await button(page, "Continuar").click();
+        await page.getByLabel("Código do aplicativo").fill("123456");
+        await page.keyboard.press("Enter");
+      });
+    });
+  }
+
+  for (const { form, path, fields } of [
+    { form: "Alterar senha", path: "**/api/password", fields: { "Nova senha": "Senha-Inventada-9" } },
+    { form: "Alterar e-mail", path: "**/api/contact-changes/email", fields: { "Novo e-mail": "nova@exemplo.com" } },
+    { form: "Alterar celular", path: "**/api/contact-changes/phone", fields: { "Novo celular com DDD": "62900000009" } },
+    { form: "Baixar meus dados", path: "**/api/me/data-copy", fields: {} },
+  ]) {
+    test(`${form}: a wrong password under the open chat leaves the focus in it at ${width}px`, async ({ page, context }) => {
+      const answer = { path, landing: "Senha incorreta.", refusal: wrongPassword, width };
+      await answerUnderTheChat({ page, context }, answer, async () => {
+        await button(page, form).click();
+        for (const [label, value] of Object.entries(fields)) await page.getByLabel(label).fill(value);
+        await page.getByLabel("Senha atual").fill("senha");
+        await page.keyboard.press("Enter");
+      });
+    });
+  }
+
+  for (const [form, address, code] of [
+    ["Alterar e-mail", "Novo e-mail", "Código do e-mail"],
+    ["Alterar celular", "Novo celular com DDD", "Código do celular"],
+  ] as const) {
+    test(`${form}: a wrong code under the open chat leaves the focus in it at ${width}px`, async ({ page, context }) => {
+      const answer = { path: "**/api/contact-changes/*/confirm", landing: "Código incorreto.", width };
+      const refusal = (route: Route) => refuse(route, 422, "code_invalid", "code", "Código incorreto.");
+      await answerUnderTheChat({ page, context }, { ...answer, refusal }, async () => {
+        await button(page, form).click();
+        await page.getByLabel(address).fill(form === "Alterar e-mail" ? "nova@exemplo.com" : "62900000009");
+        await page.getByLabel("Senha atual").fill("senha");
+        await page.keyboard.press("Enter");
+        await page.getByLabel(code).fill("123456");
+        await page.keyboard.press("Enter");
+      });
+    });
+  }
+
+  test(`the own data failing to open under the open chat leaves the focus in it at ${width}px`, async ({ page, context }) => {
+    const answer = {
+      path: "**/api/me/data-copy",
+      landing: "Não foi possível abrir o pedido do arquivo.",
+      refusal: (route: Route) => refuse(route, 500),
+      holdsReads: true,
+      width,
+    };
+    await answerUnderTheChat({ page, context }, answer, () => button(page, "Baixar meus dados").click());
+  });
+
+  test(`the wait of 24 hours replacing the sent form under the open chat leaves the focus in it at ${width}px`, async ({
+    page,
+    context,
+  }) => {
+    let isOnHold = false;
+    const answer = {
+      path: "**/api/me/data-copy",
+      landing: "Disponível a partir de 25/12/2026 14:05.",
+      refusal: (route: Route) => {
+        isOnHold = true;
+        return refuse(route, 429, "data_copy_on_hold");
+      },
+      width,
+    };
+    await answerUnderTheChat({ page, context }, answer, async () => {
+      await context.route("**/api/me/data-copy", (route) =>
+        route.request().method() === "GET" && isOnHold
+          ? route.fulfill({ json: { data: { available_at: "2026-12-25T17:05:00Z" } } })
+          : route.fallback(),
+      );
+      await button(page, "Baixar meus dados").click();
+      await page.getByLabel("Senha atual").fill("senha");
+      await page.keyboard.press("Enter");
+    });
+  });
+}

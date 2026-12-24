@@ -1,36 +1,41 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { BackLink } from "@/components/shared/back-link";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { PageHeader } from "@/components/shared/page-header";
+import { shownTitle } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
 import { useBroughtBySomeoneElse, useCanMerge, useIsInAgency } from "@/features/customers/shared/api/use-ownership";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { ActivitySheet } from "@/features/customers/shared/components/activity-sheet";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { AskErasureProvider } from "@/features/customers/shared/components/ask-erasure";
 import { FollowUpsBlock } from "@/features/customers/shared/components/follow-ups-block";
 import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
+import { HoldNotice } from "@/features/customers/shared/components/hold";
 import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { PrivacyActionsType } from "@/features/customers/shared/components/privacy-slots";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
 import { useContact, useContactWrites, type Contact } from "../api/use-contacts";
-import { useContactTimeline } from "../api/use-record";
+import { useContactProperties, useContactTimeline } from "../api/use-record";
+import { ArrivalCard } from "./arrival-card";
 import { ContactTags } from "./contact-tags";
 import { AddressSection, ContactSection, DocumentsSection, PersonalSection, ProfileSection } from "./data-sections";
 import { ErasureNotices } from "./erasure-notices";
 import { FilesBlock } from "./files-block";
 import { OwnershipSection } from "./ownership-section";
+import { PropertiesBlock } from "./properties-block";
 import { DealsBlock, newDealPath, TimelineBlock } from "./record-lists";
 import { RepeatedNotice } from "./repeated-notice";
 
@@ -58,15 +63,7 @@ export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions
               : "Ele pode ter sido removido ou unido a outro cadastro."
             : anonymizedOn && `Os dados foram apagados a pedido, em ${formatDay(anonymizedOn)}.`
         }
-        before={
-          <Link
-            href="/clientes"
-            className="inline-flex h-11 items-center gap-1 rounded-md text-sm text-primary underline md:h-auto"
-          >
-            <ArrowLeft className="size-4" aria-hidden />
-            Clientes
-          </Link>
-        }
+        before={<BackLink href="/clientes">Clientes</BackLink>}
         details={contact && <ContactTags profiles={contact.profiles} labels={contact.labels} />}
         actions={contact && <Actions contact={contact} />}
       />
@@ -123,10 +120,25 @@ const titleRef = {
 function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?: PrivacyActionsType }) {
   const [mergeWith, setMergeWith] = useState<React.ComponentProps<PrivacyActionsType>["mergeWith"]>();
   const canMerge = useCanMerge(contact.origin);
+  const { hold } = contact;
   const source = useFollowUpSource();
   const timeline = useContactTimeline(contact.id);
   const canSeeDocuments = useCanSeeDocuments();
+  const owned = useContactProperties(contact.id);
+  const retriesProperties = owned.isPending && owned.errorUpdateCount > 0;
+  const showsProperties = owned.isError || retriesProperties || Boolean(owned.data?.total);
+  const showedProperties = useRef(false);
   const contactId = contact.id;
+  const mergeFrom =
+    PrivacyActions && canMerge
+      ? (other: { id: string; name: string }, opener: HTMLElement) => setMergeWith({ ...other, opener })
+      : undefined;
+
+  useEffect(() => {
+    const isGone = showedProperties.current && !showsProperties;
+    showedProperties.current = showsProperties;
+    if (isGone && document.activeElement === document.body) shownTitle()?.focus();
+  }, [showsProperties]);
 
   useEffect(() => {
     document.getElementById(window.location.hash.slice(1))?.focus();
@@ -144,6 +156,7 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
   ];
   const followUps = { id: "follow-ups", title: "Follow-ups" };
   const deals = { id: "negocios", title: "Negócios" };
+  const properties = { id: "imoveis", title: "Imóveis" };
   const files = { id: "arquivos", title: "Arquivos" };
   const history = { id: "linha-do-tempo", title: "Linha do tempo" };
   const privacy = { id: "privacidade", title: "Dados e privacidade" };
@@ -151,12 +164,27 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
   return (
     <AskErasureProvider brokerId={contact.origin?.owner_id ?? undefined} headingRef={titleRef}>
       <FollowUpProvider source={source} fixed={{ contact: { id: contactId, name: contact.name } }}>
+        {hold && (
+          <HoldNotice until={hold.until}>
+            {hold.broker_name ? `${hold.broker_name}, que trouxe este cliente,` : "O corretor que trouxe este cliente"} saiu
+            da imobiliária. Se o negócio não fechar até lá, o cliente é entregue ao corretor. Use os dados do cliente só
+            para este negócio.
+          </HoldNotice>
+        )}
+        <ArrivalCard contact={contact} onMerge={mergeFrom} />
         <ErasureNotices contactId={contactId} />
-        <RepeatedNotice
-          contact={contact}
-          onMerge={PrivacyActions && canMerge ? (other, opener) => setMergeWith({ ...other, opener }) : undefined}
+        <RepeatedNotice contact={contact} onMerge={mergeFrom} />
+        <SectionJump
+          sections={[
+            ...data,
+            followUps,
+            deals,
+            ...(showsProperties ? [properties] : []),
+            ...(canSeeDocuments ? [files] : []),
+            history,
+            privacy,
+          ]}
         />
-        <SectionJump sections={[...data, followUps, deals, ...(canSeeDocuments ? [files] : []), history, privacy]} />
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_auto_1fr] lg:items-start">
           <div className="min-w-0 space-y-6">
             {data.map(({ Section, ...section }) => (
@@ -171,6 +199,7 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
           <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-span-3 lg:row-start-1">
             <FollowUpsBlock {...followUps} place={{ contact_id: contactId }} />
             <DealsBlock {...deals} contactId={contactId} />
+            {showsProperties && <PropertiesBlock {...properties} query={owned} />}
             {canSeeDocuments && <FilesBlock {...files} contactId={contactId} name={contact.name} />}
           </div>
           <div className="min-w-0 lg:col-start-1">
@@ -204,6 +233,7 @@ function Privacy({
   const [failure, setFailure] = useState<Error>();
   const { remove } = useContactWrites();
   const canManage = useCanManagePrivacy();
+  const { canRead: readsProperties } = usePropertyAccess();
   const { ofSomeoneElse } = useBroughtBySomeoneElse(contact.origin?.owner_id, canManage);
 
   async function confirmRemoval() {
@@ -235,7 +265,7 @@ function Privacy({
           </Button>
         }
         title={`Remover ${contact.name}?`}
-        description={`O cadastro sai das listas, e não dá para trazer de volta por aqui. Os dados continuam guardados. Quem tem negócios ou arquivos não pode ser removido. ${
+        description={`O cadastro sai das listas, e não dá para trazer de volta por aqui. Os dados continuam guardados. Quem tem ${readsProperties ? "negócios, imóveis" : "negócios"} ou arquivos não pode ser removido. ${
           canManage
             ? `Para apagar de vez, use ${ofSomeoneElse ? "Pedir para apagar" : "Anonimizar"}, aqui na ficha ou depois em Clientes removidos.`
             : "Só o titular e os administradores podem apagar de vez."

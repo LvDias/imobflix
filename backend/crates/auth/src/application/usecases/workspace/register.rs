@@ -52,18 +52,17 @@ impl RegisterWorkspaceUseCase {
                 UseCaseError::validation("document_type", "Escolha pessoa física ou jurídica.")
             })
             .and_then(|document_type| Document::parse(document_type, &request.document));
-        if let Ok(document) = &document {
-            let repeated = self
-                .workspace_repository
-                .find_owned(user.user_id, kind, document)
-                .await?;
-            if let Some(data) = repeated {
-                return Ok(RegisterWorkspaceResponse { data });
-            }
+        if let Some(data) = self.repeated(user.user_id, kind, &document).await? {
+            return Ok(RegisterWorkspaceResponse { data });
         }
         let now = clock::now();
         let owned = self.workspace_repository.list_owned(user.user_id).await?;
-        self.limits.admit(kind, &owned, now)?;
+        if let Err(refused) = self.limits.admit(kind, &owned, now) {
+            let repeated = self.repeated(user.user_id, kind, &document).await?;
+            return repeated
+                .map(|data| RegisterWorkspaceResponse { data })
+                .ok_or(refused);
+        }
         let document = document?;
         let workspace = Workspace::new(&request.name, kind, document, now)?;
         let owner = Member::new(MemberData {
@@ -107,6 +106,22 @@ impl RegisterWorkspaceUseCase {
             self.rate_limiter.release(reservation).await?;
         }
         result.map(|data| RegisterWorkspaceResponse { data })
+    }
+
+    /// Asked again when a limit refuses: the same request, sent twice at once, may have been stored
+    /// after the first look.
+    async fn repeated(
+        &self,
+        user_id: Uuid,
+        kind: WorkspaceKind,
+        document: &Result<Document, UseCaseError>,
+    ) -> Result<Option<Workspace>, UseCaseError> {
+        let Ok(document) = document else {
+            return Ok(None);
+        };
+        self.workspace_repository
+            .find_owned(user_id, kind, document)
+            .await
     }
 
     async fn insert(
@@ -153,11 +168,16 @@ fn created_event(workspace: &Workspace) -> Result<OutboxEvent, UseCaseError> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
+
+    use async_trait::async_trait;
+
     use super::*;
     use crate::application::limits::AuthLimits;
     use crate::application::repositories::fakes::{
         InMemoryAccountStore, InMemoryRateLimitRepository,
     };
+    use crate::enterprise::value_objects::OwnedAccount;
     use crate::test_support::secrets;
 
     fn use_case(store: &Arc<InMemoryAccountStore>) -> RegisterWorkspaceUseCase {
@@ -168,9 +188,16 @@ mod tests {
         store: &Arc<InMemoryAccountStore>,
         agency_creation_enabled: bool,
     ) -> RegisterWorkspaceUseCase {
+        use_case_over(store.clone(), agency_creation_enabled)
+    }
+
+    fn use_case_over(
+        workspace_repository: Arc<dyn WorkspaceRepository>,
+        agency_creation_enabled: bool,
+    ) -> RegisterWorkspaceUseCase {
         let limits = AuthLimits::default();
         RegisterWorkspaceUseCase {
-            workspace_repository: store.clone(),
+            workspace_repository,
             rate_limiter: Arc::new(RateLimiter::new(
                 Arc::new(InMemoryRateLimitRepository::default()),
                 secrets(),
@@ -178,6 +205,51 @@ mod tests {
             refused_documents: limits.refused_documents_per_user,
             limits: limits.accounts,
             agency_creation_enabled,
+        }
+    }
+
+    /// Between `find_owned` and `list_owned` of a request, stores the other one.
+    struct OtherInBetween {
+        store: Arc<InMemoryAccountStore>,
+        other: Mutex<Option<(SignedInUser, RegisterWorkspaceRequest)>>,
+    }
+
+    #[async_trait]
+    impl WorkspaceRepository for OtherInBetween {
+        async fn insert(
+            &self,
+            workspace: &Workspace,
+            owner: &Member,
+            session_id: Uuid,
+            events: &[OutboxEvent],
+            limits: &AccountLimits,
+        ) -> Result<WorkspaceInsertion, UseCaseError> {
+            let store = &self.store;
+            store
+                .insert(workspace, owner, session_id, events, limits)
+                .await
+        }
+
+        async fn find_by_id(&self, id: Uuid) -> Result<Option<Workspace>, UseCaseError> {
+            WorkspaceRepository::find_by_id(&*self.store, id).await
+        }
+
+        async fn find_owned(
+            &self,
+            user_id: Uuid,
+            kind: WorkspaceKind,
+            document: &Document,
+        ) -> Result<Option<Workspace>, UseCaseError> {
+            self.store.find_owned(user_id, kind, document).await
+        }
+
+        async fn list_owned(&self, user_id: Uuid) -> Result<Vec<OwnedAccount>, UseCaseError> {
+            let other = self.other.lock().unwrap().take();
+            if let Some((user, request)) = other {
+                let stored = use_case_with(&self.store, true).handle(user, request).await;
+                stored.unwrap();
+            }
+            self.store.list_owned(user_id).await
         }
     }
 
@@ -336,6 +408,49 @@ mod tests {
         }
         assert_eq!(store.state().workspaces.len(), 3);
         assert!(use_case.handle(owner, request("52998224725")).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn the_last_account_allowed_asked_twice_at_once_is_created_once_and_given_to_both() {
+        let agency = |document: &str| RegisterWorkspaceRequest {
+            kind: "agency".into(),
+            document_type: "cnpj".into(),
+            ..request(document)
+        };
+        let ask = async |before: &[&str], other, asked| {
+            let store = Arc::new(InMemoryAccountStore::default());
+            let owner = user();
+            let earlier = use_case_with(&store, true);
+            for document in before {
+                earlier.handle(owner, agency(document)).await.unwrap();
+            }
+            let in_between = OtherInBetween {
+                store: store.clone(),
+                other: Mutex::new(Some((owner, other))),
+            };
+            let use_case = use_case_over(Arc::new(in_between), true);
+            let answer = use_case.handle(owner, asked).await;
+            let answer = answer.map(|response| response.data);
+            let state = store.state();
+            assert_eq!(state.workspaces.len(), before.len() + 1);
+            assert_eq!(state.events.len(), 2 * (before.len() + 1));
+            (answer, state.workspaces.last().unwrap().clone())
+        };
+        let two = ["11222333000181", "12ABC34501DE35"];
+        let third = "11444777000161";
+
+        let (given, stored) = ask(&two, agency(third), agency(third)).await;
+        assert_eq!(given.unwrap(), stored);
+        let (given, stored) = ask(&[], request("52998224725"), request("52998224725")).await;
+        assert_eq!(given.unwrap(), stored);
+
+        for document in ["00000000000191", "123", ""] {
+            let (refused, _) = ask(&two, agency(third), agency(document)).await;
+            assert!(matches!(
+                refused,
+                Err(UseCaseError::DailyLimitReached { .. })
+            ));
+        }
     }
 
     #[tokio::test]

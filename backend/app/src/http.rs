@@ -10,19 +10,20 @@ use axum::routing::get;
 use axum::{Json, Router};
 use customers::CustomersContext;
 use finance::FinanceContext;
-use properties::PropertiesContext;
+use properties::PhotoSpace;
 use serde::Serialize;
 use shared_kernel::{ErrorBody, UseCaseError};
 use sqlx::PgPool;
 use utoipa::{OpenApi, ToSchema};
 
+use crate::assistant_chat::{ApiTools, Chat, SignedInSessions};
 use crate::assistant_members::AuthAssistantMembers;
 use crate::assistant_records::AccountRecords;
 use crate::channel_routes;
 use crate::deals::CustomersDealDirectory;
 use crate::finance_members::AuthFinanceMembers;
 use crate::personal_books::AssistantPersonalBooks;
-use crate::property_members::AuthPropertyMembers;
+use crate::property_members::properties_context;
 use crate::terms_routes;
 use crate::uploads::{self, UploadLimits};
 
@@ -46,12 +47,11 @@ pub fn router(
     pool: PgPool,
     auth: AuthContext,
     customers: CustomersContext,
-    assistant: Option<AssistantConfig>,
+    chat: Option<Chat>,
+    photo_space: PhotoSpace,
     upload_limits: UploadLimits,
 ) -> Router {
-    let api = routes(pool, &auth, customers, assistant);
-    let api = uploads::limit(api, upload_limits, auth.rate_limiter());
-    let api = channel_routes::close(api, channel_routes::OPEN);
+    let api = closed_api(pool, &auth, customers, chat, photo_space, upload_limits);
     Router::new()
         .nest("/api", auth::protect(terms_routes::close(api), &auth))
         .fallback(async || UseCaseError::NotFound("route"))
@@ -59,16 +59,42 @@ pub fn router(
         .layer(middleware::map_response(no_store))
 }
 
-#[cfg(test)]
 pub fn closed_api(
     pool: PgPool,
     auth: &AuthContext,
     customers: CustomersContext,
-    assistant: Option<AssistantConfig>,
+    chat: Option<Chat>,
+    photo_space: PhotoSpace,
+    upload_limits: UploadLimits,
 ) -> Router {
-    channel_routes::close(
-        routes(pool, auth, customers, assistant),
-        channel_routes::OPEN,
+    let close = |api| channel_routes::close(api, channel_routes::OPEN);
+    let config = chat.as_ref().map(|chat| chat.config.clone());
+    let api = routes(pool.clone(), auth, customers, config, photo_space);
+    let api = close(uploads::limit(api, upload_limits, auth.rate_limiter()));
+    let asking = close(asking(pool, auth, chat, api.clone()));
+    api.merge(asking)
+}
+
+/// `api` is what the tools read: already closed, and without the route that asks.
+fn asking(pool: PgPool, auth: &AuthContext, chat: Option<Chat>, api: Router) -> Router {
+    let Some(Chat {
+        config,
+        model,
+        stopping,
+        ..
+    }) = chat
+    else {
+        return Router::new();
+    };
+    let finance = finance_context(&pool, auth);
+    assistant::ask_router(
+        &assistant_context(pool, auth, finance, Some(config)),
+        Arc::new(SignedInSessions(auth.clone())),
+        Arc::new(ApiTools {
+            api: Router::new().nest("/api", api),
+        }),
+        model,
+        stopping,
     )
 }
 
@@ -77,9 +103,35 @@ pub fn routes_without_the_lock(
     pool: PgPool,
     auth: &AuthContext,
     customers: CustomersContext,
-    assistant: Option<AssistantConfig>,
+    chat: Option<Chat>,
+    photo_space: PhotoSpace,
 ) -> Router {
-    routes(pool, auth, customers, assistant)
+    let config = chat.as_ref().map(|chat| chat.config.clone());
+    let api = routes(pool.clone(), auth, customers, config, photo_space);
+    api.clone().merge(asking(pool, auth, chat, api))
+}
+
+fn finance_context(pool: &PgPool, auth: &AuthContext) -> FinanceContext {
+    FinanceContext::new(pool.clone(), Arc::new(AuthFinanceMembers(auth.clone())))
+        .with_deals(Arc::new(CustomersDealDirectory::new(pool.clone())))
+        .with_personal_in_chat(Arc::new(AssistantPersonalBooks {
+            pool: pool.clone(),
+            auth: auth.clone(),
+        }))
+}
+
+fn assistant_context(
+    pool: PgPool,
+    auth: &AuthContext,
+    finance: FinanceContext,
+    config: Option<AssistantConfig>,
+) -> AssistantContext {
+    AssistantContext {
+        pool: pool.clone(),
+        config,
+        members: Arc::new(AuthAssistantMembers(auth.clone())),
+        records: Arc::new(AccountRecords { pool, finance }),
+    }
 }
 
 fn routes(
@@ -87,31 +139,17 @@ fn routes(
     auth: &AuthContext,
     customers: CustomersContext,
     assistant: Option<AssistantConfig>,
+    photo_space: PhotoSpace,
 ) -> Router {
+    let properties_context = properties_context(pool.clone(), auth, &customers, photo_space);
     let customers = customers::router(&customers).layer(middleware::from_fn_with_state(
         auth.clone(),
         auth::resolve_client_ip,
     ));
-    let finance = FinanceContext::new(pool.clone(), Arc::new(AuthFinanceMembers(auth.clone())))
-        .with_deals(Arc::new(CustomersDealDirectory::new(pool.clone())))
-        .with_personal_in_chat(Arc::new(AssistantPersonalBooks {
-            pool: pool.clone(),
-            auth: auth.clone(),
-        }));
-    let assistant = AssistantContext {
-        pool: pool.clone(),
-        config: assistant,
-        members: Arc::new(AuthAssistantMembers(auth.clone())),
-        records: Arc::new(AccountRecords {
-            pool: pool.clone(),
-            finance: finance.clone(),
-        }),
-    };
+    let finance = finance_context(&pool, auth);
+    let assistant = assistant_context(pool.clone(), auth, finance.clone(), assistant);
     let properties = match auth.properties_enabled() {
-        true => properties::router(&PropertiesContext {
-            pool: pool.clone(),
-            members: Arc::new(AuthPropertyMembers(auth.clone())),
-        }),
+        true => properties::router(&properties_context),
         false => Router::new(),
     };
     Router::new()

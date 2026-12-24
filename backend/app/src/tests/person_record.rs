@@ -157,6 +157,16 @@ impl Stack {
         let body = json!({ "code": self.whatsapp.sent().pop().unwrap().1 });
         api("POST", "/api/contact-changes/phone/confirm", body).await;
 
+        sqlx::query(
+            "UPDATE auth.person_events SET occurred_at = occurred_at - interval '1 day' WHERE user_id = $1",
+        )
+        .bind(person.user_id)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        let body = json!({ "current_password": PASSWORD });
+        let (status, _) = call(router, &session, "POST", "/api/me/data-copy", body).await;
+        assert_eq!(status, 200);
         for granted in [true, false] {
             let body = json!({ "granted": granted, "version": "0.1" });
             api("PUT", "/api/marketing-consent", body).await;
@@ -178,6 +188,7 @@ impl Stack {
             "two_factor_disabled",
             "email_changed",
             "phone_changed",
+            "data_downloaded",
             "marketing_consent_granted",
             "marketing_consent_withdrawn",
         ];
@@ -351,7 +362,9 @@ async fn a_change_whose_event_cannot_be_written_never_happened(pool: PgPool) {
     let second_step = json!({ "code": recovery_codes[0] });
     let disable = json!({ "current_password": PASSWORD, "code": recovery_codes[1] });
     let reset = json!({ "token": token, "password": NEW_PASSWORD });
+    let copy = json!({ "current_password": PASSWORD });
     for (session, method, uri, body) in [
+        (&ana_session, "POST", "/api/me/data-copy", copy),
         (
             &ana_session,
             "PUT",

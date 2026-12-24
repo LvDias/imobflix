@@ -37,6 +37,7 @@ const open = {
   reason: null,
   created_at: "2026-12-23T15:00:00Z",
 } as const;
+let hold: Schemas["ContactDto"]["hold"];
 let origin: Origin;
 let version: number;
 let sent: unknown[];
@@ -80,10 +81,11 @@ afterEach(() => {
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal("requestAnimationFrame", (callback: () => void) => setTimeout(callback));
+  hold = undefined;
   origin = ofCaio;
   version = 3;
   sent = [];
-  serveRecord(() => ({ ...bia, version, origin }));
+  serveRecord(() => ({ ...bia, version, origin, hold }));
   team("ana");
   server.use(
     http.get("*/api/owner-notices", () => list([])),
@@ -98,6 +100,39 @@ beforeEach(() => {
       return new HttpResponse(null, { status: 204 });
     }),
   );
+});
+
+describe("a customer held because their broker left", () => {
+  const until = "2027-01-10";
+
+  it.each([
+    ["Caio Teste", "Caio Teste, que trouxe este cliente, saiu da imobiliária."],
+    [null, "O corretor que trouxe este cliente saiu da imobiliária."],
+  ])("says until when and what it is for, with the name %s, and offers no change", async (broker_name, left) => {
+    hold = { until, broker_name };
+    openRecord();
+    expect(await screen.findByText(/saiu da imobiliária/)).toHaveTextContent(
+      `Retido até o fim do dia 10/01/2027. ${left} Se o negócio não fechar até lá, o cliente é entregue ao corretor. Use os dados do cliente só para este negócio.`,
+    );
+    await attendance();
+    expect(screen.queryByRole("button", { name: ask })).not.toBeInTheDocument();
+  });
+
+  it("shows why the API refuses to remove the customer", async () => {
+    const why = "Este cliente está retido até 10/01/2027.";
+    hold = { until, broker_name: "Caio Teste" };
+    server.use(http.delete("*/api/contacts/:id", () => refuse(409, why, null, "refused")));
+    openRecord();
+    await press("Remover cliente");
+    await confirm("Remover");
+    expect(await screen.findByText(why)).toBeInTheDocument();
+  });
+
+  it("says nothing without a hold", async () => {
+    openRecord();
+    expect(await screen.findByRole("button", { name: ask })).toBeInTheDocument();
+    expect(screen.queryByText(/Retido/)).not.toBeInTheDocument();
+  });
 });
 
 describe("asking", () => {

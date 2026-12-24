@@ -5,6 +5,7 @@ import { Gauge } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatDay } from "@/components/shared/business-date";
 import { Delayed } from "@/components/shared/delayed";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
@@ -20,16 +21,19 @@ type Usage = components["schemas"]["UsageDto"];
 
 const monthFormat = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", month: "long", year: "numeric" });
 
-export function PlanPage() {
+// `assistantPercent`: how much of the month the account used in the chat. Null for who does not see it.
+type AssistantPercent = { assistantPercent?: number | null };
+
+export function PlanPage({ assistantPercent }: AssistantPercent) {
   return (
     <div className="max-w-2xl space-y-6">
       <PageHeader title="Plano e uso" before={<SettingsBackLink />} />
-      <PlanContent />
+      <PlanContent assistantPercent={assistantPercent} />
     </div>
   );
 }
 
-function PlanContent() {
+function PlanContent({ assistantPercent }: AssistantPercent) {
   const { data, error, isFetching, refetch } = useSubscription();
   const reloaded = useRef(false);
   const reload = () => {
@@ -66,7 +70,7 @@ function PlanContent() {
   return (
     <>
       <PlanCard plan={data.plan} headingRef={restoreFocus} />
-      <UsageCard usage={data.usage} />
+      <UsageCard usage={data.usage} assistantPercent={assistantPercent} />
     </>
   );
 }
@@ -84,8 +88,13 @@ function PlanCard({ plan, headingRef }: { plan: Plan; headingRef: React.Ref<HTML
   );
 }
 
-function UsageCard({ usage }: { usage: Usage }) {
-  const unused = usage.published_properties === 0 && usage.received_leads === 0;
+function renewalDay(period: string) {
+  const [year, month] = period.split("-").map(Number);
+  return formatDay(new Date(Date.UTC(year, month)).toISOString().slice(0, 10));
+}
+
+function UsageCard({ usage, assistantPercent }: AssistantPercent & { usage: Usage }) {
+  const unused = usage.published_properties === 0 && usage.received_leads === 0 && !assistantPercent;
   return (
     <Card className="gap-4 p-4">
       <h2 className="text-base font-semibold">Uso em {monthFormat.format(new Date(`${usage.period}-01T00:00:00Z`))}</h2>
@@ -100,6 +109,13 @@ function UsageCard({ usage }: { usage: Usage }) {
           value={usage.received_leads}
           text="Conta quando um contato chega por um anúncio."
         />
+        {typeof assistantPercent === "number" && (
+          <Measure
+            label="Ajuda com IA"
+            value={`${assistantPercent}%`}
+            text={`${assistantPercent >= 100 ? "O limite deste mês acabou. Volta" : "do limite deste mês. Recomeça"} em ${renewalDay(usage.period)}.`}
+          />
+        )}
       </dl>
       {unused && <p className="text-base md:text-sm">Ainda não há uso neste mês.</p>}
       <p className="text-sm text-muted-foreground">A contagem recomeça no dia 1º de cada mês.</p>
@@ -107,7 +123,7 @@ function UsageCard({ usage }: { usage: Usage }) {
   );
 }
 
-function Measure({ label, value, text }: { label: string; value: number; text: string }) {
+function Measure({ label, value, text }: { label: string; value: number | string; text: string }) {
   return (
     <div className="space-y-1">
       <dt className="text-base md:text-sm">{label}</dt>

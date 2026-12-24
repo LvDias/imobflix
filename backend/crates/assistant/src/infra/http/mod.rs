@@ -1,4 +1,5 @@
 mod answer;
+mod ask;
 mod conversation;
 
 use std::sync::Arc;
@@ -23,9 +24,10 @@ use crate::application::usecases::settings::choose_personal_books::{
 use crate::application::usecases::settings::get::{GetSettingsRequest, GetSettingsUseCase};
 use crate::context::{AssistantConfig, AssistantContext};
 use crate::enterprise::entities::{AssistantStatus, TEXT_VERSION};
-use crate::infra::database::PostgresSettingsRepository;
+use crate::infra::database::{PostgresSettingsRepository, PostgresSpendRepository};
 
 pub use answer::answer_lines;
+pub use ask::ask_router;
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -33,6 +35,7 @@ pub use answer::answer_lines;
     choose_assistant,
     accept_assistant_text,
     choose_assistant_personal_books,
+    ask::ask_assistant,
     conversation::list_assistant_conversations,
     conversation::get_assistant_conversation,
     conversation::erase_assistant_conversation
@@ -57,7 +60,7 @@ pub fn router(context: AssistantContext) -> Router {
         members,
         records,
     } = context;
-    let settings = Arc::new(PostgresSettingsRepository::new(pool));
+    let settings = Arc::new(PostgresSettingsRepository::new(pool.clone()));
     let state = SettingsState {
         config: config.clone(),
         get: Arc::new(GetSettingsUseCase::new(
@@ -66,6 +69,7 @@ pub fn router(context: AssistantContext) -> Router {
             settings.clone(),
             records,
             conversation_repository,
+            Arc::new(PostgresSpendRepository::new(pool)),
         )),
         choose: Arc::new(ChooseSettingsUseCase::new(
             config.clone(),
@@ -128,6 +132,8 @@ struct AssistantDto {
     enabled_by_name: Option<String>,
     #[schema(required = true)]
     personal_books: Option<AssistantPersonalBooksDto>,
+    #[schema(required = true)]
+    used_percent: Option<i32>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -157,7 +163,7 @@ struct AcceptAssistantTextBody {
     tag = "assistant",
     operation_id = "getAssistant",
     responses(
-        (status = 200, description = "The chat in this account. status is new_text while the owner has not accepted the current text: nobody sends messages. accepted is about the person asking and the current text_version. can_manage only for the owner, and so are enabled_at and enabled_by_name, while it is on, and personal_books: null for everybody else. enabled_by_name is null when that person left the account", body = AssistantResponse),
+        (status = 200, description = "The chat in this account. status is new_text while the owner has not accepted the current text: nobody sends messages. accepted is about the person asking and the current text_version. can_manage only for the owner, and so are enabled_at and enabled_by_name, while it is on, personal_books, and used_percent, how much of the ceiling of this month this account used, from 0 to 100: null for everybody else. enabled_by_name is null when that person left the account", body = AssistantResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No workspace yet", body = ErrorBody),
         (status = 404, description = "The server has no chat for this account", body = ErrorBody),
@@ -174,7 +180,8 @@ async fn answer(
     state: &SettingsState,
     actor: &Actor,
 ) -> Result<Json<AssistantResponse>, UseCaseError> {
-    let settings = state.get.handle(actor, GetSettingsRequest).await?.data;
+    let request = GetSettingsRequest { now: clock::now() };
+    let settings = state.get.handle(actor, request).await?.data;
     let (enabled_at, enabled_by_name) = match settings.enabled {
         Some(enabled) => (Some(enabled.at), enabled.by_name),
         None => (None, None),
@@ -194,6 +201,7 @@ async fn answer(
                     exists: books.exists,
                     enabled: books.enabled,
                 }),
+            used_percent: settings.used_percent,
         },
     }))
 }

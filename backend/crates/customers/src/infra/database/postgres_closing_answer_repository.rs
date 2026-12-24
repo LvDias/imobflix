@@ -19,7 +19,7 @@ use crate::enterprise::entities::ErasureStep;
 const NOTHING_TO_ANSWER: &str = "Nenhum negócio fechado espera resposta neste pedido.";
 const ALREADY_REFUSED: &str = "Este pedido já tem um não.";
 
-/// Who is owner or admin now, read on the connection of the answer.
+/// The people of an account now, read on the connection of who asks.
 #[async_trait]
 pub trait AccountManagers: Send + Sync {
     /// Nobody of the list loses the role before the transaction ends.
@@ -28,6 +28,12 @@ pub trait AccountManagers: Send + Sync {
         conn: &mut PgConnection,
         workspace_id: Uuid,
     ) -> Result<Vec<Uuid>, UseCaseError>;
+
+    async fn owns_individual_account(
+        &self,
+        conn: &mut PgConnection,
+        user_id: Uuid,
+    ) -> Result<bool, UseCaseError>;
 }
 
 pub struct PostgresClosingAnswerRepository {
@@ -133,5 +139,13 @@ pub struct TheseManagers(pub Vec<Uuid>);
 impl AccountManagers for TheseManagers {
     async fn hold(&self, _: &mut PgConnection, _: Uuid) -> Result<Vec<Uuid>, UseCaseError> {
         Ok(self.0.clone())
+    }
+
+    async fn owns_individual_account(
+        &self,
+        _: &mut PgConnection,
+        user_id: Uuid,
+    ) -> Result<bool, UseCaseError> {
+        Ok(self.0.contains(&user_id))
     }
 }

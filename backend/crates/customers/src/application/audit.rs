@@ -5,8 +5,8 @@ use shared_kernel::{
 use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
-use crate::application::repositories::traits::{Erased, LabelTarget, RequestStep};
-use crate::application::repositories::traits::{ErasureChange, SettledErasure};
+use crate::application::repositories::traits::{ArrivalStep, Erased, LabelTarget, RequestStep};
+use crate::application::repositories::traits::{ErasureChange, SettledErasure, SettlementKey};
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityTarget, ChecklistItem, Contact, ContactData,
     ContactDocument, Deal, DealData, DealEnding, DealParty, ErasureStatus, ErasureTarget, FollowUp,
@@ -76,6 +76,62 @@ pub fn contact_departed(
         changes,
     )
     .into_event(actor.workspace_id())
+}
+
+/// How a deal that stayed because of a broker who left stopped being held.
+pub fn hold_ended(
+    actor: &Actor,
+    deal_id: Uuid,
+    departure_ids: &[Uuid],
+    ended_as: &str,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new()
+        .value("hold", ended_as)
+        .value("hold_of", json!(departure_ids));
+    AuditEntry::new(actor, AuditAction::Updated, "deal", deal_id, changes)
+        .into_event(actor.workspace_id())
+}
+
+/// What the agency or the person who left recorded about a deal of the departure, without the amount or the reason.
+pub fn deal_settled(
+    actor: &Actor,
+    key: SettlementKey,
+    about: &str,
+    step: &str,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new()
+        .value(about, step)
+        .value("departure_id", json!(key.departure_id));
+    AuditEntry::new(actor, AuditAction::Updated, "deal", key.deal_id, changes)
+        .into_event(actor.workspace_id())
+}
+
+/// Nobody signed in did it, and it says nothing of the account they came from.
+pub fn contact_arrived(
+    workspace_id: Uuid,
+    contact_id: Uuid,
+    fields: &[&str],
+    document_ids: &[Uuid],
+    deal_ids: &[Uuid],
+) -> Result<OutboxEvent, UseCaseError> {
+    let actor = Actor::new(Uuid::nil(), workspace_id, Vec::new(), Channel::System);
+    let changes = AuditChanges::new()
+        .value("arrival", true)
+        .value("fields", json!(fields))
+        .value("document_ids", json!(document_ids))
+        .value("deal_ids", json!(deal_ids));
+    AuditEntry::new(&actor, AuditAction::Created, "contact", contact_id, changes)
+        .into_event(workspace_id)
+}
+
+pub fn arrival_marked(
+    actor: &Actor,
+    contact_id: Uuid,
+    step: ArrivalStep,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new().value(step.as_str(), true);
+    AuditEntry::new(actor, AuditAction::Updated, "contact", contact_id, changes)
+        .into_event(actor.workspace_id())
 }
 
 pub fn deal_left_by(
@@ -200,6 +256,9 @@ pub fn contact_anonymized(
         .value("anonymized", true)
         .value("deal_ids", ids(&erased.deal_ids))
         .value("contact_document_ids", ids(&erased.contact_document_ids));
+    if !erased.property_ids.is_empty() {
+        changes = changes.value("property_ids", ids(&erased.property_ids));
+    }
     if !erased.erasure_request_ids.is_empty() {
         let cancelled = ids(&erased.erasure_request_ids);
         changes = changes.value("cancelled_erasure_request_ids", cancelled);
@@ -323,6 +382,11 @@ fn deal_changes(before: Option<&Deal>, after: &Deal) -> AuditChanges {
             "loss_reason",
             old.map(|data| json!(loss_reason(data))),
             json!(loss_reason(new)),
+        ),
+        (
+            "property_id",
+            old.map(|data| json!(data.property.id)),
+            json!(new.property.id),
         ),
         (
             "property_use",

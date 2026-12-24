@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 shared_kernel.workspace = true
 assistant.workspace = true
+assistant_tools.workspace = true
 audit.workspace = true
 auth.workspace = true
 billing.workspace = true
@@ -19,18 +20,19 @@ finance.workspace = true
 properties.workspace = true
 async-trait.workspace = true
 axum.workspace = true
+rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 time.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["signal", "sync"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 utoipa.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-assistant_tools.workspace = true
 aws-lc-rs.workspace = true
 jsonwebtoken.workspace = true
 tower.workspace = true
+zip.workspace = true

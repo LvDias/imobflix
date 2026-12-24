@@ -5,7 +5,7 @@ import { failureText } from "@/components/shared/failure-text";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { ApiError } from "@/lib/api/client";
 import { replaceDocument } from "@/lib/session";
-import { announceErasure, forgetHere, type Erasure } from "../api/erasure";
+import { announceErasure, forgetHere, type Erasure } from "@/features/customers/shared/api/erasure";
 
 type Refusal = { text: string; show: () => void };
 type Written = { path: string; notice: string };

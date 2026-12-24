@@ -19,11 +19,29 @@ IMPORT FOREIGN SCHEMA audit FROM SERVER was INTO was_audit;
 IMPORT FOREIGN SCHEMA customers FROM SERVER was INTO was_customers;
 IMPORT FOREIGN SCHEMA finance FROM SERVER was INTO was_finance;
 IMPORT FOREIGN SCHEMA kernel FROM SERVER was INTO was_kernel;
+-- The chat and the properties, only when both versions have them. The generated columns are computed here again.
+CREATE SCHEMA was_assistant;
+CREATE SCHEMA was_properties;
+CREATE FOREIGN TABLE was_kernel.schemas (nspname name) SERVER was OPTIONS (schema_name 'pg_catalog', table_name 'pg_namespace');
+DO $$ DECLARE
+    module text;
+BEGIN
+    FOREACH module IN ARRAY ARRAY['assistant', 'properties'] LOOP
+        IF to_regnamespace(module) IS NOT NULL AND EXISTS (SELECT 1 FROM was_kernel.schemas s WHERE s.nspname = module) THEN
+            EXECUTE format('IMPORT FOREIGN SCHEMA %I FROM SERVER was INTO %I OPTIONS (import_generated ''false'')', module, 'was_' || module);
+        END IF;
+    END LOOP;
+END $$;
 
 -- Without the lists, nobody could say any more what each broker who left takes with them.
 DO $$ BEGIN
     IF to_regclass('customers.departures') IS NULL AND EXISTS (SELECT 1 FROM was_customers.departures) THEN
         RAISE EXCEPTION 'someone already left an agency: restore a version that has customers.departures';
+    END IF;
+    IF to_regclass('customers.departure_packages') IS NULL AND to_regclass('was_customers.departure_packages') IS NOT NULL THEN
+        IF EXISTS (SELECT 1 FROM was_customers.departure_packages) THEN
+            RAISE EXCEPTION 'customers wait for a broker who left: restore a version that has customers.departure_packages';
+        END IF;
     END IF;
 END $$;
 
@@ -47,8 +65,28 @@ DECLARE
     names text;
 BEGIN
     SELECT string_agg(format('%1$I = CASE WHEN w.%1$I IS NULL THEN NULL ELSE t.%1$I END', name), ', ') INTO names
-      FROM unnest(columns) name;
+      FROM unnest(columns) name JOIN pg_attribute ON attrelid = target AND attname = name AND NOT attisdropped;
     EXECUTE format('UPDATE %s t SET %s FROM was_%s w WHERE w.%I = t.%I', target, names, target, key, key);
+END $$;
+
+-- Leaves in the table only the rows of the current database, in the columns that both versions have.
+CREATE PROCEDURE pg_temp.replace_rows(target text, condition text DEFAULT 'true')
+LANGUAGE plpgsql AS $$
+DECLARE
+    names text;
+BEGIN
+    IF to_regclass(target) IS NULL THEN
+        RETURN;
+    END IF;
+    EXECUTE format('DELETE FROM %s', target);
+    IF to_regclass('was_' || target) IS NULL THEN
+        RETURN;
+    END IF;
+    SELECT string_agg(quote_ident(t.attname), ', ' ORDER BY t.attnum) INTO names
+      FROM pg_attribute t JOIN pg_attribute s ON s.attname = t.attname AND s.attrelid = ('was_' || target)::regclass
+     WHERE t.attrelid = target::regclass AND t.attnum > 0 AND NOT t.attisdropped AND t.attgenerated = ''
+       AND s.attnum > 0 AND NOT s.attisdropped;
+    EXECUTE format('INSERT INTO %1$s (%2$s) SELECT %2$s FROM was_%1$s w WHERE %3$s', target, names, condition);
 END $$;
 
 CREATE TEMP TABLE edited_contacts ON COMMIT DROP AS
@@ -64,8 +102,15 @@ CALL pg_temp.copy_rows('auth.broker_profiles',
 DELETE FROM auth.two_factors;
 INSERT INTO auth.two_factors SELECT w.* FROM was_auth.two_factors w JOIN auth.users u ON u.id = w.user_id;
 INSERT INTO auth.recovery_codes SELECT w.* FROM was_auth.recovery_codes w JOIN auth.two_factors t ON t.id = w.two_factor_id;
+-- A version from before "Baixar meus dados" refuses its event, so there it is left behind.
 INSERT INTO auth.person_events
-SELECT w.* FROM was_auth.person_events w JOIN auth.users u ON u.id = w.user_id ON CONFLICT DO NOTHING;
+SELECT w.* FROM was_auth.person_events w JOIN auth.users u ON u.id = w.user_id
+ WHERE w.event <> 'data_downloaded' OR EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conrelid = 'auth.person_events'::regclass AND pg_get_constraintdef(oid) LIKE '%data_downloaded%')
+    ON CONFLICT DO NOTHING;
+-- The addresses that still hear about a copy of the data.
+CALL pg_temp.replace_rows('auth.previous_emails', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
 
 -- Nothing opened by a link, a code or a session of the backup works again.
 DELETE FROM auth.password_recoveries;
@@ -175,6 +220,26 @@ DO $$ BEGIN
           LEFT JOIN customers.activities a ON a.id = w.activity_id;
     END IF;
 END $$;
+-- Who owned the property of a deal closed after the backup: their data is still kept for 5 years. A merge made after
+-- the backup is undone, and nobody can tell which of the two records was the owner: both are kept, and are on the list.
+-- A version from before this table has no place for it.
+CREATE TEMP TABLE kept_owners (workspace_id uuid, deal_id uuid, closing_id uuid, contact_id uuid, recorded_at timestamptz, was_merged boolean) ON COMMIT DROP;
+DO $$ BEGIN
+    IF to_regclass('customers.closing_owners') IS NOT NULL AND to_regclass('was_customers.closing_owners') IS NOT NULL THEN
+        INSERT INTO kept_owners
+        WITH RECURSIVE undone AS (
+            SELECT w.id AS merged_id, w.merged_into_id AS kept_id FROM was_customers.contacts w JOIN customers.contacts t ON t.id = w.id
+             WHERE w.merged_into_id IS NOT NULL AND t.merged_into_id IS NULL
+            UNION
+            SELECT u.merged_id, w.merged_into_id FROM undone u JOIN was_customers.contacts w ON w.id = u.kept_id WHERE w.merged_into_id IS NOT NULL)
+        SELECT DISTINCT w.workspace_id, w.deal_id, w.closing_id, c.id, w.recorded_at, EXISTS (SELECT 1 FROM undone u WHERE u.kept_id = w.contact_id)
+          FROM was_customers.closing_owners w JOIN customers.deals d ON d.id = w.deal_id
+          JOIN customers.contacts c ON c.id = w.contact_id OR c.id IN (SELECT u.merged_id FROM undone u WHERE u.kept_id = w.contact_id)
+         WHERE NOT EXISTS (SELECT 1 FROM customers.closing_owners t WHERE t.closing_id = w.closing_id);
+        INSERT INTO customers.closing_owners (workspace_id, deal_id, closing_id, contact_id, recorded_at)
+        SELECT workspace_id, deal_id, closing_id, contact_id, recorded_at FROM kept_owners ON CONFLICT DO NOTHING;
+    END IF;
+END $$;
 DO $$ BEGIN
     IF to_regclass('customers.ownership_requests') IS NOT NULL THEN
         DELETE FROM customers.ownership_requests;
@@ -223,12 +288,24 @@ DO $$ BEGIN
     IF to_regclass('customers.departures') IS NOT NULL THEN
         UPDATE customers.follow_ups t SET assignee_id = NULL
           FROM was_customers.follow_ups w WHERE w.id = t.id AND w.assignee_id IS NULL;
+        IF to_regclass('customers.departure_packages') IS NOT NULL THEN
+            DELETE FROM customers.departure_package_files;
+            DELETE FROM customers.departure_package_fields;
+            DELETE FROM customers.departure_package_deals;
+            DELETE FROM customers.departure_packages;
+            DELETE FROM customers.departure_follow_ups;
+        END IF;
+        IF to_regclass('customers.departure_settlements') IS NOT NULL THEN
+            DELETE FROM customers.departure_contests;
+            DELETE FROM customers.departure_commissions;
+            DELETE FROM customers.departure_settlements;
+        END IF;
         DELETE FROM customers.departure_files;
         DELETE FROM customers.departure_fields;
         DELETE FROM customers.departure_deals;
         DELETE FROM customers.departure_contacts;
         DELETE FROM customers.departures;
-        INSERT INTO customers.departures SELECT * FROM was_customers.departures;
+        CALL pg_temp.replace_rows('customers.departures');
         INSERT INTO customers.departure_contacts
         SELECT w.* FROM was_customers.departure_contacts w JOIN customers.contacts c ON c.id = w.contact_id;
         INSERT INTO customers.departure_fields
@@ -236,8 +313,39 @@ DO $$ BEGIN
         INSERT INTO customers.departure_files
         SELECT w.* FROM was_customers.departure_files w JOIN customers.contacts c ON c.id = w.contact_id
           JOIN customers.contact_documents d ON d.id = w.document_id;
-        INSERT INTO customers.departure_deals
-        SELECT w.* FROM was_customers.departure_deals w JOIN customers.deals d ON d.id = w.deal_id;
+        CALL pg_temp.replace_rows('customers.departure_deals', 'w.deal_id IN (SELECT id FROM customers.deals)');
+    END IF;
+END $$;
+-- Whole, also of a deal the backup does not have.
+CALL pg_temp.replace_rows('customers.departure_settlements');
+CALL pg_temp.replace_rows('customers.departure_commissions');
+CALL pg_temp.replace_rows('customers.departure_contests');
+CALL pg_temp.replace_rows('customers.departure_follow_ups', 'w.follow_up_id IN (SELECT id FROM customers.follow_ups)');
+-- Whole, also of a customer the backup does not have: the package does not depend on the original.
+CALL pg_temp.replace_rows('customers.departure_packages');
+CALL pg_temp.replace_rows('customers.departure_package_files');
+CALL pg_temp.replace_rows('customers.departure_package_fields');
+CALL pg_temp.replace_rows('customers.departure_package_deals');
+-- Whoever was told stays told, and the documents erased at the end of the term stay erased.
+CALL pg_temp.replace_rows('customers.departure_wait_emails');
+-- A customer who arrived after the backup is not in the individual account any more: the copy and the arrival
+-- run again, from the original in the agency. Not of who was erased or removed there: the empty package stays.
+DO $$ BEGIN
+    IF to_regclass('customers.arrivals') IS NOT NULL THEN
+        UPDATE customers.arrivals a SET missing_files = '{}'
+          FROM customers.contacts c WHERE c.id = a.contact_id AND c.anonymized_at IS NOT NULL;
+        IF to_regclass('was_customers.arrivals') IS NOT NULL THEN
+            DELETE FROM customers.departure_packages p WHERE p.arrived_at IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM customers.arrivals a WHERE a.package_id = p.id)
+               AND NOT EXISTS (
+                SELECT 1 FROM was_customers.arrivals w JOIN was_customers.contacts c ON c.id = w.contact_id
+                  JOIN was_customers.contacts kept ON kept.id = coalesce(c.merged_into_id, c.id)
+                 WHERE w.package_id = p.id AND (kept.anonymized_at IS NOT NULL OR kept.deleted_at IS NOT NULL));
+        END IF;
+        DELETE FROM customers.departure_package_deals k WHERE k.content IS NULL
+           AND NOT EXISTS (SELECT 1 FROM customers.deals d WHERE d.id = k.arrived_as);
+        UPDATE customers.departure_package_deals k SET arrived_as = NULL WHERE k.arrived_as IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM customers.deals d WHERE d.id = k.arrived_as);
     END IF;
 END $$;
 CALL pg_temp.copy_rows('customers.deal_checklist_items', '{workspace_id,deal_id}', $$w.text = '' OR w.deleted_at IS NOT NULL$$);
@@ -251,6 +359,65 @@ DELETE FROM customers.contact_data_facts t USING was_customers.contacts c
 UPDATE customers.contact_data_facts t SET kept_value = NULL
   FROM was_customers.contact_data_facts w
  WHERE w.contact_id = t.contact_id AND w.block = t.block AND w.member_id = t.member_id AND w.kept_value IS NULL;
+
+-- The chat, only as it is now: a conversation that was erased and a choice that was undone never come from the backup.
+-- A conversation of a membership that was lost stays out, because nobody could open it or erase it.
+CALL pg_temp.replace_rows('assistant.account_choices', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
+CALL pg_temp.replace_rows('assistant.person_acceptances', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
+CALL pg_temp.replace_rows('assistant.personal_book_choices', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
+CALL pg_temp.replace_rows('assistant.conversations', 'w.member_id IN (SELECT id FROM auth.members)');
+CALL pg_temp.replace_rows('assistant.messages', 'w.conversation_id IN (SELECT id FROM assistant.conversations)');
+CALL pg_temp.replace_rows('assistant.conversation_records', 'w.conversation_id IN (SELECT id FROM assistant.conversations)');
+-- Every call, also of an account that was lost: the general ceiling adds them all.
+CALL pg_temp.replace_rows('assistant.model_calls');
+CALL pg_temp.replace_rows('assistant.spend_warnings');
+
+-- Properties: the removed and the anonymized ones as they are now, with their history, what was emptied, and who owns each one. The photos of all of them as they are now, because the files are not in the backup of the database. A code is never given twice.
+CREATE TEMP TABLE ownerless_properties (id uuid) ON COMMIT DROP;
+DO $$ BEGIN
+    IF to_regclass('properties.properties') IS NOT NULL AND to_regclass('was_properties.properties') IS NOT NULL THEN
+        CALL pg_temp.copy_rows('properties.properties', '{workspace_id,action_id,code_number}', 'w.deleted_at IS NOT NULL OR w.anonymized_at IS NOT NULL');
+        CALL pg_temp.keep_empty('properties.properties',
+            '{condominium_name,zip_code,street,street_number,complement,block,unit,description,private_notes,registry_number,registry_number_hash}');
+        INSERT INTO properties.price_changes
+        SELECT w.* FROM was_properties.price_changes w JOIN was_properties.properties o ON o.id = w.property_id AND (o.deleted_at IS NOT NULL OR o.anonymized_at IS NOT NULL)
+          JOIN properties.properties p ON p.id = o.id ON CONFLICT DO NOTHING;
+        INSERT INTO properties.history
+        SELECT w.* FROM was_properties.history w JOIN was_properties.properties o ON o.id = w.property_id AND (o.deleted_at IS NOT NULL OR o.anonymized_at IS NOT NULL)
+          JOIN properties.properties p ON p.id = o.id ON CONFLICT DO NOTHING;
+        IF to_regclass('properties.photos') IS NOT NULL AND to_regclass('was_properties.photos') IS NOT NULL THEN
+            CALL pg_temp.replace_rows('properties.photos', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)');
+            UPDATE properties.properties t SET photos_version = greatest(t.photos_version, w.photos_version) + 1
+              FROM was_properties.properties w WHERE w.id = t.id;
+        END IF;
+        IF to_regclass('properties.owners') IS NOT NULL THEN
+            CREATE TEMP TABLE backup_owners ON COMMIT DROP AS SELECT * FROM properties.owners;
+            CALL pg_temp.replace_rows('properties.owners', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)
+                AND EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.contact_id)');
+            -- A merge made after the backup is undone, so what it moved goes back to who owned it in the backup.
+            CREATE TEMP TABLE moved_owners ON COMMIT DROP AS
+            WITH RECURSIVE undone AS (
+                SELECT w.id AS merged_id, w.merged_into_id AS kept_id FROM was_customers.contacts w JOIN customers.contacts t ON t.id = w.id
+                 WHERE w.merged_into_id IS NOT NULL AND t.merged_into_id IS NULL
+                UNION
+                SELECT u.merged_id, w.merged_into_id FROM undone u JOIN was_customers.contacts w ON w.id = u.kept_id WHERE w.merged_into_id IS NOT NULL)
+            SELECT b.*, u.kept_id FROM backup_owners b JOIN undone u ON u.merged_id = b.contact_id
+              JOIN was_properties.owners w ON w.property_id = b.property_id AND w.contact_id = u.kept_id;
+            DELETE FROM properties.owners t USING moved_owners m
+             WHERE t.property_id = m.property_id AND t.contact_id = m.kept_id AND NOT EXISTS (
+                SELECT 1 FROM backup_owners b WHERE b.property_id = t.property_id AND b.contact_id = t.contact_id);
+            INSERT INTO properties.owners (workspace_id, property_id, contact_id, linked_by_member_id, linked_at)
+            SELECT workspace_id, property_id, contact_id, linked_by_member_id, linked_at FROM moved_owners ON CONFLICT DO NOTHING;
+            INSERT INTO ownerless_properties
+            SELECT p.id FROM properties.properties p
+             WHERE p.anonymized_at IS NULL AND EXISTS (SELECT 1 FROM was_properties.owners w WHERE w.property_id = p.id)
+               AND NOT EXISTS (SELECT 1 FROM properties.owners o WHERE o.property_id = p.id);
+        END IF;
+        INSERT INTO properties.code_counters AS t (workspace_id, last_number)
+        SELECT w.workspace_id, w.last_number FROM was_properties.code_counters w JOIN auth.workspaces a ON a.id = w.workspace_id
+            ON CONFLICT (workspace_id) DO UPDATE SET last_number = greatest(t.last_number, excluded.last_number);
+    END IF;
+END $$;
 
 -- History, and nothing already sent goes out again.
 INSERT INTO audit.records
@@ -303,8 +470,21 @@ SELECT DISTINCT 'person taken out of a deal after the backup', t.deal_id FROM cu
  WHERE d.deleted_at IS NULL AND c.deleted_at IS NULL AND wc.merged_into_id IS NULL AND NOT EXISTS (
     SELECT 1 FROM was_customers.deal_parties w WHERE w.deal_id = t.deal_id AND w.contact_id = t.contact_id)
 UNION ALL
+SELECT 'held deal closed after the backup', w.deal_id FROM was_customers.departure_deals w
+  JOIN was_customers.deals wd ON wd.id = w.deal_id JOIN customers.deals d ON d.id = w.deal_id
+ WHERE w.status = 'closed' AND wd.closing_id IS NOT NULL AND d.closing_id IS NULL
+UNION ALL
 SELECT 'deal left without anyone', d.id FROM customers.deals d
- WHERE d.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM customers.deal_parties p WHERE p.deal_id = d.id);
+ WHERE d.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM customers.deal_parties p WHERE p.deal_id = d.id)
+UNION ALL
+SELECT 'property left without an owner', id FROM ownerless_properties
+UNION ALL
+SELECT DISTINCT 'customer kept as an owner because a merge was undone', contact_id FROM kept_owners WHERE was_merged
+UNION ALL
+-- Every one. The version of the backup may not have the id of a closing.
+SELECT 'deal closed after the backup', t.id FROM customers.deals t JOIN was_customers.deals w ON w.id = t.id
+ WHERE w.closed_on IS NOT NULL AND t.deleted_at IS NULL AND (t.closed_on IS DISTINCT FROM w.closed_on
+    OR (to_jsonb(t) ? 'closing_id' AND to_jsonb(t) ->> 'closing_id' IS DISTINCT FROM w.closing_id::text));
 
 -- The requests of a customer, with what it takes to ask again: every one to erase, and the lost ones to change
 -- who brought the customer. No name, document or reason: this list is read on the screen of the server.
@@ -328,7 +508,7 @@ SELECT CASE WHEN w.to_member_id IS NULL THEN 'customer to the agency' ELSE 'cust
   FROM was_customers.ownership_requests w WHERE w.id NOT IN (SELECT id FROM kept_requests)
  ORDER BY account, customer, asked_at, request;
 
-DROP SCHEMA was_auth, was_audit, was_customers, was_finance, was_kernel CASCADE;
+DROP SCHEMA was_auth, was_audit, was_customers, was_finance, was_kernel, was_assistant, was_properties CASCADE;
 DROP SERVER was CASCADE;
 DROP EXTENSION postgres_fdw;
 COMMIT;

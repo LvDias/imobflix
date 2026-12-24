@@ -69,9 +69,13 @@ pub fn router(context: &CustomersContext) -> Router {
     let contacts = Arc::new(PostgresContactRepository::new(
         context.pool.clone(),
         context.encryption.clone(),
+        context.properties.clone(),
     ));
     let state = ContactState {
-        get: Arc::new(GetContactUseCase::new(contacts.clone())),
+        get: Arc::new(GetContactUseCase::new(
+            contacts.clone(),
+            context.members.clone(),
+        )),
         list: Arc::new(ListContactsUseCase::new(contacts.clone())),
         list_birthdays: Arc::new(ListBirthdaysUseCase::new(contacts.clone())),
         list_matches: Arc::new(ListContactMatchesUseCase::new(contacts.clone())),
@@ -111,7 +115,7 @@ pub fn contact_id(id: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, UseCase
     operation_id = "listContacts",
     params(ListContactsQuery),
     responses(
-        (status = 200, description = "By name. text looks at name, WhatsApp and e-mail; source at the contact and its leads. A CPF or CNPJ goes to searchContacts", body = ContactListResponse),
+        (status = 200, description = "By name. text looks at name, WhatsApp and e-mail; source at the contact and its leads; arrival=pending, who came with the broker from an agency and is not told and checked yet. A CPF or CNPJ goes to searchContacts", body = ContactListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 422, description = "Invalid query", body = ErrorBody),
@@ -129,6 +133,7 @@ async fn list_contacts(
         profile: query.profile.map(Into::into),
         label_id: query.label_id,
         source: query.source.map(Into::into),
+        has_pending_arrival: query.arrival.is_some(),
     };
     let response = state.list.handle(&actor, request).await?;
     Ok(Json(ContactListResponse::new(response.data, response.meta)))
@@ -263,7 +268,9 @@ async fn get_contact(
 ) -> Result<Json<ContactResponse>, UseCaseError> {
     let id = contact_id(id)?;
     let response = state.get.handle(&actor, GetContactRequest { id }).await?;
-    Ok(Json(response.data.into()))
+    Ok(Json(
+        ContactResponse::from(response.data).with_hold(response.hold),
+    ))
 }
 
 #[utoipa::path(

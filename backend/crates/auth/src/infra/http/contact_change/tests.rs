@@ -219,6 +219,12 @@ async fn the_old_email_works_until_the_code_and_receives_the_notice(pool: PgPool
         .await;
     assert_eq!(notice.to, "ana@example.com");
     assert!(!notice.text.to_lowercase().contains("nova@example.com"));
+    let previous: Vec<(uuid::Uuid, String)> =
+        sqlx::query_as("SELECT user_id, email FROM auth.previous_emails")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(previous, [(ana, "ana@example.com".to_string())]);
 
     let mut events = person_events(&pool, ana).await;
     events.retain(|event| event != "session_started");

@@ -15,7 +15,7 @@ async fn the_owner_turns_the_chat_on_for_one_account_and_each_person_accepts(poo
     let off = json!({
         "status": "off", "text_version": 1, "accepted": false, "can_manage": true,
         "has_conversations": false, "enabled_at": null, "enabled_by_name": null,
-        "personal_books": { "exists": false, "enabled": false },
+        "personal_books": { "exists": false, "enabled": false }, "used_percent": 0,
     });
     assert_eq!(read(&sessions[0]).await, off);
 
@@ -36,6 +36,18 @@ async fn the_owner_turns_the_chat_on_for_one_account_and_each_person_accepts(poo
         (&json!("on"), &json!(true))
     );
     assert!(shown["enabled_at"].is_string() && shown["enabled_by_name"].is_string());
+    sqlx::query(
+        "INSERT INTO assistant.model_calls (id, workspace_id, user_id, answer_id, model, \
+         business_day, reserved_micros, started_at) VALUES ($1, $2, $3, $1, 'invented', \
+         (now() AT TIME ZONE 'America/Sao_Paulo')::date, 2100000, now())",
+    )
+    .bind(Uuid::now_v7())
+    .bind(ana.workspace_id)
+    .bind(ana.user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(read(&sessions[0]).await["used_percent"], 42);
     assert_eq!(read(&sessions[1]).await, off);
     dispatch_all(&app).await;
     let (_, audit) = get_as(&web, &sessions[0], "/api/audit-records").await;
@@ -57,14 +69,19 @@ async fn only_the_owner_turns_it_on_and_without_the_key_it_does_not_exist(pool: 
     let on = json!({ "enabled": true, "text_version": 1 });
     let (status, _) = call(&web, &admin, "PUT", URI, on.clone()).await;
     assert_eq!(status, 403);
-    assert_eq!(
-        get_as(&web, &admin, URI).await.1["data"]["can_manage"],
-        false
-    );
+    let shown = get_as(&web, &admin, URI).await.1["data"].clone();
+    assert_eq!(shown["can_manage"], false);
+    assert_eq!(shown["used_percent"], Value::Null);
 
     let (auth, customers) = contexts(&pool);
-    let without_the_key =
-        http::router(pool.clone(), auth, customers, None, UploadLimits::default());
+    let without_the_key = http::router(
+        pool.clone(),
+        auth,
+        customers,
+        None,
+        roomy(),
+        UploadLimits::default(),
+    );
     let without_the_key = showing_the_active_account(without_the_key);
     let acceptances = format!("{URI}/acceptances");
     let conversation = format!("{URI}/conversations/{}", Uuid::now_v7());
@@ -81,6 +98,7 @@ async fn only_the_owner_turns_it_on_and_without_the_key_it_does_not_exist(pool: 
             json!({ "enabled": "x" }),
         ),
         ("POST", acceptances.as_str(), json!([])),
+        ("POST", "/api/assistant/messages", json!([])),
         ("POST", acceptances.as_str(), json!({ "text_version": 1 })),
     ] {
         let (status, _) = call(&without_the_key, &admin, method, uri, body).await;

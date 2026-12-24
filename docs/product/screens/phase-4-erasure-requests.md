@@ -72,6 +72,8 @@ With an open request for the same item, the button is not there: the notice of s
 | 409 `refused`, others | API message; requests and record are read again behind the sheet |
 | 403, 404, network | shared. After a lost answer: "Não deu para confirmar se o pedido foi enviado. Confira na ficha antes de tentar de novo.", in a notice if the sheet was discarded meanwhile. Contesting and attaching say the same of theirs, in that notice |
 
+**The answer arrives on another page:** each notice of this sheet, also "Pedido enviado", stays until it is closed and gains "É de um cliente que você abriu antes. Veja qual em “Abrir ficha”.", with the buttons "Fechar" and "Abrir ficha". For a removed customer, who has no record: "É de um cliente removido que você abriu antes.", with "Fechar" only. It never says the name. Limits: discarding the sheet of a customer and opening the one of another at the same address (Clientes removidos, or a deal with two customers) does not say whose notice it is; and "Abrir ficha" with the sheet of another customer filled in loses the reason typed there, as leaving the page already does.
+
 ## 3. The notice in the record
 
 One per open request, at the top of the record, below the name and above the first section, so that a term is not missed. For owner, admin and the broker. `Alert` (`role="note"`), icon `CalendarClock`, `h2` "Pedido para apagar {o que}". Warning tone only when the reader can contest or attach and there is a term; neutral otherwise.

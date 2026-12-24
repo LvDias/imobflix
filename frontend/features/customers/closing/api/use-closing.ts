@@ -20,17 +20,19 @@ const readDeal = (id: string, signal?: AbortSignal) =>
 const readContact = (id: string, signal?: AbortSignal) =>
   answer(api.GET("/api/contacts/{id}", { params: { path: { id } }, signal }));
 
-function useSinceOpening<Data>(queryKey: string[], read: (signal: AbortSignal) => Promise<Data>) {
+function useSinceOpening<Data>(queryKey: string[], read: (signal: AbortSignal) => Promise<Data>, enabled = true) {
   const [openedAt] = useState(() => Date.now());
   const { data, dataUpdatedAt, isError, isFetching, refetch } = useQuery({
     queryKey,
     queryFn: ({ signal }) => read(signal),
     refetchOnMount: "always",
+    enabled,
   });
   return { data: dataUpdatedAt >= openedAt ? data : undefined, isError, isFetching, refetch };
 }
 
-export const useDealToClose = (id: string) => useSinceOpening(dealKey(id), (signal) => readDeal(id, signal));
+export const useDealToEnd = (id: string, enabled?: boolean) =>
+  useSinceOpening(dealKey(id), (signal) => readDeal(id, signal), enabled);
 export const useBuyer = (id: string) => useSinceOpening(contactKey(id), (signal) => readContact(id, signal));
 
 export async function findByDocument(document: string) {
@@ -50,13 +52,21 @@ export function useClosingWrites(dealId: string) {
   const queryKey = dealKey(dealId);
   const path = { id: dealId };
 
-  async function refresh() {
+  // With `hasLeft` the deal is not of the agency any more: its page closes, and does not read it again.
+  async function refresh(hasLeft = false) {
     const awaited = ["board", "deals", "deal"];
     void queryClient.invalidateQueries({
       queryKey: ["customers"],
       predicate: ({ queryKey: [, area] }) => area !== "contact" && !awaited.includes(String(area)),
     });
-    await Promise.all(awaited.map((area) => queryClient.invalidateQueries({ queryKey: ["customers", area] })));
+    await Promise.all(
+      awaited.map((area) =>
+        queryClient.invalidateQueries({
+          queryKey: ["customers", area],
+          refetchType: hasLeft && area === "deal" ? "none" : "active",
+        }),
+      ),
+    );
   }
 
   return {

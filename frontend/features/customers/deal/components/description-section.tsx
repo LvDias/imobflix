@@ -2,12 +2,14 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { FormField } from "@/components/shared/form-field";
 import { LeaveDialog, useLeaveGuard } from "@/components/shared/leave-dialog";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { TermsChanged } from "@/components/shared/terms-watch";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
@@ -15,7 +17,19 @@ import { useDealWrites, type Deal } from "../api/use-deal";
 import { descriptionSchema } from "../schemas/deal";
 import { EditButton } from "./edit-button";
 
-export function DescriptionSection({ deal, ...section }: { id: string; title: string; deal: Deal }) {
+// Set while something typed is not saved: asks about it, and goes on only when it is discarded.
+export type AskFirst = React.RefObject<((next: () => void) => void) | null>;
+
+export function DescriptionSection({
+  deal,
+  askFirst,
+  ...section
+}: {
+  id: string;
+  title: string;
+  deal: Deal;
+  askFirst: AskFirst;
+}) {
   const editRef = useRef<HTMLButtonElement>(null);
   const [start, setStart] = useState<Deal>();
   const [reloads, setReloads] = useState(0);
@@ -41,6 +55,7 @@ export function DescriptionSection({ deal, ...section }: { id: string; title: st
           key={reloads}
           deal={start}
           title={section.title}
+          askFirst={askFirst}
           onClose={() => setStart(undefined)}
           onReload={async () => {
             const current = await reload();
@@ -67,18 +82,27 @@ export function DescriptionSection({ deal, ...section }: { id: string; title: st
 function DescriptionForm({
   deal,
   title,
+  askFirst,
   onClose,
   onReload,
 }: {
   deal: Deal;
   title: string;
+  askFirst: AskFirst;
   onClose: () => void;
   onReload: () => Promise<unknown>;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const textRef = {
+    get current() {
+      return formRef.current?.querySelector("textarea") ?? null;
+    },
+  };
   const cancelRef = useRef<HTMLButtonElement>(null);
   const router = useRouter();
   const [asking, setAsking] = useState(false);
   const [exit, setExit] = useState<string>();
+  const [next, setNext] = useState<() => void>();
   const [failure, setFailure] = useState<Error>();
   const { update } = useDealWrites(deal.id);
   const form = useForm({
@@ -88,6 +112,16 @@ function DescriptionForm({
   const { errors, isDirty, isSubmitting } = form.formState;
 
   useLeaveGuard(isDirty, setExit);
+  useImperativeHandle<AskFirst["current"], AskFirst["current"]>(
+    askFirst,
+    () => {
+      if (!isDirty) return null;
+      return (go) => {
+        setNext(() => go);
+      };
+    },
+    [isDirty],
+  );
 
   const submit = form.handleSubmit(async ({ description }) => {
     setFailure(undefined);
@@ -103,6 +137,7 @@ function DescriptionForm({
 
   return (
     <form
+      ref={formRef}
       noValidate
       className="space-y-4"
       onSubmit={(event) => {
@@ -114,6 +149,7 @@ function DescriptionForm({
       <FormField label={title} error={errors.description?.message}>
         {(control) => <Textarea {...control} {...form.register("description")} autoFocus className="min-h-32" />}
       </FormField>
+      <TermsChanged dirty={isDirty} />
       <div className="flex gap-2">
         <Button type="submit" className="h-11 aria-disabled:opacity-50 md:h-9" aria-disabled={isSubmitting}>
           {isSubmitting ? "Salvando…" : "Salvar"}
@@ -132,18 +168,25 @@ function DescriptionForm({
         </Button>
       </div>
       <LeaveDialog
-        open={asking || exit !== undefined}
+        open={asking || exit !== undefined || next !== undefined}
         onStay={() => {
           setAsking(false);
           setExit(undefined);
+          setNext(undefined);
         }}
         onLeave={() => {
-          onClose();
+          flushSync(onClose);
           if (exit) router.push(exit);
+          next?.();
         }}
         fallbackFocus={cancelRef}
+        returnFocus={next && textRef}
         title="Descartar o que você digitou?"
-        description="O que você digitou será perdido."
+        description={
+          next
+            ? "A descrição não foi salva. Se o cliente ou o negócio sair da imobiliária, ela se perde. Para guardar, volte e salve antes."
+            : "O que você digitou será perdido."
+        }
         leaveLabel="Descartar"
       />
     </form>

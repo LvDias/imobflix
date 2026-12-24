@@ -1,0 +1,100 @@
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use auth::{EmailGateway, EmailMessage};
+use customers::{WaitingEmail, WaitingMailer};
+use shared_kernel::UseCaseError;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+pub struct EmailWaitingMailer {
+    pub pool: PgPool,
+    pub email_gateway: Arc<dyn EmailGateway>,
+    pub web_url: String,
+    pub alert_email: Option<String>,
+}
+
+const SUBJECT: &str = "Clientes esperam por você no Imobflix";
+
+fn who_waits(customers: i64) -> String {
+    match customers {
+        1 => "1 cliente que você trouxe espera".into(),
+        many => format!("{many} clientes que você trouxe esperam"),
+    }
+}
+
+impl EmailWaitingMailer {
+    async fn address_of(&self, user_id: Uuid) -> Result<String, UseCaseError> {
+        sqlx::query_scalar("SELECT email FROM auth.users WHERE id = $1 AND deleted_at IS NULL")
+            .bind(user_id)
+            .fetch_optional(&self.pool)
+            .await?
+            .ok_or(UseCaseError::NotFound("user"))
+    }
+}
+
+#[async_trait]
+impl WaitingMailer for EmailWaitingMailer {
+    async fn tell_who_left(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+        customers: i64,
+    ) -> Result<(), UseCaseError> {
+        let message = EmailMessage {
+            id,
+            to: self.address_of(user_id).await?,
+            subject: SUBJECT.into(),
+            text: format!(
+                "Você saiu de uma imobiliária, e {} por você no Imobflix.\n\n\
+                 Para receber, crie a sua conta individual. É grátis:\n{}/criar-conta\n",
+                who_waits(customers),
+                self.web_url
+            ),
+        };
+        self.email_gateway.send(&message).await
+    }
+
+    async fn send(&self, email: &WaitingEmail) -> Result<(), UseCaseError> {
+        let day = email.last_day;
+        let day = format!(
+            "{:02}/{:02}/{}",
+            day.day(),
+            u8::from(day.month()),
+            day.year()
+        );
+        let waiting = who_waits(email.customers as i64);
+        let message = EmailMessage {
+            id: email.id,
+            to: self.address_of(email.user_id).await?,
+            subject: SUBJECT.into(),
+            text: format!(
+                "Você saiu de uma imobiliária, e {waiting} por você no Imobflix.\n\n\
+                 CPF ou CNPJ, RG, endereço, data de nascimento, estado civil, profissão e arquivos \
+                 ficam guardados até o fim do dia {day}. Depois são apagados, e não dá para desfazer. \
+                 Nome, contato, negócios e histórico continuam guardados.\n\n\
+                 Para receber tudo, crie a sua conta individual até essa data. É grátis:\n{}/criar-conta\n",
+                self.web_url
+            ),
+        };
+        self.email_gateway.send(&message).await
+    }
+
+    async fn alert(&self, people: i64) -> Result<(), UseCaseError> {
+        let to = self.alert_email.clone().ok_or_else(|| {
+            UseCaseError::ExternalService("there is no address for alerts".into())
+        })?;
+        let message = EmailMessage {
+            id: Uuid::now_v7(),
+            to,
+            subject: "Imobflix: aviso sobre clientes que esperam não foi enviado".into(),
+            text: format!(
+                "O aviso de que há clientes esperando não saiu hoje. Pessoas sem aviso: {people}.\n\n\
+                 Os documentos desses clientes têm prazo e são apagados mesmo sem o aviso, no máximo \
+                 30 dias depois do fim. Procure \"was not reached\" nos registros da API para ver \
+                 quem é e o motivo.\n"
+            ),
+        };
+        self.email_gateway.send(&message).await
+    }
+}

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { TermsChanged } from "@/components/shared/terms-watch";
 import { LeaveDialog, useLeaveGuard } from "@/components/shared/leave-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Book } from "../../shared/api/use-books";
@@ -45,6 +46,7 @@ function Import({ book, onStarted }: { book: Book; onStarted: (started: boolean)
 
   return (
     <>
+      <TermsChanged dirty={flow.dirty} />
       <FinanceBlock query={flow.catalog} errorText="Não foi possível carregar a importação." skeleton={<StepSkeleton />}>
         {(catalog) => (
           <>

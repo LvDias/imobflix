@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
+import { usePendingArrivals } from "@/features/customers/shared/api/use-arrival";
 import { useErasuresToAnswer } from "@/features/customers/shared/api/use-erasures";
 import { useHasNoContacts } from "@/features/customers/shared/api/use-no-contacts";
 import { useStageNames } from "@/features/customers/shared/api/use-stage-names";
@@ -140,6 +141,24 @@ export function ErasuresBlock() {
           </li>
         ))}
       </ul>
+    </HomeBlock>
+  );
+}
+
+export function ArrivalsBlock() {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const query = usePendingArrivals();
+  if (!query.data) return null;
+  return (
+    <HomeBlock
+      title="Clientes que chegaram"
+      count={query.data}
+      empty=""
+      query={query}
+      headingRef={headingRef}
+      action={<BlockLink href="/clientes?chegada=pendentes">Ver clientes</BlockLink>}
+    >
+      <p className="text-sm">Avise cada um e confira o cadastro.</p>
     </HomeBlock>
   );
 }

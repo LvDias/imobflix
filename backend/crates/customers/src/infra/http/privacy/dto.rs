@@ -7,7 +7,8 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{
     ContactExport, Exported, ExportedActivity, ExportedDeal, ExportedErasureRequest,
-    ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact, KeptValue,
+    ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact, ExportedProperty,
+    KeptValue, OwnedProperty,
 };
 use crate::application::usecases::privacy::list_removed::ListRemovedContactsResponse;
 use crate::application::usecases::privacy::preview_anonymization::PreviewAnonymizationResponse;
@@ -99,7 +100,7 @@ pub struct AnonymizeContactBody {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "closed_on and allowed_on come only with the code retention_period; every other 409 has the usual shape"
+    description = "closed_on, allowed_on and as_owner come only with the code retention_period; every other 409 has the usual shape"
 )]
 pub struct AnonymizeContactErrorBody {
     error: AnonymizeContactErrorDetail,
@@ -117,10 +118,13 @@ struct AnonymizeContactErrorDetail {
     #[serde(with = "iso_date")]
     #[schema(required = false)]
     allowed_on: Date,
+    /// The deal was of a property that was theirs, who may not have been in it.
+    #[schema(required = false)]
+    as_owner: bool,
 }
 
 impl AnonymizeContactErrorBody {
-    pub fn retained(closed_on: Date, allowed_on: Date) -> Self {
+    pub fn retained(closed_on: Date, allowed_on: Date, as_owner: bool) -> Self {
         Self {
             error: AnonymizeContactErrorDetail {
                 code: "retention_period",
@@ -128,6 +132,7 @@ impl AnonymizeContactErrorBody {
                 field: None,
                 closed_on,
                 allowed_on,
+                as_owner,
             },
         }
     }
@@ -144,8 +149,32 @@ struct SharedDealDto {
 }
 
 #[derive(Serialize, ToSchema)]
+struct OwnedPropertyDto {
+    id: Uuid,
+    #[schema(example = "IM-0042")]
+    code: String,
+    title: String,
+    is_removed: bool,
+    has_other_owners: bool,
+}
+
+impl From<OwnedProperty> for OwnedPropertyDto {
+    fn from(property: OwnedProperty) -> Self {
+        Self {
+            id: property.id,
+            code: property.code,
+            title: property.title,
+            is_removed: property.is_removed,
+            has_other_owners: property.has_other_owners,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
 struct AnonymizationPreviewDto {
     deals_with_other_people: Vec<SharedDealDto>,
+    /// What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand.
+    properties: Vec<OwnedPropertyDto>,
     /// The last day to contest a request made today, for the whole customer or one item. Null when erasing needs no request.
     #[serde(serialize_with = "iso_date::option::serialize")]
     #[schema(value_type = Option<String>, format = Date)]
@@ -171,6 +200,7 @@ impl From<PreviewAnonymizationResponse> for AnonymizationPreviewResponse {
         Self {
             data: AnonymizationPreviewDto {
                 deals_with_other_people,
+                properties: preview.properties.into_iter().map(Into::into).collect(),
                 contest_until: preview.contest_until,
             },
         }
@@ -409,6 +439,85 @@ pub struct ContactExportDto {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     previous_contacts: Vec<ExportedPreviousContactDto>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    properties: Vec<ExportedDto<ExportedPropertyDto>>,
+    /// The closings of a deal about a property that was theirs at the time, which keep the data for 5 years.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    closings_as_owner: Vec<ExportedOwnerClosingDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ExportedOwnerClosingDto {
+    #[serde(with = "iso_date")]
+    closed_on: Date,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "What the person owns. status, purpose, category and property_tax_period have the values of PropertyDto"
+)]
+struct ExportedPropertyDto {
+    #[schema(example = "IM-0042")]
+    code: String,
+    #[serde(with = "time::serde::rfc3339")]
+    linked_at: OffsetDateTime,
+    title: String,
+    status: String,
+    purpose: String,
+    category: String,
+    state: String,
+    city: String,
+    district: String,
+    zip_code: Option<String>,
+    street: Option<String>,
+    number: Option<String>,
+    complement: Option<String>,
+    block: Option<String>,
+    unit: Option<String>,
+    condominium_name: Option<String>,
+    reference_points: Vec<String>,
+    registry_number: Option<String>,
+    sale_price_cents: Option<i64>,
+    rent_cents: Option<i64>,
+    condominium_fee_cents: Option<i64>,
+    property_tax_cents: Option<i64>,
+    property_tax_period: Option<String>,
+    description: Option<String>,
+    private_notes: Option<String>,
+}
+
+impl From<ExportedProperty> for ExportedPropertyDto {
+    fn from(property: ExportedProperty) -> Self {
+        Self {
+            code: property.code,
+            linked_at: property.linked_at,
+            title: property.title,
+            status: property.status,
+            purpose: property.purpose,
+            category: property.category,
+            state: property.state,
+            city: property.city,
+            district: property.district,
+            zip_code: property.zip_code,
+            street: property.street,
+            number: property.number,
+            complement: property.complement,
+            block: property.block,
+            unit: property.unit,
+            condominium_name: property.condominium_name,
+            reference_points: property.reference_points,
+            registry_number: property.registry_number,
+            sale_price_cents: property.sale_price_cents,
+            rent_cents: property.rent_cents,
+            condominium_fee_cents: property.condominium_fee_cents,
+            property_tax_cents: property.property_tax_cents,
+            property_tax_period: property.property_tax_period,
+            description: property.description,
+            private_notes: property.private_notes,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -520,6 +629,12 @@ impl From<ContactExport> for ContactExportResponse {
                 follow_ups: exported(export.follow_ups, Into::into),
                 kept_values: export.kept_values.into_iter().map(Into::into).collect(),
                 files_of_removed_deals: export.files_of_removed_deals,
+                properties: exported(export.properties, Into::into),
+                closings_as_owner: export
+                    .closings_as_owner
+                    .into_iter()
+                    .map(|closed_on| ExportedOwnerClosingDto { closed_on })
+                    .collect(),
                 previous_contacts: export
                     .previous_contacts
                     .into_iter()

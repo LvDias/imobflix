@@ -117,6 +117,7 @@ pub struct PropertyRow {
     registered_by_member_id: Uuid,
     status: String,
     version: i64,
+    anonymized_at: Option<OffsetDateTime>,
     created_at: OffsetDateTime,
     updated_at: OffsetDateTime,
     has_price_history: bool,
@@ -162,7 +163,7 @@ pub struct PropertyRow {
 
 pub fn columns() -> String {
     format!(
-        "p.id, p.workspace_id, p.code_number, p.registered_by_member_id, p.status, p.version, \
+        "p.id, p.workspace_id, p.code_number, p.registered_by_member_id, p.status, p.version, p.anonymized_at, \
          p.created_at, p.updated_at, EXISTS (SELECT 1 FROM properties.price_changes c \
          WHERE c.workspace_id = p.workspace_id AND c.property_id = p.id \
          AND c.from_cents IS NOT NULL) AS has_price_history, p.{}",
@@ -228,6 +229,7 @@ impl TryFrom<PropertyRow> for StoredProperty {
                 registered_by_member_id: row.registered_by_member_id,
                 status: stored("properties.status", Status::parse(&row.status))?,
                 version: row.version,
+                anonymized_at: row.anonymized_at,
                 data,
             }),
             has_price_history: row.has_price_history,

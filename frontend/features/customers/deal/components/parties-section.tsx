@@ -5,9 +5,11 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
+import { shownElement } from "@/components/shared/shown-element";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { rowAfter } from "@/components/shared/focus-next";
+import { formatDay } from "@/features/customers/shared/components/dates";
 import { partyRoleLabels } from "@/features/customers/shared/components/history-text";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { isRestricted, RestrictedData } from "@/features/customers/shared/components/restricted-data";
@@ -16,6 +18,7 @@ import { DealSheet } from "./deal-sheet";
 import { EditButton } from "./edit-button";
 import { useFailureReport } from "./failure-report";
 import { personFieldLabel } from "./missing";
+import { IncludeOwners } from "./owners-to-include";
 import { NewPartyForm, PartyRoleForm, toPartyBody, type Customer } from "./party-forms";
 import { useSheet, type SheetControl } from "@/features/customers/shared/components/use-sheet";
 
@@ -49,6 +52,7 @@ export function PartiesSection({
   const [registered, setRegistered] = useState<Customer | null>(null);
   const role = useSheet(headingRef);
   const landingRef = useRef<HTMLElement>(null);
+  const focusRow = (contactId: string) => shownElement(`#${rowId(contactId)}`);
   const mainChange = useMainChange(parties);
 
   useEffect(() => {
@@ -92,6 +96,7 @@ export function PartiesSection({
           Adicionar participante
         </Button>
       )}
+      <IncludeOwners deal={deal} headingRef={headingRef} onIncluded={focusRow} />
       <DealSheet title="Adicionar participante" deal={deal} control={adding}>
         {(props) => (
           <NewPartyForm
@@ -100,7 +105,7 @@ export function PartiesSection({
             onRegistered={setRegistered}
             onAdded={(contactId) => {
               setRegistered(null);
-              adding.landOn(() => document.getElementById(rowId(contactId)));
+              adding.landOn(() => focusRow(contactId));
             }}
           />
         )}
@@ -115,7 +120,7 @@ export function PartiesSection({
 }
 
 function PartyRow({
-  party: { access, contact_id, is_main, name, role, whatsapp },
+  party: { access, contact_id, is_main, left_on, name, role, whatsapp },
   deal,
   headingRef,
   landingRef,
@@ -151,7 +156,7 @@ function PartyRow({
     <li ref={rowRef} id={rowId(contact_id)} tabIndex={-1} className="space-y-3 py-3 text-sm first:pt-0">
       <div className="space-y-1">
         <p className="flex flex-wrap items-center gap-2">
-          {access === "deal" ? (
+          {access === "deal" || left_on ? (
             <span className="min-w-0 font-semibold wrap-anywhere">{name}</span>
           ) : (
             <Link href={`/clientes/${contact_id}`} className="min-w-0 font-semibold text-primary underline wrap-anywhere">
@@ -164,6 +169,11 @@ function PartyRow({
           <span>{partyRoleLabels[role]}</span>
           {whatsapp && <span className="tabular-nums">{formatInternationalPhone(whatsapp)}</span>}
         </p>
+        {left_on && (
+          <p>
+            O cadastro foi entregue ao corretor em <time dateTime={left_on}>{formatDay(left_on)}</time>.
+          </p>
+        )}
         {isRestricted(missing) && <RestrictedData />}
         {known.length > 0 && <p>Falta: {known.map((field) => personFieldLabel(field, known)).join(", ")}</p>}
       </div>

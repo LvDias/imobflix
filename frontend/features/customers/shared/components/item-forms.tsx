@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { useForm, type UseFormReturn } from "react-hook-form";
 import type { z } from "zod";
 import { FormField } from "@/components/shared/form-field";
+import { TermsChanged } from "@/components/shared/terms-watch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
@@ -33,6 +34,7 @@ function useItemForm(
   });
   return {
     form,
+    dirty: form.formState.isDirty,
     pending: form.formState.isSubmitting,
     onSubmit: (event: React.FormEvent) => {
       event.preventDefault();
@@ -47,7 +49,7 @@ export function NewItemForm({
   onAdded,
   ...item
 }: Item & { noun: string; onAdd: (text: string) => Promise<unknown>; onAdded: () => void }) {
-  const { form, pending, onSubmit } = useItemForm(item, "", async (text, { reset, setFocus }) => {
+  const { form, dirty, pending, onSubmit } = useItemForm(item, "", async (text, { reset, setFocus }) => {
     await onAdd(text);
     setFocus("text");
     reset();
@@ -59,6 +61,7 @@ export function NewItemForm({
         <FormField label={item.label} error={form.formState.errors.text?.message}>
           {(control) => <Input {...control} {...form.register("text")} autoComplete="off" readOnly={pending} />}
         </FormField>
+        <TermsChanged dirty={dirty} />
       </div>
       <Button
         type="submit"
@@ -78,7 +81,7 @@ export function EditItemForm({
   onClose,
   ...item
 }: Item & { text: string; onSave: (text: string) => Promise<unknown>; onClose: () => void }) {
-  const { form, pending, onSubmit } = useItemForm(item, text, async (typed) => {
+  const { form, dirty, pending, onSubmit } = useItemForm(item, text, async (typed) => {
     try {
       if (typed !== text) await onSave(typed);
     } catch (error) {
@@ -107,6 +110,7 @@ export function EditItemForm({
       <FormField label={item.label} error={form.formState.errors.text?.message}>
         {(control) => <Input {...control} {...form.register("text")} autoComplete="off" autoFocus />}
       </FormField>
+      <TermsChanged dirty={dirty} />
       <div className="flex gap-2">
         <Button type="submit" className="h-11 aria-disabled:opacity-50 md:h-9" aria-disabled={pending}>
           {pending ? "Salvando…" : "Salvar"}

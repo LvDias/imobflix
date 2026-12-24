@@ -11,12 +11,12 @@ All need `customer:manage` (owner and admin) and the web channel. In an agency, 
 | `POST /contacts/{id}/merge-comparison` | the same as the merge; also needs `customer:document` | `different`: `document`, `rg` or none. What both have and is not equal, never a number nor its ending. In an agency, refused like the merge, first when one is in a held deal and then by origin, before comparing |
 | `POST /contacts/{id}/merge` | `version`, `other_id`, `other_version` | `{ id, version }` of the one that stays (`{id}`) |
 | `POST /contacts/{id}/exports` | none; also needs `customer:document` | everything kept about the person, as JSON; the browser saves the file |
-| `GET /contacts/{id}/anonymize` | none | `deals_with_other_people` (`id`, `property_title`, `is_removed`), to show before confirming |
+| `GET /contacts/{id}/anonymize` | none | `deals_with_other_people` (`id`, `property_title`, `is_removed`) and `properties` (`id`, `code`, `title`, `is_removed`, `has_other_owners`), to show before confirming |
 | `POST /contacts/{id}/anonymize` | `name`, typed to confirm | 204 |
 | `GET /contacts/removed` | query `text` (name or WhatsApp), `page`, `per_page` | `id`, `name`, `whatsapp_last_digits`, `removed_at`, `takes_a_request` (another person brought the customer), `has_open_request` (one about the whole customer is open); the last removed first |
 
 - **Merge:** 409 `conflict` when one of them changed after the comparison; 422 on `document` when the CPF or CNPJ differ; 422 `opposite_sides`, with `error.deal`, when one buys and the other sells in the same deal.
-- **Anonymize:** 422 on `name` when it is another name (case, accents and spaces do not matter); 409 `retention_period`, with `closed_on` and `allowed_on`, when the person is in a deal closed less than 5 years ago. The date is checked before the name. A reopened deal has no close date anymore, so its 5 years count from the day of its last closing in the history (`deal_closed`): the day it was registered, never earlier than the real one. Who left the deal after a closing (`party_removed`) is held by that closing too.
+- **Anonymize:** 422 on `name` when it is another name (case, accents and spaces do not matter); 409 `retention_period`, with `closed_on` and `allowed_on`, when the person is in a deal closed less than 5 years ago. The date is checked before the name. A reopened deal has no close date anymore, so its 5 years count from the day of its last closing in the history (`deal_closed`): the day it was registered, never earlier than the real one. Who left the deal after a closing (`party_removed`) is held by that closing too. So is who owned the property of the deal when it closed, even without being in the deal, after leaving the property and after the deal is reopened; then `as_owner` is true.
 - After anonymizing, `GET /contacts/{id}` answers `Pessoa removida` with `anonymized_on`, and every other route of the contact answers 404. After a merge, the old link answers 404.
 - **Removed from the list:** "Remover" only hides a customer. Export and both routes of anonymizing accept a removed one, with every rule above, and `POST /contacts/{id}/erasure-requests` too; every other route answers 404, and nothing brings it back. The list has only what is needed to find the person, without the anonymized and the merged ones: a merged record goes with the one that stayed. `files_of_removed_deals` in the export counts the files that are still stored but that no route opens.
 
@@ -25,6 +25,11 @@ All need `customer:manage` (owner and admin) and the web channel. In an agency, 
 The export also brings what was removed and is still stored, with `is_removed: true` (the name of a removed file is already empty). "Nobody else" below means nobody else who was not anonymized; **a removed deal is erased whoever is in it.**
 
 The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fails when a table or column is created. Decide the three columns below, change the repository, this list and the list of the test.
+
+**The properties the person owns** are in another module and follow in the same transaction (`docs/adr/0004-owned-properties-transaction.md`): a merge moves them, the export brings them with the registry number and without a word about another owner, and anonymizing empties the ones that nobody else owns. Its own tests look at the columns of `properties`. A customer who owns a property that was not removed cannot be removed (409 `refused`). Two limits:
+
+- The description and the private notes of a property with two owners go in the export of each one, and may name the other. The screen says to review them before handing the file over [to confirm with the lawyer].
+- With `PROPERTIES_ENABLED` off after being used, the owner of a property still cannot be removed, and nobody can open the property to take them out. They can be anonymized.
 
 | Table | Merge | Export | Anonymize |
 |---|---|---|---|
@@ -38,7 +43,8 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `contact_documents` and the object in the bucket | moves | list, without the content | of the person, and of the deals with nobody else: name erased, row removed, object deleted after the commit. If that fails, the 6-hour cleanup deletes it |
 | `contact_labels` | moves, without repeating | names | deleted |
 | `deal_parties` | moves; the strongest role stays | role of the person | stays, pointing to `Pessoa removida` |
-| `deals` | version goes up | property, stage, value, dates; loss reason and texts only with nobody else in it | with nobody else: `description`, `contract_url` and `external_reference` erased. Property, amounts and dates stay |
+| `closing_owners` | moves, without repeating | the date of each closing, in `closings_as_owner` | stays: ids and date |
+| `deals` | version goes up | property, stage, value, dates; loss reason and texts only with nobody else in it | with nobody else: `description`, `contract_url` and `external_reference` erased. Property, amounts and dates stay, and `property_id`, which only points to the registered property |
 | `deal_checklist_items` | no | only with nobody else in the deal | same rule: text erased and removed |
 | `hold_facts` (`customers-ownership.md`) | no | no data of the person | ended, in the deals that are erased |
 | `ownership_requests` (`customers-ownership.md`) | moves; refused while one is open | destination, state, reason and date, without who asked | the open one is cancelled; `reason` erased, also in the merged ones |
@@ -49,7 +55,13 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `departures` | nothing | no | no data of the customer |
 | `departure_contacts`, `departure_deals` | refused (409) while the customer is in a held deal | no | stay: ids, dates and state |
 | `departure_fields` | same | of a held customer, the value, in `kept_values`, when it is neither the current one nor already there; never the list, nor a word about a departure [to confirm: LGPD, art. 18, II] | deleted; a request about one item deletes only that line |
-| `departure_files` | same | no | deleted, also the lines of other customers that point to an erased file |
+| `departure_files` | same | no | deleted, also the lines of other customers that point to an erased file, or to one without a customer named in a deal the person is or was in |
+| `departure_follow_ups` | nothing | no | stay: ids |
+| `departure_settlements`, `departure_commissions` | refused (409) while the customer is in a held deal | no | stay: the property, amounts and days, no data of the customer |
+| `departure_contests` | same | no | the reason is erased in every deal the person is or was in, also under a merged record |
+| `departure_packages`, `departure_package_fields`, `departure_package_files`, `departure_package_deals` | nothing: who left is not merged | no [to confirm: LGPD, art. 18, II] | the content erased, with `erased_at`; the lines of the values, of the files and of the deals of this customer alone deleted. So are, in the package of anybody else, the files without a customer named of the deals the person is or was in. A request about one item or file deletes only its line. The objects in the bucket leave with the cleanup of the departures, up to 18 hours later. The arrival does the same with the package it delivers; the lines of `departure_fields` stay until the original goes, for a restore. The content of a deal goes with the last of its customers |
+| `arrivals` | moves, unless the kept one also arrived; `repeated_document_of` follows the merge | no | `missing_files` emptied: a file name may say who the person is. The rest is ids, days and names of items, never which account they came from |
+| `departure_wait_emails` | nothing | no | nothing: the person who waits and the day, never a customer |
 | `stages`, `labels`, `deal_labels`, `deal_assignees` | no | stage name | no data of the person |
 
 Rows already removed are treated too. Outside `customers`, the outbox and the audit only ever had masked values, and keep them.

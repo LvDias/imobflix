@@ -12,16 +12,18 @@ pub enum NoticeKind {
     TwoFactorEnabled,
     TwoFactorDisabled,
     SecondStepBlocked,
+    DataDownloaded,
 }
 
 impl NoticeKind {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::PasswordChanged,
         Self::EmailChanged,
         Self::PhoneChanged,
         Self::TwoFactorEnabled,
         Self::TwoFactorDisabled,
         Self::SecondStepBlocked,
+        Self::DataDownloaded,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -32,6 +34,7 @@ impl NoticeKind {
             Self::TwoFactorEnabled => "two_factor_enabled",
             Self::TwoFactorDisabled => "two_factor_disabled",
             Self::SecondStepBlocked => "second_step_blocked",
+            Self::DataDownloaded => "data_downloaded",
         }
     }
 

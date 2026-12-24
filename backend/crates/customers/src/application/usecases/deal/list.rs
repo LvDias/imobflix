@@ -11,6 +11,7 @@ use crate::application::queries::{DealFilter, DealQuery, DealSort};
 pub struct ListDealsRequest {
     pub search: DealSearch,
     pub contact_id: Option<Uuid>,
+    pub property_id: Option<Uuid>,
     pub stage_id: Option<Uuid>,
     pub stopped: bool,
     pub sort: DealSort,
@@ -52,6 +53,7 @@ impl ListDealsUseCase {
         let members = self.members.list(actor.workspace_id()).await?;
         let filter = DealFilter {
             contact_id: request.contact_id,
+            property_id: request.property_id,
             stage_id: request.stage_id,
             stopped_since: request.stopped.then(|| now - self.stopped_after),
             ..request.search.into_filter(actor, &members)?
@@ -92,7 +94,7 @@ mod tests {
             Arc::new(InMemoryMemberDirectory::default()),
             Duration::days(7),
         );
-        let contact_id = Some(Uuid::now_v7());
+        let [contact_id, property_id] = [Uuid::now_v7(); 2].map(Some);
         let request = |customer: &str| ListDealsRequest {
             search: DealSearch {
                 customer: Some(customer.into()),
@@ -100,6 +102,7 @@ mod tests {
                 ..DealSearch::default()
             },
             contact_id,
+            property_id,
             stage_id: None,
             stopped: true,
             sort: DealSort::LongestStopped,
@@ -114,6 +117,7 @@ mod tests {
         assert_eq!(filter.customer.as_deref(), Some("Ana"));
         assert_eq!(filter.property, None);
         assert_eq!(filter.contact_id, contact_id);
+        assert_eq!(filter.property_id, property_id);
         let since = filter.stopped_since.unwrap();
         assert!(clock::now() - since >= Duration::days(7));
 

@@ -1,9 +1,9 @@
 use shared_kernel::clock;
 
 use super::*;
-use crate::enterprise::entities::Contact;
+use crate::enterprise::entities::{Contact, StayReason};
 use crate::enterprise::value_objects::{Origin, Ownership};
-use crate::test_support::{actor, encryption, full_contact_data};
+use crate::test_support::{actor, encryption, full_contact_data, insert_contact, insert_deal};
 
 #[sqlx::test(migrations = "./migrations")]
 async fn another_workspace_reads_nothing_of_who_leaves(pool: PgPool) {
@@ -32,4 +32,53 @@ async fn another_workspace_reads_nothing_of_who_leaves(pool: PgPool) {
         let detail = repository.contact(reader, leaver, contact.id()).await;
         assert_eq!(detail.unwrap().is_some(), expected == 1);
     }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn who_was_taken_out_of_a_deal_is_still_someone_else_in_it(pool: PgPool) {
+    let workspace_id = Uuid::now_v7();
+    let leaver = Leaver {
+        member_id: Uuid::now_v7(),
+        user_id: Uuid::now_v7(),
+    };
+    let mine = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let agencys = insert_contact(&pool, workspace_id, "Caio Inventado").await;
+    let deal = insert_deal(&pool, &[&mine]).await;
+    for sql in [
+        "UPDATE customers.contacts SET ownership = 'broker', owner_member_id = $4 WHERE id = $2 AND $1 <> $3",
+        "INSERT INTO customers.contact_documents (id, workspace_id, deal_id, kind, file_name, storage_key, \
+         content_type, size_bytes, sender_member_id, created_at, updated_at) \
+         SELECT $2, $1, $3, 'other', 'rg.pdf', 'contact-documents/rg.pdf', 'application/pdf', 2, $4, now(), now()",
+    ] {
+        sqlx::query(sql)
+            .bind(workspace_id)
+            .bind(mine.id())
+            .bind(deal.id())
+            .bind(leaver.member_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let repository = PostgresDepartureRepository::new(pool.clone(), encryption());
+    let seen = async || {
+        let reader = Scope::everything_in(workspace_id);
+        let detail = repository.contact(reader, leaver, mine.id()).await.unwrap();
+        let detail = detail.unwrap();
+        (detail.files[0].at_departure.stays(), detail.has_mixed_deal)
+    };
+    assert_eq!(seen().await, (None, false));
+
+    sqlx::query(
+        "INSERT INTO customers.activities (id, workspace_id, deal_id, contact_id, kind, details, occurred_at, \
+         created_at, updated_at) VALUES ($1, $2, $3, $4, 'party_removed', $5, now(), now(), now())",
+    )
+    .bind(Uuid::now_v7())
+    .bind(workspace_id)
+    .bind(deal.id())
+    .bind(agencys.id())
+    .bind(serde_json::json!({ "role": { "role": "seller" } }))
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(seen().await, (Some(StayReason::NamesSomeoneElse), true));
 }

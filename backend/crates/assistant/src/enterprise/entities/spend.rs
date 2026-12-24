@@ -35,6 +35,11 @@ impl Ceilings {
         account: 1_000_000,
     };
 
+    /// Of the ceiling of the account, rounded down and never above 100.
+    pub fn percent_of_account(&self, spent: i64) -> i32 {
+        (spent * 100 / self.account).clamp(0, 100) as i32
+    }
+
     pub fn reached(&self, spent: &Spent, reserve: i64) -> Option<Reached> {
         if spent.questions_today >= QUESTIONS_A_DAY {
             return Some(Reached::Day);
@@ -73,6 +78,24 @@ pub struct ModelCall {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_percentage_is_whole_rounded_down_and_stops_at_100() {
+        let ceilings = Ceilings {
+            everyone: 1,
+            account: 5_000_000,
+        };
+        for (spent, percent) in [
+            (0, 0),
+            (49_999, 0),
+            (50_000, 1),
+            (4_999_999, 99),
+            (5_000_000, 100),
+            (6_000_000, 100),
+        ] {
+            assert_eq!(ceilings.percent_of_account(spent), percent, "{spent}");
+        }
+    }
 
     #[test]
     fn a_reserve_that_passes_any_ceiling_is_refused_and_one_that_fits_exactly_is_not() {

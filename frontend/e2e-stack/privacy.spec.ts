@@ -419,7 +419,7 @@ test("someone removed from the list is found, exported and anonymized, and leave
     await page.goto(`/clientes/${bia.id}`);
     await region(page, "Dados e privacidade").getByRole("button", { name: "Remover cliente" }).click();
     const dialog = page.getByRole("alertdialog");
-    await expect(dialog).toContainText("Os dados continuam guardados. Quem tem negócios ou arquivos não pode ser removido. Para apagar de vez, use Anonimizar");
+    await expect(dialog).toContainText("Os dados continuam guardados. Quem tem negócios, imóveis ou arquivos não pode ser removido. Para apagar de vez, use Anonimizar");
     await dialog.getByRole("button", { name: /^Remover/ }).click();
     await expect(page.getByText("Cliente removido.")).toBeVisible();
     expect((await call(context, "GET", `/contacts/${bia.id}`)).status).toBe(404);

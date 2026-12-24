@@ -18,15 +18,19 @@ import { LoadingRows } from "@/features/customers/shared/components/loading-rows
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
 import { ApiError } from "@/lib/api/client";
-import { anonymizeContact, type Retention } from "../api/use-privacy";
+import { anonymizeContact, type AnonymizationPreview, type Retention } from "../api/use-privacy";
 import { customers, useFinalWrite, type CustomerList } from "./use-final-write";
-import { WhatIsErased, type SharedDeal } from "./what-is-erased";
+import { WhatHappensToProperties } from "./what-happens-to-properties";
+import { WhatIsErased } from "./what-is-erased";
 
 const schema = z.object({ name: z.string().trim().min(1, "O nome não confere.") });
 const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404;
 
-function retentionText({ closed_on, allowed_on }: Retention) {
-  return `Este cliente participou de um negócio fechado em ${formatDay(closed_on)}. Precisamos guardar estes dados até ${formatDay(allowed_on)}.`;
+function retentionText({ closed_on, allowed_on, as_owner }: Retention) {
+  const reason = as_owner
+    ? "Esta pessoa era proprietária do imóvel de um negócio fechado em"
+    : "Este cliente participou de um negócio fechado em";
+  return `${reason} ${formatDay(closed_on)}. Precisamos guardar estes dados até ${formatDay(allowed_on)}.`;
 }
 
 type Props = { contact: Person; list?: CustomerList; onExport?: () => void; onAsk?: () => void };
@@ -85,7 +89,7 @@ function Anonymization({ contact, list = customers, onExport, onAsk, busyRef }: 
     <AnonymizeForm
       contact={contact}
       list={list}
-      deals={query.data.deals_with_other_people}
+      preview={query.data}
       onExport={onExport}
       onAsk={onAsk}
       onRetained={setRetention}
@@ -97,14 +101,14 @@ function Anonymization({ contact, list = customers, onExport, onAsk, busyRef }: 
 function AnonymizeForm({
   contact,
   list,
-  deals,
+  preview,
   onExport,
   onAsk,
   onRetained,
   busyRef,
 }: Props & {
   list: CustomerList;
-  deals: SharedDeal[];
+  preview: AnonymizationPreview;
   onRetained: (retention: Retention) => void;
   busyRef: React.RefObject<boolean>;
 }) {
@@ -113,6 +117,7 @@ function AnonymizeForm({
   const [failure, setFailure] = useState<Error>();
   const form = useForm({ resolver: zodResolver(schema), defaultValues: { name: "" } });
   const { errors, isDirty } = form.formState;
+  const erasesProperties = preview.properties.some(({ has_other_owners }) => !has_other_owners);
   const fieldRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -146,7 +151,8 @@ function AnonymizeForm({
         </SaveFailure>
       )}
       <div className="space-y-4 text-sm">
-        <WhatIsErased id={id} deals={deals} />
+        <WhatIsErased id={id} deals={preview.deals_with_other_people} />
+        <WhatHappensToProperties id={`${id}-properties`} properties={preview.properties} />
         <p>Negócios de que esta pessoa já saiu não aparecem aqui e podem ainda citar o nome dela.</p>
         <p id={`${id}-again`}>
           Confira também se a pessoa está em Clientes ou em Removidos com outro cadastro.
@@ -174,7 +180,7 @@ function AnonymizeForm({
             <Input
               {...control}
               {...form.register("name")}
-              aria-describedby={[control["aria-describedby"], id, `${id}-again`].filter(Boolean).join(" ")}
+              aria-describedby={[control["aria-describedby"], id, erasesProperties && `${id}-properties`, `${id}-again`].filter(Boolean).join(" ")}
               autoComplete="off"
               spellCheck={false}
               readOnly={pending}

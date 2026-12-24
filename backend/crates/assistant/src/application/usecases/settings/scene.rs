@@ -10,7 +10,7 @@ use super::get::{GetSettingsRequest, GetSettingsUseCase, Settings};
 use crate::application::members::{AssistantMember, FixedMembers};
 use crate::application::records::FixedRecords;
 use crate::application::repositories::fakes::{
-    InMemoryConversationRepository, InMemorySettingsRepository,
+    InMemoryConversationRepository, InMemorySettingsRepository, InMemorySpendRepository,
 };
 use crate::context::{AssistantConfig, Workspaces};
 use crate::enterprise::entities::Ceilings;
@@ -21,6 +21,7 @@ pub struct Scene {
     pub broker: Actor,
     pub chat_of_the_owner: Actor,
     pub repository: Arc<InMemorySettingsRepository>,
+    pub spend: Arc<InMemorySpendRepository>,
     members: Arc<FixedMembers>,
 }
 
@@ -44,6 +45,7 @@ impl Scene {
             broker: actor(members[1].user_id, Channel::Web),
             chat_of_the_owner: actor(members[0].user_id, Channel::Assistant),
             repository: Arc::default(),
+            spend: Arc::default(),
             members: Arc::new(FixedMembers(members.to_vec())),
         }
     }
@@ -55,8 +57,10 @@ impl Scene {
             self.repository.clone(),
             Arc::new(FixedRecords(Default::default())),
             Arc::new(InMemoryConversationRepository::default()),
+            self.spend.clone(),
         );
-        let response = use_case.handle(actor, GetSettingsRequest).await?;
+        let request = GetSettingsRequest { now: clock::now() };
+        let response = use_case.handle(actor, request).await?;
         Ok(response.data)
     }
 

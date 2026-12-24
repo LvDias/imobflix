@@ -18,6 +18,27 @@ pub enum HoldReason {
     Documentation,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContestReason {
+    Lost,
+    LeftDocumentation,
+}
+
+impl ContestReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Lost => "lost",
+            Self::LeftDocumentation => "left_documentation",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        [Self::Lost, Self::LeftDocumentation]
+            .into_iter()
+            .find(|reason| reason.as_str() == value)
+    }
+}
+
 /// A hold fact of who leaves. The facts of anyone else say nothing about this departure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HoldFact {

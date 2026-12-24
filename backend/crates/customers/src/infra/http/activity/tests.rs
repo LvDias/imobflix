@@ -44,8 +44,15 @@ async fn app(pool: &PgPool, people: &[(&Actor, &str)]) -> Router {
         members = members.with(person.workspace_id(), member);
     }
     super::router(&CustomersContext {
+        property_directory: Arc::new(
+            crate::application::ports::fakes::InMemoryPropertyDirectory::default(),
+        ),
+        property_lock: Arc::new(
+            crate::application::ports::fakes::InMemoryPropertyDirectory::default(),
+        ),
         managers: Arc::new(crate::infra::database::TheseManagers::default()),
         passwords: Arc::new(crate::application::ports::fakes::FakePasswordCheck),
+        properties: crate::test_support::no_properties(),
         site_form_limits: Default::default(),
         pool: pool.clone(),
         encryption: encryption(),
@@ -250,6 +257,14 @@ async fn every_change_of_a_deal_reads_with_names_and_without_ids(pool: PgPool) {
             None,
             json!({ "reason": { "reason": "other" } }),
             json!({ "reason": "other", "text": "Mudou" }),
+        ),
+        (
+            "deal_lost",
+            None,
+            None,
+            None,
+            Value::Null,
+            json!({ "reason": null, "text": null }),
         ),
         (
             "deal_reopened",

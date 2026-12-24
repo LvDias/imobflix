@@ -1,9 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
 import { useId } from "react";
 import type { FieldValues, Path, UseFormReturn } from "react-hook-form";
-import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, isTermsOutdated } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { staleVersion } from "@/components/shared/messages";
+import { TermsRefusal } from "@/components/shared/terms-watch";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 
@@ -31,6 +32,7 @@ export function SaveFailure({
   onReload?: () => Promise<unknown>;
   children?: React.ReactNode;
 }) {
+  if (isTermsOutdated(error)) return <TermsRefusal />;
   const stale = error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
   return (
     <div ref={focusOnMount} tabIndex={-1}>

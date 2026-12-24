@@ -77,7 +77,11 @@ options!(Section {
     Location = "location",
     Description = "description",
     PrivateNotes = "private_notes",
+    Owners = "owners",
+    RegistryNumber = "registry_number",
 });
+
+options!(PhotoStatus { Preparing = "preparing", Ready = "ready", Failed = "failed" });
 
 impl Purpose {
     pub fn has_sale(self) -> bool {
@@ -97,6 +101,12 @@ impl Status {
             Self::Available | Self::Reserved | Self::OffMarket => true,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuildingUse {
+    Residential,
+    Commercial,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,6 +130,15 @@ impl Category {
             }
             Self::Lot | Self::Land => Family::Land,
             Self::Smallholding | Self::CountryPlace | Self::Farm => Family::Rural,
+        }
+    }
+
+    /// Land may become either one.
+    pub fn building_use(self) -> Option<BuildingUse> {
+        match self.family() {
+            Family::Apartment | Family::House => Some(BuildingUse::Residential),
+            Family::Commercial => Some(BuildingUse::Commercial),
+            Family::Land | Family::Rural => None,
         }
     }
 

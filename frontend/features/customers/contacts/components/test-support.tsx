@@ -68,6 +68,7 @@ export function serveRecord(contact: () => Schemas["ContactDto"] = () => bia) {
   server.use(
     http.get("*/api/contacts/:id", () => HttpResponse.json({ data: contact() })),
     http.get("*/api/contacts/:id/timeline", () => list([])),
+    http.get("*/api/contacts/:id/arrival", () => HttpResponse.json({ data: null })),
     http.get("*/api/contacts/:id/consents", () => list([])),
     http.get("*/api/follow-ups", () => list([])),
     http.get("*/api/erasure-requests", () => list([])),

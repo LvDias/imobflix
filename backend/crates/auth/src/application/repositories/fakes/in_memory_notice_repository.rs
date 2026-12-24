@@ -43,6 +43,7 @@ impl NoticeRepository for InMemoryNoticeRepository {
             ClaimedNotice {
                 notice: notice.clone(),
                 attempts: *attempts,
+                signs_in: true,
             }
         }))
     }

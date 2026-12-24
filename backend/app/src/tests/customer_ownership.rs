@@ -54,14 +54,25 @@ pub(super) async fn agency(pool: &PgPool) -> (Uuid, [Person; 3]) {
         .await
         .unwrap();
     }
+    // As the acceptance of the invitation does; the owner accepts nothing.
+    sqlx::query(
+        "INSERT INTO auth.rule_acceptances (id, workspace_id, member_id, workspace_name, \
+         text_version, hold_days, accepted_at) \
+         SELECT gen_random_uuid(), $1, id, 'Imobiliária Inventada', 1, 90, '2026-01-01' \
+         FROM auth.members WHERE workspace_id = $1 AND role <> 'owner'",
+    )
+    .bind(workspace_id)
+    .execute(pool)
+    .await
+    .unwrap();
     (workspace_id, people)
 }
 
-async fn wait_for_a_lock(pool: &PgPool) {
+pub(super) async fn wait_for_a_lock(pool: &PgPool) {
     wait_for_locks(pool, 1).await;
 }
 
-async fn wait_for_locks(pool: &PgPool, expected: i64) {
+pub(super) async fn wait_for_locks(pool: &PgPool, expected: i64) {
     for _ in 0..1_000 {
         let blocked: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM pg_stat_activity \
@@ -223,6 +234,24 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
     let none = Value::Null;
     vec![
         ("GET", c, at(c, contact), none.clone()),
+        (
+            "GET",
+            "/api/contacts/{id}/arrival",
+            at("/api/contacts/{id}/arrival", contact),
+            none.clone(),
+        ),
+        (
+            "POST",
+            "/api/contacts/{id}/arrival/told",
+            at("/api/contacts/{id}/arrival/told", contact),
+            none.clone(),
+        ),
+        (
+            "POST",
+            "/api/contacts/{id}/arrival/reviewed",
+            at("/api/contacts/{id}/arrival/reviewed", contact),
+            none.clone(),
+        ),
         (
             "GET",
             "/api/departure-preview/customers/{id}",
@@ -444,6 +473,12 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
         ),
         (
             "POST",
+            "/api/deals/{id}/release",
+            at("/api/deals/{id}/release", deal),
+            versioned(json!({})),
+        ),
+        (
+            "POST",
             "/api/deals/{id}/place",
             at("/api/deals/{id}/place", deal),
             versioned(json!({ "stage_id": stage, "place": "first" })),
@@ -621,6 +656,18 @@ const ABOUT_NO_CUSTOMER: [&str; 12] = [
     "PUT /api/lead-forms/{id}/key",
 ];
 
+// Proved in departures.rs: one side is the person who left, and the other owner and admin.
+const OF_A_DEPARTURE: [&str; 8] = [
+    "GET /api/departures",
+    "GET /api/departures/{id}",
+    "POST /api/departures/{id}/deals/{deal_id}/commission-answer",
+    "POST /api/departures/{id}/deals/{deal_id}/contest",
+    "GET /api/member-departures",
+    "GET /api/member-departures/{id}",
+    "POST /api/member-departures/{id}/deals/{deal_id}/commission",
+    "POST /api/member-departures/{id}/deals/{deal_id}/contest-answer",
+];
+
 fn search_body(route: &str) -> Value {
     match route {
         "/api/contacts/matches" => {
@@ -723,6 +770,7 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
                     "/attachment",
                     "/reveals",
                     "/closing-answer",
+                    "/release",
                 ];
                 ends.iter()
                     .chain(&manager_only)
@@ -776,6 +824,7 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
     assert_eq!(snapshot(&pool).await, before);
 
     covered.extend(ABOUT_NO_CUSTOMER.map(String::from));
+    covered.extend(OF_A_DEPARTURE.map(String::from));
     let routes = customer_routes();
     assert!(routes.len() > 50, "{}", routes.len());
     assert_eq!(

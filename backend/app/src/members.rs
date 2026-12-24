@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use async_trait::async_trait;
 use auth::{ManagerGuard, Role, WorkspaceKind};
 use customers::{AccountManagers, Member, MemberDirectory, needs_answer_of};
@@ -41,6 +43,41 @@ impl MemberDirectory for AuthMemberDirectory {
     ) -> Result<Option<i64>, UseCaseError> {
         accepted_hold_days(&mut *self.pool.acquire().await?, workspace_id, member_id).await
     }
+
+    async fn individual_account_of(&self, user_id: Uuid) -> Result<Option<Uuid>, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        individual_account_of(&mut conn, user_id).await
+    }
+
+    async fn accepted_names(
+        &self,
+        memberships: &[(Uuid, Uuid)],
+    ) -> Result<HashMap<Uuid, String>, UseCaseError> {
+        let (accounts, members): (Vec<Uuid>, Vec<Uuid>) = memberships.iter().copied().unzip();
+        let names: Vec<(Uuid, String)> = sqlx::query_as(
+            "SELECT DISTINCT ON (member_id) member_id, workspace_name FROM auth.rule_acceptances \
+             WHERE (workspace_id, member_id) IN (SELECT * FROM unnest($1::uuid[], $2::uuid[])) \
+             ORDER BY member_id, accepted_at DESC, id DESC",
+        )
+        .bind(accounts)
+        .bind(members)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(names.into_iter().collect())
+    }
+}
+
+async fn individual_account_of(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+) -> Result<Option<Uuid>, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT workspace_id FROM auth.members WHERE user_id = $1 AND role = 'owner' \
+         AND kind = 'individual' AND deleted_at IS NULL",
+    )
+    .bind(user_id)
+    .fetch_optional(conn)
+    .await?)
 }
 
 pub async fn list(
@@ -107,6 +144,14 @@ impl AccountManagers for ManagersOfAccount {
         .bind(workspace_id)
         .fetch_all(conn)
         .await?)
+    }
+
+    async fn owns_individual_account(
+        &self,
+        conn: &mut PgConnection,
+        user_id: Uuid,
+    ) -> Result<bool, UseCaseError> {
+        Ok(individual_account_of(conn, user_id).await?.is_some())
     }
 }
 

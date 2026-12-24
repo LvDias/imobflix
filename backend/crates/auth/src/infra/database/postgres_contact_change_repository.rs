@@ -141,6 +141,17 @@ impl ContactChangeRepository for PostgresContactChangeRepository {
             .bind(phone.as_e164()),
         };
         let mut savepoint = tx.begin().await?;
+        if code.channel() == ContactChannel::Email {
+            sqlx::query(
+                "INSERT INTO auth.previous_emails (user_id, email, replaced_at) \
+                 SELECT id, email, $2 FROM auth.users WHERE id = $1 \
+                 ON CONFLICT (user_id, email) DO UPDATE SET replaced_at = excluded.replaced_at",
+            )
+            .bind(change.user_id())
+            .bind(now)
+            .execute(&mut *savepoint)
+            .await?;
+        }
         let updated = update.execute(&mut *savepoint).await;
         match updated {
             Ok(result) if result.rows_affected() == 1 => {

@@ -1,5 +1,10 @@
 mod options;
+mod owner;
+mod photo;
 mod property;
+mod registry_number;
+
+use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::Request;
@@ -8,18 +13,38 @@ use axum::response::Response;
 use shared_kernel::{Actor, UseCaseError};
 use utoipa::OpenApi;
 
+use crate::application::usecases::photo::PhotoDesk;
+use crate::application::usecases::photo::list_covers::ListCoversUseCase;
 use crate::context::PropertiesContext;
+use crate::infra::database::PostgresPhotoRepository;
 
 pub struct ApiDoc;
 
 impl OpenApi for ApiDoc {
     fn openapi() -> utoipa::openapi::OpenApi {
-        property::ApiDoc::openapi()
+        let mut doc = property::ApiDoc::openapi();
+        doc.merge(photo::ApiDoc::openapi());
+        doc.merge(owner::ApiDoc::openapi());
+        doc.merge(registry_number::ApiDoc::openapi());
+        doc
     }
 }
 
 pub fn router(context: &PropertiesContext) -> Router {
-    property::router(context).layer(middleware::from_fn(hide_from_agencies))
+    let photos = PhotoDesk {
+        property_desk: property::desk(context),
+        photo_repository: Arc::new(PostgresPhotoRepository::new(
+            context.pool.clone(),
+            context.photo_space.clone(),
+        )),
+        storage: context.storage.clone(),
+    };
+    let covers = Arc::new(ListCoversUseCase::new(photos.clone()));
+    let routes = property::router(context, covers.clone())
+        .merge(photo::router(photos))
+        .merge(owner::router(context, covers))
+        .merge(registry_number::router(context));
+    routes.layer(middleware::from_fn(hide_from_agencies))
 }
 
 async fn hide_from_agencies(

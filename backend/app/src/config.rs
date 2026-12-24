@@ -1,6 +1,7 @@
 use std::env;
 use std::net::{IpAddr, Ipv4Addr};
-use std::num::NonZeroUsize;
+use std::num::{NonZeroU32, NonZeroUsize};
+use std::sync::Arc;
 
 use auth::{
     AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits, Email, PhoneCodeBudget, TermsSchedule,
@@ -10,8 +11,10 @@ use shared_kernel::S3Config;
 use time::Duration;
 
 use crate::gateways::{Gateways, gateways};
+use crate::photo_space::ServerDisk;
 use crate::storage::StorageConfig;
 use crate::uploads::UploadLimits;
+use properties::PhotoSpace;
 
 const EXAMPLE_KEYS: [&str; 3] = [
     "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -27,6 +30,7 @@ pub struct Config {
     pub gateways: Gateways,
     pub storage: StorageConfig,
     pub upload_limits: UploadLimits,
+    pub photo_space: PhotoSpace,
 }
 
 impl Config {
@@ -43,6 +47,11 @@ impl Config {
         let gateways = gateways(development, |name| {
             env::var(name).ok().filter(|value| !value.is_empty())
         })?;
+        refuse_departure_routines(
+            env::var("DEPARTURE_PACKAGES_ENABLED").ok().as_deref(),
+            env::var("DEPARTURE_WAIT_TERM_ENABLED").ok().as_deref(),
+            env::var("DEPARTURE_ORIGINALS_TERM_ENABLED").ok().as_deref(),
+        )?;
         let web_url = web_url(&env::var("WEB_URL").unwrap_or_default(), development)?;
         Ok(Self {
             database_url: env::var("DATABASE_URL")
@@ -89,6 +98,7 @@ impl Config {
             gateways,
             storage: storage(&web_url, development)?,
             upload_limits: upload_limits(|name| env::var(name).ok())?,
+            photo_space: photo_space(|name| env::var(name).ok())?,
         })
     }
 }
@@ -256,6 +266,35 @@ fn agency_creation_enabled(value: Option<&str>) -> Result<bool, String> {
     }
 }
 
+/// Both erase for good, and neither may be on yet. The documents that wait never go before the original:
+/// the CPF would leave the package and stay hidden in the agency.
+fn refuse_departure_routines(
+    packages: Option<&str>,
+    wait: Option<&str>,
+    originals: Option<&str>,
+) -> Result<(), String> {
+    let is_on = |name: &str, value: Option<&str>| match value {
+        None | Some("" | "false") => Ok(false),
+        Some("true") => Ok(true),
+        Some(_) => Err(format!("{name} must be true or false")),
+    };
+    if is_on("DEPARTURE_PACKAGES_ENABLED", packages)? {
+        return Err("DEPARTURE_PACKAGES_ENABLED: this version cannot copy who left yet".into());
+    }
+    let wait = is_on("DEPARTURE_WAIT_TERM_ENABLED", wait)?;
+    if is_on("DEPARTURE_ORIGINALS_TERM_ENABLED", originals)? {
+        return Err(
+            "DEPARTURE_ORIGINALS_TERM_ENABLED: this version cannot erase the originals".into(),
+        );
+    }
+    if wait {
+        return Err(
+            "DEPARTURE_WAIT_TERM_ENABLED needs DEPARTURE_ORIGINALS_TERM_ENABLED".to_string(),
+        );
+    }
+    Ok(())
+}
+
 fn sign_up_open(value: Option<&str>) -> Result<bool, String> {
     match value {
         None | Some("true") => Ok(true),
@@ -280,6 +319,25 @@ fn person_event_retention(days: &str) -> Result<Option<Duration>, String> {
     }
 }
 
+/// 20 GB for everybody until the disk of the server is measured.
+fn photo_space(read: impl Fn(&str) -> Option<String>) -> Result<PhotoSpace, String> {
+    let bytes = |name: &str, default: u32| {
+        let gigabytes = match read(name).filter(|value| !value.is_empty()) {
+            None => Ok(default),
+            Some(value) => value
+                .parse::<NonZeroU32>()
+                .map(NonZeroU32::get)
+                .map_err(|_| format!("{name} must be empty or a whole number from 1 up")),
+        };
+        gigabytes.map(|gigabytes| i64::from(gigabytes) * 1_000_000_000)
+    };
+    Ok(PhotoSpace {
+        account_bytes: bytes("PROPERTY_PHOTOS_MAX_GB", 10)?,
+        total_bytes: bytes("PROPERTY_PHOTOS_TOTAL_GB", 20)?,
+        disk: Arc::new(ServerDisk),
+    })
+}
+
 fn upload_limits(read: impl Fn(&str) -> Option<String>) -> Result<UploadLimits, String> {
     let number = |name: &str, default| match read(name).filter(|value| !value.is_empty()) {
         None => Ok(default),
@@ -297,6 +355,10 @@ fn upload_limits(read: impl Fn(&str) -> Option<String>) -> Result<UploadLimits, 
         per_account_per_day: number(
             "FILE_UPLOADS_PER_ACCOUNT_PER_DAY",
             default.per_account_per_day,
+        )?,
+        photos_per_person_per_hour: number(
+            "PROPERTY_PHOTOS_PER_PERSON_PER_HOUR",
+            default.photos_per_person_per_hour,
         )?,
         at_once: number("FILE_UPLOADS_AT_ONCE", default.at_once)?,
         at_once_per_account: number(
@@ -436,6 +498,20 @@ mod tests {
     }
 
     #[test]
+    fn the_space_of_photos_is_in_whole_gigabytes() {
+        let space = |value: &str| photo_space(|_| Some(value.to_string()));
+        let default = space("").ok().unwrap();
+        assert_eq!(
+            (default.account_bytes, default.total_bytes),
+            (10_000_000_000, 20_000_000_000)
+        );
+        assert_eq!(space("35").ok().unwrap().total_bytes, 35_000_000_000);
+        for invalid in ["0", "-1", "1.5", "10 GB"] {
+            assert!(space(invalid).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
     fn one_person_never_has_the_whole_limit_of_uploads() {
         let limits = |set: &[(&str, &str)]| {
             upload_limits(|name| {
@@ -500,6 +576,35 @@ mod tests {
         assert_eq!(agency_creation_enabled(Some("true")), Ok(true));
         for value in ["1", "TRUE", "on", " true"] {
             assert!(agency_creation_enabled(Some(value)).is_err(), "{value}");
+        }
+    }
+
+    #[test]
+    fn the_terms_of_a_departure_cannot_be_turned_on_yet() {
+        for off in [None, Some(""), Some("false")] {
+            assert_eq!(refuse_departure_routines(off, off, off), Ok(()));
+        }
+        let refused =
+            |wait, originals| refuse_departure_routines(None, wait, originals).unwrap_err();
+        assert!(refused(Some("true"), None).contains("needs"));
+        assert!(refused(Some("true"), Some("true")).contains("cannot"));
+        assert!(refused(None, Some("true")).contains("cannot"));
+        assert!(refused(Some("1"), None).contains("true or false"));
+        for (value, reason) in [("true", "cannot copy"), ("1", "true or false")] {
+            let error = refuse_departure_routines(Some(value), None, None).unwrap_err();
+            assert!(error.contains(reason), "{error}");
+        }
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            for name in [
+                "DEPARTURE_PACKAGES_ENABLED",
+                "DEPARTURE_WAIT_TERM_ENABLED",
+                "DEPARTURE_ORIGINALS_TERM_ENABLED",
+            ] {
+                assert!(compose.contains(&format!("{name}: ${{{name}:-false}}")));
+            }
         }
     }
 

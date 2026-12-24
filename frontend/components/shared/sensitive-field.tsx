@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { formatDocument } from "./document-number";
+import { isTermsOutdated } from "./failure-text";
 import { FieldProblem } from "./field-problem";
-import { actionForbidden, tooManyAttempts } from "./messages";
+import { actionForbidden, termsWaiting, tooManyAttempts } from "./messages";
 import { formatPhone } from "./phone-field";
 
 type Masked = components["schemas"]["MaskedDto"];
@@ -28,6 +29,7 @@ function masked({ type, ending }: Masked) {
 }
 
 export function revealFailure(error: Error | null, tooMany = tooManyAttempts) {
+  if (isTermsOutdated(error)) return termsWaiting;
   if (error instanceof ApiError && error.status === 403) return actionForbidden;
   if (error instanceof ApiError && error.status === 429) return tooMany(error.retryAfter);
   return "Não foi possível mostrar. Tente de novo.";
@@ -49,7 +51,7 @@ type SensitiveFieldProps = {
   saved: Masked | null | undefined;
   editing: boolean;
   // Without it, the value can only be read.
-  onEdit?: () => void;
+  onEdit?: (opener: HTMLElement) => void;
   onCancel: () => void;
   help?: string;
   tooManyReveals?: (retryAfterSeconds?: number) => string;
@@ -137,9 +139,9 @@ function RecordField({
               name={name}
               className="h-11 md:h-9"
               autoFocus={returning}
-              onClick={() => {
+              onClick={(event) => {
                 reset();
-                onEdit();
+                onEdit(event.currentTarget);
               }}
             >
               Alterar{" "}<span className="sr-only">{label}</span>

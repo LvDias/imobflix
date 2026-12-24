@@ -1,0 +1,83 @@
+use std::collections::HashSet;
+
+use async_trait::async_trait;
+use shared_kernel::{OutboxEvent, UseCaseError};
+use uuid::Uuid;
+
+use crate::application::ports::PreparedVersion;
+use crate::enterprise::entities::Photo;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PhotoAlbum {
+    pub version: i64,
+    pub photos: Vec<Photo>,
+}
+
+pub struct PhotoOrder {
+    pub version: i64,
+    pub ids: Vec<Uuid>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Registered {
+    New,
+    Repeated(Uuid),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Recorded {
+    Saved,
+    /// The property takes no photos now, or somebody else already recorded them.
+    Ignored,
+    /// Nothing points to the files any more.
+    PhotoGone,
+}
+
+#[async_trait]
+pub trait PhotoRepository: Send + Sync {
+    async fn album(
+        &self,
+        workspace_id: Uuid,
+        property_id: Uuid,
+    ) -> Result<PhotoAlbum, UseCaseError>;
+    async fn check_room(&self, photo: &Photo) -> Result<Registered, UseCaseError>;
+    async fn register(&self, photo: &Photo, audit: OutboxEvent)
+    -> Result<Registered, UseCaseError>;
+    /// The first ready photo of each property that has one.
+    async fn covers(
+        &self,
+        workspace_id: Uuid,
+        property_ids: &[Uuid],
+    ) -> Result<Vec<Photo>, UseCaseError>;
+    async fn reorder(
+        &self,
+        workspace_id: Uuid,
+        property_id: Uuid,
+        order: PhotoOrder,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError>;
+    async fn set_caption(
+        &self,
+        photo: &Photo,
+        caption: Option<String>,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError>;
+    /// Only a photo that failed. The others stay as they are.
+    async fn prepare_again(&self, photo: &Photo, audit: OutboxEvent) -> Result<(), UseCaseError>;
+    async fn remove(&self, photo: &Photo, audit: OutboxEvent) -> Result<(), UseCaseError>;
+    /// Any account: only the job that prepares photos calls it. Gives how many times it was taken.
+    async fn take_next(&self) -> Result<Option<(Photo, i16)>, UseCaseError>;
+    async fn record_versions(
+        &self,
+        photo: &Photo,
+        versions: &[PreparedVersion],
+    ) -> Result<Recorded, UseCaseError>;
+    /// Not the fault of the photo: this time does not count, and the next one waits as long as it already waited.
+    async fn postpone(&self, photo: &Photo) -> Result<(), UseCaseError>;
+    async fn record_failure(&self, photo: &Photo) -> Result<(), UseCaseError>;
+    /// Of every account, originals and versions.
+    async fn used_bytes(&self) -> Result<i64, UseCaseError>;
+    /// Every account that has or had a property.
+    async fn workspace_ids(&self) -> Result<Vec<Uuid>, UseCaseError>;
+    async fn file_ids(&self, workspace_id: Uuid) -> Result<HashSet<Uuid>, UseCaseError>;
+}

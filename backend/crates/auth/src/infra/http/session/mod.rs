@@ -17,7 +17,7 @@ use crate::application::ports::Secrets;
 use crate::application::usecases::session::end::{EndSessionRequest, EndSessionUseCase};
 use crate::application::usecases::session::end_all::EndAllSessionsUseCase;
 use crate::application::usecases::session::get_current_user::{
-    GetCurrentUserRequest, GetCurrentUserResponse, GetCurrentUserUseCase,
+    GetCurrentUserRequest, GetCurrentUserResponse, GetCurrentUserUseCase, PendingAcceptance,
 };
 use crate::application::usecases::session::list::{ListSessionsRequest, ListSessionsUseCase};
 use crate::application::usecases::session::refresh::{
@@ -29,7 +29,7 @@ use crate::application::usecases::session::switch_workspace::{
     SwitchWorkspaceRequest, SwitchWorkspaceUseCase,
 };
 use crate::context::AuthContext;
-use crate::enterprise::entities::{Member, PendingTerms, Session, TermsNotice};
+use crate::enterprise::entities::{Member, Session, TermsNotice};
 use crate::infra::crypto::AccessTokenKeys;
 use crate::infra::database::{
     PostgresMembershipRepository, PostgresSessionRepository, PostgresTwoFactorRepository,
@@ -172,21 +172,25 @@ struct OwnWorkspaceDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated"
+    description = "version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated. Only then active_workspace_id is the active account of this session, null when there is none or when one must be chosen, and owns_an_account says whether the person is the owner of any account they are in; before that day they are null and false"
 )]
 struct PendingTermsDto {
     version: String,
     #[schema(format = Date)]
     effective_on: String,
     outdated: bool,
+    active_workspace_id: Option<Uuid>,
+    owns_an_account: bool,
 }
 
-impl From<PendingTerms> for PendingTermsDto {
-    fn from(pending: PendingTerms) -> Self {
+impl From<PendingAcceptance> for PendingTermsDto {
+    fn from(pending: PendingAcceptance) -> Self {
         Self {
-            version: pending.version,
-            effective_on: pending.effective_on.to_string(),
-            outdated: pending.is_outdated,
+            version: pending.terms.version,
+            effective_on: pending.terms.effective_on.to_string(),
+            outdated: pending.terms.is_outdated,
+            active_workspace_id: pending.active_workspace_id,
+            owns_an_account: pending.owns_an_account,
         }
     }
 }

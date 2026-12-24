@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::application::audit::{deal_event, erasure_request_event};
 use crate::application::ports::AccountPeople;
 use crate::application::repositories::traits::{
-    DealOutcome, DealRepository, RequestsToErase, StageRepository,
+    DealOutcome, DealRepository, HoldTakes, RequestsToErase, StageRepository,
 };
 use crate::enterprise::entities::{Deal, DealData, HistoryChange};
 use crate::enterprise::value_objects::text::{self, LONG};
@@ -85,6 +85,7 @@ impl ReopenDealUseCase {
         ];
         let audit = |change| erasure_request_event(actor, "deal_reopened", change);
         let outcome = DealOutcome {
+            actor,
             before: &before,
             after: &after,
             change: HistoryChange::DealReopened {
@@ -97,6 +98,7 @@ impl ReopenDealUseCase {
                 shown: Vec::new(),
                 audit: &audit,
             }),
+            confirmed: HoldTakes::default(),
         };
         self.deal_repository
             .conclude(actor.into(), outcome, actor.user_id())
