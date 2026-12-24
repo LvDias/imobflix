@@ -10,6 +10,11 @@ import { Button } from "@/components/ui/button";
 import { priceKindLabels } from "../../shared/options";
 import { useAuthorizationNotices } from "../api/use-authorization-notices";
 
+const purposeText = (purposes: (keyof typeof priceKindLabels)[]) =>
+  purposes
+    .map((purpose, index) => (index === 0 ? priceKindLabels[purpose] : priceKindLabels[purpose].toLowerCase()))
+    .join(" e ");
+
 // Only when there is something to say: loading or failing must not push the day's work around.
 export function AuthorizationNoticesBlock() {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -39,7 +44,7 @@ export function AuthorizationNoticesBlock() {
               {title}
             </Link>
             <p className="text-muted-foreground">
-              {code} · {purposes.map((purpose) => priceKindLabels[purpose]).join(" e ")}
+              {code} · {purposeText(purposes)}
             </p>
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span>

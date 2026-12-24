@@ -93,6 +93,23 @@ describe("the files of a property", () => {
     expect(sent).toEqual([{ kind: "floor_plan", address: expect.not.stringContaining("planta"), name: "planta%20t%C3%A9rrea.pdf" }]);
   });
 
+  it("reads the property again when it takes no more files", async () => {
+    server.use(
+      http.post(path, () =>
+        HttpResponse.json({ error: { code: "refused", field: null, message: "Este imóvel foi removido." } }, { status: 409 }),
+      ),
+    );
+    const { client } = open();
+    client.setQueryData(["properties", "imovel"], {});
+    await userEvent.selectOptions(await screen.findByLabelText("Tipo do documento"), "Planta");
+    await userEvent.upload(
+      screen.getByLabelText("Arquivo", { selector: "input" }),
+      new NodeFile(["%PDF"], "planta.pdf", { type: "application/pdf" }) as unknown as File,
+    );
+    expect(await screen.findByText("Este imóvel foi removido.")).toBeInTheDocument();
+    expect(client.getQueryState(["properties", "imovel"])?.isInvalidated).toBe(true);
+  });
+
   it("opens the address of the file of this property", async () => {
     const replace = vi.fn();
     vi.spyOn(window, "open").mockReturnValue({ location: { replace }, close: vi.fn() } as unknown as Window);

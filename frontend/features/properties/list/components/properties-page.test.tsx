@@ -1,3 +1,4 @@
+import { Activity } from "react";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -101,6 +102,23 @@ describe("list", () => {
       per_page: "20",
     });
     expect(screen.getByRole("button", { name: "Filtros (8)" })).toBeInTheDocument();
+  });
+
+  it("forgets a refused search when the page is left", async () => {
+    const page = (mode: "visible" | "hidden") => (
+      <NuqsTestingAdapter hasMemory>
+        <Activity mode={mode}>
+          <PropertiesPage />
+        </Activity>
+      </NuqsTestingAdapter>
+    );
+    const { rerender } = renderSignedIn(page("visible"));
+    await userEvent.type(screen.getByRole("searchbox"), "529.982.247-25");
+    await waitFor(() => expect(screen.queryByRole("table")).not.toBeInTheDocument());
+    rerender(page("hidden"));
+    rerender(page("visible"));
+    expect(await screen.findByRole("table")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox")).toHaveValue("");
   });
 
   it("ignores in the address what the API would refuse", async () => {

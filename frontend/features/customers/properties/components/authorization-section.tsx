@@ -109,6 +109,11 @@ function Authorizations({ property, headingRef }: { property: OfferedProperty; h
   const owners = usePropertyOwners(property);
   const { canWrite } = usePropertyAccess();
   const registering = useSheet(headingRef);
+  const correcting = useSheet(headingRef);
+  const ending = useSheet(headingRef);
+  const sending = useSheet(headingRef);
+  // The sheets are out of the list: what is typed stays when a new reading moves the authorization, or takes its buttons.
+  const [chosen, setChosen] = useState<Authorization>();
   const [showsEarlier, setShowsEarlier] = useState(false);
 
   async function reload(id?: string): Promise<AuthorizationStart | undefined> {
@@ -118,52 +123,57 @@ function Authorizations({ property, headingRef }: { property: OfferedProperty; h
     ]);
     if (!list.data || !people.data) return;
     const authorization = list.data.find((one) => one.id === id);
+    // Gone, for example with the data of who gave it: a correction must not become a new one.
+    if (id && !authorization) return;
     return startOf(people.data.owners, list.data, authorization);
   }
+  const reloadChosen = async () => (await reload(chosen?.id))?.authorization;
 
   return (
-    <RecordBlock query={query} headingRef={headingRef} what="as autorizações">
-      {(all) => {
-        const earlier = all.filter(({ is_changeable }) => !is_changeable);
-        const draw = (authorization: Authorization) => (
-          <AuthorizationItem
-            key={authorization.id}
-            authorization={authorization}
-            all={all}
-            owners={owners.data?.owners}
-            property={property}
-            canWrite={canWrite}
-            headingRef={headingRef}
-            reload={reload}
-          />
-        );
-        const hasOwner = owners.data?.owners.some(({ is_removed }) => !is_removed);
-        return (
-          <>
-            {all.length > earlier.length && (
-              <ul className="divide-y">{all.filter(({ is_changeable }) => is_changeable).map(draw)}</ul>
-            )}
-            {canWrite && owners.isError && !owners.data && (
-              <p className="text-sm text-muted-foreground">
-                Para registrar uma autorização, é preciso carregar os proprietários.
-              </p>
-            )}
-            {canWrite && owners.data && !hasOwner && (
-              <div className="space-y-2">
+    <>
+      <RecordBlock query={query} headingRef={headingRef} what="as autorizações">
+        {(all) => {
+          const earlier = all.filter(({ is_changeable }) => !is_changeable);
+          const draw = (authorization: Authorization) => (
+            <AuthorizationItem
+              key={authorization.id}
+              authorization={authorization}
+              canCorrect={Boolean(owners.data)}
+              propertyId={property.id}
+              canWrite={canWrite}
+              headingRef={headingRef}
+              onOpen={(sheet, opener) => {
+                setChosen(authorization);
+                ({ correcting, ending, sending })[sheet].show(opener);
+              }}
+            />
+          );
+          const hasOwner = owners.data?.owners.some(({ is_removed }) => !is_removed);
+          return (
+            <>
+              {all.length > earlier.length && (
+                <ul className="divide-y">{all.filter(({ is_changeable }) => is_changeable).map(draw)}</ul>
+              )}
+              {canWrite && owners.isError && !owners.data && (
                 <p className="text-sm text-muted-foreground">
-                  Para registrar uma autorização, adicione antes um proprietário ao imóvel.
+                  Para registrar uma autorização, é preciso carregar os proprietários.
                 </p>
-                <Button
-                  variant="outline"
-                  className="h-11 md:h-9"
-                  onClick={() => shownElement("#proprietarios")?.focus()}
-                >
-                  Ir para Proprietários
-                </Button>
-              </div>
-            )}
-            {canWrite && owners.data && hasOwner && (
-              <>
+              )}
+              {canWrite && owners.data && !hasOwner && (
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground">
+                    Para registrar uma autorização, adicione antes um proprietário ao imóvel.
+                  </p>
+                  <Button
+                    variant="outline"
+                    className="h-11 md:h-9"
+                    onClick={() => shownElement("#proprietarios")?.focus()}
+                  >
+                    Ir para Proprietários
+                  </Button>
+                </div>
+              )}
+              {canWrite && owners.data && hasOwner && (
                 <Button
                   variant="outline"
                   className="h-11 w-fit md:h-9"
@@ -171,33 +181,55 @@ function Authorizations({ property, headingRef }: { property: OfferedProperty; h
                 >
                   Registrar autorização
                 </Button>
-                <PropertySheet
-                  title="Registrar autorização"
-                  data={startOf(owners.data.owners, all)}
-                  reload={() => reload()}
-                  control={registering}
-                >
-                  {(props) => <AuthorizationForm {...props} propertyId={property.id} purpose={property.purpose} />}
-                </PropertySheet>
-              </>
-            )}
-            {earlier.length > 0 && (
-              <div className="space-y-4 border-t pt-4">
-                <Button
-                  variant="outline"
-                  className="h-11 w-fit md:h-9"
-                  aria-expanded={showsEarlier}
-                  onClick={() => setShowsEarlier(!showsEarlier)}
-                >
-                  Autorizações anteriores ({earlier.length})
-                </Button>
-                {showsEarlier && <ul className="divide-y">{earlier.map(draw)}</ul>}
-              </div>
-            )}
-          </>
-        );
-      }}
-    </RecordBlock>
+              )}
+              {earlier.length > 0 && (
+                <div className="space-y-4 border-t pt-4">
+                  <Button
+                    variant="outline"
+                    className="h-11 w-fit md:h-9"
+                    aria-expanded={showsEarlier}
+                    onClick={() => setShowsEarlier(!showsEarlier)}
+                  >
+                    Autorizações anteriores ({earlier.length})
+                  </Button>
+                  {showsEarlier && <ul className="divide-y">{earlier.map(draw)}</ul>}
+                </div>
+              )}
+            </>
+          );
+        }}
+      </RecordBlock>
+      {query.data && owners.data && (
+        <PropertySheet
+          title="Registrar autorização"
+          data={startOf(owners.data.owners, query.data)}
+          reload={() => reload()}
+          control={registering}
+        >
+          {(props) => <AuthorizationForm {...props} propertyId={property.id} purpose={property.purpose} />}
+        </PropertySheet>
+      )}
+      {chosen && query.data && owners.data && (
+        <PropertySheet
+          title="Corrigir autorização"
+          data={startOf(owners.data.owners, query.data, chosen)}
+          reload={() => reload(chosen.id)}
+          control={correcting}
+        >
+          {(props) => <AuthorizationForm {...props} propertyId={property.id} purpose={property.purpose} />}
+        </PropertySheet>
+      )}
+      {chosen && (
+        <>
+          <PropertySheet title="Encerrar autorização" data={chosen} reload={reloadChosen} control={ending}>
+            {(props) => <EndingForm {...props} propertyId={property.id} />}
+          </PropertySheet>
+          <PropertySheet title="Arquivo assinado" data={chosen} reload={reloadChosen} control={sending}>
+            {(props) => <SignedFileForm {...props} propertyId={property.id} />}
+          </PropertySheet>
+        </>
+      )}
+    </>
   );
 }
 
@@ -218,31 +250,25 @@ function feeText({ fee_cents, fee_percentage }: Authorization) {
 
 function AuthorizationItem({
   authorization,
-  all,
-  owners,
-  property,
+  canCorrect,
+  propertyId,
   canWrite,
   headingRef,
-  reload,
+  onOpen,
 }: {
   authorization: Authorization;
-  all: Authorization[];
-  owners?: PropertyOwner[];
-  property: OfferedProperty;
+  canCorrect: boolean;
+  propertyId: string;
   canWrite: boolean;
   headingRef: Heading;
-  reload: (id: string) => Promise<AuthorizationStart | undefined>;
+  onOpen: (sheet: "correcting" | "ending" | "sending", opener: HTMLElement) => void;
 }) {
   const { id, ended_on, ends_on, exclusive_until, file, is_changeable, is_exclusive, purpose, standing, starts_on } =
     authorization;
-  const correcting = useSheet(headingRef);
-  const ending = useSheet(headingRef);
-  const sending = useSheet(headingRef);
   const [showsChanges, setShowsChanges] = useState(false);
-  const { readAgain } = useAuthorizationWrites(property.id);
-  const { opening, open } = useFileTab(() => authorizationFileAddress(property.id, id), readAgain);
+  const { readAgain } = useAuthorizationWrites(propertyId);
+  const { opening, open } = useFileTab(() => authorizationFileAddress(propertyId, id), readAgain);
   const about = `da autorização para ${purposeTexts[purpose].toLowerCase()} de ${formatDay(starts_on)}`;
-  const reloadOne = async () => (await reload(id))?.authorization;
   const button = "h-11 aria-disabled:opacity-50 md:h-9";
 
   return (
@@ -254,7 +280,7 @@ function AuthorizationItem({
       <Values>
         <Value label="Início">{formatDay(starts_on)}</Value>
         <Value label="Fim">{ends_on ? formatDay(ends_on) : "Prazo indeterminado"}</Value>
-        {ended_on && <Value label="Encerrada, com último dia em">{formatDay(ended_on)}</Value>}
+        {ended_on && <Value label={standing === "ended" ? "Encerrada, com último dia em" : "Último dia"}>{formatDay(ended_on)}</Value>}
         <Value label="Quem autorizou">
           {authorization.signers.map(({ contact_id, is_removed, name }) => (
             <span key={contact_id} className="block">
@@ -289,18 +315,18 @@ function AuthorizationItem({
           </Button>
         )}
         {canWrite && (
-          <Button variant="outline" className={button} onClick={(event) => sending.show(event.currentTarget)}>
+          <Button variant="outline" className={button} onClick={(event) => onOpen("sending", event.currentTarget)}>
             {file ? "Trocar arquivo" : "Enviar arquivo"}
             <span className="sr-only"> {about}</span>
           </Button>
         )}
-        {canWrite && is_changeable && owners && (
-          <Button variant="outline" className={button} onClick={(event) => correcting.show(event.currentTarget)}>
+        {canWrite && is_changeable && canCorrect && (
+          <Button variant="outline" className={button} onClick={(event) => onOpen("correcting", event.currentTarget)}>
             Corrigir<span className="sr-only"> dados {about}</span>
           </Button>
         )}
         {canWrite && is_changeable && standing !== "scheduled" && (
-          <Button variant="outline" className={button} onClick={(event) => ending.show(event.currentTarget)}>
+          <Button variant="outline" className={button} onClick={(event) => onOpen("ending", event.currentTarget)}>
             {ended_on ? "Mudar último dia" : "Encerrar"}
             <span className="sr-only"> {about}</span>
           </Button>
@@ -314,23 +340,7 @@ function AuthorizationItem({
           Alterações<span className="sr-only"> {about}</span>
         </Button>
       </div>
-      {showsChanges && <Changes propertyId={property.id} id={id} headingRef={headingRef} />}
-      <PropertySheet title="Arquivo assinado" data={authorization} reload={reloadOne} control={sending}>
-        {(props) => <SignedFileForm {...props} propertyId={property.id} />}
-      </PropertySheet>
-      <PropertySheet title="Encerrar autorização" data={authorization} reload={reloadOne} control={ending}>
-        {(props) => <EndingForm {...props} propertyId={property.id} />}
-      </PropertySheet>
-      {owners && (
-        <PropertySheet
-          title="Corrigir autorização"
-          data={startOf(owners, all, authorization)}
-          reload={() => reload(id)}
-          control={correcting}
-        >
-          {(props) => <AuthorizationForm {...props} propertyId={property.id} purpose={property.purpose} />}
-        </PropertySheet>
-      )}
+      {showsChanges && <Changes propertyId={propertyId} id={id} headingRef={headingRef} />}
     </li>
   );
 }

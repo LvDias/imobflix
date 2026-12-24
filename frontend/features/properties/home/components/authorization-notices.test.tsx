@@ -40,15 +40,26 @@ describe("authorizations about to end, on Início", () => {
     renderSignedIn(<AuthorizationNoticesBlock />, ["property:read"]);
     const rows = await screen.findAllByRole("listitem");
     expect(rows.map(({ textContent }) => textContent)).toEqual([
-      "Casa ExemploIM-0001 · Venda e LocaçãoVenceu em 20/12/2026Vencida",
+      "Casa ExemploIM-0001 · Venda e locaçãoVenceu em 20/12/2026Vencida",
       "Lote ExemploIM-0001 · VendaVence em 28/12/2026Últimos dias",
-      "Sala ExemploIM-0001 · Venda e LocaçãoVence em 15/01/2027",
+      "Sala ExemploIM-0001 · Venda e locaçãoVence em 15/01/2027",
     ]);
     expect(within(rows[0]).getByRole("link")).toHaveAttribute("href", "/imoveis/a");
     expect(screen.getByRole("link", { name: "Ver imóveis" })).toHaveAttribute(
       "href",
       "/imoveis?autorizacao=vencendo-ou-vencida",
     );
+  });
+
+  it.each([
+    ["while properties are off", ["property:read"], false],
+    ["without the permission to read them", ["customer:read"], true],
+  ])("reads nothing %s", async (_, permissions, enabled) => {
+    notices = [notice];
+    const { client, container } = renderSignedIn(<AuthorizationNoticesBlock />, permissions, enabled);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(reads).toBe(0);
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("is not there without any", async () => {

@@ -1,10 +1,11 @@
 import { File as NodeFile } from "node:buffer";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn, sendFilesNatively } from "@/features/customers/shared/components/test-support";
+import { heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
 import type { Authorization, Purpose, Situation } from "../api/use-authorizations";
 import type { PropertyOwner } from "../api/use-property";
@@ -206,6 +207,129 @@ describe("the authorization of a property", () => {
         },
       },
     ]);
+  });
+
+  it("keeps the sheet, what was typed and the reason when another one took its place meanwhile", async () => {
+    answerTo("put", "/atual", () => refuse(409, "conflict"));
+    open();
+    await press(/^Corrigir/);
+    const sheet = await dialog("Corrigir autorização");
+    const givenTo = sheet.getByLabelText("A quem foi dada");
+    await userEvent.clear(givenTo);
+    await userEvent.type(givenTo, "Outra Corretora");
+    all = [{ ...current, standing: "replaced", is_changeable: false }];
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    expect(await sheet.findByRole("button", { name: "Recarregar" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Autorizações anteriores (1)", hidden: true })).toBeInTheDocument();
+    expect(givenTo).toBeInTheDocument();
+    expect(givenTo).toHaveValue("Outra Corretora");
+  });
+
+  it("does not turn a correction into a new one when the authorization is gone", async () => {
+    answerTo("put", "/atual", () => refuse(409, "conflict"));
+    open();
+    await press(/^Corrigir/);
+    const sheet = await dialog("Corrigir autorização");
+    all = [];
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    await userEvent.click(await sheet.findByRole("button", { name: "Recarregar" }));
+    await waitFor(() => expect(sheet.getByRole("button", { name: "Recarregar" })).toBeEnabled());
+    expect(sheet.queryByText("Arquivo assinado (opcional)")).not.toBeInTheDocument();
+    expect(sheet.getByLabelText("A quem foi dada")).toHaveValue("Corretora Exemplo");
+  });
+
+  it.each([
+    [/^Encerrar/, "Encerrar autorização"],
+    [/^Enviar arquivo/, "Arquivo assinado"],
+  ])("keeps the sheet of %s open when the authorization goes to the earlier ones", async (button, title) => {
+    const { client } = open();
+    await press(button);
+    await dialog(title);
+    all = [{ ...current, standing: "replaced", is_changeable: false }];
+    await act(() => client.invalidateQueries());
+    expect(await screen.findByRole("button", { name: "Autorizações anteriores (1)", hidden: true })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: title })).toBeInTheDocument();
+  });
+
+  it("keeps what was typed in a new one when the last owner leaves meanwhile", async () => {
+    const { client } = open();
+    await press("Registrar autorização");
+    const sheet = await dialog("Registrar autorização");
+    const givenTo = sheet.getByLabelText("A quem foi dada");
+    await userEvent.type(givenTo, "Corretora Exemplo");
+    owners = [];
+    await act(() => client.invalidateQueries());
+    expect(await screen.findByRole("button", { name: "Ir para Proprietários", hidden: true })).toBeInTheDocument();
+    expect(givenTo).toBeInTheDocument();
+    expect(givenTo).toHaveValue("Corretora Exemplo");
+  });
+
+  it("lands on the title after a correction that sends it to the earlier ones", async () => {
+    answerTo("put", "/atual", () => {
+      all = [{ ...current, standing: "replaced", is_changeable: false }];
+      return saved();
+    });
+    open();
+    await press(/^Corrigir/);
+    await userEvent.click((await dialog("Corrigir autorização")).getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("Autorização corrigida.")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Autorizações anteriores (1)" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Autorização para anunciar" })).toHaveFocus());
+  });
+
+  it("tells the owner whose record was removed from who is no longer an owner", async () => {
+    owners = [bia, { ...caio, is_removed: true }];
+    open();
+    await press(/^Corrigir/);
+    const sheet = await dialog("Corrigir autorização");
+    expect(sheet.getByRole("checkbox", { name: "Caio Exemplo (cliente removido)" })).toBeChecked();
+  });
+
+  it("calls it ended only when it is, and does not let the end come before the last day", async () => {
+    all = [
+      { ...current, ended_on: "2027-06-30" },
+      { ...current, id: "outra", purpose: "rent", standing: "ended", ended_on: "2026-06-30" },
+    ];
+    open();
+    expect(await screen.findByText("Último dia")).toBeInTheDocument();
+    expect(screen.getAllByText("Encerrada, com último dia em")).toHaveLength(1);
+    await press(/^Corrigir.*para venda/);
+    const sheet = await dialog("Corrigir autorização");
+    day("Fim", "2027-06-29");
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    expect(await sheet.findByText("O fim não pode ser antes do último dia, 30/06/2027.")).toBeInTheDocument();
+    await waitFor(() => expect(sheet.getByLabelText("Fim")).toHaveFocus());
+    expect(sent).toEqual([]);
+  });
+
+  it("does not say that it failed when the answer was lost after the sheet was discarded", async () => {
+    const { held, release, fail } = heldRequest();
+    let arrived = false;
+    server.use(
+      http.post(path, async () => {
+        arrived = true;
+        await held;
+        return fail();
+      }),
+    );
+    open();
+    await press("Registrar autorização");
+    const sheet = await dialog("Registrar autorização");
+    await userEvent.click(sheet.getByRole("checkbox", { name: "Bia Inventada" }));
+    await userEvent.type(sheet.getByLabelText("A quem foi dada"), "Corretora Exemplo");
+    day("Início", "2026-02-01");
+    await userEvent.click(sheet.getByRole("radio", { name: "Prazo indeterminado" }));
+    await userEvent.click(sheet.getByRole("radio", { name: "Não" }));
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(arrived).toBe(true));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    release();
+    expect(
+      await screen.findByText(
+        "Não deu para confirmar se a autorização foi registrada. Confira na lista antes de registrar de novo.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("ends one on a day between its start and its end", async () => {

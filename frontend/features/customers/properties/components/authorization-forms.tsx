@@ -92,13 +92,16 @@ export function AuthorizationForm({
   );
   const people = [
     ...present.map(({ contact_id, name }) => ({ id: contact_id, label: name })),
-    ...former.map(({ contact_id, name }) => ({ id: contact_id, label: `${name} (não é mais proprietário)` })),
+    ...former.map(({ contact_id, name }) => ({
+      id: contact_id,
+      label: `${name} (${owners.some((owner) => owner.contact_id === contact_id) ? "cliente removido" : "não é mais proprietário"})`,
+    })),
   ];
   const allowed: Purpose[] = purpose === "sale_and_rent" ? ["sale", "rent", "sale_and_rent"] : [purpose];
   if (authorization && !allowed.includes(authorization.purpose)) allowed.push(authorization.purpose);
 
   const form = useForm({
-    resolver: zodResolver(authorizationSchema),
+    resolver: zodResolver(authorizationSchema(authorization?.ended_on)),
     defaultValues: toValues(authorization, {
       signer: people.length === 1 ? people[0].id : undefined,
       purpose: allowed.length === 1 ? allowed[0] : undefined,
@@ -128,6 +131,11 @@ export function AuthorizationForm({
       fieldNames={{ file_name: "file" }}
       notice={authorization ? "Autorização corrigida." : "Autorização registrada."}
       pendingLabel={sending(progress)}
+      unconfirmed={() =>
+        authorization
+          ? undefined
+          : "Não deu para confirmar se a autorização foi registrada. Confira na lista antes de registrar de novo."
+      }
       before={async () => true}
       save={async (values) => {
         if (authorization) return writes.correct(authorization, toTerms(values));

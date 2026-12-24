@@ -55,7 +55,7 @@ The tab title is "Imóvel · {brand}", never the address or the owner. The addre
 | "Buscar por título, código ou condomínio" | `busca` | search, 300 ms |
 | "Finalidade" | `finalidade` | "Todas", "Venda", "Locação". A property of both appears in either |
 | "Situação" | `situacao` | "No mercado" (default: Disponível and Reservado), then the five, "Todas" |
-| "Autorização" (P2b) | `autorizacao` | "Todas", "Em vigor", "Vencendo ou vencida", "Sem autorização". With "Finalidade", only what counts for it |
+| "Autorização" (P2b) | `autorizacao` | "Todas", "Em vigor", "Vencendo ou vencida", "Sem autorização". With "Finalidade", only what counts for it. "Em vigor" includes the ones about to end; "Sem autorização", the ones that did not start yet |
 | "Categoria" | `categoria` | the 17, in `optgroup`: "Residencial", "Comercial", "Terreno", "Rural" |
 | "Cidade", "Bairro" | `cidade`, `bairro` | selects with what the account has (†). The city carries its state, as "Goiânia-GO": two states can have a city with the same name. "Bairro" waits for the city: "Escolha a cidade antes." |
 | "Preço de", "até" | `de`, `ate` | `MoneyField`. With "Venda", the sale price; with "Locação", the rent without the other charges. With "Todas", off: "Escolha Venda ou Locação para filtrar por preço." |
@@ -174,12 +174,14 @@ After "Localização". Not designed before the build: texts and choices below ar
 - Badges: "Ainda não começou", "Em vigor", "Vence em breve", "Vencida", "Encerrada", "Substituída".
 - **With `customer:document`:** each authorization with everything that was agreed; "Falta o arquivo assinado."; "Alterações", with who, when and the names of the fields. The ones whose place was taken are under "Autorizações anteriores (n)", where only the signed file can still be sent or replaced.
 - **"Registrar autorização",** `FormSheet`: "Quem autorizou" (already checked when there is only one owner), "A quem foi dada", "Finalidade", "Início", "Prazo" ("Tem data para acabar" + "Fim", or "Prazo indeterminado"), "Exclusiva" + "Exclusividade até (opcional)", "Honorários combinados" ("Não informar", "Em porcentagem", "Em reais"), "Arquivo assinado (opcional)". Nothing that has legal weight comes chosen. When there is one already: "A partir do início, ela toma o lugar da atual da mesma finalidade. A anterior fica guardada."
+- **Lost answer** with the sheet already discarded: "Não deu para confirmar se a autorização foi registrada. Confira na lista antes de registrar de novo." †
+- An open sheet stays, with what was typed, when another tab takes the place of the authorization or removes the last owner.
 - Without owners: "Para registrar uma autorização, adicione antes um proprietário ao imóvel." + "Ir para Proprietários".
-- **"Corrigir":** who gave it and left the property stays in the list as "{nome} (não é mais proprietário)". Unchecking somebody with the file sent: "O arquivo assinado continua guardado. Se ele tiver dados de quem você tirou, troque o arquivo depois de salvar."
-- **"Encerrar":** "Último dia", between the start and the end. Also for one that expired, which ends the notice. After it, "Mudar último dia".
+- **"Corrigir":** who gave it and left the property stays in the list as "{nome} (não é mais proprietário)", or "(cliente removido)" for an owner whose record was removed. "Fim" before a last day already given: "O fim não pode ser antes do último dia, {data}." † Unchecking somebody with the file sent: "O arquivo assinado continua guardado. Se ele tiver dados de quem você tirou, troque o arquivo depois de salvar."
+- **"Encerrar":** "Último dia", between the start and the end. Also for one that expired, which ends the notice. After it, "Mudar último dia". The record says "Último dia" until that day passes, then "Encerrada, com último dia em".
 - **"Trocar arquivo":** has to check "Apagar o arquivo atual e guardar o novo no lugar". Not checked: "Confirme para trocar o arquivo."
 
-**Início (P2b),** after "Avisos novos", only when there is one: "Autorizações vencendo ou vencidas" (n) †, the first 5: title with the link, code, purpose, "Vence em 28/12/2026" with "Últimos dias" † in the last 7, or "Venceu em 20/12/2026" with "Vencida". "Ver imóveis" opens the list with the filter. Loading and failing show nothing, as in the other notices.
+**Início (P2b),** after "Avisos novos", only when there is one: "Autorizações vencendo ou vencidas" (n) †, the first 5: title with the link, code, purpose, "Vence em 28/12/2026" with "Últimos dias" † in the last 7, or "Venceu em 20/12/2026" with "Vencida". "Ver imóveis" opens the list with the filter. The block counts authorizations and the list counts properties, so the numbers may differ. Loading and failing show nothing, as in the other notices.
 
 ### "Arquivos" (P2b)
 

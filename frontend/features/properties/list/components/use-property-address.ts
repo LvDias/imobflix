@@ -1,5 +1,5 @@
 import { createParser, parseAsInteger, parseAsStringLiteral, useQueryStates } from "nuqs";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { parseAsOption } from "@/components/shared/option-parser";
 import { staysOutOfAddress } from "@/components/shared/private-search";
 import { usePlaces, type PropertyFilters } from "../../shared/api/use-properties";
@@ -73,6 +73,8 @@ export function usePropertyAddress() {
   const [address, setAddress] = useQueryStates(parsers);
   // What cannot be in the address of the page stays only here, to be shown with the reason.
   const [hiddenSearch, setHiddenSearch] = useState("");
+  // The page stays hidden after leaving: a link that brings its own filters must not find the refused search.
+  useEffect(() => () => setHiddenSearch(""), []);
   const places = usePlaces();
 
   const search = hiddenSearch || address.busca;
