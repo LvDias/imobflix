@@ -53,14 +53,14 @@ def two(kind):  # one person with an account and two invitations at once
         except BaseException as x: broke.append((round(time.time()-t0,1),repr(x)[:300]))
         time.sleep(.2)
 def person():
-    b=B(ip=f"203.0.113.{random.randrange(1,255)}"); n=random.randrange(10**7,10**8); p=dict(name="Rui Exemplo",email=f"rui.{n}@example.com",phone=f"119{n}",password=f"Senha-longa-{n}!")
+    b=B(ip=f"198.18.{random.randrange(256)}.{random.randrange(1,255)}"); n=random.randrange(10**7,10**8); p=dict(name="Rui Exemplo",email=f"rui.{n}@example.com",phone=f"119{n}",password=f"Senha-longa-{n}!")
     b("POST","/sign-ups",{**p,"terms":True,"terms_version":"0.1"}); b("POST","/sign-ups/current/email/confirm",{"code":mail(p["email"],r"\b\d{6}\b")}); b("POST","/sign-ups/current/phone/confirm",{"code":mail(f"55{p['phone']}@whatsapp.localhost",r"\b\d{6}\b")})
     b("POST","/workspaces",{"name":"Conta Rui","document_type":"cpf","document":cpf()}); return p,b
 pairs=[]; NEW=len(sys.argv)>2
 def joiner(k):
     i=0; h=sess(s[("Ana","Bia")[k]]); sent=0
     while time.time()-t0<T:
-        i+=1; own=i%2==0; b=B(ip=f"203.0.113.{random.randrange(1,255)}"); n=random.randrange(10**7,10**8)
+        i+=1; own=i%2==0; b=B(ip=f"198.18.{random.randrange(256)}.{random.randrange(1,255)}"); n=random.randrange(10**7,10**8)
         p=dict(name="Eva Exemplo",email=f"eva.{n}@example.com",phone=f"119{n}",password=f"Senha-longa-{n}!")
         try:
             time.sleep(.2)
