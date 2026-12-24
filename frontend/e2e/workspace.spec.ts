@@ -453,3 +453,18 @@ test("a refusal to change or remove a person comes into view with the focus at 3
   await expect(notice).toContainText("Não foi possível concluir.");
   await expect(notice).toBeInViewport({ ratio: 1 });
 });
+
+test("a refusal to invite a person comes into view with the focus at 360px", async ({ page }) => {
+  await mockPeople(page);
+  await page.route("**/api/invitations", (route) => refuse(route, 500));
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto("/configuracoes/membros");
+  await page.getByRole("button", { name: "Convidar pessoa" }).click();
+  const sheet = page.getByRole("dialog", { name: "Convidar pessoa" });
+  await sheet.getByLabel("E-mail").fill("caio@exemplo.com");
+  await sheet.getByRole("radio", { name: /^Assistente/ }).click();
+  await sheet.getByRole("button", { name: "Enviar convite" }).click();
+  const notice = focusedNotice(page);
+  await expect(notice).toContainText("Não foi possível concluir.");
+  await expect(notice).toBeInViewport({ ratio: 1 });
+});
