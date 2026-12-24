@@ -758,6 +758,42 @@ async fn a_customer_who_left_is_named_only_in_a_closed_deal_and_to_who_sees_all(
     }
 }
 
+#[sqlx::test(migrations = false)]
+async fn who_leaves_has_the_same_days_to_answer_about_a_removed_customer(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let bia_id = member_of(&pool, &bia).await;
+    let removed = register(&router, &of_bia, "Cliente removido", Some("me")).await;
+    let current = register(&router, &of_bia, "Cliente que vai", Some("me")).await;
+    let uri = format!("/api/contacts/{removed}");
+    let (status, answer) = call(&router, &of_bia, "DELETE", &uri, Value::Null).await;
+    assert_eq!(status, 200, "{answer}");
+    let fields: [(&str, &[u8]); 2] = [
+        ("reason", b"A pessoa pediu"),
+        ("current_password", PASSWORD.as_bytes()),
+    ];
+    for contact in [removed, current] {
+        let (status, answer) =
+            erasure_requests::ask_to_erase(&router, &of_ana, contact, &fields).await;
+        assert_eq!(status, 201, "{answer}");
+    }
+
+    let mine = preview(&router, &of_bia, "").await;
+    leave(&app, workspace_id, &bia, bia_id, version(&mine))
+        .await
+        .unwrap();
+    let days: Vec<i32> = sqlx::query_scalar(
+        "SELECT contest_until - (now() AT TIME ZONE 'America/Sao_Paulo')::date \
+         FROM customers.erasure_requests",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(days, [10, 10]);
+}
+
 /// Both need the stage and the deal: the one who moves the card is first in line for the stage.
 #[sqlx::test(migrations = false)]
 async fn a_departure_and_a_card_moved_at_the_same_time_never_stop_each_other(pool: PgPool) {

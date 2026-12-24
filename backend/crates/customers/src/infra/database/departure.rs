@@ -121,7 +121,7 @@ pub async fn depart(
     let mut events = end_assignments(conn, actor, leaver, &left_deals, &mine, now).await?;
     let cancelled = cancel_ownership_requests(conn, workspace_id, leaver.member_id, now).await?;
     end_notices(conn, workspace_id, leaver.member_id).await?;
-    give_time_to_answer(conn, workspace_id, leaver.member_id, &mine, &held, today).await?;
+    give_time_to_answer(conn, workspace_id, leaver.member_id, &held, today).await?;
 
     let mut listed: HashMap<Uuid, ContactAtDeparture<'_>> = mine
         .iter()
@@ -519,25 +519,24 @@ async fn end_notices(
 }
 
 /// The transfer does not wait for a request of the person concerned, and the broker still answers
-/// it. The terms already running for the agency stay: a contested request, the written request of a
-/// held customer, and the years a closed deal keeps the data.
+/// it, also about a customer already removed. The terms already running for the agency stay: a
+/// contested request, the written request of a held customer, and the years a closed deal keeps
+/// the data.
 async fn give_time_to_answer(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     member_id: Uuid,
-    mine: &[Uuid],
     held: &[Uuid],
     today: Date,
 ) -> Result<(), UseCaseError> {
     sqlx::query(
-        "UPDATE customers.erasure_requests SET contest_until = $5 WHERE workspace_id = $1 \
-         AND broker_member_id = $2 AND contact_id = ANY ($3) AND status = 'open' \
+        "UPDATE customers.erasure_requests SET contest_until = $4 WHERE workspace_id = $1 \
+         AND broker_member_id = $2 AND status = 'open' \
          AND contested_at IS NULL AND retained_until IS NULL \
-         AND NOT (attached_at IS NOT NULL AND contact_id = ANY ($4))",
+         AND NOT (attached_at IS NOT NULL AND contact_id = ANY ($3))",
     )
     .bind(workspace_id)
     .bind(member_id)
-    .bind(mine)
     .bind(held)
     .bind(answered_after_leaving_until(today))
     .execute(conn)
