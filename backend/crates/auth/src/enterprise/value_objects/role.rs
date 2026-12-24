@@ -41,6 +41,10 @@ impl Role {
         matches!(self, Role::Admin | Role::Broker)
     }
 
+    pub fn can_invite(self) -> bool {
+        self.permissions().contains(&"member:write")
+    }
+
     pub fn sees_all_customers(self, kind: WorkspaceKind) -> bool {
         match kind {
             WorkspaceKind::Individual => self != Role::Finance,

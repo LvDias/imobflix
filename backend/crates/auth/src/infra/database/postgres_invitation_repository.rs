@@ -1,11 +1,12 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, outbox};
-use sqlx::PgPool;
+use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError, outbox};
+use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{insert_member, insert_rule_acceptance, lock_account, unless_duplicate};
 use crate::application::repositories::traits::{Acceptance, InvitationRepository};
+use crate::application::usecases::invitation::cancellation;
 use crate::enterprise::entities::{Invitation, InvitationData, Member, RuleAcceptance};
 use crate::enterprise::value_objects::{Email, Role};
 
@@ -51,6 +52,46 @@ impl TryFrom<InvitationRow> for Invitation {
     }
 }
 
+pub(super) async fn cancel_invitations_of(
+    conn: &mut PgConnection,
+    member: &Member,
+    actor: &Actor,
+) -> Result<(), UseCaseError> {
+    let cancelled = sqlx::query_as::<_, InvitationRow>(
+        "UPDATE auth.invitations SET deleted_at = now(), updated_at = now() \
+         WHERE workspace_id = $1 AND invited_by = $2 AND accepted_at IS NULL AND deleted_at IS NULL \
+         RETURNING id, workspace_id, email, email_normalized, role, token_hash, invited_by, created_at, expires_at",
+    )
+    .bind(member.workspace_id())
+    .bind(member.user_id())
+    .fetch_all(&mut *conn)
+    .await?;
+    let events = cancelled
+        .into_iter()
+        .map(|row| cancellation(actor, &row.try_into()?))
+        .collect::<Result<Vec<_>, UseCaseError>>()?;
+    outbox::publish_all(conn, &events).await
+}
+
+async fn ensure_still_invites(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    user_id: Uuid,
+) -> Result<(), UseCaseError> {
+    let role: Option<String> = sqlx::query_scalar(
+        "SELECT role FROM auth.members \
+         WHERE workspace_id = $1 AND user_id = $2 AND deleted_at IS NULL FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(user_id)
+    .fetch_optional(conn)
+    .await?;
+    match role {
+        Some(role) if Role::parse(&role)?.can_invite() => Ok(()),
+        _ => Err(UseCaseError::Forbidden),
+    }
+}
+
 #[async_trait]
 impl InvitationRepository for PostgresInvitationRepository {
     async fn insert(
@@ -59,6 +100,7 @@ impl InvitationRepository for PostgresInvitationRepository {
         event: &OutboxEvent,
     ) -> Result<bool, UseCaseError> {
         let mut tx = self.pool.begin().await?;
+        ensure_still_invites(&mut tx, invitation.workspace_id(), invitation.invited_by()).await?;
         let inserted = sqlx::query(
             "INSERT INTO auth.invitations \
              (id, workspace_id, email, email_normalized, role, token_hash, invited_by, expires_at, created_at, updated_at) \
@@ -257,7 +299,9 @@ mod tests {
     use super::*;
     use crate::enterprise::entities::MemberData;
     use crate::enterprise::value_objects::WorkspaceKind;
-    use crate::test_support::{insert_user, insert_workspace};
+    use crate::test_support::{
+        insert_member, insert_user, insert_workspace, wait_for_a_blocked_query,
+    };
 
     #[sqlx::test(migrations = "./migrations")]
     async fn writes_need_the_own_workspace_and_the_current_link(pool: PgPool) {
@@ -266,6 +310,8 @@ mod tests {
         let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
         let workspace_id = insert_workspace(&pool, "52998224725").await;
         let other = insert_workspace(&pool, "11144477735").await;
+        let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
+        insert_member(&pool, workspace_id, bia, Role::Admin).await;
         let now = clock::now();
         let session_id = Uuid::now_v7();
         let id = Uuid::now_v7();
@@ -277,7 +323,7 @@ mod tests {
                     email: Email::parse("nova@example.com").unwrap(),
                     role: Role::Broker,
                     token_hash: token_hash.into(),
-                    invited_by: ana,
+                    invited_by: bia,
                     created_at: now,
                     expires_at: now + Duration::DAY,
                 },
@@ -318,5 +364,42 @@ mod tests {
             .await;
         assert_eq!(accepted.unwrap(), Acceptance::Accepted);
         assert!(!repository.remove(&stored, &event).await.unwrap());
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn an_invitation_waits_for_a_removal_in_progress_and_is_refused(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
+        let workspace_id = insert_workspace(&pool, "52998224725").await;
+        insert_member(&pool, workspace_id, ana, Role::Admin).await;
+        let now = clock::now();
+        let invitation = Invitation::restore(
+            Uuid::now_v7(),
+            InvitationData {
+                workspace_id,
+                email: Email::parse("nova@example.com").unwrap(),
+                role: Role::Admin,
+                token_hash: "current".into(),
+                invited_by: ana,
+                created_at: now,
+                expires_at: now + Duration::DAY,
+            },
+        );
+        let mut removal = pool.begin().await.unwrap();
+        sqlx::query("UPDATE auth.members SET deleted_at = now()")
+            .execute(&mut *removal)
+            .await
+            .unwrap();
+
+        let repository = PostgresInvitationRepository::new(pool.clone());
+        let inserting = tokio::spawn(async move {
+            let event = OutboxEvent::new(workspace_id, AUDIT_RECORDED, json!({}));
+            repository.insert(&invitation, &event).await
+        });
+        wait_for_a_blocked_query(&pool).await;
+        removal.commit().await.unwrap();
+
+        let refused = inserting.await.unwrap();
+        assert!(matches!(refused, Err(UseCaseError::Forbidden)));
     }
 }

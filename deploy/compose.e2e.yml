@@ -18,6 +18,9 @@ services:
     environment:
       TRUSTED_PROXIES: 10.231.78.10/32
       AGENCY_CREATION_ENABLED: "false"
+      # Few enough for a test to reach the end of the day, and more than any other test sends.
+      FILE_UPLOADS_PER_PERSON_PER_DAY: "30"
+      FILE_UPLOADS_PER_ACCOUNT_PER_DAY: "60"
   web:
     container_name: !reset null
     image: imobflix-web:e2e

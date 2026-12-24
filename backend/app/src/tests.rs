@@ -28,6 +28,7 @@ use crate::charge_mailer::EmailChargeMailer;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
 use crate::members::AuthMemberDirectory;
+use crate::uploads::UploadLimits;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
 mod assistant_locks;
@@ -40,6 +41,7 @@ mod old_data;
 mod person_record;
 mod restore;
 mod site_forms;
+mod uploads;
 
 const PASSWORD: &str = "senhalonga1!";
 const SHOWN_WORKSPACE: &str = "x-workspace-id";
@@ -172,6 +174,20 @@ fn bare_router(
     email_gateway: Arc<InMemoryEmailGateway>,
     whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
 ) -> Router {
+    limited_router(
+        pool,
+        email_gateway,
+        whatsapp_gateway,
+        UploadLimits::default(),
+    )
+}
+
+fn limited_router(
+    pool: PgPool,
+    email_gateway: Arc<InMemoryEmailGateway>,
+    whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
+    upload_limits: UploadLimits,
+) -> Router {
     // A failing test prints the reason behind each 500, which the answer hides.
     let _ = tracing_subscriber::fmt()
         .with_max_level(tracing::Level::ERROR)
@@ -187,7 +203,7 @@ fn bare_router(
         storage: Arc::new(InMemoryStorage::default()),
         site_form_limits: SiteFormLimits::default(),
     };
-    http::router(pool, auth, customers)
+    http::router(pool, auth, customers, upload_limits)
 }
 
 fn auth_context(
