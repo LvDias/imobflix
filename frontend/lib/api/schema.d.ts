@@ -19767,7 +19767,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Recorded, and who left is told. A correction asked for again joins the one still open. The answer is the same whether the customer arrived or waits, and whether the copy of the agency is erased now or later */
+            /** @description Recorded, and who left is told. Of several corrections of a customer, at most one e-mail a day. The answer is the same whether the customer arrived or waits, and whether the copy of the agency is erased now or later */
             204: {
                 headers: {
                     [name: string]: unknown;
