@@ -1,3 +1,4 @@
+use super::on_leaving::{Before, Left};
 use super::*;
 
 const REASON: &str =
@@ -221,8 +222,9 @@ async fn the_days_are_the_ones_of_sao_paulo(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn who_already_asked_to_be_erased_is_never_marked_by_the_term(pool: PgPool) {
     let asked = Asked::begin(pool, 1).await;
-    asked.copy().await;
+    // Before the copy, so that the request waits for it.
     asked.ask_to_erase(CPFS[0]).await;
+    asked.copy().await;
     let marked = "SELECT count(original_erased_at)::text FROM customers.departure_contacts";
     asked.originals(40).await;
     assert_eq!(asked.copies().await, "agency true, waits 1");
@@ -572,9 +574,12 @@ async fn a_term_behind_a_request_leaves_the_erasure_to_it(pool: PgPool) {
     let ((status, answer), ()) =
         one_behind_the_other(&asked.pool, request, asked.originals(31)).await;
     assert_eq!(status, 204, "{answer}");
-    assert_eq!(asked.copies().await, "agency true, waits 1");
+    assert_eq!(asked.copies().await, "agency false, waits 1");
     let marked = "SELECT count(original_erased_at)::text FROM customers.departure_contacts";
     assert_eq!(text(&asked.pool, marked).await, "0");
+    let by_the_term = "SELECT count(*)::text FROM kernel.outbox \
+                       WHERE payload::text LIKE '%copy_of_who_left_erased%'";
+    assert_eq!(text(&asked.pool, by_the_term).await, "0");
 }
 
 /// The mark is read after the wait: read before it, the customer would look erased on request.

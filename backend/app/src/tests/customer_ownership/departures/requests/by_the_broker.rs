@@ -821,3 +821,27 @@ async fn two_who_arrived_and_were_merged_come_from_two_places(pool: PgPool) {
     let from = arrived_from(&asked, &of_bia, contact).await;
     assert_eq!(from.as_array().unwrap().len(), 2, "{from}");
 }
+
+/// Caio left the same agency, and the number and the customer are right: only the departure is of Bia.
+#[sqlx::test(migrations = false)]
+async fn nobody_else_searches_nor_records_in_the_departure_of_somebody(pool: PgPool) {
+    let asked = Asked::begin(pool, 2).await;
+    let [_, bia, caio] = &asked.people;
+    let (_, found) = asked.looks_for(bia, CPFS[0]).await;
+    let contact = found["data"][0]["contact_id"].as_str().unwrap();
+    let of_bia = asked.departure_of(bia).await;
+    let search = of_bia.replace("/requests", "/customers/search");
+    let record = of_bia.replace("/requests", &format!("/customers/{contact}/requests"));
+    let events = "SELECT count(*)::text FROM kernel.outbox";
+    let of_caio = caio.sign_in(&asked.router).await;
+    let before = text(&asked.pool, events).await;
+    for session in [&of_caio, &asked.of_ana] {
+        let number = json!({ "number": CPFS[0] });
+        for (uri, body) in [(&search, number), (&record, erasure())] {
+            let (status, answer) = call(&asked.router, session, "POST", uri, body).await;
+            assert_eq!(status, 404, "{uri} {answer}");
+        }
+    }
+    assert_eq!(text(&asked.pool, events).await, before);
+    assert_eq!(asked.passed_on().await.len(), 0);
+}

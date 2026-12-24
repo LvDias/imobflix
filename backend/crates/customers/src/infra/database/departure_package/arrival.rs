@@ -598,6 +598,15 @@ struct Files {
     unnamed: Vec<Uuid>,
 }
 
+#[derive(sqlx::FromRow)]
+struct ArrivingFile {
+    id: Uuid,
+    document_id: Uuid,
+    of_deal_id: Option<Uuid>,
+    details: Vec<u8>,
+    is_missing: bool,
+}
+
 async fn arrive_files(
     conn: &mut PgConnection,
     encryption: &Encryption,
@@ -608,8 +617,8 @@ async fn arrive_files(
     now: OffsetDateTime,
 ) -> Result<Files, UseCaseError> {
     let (workspace_id, contact_id) = contact;
-    let rows: Vec<(Uuid, Uuid, Option<Uuid>, Vec<u8>, bool)> = sqlx::query_as(
-        "SELECT f.id, f.document_id, t.deal_id, f.details, f.storage_key IS NULL \
+    let rows: Vec<ArrivingFile> = sqlx::query_as(
+        "SELECT f.id, f.document_id, t.deal_id AS of_deal_id, f.details, f.storage_key IS NULL AS is_missing \
          FROM customers.departure_package_files f LEFT JOIN customers.contact_documents t ON t.id = f.document_id \
          WHERE f.package_id = $1 ORDER BY f.id",
     )
@@ -617,7 +626,14 @@ async fn arrive_files(
     .fetch_all(&mut *conn)
     .await?;
     let mut files = Files::default();
-    for (id, original_id, of_deal_id, details, is_missing) in rows {
+    for row in rows {
+        let ArrivingFile {
+            id,
+            document_id: original_id,
+            of_deal_id,
+            details,
+            is_missing,
+        } = row;
         let file = opened_file(encryption, id, &details)?;
         if !file.names_the_customer {
             files.unnamed.push(original_id);

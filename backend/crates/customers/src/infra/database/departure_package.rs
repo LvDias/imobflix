@@ -662,6 +662,14 @@ mod tests {
             arrived.await.unwrap();
         }
 
+        /// The file without a name went with the first one copied: here it is still to go with Bia.
+        async fn forgets_the_files(&self, pool: &PgPool) {
+            sqlx::query("DELETE FROM customers.departure_package_files")
+                .execute(pool)
+                .await
+                .unwrap();
+        }
+
         async fn copied(&self, pool: &PgPool) -> i64 {
             sqlx::query_scalar("SELECT count(*) FROM customers.departure_package_files")
                 .fetch_one(pool)
@@ -851,6 +859,7 @@ mod tests {
                 .unwrap()
         };
         left.copy(&pool, &left.ana).await;
+        left.forgets_the_files(&pool).await;
         assert_eq!(by_the_term(&pool, left.of(&left.ana)).await, Some(0));
         assert_eq!(left.goes_with_bia(&pool).await, (1, true));
         assert_eq!((notes().await, swept(&pool).await), (1, 0));
@@ -880,6 +889,7 @@ mod tests {
         shared_kernel::migrate(&pool).await.unwrap();
         let left = left(&pool).await;
         left.copy(&pool, &left.ana).await;
+        left.forgets_the_files(&pool).await;
         let merged = left.repeats_ana(&pool).await;
         assert_eq!(by_the_term(&pool, left.of(&left.ana)).await, Some(0));
         let erased: Vec<Uuid> = sqlx::query_scalar(
