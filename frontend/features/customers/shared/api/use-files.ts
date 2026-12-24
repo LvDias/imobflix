@@ -4,6 +4,7 @@ import type { components } from "@/lib/api/schema";
 import { sendWithProgress } from "@/lib/api/send";
 import type { UploadDocument } from "../components/document-upload";
 import { answer } from "./answer";
+import { keptForReturn } from "./kept-for-return";
 
 export type CustomerFile = components["schemas"]["ContactDocumentDto"];
 type Place = { contact_id?: string; deal_id?: string };
@@ -11,6 +12,7 @@ type Place = { contact_id?: string; deal_id?: string };
 export function useFiles(place: Place) {
   const queryClient = useQueryClient();
   const query = useQuery({
+    ...keptForReturn,
     queryKey: ["customers", "files", place],
     queryFn: ({ signal }) => answer(api.GET("/api/contact-documents", { params: { query: place }, signal })),
   });

@@ -441,8 +441,11 @@ test.describe("getElementById asks whether the form is still here", () => {
       if (says.startsWith("Pedido enviado")) {
         await expect(title(page, "Bia Teste")).toBeVisible();
         await expect(sheet).toHaveCount(0);
+      } else if (says === kept) {
+        await expect(sheet.getByRole("heading", { name: "Nada foi pedido" })).toBeVisible();
       } else {
-        await expect(sheet.getByLabel("Motivo")).toHaveValue("");
+        await expect(sheet.getByText(says)).toBeVisible();
+        await expect(sheet.getByLabel("Motivo")).toHaveValue("A pessoa pediu.");
         await expect(sheet.getByLabel("Senha atual", { exact: true })).toHaveValue("");
       }
     });
@@ -458,7 +461,9 @@ test.describe("getElementById asks whether the form is still here", () => {
       await page.goBack();
       await expect(title(page, "Clientes")).toBeVisible();
       await page.goForward();
-      await expect(sheet.getByLabel("Motivo")).toHaveValue("");
+      await expect(sheet.getByLabel("Motivo")).toHaveValue("A pessoa pediu.");
+      await expect(sheet.getByLabel("Senha atual", { exact: true })).toHaveValue("");
+      await expect(sheet.getByRole("button", { name: /^Enviando/ })).toHaveAttribute("aria-disabled", "true");
       release();
       const notice = page.locator("[data-sonner-toast]");
       if (answers === "sent") {
@@ -468,7 +473,7 @@ test.describe("getElementById asks whether the form is still here", () => {
         await expect(sheet.getByRole("heading", { name: "Nada foi pedido" })).toBeFocused();
         await expect(sheet.getByRole("button", { name: "Enviar pedido" })).toHaveCount(0);
         await expect(notice).toHaveCount(0);
-      } else await expect(notice).toContainText(refused);
+      } else await expect(sheet.getByText(refused)).toBeVisible();
     });
   }
 
@@ -651,7 +656,8 @@ test.describe("the sheets are outside the pages, in the order they were opened",
         await expect(title(page, "Clientes")).toBeVisible();
       }
       const sheet = await compare("Leo Teste", "Bia Teste");
-      expect(await copies(page, "origens-diferentes")).toEqual(leftOpen ? [false, true] : [true]);
+      // The sheet left behind went back to its first step.
+      expect(await copies(page, "origens-diferentes")).toEqual([true]);
       const retry = sheet.getByRole("button", { name: "Tentar novamente" });
       isFailing = false;
       await retry.click();
@@ -975,6 +981,173 @@ test.describe("what was typed is there after more minutes than the cache keeps",
       await expect(sheet(page)).toHaveCount(0);
     });
   }
+});
+
+test.describe("what confirms something that cannot be undone is not kept", () => {
+  const sheetOf = (page: Page) => page.getByRole("dialog").filter({ visible: true });
+  const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first().click();
+  const pdf = { name: "pedido.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") };
+
+  async function openBia(page: Page) {
+    await page.goto("/clientes");
+    await toContact(page, "Bia Teste");
+  }
+  async function leaveFor(page: Page, minutes: number) {
+    await page.goBack();
+    await expect(title(page, "Clientes")).toBeVisible();
+    await page.clock.runFor(minutes * 60_000);
+  }
+  // `previews` answers, in turn, what is read of the request; the last one repeats.
+  async function ask(page: Page, previews: (Reply | Promise<Reply>)[]) {
+    const sent: string[] = [];
+    await page.clock.install();
+    await serve(page, {
+      reader: ana,
+      special: async (path, method) => {
+        if (path.endsWith("/anonymize")) return previews.length > 1 ? previews.shift() : previews[0];
+        if (method !== "POST" || !path.endsWith("/erasure-requests")) return undefined;
+        sent.push(path);
+        return { json: { data: { id: "novo" } } };
+      },
+    });
+    await openBia(page);
+    await press(page, "Pedir para apagar");
+    const sheet = sheetOf(page);
+    await sheet.getByLabel("Motivo").fill("A pessoa pediu.");
+    await sheet.locator("input[type=file]").setInputFiles(pdf);
+    await expect(sheet.getByText("pedido.pdf")).toBeVisible();
+    await sheet.getByLabel("Senha atual", { exact: true }).fill("senha inventada");
+    return { sheet, sent };
+  }
+  const term = (contest_until: string): Reply => ({ json: { data: { contest_until, deals_with_other_people: [], properties: [] } } });
+  const send = (page: Page) => sheetOf(page).getByRole("button", { name: "Enviar pedido" });
+
+  for (const minutes of [0, 6]) {
+    test(`Pedir para apagar keeps only the reason, and waits for the new reading, ${minutes} minutes away`, async ({ page }) => {
+      const again = Promise.withResolvers<Reply>();
+      const { sheet, sent } = await ask(page, [term("2099-01-03"), again.promise]);
+      await leaveFor(page, minutes);
+      await page.goForward();
+      await expect(sheet.getByLabel("Motivo")).toHaveValue("A pessoa pediu.");
+      await expect(sheet.getByLabel("Senha atual", { exact: true })).toHaveValue("");
+      await expect(sheet.getByText("pedido.pdf")).toHaveCount(0);
+      await expect(sheet.locator("[aria-invalid=true]")).toHaveCount(0);
+      await expect(sheet.getByRole("heading", { name: "Pedir para apagar dados" })).toBeFocused();
+      await sheet.getByLabel("Senha atual", { exact: true }).fill("senha inventada");
+      await expect(sheet.getByRole("button", { name: "Verificando…" })).toHaveAttribute("aria-disabled", "true");
+      await page.keyboard.press("Enter");
+      expect(sent).toHaveLength(0);
+      again.resolve(term("2099-01-03"));
+      await expect(send(page)).toBeVisible();
+      await expect(sheet.getByText("O que será apagado ou o prazo mudou.")).toHaveCount(0);
+      await expect(sheet.getByLabel("Senha atual", { exact: true })).toHaveValue("senha inventada");
+      expect(sent).toHaveLength(0);
+      await send(page).click();
+      await expect.poll(() => sent.length).toBe(1);
+    });
+  }
+
+  test("Pedir para apagar says that the new reading changed, at 320px", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    const { sheet, sent } = await ask(page, [term("2099-01-03"), term("2099-01-04")]);
+    await leaveFor(page, 0);
+    await page.goForward();
+    await expect(sheet.getByText("O que será apagado ou o prazo mudou. Confira antes de enviar.")).toBeInViewport();
+    await expect(page.locator(":focus")).toContainText("O que será apagado ou o prazo mudou.");
+    await expect(sheet.getByText(/04\/01\/2099/)).toBeVisible();
+    await expect(sheet.getByLabel("Motivo")).toHaveValue("A pessoa pediu.");
+    expect(sent).toHaveLength(0);
+  });
+
+  test("Pedir para apagar does not send while the new reading fails", async ({ page }) => {
+    const failure: Reply = { status: 500, json: { error: { code: "internal", field: null, message: "x" } } };
+    const { sheet, sent } = await ask(page, [term("2099-01-03"), failure, failure, failure, failure, term("2099-01-03")]);
+    await leaveFor(page, 0);
+    await page.goForward();
+    await page.clock.runFor(10_000);
+    await expect(sheet.getByText("Não foi possível conferir o prazo deste pedido.")).toBeVisible();
+    await expect(sheet.getByLabel("Motivo")).toHaveValue("A pessoa pediu.");
+    await sheet.getByLabel("Senha atual", { exact: true }).fill("senha inventada");
+    await send(page).click();
+    await page.clock.runFor(10_000);
+    await expect(sheet.getByText("Não foi possível conferir o prazo deste pedido.")).toHaveCount(0);
+    await expect(send(page)).toBeVisible();
+    expect(sent).toHaveLength(0);
+    await send(page).click();
+    await expect.poll(() => sent.length).toBe(1);
+  });
+
+  for (const [status, code] of [[403, "forbidden"], [404, "not_found"]] as const) {
+    test(`Pedir para apagar takes the form away when the new reading answers ${status}`, async ({ page }) => {
+      const { sheet } = await ask(page, [term("2099-01-03"), { status, json: { error: { code, field: null, message: "x" } } }]);
+      await leaveFor(page, 0);
+      await page.goForward();
+      await expect(sheet).toBeVisible();
+      await expect(sheet.getByLabel("Motivo")).toHaveCount(0);
+    });
+  }
+
+  for (const minutes of [0, 6]) {
+    test(`Anonimizar comes back empty, ${minutes} minutes away`, async ({ page }) => {
+      await page.clock.install();
+      await serve(page, {
+        reader: ana,
+        contacts: [{ ...contact("b1", "Bia Teste"), origin: null }, contact("b2", "Leo Teste")],
+        special: (path) => (path.endsWith("/anonymize") ? term("2099-01-03") : undefined),
+      });
+      await openBia(page);
+      await press(page, "Anonimizar");
+      const name = sheetOf(page).getByLabel("Digite Bia Teste para confirmar");
+      await name.fill("Bia Teste");
+      await leaveFor(page, minutes);
+      await page.goForward();
+      await expect(name).toHaveValue("");
+      await expect(name).not.toHaveAttribute("aria-invalid", "true");
+    });
+
+    test(`Unir comes back at the first step, with nothing typed or chosen, ${minutes} minutes away`, async ({ page }) => {
+      await page.clock.install();
+      await serve(page, {
+        reader: ana,
+        special: (path) => (path.endsWith("/merge-comparison") ? { json: { data: { different: [] } } } : undefined),
+      });
+      await openBia(page);
+      await press(page, "Unir com outro cadastro");
+      const sheet = sheetOf(page);
+      const search = sheet.getByRole("searchbox");
+      await search.fill("Leo");
+      await leaveFor(page, minutes);
+      await page.goForward();
+      await expect(search).toHaveValue("");
+      await search.fill("Leo Teste");
+      await page.clock.runFor(1_000);
+      await sheet.getByRole("button", { name: /Leo Teste/ }).click();
+      await sheet.getByRole("radio", { name: "Leo Teste" }).click();
+      await press(page, "Unir cadastros");
+      await expect(page.getByRole("alertdialog")).toBeVisible();
+      await leaveFor(page, minutes);
+      await page.goForward();
+      await expect(search).toHaveValue("");
+      await expect(page.getByRole("alertdialog").filter({ visible: true })).toHaveCount(0);
+      await expect(sheet.getByText("Escolhido:")).toHaveCount(0);
+      await expect(sheet.getByRole("radio")).toHaveCount(0);
+    });
+  }
+
+  test("the kind of the file to send stays, 6 minutes away", async ({ page }) => {
+    await page.clock.install();
+    await serve(page);
+    await openBia(page);
+    const kind = page.getByLabel("Tipo do documento").filter({ visible: true });
+    await kind.selectOption({ index: 1 });
+    const chosen = await kind.inputValue();
+    expect(chosen).not.toBe("");
+    await leaveFor(page, 6);
+    await page.goForward();
+    await expect(kind).toHaveValue(chosen);
+    await page.clock.runFor(1_000);
+    await expect(kind).toHaveValue(chosen);
+  });
 });
 
 test.describe("a customer that this tab already knows to be gone does not come back", () => {

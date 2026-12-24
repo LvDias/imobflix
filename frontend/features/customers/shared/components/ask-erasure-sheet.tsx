@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useEffectEvent, useId, useLayoutEffect, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast, type ExternalToast } from "sonner";
 import { z } from "zod";
@@ -10,7 +10,7 @@ import { ErrorState } from "@/components/shared/error-state";
 import { focusOnMount, isTermsOutdated } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheet, FormSheetFooter, isUnconfirmed, lateText, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, isUnconfirmed, lateText, useLateFailure, useSheetPlace } from "@/components/shared/form-sheet";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { passwordAgain, requiredField } from "@/components/shared/messages";
 import { PasswordField } from "@/components/shared/password-field";
@@ -29,10 +29,12 @@ import {
   type ErasureRequest,
   type ErasureTarget,
 } from "../api/use-erasures";
+import { refusalOf } from "../api/use-refused-record";
 import { text } from "../schemas/text";
 import { formatDay } from "./dates";
 import { erasureHeadingId } from "./erasure-status";
 import { FileField } from "./file-field";
+import { LoadFailure } from "./load-failure";
 import { LoadingRows } from "./loading-rows";
 import { MemberName } from "./member-name";
 import type { Person } from "./privacy-slots";
@@ -132,6 +134,19 @@ function AskSteps(props: AskProps & { openingId: string }) {
   const preview = useAnonymizationPreview(id);
   const earlier = useErasures({ contact_id: id });
   const [retained, setRetained] = useState<Retained>();
+  // What the form shows while the page that came back reads again. Nothing is sent before the new reading.
+  const [seen, setSeen] = useState<Preview>();
+  const [leftAt, setLeftAt] = useState(0);
+  const [changes, setChanges] = useState(0);
+  const isFresh = preview.dataUpdatedAt > leftAt;
+  const isRefused = Boolean(refusalOf(preview.error));
+
+  const leave = useEffectEvent(() => setLeftAt(Date.now()));
+  useLayoutEffect(() => () => leave(), []);
+  if (preview.data && isFresh && preview.data !== seen) {
+    if (seen && JSON.stringify(seen) !== JSON.stringify(preview.data)) setChanges(changes + 1);
+    setSeen(preview.data);
+  } else if (isRefused && seen) setSeen(undefined);
 
   if (retained) {
     return (
@@ -150,7 +165,7 @@ function AskSteps(props: AskProps & { openingId: string }) {
       </Notice>
     );
   }
-  if (!preview.data) {
+  if (!seen) {
     if (!preview.isError) return <LoadingRows rows={6} />;
     return (
       <ErrorState
@@ -163,7 +178,9 @@ function AskSteps(props: AskProps & { openingId: string }) {
   return (
     <AskForm
       {...props}
-      preview={preview.data}
+      preview={seen}
+      changes={changes}
+      reading={{ isFresh, isFetching: preview.isFetching, isError: preview.isError, retry: preview.refetch }}
       fileRequired={needsDocument(earlier.data?.data ?? [])}
       onRefused={async () => needsDocument((await earlier.refetch()).data?.data ?? [])}
       onRetained={setRetained}
@@ -178,6 +195,8 @@ function AskForm({
   isRemoved,
   children,
   preview,
+  changes,
+  reading,
   fileRequired,
   onRefused,
   onRetained,
@@ -186,6 +205,8 @@ function AskForm({
 }: Asked & {
   openingId: string;
   preview: Preview;
+  changes: number;
+  reading: { isFresh: boolean; isFetching: boolean; isError: boolean; retry: () => Promise<unknown> };
   fileRequired: boolean;
   // Whether the document is what was missing.
   onRefused: () => Promise<boolean>;
@@ -196,6 +217,8 @@ function AskForm({
   const router = useRouter();
   const { ask } = useErasureWrites();
   const saidLate = useLateFailure(unconfirmed(isRemoved));
+  const placeOf = useSheetPlace();
+  const checking = !reading.isFresh && reading.isFetching;
   const [failure, setFailure] = useState<Error>();
   const [progress, setProgress] = useState(0);
   const form = useForm({
@@ -211,7 +234,16 @@ function AskForm({
   const recordPath = `/clientes/${contact.id}`;
   const openRecord = isRemoved ? undefined : () => router.push(recordPath);
 
+  // What confirms the request does not wait on a page left behind. The reason does.
+  const forgetConfirmation = useEffectEvent(() => {
+    form.resetField("file");
+    form.resetField("current_password");
+  });
+  useLayoutEffect(() => () => forgetConfirmation(), []);
+
   const submit = form.handleSubmit(async ({ reason, file, current_password }) => {
+    if (checking) return;
+    if (!reading.isFresh) return void reading.retry();
     const askedOn = window.location.pathname;
     const hasLeft = () => ![askedOn, recordPath].includes(window.location.pathname);
     setFailure(undefined);
@@ -227,8 +259,8 @@ function AskForm({
         setProgress,
       );
       if (retained) {
-        if (shownElement(`#${openingId}`)) onRetained(retained);
-        else {
+        if (placeOf() !== "closed") onRetained(retained);
+        if (!shownElement(`#${openingId}`)) {
           const description =
             "“Pedir para apagar dados” não foi feito. A resposta chegou depois que você fechou ou saiu da página.";
           toast.error(
@@ -248,9 +280,9 @@ function AskForm({
         const isLost = isUnconfirmed(error);
         const description = isLost ? "" : "O envio de “Pedir para apagar dados” falhou depois que você saiu da página.";
         toast.error(isLost ? unconfirmed(isRemoved) : lateText(error), noticeElsewhere(description, openRecord));
-        return;
-      }
-      if (saidLate(error) || !(error instanceof Error)) return;
+        // Whoever comes back to the form finds it there too.
+        if (placeOf() === "closed") return;
+      } else if (saidLate(error) || !(error instanceof Error)) return;
       form.setValue("current_password", "");
       if (isTermsOutdated(error)) form.setError("current_password", { message: passwordAgain });
       if (showFieldFailure(form, error)) return;
@@ -271,6 +303,16 @@ function AskForm({
         ) : (
           <SaveFailure error={failure} />
         ))}
+      {changes > 0 && (
+        <div key={changes} ref={focusOnMount} tabIndex={-1}>
+          <FormAlert>O que será apagado ou o prazo mudou. Confira antes de enviar.</FormAlert>
+        </div>
+      )}
+      {!reading.isFresh && reading.isError && (
+        <LoadFailure retrying={reading.isFetching} onRetry={() => void reading.retry()}>
+          Não foi possível conferir o prazo deste pedido.
+        </LoadFailure>
+      )}
       <div className="space-y-4 text-sm wrap-anywhere">
         <p>Use quando a própria pessoa pediu para apagar os dados dela.</p>
         {item ? (
@@ -343,8 +385,9 @@ function AskForm({
       <FormSheetFooter
         destructive
         dirty={isDirty}
-        pending={isSubmitting}
-        pendingLabel={progress > 0 ? `Enviando… ${Math.floor(progress * 100)}%` : "Enviando…"}
+        pending={isSubmitting || checking}
+        isChecking={checking}
+        pendingLabel={checking ? "Verificando…" : progress > 0 ? `Enviando… ${Math.floor(progress * 100)}%` : "Enviando…"}
         describedBy={item ? `${id}-effect` : `${id}-erased ${id}-effect`}
       >
         Enviar pedido

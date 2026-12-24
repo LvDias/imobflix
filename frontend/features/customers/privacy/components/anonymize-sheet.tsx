@@ -20,6 +20,7 @@ import type { SheetControl } from "@/features/customers/shared/components/use-sh
 import { ApiError } from "@/lib/api/client";
 import { anonymizeContact, type AnonymizationPreview, type Retention } from "../api/use-privacy";
 import { customers, useFinalWrite, type CustomerList } from "./use-final-write";
+import { useFreshOnReturn } from "./use-fresh-on-return";
 import { WhatHappensToProperties } from "./what-happens-to-properties";
 import { WhatIsErased } from "./what-is-erased";
 
@@ -37,6 +38,7 @@ type Props = { contact: Person; list?: CustomerList; onExport?: () => void; onAs
 
 export function AnonymizeSheet({ sheet, ...props }: Props & { sheet: SheetControl["sheet"] }) {
   const busyRef = useRef(false);
+  const opening = useFreshOnReturn(busyRef);
   return (
     <FormSheet
       title={`Anonimizar ${props.contact.name}`}
@@ -46,7 +48,7 @@ export function AnonymizeSheet({ sheet, ...props }: Props & { sheet: SheetContro
         if (!busyRef.current) sheet.onOpenChange(open);
       }}
     >
-      <Anonymization {...props} busyRef={busyRef} />
+      <Anonymization key={opening} {...props} busyRef={busyRef} />
     </FormSheet>
   );
 }

@@ -59,6 +59,7 @@ With an open request for the same item, the button is not there: the notice of s
 6. "Senha atual" (`PasswordField`).
 
 - Button "Enviar pedido" / "Enviando…". The name is not typed: the password confirms.
+- Leaving the page and coming back keeps only the reason: the file and the password are emptied, with no error on them. The term and what is erased are read again, and until then the button says "Verificando…". If they changed, "O que será apagado ou o prazo mudou. Confira antes de enviar." (†, new text) takes the focus. If they cannot be read, "Não foi possível conferir o prazo deste pedido." (†, new text) with "Tentar novamente", and nothing is sent.
 - **When an earlier request of this customer ended without the document,** the file is required from the start: no "(opcional)", and the help begins "O pedido anterior terminou sem apagar, então este precisa do documento." Known from the list with `contact_id`: a request that was contested and is `fallen` or `cancelled`, for any item.
 - Success: closes, the requests are read again, focus on the heading of the new notice, toast "Pedido enviado. Nada foi apagado ainda."
 
