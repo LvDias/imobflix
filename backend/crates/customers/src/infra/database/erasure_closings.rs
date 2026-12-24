@@ -9,7 +9,8 @@ use crate::application::scope::Scope;
 use crate::enterprise::entities::{Closing, OwnerNoticeKind};
 
 /// Before the deal, as every write about a request does: the contacts come first. With the owners of its
-/// property, who are not in the deal.
+/// property, who are not in the deal: all in this one query, in the order of their ids. Holding the
+/// owners in another one, or after the deal, may end in a deadlock.
 pub async fn hold_contacts(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -17,9 +18,9 @@ pub async fn hold_contacts(
     owner_ids: &[Uuid],
 ) -> Result<(), UseCaseError> {
     sqlx::query(
-        "SELECT c.id FROM customers.contacts c WHERE c.workspace_id = $1 \
-         AND (c.id = ANY ($3) OR EXISTS (SELECT FROM customers.deal_parties p \
-         WHERE p.workspace_id = c.workspace_id AND p.deal_id = $2 AND p.contact_id = c.id)) ORDER BY c.id FOR NO KEY UPDATE",
+        "SELECT c.id FROM customers.contacts c WHERE c.workspace_id = $1 AND c.id IN ( \
+         SELECT p.contact_id FROM customers.deal_parties p WHERE p.workspace_id = $1 AND p.deal_id = $2 \
+         UNION ALL SELECT unnest($3::uuid[])) ORDER BY c.id FOR NO KEY UPDATE",
     )
     .bind(workspace_id)
     .bind(deal_id)

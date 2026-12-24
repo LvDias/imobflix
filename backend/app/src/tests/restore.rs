@@ -469,6 +469,7 @@ async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
             "customer edited after the backup",
             "customer of a broker who left, created after the backup",
             "customer of a membership that was lost",
+            "deal closed after the backup",
             "deal left without anyone",
             "deal of a broker who left, created after the backup",
             "file of a broker who left, sent after the backup",

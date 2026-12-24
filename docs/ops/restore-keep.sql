@@ -208,6 +208,26 @@ DO $$ BEGIN
           LEFT JOIN customers.activities a ON a.id = w.activity_id;
     END IF;
 END $$;
+-- Who owned the property of a deal closed after the backup: their data is still kept for 5 years. A merge made after
+-- the backup is undone, and nobody can tell which of the two records was the owner, so both are kept.
+-- A version from before this table has no place for it.
+DO $$ BEGIN
+    IF to_regclass('customers.closing_owners') IS NOT NULL AND to_regclass('was_customers.closing_owners') IS NOT NULL THEN
+        INSERT INTO customers.closing_owners (workspace_id, deal_id, closing_id, contact_id, recorded_at)
+        WITH RECURSIVE undone AS (
+            SELECT w.id AS merged_id, w.merged_into_id AS kept_id FROM was_customers.contacts w JOIN customers.contacts t ON t.id = w.id
+             WHERE w.merged_into_id IS NOT NULL AND t.merged_into_id IS NULL
+            UNION
+            SELECT u.merged_id, w.merged_into_id FROM undone u JOIN was_customers.contacts w ON w.id = u.kept_id WHERE w.merged_into_id IS NOT NULL),
+        since AS (
+            SELECT w.* FROM was_customers.closing_owners w JOIN customers.deals d ON d.id = w.deal_id
+             WHERE NOT EXISTS (SELECT 1 FROM customers.closing_owners t WHERE t.closing_id = w.closing_id))
+        SELECT s.workspace_id, s.deal_id, s.closing_id, c.id, s.recorded_at
+          FROM since s JOIN customers.contacts c
+            ON c.id = s.contact_id OR c.id IN (SELECT u.merged_id FROM undone u WHERE u.kept_id = s.contact_id)
+            ON CONFLICT DO NOTHING;
+    END IF;
+END $$;
 DO $$ BEGIN
     IF to_regclass('customers.ownership_requests') IS NOT NULL THEN
         DELETE FROM customers.ownership_requests;
@@ -392,7 +412,12 @@ UNION ALL
 SELECT 'deal left without anyone', d.id FROM customers.deals d
  WHERE d.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM customers.deal_parties p WHERE p.deal_id = d.id)
 UNION ALL
-SELECT 'property left without an owner', id FROM ownerless_properties;
+SELECT 'property left without an owner', id FROM ownerless_properties
+UNION ALL
+-- Every one. The version of the backup may not have the id of a closing.
+SELECT 'deal closed after the backup', t.id FROM customers.deals t JOIN was_customers.deals w ON w.id = t.id
+ WHERE w.closed_on IS NOT NULL AND t.deleted_at IS NULL AND (t.closed_on IS DISTINCT FROM w.closed_on
+    OR (to_jsonb(t) ? 'closing_id' AND to_jsonb(t) ->> 'closing_id' IS DISTINCT FROM w.closing_id::text));
 
 -- The requests of a customer, with what it takes to ask again: every one to erase, and the lost ones to change
 -- who brought the customer. No name, document or reason: this list is read on the screen of the server.
