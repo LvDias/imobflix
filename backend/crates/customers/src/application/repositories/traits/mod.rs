@@ -3,6 +3,7 @@ mod checklist_repository;
 mod contact_document_repository;
 mod contact_repository;
 mod deal_repository;
+mod departure_repository;
 mod erasure_request_repository;
 mod follow_up_repository;
 mod label_repository;
@@ -24,6 +25,10 @@ pub use contact_repository::{
     RepeatedContact,
 };
 pub use deal_repository::{DealOutcome, DealRepository, NewCard, RequestsToErase};
+pub use departure_repository::{
+    DepartureContact, DepartureContactDetail, DepartureDeal, DepartureFile, DepartureRepository,
+    DepartureSnapshot, Leaver,
+};
 pub use erasure_request_repository::{
     ClosingAnswer, ClosingAnswerRepository, DueErasure, ErasureAnswer, ErasureAttachment,
     ErasureChange, ErasureRequestAudit, ErasureRequestFilter, ErasureRequestRepository,

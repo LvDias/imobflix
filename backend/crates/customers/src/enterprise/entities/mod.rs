@@ -5,6 +5,7 @@ mod contact;
 mod contact_document;
 mod data_block;
 mod deal;
+mod departure;
 mod erasure_request;
 mod follow_up;
 mod label;
@@ -24,6 +25,10 @@ pub use deal::{Closing, Deal, DealData, DealEnding, DealParty, Property};
 pub use erasure_request::{
     ErasureStatus, ErasureStep, ErasureTarget, ErasureTerms, is_question_late,
     reminds_questions_told_until,
+};
+pub use departure::{
+    BlockAtDeparture, BlockFate, DealAtDeparture, DealFate, DealOfFile, FileAtDeparture, HoldFact,
+    HoldReason, StayReason, still_counts,
 };
 pub use follow_up::{FollowUp, FollowUpData, business_minute};
 pub use label::{Label, MAX_LABELS, label_limit_reached, label_name_taken, unknown_label};
