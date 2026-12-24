@@ -72,9 +72,8 @@ describe("list", () => {
 
   it("shows the smallest version of the cover, without repeating the title", async () => {
     const versions = [320, 640].map((width) => ({ width, height: 240, url: `https://files.example.com/${width}` }));
-    server.use(
-      http.get("*/api/properties", () => HttpResponse.json(list([summary({ cover: { photo_id: "a", versions } })]))),
-    );
+    const cover = { id: "a", status: "ready" as const, is_cover: true, created_at: flat.created_at, versions };
+    server.use(http.get("*/api/properties", () => list([summary({ cover })])));
     open();
     const table = await screen.findByRole("table", { name: "Imóveis" });
     expect(within(table).getByRole("presentation")).toHaveAttribute("src", "https://files.example.com/320");
