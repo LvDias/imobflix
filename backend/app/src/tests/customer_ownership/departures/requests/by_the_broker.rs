@@ -434,6 +434,78 @@ async fn nothing_waits_when_the_hold_ends_after_a_yes_over_a_contest(pool: PgPoo
     agreed_before_the_hold_ends(pool, true).await;
 }
 
+/// The yes ends what was open about the customer, and nothing of that may show.
+async fn the_page_never_tells(pool: PgPool, is_open: bool, ends_first: bool) {
+    let before = Before {
+        is_held: true,
+        is_contested: !is_open,
+        ..Before::default()
+    };
+    let left = Left::begin(pool, before).await;
+    let asked = &left.asked;
+    if is_open {
+        asked.cancels(left.request).await;
+    }
+    let contact = left.contact.to_string();
+    assert_eq!(asked.passes_on(left.bia(), &contact, erasure()).await, SENT);
+    if is_open {
+        for block in [None, Some("profession")] {
+            let (router, of_ana) = (&asked.router, &asked.of_ana);
+            let fields = fields(block);
+            let (status, answer) =
+                erasure_requests::ask_to_erase(router, of_ana, left.contact, &fields).await;
+            assert_eq!(status, 201, "{answer}");
+        }
+    }
+    let shown = async || {
+        let page = asked.page_of(left.bia()).await;
+        let rows = page.as_array().unwrap().iter();
+        assert!(
+            rows.clone().all(|row| row["was_applied"] == false),
+            "{page}"
+        );
+        let answers = rows.map(|row| row["answer"].as_str().unwrap_or("open").to_owned());
+        answers.collect::<Vec<_>>()
+    };
+    let (open, later): (&[&str], &[&str]) = if is_open {
+        (&["open", "open", "cancelled"], &["cancelled"])
+    } else {
+        (&[], &[])
+    };
+    assert_eq!(shown().await, open);
+    assert_eq!(asked.decides(yes()).await, SENT);
+    assert_eq!(shown().await, open);
+    if ends_first {
+        let (status, answer) = left.release().await;
+        assert_eq!(status, 204, "{answer}");
+        assert_eq!(shown().await, later);
+        asked.copy().await;
+    }
+    left.agency_settles(1).await;
+    assert_eq!(shown().await, later);
+    assert_eq!(asked.copies().await, "agency false, waits 0");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_yes_over_an_old_contest_never_shows(pool: PgPool) {
+    the_page_never_tells(pool, false, false).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_yes_over_an_old_contest_never_shows_when_the_hold_ends(pool: PgPool) {
+    the_page_never_tells(pool, false, true).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_yes_over_an_open_question_never_shows(pool: PgPool) {
+    the_page_never_tells(pool, true, false).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_yes_over_an_open_question_never_shows_when_the_hold_ends(pool: PgPool) {
+    the_page_never_tells(pool, true, true).await;
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_yes_given_up_by_the_agency_erases_nothing_and_may_be_asked_again(pool: PgPool) {
     let left = held(pool).await;
