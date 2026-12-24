@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { focusOnMount } from "@/components/shared/failure-text";
@@ -61,6 +61,11 @@ function Release({ deal, askFirst }: { deal: HeldDeal; askFirst: AskFirst }) {
   const [isPending, setPending] = useState(false);
   const [changes, setChanges] = useState(0);
   const alertRef = useRef<HTMLDivElement>(null);
+  // The same function at every render: with a new one, React calls it again and the warning takes the focus from who types.
+  const showAlert = useCallback((element: HTMLDivElement | null) => {
+    alertRef.current = element;
+    focusOnMount(element);
+  }, []);
   const key = leavingKey(deal.hold);
   // What the open question says would leave. When a read changes that, the question closes and the warning takes its place.
   const [asked, setAsked] = useState<string>();
@@ -125,20 +130,13 @@ function Release({ deal, askFirst }: { deal: HeldDeal; askFirst: AskFirst }) {
   return (
     <div className="mt-3 space-y-3">
       {changes > 0 && (
-        <div
-          key={changes}
-          ref={(element) => {
-            alertRef.current = element;
-            focusOnMount(element);
-          }}
-          tabIndex={-1}
-        >
+        <div key={changes} ref={showAlert} tabIndex={-1}>
           <FormAlert>{leavingChanged}</FormAlert>
         </div>
       )}
       {leaving ? (
         <ConfirmDialog
-          key={changes}
+          key={`ask-${changes}`}
           onOpenChange={(open) => setAsked(open ? key : undefined)}
           trigger={button}
           title={`Liberar o negócio de ${main?.name}?`}
