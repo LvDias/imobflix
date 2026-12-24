@@ -102,6 +102,46 @@ async fn turned_off_or_in_an_agency_the_routes_do_not_exist(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn in_an_agency_a_tab_of_another_account_is_told_before_the_routes_do_not_exist(
+    pool: PgPool,
+) {
+    migrate(&pool).await.unwrap();
+    let router = bare_router(
+        pool.clone(),
+        Arc::new(InMemoryEmailGateway::default()),
+        Arc::new(InMemoryWhatsAppGateway::default()),
+    );
+    let (agency, [owner, _, _]) = customer_ownership::agency(&pool).await;
+    let session = owner.sign_in(&router).await;
+    let missing = (404, "not_found");
+    let changed = (409, "workspace_changed");
+    let outdated = (422, "page_outdated");
+    let signed_out = (401, "unauthorized");
+    for (session, shown, read, write) in [
+        (session.as_str(), Some(agency), missing, missing),
+        (session.as_str(), Some(Uuid::now_v7()), changed, changed),
+        (session.as_str(), None, missing, outdated),
+        ("", None, signed_out, signed_out),
+    ] {
+        let mut answered = 0;
+        for (route, status, body) in answers_of_every_account_route(&router, session, shown).await {
+            if !route.contains(" /api/properties") {
+                continue;
+            }
+            let (expected, code) = if route.starts_with("get ") {
+                read
+            } else {
+                write
+            };
+            let answer = (status, &body["error"]["code"]);
+            assert_eq!(answer, (expected, &json!(code)), "{route} {shown:?}");
+            answered += 1;
+        }
+        assert_eq!(answered, 12);
+    }
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_migration_changes_no_row_that_existed(pool: PgPool) {
     shared_kernel::migrate(&pool).await.unwrap();
     audit::migrate(&pool).await.unwrap();
