@@ -14,6 +14,9 @@ use crate::infra::http::options::{
 pub struct SearchDepartedCustomerBody {
     /// A whole CPF, CNPJ or WhatsApp.
     pub number: String,
+    /// Of the person who asks. Required when the number may be a WhatsApp, which two people may share, also when it may be a CPF too; otherwise not needed.
+    #[schema(max_length = 200)]
+    pub name: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]

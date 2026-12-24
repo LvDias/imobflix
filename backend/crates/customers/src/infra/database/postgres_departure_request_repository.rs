@@ -50,6 +50,14 @@ const ASKED_TO_BE_ERASED: &str = "(EXISTS (SELECT FROM customers.departure_reque
      OR EXISTS (SELECT FROM customers.erasure_requests o WHERE o.workspace_id = l.workspace_id \
      AND o.contact_id = l.contact_id AND o.target = 'contact' AND o.status = 'open' AND o.departed_at IS NOT NULL))";
 
+/// The name of the record `c` is the name `$4`, whole or in part: the same first word, and every word of
+/// the shorter one in the longer.
+fn is_named(c: &str) -> String {
+    let [record, asked] = [format!("{c}.name_key"), "customers.search_key($4)".into()]
+        .map(|key| format!("string_to_array({key}, ' ')"));
+    format!("(({record})[1] = ({asked})[1] AND ({record} <@ {asked} OR {asked} <@ {record}))")
+}
+
 fn refused(message: &str) -> UseCaseError {
     UseCaseError::Refused(message.into())
 }
@@ -288,19 +296,27 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         &self,
         actor: &Actor,
         number: &SearchedNumber,
+        name: Option<&str>,
     ) -> Result<Vec<DepartedCustomer>, UseCaseError> {
+        // By WhatsApp, every other record of the same broker that could be the person counts, also held,
+        // removed or already asked to be erased: nobody is found when it is not clear who asks.
+        let (is_this, is_another) = (is_named("c"), is_named("same"));
         let mut tx = membership::begin(&self.pool, actor.into(), &[]).await?;
         let rows: Vec<(Uuid, Uuid, Uuid, OffsetDateTime)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT l.departure_id, l.contact_id, e.user_id, l.left_at FROM customers.contacts c \
              JOIN customers.departure_contacts l ON l.workspace_id = c.workspace_id AND l.contact_id = c.id \
              JOIN customers.departures e ON e.workspace_id = l.workspace_id AND e.id = l.departure_id \
              WHERE c.workspace_id = $1 AND c.anonymized_at IS NULL AND l.left_at IS NOT NULL \
-             AND (c.document = ANY ($2) OR c.whatsapp = $3) \
+             AND (c.document = ANY ($2) OR (c.whatsapp = $3 AND {is_this} AND NOT EXISTS ( \
+             SELECT FROM customers.contacts same WHERE same.workspace_id = c.workspace_id AND same.id <> c.id \
+             AND same.owner_member_id = e.member_id AND same.whatsapp = $3 AND same.merged_into_id IS NULL \
+             AND same.anonymized_at IS NULL AND {is_another}))) \
              AND NOT {ASKED_TO_BE_ERASED} ORDER BY l.left_at DESC, l.contact_id"
         )))
         .bind(actor.workspace_id())
         .bind(&number.documents)
         .bind(&number.whatsapp)
+        .bind(name)
         .fetch_all(&mut *tx)
         .await?;
         let found: Vec<DepartedCustomer> = rows

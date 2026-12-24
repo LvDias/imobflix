@@ -1,5 +1,7 @@
 mod by_the_broker;
+mod by_whatsapp;
 mod on_leaving;
+mod routines;
 
 use std::time::Duration;
 
@@ -115,8 +117,14 @@ impl Asked {
         }
     }
 
+    /// The CPFs of these tests may be phones too, so they need the name.
     async fn search(&self, session: &str, number: &str) -> (u16, Value) {
-        let body = json!({ "number": number });
+        let name = Some("Cliente Inventada");
+        self.search_named(session, number, name).await
+    }
+
+    async fn search_named(&self, session: &str, number: &str, name: Option<&str>) -> (u16, Value) {
+        let body = json!({ "number": number, "name": name });
         let uri = "/api/member-departures/search";
         call(&self.router, session, "POST", uri, body).await
     }

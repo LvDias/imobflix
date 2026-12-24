@@ -64,10 +64,10 @@ pub fn router(context: &CustomersContext) -> Router {
     operation_id = "searchDepartedCustomers",
     request_body = SearchDepartedCustomerBody,
     responses(
-        (status = 200, description = "The customers with this number who left with a broker, and never whether they arrived anywhere. Recorded in the audit. Who asked to be erased is not found again", body = FoundCustomerListResponse),
+        (status = 200, description = "The customers with this number who left with a broker, and never whether they arrived anywhere. Recorded in the audit. Who asked to be erased is not found again. By WhatsApp the name has to match too (the same first name, and every word of the shorter one in the longer): another name, two records of the same broker and nobody are the same empty list", body = FoundCustomerListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Only owner and admin of an agency, on the web channel", body = ErrorBody),
-        (status = 422, description = "Field number: only a part of it", body = ErrorBody),
+        (status = 422, description = "Field number: only a part of it. Field name: missing, and the number may be a WhatsApp", body = ErrorBody),
         (status = 429, description = "More than 30 searches in an hour, with Retry-After", body = ErrorBody),
     )
 )]
@@ -77,7 +77,7 @@ async fn search_departed_customers(
     body: Result<Json<SearchDepartedCustomerBody>, JsonRejection>,
 ) -> Result<Json<FoundCustomerListResponse>, UseCaseError> {
     let Json(body) = body?;
-    let found = requests.search(&actor, &body.number).await?;
+    let found = requests.search(&actor, &body.number, body.name).await?;
     Ok(Json(found.into()))
 }
 

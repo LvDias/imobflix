@@ -10,7 +10,10 @@ use crate::application::repositories::traits::{
     DepartureRequestRepository, NewCustomerRequest, SearchedNumber,
 };
 use crate::application::usecases::contact_document::delete_file;
-use crate::enterprise::value_objects::{WhatsApp, text};
+use crate::enterprise::value_objects::{
+    WhatsApp,
+    text::{self, TITLE},
+};
 
 const MAX_TEXT: usize = 500;
 
@@ -114,14 +117,30 @@ impl CustomerRequestUseCase {
         &self,
         actor: &Actor,
         number: &str,
+        name: Option<String>,
     ) -> Result<Vec<FoundCustomer>, UseCaseError> {
         authorize(actor)?;
         let number = searched(number)?;
+        let name = text::line("name", name, TITLE)?;
+        // Two people may use the same WhatsApp, and the wrong one would be erased.
+        if name.is_none() && number.whatsapp.is_some() {
+            return Err(UseCaseError::validation(
+                "name",
+                if number.documents.is_empty() {
+                    "Digite também o nome da pessoa, ou procure pelo CPF ou CNPJ inteiro."
+                } else {
+                    "Este número também pode ser um celular. Digite o nome da pessoa."
+                },
+            ));
+        }
         let person = actor.user_id().to_string();
         self.limits
             .reserve(&[(SEARCHES_PER_PERSON, &person)])
             .await?;
-        let found = self.requests.search(actor, &number).await?;
+        let found = self
+            .requests
+            .search(actor, &number, name.as_deref())
+            .await?;
         let members = self.members.list(actor.workspace_id()).await?;
         let name_of = |user_id: Uuid| {
             let member = members.iter().find(|member| member.user_id == user_id);
