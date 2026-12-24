@@ -666,3 +666,52 @@ test.describe("the sheets are outside the pages, in the order they were opened",
     });
   }
 });
+
+for (const failure of ["is still loading", "fails"]) {
+  test(`a label chosen before leaving is saved when the list ${failure} on the way back`, async ({ page }) => {
+    const vip = { id: uuid("e1"), name: "VIP", color: "blue", version: 1 };
+    const missing = { deal: [], contacts: [{ contact_id: uuid("b1"), name: "Bia Teste", fields: ["address"] }] };
+    const closed = { id: uuid("f3"), kind: "closed", name: "Fechado" };
+    let isBack = false;
+    const saved: unknown[] = [];
+    await page.clock.install();
+    await serve(page, {
+      reader: ana,
+      special: async (path, method) => {
+        if (path === "stages") return { json: { data: [...stages, closed] } };
+        if (path === "labels") {
+          if (isBack && failure === "fails") return { status: 500, json: { error: { code: "internal", field: null, message: "x" } } };
+          if (isBack) await new Promise(() => {});
+          return { json: { data: [vip] } };
+        }
+        if (path === `deals/${uuid("d1")}`) return { json: { data: { ...deal("d1", "Bia Teste"), missing } } };
+        if (method !== "PATCH") return;
+        if (path.endsWith("/labels")) {
+          saved.push(path);
+          return { json: { data: [vip] } };
+        }
+        return { json: { data: contact("b1", "Bia Teste") } };
+      },
+    });
+    await page.goto(`/negocios/${uuid("d1")}`);
+    await page.getByRole("region", { name: "Participantes" }).getByRole("link", { name: "Bia Teste" }).click();
+    await page.getByRole("button", { name: "Editar Perfil e origem" }).click();
+    const sheet = page.getByRole("dialog").filter({ visible: true });
+    await sheet.getByRole("checkbox", { name: "VIP" }).click();
+    await page.goBack();
+    // Closing the deal reads who buys: that keeps the record in memory, and not the list of labels.
+    await page.getByRole("button", { name: "Fechar negócio" }).filter({ visible: true }).click();
+    await expect(sheet.getByRole("form", { name: "Dados de Bia Teste" })).toBeVisible();
+    await page.clock.runFor(6 * 60_000);
+    isBack = true;
+    await page.goForward();
+    await expect(sheet.getByRole("checkbox", { name: "Comprador" })).toBeVisible();
+    if (failure === "fails") {
+      await page.clock.runFor(20_000);
+      await expect(sheet.getByText("Não foi possível carregar.")).toBeVisible();
+    }
+    await sheet.getByRole("button", { name: "Salvar" }).click();
+    await expect(page.getByText("Dados salvos.")).toBeVisible();
+    expect(saved).toHaveLength(1);
+  });
+}

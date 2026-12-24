@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { File as NodeFile } from "node:buffer";
@@ -190,6 +190,26 @@ describe("data", () => {
     expect(order).toEqual([{ add: [launch.id], remove: [vip.id] }, 0]);
     expect(changes[0]).not.toHaveProperty("labels");
     expect(await within(await section("Perfil e origem")).findByText("Lançamento")).toBeInTheDocument();
+  });
+
+  it("saves a chosen label when the list of labels is gone and did not come back", async () => {
+    const sent: unknown[] = [];
+    contact = { ...bia, labels: [] };
+    server.use(
+      http.patch("*/api/contacts/:id/labels", async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ data: [launch, vip] });
+      }),
+    );
+    const { client } = open();
+    const dialog = await edit("Perfil e origem");
+    await userEvent.click(await within(dialog).findByRole("checkbox", { name: "VIP" }));
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: "Lançamento" }));
+    const list = client.getQueryCache().find({ queryKey: ["customers", "labels"] });
+    act(() => list?.setState({ data: undefined, dataUpdatedAt: 0, error: new Error("lost"), status: "error" }));
+    expect(await within(dialog).findByText("Não foi possível carregar.")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(sent).toEqual([{ add: [vip.id, launch.id], remove: [] }]));
   });
 
   it("goes to the section of the address, as the links of a deal ask", async () => {
