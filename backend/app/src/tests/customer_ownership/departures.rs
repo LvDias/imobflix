@@ -483,7 +483,12 @@ async fn leave(
     member_id: Uuid,
     version: &str,
 ) -> Result<(), UseCaseError> {
-    let sees_all = author.email == "ana@example.com";
+    let sees_all: bool =
+        sqlx::query_scalar("SELECT role <> 'broker' FROM auth.members WHERE user_id = $1")
+            .bind(author.user_id)
+            .fetch_one(pool)
+            .await
+            .unwrap();
     let mut permissions = vec!["customer:read".to_owned()];
     permissions.extend(sees_all.then(|| "customer:read_all".to_owned()));
     let author_id = member_of(pool, author).await;
@@ -1197,4 +1202,141 @@ async fn a_departure_and_a_card_moved_at_the_same_time_never_stop_each_other(poo
     leave(&app, workspace_id, &bia, bia_id, version(&mine))
         .await
         .unwrap();
+}
+
+/// Broker of the request, who asked for it, and the closing that waits for an answer.
+async fn open_question(router: &Router, broker: &str, manager: &str) -> (Uuid, Uuid, Value) {
+    let contact = closing_questions::complete(router, broker, "52998224725").await;
+    let sale = closing_questions::sale_of(router, broker, contact).await;
+    let request = closing_questions::ask(router, manager, contact).await;
+    closing_questions::close(router, broker, sale).await;
+    let ids = closing_questions::unanswered(&closing_questions::read(router, manager).await);
+    assert_eq!(ids.len(), 1);
+    let yes = json!({ "keeps_data": true, "closing_ids": ids });
+    (contact, request, yes)
+}
+
+/// Both need the customer and the members: the one who answers is first in line for the customer.
+#[sqlx::test(migrations = false)]
+async fn a_departure_and_an_answer_at_the_same_time_never_stop_each_other(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let bia_id = member_of(&pool, &bia).await;
+    let (contact, request, yes) = open_question(&router, &of_bia, &of_ana).await;
+    let mine = preview(&router, &of_bia, "").await;
+
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM customers.contacts WHERE id = $1 FOR UPDATE")
+        .bind(contact)
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let left = async {
+        wait_for_locks(&pool, 1).await;
+        leave(&app, workspace_id, &bia, bia_id, version(&mine)).await
+    };
+    let release = async {
+        wait_for_locks(&pool, 2).await;
+        held.commit().await.unwrap();
+    };
+    let answering = closing_questions::answer(&router, &of_ana, request, yes);
+    let (answered, left, ()) = tokio::join!(answering, left, release);
+    assert_eq!(answered.0, 204, "{}", answered.1);
+    left.unwrap();
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_last_person_who_can_answer_never_leaves_before_the_answer(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, caio]) = agency(&pool).await;
+    let of_ana = ana.sign_in(&router).await;
+    let [bia_id, caio_id] = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
+    let promote = async |member: Uuid| {
+        let uri = format!("/api/members/{member}");
+        let (status, answer) =
+            call(&router, &of_ana, "PATCH", &uri, json!({ "role": "admin" })).await;
+        assert_eq!(status, 200, "{answer}");
+    };
+    promote(caio_id).await;
+    let of_caio = caio.sign_in(&router).await;
+    open_question(&router, &of_ana, &of_caio).await;
+    let of_leaver = preview(&router, &of_caio, "").await;
+    for author in [&caio, &ana] {
+        let refused = leave(&app, workspace_id, author, caio_id, version(&of_leaver)).await;
+        assert!(
+            matches!(refused, Err(UseCaseError::Refused(_))),
+            "{refused:?}"
+        );
+    }
+
+    promote(bia_id).await;
+    let of_bia = bia.sign_in(&router).await;
+    let previews = [
+        preview(&router, &of_bia, "").await,
+        preview(&router, &of_caio, "").await,
+    ];
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM auth.members FOR UPDATE")
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let release = async {
+        wait_for_locks(&pool, 2).await;
+        held.commit().await.unwrap();
+    };
+    let (first, second, ()) = tokio::join!(
+        leave(&app, workspace_id, &bia, bia_id, version(&previews[0])),
+        leave(&app, workspace_id, &caio, caio_id, version(&previews[1])),
+        release
+    );
+    let refused = [&first, &second].map(|left| matches!(left, Err(UseCaseError::Refused(_))));
+    let left = [&first, &second].map(|left| left.is_ok());
+    assert!(
+        refused != left && refused[0] != refused[1],
+        "{first:?} {second:?}"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_lead_is_not_changed_while_its_customer_leaves(pool: PgPool) {
+    let router = router(app_role_pool(&pool).await);
+    let (workspace_id, [_, bia, _]) = agency(&pool).await;
+    let of_bia = bia.sign_in(&router).await;
+    let contact = register(&router, &of_bia, "Cliente que vai", Some("me")).await;
+    let deal = json!({ "contact_id": contact });
+    let deal = create(&router, &of_bia, "/api/deals", deal).await;
+    let lead = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO customers.leads (id, workspace_id, contact_id, deal_id, intent, message, \
+         received_at, created_at, updated_at) VALUES ($1, $2, $3, $4, 'buy', 'Antes', now(), now(), now())",
+    )
+    .bind(lead)
+    .bind(workspace_id)
+    .bind(contact)
+    .bind(deal)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let mut leaving = pool.begin().await.unwrap();
+    sqlx::query("UPDATE customers.contacts SET transferred_at = now() WHERE id = $1")
+        .bind(contact)
+        .execute(&mut *leaving)
+        .await
+        .unwrap();
+    let release = async {
+        wait_for_a_lock(&pool).await;
+        leaving.commit().await.unwrap();
+    };
+    let uri = format!("/api/leads/{lead}");
+    let body = json!({ "version": 1, "message": "Depois" });
+    let ((status, answer), ()) = tokio::join!(call(&router, &of_bia, "PATCH", &uri, body), release);
+    assert_eq!(status, 404, "{answer}");
+    assert_eq!(
+        text(&pool, "SELECT message FROM customers.leads").await,
+        "Antes"
+    );
 }

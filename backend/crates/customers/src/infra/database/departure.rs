@@ -40,8 +40,23 @@ struct Field {
     value: Option<Vec<u8>>,
 }
 
+/// The locks of a departure in `customers`. The caller takes them before the ones of `auth`: who
+/// answers about a closed deal holds the customer and only then the members (ADR 0003).
+pub async fn hold_for_departure(
+    conn: &mut PgConnection,
+    actor: &Actor,
+    member: &Member,
+) -> Result<(), UseCaseError> {
+    let author = actor.agency_member_id().ok_or(UseCaseError::Forbidden)?;
+    let workspace_id = actor.workspace_id();
+    let leaver = Leaver::from(member);
+    membership::hold_for_departure(conn, workspace_id, leaver.member_id, author).await?;
+    lock_records(conn, workspace_id, leaver).await
+}
+
 /// The part of `customers` in a departure, in the transaction that also ends the membership
-/// (ADR 0003). Nothing is copied here: it hides what goes and writes down what it was.
+/// (ADR 0003), after `hold_for_departure`. Nothing is copied here: it hides what goes and writes
+/// down what it was.
 pub async fn depart(
     conn: &mut PgConnection,
     encryption: &Encryption,
@@ -56,9 +71,6 @@ pub async fn depart(
     let author = actor.agency_member_id().ok_or(UseCaseError::Forbidden)?;
     let workspace_id = actor.workspace_id();
     let leaver = Leaver::from(member);
-    membership::hold_for_departure(conn, workspace_id, leaver.member_id, author).await?;
-    lock_records(conn, workspace_id, leaver).await?;
-
     let now = clock::now();
     let today = clock::business_date(now);
     let confirmed = read_snapshot(conn, actor.into(), leaver, None).await?;

@@ -62,7 +62,7 @@ impl PostgresMemberRepository {
     }
 }
 
-fn is_manager(member: &Member) -> bool {
+pub(super) fn is_manager(member: &Member) -> bool {
     matches!(member.role(), Role::Owner | Role::Admin)
 }
 

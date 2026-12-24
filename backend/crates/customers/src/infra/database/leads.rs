@@ -106,6 +106,18 @@ pub async fn update(
     before: &Lead,
     after: &Lead,
 ) -> Result<(), UseCaseError> {
+    // A departure holds the customer, so what `find` read may have ended while it was awaited.
+    let is_here: Option<bool> = sqlx::query_scalar(
+        "SELECT anonymized_at IS NULL AND transferred_at IS NULL FROM customers.contacts \
+         WHERE workspace_id = $1 AND id = $2 FOR SHARE",
+    )
+    .bind(before.workspace_id())
+    .bind(before.data().contact_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if is_here != Some(true) {
+        return Err(UseCaseError::NotFound("lead"));
+    }
     let data = after.data();
     let updated = sqlx::query(
         "UPDATE customers.leads SET version = $4, intent = $5, source = $6, campaign = $7, \
