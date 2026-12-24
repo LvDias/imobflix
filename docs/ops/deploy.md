@@ -42,6 +42,8 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | the API's key, limited to the bucket: another name and another secret |
 | `AGENCY_CREATION_ENABLED` | leave out: agencies stay off. Set it to `true` only after the departure of a broker (T6) is deployed, the legal review is read and Luan gives the GO; turned off again, it also refuses repeating the creation of an agency that exists |
 | `PERSON_EVENT_RETENTION_DAYS` | leave out: nothing is erased from the record of sign-ins and account changes that each person sees. Set the number of days, 180 or more, only after the legal answer: older events are erased for good within 6 hours |
+| `FILE_UPLOADS_PER_PERSON_PER_DAY`, `FILE_UPLOADS_PER_ACCOUNT_PER_DAY` | leave out: 200 files a day per person and 1.000 per account, customer files, profile photo and CRECI card together. The one of the account must be the larger |
+| `FILE_UPLOADS_AT_ONCE`, `FILE_UPLOADS_AT_ONCE_PER_PERSON` | leave out: 8 files being sent at the same time in the whole API, 3 per person. Each takes up to 20 MB of memory. The first must be the larger |
 | `EASYPANEL_PROXY` | leave out in the first deploy; see section 5 |
 | `AUTH_HMAC_KEY`, `AUTH_ENCRYPTION_KEY`, `AUTH_JWT_KEY` | three different secrets |
 | `RESEND_API_KEY`, `EMAIL_FROM` | see `gateways.md` |
