@@ -8,6 +8,8 @@ test-results/
 .env
 .env.*
 !.env.example
+backup.env
+rustfs.env
 .DS_Store
 *.log
 .maestri/

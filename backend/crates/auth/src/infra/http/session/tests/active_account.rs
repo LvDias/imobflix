@@ -20,7 +20,6 @@ struct Accounts {
 
 async fn three_accounts(pool: &PgPool) -> Accounts {
     let ana = database(pool).await;
-    execute(pool, "DROP INDEX auth.members_user_key").await;
     let mut ids = Vec::new();
     for (cpf, role) in CPFS
         .into_iter()
@@ -359,7 +358,6 @@ async fn the_sign_in_of_an_assistant_stays_out_of_the_audit_of_the_account(pool:
 #[sqlx::test(migrations = "./migrations")]
 async fn a_choice_made_during_the_first_use_is_not_overwritten(pool: PgPool) {
     let (ana, first) = one_account(&pool, Role::Owner).await;
-    execute(&pool, "DROP INDEX auth.members_user_key").await;
     let second = insert_workspace(&pool, CPFS[1]).await;
     let mut browser = signed_in(&pool, "ana@example.com").await;
 
