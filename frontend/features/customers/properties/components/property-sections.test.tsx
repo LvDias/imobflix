@@ -1,0 +1,301 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { useState } from "react";
+import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
+import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { server } from "@/test/server";
+import type { PropertyMatch, PropertyOwner } from "../api/use-property";
+import { OwnersSection } from "./owners-section";
+import { RegistryNumberSection } from "./registry-number-section";
+
+const broker = ["customer:read", "customer:write", "customer:document", "property:read", "property:write"];
+const without = (...gone: string[]) => broker.filter((permission) => !gone.includes(permission));
+const owner = (contact_id: string, name: string, is_removed = false): PropertyOwner => ({
+  contact_id,
+  name,
+  whatsapp: "+5562999990000",
+  is_removed,
+});
+const bia = owner("bia", "Bia Inventada");
+const caio = owner("caio", "Caio Exemplo");
+const refuse = (status: number, message = "Erro", field: string | null = null, code = "error") =>
+  HttpResponse.json({ error: { code, field, message } }, { status });
+
+let owners: PropertyOwner[];
+let version: number;
+let masked: string | null;
+let sent: { path: string; body: unknown }[];
+let matches: { people: object[]; properties: PropertyMatch[] };
+
+function Page() {
+  const [seen, setSeen] = useState(3);
+  return (
+    <>
+      <OwnersSection id="proprietarios" title="Proprietários" property={{ id: "imovel", version: seen }} />
+      <RegistryNumberSection id="matricula" title="Matrícula" property={{ id: "imovel", version: seen }} />
+      <button onClick={() => setSeen(version)}>Atualizar a página</button>
+      <Toaster />
+    </>
+  );
+}
+
+const open = (permissions = broker) =>
+  renderSignedIn(<Page />, permissions, "individual", true);
+const section = (name: string) => screen.findByRole("region", { name });
+const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+const bodyOf = (path: string) => sent.filter((one) => one.path === path).map(({ body }) => body);
+
+afterEach(() => {
+  toast.dismiss();
+});
+
+beforeEach(() => {
+  owners = [bia];
+  version = 3;
+  masked = "••.•45";
+  sent = [];
+  matches = { people: [], properties: [] };
+  server.use(
+    http.all("*", async ({ request }) => {
+      if (request.method !== "GET") {
+        const body = await request.clone().text();
+        sent.push({ path: `${request.method} ${new URL(request.url).pathname}`, body: body ? JSON.parse(body) : null });
+      }
+    }),
+    http.get("*/api/properties/imovel/owners", () => HttpResponse.json({ data: { property_version: version, owners } })),
+    http.put<never, { version: number; contact_ids: string[] }>("*/api/properties/imovel/owners", async ({ request }) => {
+      const body = await request.json();
+      if (body.version !== version) return refuse(409, "Mudou", null, "conflict");
+      version += 1;
+      owners = body.contact_ids.map((id) => [bia, caio].find((one) => one.contact_id === id) ?? owner(id, "Nova Pessoa"));
+      return HttpResponse.json({ data: { property_version: version, owners } });
+    }),
+    http.get("*/api/properties/imovel/registry-number", () =>
+      HttpResponse.json({ data: { property_version: version, masked } }),
+    ),
+    http.put("*/api/properties/imovel/registry-number", () => {
+      version += 1;
+      masked = "••.•99";
+      return HttpResponse.json({ data: { property_version: version, masked } });
+    }),
+    http.post("*/api/properties/imovel/registry-number/reveals", () => HttpResponse.json({ data: { value: "12.345" } })),
+    http.post("*/api/properties/matches/registry-number", () => HttpResponse.json({ data: matches.properties })),
+    http.get("*/api/contacts", ({ request }) => {
+      const text = new URL(request.url).searchParams.get("text") ?? "";
+      const found = [bia, caio].filter(({ name }) => name.startsWith(text));
+      const data = found.map(({ contact_id: id, name, whatsapp }) => ({ id, name, whatsapp, profiles: [] }));
+      return HttpResponse.json({ data, meta: { page: 1, per_page: 5, total: data.length } });
+    }),
+    http.post("*/api/contacts/matches", () => HttpResponse.json({ data: matches.people })),
+    http.post("*/api/contacts", () => HttpResponse.json({ data: { id: "nova", version: 1 } }, { status: 201 })),
+  );
+});
+
+describe("owners", () => {
+  const sheet = () => screen.findByRole("dialog", { name: "Adicionar proprietário" });
+  const search = async (text: string) => userEvent.type(await screen.findByLabelText("Buscar cliente"), text);
+  const fillNew = async () => {
+    await press("Cadastrar novo cliente");
+    await userEvent.type(await screen.findByLabelText("Nome"), "Nova Pessoa");
+    await userEvent.type(screen.getByLabelText(/WhatsApp/), "62988887777");
+  };
+
+  it("links each one to the record, and not the removed one", async () => {
+    owners = [bia, owner("saiu", "Pessoa Fora", true)];
+    open();
+    const list = within(await section("Proprietários"));
+    expect(await list.findByRole("link", { name: "Bia Inventada" })).toHaveAttribute("href", "/clientes/bia");
+    expect(list.queryByRole("link", { name: "Pessoa Fora" })).not.toBeInTheDocument();
+    expect(list.getByText("Cliente removido")).toBeInTheDocument();
+  });
+
+  it("adds a customer who exists, and never one who is there already", async () => {
+    open();
+    await press("Adicionar proprietário");
+    expect(within(await sheet()).getByText("O proprietário entra em Clientes. Isso não cria um negócio.")).toBeInTheDocument();
+    await search("Bia");
+    expect(await screen.findByText(/Já é proprietário/)).toBeInTheDocument();
+    expect(within(await sheet()).queryByRole("button", { name: /Bia Inventada/ })).not.toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText("Buscar cliente"));
+    await search("Caio");
+    await press(/Caio Exemplo/);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Salvar" })).toHaveFocus());
+    await press("Salvar");
+    expect(await screen.findByText("Proprietário adicionado.")).toBeInTheDocument();
+    expect(bodyOf("PUT /api/properties/imovel/owners")).toEqual([{ version: 3, contact_ids: ["bia", "caio"] }]);
+    await waitFor(() => expect(document.getElementById("proprietario-caio")).toHaveFocus());
+  });
+
+  it("registers a new customer with the source already chosen, and creates no deal", async () => {
+    open();
+    await press("Adicionar proprietário");
+    await fillNew();
+    expect(screen.getByLabelText("Origem (opcional)")).toHaveValue("capture");
+    await press("Salvar");
+    expect(await screen.findByRole("link", { name: "Nova Pessoa" })).toHaveAttribute("href", "/clientes/nova");
+    expect(bodyOf("POST /api/contacts")).toEqual([{ name: "Nova Pessoa", whatsapp: "+5562988887777", source: "capture" }]);
+    expect(bodyOf("PUT /api/properties/imovel/owners")).toEqual([{ version: 3, contact_ids: ["bia", "nova"] }]);
+    expect(sent.some(({ path }) => path.includes("/deals"))).toBe(false);
+  });
+
+  it("asks whether the new one is a customer who is already there", async () => {
+    matches.people = [{ id: "caio", name: "Caio Exemplo", whatsapp: "+5562988887777", reasons: ["whatsapp"] }];
+    open();
+    await press("Adicionar proprietário");
+    await fillNew();
+    await press("Salvar");
+    await press("Usar este cadastro: Caio Exemplo");
+    expect(await screen.findByText("Proprietário adicionado.")).toBeInTheDocument();
+    expect(bodyOf("POST /api/contacts")).toEqual([]);
+    expect(bodyOf("PUT /api/properties/imovel/owners")).toEqual([{ version: 3, contact_ids: ["bia", "caio"] }]);
+  });
+
+  it("registers the person only once when the property changed meanwhile", async () => {
+    open();
+    await press("Adicionar proprietário");
+    await fillNew();
+    version = 7;
+    owners = [caio];
+    await press("Salvar");
+    await press("Recarregar");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Recarregar" })).not.toBeInTheDocument());
+    expect(within(await sheet()).getByText("Nova Pessoa")).toBeInTheDocument();
+    await press("Salvar");
+    expect(await screen.findByText("Proprietário adicionado.")).toBeInTheDocument();
+    expect(bodyOf("POST /api/contacts")).toHaveLength(1);
+    expect(bodyOf("PUT /api/properties/imovel/owners").at(-1)).toEqual({ version: 7, contact_ids: ["caio", "nova"] });
+  });
+
+  it("takes one out after asking, and the focus goes to the next one or to the title", async () => {
+    owners = [bia, caio];
+    open();
+    await press("Tirar deste imóvel: Bia Inventada");
+    expect(await screen.findByRole("alertdialog", { name: "Tirar Bia Inventada deste imóvel?" })).toHaveAccessibleDescription(
+      "O cadastro do cliente continua.",
+    );
+    await press("Tirar");
+    expect(await screen.findByText("Proprietário removido do imóvel.")).toBeInTheDocument();
+    await waitFor(() => expect(document.getElementById("proprietario-caio")).toHaveFocus());
+    await press("Tirar deste imóvel: Caio Exemplo");
+    await press("Tirar");
+    expect(await screen.findByText("Nenhum proprietário informado.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Proprietários" })).toHaveFocus());
+    expect(bodyOf("PUT /api/properties/imovel/owners")).toEqual([
+      { version: 3, contact_ids: ["caio"] },
+      { version: 4, contact_ids: [] },
+    ]);
+  });
+
+  it("changes nothing when the property changed before the removal, and shows it as it is", async () => {
+    owners = [bia, caio];
+    open();
+    await press("Tirar deste imóvel: Bia Inventada");
+    version = 5;
+    owners = [bia];
+    await press("Tirar");
+    expect(await screen.findByText(/^Sua alteração não foi salva/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Caio Exemplo" })).not.toBeInTheDocument());
+    expect(screen.getByRole("link", { name: "Bia Inventada" })).toBeInTheDocument();
+  });
+
+  it("stops at ten", async () => {
+    owners = Array.from({ length: 10 }, (_, index) => owner(`dono-${index}`, `Pessoa ${index}`));
+    open();
+    expect(await screen.findByText("Este imóvel já tem o máximo de proprietários.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Adicionar proprietário" })).not.toBeInTheDocument();
+  });
+
+  it("reads the owners again when another section moved the version", async () => {
+    open();
+    await screen.findByRole("link", { name: "Bia Inventada" });
+    version = 9;
+    owners = [caio];
+    await press("Atualizar a página");
+    expect(await screen.findByRole("link", { name: "Caio Exemplo" })).toBeInTheDocument();
+  });
+});
+
+describe("the registry number", () => {
+  const field = () => screen.findByLabelText("Número da matrícula", { selector: "input" });
+
+  it("is masked, shown only when asked, and forgotten when it changes", async () => {
+    open();
+    const block = within(await section("Matrícula"));
+    expect(await block.findByText("terminado em 45")).toBeInTheDocument();
+    expect(block.getByText("Cada consulta fica registrada na auditoria.")).toBeInTheDocument();
+    await press("Mostrar Número da matrícula");
+    expect(await block.findByText("12.345")).toBeInTheDocument();
+    await press("Alterar Número da matrícula");
+    await userEvent.type(await field(), "12.399");
+    await press("Salvar");
+    expect(await screen.findByText("Dados salvos.")).toBeInTheDocument();
+    expect(bodyOf("PUT /api/properties/imovel/registry-number")).toEqual([{ version: 3, registry_number: "12.399" }]);
+    expect(await block.findByText("terminado em 99")).toBeInTheDocument();
+    expect(screen.queryByText("12.345")).not.toBeInTheDocument();
+  });
+
+  it("asks before saving the number of another property, and starts again when it changes", async () => {
+    matches.properties = [{ id: "outro", code: "IM-0031", title: "Casa Exemplo", district: "Centro", reason: "address" }];
+    open();
+    await press("Alterar Número da matrícula");
+    await userEvent.type(await field(), "12.399");
+    await press("Salvar");
+    const again = await screen.findByRole("button", { name: "Salvar mesmo assim" });
+    const link = screen.getByRole("link", { name: /IM-0031, Casa Exemplo/ });
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link.closest("[tabindex='-1']")).toHaveFocus();
+    expect(bodyOf("PUT /api/properties/imovel/registry-number")).toEqual([]);
+    expect(bodyOf("POST /api/properties/matches/registry-number")).toEqual([
+      { registry_number: "12.399", except_id: "imovel" },
+    ]);
+    await userEvent.type(await field(), "0");
+    expect(screen.queryByRole("link", { name: /IM-0031/ })).not.toBeInTheDocument();
+    expect(again).toHaveTextContent("Salvar");
+    await press("Salvar");
+    await press("Salvar mesmo assim");
+    await waitFor(() =>
+      expect(bodyOf("PUT /api/properties/imovel/registry-number")).toEqual([{ version: 3, registry_number: "12.3990" }]),
+    );
+  });
+
+  it("offers to inform it when there is none", async () => {
+    masked = null;
+    open();
+    expect(await within(await section("Matrícula")).findByText("Nenhuma matrícula informada.")).toBeInTheDocument();
+    await press("Informar matrícula");
+    expect(await field()).toHaveValue("");
+    expect(screen.queryByText(/salvar em branco/)).not.toBeInTheDocument();
+  });
+});
+
+describe("who sees and changes", () => {
+  it("asks nothing about documents without that permission", async () => {
+    open(without("customer:document"));
+    await section("Proprietários");
+    expect(screen.queryByRole("region", { name: "Matrícula" })).not.toBeInTheDocument();
+  });
+
+  it("shows no owner to who does not see customers", async () => {
+    open(["property:read"]);
+    await screen.findByRole("button", { name: "Atualizar a página" });
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+  });
+
+  it("only reads without the permission to change properties", async () => {
+    open(without("property:write"));
+    await screen.findByRole("link", { name: "Bia Inventada" });
+    await screen.findByText("terminado em 45");
+    const buttons = screen.getAllByRole("button").map(({ textContent }) => textContent);
+    expect(buttons).toEqual(["Mostrar Número da matrícula", "Atualizar a página"]);
+  });
+
+  it("fails one section at a time", async () => {
+    server.use(http.get("*/api/properties/imovel/owners", () => refuse(500)));
+    open();
+    expect(await screen.findByText("Não foi possível carregar os proprietários.")).toBeInTheDocument();
+    expect(await screen.findByText("terminado em 45")).toBeInTheDocument();
+  });
+});

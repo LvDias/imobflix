@@ -107,6 +107,8 @@ async function serve(page: Page, more: { list?: Summary[]; enabled?: boolean } =
       ],
       meta: { page: 1, per_page: 20, total: 40 },
     },
+    "/owners": { data: { property_version: 1, owners: [] } },
+    "/registry-number": { data: { property_version: 1, masked: null } },
     "/price-changes": {
       data: [{ ...priceChange, changed_at: "2026-12-20T15:00:00Z", ...by }],
       meta: { page: 1, per_page: 20, total: 1 },
@@ -310,6 +312,9 @@ test("the pages kept hidden behind a record never take its focus", async ({ page
   await serve(page);
   await page.route(new RegExp(`/api/properties/${id(2)}$`), (route) =>
     route.fulfill({ json: { data: { ...record, id: id(2), title: "Casa, Setor Bueno" } } }),
+  );
+  await page.route(new RegExp(`/api/properties/${id(2)}/(owners|registry-number)$`), (route) =>
+    route.fulfill({ json: { data: { property_version: 1, owners: [], masked: null } } }),
   );
   await page.route(new RegExp(`/api/properties/${id(2)}/history`), (route) =>
     route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 } } }),

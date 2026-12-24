@@ -56,13 +56,14 @@ let people: Record<string, Contact>;
 let sent: unknown[];
 let different: DifferentField[];
 let preview: components["schemas"]["SharedDealDto"][];
+let owned: components["schemas"]["OwnedPropertyDto"][];
 
 function Actions({ start }: { start?: Person }) {
   const [mergeWith, setMergeWith] = useState(start);
   return <PrivacyActions contact={bia} mergeWith={mergeWith} onMergeClosed={() => setMergeWith(undefined)} />;
 }
 
-const open = (start?: Person, kind?: "individual" | "agency") =>
+const open = (start?: Person, kind?: "individual" | "agency", withProperties = false) =>
   renderSignedIn(
     <>
       <ErasureWatch>
@@ -70,8 +71,9 @@ const open = (start?: Person, kind?: "individual" | "agency") =>
       </ErasureWatch>
       <Toaster />
     </>,
-    owner,
+    withProperties ? [...owner, "property:read"] : owner,
     kind,
+    withProperties,
   );
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 
@@ -93,6 +95,7 @@ beforeEach(() => {
   sent = [];
   different = [];
   preview = [];
+  owned = [];
   server.use(
     http.get("*/api/me", () => HttpResponse.json({ data: { id: "pessoa-ana", workspace: { id: "conta" } } })),
     http.get("*/api/contacts", () => page([bia, beatriz])),
@@ -108,7 +111,7 @@ beforeEach(() => {
       return HttpResponse.json({ data: { id: params.id, version: 9 } });
     }),
     http.get("*/api/contacts/:id/anonymize", () =>
-      HttpResponse.json({ data: { deals_with_other_people: preview } }),
+      HttpResponse.json({ data: { deals_with_other_people: preview, properties: owned } }),
     ),
     http.post("*/api/contacts/:id/anonymize", async ({ request }) => {
       sent.push(await request.json());
@@ -466,6 +469,14 @@ describe("merging", () => {
     expect(back).toHaveFocus();
   });
 
+  it("says that the properties come together, only where there are properties", async () => {
+    const { unmount } = open(beatriz);
+    expect(await screen.findByText(/^Negócios, linha do tempo, .* ficam juntos\.$/)).toBeInTheDocument();
+    unmount();
+    open(beatriz, "individual", true);
+    expect(await screen.findByText(/^Negócios, imóveis, linha do tempo, .* ficam juntos\.$/)).toBeInTheDocument();
+  });
+
   it("says when one of them is gone", async () => {
     delete people[beatriz.id];
     open(beatriz);
@@ -498,6 +509,17 @@ describe("exporting", () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("says that the properties go along, only where there are properties", async () => {
+    const { unmount } = open();
+    await press("Exportar dados");
+    expect(await screen.findByText(/^O arquivo reúne tudo/)).toBeInTheDocument();
+    expect(screen.queryByText(/imóveis/)).not.toBeInTheDocument();
+    unmount();
+    open(undefined, "individual", true);
+    await press("Exportar dados");
+    expect(await screen.findByText(/^Vão também os imóveis .*, inclusive os removidos, com endereço, matrícula.*revise antes de entregar\.$/)).toBeInTheDocument();
   });
 
   it("downloads a file without the name, revokes it and keeps nothing in the cache", async () => {
@@ -608,6 +630,31 @@ describe("anonymizing", () => {
     await submit();
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/clientes", "Dados apagados."));
     expect(sent).toEqual([{ name: "bia inventada" }]);
+  });
+
+  it("says what is erased of the properties that nobody else owns, and what stays", async () => {
+    owned = [
+      { id: "so-dela", code: "IM-0001", title: "Casa Exemplo", is_removed: false, has_other_owners: false },
+      { id: "dos-dois", code: "IM-0002", title: "Lote Exemplo", is_removed: false, has_other_owners: true },
+      { id: "removido", code: "IM-0003", title: "Sala Exemplo", is_removed: true, has_other_owners: true },
+    ];
+    open();
+    await press("Anonimizar");
+    expect(await screen.findByRole("heading", { level: 3, name: "Imóveis desta pessoa" })).toBeInTheDocument();
+    const erased = screen.getByRole("list", { name: /^Nestes imóveis não há outro proprietário/ });
+    expect(within(erased).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["IM-0001, Casa Exemplo"]);
+    expect(within(erased).queryByRole("link")).not.toBeInTheDocument();
+    const kept = screen.getByRole("list", { name: /^Estes imóveis têm outro proprietário/ });
+    expect(within(kept).getByRole("link")).toHaveAttribute("href", "/imoveis/dos-dois");
+    expect(kept).toHaveTextContent("IM-0003, Sala Exemplo (removido)");
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Sai: endereço, bairro, matrícula/);
+  });
+
+  it("does not speak of properties to who has none", async () => {
+    open(undefined, "individual", true);
+    await press("Anonimizar");
+    await screen.findByLabelText(/^Digite Bia/);
+    expect(screen.queryByText(/imóveis/i)).not.toBeInTheDocument();
   });
 
   it("offers no confirmation while the preview has not come", async () => {

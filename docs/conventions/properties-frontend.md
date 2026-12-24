@@ -20,14 +20,18 @@ One component per section, in `record/components`. `property-page.tsx` lists the
 
   ```tsx
   const extra: ExtraSection[] = [
-    { id: "proprietarios", title: "Proprietários", place: "side", Content: OwnersSection },
-    { id: "matricula", title: "Matrícula", place: { after: "location" }, permission: "customer:document", Content: RegistrySection },
+    { id: "proprietarios", title: "Proprietários", place: "side", permission: "customer:read", Content: OwnersSection },
+    { id: "matricula", title: "Matrícula", place: { after: "location" }, permission: "customer:document", Content: RegistryNumberSection },
   ];
   ```
 
   `Content` is a client component. It gets `{ id, title, property }`, where `property` is `components["schemas"]["PropertyDto"]`, and draws its own `RecordSection` with that `id`, which "Ir para" uses. With a section in `place: "side"` the page gets its second column from `lg` on. Without `permission` of the reader the section is neither drawn nor listed.
 - **A section of properties itself** (photos, for example) enters `sections` and `main` in `property-page.tsx`.
 - **What changed the property outside a section** (owners, photos) invalidates `["properties", "record", id]`: the record, "Falta preencher" and the history come again.
+
+## A property whose owner was anonymized
+
+With `anonymized_at` the page shows a notice and only what is in `staysErased` (`property-page.tsx`), without editing and without any `extra`. A new section that has to stay enters that list. The API writes the change of its status without an author.
 
 ## Rules
 

@@ -10,6 +10,7 @@ export type Contact = Schemas["ContactDto"];
 export type Compared = { contact: Contact; deals: number };
 export type DifferentField = Schemas["RevealableFieldDto"];
 export type DealLink = Schemas["DealLinkDto"];
+export type AnonymizationPreview = Schemas["AnonymizationPreviewDto"];
 export type Retention = { closed_on: string; allowed_on: string };
 
 async function readCompared(id: string, signal: AbortSignal): Promise<Compared> {

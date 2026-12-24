@@ -129,6 +129,8 @@ Square metres have up to two decimal places, hectares up to four, and no area is
 
     **Known limit:** removing the property, then its owner, and then restoring the property leaves an active property with a removed owner. The screen marks the owner as removed (`is_removed`), and anonymizing that customer still works.
 
+    **History without an author:** a null `changed_by` means that the person left the account or that the owner of the property was erased, and the screen says "Autor não disponível".
+
 ### Status and list
 
 22. **Status:** Disponível, Reservado, Vendido, Alugado, Fora do mercado. Changed by hand, with date and author in the history. Vendido needs a purpose with sale and Alugado one with rent: otherwise 422. [R]

@@ -56,7 +56,7 @@ export function mustReload(queryClient: QueryClient, shown: Set<string>, { id, r
 
 export function dropPersonalData(queryClient: QueryClient, reason: Erasure["reason"]) {
   const commissions = ["finance", "commissions"];
-  for (const queryKey of [["customers"], commissions]) {
+  for (const queryKey of [["customers"], ["properties"], commissions]) {
     queryClient.removeQueries({ queryKey, type: "inactive" });
     void queryClient.invalidateQueries({ queryKey });
   }
