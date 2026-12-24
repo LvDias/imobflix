@@ -18,6 +18,8 @@ services:
     environment:
       TRUSTED_PROXIES: 10.231.78.10/32
       AGENCY_CREATION_ENABLED: "false"
+      # Not even one exported in the terminal: without it the chat does not exist.
+      ANTHROPIC_API_KEY: ""
   web:
     container_name: !reset null
     image: imobflix-web:e2e
