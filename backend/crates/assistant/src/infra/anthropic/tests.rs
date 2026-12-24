@@ -251,7 +251,7 @@ async fn a_failure_is_sent_once_and_tells_neither_the_key_nor_a_text() {
     let mut cases = vec![
         (
             200,
-            stream(&[error.clone()]),
+            stream(std::slice::from_ref(&error)),
             Duration::ZERO,
             "invalid_request_error",
         ),
