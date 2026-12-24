@@ -17,6 +17,7 @@ import { MoveSheet, type MoveChoice } from "@/features/customers/shared/componen
 import { passage, type Ending, type Passage } from "@/features/customers/shared/components/stage-rules";
 import { useRequestedSheet } from "@/features/customers/shared/components/use-requested-sheet";
 import { useCurrentUser } from "@/lib/session";
+import { useChangedCustomer } from "../api/use-changed-customer";
 import { useContactName, useRefreshDeals, type DealCard } from "../api/use-deals";
 import { Board } from "./board";
 import { DealFilters } from "./deal-filters";
@@ -90,6 +91,12 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
   }
 
   const asked = ending.request;
+  // Closing reads the deal, with all of its participants, and looks for the change by itself.
+  const endingFromCard = ending.open && asked?.ending !== "close" ? asked?.deal : undefined;
+  useChangedCustomer(moving.open ? picked : endingFromCard, () => {
+    moving.onOpenChange(false);
+    ending.onOpenChange(false);
+  });
   const dialogOpen = moving.open || ending.open || address.novo !== null;
 
   return (

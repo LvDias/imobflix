@@ -117,6 +117,12 @@ export function useContactName(id: string | null) {
   });
 }
 
+export async function readDeal(id: string, signal: AbortSignal) {
+  const { data, error, response } = await api.GET("/api/deals/{id}", { params: { path: { id } }, signal });
+  if (!data) throw new ApiError(response, error);
+  return data.data;
+}
+
 export async function createDeal(body: NewDeal) {
   const { data, error, response } = await api.POST("/api/deals", { body });
   if (!data) throw new ApiError(response, error);

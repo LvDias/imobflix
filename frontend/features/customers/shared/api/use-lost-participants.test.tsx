@@ -7,13 +7,13 @@ import { rememberOwnParticipants, useLostParticipants } from "./use-lost-partici
 const party = (id: string) => ({ contact_id: id, name: `Pessoa ${id}`, role: "buyer" as const, is_main: false });
 const both = [party("a"), party("b")];
 
-function Watch({ id, parties, readAt, onLost }: { id: string; parties: typeof both; readAt: number; onLost: () => boolean }) {
+function Watch({ id, parties, readAt, onLost }: { id: string; parties: typeof both; readAt: number; onLost: () => void }) {
   useLostParticipants({ id, parties }, readAt, onLost);
   return null;
 }
 
 function show(id: string) {
-  const onLost = vi.fn(() => true);
+  const onLost = vi.fn();
   const page = (parties: typeof both, readAt: number) => (
     <PageLeftBehind>
       <Watch id={id} parties={parties} readAt={readAt} onLost={onLost} />

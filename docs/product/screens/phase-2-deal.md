@@ -90,7 +90,11 @@ Last on the page, for open and lost deals. `ConfirmDialog`: "Remover este negóc
 ## States
 
 - **Loading:** skeleton of the header and four blocks. **404:** shared.
-- **A participant left the deal or was anonymized while the page was behind:** on the first reading after coming back, the open sheets of the deal close, with what was typed, and a notice that stays says "Um participante deste negócio mudou. Confira antes de continuar.", with no name. The same for closing or losing from the board. It never happens for a change made in this tab, nor for a reading with the page in sight. The comment and the description stay.
+- **A participant left the deal, was anonymized or was merged while the app kept the page behind:** on the first reading after coming back, the open sheets of the deal close, and a notice that stays says "Um participante deste negócio mudou. Confira antes de continuar.", with no name. When a sheet had something typed that was not being sent: "Um participante deste negócio mudou. O que você digitou não foi salvo. Confira antes de continuar."
+  - From the board, the same for closing, losing, reopening and moving: for the last three, when the card is of another customer or its customer was anonymized. If the card is out of that reading, the deal itself is read, and if it is not given any more: "Este negócio não está mais disponível." (†, new text).
+  - The comment stays. A description being edited stays too, unless it was erased along with the participant.
+  - It never happens for participants changed on this page, nor for a reading with the page in sight. Anonymizing or merging from this same tab and coming back does close them.
+  - Limit: it is for a page that the app left behind, not for a tab of the browser in the background.
 - **Error:** the main request failing takes the page's error state, "Não foi possível carregar este negócio."; timeline, follow-ups and files fail on their own.
 - **Saving:** only the section being saved is busy. **409:** shared pattern, only in that section.
 - The page refreshes when the window gets the focus back, never over an open form.

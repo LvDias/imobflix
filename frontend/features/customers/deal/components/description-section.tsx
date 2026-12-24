@@ -139,6 +139,8 @@ function DescriptionForm({
     <form
       ref={formRef}
       noValidate
+      data-slot="description-form"
+      data-typed={(isDirty && !isSubmitting) || undefined}
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();

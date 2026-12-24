@@ -475,8 +475,11 @@ test.describe("the page left behind", () => {
     });
   }
 
-  const changed = (page: Page) =>
-    page.locator("[data-sonner-toast]").filter({ hasText: "Um participante deste negócio mudou. Confira antes de continuar." });
+  const changed = (page: Page, { losesText = false } = {}) =>
+    page.locator("[data-sonner-toast]").filter({
+      hasText: `Um participante deste negócio mudou. ${losesText ? "O que você digitou não foi salvo. " : ""}Confira antes de continuar.`,
+    });
+  const expectFocusKept = (page: Page) => expect(page.locator(":focus")).toHaveCount(1);
 
   for (const [what, parties] of [
     ["left the deal", openDeal.parties.slice(0, 1)],
@@ -497,10 +500,11 @@ test.describe("the page left behind", () => {
         await goTo(page, "/configuracoes/perfil");
         isChanged = true;
         await page.goBack();
-        await expect(changed(page)).toHaveCount(1);
+        await expect(changed(page, { losesText: true })).toHaveCount(1);
         await expect(sheet(page)).toHaveCount(0);
+        await expect(path === "/negocios" ? mover(page) : button(page, "Fechar negócio")).toBeFocused();
         expect(await page.locator("input").evaluateAll((all) => all.some((one) => (one as HTMLInputElement).value === "9.100,00"))).toBe(false);
-        await expect(changed(page)).not.toContainText(caio.name);
+        await expect(changed(page, { losesText: true })).not.toContainText(caio.name);
       });
     }
   }
@@ -527,9 +531,102 @@ test.describe("the page left behind", () => {
       await goTo(page, "/configuracoes/perfil");
       isChanged = true;
       await page.goBack();
-      await expect(changed(page)).toHaveCount(1);
+      await expect(changed(page, { losesText: field !== undefined })).toHaveCount(1);
       await expect(sheet(page)).toHaveCount(0);
+      await expect(button(page, opener)).toBeFocused();
       await expect(comment).toHaveValue("Comentário digitado");
+    });
+  }
+
+  const others = { "is another": { ...caio }, "was anonymized": { ...bia, name: "Pessoa removida" } };
+  for (const [what, stage, field] of [
+    ["losing", "Perdido", "Conte o que aconteceu"],
+    ["reopening", "Documentação", "Motivo"],
+    ["moving", undefined, undefined],
+  ] as const) {
+    for (const change of ["is another", "was anonymized"] as const) {
+      for (const isTyped of field ? [true, false] : [false]) {
+        test(`board: ${what} goes away when the customer ${change} meanwhile${isTyped ? ", saying that the text is lost" : ""}`, async ({ page }) => {
+          await serve(page, what === "reopening" ? { stage_id: closed, closed_on: "2026-12-20", missing: null } : {});
+          let isChanged = false;
+          await page.route("**/api/deals/board*", async (route) => {
+            if (!isChanged) return route.fallback();
+            const deal = { ...openDeal, customer: others[change], checklist: { done: 0, total: 0 } };
+            const data = stages.map((one, index) => ({ stage: one, total: index ? 0 : 1, deals: index ? [] : [deal] }));
+            return route.fulfill({ json: { data } });
+          });
+          await open(page, "/negocios", 1280);
+          if (stage) await sendTo(page, stage);
+          else await mover(page).click();
+          if (isTyped && field) {
+            if (what === "losing") await sheet(page).getByRole("radio", { name: "Outro" }).click();
+            await sheet(page).getByLabel(field).fill("Texto digitado");
+          }
+          await goTo(page, "/configuracoes/perfil");
+          isChanged = true;
+          await page.goBack();
+          await expect(changed(page, { losesText: isTyped })).toHaveCount(1);
+          await expect(sheet(page)).toHaveCount(0);
+          await expect(page.getByText(bia.name)).toHaveCount(0);
+          await expectFocusKept(page);
+        });
+      }
+    }
+  }
+
+  for (const [what, status] of [["the same", 200], ["of another customer", 200], ["refused", 403], ["unread", 500]] as const) {
+    test(`board: the card is out of the first reading, and the deal is ${what}`, async ({ page }) => {
+      await serve(page);
+      let isAway = false;
+      const parties = what === "of another customer" ? [{ ...openDeal.parties[1]!, is_main: true }] : openDeal.parties;
+      await page.route("**/api/deals/board*", (route) =>
+        isAway ? route.fulfill({ json: { data: stages.map((stage) => ({ stage, total: 0, deals: [] })) } }) : route.fallback(),
+      );
+      await page.route(`**/api/deals/${id}`, (route) => {
+        if (status === 200) return route.fulfill({ json: { data: { ...openDeal, parties } } });
+        const code = status === 403 ? "forbidden" : "internal";
+        return route.fulfill({ status, json: { error: { code, message: "x", field: null } } });
+      });
+      await open(page, "/negocios", 1280);
+      await sendTo(page, "Perdido");
+      await sheet(page).getByRole("radio", { name: "Outro" }).click();
+      const text = sheet(page).getByLabel("Conte o que aconteceu");
+      await text.fill("Texto digitado");
+      await goTo(page, "/configuracoes/perfil");
+      isAway = true;
+      const read = page.waitForResponse((response) => response.url().endsWith(`/api/deals/${id}`));
+      await page.goBack();
+      await read;
+      await page.waitForTimeout(300);
+      const refused = page.getByText("Este negócio não está mais disponível. O que você digitou não foi salvo.");
+      await expect(changed(page, { losesText: true })).toHaveCount(what === "of another customer" ? 1 : 0);
+      await expect(refused).toHaveCount(what === "refused" ? 1 : 0);
+      if (what === "the same" || what === "unread") await expect(text).toHaveValue("Texto digitado");
+      else await expect(sheet(page)).toHaveCount(0);
+    });
+  }
+
+  for (const isTyped of [true, false]) {
+    test(`deal: the description being edited goes away when its only customer is anonymized, ${isTyped ? "with" : "without"} text`, async ({ page }) => {
+      await serve(page);
+      let isChanged = false;
+      const start = { ...openDeal, parties: openDeal.parties.slice(0, 1), description: "Descrição antiga" };
+      const parties = start.parties.map((party) => ({ ...party, name: "Pessoa removida", whatsapp: null }));
+      await page.route(`**/api/deals/${id}`, (route) =>
+        route.fulfill({ json: { data: isChanged ? { ...start, parties, description: null } : start } }),
+      );
+      await open(page, `/negocios/${id}`, 1280);
+      await button(page, "Editar Descrição").click();
+      const description = page.getByRole("textbox", { name: "Descrição" });
+      await expect(description).toHaveValue("Descrição antiga");
+      if (isTyped) await description.fill("Descrição antiga e mais");
+      await goTo(page, "/configuracoes/perfil");
+      isChanged = true;
+      await page.goBack();
+      await expect(changed(page, { losesText: isTyped })).toHaveCount(1);
+      await expect(description).toHaveCount(0);
+      await expect(page.getByText("Sem descrição.")).toBeVisible();
+      await expectFocusKept(page);
     });
   }
 

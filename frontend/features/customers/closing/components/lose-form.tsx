@@ -1,11 +1,11 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useId, useRef, useState } from "react";
+import { useContext, useId, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter } from "@/components/shared/form-sheet";
+import { FormSheetFooter, SheetPage } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Textarea } from "@/components/ui/textarea";
@@ -13,7 +13,7 @@ import { lossReasonLabels } from "@/features/customers/shared/components/history
 import { confirmsLeaving, isLeavingRefusal, leavingKey, LeavingWarning, useLeavingChanges } from "@/features/customers/shared/components/hold";
 import { deliveredText, departureText } from "@/features/customers/shared/components/hold-texts";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
-import { useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
+import { openSheet, sayParticipantChanged, useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
 import { useClosingWrites, useDealToEnd } from "../api/use-closing";
 import { lossSchema } from "../schemas/closing";
 import type { EndingFormProps } from "./ending-sheet";
@@ -32,9 +32,10 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const reads = isHeld || wasRefused;
   const query = useDealToEnd(deal.id, reads);
   const loaded = reads ? query.data : undefined;
+  const page = useContext(SheetPage);
   useLostParticipants(loaded, query.dataUpdatedAt, () => {
+    sayParticipantChanged(deal.id, openSheet(page)?.isTyped ?? false);
     onFinished();
-    return true;
   });
   const hold = loaded?.hold;
   const held = loaded && hold ? { ...loaded, hold } : undefined;

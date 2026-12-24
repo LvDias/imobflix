@@ -10,11 +10,11 @@ import { ErrorState } from "@/components/shared/error-state";
 import { SheetPage, SheetsClosed } from "@/components/shared/form-sheet";
 import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
-import { shownTitle } from "@/components/shared/shown-element";
+import { shownElement, shownTitle } from "@/components/shared/shown-element";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
-import { useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
+import { openSheet, sayParticipantChanged, useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
 import { useErasedRecord, useRefusal } from "@/features/customers/shared/api/use-refused-record";
 import { useStages, type Stage } from "@/features/customers/shared/api/use-stages";
 import { formatDay } from "@/features/customers/shared/components/dates";
@@ -68,10 +68,18 @@ export function DealPage({
   const deal = refusal ? undefined : query.data;
   useErasedRecord(dealKey(id), Boolean(deal), refusal);
   const [closedSheets, setClosedSheets] = useState(0);
-  useLostParticipants(deal, query.dataUpdatedAt, () => {
-    const isOpen = document.querySelector(`[data-slot=form-sheet-footer][data-page="${id}"]`) !== null;
-    if (isOpen) setClosedSheets((count) => count + 1);
-    return isOpen;
+  const [erasedDescriptions, setErasedDescriptions] = useState(0);
+  useLostParticipants(deal, query.dataUpdatedAt, ({ isDescriptionErased }) => {
+    const sheet = openSheet(id);
+    // The field starts with what was saved, and that is gone now.
+    const description = isDescriptionErased ? shownElement("[data-slot=description-form]") : null;
+    if (!sheet && !description) return;
+    if (sheet) setClosedSheets((count) => count + 1);
+    if (description) {
+      setErasedDescriptions((count) => count + 1);
+      requestAnimationFrame(() => document.activeElement === document.body && focusTitle());
+    }
+    sayParticipantChanged(id, Boolean(sheet?.isTyped) || Boolean(description?.matches("[data-typed]")));
   });
   const refusedTitle = refusal === "gone" ? "Não encontramos este negócio" : pageForbidden.title;
   const customer = deal && mainPartyOf(deal)?.name;
@@ -140,7 +148,14 @@ export function DealPage({
           !refusal &&
           (query.isPaused ? <RefreshNotice query={query} onRetry={retry} /> : <LoadingRows rows={8} />)}
           {deal && (
-            <OpenDeal deal={deal} stages={stages.data} MergeSheet={MergeSheet} property={property} askFirst={askFirst} />
+            <OpenDeal
+              deal={deal}
+              stages={stages.data}
+              MergeSheet={MergeSheet}
+              property={property}
+              askFirst={askFirst}
+              erasedDescriptions={erasedDescriptions}
+            />
           )}
         </div>
       </SheetsClosed>
@@ -154,12 +169,14 @@ function OpenDeal({
   MergeSheet,
   property,
   askFirst,
+  erasedDescriptions,
 }: {
   deal: Deal;
   stages: Stage[] | undefined;
   MergeSheet?: MergeSheetType;
   property?: PropertySlots;
   askFirst: AskFirst;
+  erasedDescriptions: number;
 }) {
   const source = useFollowUpSource();
   const canSeeDocuments = useCanSeeDocuments();
@@ -242,7 +259,7 @@ function OpenDeal({
           {canSeeDocuments && <FilesSection {...sections.files} deal={deal} />}
         </div>
         <div className="min-w-0 space-y-6 lg:col-start-1">
-          <DescriptionSection {...sections.description} deal={deal} askFirst={askFirst} />
+          <DescriptionSection key={erasedDescriptions} {...sections.description} deal={deal} askFirst={askFirst} />
           <ChecklistSection {...sections.checklist} dealId={id} />
           <TimelineSection {...sections.timeline} dealId={id} />
           <RemovalSection {...sections.removal} deal={deal} />

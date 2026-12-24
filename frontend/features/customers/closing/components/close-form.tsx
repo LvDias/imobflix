@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { TriangleAlert } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Controller, FormProvider, useForm } from "react-hook-form";
@@ -11,13 +11,13 @@ import { businessDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter, useSheetPlace } from "@/components/shared/form-sheet";
+import { FormSheetFooter, SheetPage, useSheetPlace } from "@/components/shared/form-sheet";
 import { parseMoney } from "@/components/shared/money";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { useAfterRedraw } from "@/components/shared/focus-next";
-import { useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
+import { openSheet, sayParticipantChanged, useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { useRefusal } from "@/features/customers/shared/api/use-refused-record";
 import { confirmsLeaving, isLeavingRefusal, leavingKey, LeavingWarning, useLeavingChanges } from "@/features/customers/shared/components/hold";
@@ -70,9 +70,10 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const query = useDealToEnd(deal.id);
   const loaded = query.data;
   const isRefused = Boolean(useRefusal(deal.id, query));
+  const page = useContext(SheetPage);
   useLostParticipants(loaded, query.dataUpdatedAt, () => {
+    sayParticipantChanged(deal.id, openSheet(page)?.isTyped ?? false);
     onFinished();
-    return true;
   });
   const version = useRef<number>(undefined);
   const missingRef = useRef<MissingHandle>(null);
