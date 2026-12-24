@@ -93,6 +93,11 @@ function DescriptionForm({
   onReload: () => Promise<unknown>;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
+  const textRef = {
+    get current() {
+      return formRef.current?.querySelector("textarea") ?? null;
+    },
+  };
   const cancelRef = useRef<HTMLButtonElement>(null);
   const router = useRouter();
   const [asking, setAsking] = useState(false);
@@ -112,8 +117,6 @@ function DescriptionForm({
     () => {
       if (!isDirty) return null;
       return (go) => {
-        // At once, so that the dialog gives the focus back to the text.
-        formRef.current?.querySelector("textarea")?.focus();
         setNext(() => go);
       };
     },
@@ -177,6 +180,7 @@ function DescriptionForm({
           next?.();
         }}
         fallbackFocus={cancelRef}
+        returnFocus={next && textRef}
         title="Descartar o que você digitou?"
         description={
           next

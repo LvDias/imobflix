@@ -214,3 +214,51 @@ test("an owner is added and taken out by keyboard, and no name or number goes to
   expect(addresses.filter((address) => /12\.?345|Caio|Inventada/.test(decodeURIComponent(address)))).toEqual([]);
   await expect(page).toHaveTitle(/^Imóvel · /);
 });
+
+test("an erasure takes the place of a page that is sending a photo in another tab, without a question", async ({ page, context }) => {
+  await serve(page, { total: 1 });
+  const tab = await context.newPage();
+  await serve(tab);
+  let isErased = false;
+  let startSending = () => {};
+  const isSending = new Promise<void>((resolve) => (startSending = resolve));
+  await tab.route("**/api/properties/imovel/photos", (route) => {
+    // The photo is never answered: it is on its way when the erasure comes.
+    if (route.request().method() === "POST") return startSending();
+    return route.fulfill({ json: { data: [], meta: { version: 1 } } });
+  });
+  await tab.route("**/api/properties/imovel", (route) => {
+    if (!isErased) return route.fallback();
+    const erased = { ...property, title: "Casa, Goiânia", district: "", status: "off_market", anonymized_at: property.created_at };
+    return route.fulfill({ json: { data: erased } });
+  });
+  const questions: string[] = [];
+  tab.on("dialog", (dialog) => {
+    questions.push(dialog.type());
+    void dialog.dismiss();
+  });
+  await open(tab, "/imoveis/imovel", 1280);
+  await expect(region(tab, "Proprietários").getByRole("link", { name: longName })).toBeVisible();
+  // The browser only asks in a page that was touched.
+  await region(tab, "Fotos").getByRole("heading", { name: "Fotos" }).click();
+  await tab.locator('input[type="file"][multiple]').setInputFiles({ name: "1.jpg", mimeType: "image/jpeg", buffer: Buffer.from("foto") });
+  await isSending;
+  await expect(tab.getByText("Enviando. Falta 1 foto.")).toBeVisible();
+  const loadedAt = await tab.evaluate(() => performance.timeOrigin);
+  await tab.evaluate(() => setTimeout(() => window.location.reload()));
+  await expect.poll(() => questions).toEqual(["beforeunload"]);
+  await expect(tab.getByText("Enviando. Falta 1 foto.")).toBeVisible();
+
+  await page.bringToFront();
+  await open(page, record, 1280);
+  await page.getByRole("button", { name: "Anonimizar" }).press("Enter");
+  const name = page.getByRole("dialog").getByLabel(`Digite ${longName} para confirmar`);
+  await name.fill(longName);
+  isErased = true;
+  await name.press("Enter");
+  await expect(tab.getByText("O que você estava digitando ou enviando pode não ter sido salvo. Confira antes de repetir.")).toBeVisible();
+  await expect(tab.getByRole("heading", { level: 1, name: "Casa, Goiânia" })).toBeVisible();
+  expect(await tab.evaluate(() => performance.timeOrigin)).not.toBe(loadedAt);
+  expect(await tab.content()).not.toContain(longName);
+  expect(questions).toEqual(["beforeunload"]);
+});
