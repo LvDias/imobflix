@@ -263,6 +263,32 @@ test("a deal is lost and another reopened from the open card", async ({ page }) 
   ]);
 });
 
+test("a fee typed as soon as the deal is loaded is the one that is saved", async ({ page }) => {
+  const { sent } = await serve(page, {
+    fee: { amount_cents: 910_000, percentage: "2.6", typed: "percentage" },
+    missing: { deal: [], contacts: [] },
+  });
+  await open(page, `/negocios/${id}`, 1280);
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const isReady = document.querySelector("[role=dialog] button[form]")?.textContent === "Fechar negócio";
+      const field = [...document.querySelectorAll("label")].find((label) => label.textContent === "Honorários em %")?.control;
+      if (!isReady || !(field instanceof HTMLInputElement)) return;
+      observer.disconnect();
+      field.focus();
+      field.select();
+      document.execCommand("insertText", false, "3");
+    });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  await button(page, "Fechar negócio").click();
+  const confirm = page.getByRole("dialog").getByRole("button", { name: "Fechar negócio" });
+  await expect(page.getByLabel("Honorários em %")).toHaveValue("3");
+  await confirm.click();
+  await expect(page.getByText("Negócio fechado.")).toBeVisible();
+  expect(sent[0]?.body).toMatchObject({ fee: { percentage: "3" } });
+});
+
 for (const { width, height } of [
   { width: 360, height: 800 },
   { width: 1280, height: 720 },
@@ -800,7 +826,7 @@ test.describe("the page left behind", () => {
     const hold = { until: "2099-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: false, leaves_outside_deal: false, leaving_contact_ids: [bia.contact_id] };
     const both = [person(bia.contact_id, bia.name), person(caio.contact_id, caio.name)];
     const ready = { missing: { deal: [], contacts: [] }, parties: both, hold };
-    type Reading = Partial<Schemas["DealDto"]> | number | Promise<void>;
+    type Reading = Partial<Schemas["DealDto"]> | number | Promise<Partial<Schemas["DealDto"]> | void>;
 
     // After `leave`, each reading of the deal is the next of `readings`; the last one repeats.
     async function openSheet(page: Page, ending: "close" | "lose", readings: Reading[], start: Partial<Schemas["DealDto"]> = ready) {
@@ -812,8 +838,7 @@ test.describe("the page left behind", () => {
         if (state.isAway) {
           const next = readings.length > 1 ? readings.shift() : readings[0];
           if (typeof next === "number") return route.fulfill({ status: next, json: { error: { code: "internal", message: "x", field: null } } });
-          if (next instanceof Promise) await next;
-          else current = { ...current, ...next };
+          current = { ...current, ...(await next) };
         }
         return route.fulfill({ json: { data: { ...openDeal, ...current } } });
       });
@@ -927,6 +952,37 @@ test.describe("the page left behind", () => {
         expect(sent).toHaveLength(0);
       });
     }
+
+    test("close: what is typed as soon as another version arrives stays, and the notice has the focus before it", async ({ page }) => {
+      const answer = Promise.withResolvers<Partial<Schemas["DealDto"]>>();
+      const { sent, send, state } = await openSheet(page, "close", [answer.promise]);
+      await goTo(page, "/configuracoes/perfil");
+      Object.assign(state, { isAway: true, reads: 0 });
+      await page.goBack();
+      await expect(sheet(page).getByRole("button", { name: "Verificando…" })).toBeVisible();
+      await page.evaluate(() => {
+        const observer = new MutationObserver(() => {
+          const dialog = [...document.querySelectorAll("[role=dialog]")].find((one) => one.checkVisibility());
+          const isReady = dialog?.querySelector("button[form]")?.textContent === "Fechar negócio";
+          const field = [...(dialog?.querySelectorAll("label") ?? [])].find((label) => label.textContent === "Título do imóvel")?.control;
+          if (!isReady || !(field instanceof HTMLInputElement)) return;
+          observer.disconnect();
+          document.documentElement.dataset.focusBefore = document.activeElement?.textContent ?? "";
+          field.focus();
+          field.select();
+          document.execCommand("insertText", false, "Casa digitada na volta");
+        });
+        observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+      });
+      answer.resolve({ version: 7, property_title: "Casa de outro título" });
+      await expect(changedNotice(page)).toHaveCount(1);
+      await page.waitForTimeout(300);
+      await expect(sheet(page).getByLabel("Título do imóvel")).toHaveValue("Casa digitada na volta");
+      expect(await page.evaluate(() => document.documentElement.dataset.focusBefore)).toContain("Este negócio mudou");
+      await send.click();
+      await expect.poll(() => sent.length).toBe(1);
+      expect(sent[0]?.body).toMatchObject({ version: 7, property_title: "Casa digitada na volta" });
+    });
 
     for (const ending of ["close", "lose"] as const) {
       test(`${ending}: another version and who leaves changed together: both are said, and the second takes the focus`, async ({ page }) => {
