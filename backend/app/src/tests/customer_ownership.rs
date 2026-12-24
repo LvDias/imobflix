@@ -1,3 +1,4 @@
+mod closing_questions;
 mod erasure_requests;
 mod owner_notices;
 mod ownership_requests;
@@ -250,6 +251,12 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
             "/api/erasure-requests/{id}/attachment/reveals",
             at("/api/erasure-requests/{id}/attachment/reveals", erasure),
             none.clone(),
+        ),
+        (
+            "POST",
+            "/api/erasure-requests/{id}/closing-answer",
+            at("/api/erasure-requests/{id}/closing-answer", erasure),
+            json!({ "keeps_data": true, "closing_ids": [] }),
         ),
         (
             "POST",
@@ -686,7 +693,12 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
             (200, "GET") => answer.1["data"] == json!([]),
             (403, _) => {
                 let ends = ["/anonymize", "/exports", "/assignee", "/ownership-review"];
-                let manager_only = ["/erasure-requests", "/attachment", "/reveals"];
+                let manager_only = [
+                    "/erasure-requests",
+                    "/attachment",
+                    "/reveals",
+                    "/closing-answer",
+                ];
                 ends.iter()
                     .chain(&manager_only)
                     .any(|end| route.ends_with(end))
@@ -1109,6 +1121,43 @@ async fn who_only_attends_never_learns_that_a_colleague_has_a_document(pool: PgP
         status, 200,
         "saving the same number is not a change: {answer}"
     );
+
+    let uri = attended(&of_bia, "me").await;
+    let rest = json!({
+        "rg": "1234567", "zip_code": "74000000", "street": "Rua das Flores", "number": "10",
+        "district": "Centro", "city": "Goiânia", "state": "GO",
+    });
+    let (status, answer) = patch(&of_bia, &uri, rest).await;
+    assert_eq!(status, 200, "{answer}");
+    let contact = uri.rsplit('/').next().unwrap();
+    let sale = json!({ "contact_id": contact, "property_title": "Casa Inventada" });
+    let sale = create(&router, &of_bia, "/api/deals", sale).await;
+    let sale_uri = format!("/api/deals/{sale}");
+    let people = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
+    let share = json!({ "assignee_ids": people });
+    let (status, answer) = patch(&of_bia, &sale_uri, share).await;
+    assert_eq!(status, 200, "{answer}");
+    let close = json!({
+        "property_title": "Casa Inventada", "sale_value_cents": 35_000_000,
+        "fee": { "amount_cents": 910_000 }, "closed_on": "2026-12-20",
+    });
+    let body = with_version(&router, &of_caio, &sale_uri, close.clone()).await;
+    let close_uri = format!("{sale_uri}/close");
+    let (status, answer) = call(&router, &of_caio, "POST", &close_uri, body).await;
+    let missing = &answer["error"]["missing"]["contacts"][0]["fields"];
+    assert_eq!((status, missing), (422, &json!(["document"])), "{answer}");
+    let document = json!({ "document": cpf(of_nobody) });
+    let (status, answer) = patch(&of_caio, &uri, document.clone()).await;
+    assert_eq!((status, &answer["error"]["code"]), (409, &json!("refused")));
+    sqlx::query("UPDATE auth.members SET role = 'admin' WHERE user_id = $1")
+        .bind(ana.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let of_admin = ana.sign_in(&router).await;
+    let (status, answer) = patch(&of_admin, &uri, document).await;
+    assert_eq!(status, 200, "{answer}");
+    on_deal(&router, &of_caio, sale, "close", close).await;
 
     let of_house = attended(&of_ana, "agency").await;
     let (status, answer) = patch(

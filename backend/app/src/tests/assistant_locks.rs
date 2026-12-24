@@ -338,6 +338,10 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person) {
             "contest",
             json!({ "is_attached": false, "reason": "Motivo" }),
         ),
+        (
+            "closing-answer",
+            json!({ "closing_ids": [id], "keeps_data": true }),
+        ),
         ("seen", json!({ "ids": [id] })),
         (
             "acceptances",

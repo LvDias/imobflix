@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { TriangleAlert } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Controller, FormProvider, useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -11,6 +12,7 @@ import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter } from "@/components/shared/form-sheet";
 import { parseMoney } from "@/components/shared/money";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { useAfterRedraw } from "@/components/shared/focus-next";
 import { closingForbidden } from "@/features/customers/shared/components/stage-rules";
@@ -132,6 +134,8 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
         sale_value_cents: parseMoney(values.value),
         fee: toFeeBody(values),
         closed_on: values.closed_on,
+        // Only what the page warned about: another request asks its own question.
+        erasure_request_ids: loaded.erasure_request_ids,
       };
       const answer = await attempt(
         () => close(body),
@@ -210,11 +214,33 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
         onTyping={setTypingPeople}
         focusConfirm={() => document.querySelector<HTMLElement>(`button[form="${formId}"]`)?.focus()}
       />
+      <div id={`${formId}-erasure`} role="status" className="empty:sr-only">
+        {loaded && loaded.erasure_request_ids.length > 0 && (
+          <Alert role="presentation">
+            <TriangleAlert className="text-warning!" aria-hidden />
+            <AlertDescription className="text-foreground">
+              <p>
+                <strong className="font-semibold">Há um pedido para apagar os dados deste cliente.</strong> Fechar este
+                negócio guarda os dados por 5 anos.
+              </p>
+              <a
+                href="/clientes/apagamentos"
+                target="_blank"
+                rel="noopener"
+                className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
+              >
+                Ver pedidos <span className="sr-only">(abre em nova aba)</span>
+              </a>
+            </AlertDescription>
+          </Alert>
+        )}
+      </div>
       <p className="text-sm text-muted-foreground">
         O valor, os honorários e os participantes ficam bloqueados. Dá para reabrir depois, informando o motivo.
       </p>
       <FormSheetFooter
         form={formId}
+        describedBy={`${formId}-erasure`}
         dirty={isDirty || typingPeople}
         pending={isSubmitting || checking}
         pendingLabel={checking ? "Verificando…" : "Fechando…"}

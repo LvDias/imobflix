@@ -31,7 +31,8 @@ type Props = { request: ErasureRequest; isBroker: boolean };
 
 // What happens to an open request, and until when. Every date comes from the API.
 export function ErasureStatus({ request, isBroker }: Props) {
-  const { contested_at, attached_at, attached_by_id, attach_until, contest_until, retained_until, can_contest } = request;
+  const { contested_at, attached_at, attached_by_id, attach_until, contest_until, retained_until, can_contest, waits_for_answer } =
+    request;
   const today = businessDate();
   const broker = <MemberName id={request.broker_id} />;
   const contestDay = formatDay(contest_until);
@@ -64,7 +65,9 @@ export function ErasureStatus({ request, isBroker }: Props) {
       </p>
     );
   }
-  if (contest_until < today && !can_contest) return <p>O prazo terminou. Os dados serão apagados em breve.</p>;
+  if (contest_until < today && !can_contest) {
+    return waits_for_answer ? null : <p>O prazo terminou. Os dados serão apagados em breve.</p>;
+  }
 
   const attacher = attached_by_id ? <> por <MemberName id={attached_by_id} /></> : null;
   if (contested && attached_at) {
