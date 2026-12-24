@@ -11,6 +11,8 @@ Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:*
 - **P1 is only for individual accounts,** and is built in three parts. P1a, without owner and deal, starts now, off by configuration until P1b.
 - **The registry number is protected like a CPF:** with it anyone can get the owner's data at the registry office.
 - **Anonymizing the only owner erases almost everything about the property;** with another owner, the property stays as it is without that person. [confirmar]
+- **Photos have limits of space:** 10 GB per account and a total for the server, because they share the disk with the database. The numbers are configuration.
+- **An authorization has an end date,** and there is one in force per purpose.
 
 ## 2026-12-23 — Rule of the agency (T4)
 

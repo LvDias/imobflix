@@ -1,6 +1,6 @@
 # Properties for sale and for rent, and the captor
 
-**Status, 2026-12-23: P1a is closed and may be built.** P1b and P1c wait for T5 in main; P2 to P7 are not approved to build. `security-qa` accepted P1 with adjustments that are in the text; the code of each part has its own review. Where a recommendation is needed to build P1, it is assumed by Maestro, Luan may revisit. The **[confirmar]** points wait for the legal review. What waits for our market research is marked **[research]**. Track: Full in every delivery (migrations, the owner's personal data, isolation).
+**Status, 2026-12-23: P1a is closed and may be built.** P1b and P1c wait for T5 in main. P2 is closed: P2a may be built after P1a, and P2b after P1b. P3 to P7 are not approved to build. `security-qa` accepted P1 and P2 with adjustments that are in the text; the code of each part has its own review. Where a recommendation is needed to build P1, it is assumed by Maestro, Luan may revisit. The **[confirmar]** points wait for the legal review. What waits for our market research is marked **[research]**. Track: Full in every delivery (migrations, the owner's personal data, isolation).
 
 Goal: a broker or an agency keeps its properties in one place, links them to deals, and whoever captured a property keeps control of it.
 
@@ -28,20 +28,20 @@ Marks: **[L]** Luan said it. **[B]** already in the brief. **[R]** our recommend
 | | Delivery | Useful alone because | Depends on |
 |---|---|---|---|
 | **P1** | Register, list, link to a deal. Individual accounts | the broker stops retyping the property in each deal and finds it by filter | nothing |
-| **P2** | Photos, files and the authorization | a property can be shown and its authorization does not expire unnoticed | P1 |
+| **P2** | Photos, files and the authorization | a property can be shown and its authorization does not expire unnoticed | P1a for the photos, P1b for the rest |
 | **P3** | Agency: who captured, who sees what, the captor follows the stage, departure | the team works on one stock without exposing the owner | P1, P2, T3, T6 (after its copy, T6c) |
 | **P4** | Rent: funnel, parties and contract record | the same account works with rent | P1 |
 | **P5** | Captor's own sign-up, and sharing with other accounts | the captor offers a property outside their account | P2, CRECI reading |
 | **P6** | The captor follows the stage in another account | Luan's item 4, across accounts | P5, simplified stages of `referrals` |
 | **P7** | Developments and floor plans (launches) | launches stop being typed text | P2 |
 
-P2 and P4 can run in parallel after P1. **P3 is a condition to turn agencies on** (`AGENCY_CREATION_ENABLED`), besides T6, the legal review and Luan's GO [Maestro]. Without it the properties stay hidden in agency accounts (criterion 3). P7 is in the brief and gets its own spec; its place in the order is question 1.
+P2 and P4 can run in parallel. **P3 is a condition to turn agencies on** (`AGENCY_CREATION_ENABLED`), besides T6, the legal review and Luan's GO [Maestro]. Without it the properties stay hidden in agency accounts (criterion 3). P7 is in the brief and gets its own spec; its place in the order is question 1.
 
 Only P1 to P3 are detailed enough to plan. P4 to P6 fix the rules that P1 cannot contradict, and are detailed again before their code.
 
 ## Who sees what
 
-| | Property | Exact address | Owner's name and contact | Owner's CPF and RG | Authorization file |
+| | Property and photos | Exact address | Owner's name and contact | Owner's CPF and RG | Files and authorization, beyond its situation and dates |
 |---|---|---|---|---|---|
 | **Individual account** | | | | | |
 | Titular, admin, broker | yes | yes | yes | masked, revealed with audit, as today | yes |
@@ -119,12 +119,12 @@ Square metres have up to two decimal places, hectares up to four, and no area is
 17. The data of the owner follow the rules of the customer record that exist today: CPF and RG masked, revealing audited, origin and legal basis recorded, export and anonymization. No copy of these data is stored in `properties`; a test looks for them in the schema and in the audit. The only exception is criterion 59, with an end date.
 18. **The registry number is treated like a CPF:** with it anyone can ask the registry office for the certificate and read the owner's CPF and marital status. Only with `customer:document`, stored encrypted with a keyed search hash (HMAC), whose key is not in the database, masked, revealed with audit; the assistant never sees it. The history keeps price and status with their values; a change of address, registry number, notes or owner keeps only the name of the field and the ids. None of these values goes to the audit, the outbox, a log, a database error or a URL.
 19. **Exporting** a customer includes the properties they own, removed ones too: address, registry number, prices, description, private notes and authorization data. Never the name, contact or data of another owner.
-20. **Anonymizing** an owner removes the link in the same transaction. **If nobody else owns the property,** only this stays: code, purpose, category, city, status, prices with their history, and the deals. Everything else is erased, also title, description, reference points, condominium, neighborhood, areas and features, and in P2 every photo, original included, file and authorization. The title becomes the automatic one, the status becomes Fora do mercado, and the property takes no more edits, photos or files. **If another owner stays,** only the link and what is about the person alone are erased; address and registry number stay, because they are about the other owner too, and the confirmation lists these properties so that texts are reviewed by hand. It also covers removed properties and owners merged before. A test goes through every column of the schema and fails when a new one is not decided. **[confirmar]**
+20. **Anonymizing** an owner removes the link in the same transaction. **If nobody else owns the property,** only this stays: code, purpose, category, city, status, prices with their history, and the deals. Everything else is erased, also title, description, reference points, condominium, neighborhood, areas and features, and in P2 every photo, original included, file and authorization. The title becomes the automatic one, the status becomes Fora do mercado, and the property takes no more edits, photos or files. **If another owner stays,** only the link and what is about the person alone are erased; address and registry number stay, because they are about the other owner too, and the confirmation lists these properties so that texts are reviewed by hand. It also covers removed properties and owners merged before. It also covers authorizations given by the person, in properties they no longer own. **Given by this person alone:** erased, data and file. **Given with others:** the person becomes "Pessoa removida" in it, and the signed file stays because it is the proof of the others; the confirmation lists these files, and the matrícula and IPTU files too, to be reviewed by hand. A test goes through every column of the schema and fails when a new one is not decided. **[confirmar]**
 
     **The 5 years:** whoever owned a property when a deal linked to it closed is held for 5 years as a party of that deal is, also after leaving the property or the deal being reopened. The closing records the ids of the owners, and warns when no owner is in the deal. **[confirmar]**
 
     **The lock:** every write that adds an owner locks the customer first (`FOR SHARE`) and refuses one who is removed, merged or anonymized; the anonymization locks customers, then deals, then properties, in this order, in one transaction. Every edit of a property carries the version, and the anonymization moves it, so an old form cannot write the address back. A test does both at the same time. The erasure at the request of the person concerned (T5) follows the same path.
-21. Merging two customers moves the properties to the one that stays, in the same transaction. Removing a customer who owns a property is refused (409), as with deals and files today: take them out of the property first. Anonymizing and exporting work from Clientes removidos too.
+21. Merging two customers moves the properties, and the authorizations they gave, to the one that stays, in the same transaction. Removing a customer who owns a property is refused (409), as with deals and files today: take them out of the property first. Anonymizing and exporting work from Clientes removidos too.
 
 ### Status and list
 
@@ -153,14 +153,58 @@ Square metres have up to two decimal places, hectares up to four, and no area is
 
 ## P2. Photos, files and the authorization
 
-36. **Photos:** JPG, PNG and WebP, and HEIC only when turned on (ADR 0002 waits for Luan on the patent question), several at once, progress per file, order, cover and caption. A job makes the WebP versions of 320, 640, 1024 and 1920 px, fixes rotation and removes metadata, location included; the original stays private; a failure keeps the original and can be tried again [B]. The JPG for portals waits for the publishing phase.
-37. Limits: 40 photos per property and 20 MB per file [R]. The type is checked by content. Photos are served by signed, short-lived URLs.
-38. A note on upload: "Evite fotos com pessoas, placas de carro ou documentos." [R]
-39. **Files** of the property (registry certificate, IPTU, floor plan): same formats and limits as customers' files, only for whoever has `customer:document`.
-40. **Authorization:** who authorized (one or more of the owners), to whom it was given, for sale, rent or both, exclusive or not, start, end, agreed fee, and the signed file [B, R]. A property without one works in the CRM and shows "Sem autorização para anunciar".
-41. Notice 30 and 7 days before the end, and when it expires, on Início. An expired one does not change the status. [R]
-42. The history of authorizations is kept. A new one does not erase the previous one.
+### Two parts
+
+| | Content | Starts |
+|---|---|---|
+| **P2a** | photos: 36 to 38 | after P1a |
+| **P2b** | files and the authorization: 39 to 43 | after P1b, because the authorization names the owners |
+
+Both stay behind `PROPERTIES_ENABLED`. Whichever of P1b and P2a comes second makes the anonymization (20) erase the photos.
+
+**Building P2a does not wait, turning it on does.** Before photos are turned on in production: the disk of the server and the time of the file backup are measured, the two limits of space (37) get their real numbers, and the backup of files copies only what changed, because the storage is paused while it runs.
+
+### Photos (P2a)
+
+36. **Preparing.** JPG, PNG and WebP. HEIC is refused with a clear message, until Luan decides on the patent question (ADR 0002). A job makes the WebP versions of 320, 640, 1024 and 1920 px, never enlarging, fixes the rotation, converts the color and removes metadata, location included [B].
+    - The original stays private and **no route serves it** in P2, because it keeps the location. No later delivery serves or publishes the original either: the JPG for portals is made without metadata, in the publishing phase.
+    - A photo that cannot be prepared keeps the original, shows the error and can be tried again. Preparing twice does not duplicate files.
+    - A decoder that breaks fails one photo, never the API. Width, height and memory have limits, and few photos are prepared at a time.
+    - Tests: a photo with GPS, whose served versions are searched byte by byte; a rotated one; a file that lies about its type; an image of enormous dimensions; the job interrupted in the middle.
+37. **Sending and organizing.** Up to 40 photos per property and 20 MB each [R]; the type is checked by content.
+    - Several at once, each in its own request, with progress: one that fails does not lose the others.
+    - Each request carries its place in the batch and a key of its own. Repeating it after a lost answer gives one photo, and the order is the one the person chose. The key only counts for the same person and the same property; from another account it is as if it did not exist.
+    - The same photo twice **in the same property** is refused. The API never says that it exists in another property.
+    - **The first photo is the cover.** One order, and no second choice. A photo still in preparation, or that failed, is not shown as the cover: the next ready one is.
+    - Changing the order carries a version; 409 if a photo came in or left meanwhile.
+    - Caption up to 120 characters, with the same warning of the title. Removing a photo erases it and all its versions; there is no restore.
+    - The property removed, or without its owner after an anonymization, takes no more photos (409).
+    - **Photos in transit:** receiving a photo and recording its versions lock the property and check again that it takes photos; if not, nothing is recorded. The anonymization erases the rows in its transaction and the objects after the commit. A cleanup erases every object that no row points to, also when the first try fails.
+    - Thumbnails and captions follow the stopped page and the erasure in another tab, as the other data of a customer do.
+    - Photos open for whoever has `property:read`, through signed addresses that last 10 minutes. They are not audited one by one. The key in the address is random and says nothing about the property. The page asks the browser for the photo directly, never through the image cache of Next. [R]
+    - **Space:** a limit per account, `PROPERTY_PHOTOS_MAX_GB`, 10 GB to begin with, counting originals and versions. Above it, sending is refused with a message and nothing is erased. The files share the server's disk with the database. Also a limit for the whole server, `PROPERTY_PHOTOS_TOTAL_GB`, and sending is refused when the disk has less than 20% free. Both are checked under a lock, so that simultaneous uploads do not pass them. The operator is told at 80%. There is also a limit of uploads per person and per hour. [M]
+38. Beside the button: "Evite fotos com pessoas, placas de carro ou documentos." [R]
+
+### Files (P2b)
+
+39. Matrícula, IPTU, Planta and Outro: same formats, limits, signed address and audit of each opening as customers' files. Seeing needs `customer:document`; changing needs `property:write` too. Without it the section is not shown and the API answers 403. A plan to be shown with the photos is sent as a photo.
+
+### Authorization (P2b)
+
+40. **What it records:** who authorized (one or more of the owners of the property), to whom it was given, for sale, rent or both, exclusive or not, start, end, agreed fee (amount or percentage, optional, with no suggested rate) and the signed file, which may come later [B, R]. **The end is required,** and is never before the start. A property without owners asks to add one first. Data and file go in one request, all or nothing.
+    - A property without one works normally and shows "Sem autorização para anunciar"; one without the signed file shows "Falta o arquivo assinado."
+    - **One in force per purpose:** a property for sale and rent may have two. A new one for the same purpose takes the place of the current one from its start.
+    - **Who sees:** `customer:document` sees everything. With only `property:read`, the situation and the dates: no names, fee, exclusivity or file.
+    - Situation by calendar days in `America/Sao_Paulo`: the last day is still in force.
+41. **Notice** on Início from 30 days before the end, stronger in the last 7 and after it. Not for a property Vendido, Alugado or Fora do mercado, nor for one that was ended by hand. An expired one does not change the status of the property. The list gains the filter "Autorização": em vigor, vencendo ou vencida, sem autorização. No e-mail. [R]
+42. **History.** A new one does not erase the previous one. [R]
+    - **"Corrigir"** fixes a mistake in the current one; the history keeps who, when and the names of the fields, never the values. Replacing the signed file asks for confirmation and erases the old one; the history keeps who and when.
+    - **"Encerrar"** sets the last day, for when the owner gave up before the end. The file stays.
+    - Taking an owner out of the property does not change an authorization already given, and the screen says so.
+    - Exporting an owner includes the data of the authorizations they gave and lists the signed files and the photos, without the content, as for customers' files. Other owners are left out of the data. The screen says to open each file and to cover the data of other people before handing it over. **[confirmar]**
 43. Later, publishing is blocked without a written authorization in force [B]. P2 only records and shows it.
+
+    Tests: an authorization that ends today, ended yesterday, in 30, 31, 7 and 8 days, and across the turn of the year; two in force, one per purpose; a new one that starts before the end of the current one; an assistant reading the API answer field by field; the owner anonymized while a photo is being sent and while one is being prepared, with nothing left in the storage; a former owner anonymized, with an authorization given alone and one given with somebody else; simultaneous uploads at the limit of the account and of the server.
 
 ## P3. In an agency
 
@@ -169,14 +213,14 @@ Square metres have up to two decimal places, hectares up to four, and no area is
 44. Whoever registers says to whom the owner gave the authorization, with nothing preselected: **"Imobiliária"** or **"Eu, como captador"**. Without a choice, 422. Titular and admin may choose the agency or themselves, never another broker. [L: item 5; the way R]
 45. The captor is who registered it. Titular or admin may correct the captor of an agency's property, with history. The captor of a broker's own property only changes by the captor. [R]
 46. Changing from one side to the other needs both to accept, with the same mechanism as the customer's origin (T5). [R]
-47. **A property and its owner can have different origins.** A broker's own property only takes owners that the broker brought; otherwise 422, with the way to ask for the change. An agency's property takes owners of either side. [R] A change of the customer's origin, or a merge, that would leave a broker's own property with an agency's owner is refused (409) and names the property.
+47. **A property and its owner can have different origins.** A broker's own property only takes owners that the broker brought; otherwise 422, with the way to ask for the change. An agency's property takes owners of either side. [R] A captor who does not see the owner's customer record reads name and WhatsApp in the property, without a link; CPF and RG are only in the record, for who sees it. A change of the customer's origin, or a merge, that would leave a broker's own property with an agency's owner is refused (409) and names the property.
 
 ### Who sees it
 
 48. The table "Who sees what" holds in every place: list, search, counts, possible duplicate, the search inside a deal, timeline, notices and export. What a person cannot see behaves as nonexistent. Tests by titular, admin, captor and colleague.
-49. **Agency's property:** the whole team sees it, without the owner and the exact address [Q3]. "Peça ao captador" shows who the captor is.
-50. **Broker's own property:** titular and admin see it, as with customers. Colleagues only see it if the captor turns on "Mostrar para a equipe", off at first; turning it off hides it at once. [L: the captor decides, about others; inside the team R, Q2]
-51. The possible duplicate of 13 never tells a colleague about a property they cannot see. Titular and admin see the mark.
+49. **Agency's property:** the whole team sees it, without the owner and the exact address [Q3]. "Peça ao captador" shows who the captor is. Only titular, admin and the captor edit it; a colleague reads it and links it to a deal of their own. [R]
+50. **Broker's own property:** titular and admin see it, as with customers. Colleagues only see it if the captor turns on "Mostrar para a equipe", off at first; turning it off hides it at once. Titular and admin see and edit it, and the captor is told of the change as with a customer they brought; only the captor removes it, shows it to the team and adds owners. [L: the captor decides, about others; inside the team R, Q2]
+51. The possible duplicate of 13 never tells a colleague about a property they cannot see. Titular and admin see the mark. In the record of a customer, "Imóveis" lists only the properties whose owner the reader may see, without a count of the rest.
 52. A linked deal that a person may see, of a property that they may not see any more, keeps the copied text without the link.
 
 ### The captor follows the stage
@@ -188,11 +232,11 @@ Square metres have up to two decimal places, hectares up to four, and no area is
 ### Departure
 
 56. **Agency's property:** stays, with its owner, files and authorization. The departed captor stays in the history, and titular or admin choose who looks after it. [L]
-57. **Broker's own property:** goes with the captor to the individual account, with photos, files, authorization, price history and owners, by the same path as the customers (T6): frozen at the departure, copied with new keys, and waiting 90 days for whoever has no individual account. [L: goes; the way R] The owners follow the rules of the customers at a departure: what the broker recorded, the kept value and the 30 days. The photos also leave the agency in 30 days.
-58. The deals of the agency linked to a property that left keep the copied text and lose the link.
+57. **Broker's own property:** goes with the captor to the individual account, with photos, files, authorization, price history and owners, by the same path as the customers (T6): frozen at the departure, copied with new keys, and waiting 90 days for whoever has no individual account. [L: goes; the way R] The owners follow the rules of the customers at a departure: what the broker recorded, the kept value and the 30 days. The photos also leave the agency in 30 days. What happens to a property that nobody received after the 90 days is question 8.
+58. The deals of the agency linked to a property that left keep the copied text and lose the link, also a deal held at that departure, which goes on until its own end. The owner, when a party of the held deal, follows the hold.
 59. **An owner the broker brought, of a property authorized to the agency:** the customer goes with the broker. The agency keeps the name and the contact only while the authorization is in force or there is an open deal, and then erases them, except for the 5 years of a closed deal. The signed authorization stays for the same time, and it has CPF and RG in it: the screen says so. [R, Q4] **[confirmar]**
 60. The departure page lists the properties that go and the ones that stay, before confirming.
-61. **The rule that the broker accepts says this,** in version 2, which is only published with P3 delivered **[confirmar]**.
+61. **The rule that the broker accepts says this,** in version 2, which is only published with P3 delivered **[confirmar]**. The daily e-mail changes with P3 too, because a notice may be only about a property: subject "Avisos sobre clientes e imóveis"; sentence "Na conta {conta}, há avisos novos sobre clientes que você trouxe, imóveis seus ou pedidos sobre eles."
 
 ## P4. Rent (proposal, for Luan to correct)
 
@@ -226,7 +270,7 @@ Square metres have up to two decimal places, hectares up to four, and no area is
 
 ## For the legal review [confirmar]
 
-What stays after anonymizing an owner (20); the 5 years for an owner who is not a party of the deal (20); what the agency keeps (59); releasing the owner's contact (70); the customer followed by a third party (74); whether capturing requires a CRECI (71); one guarantee per rent contract (64).
+What stays after anonymizing an owner (20); the 5 years for an owner who is not a party of the deal (20); the authorizations given by an anonymized owner and the export of signed files (20, 42); what the agency keeps (59); releasing the owner's contact (70); the customer followed by a third party (74); whether capturing requires a CRECI (71); one guarantee per rent contract (64).
 
 ## Out of scope
 
@@ -245,3 +289,4 @@ Fields brokers really fill in; how the known systems hide the owner and the addr
 5. **Rent: is recording the contract enough at first,** without the monthly charge and the transfer? *Recommendation:* yes.
 6. **Can someone without a CRECI be a captor?** *Recommendation:* they register and manage, but only share with others after the CRECI is active, until the council answers.
 7. **How much does the captor earn?** *Recommendation:* no standard; each property says the amount or the percentage of the fee.
+8. **A broker without an individual account leaves, and 90 days pass: what happens to the properties that waited?** *Recommendation:* the same as the documents of the customers: photos, files and authorization may be erased, with the same notices, and the erasure starts turned off. **[confirmar]**
