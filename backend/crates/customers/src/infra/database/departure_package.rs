@@ -1285,7 +1285,7 @@ mod tests {
     #[sqlx::test(migrations = "./migrations")]
     async fn what_may_be_of_who_was_erased_there_does_not_come_with_another_customer(pool: PgPool) {
         shared_kernel::migrate(&pool).await.unwrap();
-        for state in ["there", "erased", "merged"] {
+        for state in ["there", "erased", "merged", "restored"] {
             let left = left(&pool).await;
             let own_id = Uuid::now_v7();
             let follow_up = Uuid::now_v7();
@@ -1324,6 +1324,9 @@ mod tests {
             let other = insert_contact(&pool, own_id, "Ana Repetida").await;
             let sql = match state {
                 "there" => "SELECT $1, $2",
+                "restored" => {
+                    "DELETE FROM customers.arrivals WHERE workspace_id = $1 AND contact_id <> $2"
+                }
                 "erased" => {
                     "UPDATE customers.contacts SET anonymized_at = now(), deleted_at = now() \
                      WHERE workspace_id = $1 AND id <> $2"

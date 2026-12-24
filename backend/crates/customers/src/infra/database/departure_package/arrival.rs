@@ -305,15 +305,19 @@ async fn deals_with_someone_erased(
          JOIN customers.contacts origin ON origin.workspace_id = $1 AND origin.id = person.contact_id \
          JOIN customers.departure_packages k ON k.departure_id = $3 \
          AND k.contact_id = coalesce(origin.merged_into_id, origin.id) \
-         JOIN customers.arrivals a ON a.workspace_id = $4 AND a.package_id = k.id \
-         JOIN customers.contacts own ON own.workspace_id = $4 AND own.id = a.contact_id \
-         JOIN customers.contacts c ON c.workspace_id = $4 AND c.id = coalesce(own.merged_into_id, own.id)"
+         LEFT JOIN customers.arrivals a ON a.workspace_id = $4 AND a.package_id = k.id \
+         LEFT JOIN customers.contacts own ON own.workspace_id = $4 AND own.id = a.contact_id \
+         LEFT JOIN customers.contacts c ON c.workspace_id = $4 AND c.id = coalesce(own.merged_into_id, own.id)"
     );
     // Another query after the lock: the one that waits still reads them as they were before.
     let locked = format!(
         "SELECT FROM customers.contacts WHERE workspace_id = $4 AND id IN (SELECT c.id {there}) ORDER BY id FOR SHARE"
     );
-    let erased = format!("SELECT DISTINCT mine.deal_id {there} WHERE c.anonymized_at IS NOT NULL");
+    // After a restore, an arrival with no record is of who was erased or removed there.
+    let erased = format!(
+        "SELECT DISTINCT mine.deal_id {there} \
+         WHERE c.anonymized_at IS NOT NULL OR (k.arrived_at IS NOT NULL AND a.package_id IS NULL)"
+    );
     sqlx::query(sqlx::AssertSqlSafe(locked))
         .bind(departed.workspace_id)
         .bind(departed.contact_id)

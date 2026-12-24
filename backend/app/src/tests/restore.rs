@@ -522,6 +522,80 @@ async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
     );
 }
 
+/// 31 comes from the package of the backup, 32 from the original there, and 33 has neither. 34 was erased and
+/// 35 removed in the individual account; 36 and 38 asked to be erased, and 37 shares a deal with 36.
+#[sqlx::test(migrations = false)]
+async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_backup_has(
+    pool: PgPool,
+) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, include_str!("restore/term_backup.sql")).await;
+    }
+    run(&pool, include_str!("restore/term_after.sql")).await;
+
+    let lists = run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+    let mut listed: Vec<(String, Uuid)> = Vec::new();
+    for row in lists {
+        let Ok(lost) = row.try_get::<String, _>("lost") else {
+            continue;
+        };
+        if lost.contains("arrive") {
+            listed.push((lost, row.get("id")));
+        }
+    }
+    listed.sort();
+    let mut expected = Vec::new();
+    for (lost, sql) in [
+        (
+            "customer who arrived in an individual account and has nowhere to come from",
+            "SELECT id('c', n) FROM unnest(ARRAY[33, 36, 37, 38]) n",
+        ),
+        (
+            "file of a customer who arrives again, to put back",
+            "VALUES (id('q', 31)), (id('b', 32))",
+        ),
+    ] {
+        let ids: Vec<Uuid> = sqlx::query_scalar(sql).fetch_all(&pool).await.unwrap();
+        expected.extend(ids.into_iter().map(|id| (lost.to_string(), id)));
+    }
+    expected.sort();
+    assert_eq!(listed, expected);
+
+    let states = run(&restored, include_str!("restore/term_expected.sql")).await;
+    let states: Vec<String> = states.iter().map(|row| row.get("state")).collect();
+    assert_eq!(
+        states,
+        [
+            "31 waits 1/1/1 erased 0/0/0 gone left",
+            "32 to copy 0/0/0 original 4/1/1 here left",
+            "33 empty 0/0/0 erased 0/0/0 gone left",
+            "34 empty 0/0/0 erased 0/0/0 gone left",
+            "35 empty 0/0/0 erased 0/0/0 gone left",
+            "36 empty 0/0/0 erased 0/0/0 gone left",
+            "37 empty 0/0/0 erased 0/0/0 gone left",
+            "38 empty 0/0/0 erased 0/0/0 gone left",
+        ]
+    );
+    let has_the_whole_term: bool = sqlx::query_scalar(
+        "SELECT answer_until = current_date + 10 AND told_at IS NULL \
+         FROM customers.departure_requests WHERE answer IS NULL",
+    )
+    .fetch_one(&restored)
+    .await
+    .unwrap();
+    assert!(has_the_whole_term, "31 is asked again");
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
 #[sqlx::test(migrations = false)]
 async fn every_column_was_considered_in_the_way_back(pool: PgPool) {
     migrate(&pool).await.unwrap();
