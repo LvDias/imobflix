@@ -1,12 +1,17 @@
 use std::io::{Cursor, Read};
+use std::net::SocketAddr;
 
 use async_trait::async_trait;
+use axum::body::{Body, to_bytes};
+use axum::extract::ConnectInfo;
+use axum::http::Request;
 use serde_json::{Value, json};
 use shared_kernel::{InMemoryStorage, Storage, clock};
 use sqlx::PgPool;
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
 use tokio::task::JoinSet;
+use tower::ServiceExt;
 use uuid::Uuid;
 use zip::ZipArchive;
 
@@ -144,14 +149,21 @@ async fn three_copies_go_out_in_a_day_and_the_fourth_is_refused_with_a_reason(po
         let mut browser = browser.clone();
         calls.spawn(async move { copy(&mut browser, PASSWORD, "").await });
     }
-    let replies = calls.join_all().await;
-
-    let (made, refused): (Vec<_>, Vec<_>) = replies.iter().partition(|reply| reply.status == 200);
-    assert_eq!((made.len(), refused.len()), (3, 2));
-    for reply in refused {
-        assert_eq!(error(reply), (429, "data_copy_limit", LIMIT, None));
-        assert!(reply.retry_after);
+    let mut made = 0;
+    for reply in calls.join_all().await {
+        match reply.status {
+            200 => made += 1,
+            _ if error(&reply).1 == "data_copy_busy" => {}
+            _ => assert_eq!(error(&reply), (429, "data_copy_limit", LIMIT, None)),
+        }
     }
+    assert!((1..=3).contains(&made), "{made}");
+    for _ in made..3 {
+        assert_eq!(copy(&mut browser, PASSWORD, "").await.status, 200);
+    }
+    let fourth = copy(&mut browser, PASSWORD, "").await;
+    assert_eq!(error(&fourth), (429, "data_copy_limit", LIMIT, None));
+    assert!(fourth.retry_after);
     assert_eq!(downloads(&pool, ana).await, 3);
     let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
     let mut other = Browser::new(&pool);
@@ -500,4 +512,116 @@ async fn the_images_go_inside_and_a_copy_that_fails_neither_counts_nor_spends_th
     let json: Value = serde_json::from_slice(&files[1].1).unwrap();
     assert_eq!(json["profile"]["photo"], "foto.png");
     assert_eq!(json["profile"]["creci_card"], "carteira-creci.jpg");
+}
+
+const BUSY: &str = "Há muitos downloads agora. Tente de novo em alguns minutos.";
+const BIG: usize = 1024 * 1024;
+
+async fn people_with_a_photo(pool: &PgPool, count: u8) -> Vec<(Uuid, Browser)> {
+    shared_kernel::migrate(pool).await.unwrap();
+    let workspace = insert_workspace(pool, "52998224725").await;
+    let storage = Arc::new(InMemoryStorage::default());
+    let put = storage.put(workspace, "profiles/a.png", vec![7; BIG], "image/png");
+    put.await.unwrap();
+    let shared = with_storage(pool, &Browser::new(pool), storage);
+    let mut people = Vec::new();
+    for number in 0..count {
+        let email = format!("pessoa{number}@example.com");
+        let id = insert_user(pool, &email, &format!("6290000{number:04}")).await;
+        sqlx::query(
+            "INSERT INTO auth.broker_profiles (user_id, photo_workspace_id, photo_key, created_at, updated_at) \
+             VALUES ($1, $2, 'profiles/a.png', now(), now())",
+        )
+        .bind(id)
+        .bind(workspace)
+        .execute(pool)
+        .await
+        .unwrap();
+        let mut browser = shared.clone();
+        browser.ip = [192, 0, 2, number + 1];
+        assert_eq!(browser.sign_in(&email, PASSWORD).await.status, 200);
+        people.push((id, browser));
+    }
+    people
+}
+
+async fn left_unread(browser: &Browser) -> Response {
+    let cookies = browser.cookies.iter();
+    let cookies: Vec<String> = cookies
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect();
+    let body = json!({ "current_password": PASSWORD, "code": "" }).to_string();
+    let request = Request::post(URI)
+        .header("sec-fetch-site", "same-origin")
+        .header(header::COOKIE, cookies.join("; "))
+        .header(header::CONTENT_TYPE, "application/json")
+        .extension(ConnectInfo(SocketAddr::from((browser.ip, 4000))))
+        .body(Body::from(body))
+        .unwrap();
+    let response = browser.router.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), 200);
+    response
+}
+
+async fn copy_when_free(browser: &mut Browser) -> Reply {
+    for _ in 0..100 {
+        let reply = copy(browser, PASSWORD, "").await;
+        if error(&reply).1 != "data_copy_busy" {
+            return reply;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("no slot came back");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_ninth_copy_open_is_refused_and_does_not_count_in_the_day(pool: PgPool) {
+    let mut people = people_with_a_photo(&pool, 9).await;
+    let mut open = Vec::new();
+    for (_, browser) in &people[..8] {
+        open.push(left_unread(browser).await);
+    }
+    let (ninth, browser) = people.last_mut().unwrap();
+    for _ in 0..4 {
+        let refused = copy(browser, PASSWORD, "").await;
+        assert_eq!(error(&refused), (429, "data_copy_busy", BUSY, None));
+        assert!(refused.retry_after);
+    }
+    assert_eq!(downloads(&pool, *ninth).await, 0);
+    let wrong = copy(browser, "errada1!errada", "").await;
+    assert_eq!(wrong.status, 422);
+
+    let whole = to_bytes(open.pop().unwrap().into_body(), usize::MAX).await;
+    assert!(whole.unwrap().len() > BIG);
+    for _ in 0..3 {
+        assert_eq!(copy_when_free(browser).await.status, 200);
+    }
+    let fourth = copy(browser, PASSWORD, "").await;
+    assert_eq!(error(&fourth).1, "data_copy_limit");
+
+    let last = left_unread(&people[7].1).await;
+    let full = copy(&mut people[7].1, PASSWORD, "").await;
+    assert_eq!(error(&full).1, "data_copy_busy");
+    drop(last);
+    assert_eq!(copy_when_free(&mut people[7].1).await.status, 200);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_person_has_one_copy_open_and_an_address_two(pool: PgPool) {
+    let mut people = people_with_a_photo(&pool, 3).await;
+    let first = left_unread(&people[0].1).await;
+    let mut other_tab = people[0].1.clone();
+    other_tab.ip = [192, 0, 2, 200];
+    let refused = copy(&mut other_tab, PASSWORD, "").await;
+    assert_eq!(error(&refused), (429, "data_copy_busy", BUSY, None));
+
+    let address = people[0].1.ip;
+    people[1].1.ip = address;
+    people[2].1.ip = address;
+    let _second = left_unread(&people[1].1).await;
+    let refused = copy(&mut people[2].1, PASSWORD, "").await;
+    assert_eq!(error(&refused), (429, "data_copy_busy", BUSY, None));
+
+    drop(first);
+    assert_eq!(copy_when_free(&mut people[2].1).await.status, 200);
 }
