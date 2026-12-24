@@ -4,6 +4,7 @@ import { propertyFileKinds } from "@/features/customers/shared/components/proper
 import type { components } from "@/lib/api/schema";
 
 type Preview = components["schemas"]["AnonymizationPreviewDto"];
+type AuthorizationCount = Preview["erased_property_authorizations"][number];
 type OwnedProperty = Preview["properties"][number];
 
 const kindNames: Record<string, string | undefined> = { ...propertyFileKinds, authorization: "Autorização assinada" };
@@ -13,6 +14,7 @@ export function WhatHappensToProperties({ id, preview }: { id: string; preview: 
   return (
     <>
       <Properties id={id} preview={preview} />
+      <Authorizations id={`${id}-authorizations`} preview={preview} />
       <KeptFiles id={`${id}-files`} preview={preview} />
       {canRead && (
         <p>
@@ -48,8 +50,8 @@ function Properties({ id, preview: { properties, kept_property_files } }: { id: 
             <strong className="font-semibold">Sai:</strong> endereço, bairro, matrícula, título, descrição, áreas,
             características, condomínio, IPTU, condições de venda e locação, anotações, fotos, arquivos e a
             autorização para anunciar que só esta pessoa deu{keepsFile && ", menos os arquivos da lista abaixo"}.{" "}
-            <strong className="font-semibold">Fica:</strong> código, finalidade, categoria, cidade, preços de venda e de aluguel e negócios. O imóvel vai para Fora do mercado e não
-            pode mais ser editado.
+            <strong className="font-semibold">Fica:</strong> código, finalidade, categoria, cidade, preços de venda e de
+            aluguel e negócios. O imóvel vai para Fora do mercado e não pode mais ser editado.
           </p>
         </div>
       )}
@@ -72,11 +74,58 @@ function Properties({ id, preview: { properties, kept_property_files } }: { id: 
               </li>
             ))}
           </ul>
-          <p>Só é apagada a autorização para anunciar que apenas esta pessoa deu, com o arquivo assinado.</p>
         </div>
       )}
     </section>
   );
+}
+
+function Authorizations({ id, preview }: { id: string; preview: Preview }) {
+  const { erased_property_authorizations: erased, kept_property_authorizations: kept } = preview;
+  if (erased.length + kept.length === 0) return null;
+  return (
+    <section aria-labelledby={`${id}-title`} className="space-y-4">
+      <h3 id={`${id}-title`} className="text-base font-semibold">
+        Autorizações para anunciar
+      </h3>
+      <div id={id} className="space-y-4">
+        {erased.length > 0 && (
+          <div className="space-y-2">
+            <p id={`${id}-erased`}>
+              A autorização que só esta pessoa deu é apagada, também em imóvel que não é mais dela:
+            </p>
+            <AuthorizationCounts labelledBy={`${id}-erased`} rows={erased} />
+          </div>
+        )}
+        {kept.length > 0 && (
+          <div className="space-y-2">
+            <p id={`${id}-kept`}>A autorização que outra pessoa também deu continua, sem o nome desta:</p>
+            <AuthorizationCounts labelledBy={`${id}-kept`} rows={kept} />
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function AuthorizationCounts({ labelledBy, rows }: { labelledBy: string; rows: AuthorizationCount[] }) {
+  return (
+    <ul aria-labelledby={labelledBy} className="list-disc space-y-2 pl-5">
+      {rows.map((row) => (
+        <li key={row.property_id} className="wrap-anywhere">
+          {row.is_removed ? `${row.code} (removido)` : <NewTab id={row.property_id}>{row.code}</NewTab>}:{" "}
+          {countText(row)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function countText({ count, signed_files }: AuthorizationCount) {
+  const total = count === 1 ? "1 autorização" : `${count} autorizações`;
+  if (signed_files === 0) return total;
+  if (signed_files < count) return `${total}, ${signed_files} com arquivo assinado`;
+  return `${total}, com ${count === 1 ? "o arquivo assinado" : "os arquivos assinados"}`;
 }
 
 function KeptFiles({ id, preview }: { id: string; preview: Preview }) {

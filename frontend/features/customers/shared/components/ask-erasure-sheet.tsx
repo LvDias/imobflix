@@ -167,9 +167,16 @@ function AskForm({
   const broker = brokerId ? <MemberName id={brokerId} /> : "Quem trouxe o cliente";
   const { contest_until } = preview;
   const keepsFiles = preview.kept_property_files.length + preview.kept_property_photos.length > 0;
+  const hasAuthorizations = preview.erased_property_authorizations.length + preview.kept_property_authorizations.length > 0;
   const described = item
     ? [`${id}-effect`]
-    : [`${id}-erased`, ...(keepsFiles ? [`${id}-erased-properties-files`] : []), `${id}-effect`];
+    : [
+        `${id}-erased`,
+        ...(hasAuthorizations ? [`${id}-erased-properties-authorizations`] : []),
+        ...(keepsFiles ? [`${id}-erased-properties-files`] : []),
+        `${id}-today`,
+        `${id}-effect`,
+      ];
   const afterTerm = contest_until ? "dessa data" : "do prazo";
 
   const submit = form.handleSubmit(async ({ reason, file, current_password }) => {
@@ -222,7 +229,10 @@ function AskForm({
             continua.
           </p>
         ) : (
-          children?.(`${id}-erased`, preview)
+          <>
+            {children?.(`${id}-erased`, preview)}
+            <p id={`${id}-today`}>É o que vale hoje. Pode mudar até o dia em que os dados forem apagados.</p>
+          </>
         )}
         <Alert role="note" id={`${id}-effect`}>
           <AlertDescription className="text-foreground">

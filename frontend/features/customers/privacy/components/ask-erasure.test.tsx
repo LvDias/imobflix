@@ -22,7 +22,7 @@ const refuse = (status: number, message: string, field: string | null = null, co
 
 let earlier: ErasureRequest[];
 let sent: string[];
-let kept: Pick<components["schemas"]["AnonymizationPreviewDto"], "kept_property_files" | "kept_property_photos">;
+let kept: Pick<components["schemas"]["AnonymizationPreviewDto"], "kept_property_files" | "kept_property_photos" | "erased_property_authorizations" | "kept_property_authorizations">;
 let answer: () => Response;
 let contestUntil: string | null;
 
@@ -52,7 +52,7 @@ beforeEach(async () => {
   earlier = [];
   sent = [];
   contestUntil = "2027-01-03";
-  kept = { kept_property_files: [], kept_property_photos: [] };
+  kept = { kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [] };
   answer = () => HttpResponse.json({ data: { id: "novo" } }, { status: 201 });
   serveMembers([{ ...member("ana", "Ana Exemplo", true), role: "owner" }, member("caio", "Caio Teste")]);
   server.use(
@@ -71,6 +71,8 @@ beforeEach(async () => {
 
 it("lists the files that stay, and the button reads what to do about them", async () => {
   kept = {
+    erased_property_authorizations: [{ property_id: "imovel", code: "IM-0002", is_removed: false, count: 1, signed_files: 0 }],
+    kept_property_authorizations: [],
     kept_property_files: [
       { id: "a", property_id: "imovel", code: "IM-0002", is_removed: false, kind: "authorization", file_name: "assinada.pdf" },
     ],
@@ -81,7 +83,7 @@ it("lists the files that stay, and the button reads what to do about them", asyn
   const list = await screen.findByRole("list", { name: "Arquivos e fotos que ficam" });
   expect(list).toHaveTextContent("Autorização assinada: assinada.pdf12 fotos");
   expect(screen.getByRole("button", { name: "Enviar pedido" })).toHaveAccessibleDescription(
-    /Apaga de vez.*troque antes estes arquivos por uma cópia sem os dados desta pessoa\..*Nada é apagado agora/,
+    /Apaga de vez.*só esta pessoa deu é apagada.*troque antes estes arquivos por uma cópia sem os dados desta pessoa\..*É o que vale hoje\. Pode mudar até o dia em que os dados forem apagados\. Nada é apagado agora/,
   );
 });
 

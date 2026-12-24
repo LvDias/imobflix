@@ -138,6 +138,8 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true } 
           { ...file, id: "c", property_id: "removido", code: "IM-0003", is_removed: true, kind: "floor_plan", file_name: "planta.pdf" },
         ],
         kept_property_photos: [{ ...file, count: 12 }],
+        erased_property_authorizations: [{ ...file, count: 2, signed_files: 1 }],
+        kept_property_authorizations: [{ ...file, property_id: "so-dela", code: "IM-0001", count: 1, signed_files: 1 }],
       } satisfies Schemas["AnonymizationPreviewDto"]);
     }
     if (["labels", "stages", "contact-documents"].includes(path)) return reply([]);
@@ -170,7 +172,7 @@ for (const width of [320, 360, 768, 1024, 1280]) {
       await page.getByRole("button", { name: "Anonimizar" }).press("Enter");
       const dialog = page.getByRole("dialog");
       await expect(dialog.getByRole("heading", { name: "Imóveis desta pessoa" })).toBeVisible();
-      await expect(dialog.getByRole("link", { name: /IM-0002/ })).toHaveCount(2);
+      await expect(dialog.getByRole("link", { name: /IM-0002/ })).toHaveCount(3);
       await expect(dialog.getByRole("list", { name: "Arquivos e fotos que ficam" })).toContainText("12 fotos");
       // Thirty files do not put the confirmation out of reach.
       const confirmation = dialog.getByRole("textbox", { name: /^Digite/ });

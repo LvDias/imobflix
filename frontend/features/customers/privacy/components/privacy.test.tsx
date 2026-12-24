@@ -59,7 +59,7 @@ let preview: components["schemas"]["SharedDealDto"][];
 let owned: components["schemas"]["OwnedPropertyDto"][];
 let keptOfProperties: Pick<
   components["schemas"]["AnonymizationPreviewDto"],
-  "kept_property_files" | "kept_property_photos"
+  "kept_property_files" | "kept_property_photos" | "erased_property_authorizations" | "kept_property_authorizations"
 >;
 
 function Actions({ start }: { start?: Person }) {
@@ -100,7 +100,7 @@ beforeEach(() => {
   different = [];
   preview = [];
   owned = [];
-  keptOfProperties = { kept_property_files: [], kept_property_photos: [] };
+  keptOfProperties = { kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [] };
   server.use(
     http.get("*/api/me", () => HttpResponse.json({ data: { id: "pessoa-ana", workspace: { id: "conta" } } })),
     http.get("*/api/contacts", () => page([bia, beatriz])),
@@ -660,6 +660,7 @@ describe("anonymizing", () => {
     owned = [{ id: "so-dela", code: "IM-0001", title: "Casa Exemplo", is_removed: false, has_other_owners: false }];
     const file = { id: "a", property_id: "so-dela", code: "IM-0001", is_removed: false, kind: "authorization", file_name: "assinada.pdf" };
     keptOfProperties = {
+      ...keptOfProperties,
       kept_property_files: [
         file,
         { ...file, id: "b", property_id: "vendido", code: "IM-0002", kind: "registry_record", file_name: "matricula.pdf" },
@@ -686,6 +687,39 @@ describe("anonymizing", () => {
     expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(
       /Se precisar, troque antes estes arquivos por uma cópia sem os dados desta pessoa\. O imóvel que ficar sem proprietário não pode mais ser editado.*só abrem depois de restaurar/,
     );
+  });
+
+  it("says where the authorizations go or stay, also when the person owns nothing any more", async () => {
+    const row = { property_id: "vendido", code: "IM-0002", is_removed: false, count: 1, signed_files: 0 };
+    keptOfProperties.erased_property_authorizations = [
+      row,
+      { ...row, property_id: "removido", code: "IM-0003", is_removed: true, signed_files: 1 },
+      { ...row, property_id: "varias", code: "IM-0004", count: 3, signed_files: 2 },
+      { ...row, property_id: "todas", code: "IM-0005", count: 2, signed_files: 2 },
+    ];
+    open();
+    await press("Anonimizar");
+    const erased = await screen.findByRole("list", { name: /^A autorização que só esta pessoa deu é apagada, também em imóvel que não é mais dela/ });
+    expect(within(erased).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([
+      "IM-0002 (abre em nova aba): 1 autorização",
+      "IM-0003 (removido): 1 autorização, com o arquivo assinado",
+      "IM-0004 (abre em nova aba): 3 autorizações, 2 com arquivo assinado",
+      "IM-0005 (abre em nova aba): 2 autorizações, com os arquivos assinados",
+    ]);
+    expect(screen.queryByText(/outra pessoa também deu/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Imóveis desta pessoa" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/só esta pessoa deu é apagada.*IM-0002/);
+  });
+
+  it("says that an authorization goes with the only property of the person, and another stays without the name", async () => {
+    owned = [{ id: "so-dela", code: "IM-0001", title: "Casa Exemplo", is_removed: false, has_other_owners: false }];
+    const row = { property_id: "so-dela", code: "IM-0001", is_removed: false, count: 1, signed_files: 1 };
+    keptOfProperties.erased_property_authorizations = [row];
+    keptOfProperties.kept_property_authorizations = [{ ...row, signed_files: 0 }];
+    open();
+    await press("Anonimizar");
+    expect(await screen.findByRole("list", { name: /só esta pessoa deu é apagada/ })).toHaveTextContent("com o arquivo assinado");
+    expect(screen.getByRole("list", { name: "A autorização que outra pessoa também deu continua, sem o nome desta:" })).toHaveTextContent("1 autorização");
   });
 
   it("counts the photos alone, without speaking of replacing files", async () => {

@@ -115,6 +115,7 @@ function AnonymizeForm({
   const form = useForm({ resolver: zodResolver(schema), defaultValues: { name: "" } });
   const { errors, isDirty } = form.formState;
   const erasesProperties = preview.properties.some(({ has_other_owners }) => !has_other_owners);
+  const hasAuthorizations = preview.erased_property_authorizations.length + preview.kept_property_authorizations.length > 0;
   const keepsFiles = preview.kept_property_files.length + preview.kept_property_photos.length > 0;
   const fieldRef = useRef<HTMLDivElement>(null);
 
@@ -178,7 +179,7 @@ function AnonymizeForm({
             <Input
               {...control}
               {...form.register("name")}
-              aria-describedby={[control["aria-describedby"], id, erasesProperties && `${id}-properties`, keepsFiles && `${id}-properties-files`, `${id}-again`].filter(Boolean).join(" ")}
+              aria-describedby={[control["aria-describedby"], id, erasesProperties && `${id}-properties`, hasAuthorizations && `${id}-properties-authorizations`, keepsFiles && `${id}-properties-files`, `${id}-again`].filter(Boolean).join(" ")}
               autoComplete="off"
               spellCheck={false}
               readOnly={pending}
