@@ -120,6 +120,7 @@ What the script copies from the current database:
 | Forms: key, on or off, and every consent text | as they are now. A version from before `notice` in `customers.lead_form_consents` has no place for the notice and the policy shown with each text, and they are lost |
 | Document of a customer, who brought and who attends each one, who attends each deal | as they are now |
 | What holds each deal at a departure | as it is now. A version from before `customers.hold_facts` has no place for it, and it is lost |
+| Who owned the property of a deal when it closed | as it is now, so their data is still kept for 5 years. When a merge that is undone took in the owner, both customers are kept, and are on the list. A deal created after the backup is lost, and this with it. A version from before `customers.closing_owners` has no place for it: it is only in the copy of step 4, and nothing there stops the owner from being anonymized |
 | Requests to change who brought a customer | as they are now, answered or open. A version from before `customers.ownership_requests` has no place for them, and they are lost |
 | Requests to erase data of a person | as they are now, with their terms and answers. A version from before `customers.erasure_requests` has no place for them, and they are lost |
 | Notices to who brought a customer, and the e-mails about them | as they are now, and no e-mail of a day already sent goes out again. A version from before `customers.owner_notices` has no place for them, and they are lost |
@@ -142,6 +143,8 @@ It ends with a list of what needs a person:
 | customer of a membership that was lost | only owner and admin see it: choose who attends it |
 | person taken out of a deal after the backup | they are back in that deal, and who attends it sees their name again: take them out |
 | deal left without anyone | the person in it was removed: remove the deal or add the right person |
+| deal closed after the backup | it is open again, or with its closing of before: close it again with the date in the copy. Until then nothing holds the data of who took part in it, and in a version from before `customers.closing_owners`, nor of who owned the property: anonymize none of them |
+| customer kept as an owner because a merge was undone | nobody can tell which of the two merged customers owned the property of the closed deal, so neither can be anonymized for 5 years. Do the merge again if they are the same person. If only one was the owner, the copy of step 4 does not say which: ask the account, and ask for help to take the other one out of `customers.closing_owners` |
 | property left without an owner | its owner was registered after the backup, and is lost. The property may still have their address: register the owner again and add them to it, or empty the address and remove the property |
 | `written request to erase a person, check that the file is there` | the file is in the bucket, which the backup of the database does not bring. Open it in the request. If it is gone, ask the agency for it again. If the list of requests below says that the request is `lost`, there is nothing to open: the agency asks again |
 

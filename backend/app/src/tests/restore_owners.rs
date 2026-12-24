@@ -1,5 +1,6 @@
 use sqlx::Row;
 
+use super::deal_properties::{buyer, close, deal};
 use super::property_owners::{contact, property, set_owners};
 use super::restore::{BACKUP, KEEP, run};
 use super::*;
@@ -197,5 +198,128 @@ async fn undoing_a_merge_gives_the_property_back_to_who_owned_it(pool: PgPool) {
     assert_eq!(call(&back, &session, "POST", &uri, name).await.0, 204);
     assert_eq!(stored(&restored, &of_twin).await, (None, None, true));
     assert!(!stored(&restored, &of_both).await.2);
+    drop_copy(&pool, restored).await;
+}
+
+/// Rui sold the flat after the backup, and Lia was merged after closing hers.
+#[sqlx::test(migrations = false)]
+async fn who_owned_the_property_of_a_deal_closed_after_the_backup_is_still_kept(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    let old = router(pool.clone());
+    let session = ana.sign_in(&old).await;
+    let person = |name: &str| json!({ "name": name, "whatsapp": "62900000008" });
+    let mut people = Vec::new();
+    for name in ["Rui", "Lia", "Lia Repetida", "Bia", "Bia Repetida"] {
+        people.push(contact(&old, &session, person(name)).await);
+    }
+    let [rui, lia, lia_twin, bia, bia_twin] = people.try_into().unwrap();
+    let buyer = contact(&old, &session, buyer()).await;
+    let mut deals = Vec::new();
+    let mut flats = Vec::new();
+    for owner in [&rui, &lia, &bia] {
+        let flat = property(&old, &session, flat("Rua Reservada")).await;
+        assert_eq!(
+            set_owners(&old, &session, &flat, (1, &[owner])).await.0,
+            200
+        );
+        let card = json!({ "contact_id": buyer, "property_id": flat });
+        let (status, created) = deal(&old, &session, card).await;
+        assert_eq!(status, 201, "{created}");
+        deals.push(created["data"]["id"].as_str().unwrap().to_string());
+        flats.push(flat);
+    }
+    let close_now = async |router: &Router, session: &str, id: &str| {
+        let (method, uri, body) = close(&format!("/api/deals/{id}"), 1);
+        let closed = call(router, session, method, &uri, body).await;
+        assert_eq!(closed.0, 200, "{}", closed.1);
+    };
+    // Bia's was already closed in the backup.
+    close_now(&old, &session, &deals[2]).await;
+
+    let (pool, restored) = copy(pool).await;
+    let current = router(pool.clone());
+    let session = ana.sign_in(&current).await;
+    close_now(&current, &session, &deals[0]).await;
+    close_now(&current, &session, &deals[1]).await;
+    let sold = set_owners(&current, &session, &flats[0], (2, &[&buyer])).await;
+    assert_eq!(sold.0, 200, "{}", sold.1);
+    for (kept, removed) in [(&lia_twin, &lia), (&bia_twin, &bia)] {
+        let body = json!({ "version": 1, "other_id": removed, "other_version": 1 });
+        let uri = format!("/api/contacts/{kept}/merge");
+        let merged = call(&current, &session, "POST", &uri, body).await;
+        assert_eq!(merged.0, 200, "{}", merged.1);
+    }
+
+    let keep = KEEP.replace("imobflix_before", &name_of(&pool).await);
+    let lists = run(&restored, &keep).await;
+    let listed = |what: &str| {
+        let mut ids: Vec<String> = lists
+            .iter()
+            .filter(|row| {
+                row.try_get::<String, _>("lost")
+                    .is_ok_and(|lost| lost == what)
+            })
+            .map(|row| row.get::<Uuid, _>("id").to_string())
+            .collect();
+        ids.sort();
+        ids
+    };
+    assert_eq!(listed("deal closed after the backup"), deals[..2]);
+    let undone = listed("customer kept as an owner because a merge was undone");
+    assert_eq!(undone, [lia.clone(), lia_twin.clone()]);
+
+    let back = router(restored.clone());
+    let session = ana.sign_in(&back).await;
+    for (id, name, expected) in [
+        (&rui, "Rui", 409),
+        (&lia, "Lia", 409),
+        (&lia_twin, "Lia Repetida", 409),
+        (&bia, "Bia", 409),
+        (&bia_twin, "Bia Repetida", 204),
+    ] {
+        let uri = format!("/api/contacts/{id}/anonymize");
+        let (status, answer) = call(&back, &session, "POST", &uri, json!({ "name": name })).await;
+        assert_eq!(status, expected, "{name}: {answer}");
+        if expected == 409 {
+            assert_eq!(answer["error"]["as_owner"], true, "{name}: {answer}");
+        }
+    }
+    drop_copy(&pool, restored).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_version_without_the_owners_of_a_closing_says_which_deals_were_closed(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    let old = router(pool.clone());
+    let session = ana.sign_in(&old).await;
+    let buyer = contact(&old, &session, buyer()).await;
+    let flat = property(&old, &session, json!({})).await;
+    let owner = json!({ "name": "Rui", "whatsapp": "62900000008" });
+    let owner = contact(&old, &session, owner).await;
+    assert_eq!(
+        set_owners(&old, &session, &flat, (1, &[&owner])).await.0,
+        200
+    );
+    let card = json!({ "contact_id": buyer, "property_id": flat });
+    let (_, created) = deal(&old, &session, card).await;
+    let id = created["data"]["id"].as_str().unwrap();
+
+    let (pool, restored) = copy(pool).await;
+    run(&restored, "DROP TABLE customers.closing_owners").await;
+    let current = router(pool.clone());
+    let session = ana.sign_in(&current).await;
+    let (method, uri, body) = close(&format!("/api/deals/{id}"), 1);
+    assert_eq!(call(&current, &session, method, &uri, body).await.0, 200);
+
+    let keep = KEEP.replace("imobflix_before", &name_of(&pool).await);
+    let lists = run(&restored, &keep).await;
+    let listed = lists.iter().any(|row| {
+        row.try_get::<String, _>("lost")
+            .is_ok_and(|lost| lost == "deal closed after the backup")
+            && row.get::<Uuid, _>("id").to_string() == id
+    });
+    assert!(listed);
     drop_copy(&pool, restored).await;
 }

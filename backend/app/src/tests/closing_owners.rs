@@ -110,11 +110,36 @@ async fn who_owned_the_property_of_a_closed_deal_is_kept_for_five_years(pool: Pg
     app.close().await;
 }
 
+#[sqlx::test(migrations = false)]
+async fn with_properties_turned_off_the_owners_of_a_linked_property_are_still_recorded(
+    pool: PgPool,
+) {
+    let app = app_role_pool(&pool).await;
+    let on = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&on).await;
+    let buyer = contact(&on, &session, buyer()).await;
+    let Sale { owner, deal, .. } = sale(&on, &session, &buyer, "62900000008").await;
+
+    let off = super::properties::turned_off(&app);
+    let (method, uri, body) = close(&deal, 1);
+    let closed = call(&off, &session, method, &uri, body).await;
+    assert_eq!(closed.0, 200, "{}", closed.1);
+    let recorded: Vec<Uuid> = sqlx::query_scalar("SELECT contact_id FROM customers.closing_owners")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(recorded, [Uuid::parse_str(&owner).unwrap()]);
+    let (status, answer) = anonymize(&off, &session, &owner).await;
+    assert_eq!((status, &answer["error"]["as_owner"]), (409, &json!(true)));
+    app.close().await;
+}
+
 /// What happens to the owner while the deal is being closed.
 #[derive(Clone, Copy, Debug)]
 enum Change {
     Anonymized,
     Sold,
+    Merged,
 }
 
 #[sqlx::test(migrations = false)]
@@ -123,7 +148,7 @@ async fn a_closing_and_a_change_of_the_owner_wait_for_each_other(pool: PgPool) {
     let router = router(app.clone());
     let session = Person::ana(&pool).await.sign_in(&router).await;
     let buyer = contact(&router, &session, buyer()).await;
-    for (round, (what, closing_is_first)) in [Change::Anonymized, Change::Sold]
+    for (round, (what, closing_is_first)) in [Change::Anonymized, Change::Sold, Change::Merged]
         .into_iter()
         .flat_map(|what| [(what, false), (what, true)])
         .enumerate()
@@ -131,6 +156,8 @@ async fn a_closing_and_a_change_of_the_owner_wait_for_each_other(pool: PgPool) {
         let case = format!("{what:?}, closing first: {closing_is_first}");
         let whatsapp = format!("6290000001{round}");
         let sale = sale(&router, &session, &buyer, &whatsapp).await;
+        let twin = json!({ "name": "Rui Inventado", "whatsapp": whatsapp });
+        let twin = contact(&router, &session, twin).await;
         let closing = || {
             let (method, uri, body) = close(&sale.deal, 1);
             spawn(&router, &session, method, uri, body)
@@ -145,6 +172,11 @@ async fn a_closing_and_a_change_of_the_owner_wait_for_each_other(pool: PgPool) {
                 let uri = format!("/api/properties/{}/owners", sale.flat);
                 let body = json!({ "version": 2, "contact_ids": [] });
                 spawn(&router, &session, "PUT", uri, body)
+            }
+            Change::Merged => {
+                let uri = format!("/api/contacts/{twin}/merge");
+                let body = json!({ "version": 1, "other_id": sale.owner, "other_version": 1 });
+                spawn(&router, &session, "POST", uri, body)
             }
         };
         // Every write ends in the outbox: the first one stops there, with all of its locks.
@@ -182,18 +214,35 @@ async fn a_closing_and_a_change_of_the_owner_wait_for_each_other(pool: PgPool) {
         if closing_is_first {
             let expected = match what {
                 Change::Anonymized => 409,
-                Change::Sold => 200,
+                Change::Sold | Change::Merged => 200,
             };
             assert_eq!(second.0, expected, "{case} {second:?}");
-            let owner = Uuid::parse_str(&sale.owner).unwrap();
-            assert_eq!(recorded().await, [owner], "{case}");
+            // What was recorded follows the owner to the customer that stays.
+            let owner = match what {
+                Change::Merged => &twin,
+                _ => &sale.owner,
+            };
+            assert_eq!(
+                recorded().await,
+                [Uuid::parse_str(owner).unwrap()],
+                "{case}"
+            );
+            if matches!(what, Change::Merged) {
+                let (status, answer) = anonymize(&router, &session, &twin).await;
+                let as_owner = &answer["error"]["as_owner"];
+                assert_eq!((status, as_owner), (409, &json!(true)), "{case} {answer}");
+            }
         } else {
             let code = &second.1["error"]["code"];
             assert_eq!((second.0, code), (409, &json!("conflict")), "{case}");
             let (method, uri, body) = close(&sale.deal, 1);
             let again = call(&router, &session, method, &uri, body).await;
             assert_eq!(again.0, 200, "{case} {}", again.1);
-            assert!(recorded().await.is_empty(), "{case}");
+            let owners = match what {
+                Change::Merged => vec![Uuid::parse_str(&twin).unwrap()],
+                _ => vec![],
+            };
+            assert_eq!(recorded().await, owners, "{case}");
         }
     }
     app.close().await;
