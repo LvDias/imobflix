@@ -238,6 +238,28 @@ async fn who_arrived_and_was_erased_after_the_copy_does_not_arrive_again(pool: P
 }
 
 #[sqlx::test(migrations = false)]
+async fn who_was_erased_while_waiting_takes_what_may_be_of_them_from_the_other_customer(
+    pool: PgPool,
+) {
+    let (asked, first, number) = two_of_a_deal(pool).await;
+    asked.ask_to_erase(number).await;
+    let done = json!({ "answer": "done", "current_password": PASSWORD });
+    let (status, answer) = asked.answer(&asked.people[1], done).await;
+    assert_eq!(status, 204, "{answer}");
+    asked.arrive().await;
+    let arrived: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT p.contact_id FROM customers.arrivals a JOIN customers.departure_packages p ON p.id = a.package_id",
+    )
+    .fetch_all(&asked.pool)
+    .await
+    .unwrap();
+    assert_eq!(arrived.len(), 1);
+    assert_ne!(arrived[0], first);
+    assert_eq!(text(&asked.pool, FILES_THERE).await, "0");
+    assert_eq!(text(&asked.pool, FOLLOW_UPS_THERE).await, "0");
+}
+
+#[sqlx::test(migrations = false)]
 async fn who_was_erased_while_waiting_does_not_arrive_after_going_back(pool: PgPool) {
     let (current, first, number) = two_of_a_deal(pool).await;
     let restored = current.backup().await;
@@ -255,6 +277,7 @@ async fn who_was_erased_while_waiting_does_not_arrive_after_going_back(pool: PgP
     assert_eq!(restored.checks_who_left(&current).await, expected);
     assert_eq!(text(&restored.pool, WAITING).await, once, "twice");
     only_the_other_arrives(&restored, first).await;
+    assert_eq!(text(&restored.pool, FOLLOW_UPS_THERE).await, "0");
 
     // The request recorded again never says that the customer arrived.
     restored.ask_to_erase(number).await;

@@ -336,8 +336,8 @@ pub async fn insert(
     empty(conn, arriving, &files.unnamed, now).await
 }
 
-/// The deals of this customer with someone who arrived in the same account and was erased there: what may be
-/// about them does not come back with another customer. The agency learns nothing of it.
+/// The deals of this customer with someone erased, in the same account after arriving or still on the way: what
+/// may be about them does not come with another customer. The agency learns nothing of it.
 async fn deals_with_someone_erased(
     conn: &mut PgConnection,
     departed: Departed,
@@ -363,7 +363,8 @@ async fn deals_with_someone_erased(
     // After a restore, an arrival with no record is of who was erased or removed there.
     let erased = format!(
         "SELECT DISTINCT mine.deal_id {there} \
-         WHERE c.anonymized_at IS NOT NULL OR (k.arrived_at IS NOT NULL AND a.package_id IS NULL)"
+         WHERE c.anonymized_at IS NOT NULL OR k.erased_at IS NOT NULL \
+         OR (k.arrived_at IS NOT NULL AND a.package_id IS NULL)"
     );
     sqlx::query(sqlx::AssertSqlSafe(locked))
         .bind(departed.workspace_id)
