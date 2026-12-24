@@ -285,10 +285,7 @@ pub async fn erase_contact(
         "DELETE FROM customers.contact_labels WHERE workspace_id = $1 AND contact_id = $2",
         "UPDATE customers.ownership_requests SET reason = NULL WHERE workspace_id = $1 AND contact_id = $2",
         "UPDATE customers.owner_notices SET previous_value = NULL WHERE workspace_id = $1 AND contact_id = $2",
-        &format!(
-            "UPDATE customers.departure_contests SET reason = NULL \
-             WHERE workspace_id = $1 AND deal_id IN ({DEALS_OF_PERSON})"
-        ),
+        &contests_of_person(),
         "UPDATE customers.erasure_requests SET reason = NULL, contest_reason = NULL \
          WHERE workspace_id = $1 AND contact_id = $2",
         "DELETE FROM customers.contact_data_facts f USING customers.contacts c \
@@ -330,6 +327,8 @@ pub async fn erase_package(
     .execute(&mut *conn)
     .await?;
     for sql in [
+        // Contested after the copy of the agency was erased by its term.
+        &contests_of_person(),
         &unnamed_files("departure_package_files"),
         "DELETE FROM customers.departure_package_fields f USING customers.departure_packages p \
          WHERE p.workspace_id = $1 AND p.contact_id = $2 AND f.package_id = p.id",
@@ -364,6 +363,13 @@ const DEALS_OF_PERSON: &str = "SELECT p.deal_id FROM customers.deal_parties p \
      UNION ALL SELECT gone.deal_id FROM customers.activities gone JOIN customers.contacts c \
      ON c.workspace_id = $1 AND c.id = gone.contact_id AND (c.id = $2 OR c.merged_into_id = $2) \
      WHERE gone.workspace_id = $1 AND gone.kind = 'party_removed' AND gone.deleted_at IS NULL";
+
+fn contests_of_person() -> String {
+    format!(
+        "UPDATE customers.departure_contests SET reason = NULL \
+         WHERE workspace_id = $1 AND deal_id IN ({DEALS_OF_PERSON})"
+    )
+}
 
 /// Takes out of a list of a departure what may be of this person, in a deal they are or were in,
 /// also when the file is going with somebody else.

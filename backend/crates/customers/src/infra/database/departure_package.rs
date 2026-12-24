@@ -780,6 +780,18 @@ mod tests {
                 .unwrap();
             assert_eq!(left.goes_with_bia(&pool).await, (1, true), "{was_merged}");
 
+            for sql in [
+                "INSERT INTO customers.departure_settlements (workspace_id, departure_id, deal_id, was_seen, \
+                 takes_commission) VALUES ($1, $2, $3, true, true)",
+                "INSERT INTO customers.departure_contests (workspace_id, departure_id, deal_id, reason, contested_at) \
+                 VALUES ($1, $2, $3, 'Ana Inventada quer ficar', now())",
+            ] {
+                let sql = sqlx::query(sql)
+                    .bind(left.workspace_id)
+                    .bind(left.departure_id);
+                sql.bind(left.deal.id()).execute(&pool).await.unwrap();
+            }
+
             // Then Ana asks.
             let mut tx = pool.begin().await.unwrap();
             request::hold(&mut tx, left.of(&left.ana)).await.unwrap();
@@ -788,6 +800,14 @@ mod tests {
                 .unwrap();
             tx.commit().await.unwrap();
             assert_eq!(left.goes_with_bia(&pool).await, (0, false), "{was_merged}");
+            let reasons =
+                "SELECT count(reason) FROM customers.departure_contests WHERE workspace_id = $1";
+            let reasons: i64 = sqlx::query_scalar(reasons)
+                .bind(left.workspace_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            assert_eq!(reasons, 0, "{was_merged}");
         }
     }
 

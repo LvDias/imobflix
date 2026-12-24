@@ -299,8 +299,8 @@ async fn holds_someone_erased(
     user_id: Uuid,
     key: SettlementKey,
 ) -> Result<bool, UseCaseError> {
-    let are_erased: Vec<bool> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT {ERASED_ON_REQUEST} FROM customers.contacts c \
+    let people: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT c.id FROM customers.contacts c \
          WHERE (c.workspace_id, c.id) IN ( \
          SELECT p.workspace_id, p.contact_id FROM customers.departures e \
          JOIN customers.deal_parties p ON p.workspace_id = e.workspace_id AND p.deal_id = $3 \
@@ -309,13 +309,19 @@ async fn holds_someone_erased(
          JOIN customers.activities gone ON gone.workspace_id = e.workspace_id AND gone.deal_id = $3 \
          AND gone.kind = 'party_removed' AND gone.deleted_at IS NULL WHERE e.user_id = $1 AND e.id = $2) \
          ORDER BY c.id FOR SHARE",
-    )))
+    )
     .bind(user_id)
     .bind(key.departure_id)
     .bind(key.deal_id)
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await?;
-    Ok(are_erased.contains(&true))
+    // Another query: the one that waited for the lock still reads the mark of the term as it was before.
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (SELECT FROM customers.contacts c WHERE c.id = ANY ($1) AND {ERASED_ON_REQUEST})"
+    )))
+    .bind(&people)
+    .fetch_one(conn)
+    .await?)
 }
 
 struct Settlement {
