@@ -5,6 +5,7 @@ use sqlx::{PgConnection, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::departure_requests::last_day;
 use super::{membership, stored};
 use crate::application::audit::deal_settled;
 use crate::application::repositories::traits::{
@@ -46,6 +47,8 @@ struct SummaryRow {
     commissions_to_answer: i64,
     contests_to_answer: i64,
     without_commission: i64,
+    open_requests: i64,
+    requests_until: Option<Date>,
 }
 
 impl From<SummaryRow> for DepartureSummary {
@@ -62,6 +65,8 @@ impl From<SummaryRow> for DepartureSummary {
             commissions_to_answer: row.commissions_to_answer,
             contests_to_answer: row.contests_to_answer,
             without_commission: row.without_commission,
+            open_requests: row.open_requests,
+            requests_until: row.requests_until,
         }
     }
 }
@@ -247,7 +252,7 @@ fn summary_of(condition: &str) -> String {
     format!(
         "SELECT e.id, e.workspace_id, e.user_id, e.member_id, e.left_at, e.hold_days, \
          CASE WHEN e.ended_by_member_id <> e.member_id THEN e.ended_by_member_id END AS ended_by_member_id, \
-         counted.* FROM customers.departures e CROSS JOIN LATERAL (SELECT \
+         counted.*, asked.* FROM customers.departures e CROSS JOIN LATERAL (SELECT \
          count(*) FILTER (WHERE k.status = 'held') AS held_deals, \
          count(*) FILTER (WHERE m.id IS NOT NULL AND m.answer IS NULL) AS commissions_to_answer, \
          count(*) FILTER (WHERE c.contested_at IS NOT NULL AND c.answer IS NULL \
@@ -258,7 +263,14 @@ fn summary_of(condition: &str) -> String {
          AND k.departure_id = s.departure_id AND k.deal_id = s.deal_id \
          LEFT JOIN customers.departure_contests c ON c.workspace_id = s.workspace_id \
          AND c.departure_id = s.departure_id AND c.deal_id = s.deal_id \
-         {NEWEST_COMMISSION} WHERE s.workspace_id = e.workspace_id AND s.departure_id = e.id) counted WHERE {condition}"
+         {NEWEST_COMMISSION} WHERE s.workspace_id = e.workspace_id AND s.departure_id = e.id) counted \
+         CROSS JOIN LATERAL (SELECT count(*) AS open_requests, \
+         min({}) FILTER (WHERE r.kind = 'erasure' AND p.arrived_at IS NULL) AS requests_until \
+         FROM customers.departure_requests r LEFT JOIN customers.departure_packages p \
+         ON p.departure_id = r.departure_id AND p.contact_id = r.contact_id \
+         WHERE r.departure_id = e.id AND r.answer IS NULL AND r.customer_name IS NOT NULL \
+         AND NOT r.waits_for_hold) asked WHERE {condition}",
+        last_day("r", "(now() AT TIME ZONE 'America/Sao_Paulo')")
     )
 }
 
