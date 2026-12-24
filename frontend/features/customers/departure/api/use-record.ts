@@ -1,0 +1,54 @@
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, ApiError } from "@/lib/api/client";
+import type { components } from "@/lib/api/schema";
+
+type Schemas = components["schemas"];
+
+export type SettledDeal = Schemas["SettledDealDto"];
+export type MyDeparture = Schemas["MyDepartureDto"];
+export type FeeBody = Schemas["FeeBody"];
+
+export const departuresPerPage = 20;
+const recordKey = ["customers", "departure-record"];
+
+type Result<Data> = Promise<{ data?: Data; error?: ConstructorParameters<typeof ApiError>[1]; response: Response }>;
+
+async function whole<Data>(request: Result<Data>) {
+  const { data, error, response } = await request;
+  if (!data) throw new ApiError(response, error);
+  return data;
+}
+
+async function done(request: Result<unknown>) {
+  const { error, response } = await request;
+  if (!response.ok) throw new ApiError(response, error);
+}
+
+export function useMyDepartures(page: number) {
+  return useQuery({
+    queryKey: [...recordKey, "mine", "list", page],
+    queryFn: ({ signal }) =>
+      whole(api.GET("/api/departures", { params: { query: { page, per_page: departuresPerPage } }, signal })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useMyDeparture(id: string) {
+  return useQuery({
+    queryKey: [...recordKey, "mine", "one", id],
+    queryFn: ({ signal }) => whole(api.GET("/api/departures/{id}", { params: { path: { id } }, signal })),
+  });
+}
+
+// Every answer is asked with the network at hand: none is kept to go out later.
+export function useMyDepartureWrites(id: string) {
+  const queryClient = useQueryClient();
+  const path = (deal_id: string) => ({ params: { path: { id, deal_id } } });
+  return {
+    reload: () => queryClient.invalidateQueries({ queryKey: [...recordKey, "mine"] }),
+    answerCommission: (dealId: string, body: Schemas["AnswerCommissionBody"]) =>
+      done(api.POST("/api/departures/{id}/deals/{deal_id}/commission-answer", { ...path(dealId), body })),
+    contest: (dealId: string, body: Schemas["ContestSettlementBody"]) =>
+      done(api.POST("/api/departures/{id}/deals/{deal_id}/contest", { ...path(dealId), body })),
+  };
+}

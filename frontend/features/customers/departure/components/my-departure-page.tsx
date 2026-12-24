@@ -1,0 +1,302 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { ErrorState } from "@/components/shared/error-state";
+import { failureText } from "@/components/shared/failure-text";
+import { PageHeader } from "@/components/shared/page-header";
+import { SaveFailure } from "@/components/shared/save-failure";
+import { BackLink } from "@/components/shared/settings-back-link";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { formatDay } from "@/features/customers/shared/components/dates";
+import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
+import { useSheet } from "@/features/customers/shared/components/use-sheet";
+import { ApiError } from "@/lib/api/client";
+import { useMyDeparture, useMyDepartureWrites, type MyDeparture, type SettledDeal } from "../api/use-record";
+import { ContestSheet } from "./contest-sheet";
+import { dealName, unseenDeal } from "./departure-texts";
+import { Section } from "./held-deals";
+import { commissionText, reasonErased } from "./record-texts";
+
+const titleOf = (deal: SettledDeal) => (deal.is_seen ? dealName(deal.property_title) : unseenDeal);
+const nameOf = (deal: SettledDeal) => deal.customer_name ?? titleOf(deal);
+const awaitsAnswer = ({ commission }: SettledDeal) => Boolean(commission && !commission.answer);
+
+export function MyDeparturePage({ id }: { id: string }) {
+  const query = useMyDeparture(id);
+  const { data } = query;
+  const isMissing = query.error instanceof ApiError && query.error.status === 404;
+  const departure = isMissing ? undefined : data?.data;
+  return (
+    <div className="max-w-2xl space-y-6">
+      <PageHeader
+        title={departure?.agency_name ? `Sua saída de ${departure.agency_name}` : "Sua saída"}
+        description={departure && leftText(departure)}
+        before={<BackLink href="/configuracoes/seguranca/saidas">Suas saídas</BackLink>}
+      />
+      {query.isPending && <LoadingRows rows={6} />}
+      {isMissing && <ErrorState title="Saída não encontrada" description="Confira o endereço ou volte para Suas saídas." />}
+      {query.isError && !data && !isMissing && (
+        <ErrorState
+          description="Não foi possível carregar a sua saída."
+          retrying={query.isFetching}
+          onRetry={() => void query.refetch()}
+        />
+      )}
+      {departure && data && <Deals departureId={id} deals={data.deals} />}
+    </div>
+  );
+}
+
+const leftText = ({ left_on, was_removed }: MyDeparture) =>
+  `${was_removed ? "A imobiliária encerrou a sua participação" : "Você saiu"} em ${formatDay(left_on)}. Só você vê esta página.`;
+
+function Deals({ departureId, deals }: { departureId: string; deals: SettledDeal[] }) {
+  const items = useRef(new Map<string, HTMLElement>());
+  const headingRef = useRef<HTMLElement>(null);
+  const [chosen, setChosen] = useState<SettledDeal>();
+  const { sheet, show, landOn } = useSheet(headingRef);
+  const waiting = deals.filter(awaitsAnswer);
+  const held = deals.filter(({ hold }) => hold);
+  const contestable = deals.filter(({ hold, contestable }) => !hold && contestable);
+  const others = deals.filter(({ hold, contestable }) => !hold && !contestable);
+  const focusItem = (dealId: string) => items.current.get(dealId)?.focus();
+
+  const list = (group: SettledDeal[]) => (
+    <Card className="py-0">
+      <ul className="divide-y px-4">
+        {group.map((deal) => (
+          <li key={deal.deal_id} className="space-y-3 py-4 text-sm wrap-anywhere">
+            <div className="space-y-1">
+              <h3
+                ref={(element) => {
+                  if (element) items.current.set(deal.deal_id, element);
+                  else items.current.delete(deal.deal_id);
+                }}
+                tabIndex={-1}
+                className="font-semibold"
+              >
+                {titleOf(deal)}
+              </h3>
+              {deal.customer_name && <p>{deal.customer_name}</p>}
+            </div>
+            <Situation deal={deal} />
+            <Commission departureId={departureId} deal={deal} onAnswered={() => focusItem(deal.deal_id)} />
+            <Contest
+              deal={deal}
+              onContest={(button) => {
+                setChosen(deal);
+                show(button);
+              }}
+            />
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+
+  if (deals.length === 0) return <p className="text-sm">Nenhum negócio ficou pendente com esta imobiliária.</p>;
+  return (
+    <>
+      {waiting.length > 0 && (
+        <Section id="esperando-voce" title="Esperando você">
+          <ul className="space-y-1">
+            {waiting.map((deal) => (
+              <li key={deal.deal_id}>
+                <Button
+                  variant="link"
+                  className="h-auto min-h-11 px-0 text-left whitespace-normal wrap-anywhere md:min-h-0"
+                  onClick={() => focusItem(deal.deal_id)}
+                >
+                  Comissão para responder: {nameOf(deal)}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      {held.length > 0 && (
+        <Section id="negocios-retidos" title="Negócios retidos">
+          {list(held)}
+        </Section>
+      )}
+      {contestable.length > 0 && (
+        <Section id="contestar" title="Negócios encerrados pela imobiliária antes da sua saída">
+          <p className="text-sm">
+            Nos 30 dias antes da sua saída, a imobiliária marcou estes negócios como perdidos ou tirou de Documentação.
+            Você pode contestar e pedir comissão.
+          </p>
+          {list(contestable)}
+        </Section>
+      )}
+      {others.length > 0 && (
+        <Section id="outros-negocios" title="Comissão dos outros negócios">
+          {list(others)}
+        </Section>
+      )}
+      {chosen && (
+        <ContestSheet
+          key={chosen.deal_id}
+          departureId={departureId}
+          deal={chosen}
+          sheet={sheet}
+          onDone={() => {
+            landOn(() => items.current.get(chosen.deal_id) ?? null);
+            sheet.onOpenChange(false);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="font-medium">{children}</dd>
+    </div>
+  );
+}
+
+// Never why it ended, nor by whom.
+function Situation({ deal: { hold, contestable } }: { deal: SettledDeal }) {
+  if (contestable && !hold) {
+    return (
+      <p>
+        {contestable.reason === "lost" ? "Marcado como perdido" : "Saiu de Documentação"} em {formatDay(contestable.on)}
+      </p>
+    );
+  }
+  if (!hold) return null;
+  const on = hold.ended_on ? ` em ${formatDay(hold.ended_on)}` : "";
+  const states = {
+    in_progress: "Em andamento",
+    closed: `Fechado${on}`,
+    returned: `Devolvido${on}`,
+    ended: `Retenção encerrada${on}`,
+  };
+  return (
+    <dl className="grid gap-3 md:grid-cols-2">
+      <Fact label="Situação">{states[hold.state]}</Fact>
+      {hold.state === "in_progress" && (
+        <Fact label="Prazo da retenção">Até o fim do dia {formatDay(hold.until)}</Fact>
+      )}
+    </dl>
+  );
+}
+
+function Commission({ departureId, deal, onAnswered }: { departureId: string; deal: SettledDeal; onAnswered: () => void }) {
+  const { answerCommission, reload } = useMyDepartureWrites(departureId);
+  const [failure, setFailure] = useState<Error>();
+  const [isPending, setPending] = useState(false);
+  const { commission } = deal;
+  if (!commission) {
+    if (!deal.takes_commission) return null;
+    return (
+      <dl>
+        <Fact label="Comissão">Comissão não combinada</Fact>
+      </dl>
+    );
+  }
+  const { id, value, answer, answered_on } = commission;
+  const day = answered_on ? ` em ${formatDay(answered_on)}` : "";
+
+  async function send(choice: "accepted" | "disagreed") {
+    if (isPending) return;
+    setPending(true);
+    setFailure(undefined);
+    try {
+      await answerCommission(deal.deal_id, { commission_id: id, answer: choice });
+      await reload();
+      toast.success("Resposta enviada.");
+      onAnswered();
+    } catch (error) {
+      if (error instanceof ApiError && [404, 409].includes(error.status)) await reload();
+      if (error instanceof Error) setFailure(error);
+    }
+    setPending(false);
+  }
+
+  const button = (label: string, variant: "default" | "outline") => (
+    <Button
+      variant={variant}
+      className="h-11 aria-disabled:opacity-50 md:h-9"
+      aria-disabled={isPending}
+      aria-label={`${label}: comissão de ${nameOf(deal)}`}
+      onClick={(event) => {
+        if (isPending) event.preventDefault();
+      }}
+    >
+      {label}
+    </Button>
+  );
+  const headingRef = { current: null };
+  return (
+    <div className="space-y-3">
+      {failure && <SaveFailure error={failure} staleText={failureText(failure)} />}
+      <dl>
+        <Fact label="Comissão">{commissionText(value)}</Fact>
+      </dl>
+      {answer && <p>{answer === "accepted" ? "Você aceitou" : "Você não concordou"}{day}.</p>}
+      {!answer && (
+        <>
+          <p>A imobiliária registrou esta comissão.</p>
+          <div className="flex flex-wrap gap-2">
+            <ConfirmDialog
+              trigger={button("Aceitar", "default")}
+              title="Aceitar a comissão?"
+              description={`${commissionText(value)}, no negócio de ${nameOf(deal)}. O Imobflix só registra a resposta: não faz pagamento.`}
+              confirmLabel="Aceitar"
+              destructive={false}
+              onConfirm={() => void send("accepted")}
+              headingRef={headingRef}
+            />
+            <ConfirmDialog
+              trigger={button("Não concordo", "outline")}
+              title="Discordar da comissão?"
+              description="A imobiliária vê a sua resposta. Isso não muda o prazo nem a retenção."
+              confirmLabel="Não concordo"
+              destructive={false}
+              onConfirm={() => void send("disagreed")}
+              headingRef={headingRef}
+            />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Contest({ deal, onContest }: { deal: SettledDeal; onContest: (button: HTMLElement) => void }) {
+  const { contest, contestable, hold } = deal;
+  if (!contest) {
+    if (hold?.state !== "in_progress" && !contestable) return null;
+    const label = contestable && !hold ? "Contestar e pedir comissão" : "Contestar a retenção";
+    return (
+      <Button
+        variant="outline"
+        className="h-11 md:h-9"
+        aria-label={`${label}: ${nameOf(deal)}`}
+        onClick={({ currentTarget }) => onContest(currentTarget)}
+      >
+        {label}
+      </Button>
+    );
+  }
+  const { asked, answer, answered_on, contested_on, reason } = contest;
+  const day = answered_on ? ` em ${formatDay(answered_on)}` : "";
+  const answers = { kept: "manteve a retenção", accepted: "aceitou", refused: "recusou" };
+  return (
+    <div className="space-y-1">
+      <p>
+        {asked ? `Você pediu ${commissionText(asked)}` : "Você contestou"} em {formatDay(contested_on)}.
+        {!answer && (asked || hold?.state === "in_progress") && " Esperando a imobiliária."}
+      </p>
+      <p className="whitespace-pre-line text-muted-foreground">{reason ?? reasonErased}</p>
+      {answer && <p>A imobiliária {answers[answer]}{day}.</p>}
+    </div>
+  );
+}

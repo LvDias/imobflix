@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { MyDeparturesCard } from "@/features/customers/departure/components/my-departures-card";
 import { SecurityPage } from "@/features/security/components/security-page";
 import { AcceptedRulesCard } from "@/features/workspace/components/accepted-rules-card";
 
@@ -10,6 +11,7 @@ export default function Page() {
     <Suspense>
       <SecurityPage>
         <AcceptedRulesCard />
+        <MyDeparturesCard />
       </SecurityPage>
     </Suspense>
   );
