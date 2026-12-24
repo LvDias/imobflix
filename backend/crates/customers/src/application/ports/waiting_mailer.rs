@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use shared_kernel::UseCaseError;
-use time::Date;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 /// Says how many customers wait and until when: never the name of one, nor of the agency.
@@ -26,6 +26,15 @@ pub struct RequestEmail {
     pub contested_before: bool,
 }
 
+/// The operation goes on without files of who left. Only ids.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LossEmail {
+    pub departure_id: Uuid,
+    pub contact_id: Uuid,
+    pub loss_ids: Vec<Uuid>,
+    pub holds_from: OffsetDateTime,
+}
+
 #[async_trait]
 pub trait WaitingMailer: Send + Sync {
     /// On the day of the departure. It never speaks of a term.
@@ -47,4 +56,6 @@ pub trait WaitingMailer: Send + Sync {
     /// Tells the operation that the agency keeps a customer who left, because the copy outside it is not
     /// whole. The same id all `day` too.
     async fn alert_of_originals(&self, day: Date) -> Result<(), UseCaseError>;
+    /// Tells the operation of a decision that it can still undo.
+    async fn alert_of_loss(&self, email: &LossEmail) -> Result<(), UseCaseError>;
 }

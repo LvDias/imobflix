@@ -109,6 +109,10 @@ const TREATED: &[(&str, &str)] = &[
         "departure_id follow_up_id workspace_id",
     ),
     (
+        "departure_losses",
+        "contact_id decided_at decided_by departure_id document_id ended_at files id reason workspace_id",
+    ),
+    (
         "departure_package_deals",
         "arrived_as content deal_id departure_id workspace_id",
     ),

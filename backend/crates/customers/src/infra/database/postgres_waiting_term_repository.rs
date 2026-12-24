@@ -202,7 +202,7 @@ mod tests {
 
     use super::*;
     use crate::application::ports::fakes::InMemoryMemberDirectory;
-    use crate::application::ports::{RequestEmail, WaitingEmail, WaitingMailer};
+    use crate::application::ports::{LossEmail, RequestEmail, WaitingEmail, WaitingMailer};
     use crate::application::usecases::departure::wait::WaitForAccountsUseCase;
     use crate::infra::database::TheseManagers;
     use crate::test_support::{insert_contact, member};
@@ -260,6 +260,10 @@ mod tests {
 
         async fn alert_of_originals(&self, _: Date) -> Result<(), UseCaseError> {
             unreachable!("it goes out with the originals")
+        }
+
+        async fn alert_of_loss(&self, _: &LossEmail) -> Result<(), UseCaseError> {
+            unreachable!("only a command sends it")
         }
     }
 

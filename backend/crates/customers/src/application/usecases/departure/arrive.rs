@@ -55,7 +55,7 @@ impl ArriveUseCase {
     ) -> Result<(), UseCaseError> {
         let folder = arriving.departed.departure_id;
         let mut files = Vec::new();
-        for file in self.arrivals.files(arriving).await? {
+        for file in self.arrivals.files(arriving, now).await? {
             let document_id = Uuid::now_v7();
             let extension = file.storage_key.rsplit('.').next().unwrap_or_default();
             let storage_key = format!("{}/{document_id}.{extension}", ContactDocument::FOLDER);
@@ -64,6 +64,11 @@ impl ArriveUseCase {
             let copied = copy_checked(self.storage.as_ref(), from, to, &file.content_type).await?;
             // The package was checked: without the same file there, the customer waits whole.
             if copied != Some(file.sha256) {
+                if file.is_given_up {
+                    // What was changed may be of somebody else, and never arrives.
+                    delete_file(self.storage.as_ref(), workspace_id, &storage_key).await;
+                    continue;
+                }
                 return Err(UseCaseError::ExternalService(
                     "a file of a package is not the one that was checked".into(),
                 ));
@@ -110,7 +115,11 @@ mod tests {
             Ok(self.waiting.iter().map(|(arriving, _)| *arriving).collect())
         }
 
-        async fn files(&self, arriving: Arriving) -> Result<Vec<PackedFile>, UseCaseError> {
+        async fn files(
+            &self,
+            arriving: Arriving,
+            _: OffsetDateTime,
+        ) -> Result<Vec<PackedFile>, UseCaseError> {
             let mut waiting = self.waiting.iter();
             let found = waiting.find(|(other, _)| *other == arriving);
             Ok(vec![found.unwrap().1.clone()])
@@ -141,10 +150,11 @@ mod tests {
             .with(Uuid::now_v7(), guest.clone());
         let storage = InMemoryStorage::default();
         let mut waiting = Vec::new();
-        for (user_id, checked) in [
-            (owner.user_id, &b"rg"[..]),
-            (owner.user_id, b"another"),
-            (guest.user_id, b"rg"),
+        for (user_id, checked, is_given_up) in [
+            (owner.user_id, &b"rg"[..], false),
+            (owner.user_id, b"another", false),
+            (guest.user_id, b"rg", false),
+            (owner.user_id, b"another", true),
         ] {
             let arriving = Arriving {
                 package_id: Uuid::now_v7(),
@@ -160,6 +170,7 @@ mod tests {
                 storage_key: KEY.into(),
                 content_type: FileType::Pdf.as_str().into(),
                 sha256: digest(&SHA256, checked).as_ref().to_vec(),
+                is_given_up,
             };
             let folder = arriving.departed.departure_id;
             let kept = storage.put(folder, KEY, b"rg".to_vec(), &file.content_type);
@@ -183,10 +194,13 @@ mod tests {
         assert_eq!(members.accounts_read(), 2, "once for each person");
 
         let arrived = arrivals.arrived.lock().unwrap();
-        let [(package_id, workspace_id, files)] = &arrived[..] else {
+        let [(package_id, workspace_id, files), (_, _, without_it)] = &arrived[..] else {
             panic!("{arrived:?}");
         };
         assert_eq!((*package_id, *workspace_id), (whole.package_id, account));
+        assert!(without_it.is_empty(), "a changed file never arrives");
+        let there = storage.list(account, ContactDocument::FOLDER).await;
+        assert_eq!(there.unwrap().len(), 1);
         let key = &files[0].storage_key;
         assert_eq!(
             *key,

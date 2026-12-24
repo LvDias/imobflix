@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use auth::{EmailGateway, EmailMessage};
-use customers::{RequestEmail, WaitingEmail, WaitingMailer};
-use shared_kernel::UseCaseError;
+use customers::{LossEmail, RequestEmail, WaitingEmail, WaitingMailer};
+use shared_kernel::{UseCaseError, clock};
 use sqlx::PgPool;
 use time::Date;
 use uuid::Uuid;
@@ -156,6 +156,32 @@ impl WaitingMailer for EmailWaitingMailer {
                    Nada foi apagado na imobiliária. Procure \"the copy of the agency was kept\" nos registros \
                    da API para ver qual é, e recupere o arquivo como diz o guia restore-after-changes.md, no fim.\n"
                 .into(),
+        };
+        self.email_gateway.send(&message).await
+    }
+
+    async fn alert_of_loss(&self, email: &LossEmail) -> Result<(), UseCaseError> {
+        let to = self.alert_email.clone().ok_or_else(|| {
+            UseCaseError::ExternalService("there is no address for alerts".into())
+        })?;
+        let from = clock::business_time(email.holds_from);
+        let day = written(from.date());
+        let (hour, minute) = (from.hour(), from.minute());
+        let ids: Vec<String> = email.loss_ids.iter().map(Uuid::to_string).collect();
+        let message = EmailMessage {
+            id: email.loss_ids.first().copied().unwrap_or_else(Uuid::now_v7),
+            to,
+            subject: "Imobflix: decisão de seguir sem arquivo de cliente que saiu".into(),
+            text: format!(
+                "Alguém da operação decidiu seguir sem arquivos de um cliente que saiu com o corretor.\n\n\
+                 Saída: {}\nCliente: {}\nDecisões: {}\n\n\
+                 Vale a partir de {day}, {hour:02}:{minute:02}, no horário de São Paulo. Depois disso a cópia da \
+                 imobiliária pode ser apagada, e não dá para desfazer. Se não foi você, desfaça antes como diz o \
+                 guia restore-after-changes.md, no fim.\n",
+                email.departure_id,
+                email.contact_id,
+                ids.join(", ")
+            ),
         };
         self.email_gateway.send(&message).await
     }

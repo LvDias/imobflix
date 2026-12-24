@@ -5,7 +5,7 @@ const REASON: &str =
     "SELECT count(*)::text || coalesce(max(reason), ' none') FROM customers.departure_contests";
 
 /// The folders of who left cannot be read.
-struct UnreadableStorage(Arc<dyn Storage>);
+pub struct UnreadableStorage(pub Arc<dyn Storage>);
 
 #[async_trait]
 impl Storage for UnreadableStorage {
@@ -48,7 +48,7 @@ impl Asked {
             .await;
     }
 
-    async fn originals_at(&self, now: time::OffsetDateTime) {
+    pub async fn originals_at(&self, now: time::OffsetDateTime) {
         let mailer = EmailWaitingMailer {
             pool: self.app.clone(),
             email_gateway: self.emails.clone(),
@@ -59,13 +59,13 @@ impl Asked {
         originals.handle(now).await.unwrap();
     }
 
-    async fn run(&self, sql: &'static str) {
+    pub async fn run(&self, sql: &'static str) {
         let changed = sqlx::query(sql).execute(&self.pool).await.unwrap();
         assert_ne!(changed.rows_affected(), 0, "{sql}");
     }
 
     /// One document of each customer, before the copy.
-    async fn give_files(&self) {
+    pub async fn give_files(&self) {
         let left: Vec<(Uuid, Uuid, Uuid)> = sqlx::query_as(
             "SELECT workspace_id, departure_id, contact_id FROM customers.departure_contacts",
         )

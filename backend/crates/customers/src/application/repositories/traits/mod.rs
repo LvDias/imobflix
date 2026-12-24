@@ -17,6 +17,7 @@ mod hold_repository;
 mod label_repository;
 mod lead_form_repository;
 mod lead_repository;
+mod lost_file_repository;
 mod original_term_repository;
 mod owner_notice_repository;
 mod ownership_repository;
@@ -72,7 +73,12 @@ pub use hold_repository::{HeldDeal, HoldRelease, HoldRepository, HoldTakes};
 pub use label_repository::{AssignmentAudit, LabelRepository, LabelTarget, LabelUsage};
 pub use lead_form_repository::{LeadFormRepository, ListedLeadForm};
 pub use lead_repository::LeadRepository;
-pub use original_term_repository::{CopyOutside, OriginalTermRepository, SharedFiles, StoredFile};
+pub use lost_file_repository::{
+    FileOfWhoLeft, FilesOfWhoLeft, Loss, LostFileRepository, LostReason,
+};
+pub use original_term_repository::{
+    CopyOutside, FileOutside, OriginalTermRepository, SharedFiles, StoredFile,
+};
 pub use owner_notice_repository::{NoticeReader, OwnerNoticeRepository};
 pub use ownership_repository::{AssignmentOfContactAudit, OwnershipRepository, OwnershipReview};
 pub use ownership_request_repository::{

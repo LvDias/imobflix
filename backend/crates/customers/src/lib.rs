@@ -4,10 +4,11 @@ mod enterprise;
 mod infra;
 
 pub use application::ports::{
-    ErasureEmail, Limit, Limits, Member, MemberDirectory, OwnerNoticeEmail, OwnerNoticeMailer,
-    PasswordCheck, PropertyDirectory, RegisteredProperty, RequestEmail, SiteFormLimits,
-    WaitingEmail, WaitingMailer,
+    ErasureEmail, Limit, Limits, LossEmail, Member, MemberDirectory, OwnerNoticeEmail,
+    OwnerNoticeMailer, PasswordCheck, PropertyDirectory, RegisteredProperty, RequestEmail,
+    SiteFormLimits, WaitingEmail, WaitingMailer,
 };
+pub use application::repositories::traits::LostReason;
 pub use application::repositories::traits::{
     ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, ExportedPropertyDocument,
     ExportedPropertyPhoto, KeptPropertyFile, KeptPropertyPhotos, OwnedProperty, PropertiesPreview,
@@ -15,6 +16,9 @@ pub use application::repositories::traits::{
 };
 pub use application::usecases::contact::reveal::REVEALS_PER_PERSON;
 pub use application::usecases::contact_document::reveal::OPENINGS_PER_PERSON;
+pub use application::usecases::departure::lost_files::{
+    AcceptLoss, AcceptedLoss, CheckedFile, CheckedFiles, FileState, LostFiles, LostFilesUseCase,
+};
 pub use application::usecases::owner_notice::send_emails::SendOwnerNoticeEmailsUseCase;
 pub use context::CustomersContext;
 pub use enterprise::value_objects::PropertyUse;
@@ -29,7 +33,8 @@ pub use infra::jobs::{
     DepartureSwitches, apply_erasures, broker_requests, clean_up, deliver_packages,
     departure_arrivals, departure_copies, departure_holds, departure_leftovers, departure_notices,
     departure_originals, departure_requests, departure_routines, departure_waits, erasure_emails,
-    erasures, follow_departures, owner_notice_emails, package_routines, send_owner_notices,
+    erasures, follow_departures, lost_files, owner_notice_emails, package_routines,
+    send_owner_notices,
 };
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {

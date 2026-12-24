@@ -65,6 +65,8 @@ SELECT what FROM (VALUES
     AND (SELECT array_agg(value) FROM customers.departure_package_fields) = ARRAY['\x04']::bytea[]
     AND (SELECT array_agg(content ORDER BY content) FROM customers.departure_package_deals) = ARRAY['\x05', '\x06']::bytea[]
     AND (SELECT bool_and(arrived_as IS NULL) FROM customers.departure_package_deals)),
+('the files that the operation goes on without are as they are now',
+    (SELECT array_agg(id ORDER BY files) FROM customers.departure_losses WHERE decided_by = 'new' AND (ended_at IS NULL) = (files = 1)) = ARRAY[id('l', 1), id('l', 2)]),
 ('of who arrived after the backup, only the ones still there are copied again',
     (SELECT array_agg(id ORDER BY id) FROM customers.departure_packages WHERE arrived_at IS NOT NULL)
     = (SELECT array_agg(id('p', n) ORDER BY id('p', n)) FROM generate_series(4, 6) n)),

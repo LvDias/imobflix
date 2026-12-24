@@ -159,3 +159,7 @@ DELETE FROM finance.book_access;
 INSERT INTO finance.book_access (workspace_id, book_id, member_id) VALUES (id('a', 1), id('o', 1), id('m', 2));
 UPDATE finance.charge_emails SET sent_at = now();
 UPDATE kernel.outbox SET processed_at = now();
+-- The operation goes on without a file of 10, and gave up another decision.
+INSERT INTO customers.departure_losses (id, workspace_id, departure_id, contact_id, document_id, files, reason, decided_by, decided_at, ended_at)
+VALUES (id('l', 1), id('a', 1), id('x', 1), id('c', 10), id('b', 3), 1, 'lost', 'new', now(), NULL),
+       (id('l', 2), id('a', 1), id('x', 1), id('c', 12), NULL, 2, 'by_hand', 'new', now(), now());

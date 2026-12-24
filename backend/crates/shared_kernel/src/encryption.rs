@@ -55,16 +55,6 @@ impl Encryption {
         hash.sign().as_ref().to_vec()
     }
 
-    /// To compare a value without keeping it. Each context has a key of its own, apart from the one that encrypts.
-    pub fn fingerprint(&self, context: &str, value: &str) -> Vec<u8> {
-        let keyed = |key: &[u8], message: &str| {
-            hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, key), message.as_bytes())
-        };
-        keyed(keyed(&self.key, context).as_ref(), value)
-            .as_ref()
-            .to_vec()
-    }
-
     fn key(&self) -> Result<RandomizedNonceKey, UseCaseError> {
         RandomizedNonceKey::new(&AES_256_GCM, &self.key)
             .map_err(|_| UseCaseError::Internal("encryption key is unusable".into()))
@@ -126,22 +116,6 @@ mod tests {
         assert_ne!(hash, encryption("02").search_hash("account-2", "12345"));
         assert_ne!(hash, encryption("02").search_hash("account-1", "12346"));
         assert_ne!(hash, encryption("02").search_hash("account-112345", ""));
-    }
-
-    #[test]
-    fn a_fingerprint_is_the_same_only_for_the_same_key_context_and_value() {
-        let of =
-            |key: &str, context: &str, value: &str| encryption(key).fingerprint(context, value);
-        let one = of("02", "account-1", "52998224725");
-        assert_eq!(one.len(), 32);
-        assert_eq!(one, of("02", "account-1", "52998224725"));
-        for other in [
-            of("03", "account-1", "52998224725"),
-            of("02", "account-2", "52998224725"),
-            of("02", "account-1", "52998224726"),
-        ] {
-            assert_ne!(one, other);
-        }
     }
 
     #[test]

@@ -232,7 +232,7 @@ Tried on 2026-12-24 with invented files, in the version of the storage used in p
 
 ### Requests to erase and the chat
 
-**Before step 7, never after.** The copy brings back requests to erase a person as they were, without the answers given since, and the API would erase a customer whose broker had contested. It also brings back conversations that people erased, and the chat turned on in accounts that had turned it off. This cancels every open request to erase, also on the page of a broker who left, gives 10 new days to the ones the agency recorded after a departure, empties the conversations and turns the chat off in every account. It does nothing in a version without them:
+**Before step 7, never after.** The copy brings back requests to erase a person as they were, without the answers given since, and the API would erase a customer whose broker had contested. It also brings back conversations that people erased, and the chat turned on in accounts that had turned it off. This cancels every open request to erase, also on the page of a broker who left, gives 10 new days to the ones the agency recorded after a departure, ends the decisions to go on without a file (one undone since the copy would come back, so they are decided again), empties the conversations and turns the chat off in every account. It does nothing in a version without them:
 
 ```
 docker exec -i <postgres container> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'
@@ -250,6 +250,9 @@ DO $$ BEGIN
         UPDATE customers.departure_requests SET answer_until = current_date + 10, answer_at_most = NULL,
                told_at = NULL, next_tell_at = NULL, tell_attempts = 0
          WHERE kind = 'erasure' AND erasure_request_id IS NULL AND answer IS NULL;
+    END IF;
+    IF to_regclass('customers.departure_losses') IS NOT NULL THEN
+        UPDATE customers.departure_losses SET ended_at = now() WHERE ended_at IS NULL;
     END IF;
     IF to_regclass('assistant.conversations') IS NOT NULL THEN
         DELETE FROM assistant.conversations;
