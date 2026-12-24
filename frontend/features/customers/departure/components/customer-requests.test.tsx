@@ -329,4 +329,14 @@ describe("the requests of customers who left", () => {
     await userEvent.click(form.getByRole("button", { name: next }));
     await waitFor(() => expect(sent.at(-1)).toEqual({ answer: "done", current_password: "certa", saw_arrival: true }));
   });
+
+  it("warns before contesting that a request of their own may still erase, and promises nothing", async () => {
+    requests = [{ ...waiting, has_own_erasure_request: true }];
+    open();
+    await press("Contestar: os dados de Bia I.");
+    const form = await sheet("Contestar o pedido");
+    const status = form.getByText(/^Você registrou que este cliente pediu para ser apagado\. Se a imobiliária concordar com aquele pedido, os dados dele são apagados mesmo com esta contestação\.$/);
+    expect(status.closest("[role=status]")).toHaveTextContent("A imobiliária não fica sabendo desta contestação.");
+    expect(form.queryByText(/continuam esperando/)).not.toBeInTheDocument();
+  });
 });

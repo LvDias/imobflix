@@ -50,14 +50,20 @@ export function MyDeparturesPage() {
         {data && data.data.length > 0 && (
           <Card className="gap-0 py-0">
             <ul className="divide-y">
-              {data.data.map(({ id, agency_name, left_on, commissions_to_answer }) => (
+              {data.data.map(({ id, agency_name, left_on, commissions_to_answer, open_requests, requests_until }) => (
                 <li key={id} className="space-y-1 p-4 text-sm wrap-anywhere">
                   <h3 className="text-base font-semibold">{agency_name ?? "Imobiliária"}</h3>
                   <p>Saída em {formatDay(left_on)}</p>
-                  {commissions_to_answer > 0 && (
+                  {commissions_to_answer + open_requests > 0 && (
                     <p>
-                      {commissions_to_answer}{" "}
-                      {commissions_to_answer === 1 ? "coisa esperando você" : "coisas esperando você"}
+                      {commissions_to_answer + open_requests}{" "}
+                      {commissions_to_answer + open_requests === 1 ? "coisa esperando você" : "coisas esperando você"}
+                    </p>
+                  )}
+                  {requests_until && (
+                    <p className="font-semibold">
+                      Há pedido de cliente para responder até o fim do dia {formatDay(requests_until)}. Sem resposta, os
+                      dados são apagados.
                     </p>
                   )}
                   <Link

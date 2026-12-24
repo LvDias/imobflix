@@ -196,7 +196,15 @@ function ContestForm({ departureId, request, waitForAnswer, onDone, what }: Prop
       <div className="space-y-4 text-sm">
         <p className="wrap-anywhere">Pedido: apagar {what}.</p>
         <p>Não dá para retirar nem mudar a contestação.</p>
-        <div id={effectId} role="status" tabIndex={-1}>
+        <div id={effectId} role="status" tabIndex={-1} className="space-y-4">
+          {request.has_own_erasure_request && (
+            <p>
+              <strong className="font-semibold">
+                Você registrou que este cliente pediu para ser apagado. Se a imobiliária concordar com aquele pedido, os
+                dados dele são apagados mesmo com esta contestação.
+              </strong>
+            </p>
+          )}
           {agencyReads && isAttached ? (
             <Alert role="presentation">
               <TriangleAlert className="text-warning!" aria-hidden />
@@ -217,8 +225,10 @@ function ContestForm({ departureId, request, waitForAnswer, onDone, what }: Prop
             </p>
           ) : (
             <p>
-              Os dados continuam {request.has_arrived ? "na sua conta" : "esperando por você"}. A imobiliária não fica
-              sabendo.
+              {/* Not a promise when a request of their own may still erase it. */}
+              {!request.has_own_erasure_request &&
+                `Os dados continuam ${request.has_arrived ? "na sua conta" : "esperando por você"}. `}
+              A imobiliária não fica sabendo{request.has_own_erasure_request && " desta contestação"}.
             </p>
           )}
         </div>

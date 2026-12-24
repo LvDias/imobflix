@@ -295,6 +295,8 @@ Rules in `../../conventions/customers-ownership.md`, "The record of a departure"
     - Over: answered, "Encerrado… Nada foi apagado por este pedido." † (`cancelled`), "Encerrado…, sem uma resposta sua. Os dados foram apagados." † (`expired`), "A imobiliária já apagou estes dados." † (`was_applied`). The API no longer says who asked.
     - The top of the page says that the agency reads the answers about deals and commissions, and that each request says whether it reads that one †.
     - The customer arrives with the sheet open (409, or a new read): "Este cliente chegou à sua conta enquanto esta página estava aberta. Nada foi apagado." † with the focus, the password emptied and another click. Who arrived whole has only "Fechar". "done" always says the arrival that the page showed (`saw_arrival`).
+    - "Suas saídas" counts the requests (`open_requests`) with the commissions, and says the nearest last day (`requests_until`) †.
+    - Contesting after they recorded a request to erase the same customer (`has_own_erasure_request`): the sheet says first that the data may be erased all the same, and does not promise that it stays.
     - A lost answer: "Não deu para confirmar se a resposta foi enviada. Confira no pedido antes de tentar de novo.", and the request is read again.
     - Known limit: another tab keeps the first name and the initial of who was erased here until it reads again.
   - Never why a hold ended, nor by whom. A deal they could not open has no property.

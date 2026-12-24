@@ -494,6 +494,15 @@ describe("who left, for the agency", () => {
   });
 });
 
+it("counts the requests of customers in Suas saídas, and says the nearest last day", async () => {
+  server.use(http.get("*/api/departures", () => list([{ ...mine, open_requests: 2, requests_until: "2027-01-02" }])));
+  renderSignedIn(<MyDeparturesPage />, []);
+  expect(await screen.findByText("3 coisas esperando você")).toBeInTheDocument();
+  expect(
+    screen.getByText("Há pedido de cliente para responder até o fim do dia 02/01/2027. Sem resposta, os dados são apagados."),
+  ).toBeInTheDocument();
+});
+
 describe("the search of a customer who left", () => {
   const number = "529.982.247-25";
   const page = <><MemberDeparturesPage /><Toaster /></>;
