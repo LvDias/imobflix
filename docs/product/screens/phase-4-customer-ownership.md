@@ -304,6 +304,10 @@ Rules in `../../conventions/customers-ownership.md`, "The record of a departure"
     - Found: "Os dados foram para {corretor} em {data}." and nothing else. Never whether the customer arrived or waits: the API does not say it, and the result is always "Pedido registrado. O corretor responde na página da saída dele." †, which is also true when the e-mail goes out later or the request is repeated.
     - "Corrigir dados" asks what to correct; "Apagar dados" says that the copy of the agency is erased, except for what a closed deal requires, asks for the password, and says "O corretor também recebe o pedido, sobre a cópia dele." †
     - A lost answer: "Não deu para confirmar se o pedido foi registrado." and how to go on. Correction: "Pode enviar de novo com as mesmas palavras: o pedido não se repete." Erasure: "Procure o número de novo: se o cliente não aparecer, o pedido foi registrado." †
+  - **"Registrar pedido de um cliente"**, at the end of the page of who left: the same search and sheet, without a password, because it only tells the agency.
+    - Found: the short name that this person knew. Otherwise "Nenhum cliente seu tem este número."
+    - Always the same end: "Pedido enviado à imobiliária. Este pedido é só para a imobiliária. Se os dados deste cliente vierem para a sua conta, apague lá também." The page never shows what the agency answered.
+    - 409: the text of the API, and the requests of the page are read again.
   - **A request to erase that was open when the customer left** (`is_only_agency_copy`), in Pedidos para apagar dados: no term, no link to the customer, "Este pedido apaga só a cópia que ficou na imobiliária" †. A no about a closed deal says "A cópia que ficou na imobiliária é apagada em seguida. Não dá para desfazer." †, unless another deal keeps the data.
 - **Refused (409):** the text of the API with the focus, and the page is read again. In a sheet, what was typed stays.
 - **No reason:** "O texto não foi guardado, porque os dados de um cliente deste negócio foram apagados.", to both. Known limit: this tells that somebody of the deal had their data erased, without saying who.

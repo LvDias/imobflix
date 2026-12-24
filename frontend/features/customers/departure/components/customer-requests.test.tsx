@@ -271,7 +271,7 @@ describe("the requests of customers who left", () => {
     await press("Descartar");
     await waitFor(() => expect(screen.getByRole("button", { name: `${action}: os dados de Bia I.` })).toHaveFocus());
     release();
-    await waitFor(() => expect(screen.getByRole("heading", { name: /de um cliente$/ })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("heading", { name: /^Pedido para .* de um cliente$/ })).toHaveFocus());
   });
 
   it("says why a correction was refused after its button is gone", async () => {

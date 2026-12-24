@@ -20,6 +20,7 @@ import { ContestSheet } from "./contest-sheet";
 import { CustomerRequests } from "./customer-requests";
 import { dealName, unseenDeal } from "./departure-texts";
 import { Section } from "./held-deals";
+import { KnownCustomerSearch } from "./known-customer-search";
 import { commissionText, reasonErased } from "./record-texts";
 import { titleRef } from "./title-ref";
 import { useFocusWhenAnswered } from "./use-focus-when-answered";
@@ -54,6 +55,7 @@ export function MyDeparturePage({ id }: { id: string }) {
       )}
       {departure && <CustomerRequests departureId={id} />}
       {departure && data && <Deals departureId={id} deals={data.deals} />}
+      {departure && <KnownCustomerSearch departureId={id} />}
     </div>
   );
 }

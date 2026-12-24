@@ -55,6 +55,10 @@ async function serve(page: Page) {
   await page.route("**/api/departures?*", (route) => route.fulfill({ json: list([mine]) }));
   await page.route(`**/api/departures/${id}`, (route) => route.fulfill({ json: { data: mine, deals: [held, lost] } }));
   await page.route(`**/api/departures/${id}/requests`, (route) => route.fulfill({ json: { data: requests } }));
+  await page.route("**/api/departures/*/customers/search", (route) =>
+    route.fulfill({ json: { data: [{ contact_id: "bia", name: `${"Sobrenome".repeat(8)} T.` }] } }),
+  );
+  await page.route("**/api/departures/*/customers/*/requests", (route) => route.fulfill({ status: 204 }));
   await page.route("**/api/member-departures/search", (route) =>
     route.fulfill({ json: { data: [{ departure_id: id, contact_id: "bia", broker_name: longName, left_on: "2026-12-20" }] } }),
   );
@@ -104,6 +108,20 @@ for (const width of [320, 360, 1280]) {
         await expect(page.getByRole("button", { name: "Apagar dados: os dados de Bia I." })).toBeFocused();
         await page.getByRole("button", { name: /^Contestar: um arquivo/ }).click();
         await expect(page.getByText(/já foi anexado\. A sua contestação fica registrada/)).toBeVisible();
+        await expectAccessible(page, width);
+      });
+
+      test("who left passes on what a customer asked for", async ({ page }) => {
+        await page.goto(`/configuracoes/seguranca/saidas/${id}`);
+        await page.getByLabel("CPF, CNPJ ou WhatsApp inteiro").fill("529.982.247-25");
+        await page.getByRole("button", { name: "Procurar" }).click();
+        await page.getByRole("button", { name: /^Registrar pedido: / }).click();
+        await page.getByRole("radio", { name: "Corrigir dados" }).click();
+        await page.getByLabel("O que corrigir").fill("O endereço.");
+        await expectAccessible(page, width);
+        await page.getByRole("dialog").getByRole("button", { name: "Registrar pedido" }).click();
+        await expect(page.getByText(/^Pedido enviado à imobiliária\./)).toBeFocused();
+        expect(page.url()).not.toContain("529");
         await expectAccessible(page, width);
       });
 

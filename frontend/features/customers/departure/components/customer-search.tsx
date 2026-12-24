@@ -1,0 +1,157 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useForm } from "react-hook-form";
+import { FormField } from "@/components/shared/form-field";
+import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { useSheet } from "@/features/customers/shared/components/use-sheet";
+import { Section } from "./held-deals";
+import { RecordRequestSheet, type RecordRequestProps } from "./record-request-sheet";
+import { titleRef } from "./title-ref";
+
+const buttonClass = "h-11 w-full aria-disabled:opacity-50 md:h-9 md:w-auto";
+
+type Props<Found> = {
+  title: string;
+  intro: string;
+  nobody: string;
+  // Always the same words, whatever happened to the customer.
+  recordedText: React.ReactNode;
+  search: (number: string) => Promise<Found[]>;
+  // The text of a found customer, and what its button says of it to who does not see the list.
+  textOf: (customer: Found) => string;
+  labelOf: (customer: Found) => string;
+  requestOf: (customer: Found) => Omit<RecordRequestProps, "onDone">;
+};
+
+// A customer by a whole number, to record what they asked for.
+export function CustomerSearch<Found extends { contact_id: string }>({
+  title,
+  intro,
+  nobody,
+  recordedText,
+  search: read,
+  textOf,
+  labelOf,
+  requestOf,
+}: Props<Found>) {
+  const form = useForm({ defaultValues: { number: "" } });
+  const { reset } = form;
+  const { errors, isSubmitting } = form.formState;
+  const [found, setFound] = useState<Found[]>();
+  const [chosen, setChosen] = useState<Found>();
+  const [isRecorded, setRecorded] = useState(false);
+  const [failure, setFailure] = useState<Error>();
+  const recordedRef = useRef<HTMLParagraphElement>(null);
+  const visit = useRef(0);
+  const { sheet, show, landOn } = useSheet(titleRef);
+
+  // Next keeps the page hidden after the person leaves: the number and what it found must not wait there.
+  useEffect(
+    () => () => {
+      visit.current += 1;
+      reset();
+      setFound(undefined);
+      setChosen(undefined);
+      setRecorded(false);
+      setFailure(undefined);
+    },
+    [reset],
+  );
+
+  async function search({ number }: { number: string }) {
+    const { current } = visit;
+    setFound(undefined);
+    setRecorded(false);
+    setFailure(undefined);
+    try {
+      const people = await read(number.trim());
+      if (visit.current === current) setFound(people);
+    } catch (error) {
+      if (visit.current !== current || showFieldFailure(form, error)) return;
+      if (error instanceof Error) setFailure(error);
+    }
+  }
+
+  return (
+    <Section title={title}>
+      <p className="text-sm">{intro}</p>
+      <p ref={recordedRef} role="status" tabIndex={-1} className="text-sm font-medium wrap-anywhere empty:sr-only">
+        {isRecorded && recordedText}
+      </p>
+      {failure && <SaveFailure error={failure} />}
+      <form noValidate className="space-y-4 md:max-w-md" onSubmit={(event) => void form.handleSubmit(search)(event)}>
+        <FormField label="CPF, CNPJ ou WhatsApp inteiro" error={errors.number?.message}>
+          {(control) => (
+            <Input
+              {...control}
+              {...form.register("number", {
+                validate: (number) => number.trim() !== "" || "Digite o número inteiro.",
+                // What was found is about another number.
+                onChange: () => setFound(undefined),
+              })}
+              autoComplete="off"
+              data-not-kept
+              readOnly={isSubmitting}
+              className="h-11"
+            />
+          )}
+        </FormField>
+        <Button
+          type="submit"
+          className={buttonClass}
+          aria-disabled={isSubmitting}
+          onClick={(event) => {
+            if (isSubmitting) event.preventDefault();
+          }}
+        >
+          {isSubmitting ? "Procurando…" : "Procurar"}
+        </Button>
+      </form>
+      <p role="status" className="text-sm empty:sr-only">
+        {found?.length === 0 && nobody}
+        {found && found.length > 0 && <span className="sr-only">Cliente encontrado.</span>}
+      </p>
+      {found && found.length > 0 && (
+        <Card className="py-0">
+          <ul className="divide-y px-4">
+            {found.map((customer, index) => (
+              <li key={index} className="space-y-3 py-4 text-sm wrap-anywhere">
+                <p>{textOf(customer)}</p>
+                <Button
+                  variant="outline"
+                  className={buttonClass}
+                  aria-label={`Registrar pedido: ${labelOf(customer)}`}
+                  onClick={({ currentTarget }) => {
+                    setRecorded(false);
+                    setChosen(customer);
+                    show(currentTarget);
+                  }}
+                >
+                  Registrar pedido
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      {chosen && (
+        <RecordRequestSheet
+          key={`${chosen.contact_id} ${labelOf(chosen)}`}
+          {...requestOf(chosen)}
+          sheet={sheet}
+          onDone={() => {
+            reset();
+            setFound(undefined);
+            setRecorded(true);
+            landOn(() => recordedRef.current);
+            sheet.onOpenChange(false);
+          }}
+        />
+      )}
+    </Section>
+  );
+}

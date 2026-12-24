@@ -11,6 +11,8 @@ export type MemberDeparture = Schemas["MemberDepartureDto"];
 export type FoundCustomer = Schemas["FoundCustomerDto"];
 export type CustomerRequest = Schemas["CustomerRequestDto"];
 
+export type NewCustomerRequest = Schemas["RecordCustomerRequestBody"];
+
 export const departuresPerPage = 20;
 const recordKey = ["customers", "departure-record"];
 
@@ -76,8 +78,15 @@ export const searchDepartedCustomers = async (number: string) =>
 
 export const recordCustomerRequest = (
   { departure_id: id, contact_id }: FoundCustomer,
-  body: Schemas["RecordCustomerRequestBody"],
+  body: NewCustomerRequest,
 ) => done(api.POST("/api/member-departures/{id}/customers/{contact_id}/requests", { params: { path: { id, contact_id } }, body }));
+
+// Neither is this one, for the same reason.
+export const searchKnownCustomers = async (id: string, number: string) =>
+  (await whole(api.POST("/api/departures/{id}/customers/search", { params: { path: { id } }, body: { number } }))).data;
+
+export const recordBrokerRequest = (id: string, contact_id: string, { kind, note }: NewCustomerRequest) =>
+  done(api.POST("/api/departures/{id}/customers/{contact_id}/requests", { params: { path: { id, contact_id } }, body: { kind, note } }));
 
 export function useMemberDepartureWrites(id: string) {
   const queryClient = useQueryClient();
