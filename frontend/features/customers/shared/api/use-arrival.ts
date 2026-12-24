@@ -3,8 +3,7 @@ import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { isInAgency, useCurrentUser } from "@/lib/session";
 
-// shortcut: the count is not in the generated types yet, remove it when they bring missing_files_count
-export type Arrival = components["schemas"]["ArrivalDto"] & { missing_files_count?: number };
+export type Arrival = components["schemas"]["ArrivalDto"];
 export type ArrivalStep = "told" | "reviewed";
 
 const arrivalKey = (contactId: string) => ["customers", "arrival", contactId];

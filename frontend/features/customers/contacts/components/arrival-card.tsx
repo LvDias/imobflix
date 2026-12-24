@@ -118,7 +118,7 @@ function Arrived({ contact, arrival, onMerge }: Props & { arrival: Arrival }) {
 }
 
 function ToReview({ contact, arrival, onMerge }: Props & { arrival: Arrival }) {
-  const { same_document_as: same, missing_files: files, missing_files_count: count = files.length } = arrival;
+  const { same_document_as: same, missing_files: files, missing_files_count: count } = arrival;
   return (
     <>
       {arrival.changes.map(({ block, changed_on }) => (
@@ -149,7 +149,7 @@ function ToReview({ contact, arrival, onMerge }: Props & { arrival: Arrival }) {
       )}
       {arrival.may_be_repeated && <li>Pode ser repetido.</li>}
       {/* Without customer:document the API sends only how many. */}
-      {(files.length > 0 || count > 0) && (
+      {count > 0 && (
         <li className="space-y-1">
           {files.length > 0 ? (
             files.map((name, index) => <p key={index}>Arquivo não encontrado: {name}.</p>)
