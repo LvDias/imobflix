@@ -155,7 +155,15 @@ fn tool_use(block: &Value) -> Option<ToolUse> {
 
 /// The kind of an error, never its message, which may repeat what was sent.
 pub fn kind_of(body: &Value) -> &'static str {
-    match body["error"]["type"].as_str().unwrap_or_default() {
+    let error = &body["error"];
+    let message = error["message"].as_str().unwrap_or_default();
+    // Only the beginning of the message tells the limit of the Console from a wrong request.
+    if message.starts_with("You have reached your specified")
+        || error["details"]["error_code"] == "enforced_spend_limit_reached"
+    {
+        return "spend limit reached at Anthropic";
+    }
+    match error["type"].as_str().unwrap_or_default() {
         "invalid_request_error" => "invalid_request_error",
         "authentication_error" => "authentication_error",
         "billing_error" => "billing_error",

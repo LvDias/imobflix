@@ -29,7 +29,7 @@ impl Desk {
         let members = Arc::new(AuthFinanceMembers(auth.clone()));
         let context = AssistantContext {
             pool: pool.clone(),
-            config: assistant_on(),
+            config: assistant_on().map(|chat| chat.config),
             members: Arc::new(AuthAssistantMembers(auth)),
             records: Arc::new(AccountRecords {
                 pool: pool.clone(),

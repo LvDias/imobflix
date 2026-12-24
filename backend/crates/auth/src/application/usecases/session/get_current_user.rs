@@ -6,16 +6,23 @@ use uuid::Uuid;
 use crate::application::repositories::traits::{Membership, MembershipRepository, UserRepository};
 use crate::application::usecases::terms::TermsCheck;
 use crate::enterprise::entities::{Member, PendingTerms, TermsNotice, User};
+use crate::enterprise::value_objects::Role;
 
 pub struct GetCurrentUserRequest {
     pub active_workspace_id: Option<Uuid>,
+}
+
+pub struct PendingAcceptance {
+    pub terms: PendingTerms,
+    pub active_workspace_id: Option<Uuid>,
+    pub owns_an_account: bool,
 }
 
 pub struct GetCurrentUserResponse {
     pub data: User,
     pub active: Option<Member>,
     pub memberships: Vec<Membership>,
-    pub pending_terms: Option<PendingTerms>,
+    pub pending_terms: Option<PendingAcceptance>,
     pub terms_notice: Option<TermsNotice>,
 }
 
@@ -49,33 +56,39 @@ impl GetCurrentUserUseCase {
             .await?
             .ok_or(UseCaseError::Unauthorized)?;
         let pending_terms = self.terms.pending(user.user_id).await?;
-        if pending_terms
-            .as_ref()
-            .is_some_and(|terms| terms.is_outdated)
-        {
-            return Ok(GetCurrentUserResponse {
-                data,
-                active: None,
-                memberships: Vec::new(),
-                pending_terms,
-                terms_notice: None,
-            });
-        }
-        let terms_notice = match &pending_terms {
-            Some(_) => None,
-            None => self.terms.unseen_notice(user.user_id).await?,
-        };
         let memberships = self.membership_repository.list(user.user_id).await?;
         let active = memberships
             .iter()
             .map(|membership| &membership.member)
             .find(|member| Some(member.workspace_id()) == request.active_workspace_id)
             .cloned();
+        if let Some(terms) = pending_terms {
+            let is_outdated = terms.is_outdated;
+            let owns_an_account = memberships
+                .iter()
+                .any(|membership| membership.member.role() == Role::Owner);
+            let pending_terms = Some(PendingAcceptance {
+                terms,
+                active_workspace_id: active
+                    .as_ref()
+                    .filter(|_| is_outdated)
+                    .map(Member::workspace_id),
+                owns_an_account: is_outdated && owns_an_account,
+            });
+            return Ok(GetCurrentUserResponse {
+                data,
+                active: active.filter(|_| !is_outdated),
+                memberships: if is_outdated { Vec::new() } else { memberships },
+                pending_terms,
+                terms_notice: None,
+            });
+        }
+        let terms_notice = self.terms.unseen_notice(user.user_id).await?;
         Ok(GetCurrentUserResponse {
             data,
             active,
             memberships,
-            pending_terms,
+            pending_terms: None,
             terms_notice,
         })
     }

@@ -2,11 +2,11 @@ import { ExternalLink, TriangleAlert } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { useAfterRedraw } from "@/components/shared/focus-next";
-import { focusOnMount } from "@/components/shared/failure-text";
+import { focusOnMount, isTermsOutdated } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
-import { requiredField } from "@/components/shared/messages";
+import { passwordAgain, requiredField } from "@/components/shared/messages";
 import { PasswordField } from "@/components/shared/password-field";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
@@ -235,7 +235,8 @@ function Answer({
     } catch (error) {
       if (saidLate(error) || !(error instanceof Error)) return;
       const { status, detail } = error instanceof ApiError ? error : {};
-      if (status === 403 || (status === 409 && detail?.code === "refused")) return onRefused(error);
+      const newTerms = isTermsOutdated(error);
+      if ((status === 403 && !newTerms) || (status === 409 && detail?.code === "refused")) return onRefused(error);
       if (status === 409) {
         form.reset();
         onFailed(() => {});
@@ -243,6 +244,7 @@ function Answer({
       }
       form.setValue("current_password", "");
       return onFailed(() => {
+        if (newTerms && !keepsData) form.setError("current_password", { message: passwordAgain });
         if (!showFieldFailure(form, error)) setFailure(error);
       });
     }

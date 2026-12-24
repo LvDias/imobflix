@@ -24,6 +24,7 @@ use tower::ServiceExt;
 use utoipa::OpenApi;
 use uuid::Uuid;
 
+use crate::assistant_chat::Chat;
 use crate::charge_mailer::EmailChargeMailer;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
@@ -219,13 +220,17 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
     }
 }
 
-fn assistant_on() -> Option<assistant::AssistantConfig> {
-    Some(assistant::AssistantConfig {
-        workspaces: assistant::Workspaces::All,
-        ceilings: assistant::Ceilings {
-            everyone: 50_000_000,
-            account: 5_000_000,
+fn assistant_on() -> Option<Chat> {
+    Some(Chat {
+        config: assistant::AssistantConfig {
+            workspaces: assistant::Workspaces::All,
+            ceilings: assistant::Ceilings {
+                everyone: 50_000_000,
+                account: 5_000_000,
+            },
         },
+        model: assistant_chat::two_lines(false),
+        alert_email: None,
     })
 }
 
@@ -1458,6 +1463,8 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "UPDATE assistant.model_calls SET reserved_micros = 1",
         "UPDATE assistant.model_calls SET business_day = now()",
         "DELETE FROM assistant.model_calls",
+        "UPDATE assistant.spend_warnings SET warned_at = now()",
+        "DELETE FROM assistant.spend_warnings",
         "SELECT * FROM auth._sqlx_migrations",
         "ALTER TABLE audit.records ADD COLUMN x INT",
         "ALTER TABLE audit.records DISABLE TRIGGER ALL",

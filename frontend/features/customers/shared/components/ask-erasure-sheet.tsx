@@ -6,12 +6,12 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ErrorState } from "@/components/shared/error-state";
-import { focusOnMount } from "@/components/shared/failure-text";
+import { focusOnMount, isTermsOutdated } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheet, FormSheetFooter, isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
 import { lastingNotice } from "@/components/shared/lasting-notice";
-import { requiredField } from "@/components/shared/messages";
+import { passwordAgain, requiredField } from "@/components/shared/messages";
 import { PasswordField } from "@/components/shared/password-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { shownElement } from "@/components/shared/shown-element";
@@ -193,6 +193,7 @@ function AskForm({
     } catch (error) {
       if (saidLate(error) || !(error instanceof Error)) return;
       form.setValue("current_password", "");
+      if (isTermsOutdated(error)) form.setError("current_password", { message: passwordAgain });
       if (showFieldFailure(form, error)) return;
       const isRefused = error instanceof ApiError && error.status === 409;
       if (isRefused && !file && (await onRefused())) {

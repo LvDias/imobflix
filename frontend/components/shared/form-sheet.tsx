@@ -14,10 +14,11 @@ import {
 } from "@/components/ui/sheet";
 import { ApiError } from "@/lib/api/client";
 import { useMediaQuery } from "@/lib/use-media-query";
-import { failureText } from "./failure-text";
+import { failureText, isTermsOutdated } from "./failure-text";
 import { LeaveDialog } from "./leave-dialog";
 import { changeNotSaved } from "./messages";
 import { SubmitButton } from "./submit-button";
+import { TermsChanged } from "./terms-watch";
 
 const DirtyRef = createContext<React.RefObject<boolean>>({ current: false });
 const SheetState = createContext({ open: true, asking: false, title: "" });
@@ -34,7 +35,8 @@ function lateText(error: Error) {
 }
 
 // The request may have been done: the answer was lost.
-export const isUnconfirmed = (error: Error) => !(error instanceof ApiError) || error.status >= 500;
+export const isUnconfirmed = (error: Error) =>
+  !isTermsOutdated(error) && (!(error instanceof ApiError) || error.status >= 500);
 
 // Says in a notice that a request failed when its sheet was discarded while sending. False while the form can still show it.
 // `unconfirmed` takes the place of the failure when repeating the request blindly would be wrong.
@@ -165,18 +167,21 @@ export function FormSheetFooter({
     };
   }, [dirty, dirtyRef]);
   return (
-    <div
-      data-dirty={dirty || undefined}
-      className="sticky -bottom-6 in-data-account-changed:static -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4"
-    >
-      <SubmitButton form={form} destructive={destructive} pending={pending} pendingLabel={pendingLabel} describedBy={describedBy}>
-        {children}
-      </SubmitButton>
-      <SheetClose asChild>
-        <Button variant="outline" type="button" className="h-11 w-full">
-          {cancelLabel}
-        </Button>
-      </SheetClose>
-    </div>
+    <>
+      <TermsChanged dirty={dirty} />
+      <div
+        data-dirty={dirty || undefined}
+        className="sticky -bottom-6 in-data-account-changed:static -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4"
+      >
+        <SubmitButton form={form} destructive={destructive} pending={pending} pendingLabel={pendingLabel} describedBy={describedBy}>
+          {children}
+        </SubmitButton>
+        <SheetClose asChild>
+          <Button variant="outline" type="button" className="h-11 w-full">
+            {cancelLabel}
+          </Button>
+        </SheetClose>
+      </div>
+    </>
   );
 }

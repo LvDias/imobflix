@@ -56,6 +56,7 @@ beforeEach(() => {
     enabled_at: null,
     enabled_by_name: null,
     personal_books: null,
+    used_percent: null,
   };
   conversations = [conversation("23"), conversation("22", { status: "read_only", read_only_reason: "anonymized" })];
   const workspace = { id: "conta", role: "broker", permissions: [] };
@@ -280,5 +281,5 @@ it("has the conversations one step away while the chat is on", async () => {
   await press("Conversas");
   expect(await screen.findByRole("heading", { name: "Suas conversas" })).toHaveFocus();
   await press("Voltar");
-  expect(await screen.findByText("Disponível em breve")).toBeInTheDocument();
+  expect(await screen.findByText("Como posso ajudar?")).toBeInTheDocument();
 });

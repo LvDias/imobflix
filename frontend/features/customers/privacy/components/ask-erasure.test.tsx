@@ -207,3 +207,16 @@ it("puts a wrong password on its field, and does not promise what it cannot conf
   await press("Enviar pedido");
   expect(await screen.findByText(/Não deu para confirmar se o pedido foi enviado/)).toBeInTheDocument();
 });
+
+it("clears only the password when the terms changed, and says so on its field", async () => {
+  answer = () => refuse(403, "Erro", null, "terms_outdated");
+  open();
+  await press("Pedir para apagar");
+  await fill();
+  const reason = (screen.getByLabelText("Motivo") as HTMLTextAreaElement).value;
+  await press("Enviar pedido");
+  expect(await screen.findByText("Nada foi salvo.")).toBeInTheDocument();
+  expect(screen.getByLabelText("Senha atual")).toHaveValue("");
+  expect(screen.getByText("Digite a senha de novo.")).toBeInTheDocument();
+  expect(screen.getByLabelText("Motivo")).toHaveValue(reason);
+});

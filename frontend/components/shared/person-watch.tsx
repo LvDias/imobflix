@@ -40,8 +40,9 @@ export function PersonWatch({ children }: { children: React.ReactNode }) {
           if (performance.now() - erasedAt.current < 1_000) return leavePage();
           setFrozen({ ...freezePage(), accountName });
         },
+        recheck: () => void queryClient.invalidateQueries({ queryKey: currentUserKey }),
       }),
-    [],
+    [queryClient],
   );
 
   // From the start: ErasureWatch goes away with the live page, and the copy may show the customer that was just erased.

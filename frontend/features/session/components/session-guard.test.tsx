@@ -4,6 +4,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AppShell } from "@/components/shared/app-shell";
 import { createQueryClient } from "@/components/shared/providers";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -113,6 +114,56 @@ describe("SessionGuard", () => {
     renderGuard();
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith(path));
     expect(screen.queryByText("Página protegida")).not.toBeInTheDocument();
+  });
+
+  it("sends who has to accept new terms to them, and never to create an account", async () => {
+    const pending_terms = { version: "1.0", effective_on: "2027-01-15", outdated: true };
+    const asked = vi.fn();
+    server.use(
+      me(() => HttpResponse.json({ data: { ...user, workspace: null, pending_terms } })),
+      http.get("*/api/opened-invitation", () => {
+        asked();
+        return fail(404);
+      }),
+    );
+    renderGuard();
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledWith("/novos-termos?voltar=%2Fconfiguracoes%2Fauditoria%3Fpagina%3D2"),
+    );
+    expect(screen.queryByText("Página protegida")).not.toBeInTheDocument();
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it.each(["/configuracoes/seguranca", "/novos-termos"])("with new terms to accept, %s opens", async (route) => {
+    window.history.replaceState(null, "", route);
+    const pending_terms = { version: "1.0", effective_on: "2027-01-15", outdated: true };
+    server.use(me(() => HttpResponse.json({ data: { ...user, workspace: null, pending_terms } })));
+    renderGuard();
+    expect(await screen.findByText("Página protegida")).toBeInTheDocument();
+    expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it("keeps what was typed in Segurança when another tab accepts the terms", async () => {
+    window.history.replaceState(null, "", "/configuracoes/seguranca");
+    const pending_terms = { version: "1.0", effective_on: "2027-01-15", outdated: true };
+    let current: object = { ...user, workspace: null, pending_terms };
+    server.use(me(() => HttpResponse.json({ data: current })));
+    const client = createQueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <AppShell>
+          <SessionGuard>
+            <input aria-label="Senha atual" />
+          </SessionGuard>
+        </AppShell>
+      </QueryClientProvider>,
+    );
+    await userEvent.type(await screen.findByLabelText("Senha atual"), "digitada");
+    current = user;
+    await client.refetchQueries({ queryKey: currentUserKey });
+    await waitFor(() => expect(client.getQueryData(currentUserKey)).toEqual(user));
+    expect((await screen.findAllByRole("navigation", { name: "Principal" }))[0]).toBeInTheDocument();
+    expect(screen.getByLabelText("Senha atual")).toHaveValue("digitada");
   });
 
   const routes = readdirSync("app/(app)", { recursive: true, encoding: "utf8" })

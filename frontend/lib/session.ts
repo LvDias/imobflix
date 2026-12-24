@@ -17,12 +17,15 @@ export function useCurrentUser() {
     queryKey: currentUserKey,
     // PersonWatch does it, with a read that starts after the person came back.
     refetchOnWindowFocus: false,
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal, client }) => {
       const { data, error, response } = await api.GET("/api/me");
       signal.throwIfAborted();
       if (!data) throw new ApiError(response, error);
       confirmPerson(data.data);
-      return data.data;
+      const { pending_terms } = data.data;
+      const before = client.getQueryData<typeof data.data>(currentUserKey);
+      // The account was not lost, only left out: what is on the screen, and typed in it, stays until TermsWatch decides.
+      return pending_terms?.outdated && before?.workspace ? { ...before, pending_terms } : data.data;
     },
   });
 }
@@ -100,6 +103,9 @@ export function signInPath({ notice, returnTo = "/" }: { notice?: keyof typeof s
   if (returnTo !== "/") params.set("voltar", returnTo);
   return params.size > 0 ? `/entrar?${params}` : "/entrar";
 }
+
+export const termsPath = (returnTo = "/") =>
+  returnTo === "/" ? "/novos-termos" : `/novos-termos?${new URLSearchParams({ voltar: returnTo })}`;
 
 export function returnPath(search: string) {
   const path = new URLSearchParams(search).get("voltar") ?? "";

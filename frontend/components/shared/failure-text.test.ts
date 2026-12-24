@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import { ApiError } from "@/lib/api/client";
+import { TermsOutdatedError } from "@/lib/api/send";
 import { failureText, retryAdvice } from "./failure-text";
+import { revealFailure } from "./sensitive-field";
 
 const refused = (status: number, code: string) =>
   new ApiError(new Response(null, { status }), { error: { code, message: "Registro não encontrado.", field: null } });
@@ -11,4 +13,13 @@ it("blames the connection only when no answer came", () => {
   expect(retryAdvice(refused(503, "internal"))).toMatch(/não da sua conexão/);
   expect(retryAdvice(new TypeError("Failed to fetch"))).toMatch(/conexão/);
   expect(failureText(new TypeError("Failed to fetch"))).toMatch(/Verifique sua conexão/);
+});
+
+it("says that nothing was saved because the terms changed, also when the form only read something first", () => {
+  for (const error of [refused(403, "terms_outdated"), new TermsOutdatedError("Refused")]) {
+    expect(failureText(error)).toBe("Nada foi salvo. Os Termos de uso mudaram. Aceite a versão nova e salve de novo.");
+  }
+  expect(retryAdvice(new TermsOutdatedError("Refused"))).toMatch(/^Os Termos de uso mudaram\./);
+  expect(revealFailure(refused(403, "terms_outdated"))).toMatch(/^Os Termos de uso mudaram\./);
+  expect(failureText(refused(403, "forbidden"))).toBe("Você não tem permissão para fazer isso.");
 });

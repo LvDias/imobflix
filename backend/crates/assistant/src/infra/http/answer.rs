@@ -1,4 +1,5 @@
 use std::convert::Infallible;
+use std::sync::Arc;
 
 use axum::body::Body;
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
@@ -8,6 +9,7 @@ use serde::Serialize;
 use shared_kernel::UseCaseError;
 use tokio::sync::mpsc;
 use tokio::task::JoinError;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::conversation::ConversationMessageDto;
@@ -18,9 +20,9 @@ const NO_ANSWER: &str = "A ajuda com IA não respondeu. Tente de novo em instant
 const REFUSED: &str = "A IA não respondeu a este pedido. Tente perguntar de outro jeito.";
 const CUT: &str = "A resposta parou no meio. Tente de novo.";
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-enum SubjectDto {
+pub(super) enum AnswerSubjectDto {
     Contacts,
     Deals,
     FollowUps,
@@ -29,15 +31,15 @@ enum SubjectDto {
     Budgets,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
-enum AnswerEventDto {
+pub(super) enum AnswerEventDto {
     Started {
         conversation_id: Uuid,
         question: ConversationMessageDto,
     },
     Consulting {
-        subject: SubjectDto,
+        subject: AnswerSubjectDto,
     },
     Lines {
         text: String,
@@ -66,12 +68,12 @@ impl From<AnswerEvent> for AnswerEventDto {
             },
             AnswerEvent::Consulting(subject) => Self::Consulting {
                 subject: match subject {
-                    Subject::Contacts => SubjectDto::Contacts,
-                    Subject::Deals => SubjectDto::Deals,
-                    Subject::FollowUps => SubjectDto::FollowUps,
-                    Subject::Finance => SubjectDto::Finance,
-                    Subject::Charges => SubjectDto::Charges,
-                    Subject::Budgets => SubjectDto::Budgets,
+                    Subject::Contacts => AnswerSubjectDto::Contacts,
+                    Subject::Deals => AnswerSubjectDto::Deals,
+                    Subject::FollowUps => AnswerSubjectDto::FollowUps,
+                    Subject::Finance => AnswerSubjectDto::Finance,
+                    Subject::Charges => AnswerSubjectDto::Charges,
+                    Subject::Budgets => AnswerSubjectDto::Budgets,
                 },
             },
             AnswerEvent::Lines(text) => Self::Lines { text },
@@ -109,12 +111,12 @@ impl From<Asked> for AnswerEventDto {
 /// stored is an ordinary error of the API. The answer runs in a task of its own, so that closing
 /// the response stops it and still keeps what had been shown.
 pub async fn answer_lines(
-    ask: AskUseCase,
-    session: impl ChatSession + 'static,
+    ask: Arc<AskUseCase>,
+    session: Box<dyn ChatSession>,
     request: AskRequest,
 ) -> Result<Response, UseCaseError> {
     let (events, mut receiver) = mpsc::unbounded_channel();
-    let task = tokio::spawn(async move { ask.handle(&session, request, &events).await });
+    let task = tokio::spawn(async move { ask.handle(&*session, request, &events).await });
     let Some(started) = receiver.recv().await else {
         return Err(match task.await {
             Ok(Err(error)) => error,
@@ -142,4 +144,60 @@ pub async fn answer_lines(
 fn line(event: &AnswerEventDto) -> Result<String, Infallible> {
     let event = serde_json::to_string(event).unwrap_or_default();
     Ok(format!("{event}\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+    use time::Duration;
+
+    use super::*;
+
+    const INTERNAL: &str = "invented internal text";
+
+    fn last_line(asked: Asked) -> Value {
+        let line = line(&asked.into()).unwrap();
+        assert!(line.ends_with('\n') && !line.contains(INTERNAL), "{line}");
+        serde_json::from_str(&line).unwrap()
+    }
+
+    #[tokio::test]
+    async fn what_ends_an_answer_is_told_by_its_code_and_never_by_the_internal_text() {
+        let ended = |answer| {
+            Ok(Ok(AskResponse {
+                conversation_id: Uuid::now_v7(),
+                answer,
+            }))
+        };
+        let crashed = tokio::spawn(async { panic!("{INTERNAL}") }).await;
+        let limit = "O limite de uso da IA deste mês acabou. Ele volta em 01/01/2027.";
+        for (asked, code, message) in [
+            (ended(Answer::Refused), "answer_refused", REFUSED),
+            (ended(Answer::Cut), "answer_cut", CUT),
+            (ended(Answer::Stopped), "answer_cut", CUT),
+            (
+                Ok(Err(UseCaseError::ExternalService(INTERNAL.into()))),
+                "no_answer",
+                NO_ANSWER,
+            ),
+            (
+                Ok(Err(UseCaseError::Internal(INTERNAL.into()))),
+                "no_answer",
+                NO_ANSWER,
+            ),
+            (crashed, "no_answer", NO_ANSWER),
+            (
+                Ok(Err(UseCaseError::LimitReached {
+                    code: "monthly_limit_reached",
+                    message: limit.into(),
+                    retry_after: Some(Duration::DAY),
+                })),
+                "monthly_limit_reached",
+                limit,
+            ),
+        ] {
+            let expected = json!({ "type": "error", "code": code, "message": message });
+            assert_eq!(last_line(asked), expected);
+        }
+    }
 }

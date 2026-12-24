@@ -11,13 +11,16 @@ const accountNotice = "account";
 const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("session");
 
 type Leaving = { path?: string; signedOut?: boolean; lostAccount?: { personId: string; name?: string; choosing: boolean } };
-type PageWatch = { leave: (leaving: Leaving) => void; stop: (accountName?: string) => void };
+type PageWatch = { leave: (leaving: Leaving) => void; stop: (accountName?: string) => void; recheck: () => void };
 
 export class AccountChangedError extends Error {}
+// A reading refused until the person accepts the new terms. Not an ApiError: the pages take its 403 for a lost permission,
+// and would drop what is on the screen with what was typed in it.
+export class TermsOutdatedError extends Error {}
 
 const stopped = new AbortController();
 let page: { personId: string; account?: { id: string; name?: string } } | undefined;
-let watch: PageWatch = { leave: () => {}, stop: () => {} };
+let watch: PageWatch = { leave: () => {}, stop: () => {}, recheck: () => {} };
 
 export function watchPage(next: PageWatch) {
   const listener = ({ data }: MessageEvent) => {
@@ -41,11 +44,17 @@ function stopPage(): never {
   throw new AccountChangedError("Another account is active in this session");
 }
 
-export function confirmPerson({ id, workspace, workspaces = [] }: components["schemas"]["CurrentUserDto"]) {
+export function confirmPerson({ id, workspace, workspaces = [], pending_terms }: components["schemas"]["CurrentUserDto"]) {
   const nameOf = (accountId: string) => workspaces.find((account) => account.id === accountId)?.name;
-  page ??= { personId: id, account: workspace ? { id: workspace.id, name: nameOf(workspace.id) } : undefined };
+  // The accounts are left out until the person accepts the new terms, but the active one still counts.
+  const activeId = pending_terms?.outdated ? (pending_terms.active_workspace_id ?? undefined) : workspace?.id;
+  page ??= { personId: id, account: activeId ? { id: activeId, name: nameOf(activeId) } : undefined };
   const { account, personId } = page;
-  if (personId === id && account?.id === workspace?.id) return;
+  if (personId === id && account?.id === activeId) return;
+  if (personId === id && pending_terms?.outdated) {
+    watch.leave({});
+    throw new Error("The account of this page is no longer the active one");
+  }
   if (personId === id && account) {
     if (workspace && workspaces.some((own) => own.id === account.id)) stopPage();
     watch.leave({
@@ -69,10 +78,16 @@ export async function checkPage() {
   return true;
 }
 
-async function confirmAccount(response: Response) {
-  if (!page?.account || (response.status !== 409 && response.status !== 403)) return;
+async function confirmAccount(response: Response, isRead: boolean) {
+  if (!page || (response.status !== 409 && response.status !== 403)) return;
   const body: components["schemas"]["ErrorBody"] | undefined = await response.clone().json().catch(() => undefined);
   const code = body?.error?.code;
+  if (code === "terms_outdated") {
+    watch.recheck();
+    if (isRead) throw new TermsOutdatedError("The person has to accept the new terms");
+    return;
+  }
+  if (!page.account) return;
   if (code === "workspace_changed") {
     if (await checkPage()) stopPage();
     throw new Error("The person left the account of this page");
@@ -175,7 +190,7 @@ async function sendThrough(request: Request, transport: Transport) {
   const attempt = async (copy: Request) => {
     if (switching) return changeSession(copy);
     const response = await (copy.method === "GET" ? transport(copy) : writeAsPagePerson(copy, transport));
-    await confirmAccount(response);
+    await confirmAccount(response, copy.method === "GET");
     return response;
   };
   const refreshedAt = localStorage.getItem(refreshedAtKey);

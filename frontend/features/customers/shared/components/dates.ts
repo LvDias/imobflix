@@ -1,4 +1,4 @@
-import { businessDate } from "@/components/shared/business-date";
+import { businessDate, formatDay } from "@/components/shared/business-date";
 
 const saoPaulo = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "America/Sao_Paulo",
@@ -18,7 +18,7 @@ export function toInstant(date: string, time: string) {
   return (local.date === date && local.time === time ? standard : summer).toISOString();
 }
 
-export const formatDay = (date: string) => date.split("-").reverse().join("/");
+export { formatDay };
 
 export function nearDay(date: string) {
   if (date === businessDate()) return "Hoje";
