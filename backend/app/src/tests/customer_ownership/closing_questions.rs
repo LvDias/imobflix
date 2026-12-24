@@ -350,12 +350,22 @@ async fn closing_confirms_only_the_requests_the_page_showed(pool: PgPool) {
         reopen(&router, &of_ana, sale).await;
     }
 
-    let shown = shown_in(&router, &of_ana, sale).await;
     let fields: [(&str, &[u8]); 3] = [
         ("reason", b"Um item"),
         ("current_password", PASSWORD.as_bytes()),
         ("block", b"rg"),
     ];
+    let (status, answered) = ask_to_erase(&router, &of_ana, contact, &fields).await;
+    assert_eq!(
+        status, 200,
+        "a closing confirmed and then reopened keeps the data from a new request: {answered}"
+    );
+    assert_eq!(answered["data"]["id"], Value::Null);
+
+    let contact = complete(&router, &of_bia, "15350946056").await;
+    let sale = sale_of(&router, &of_bia, contact).await;
+    ask(&router, &of_ana, contact).await;
+    let shown = shown_in(&router, &of_ana, sale).await;
     let (status, answered) = ask_to_erase(&router, &of_ana, contact, &fields).await;
     assert_eq!(status, 201, "{answered}");
     close_showing(&router, &of_ana, sale, shown).await;
