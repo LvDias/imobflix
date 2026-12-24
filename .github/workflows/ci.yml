@@ -15,7 +15,35 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Which sides this run needs. In doubt, both: see .github/scripts/changes.py.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.sides.outputs.backend }}
+      frontend: ${{ steps.sides.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: python3 .github/scripts/changes_test.py
+      - name: Sides that this run needs
+        id: sides
+        shell: bash
+        run: |
+          # A pull request is checked out as its merge with main, and the first parent of the merge is main.
+          if [ "$EVENT" = pull_request ]; then
+            git diff --no-renames --name-only HEAD^1 HEAD | python3 .github/scripts/changes.py | tee -a "$GITHUB_OUTPUT"
+          else
+            printf 'backend=true\nfrontend=true\n' | tee -a "$GITHUB_OUTPUT"
+          fi
+        env:
+          EVENT: ${{ github.event_name }}
+
   backend-checks:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -41,6 +69,8 @@ jobs:
           manifest-path: backend/Cargo.toml
 
   backend-tests:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -97,21 +127,30 @@ jobs:
           cargo run --locked -q -p app -- openapi > ../frontend/openapi.json
           git diff --exit-code ../frontend/openapi.json
 
-  # The merge waits for this name. always(): a skipped job would count as green.
+  # The merge waits for this name. always(): a skipped job would count as green. Skipped parts pass only when changes said so.
   backend:
     if: always()
-    needs: [backend-checks, backend-tests]
+    needs: [changes, backend-checks, backend-tests]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Every part of the backend passed
-        run: test "$CHECKS $TESTS" = "success success"
+      - name: Every part of the backend passed, or none was needed
+        run: |
+          echo "changes: $CHANGES, needed: $NEEDED, checks: $CHECKS, tests: $TESTS"
+          case "$CHANGES $NEEDED $CHECKS $TESTS" in
+            "success true success success" | "success false skipped skipped") ;;
+            *) exit 1 ;;
+          esac
         env:
+          CHANGES: ${{ needs.changes.result }}
+          NEEDED: ${{ needs.changes.outputs.backend }}
           CHECKS: ${{ needs.backend-checks.result }}
           TESTS: ${{ needs.backend-tests.result }}
 
   frontend-checks:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -141,6 +180,8 @@ jobs:
 
   # Another part is one more number here: the total comes from the matrix.
   frontend-e2e:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -180,16 +221,23 @@ jobs:
           PART: ${{ matrix.part }}
           PARTS: ${{ strategy.job-total }}
 
-  # The merge waits for this name. always(): a skipped job would count as green.
+  # The merge waits for this name. always(): a skipped job would count as green. Skipped parts pass only when changes said so.
   frontend:
     if: always()
-    needs: [frontend-checks, frontend-e2e]
+    needs: [changes, frontend-checks, frontend-e2e]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Every part of the frontend passed
-        run: test "$CHECKS $E2E" = "success success"
+      - name: Every part of the frontend passed, or none was needed
+        run: |
+          echo "changes: $CHANGES, needed: $NEEDED, checks: $CHECKS, tests: $E2E"
+          case "$CHANGES $NEEDED $CHECKS $E2E" in
+            "success true success success" | "success false skipped skipped") ;;
+            *) exit 1 ;;
+          esac
         env:
+          CHANGES: ${{ needs.changes.result }}
+          NEEDED: ${{ needs.changes.outputs.frontend }}
           CHECKS: ${{ needs.frontend-checks.result }}
           E2E: ${{ needs.frontend-e2e.result }}
