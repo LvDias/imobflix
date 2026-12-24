@@ -4,6 +4,8 @@ Only for the rehearsal of every open pull request (`cloud/rehearsal-all`). Each 
 
 The order is the one of the rehearsal: 121, 116, 120, 123, 128, 132, 133, 114, 130, 125, 127, 136, 150, 138, 122, 134, 146, 151, 154, 147, 142, 141, 145, 149, 131, 144, 137, 148, 140, 135, 139, 153, 152, 155, 156. If the order changes, the fix goes to whichever of the pair enters last.
 
+**To merge for real, follow `merge-guide.md`:** #114 enters first, and its branches already have every fix below.
+
 #125 closes without entering: its text is in #130 and its screens are in #138, which has a later version of them.
 
 ## Commits after the merges
@@ -21,7 +23,7 @@ The order is the one of the rehearsal: 121, 116, 120, 123, 128, 132, 133, 114, 1
 | `1748102f` | #156, #152 | `postgres_privacy_repository.rs`, `privacy_repository.rs` and `http/privacy/mod.rs` of `customers`, `backend/app/src/tests/customer_ownership/departures.rs`, `docs/conventions/customers-privacy.md` | a held customer is refused before the origins are compared, in the merge and in the comparison. Then `make openapi` | #156 |
 | `5617ddd9` | #148, #122 | `frontend/features/customers/contacts/components/erasure-notices.test.tsx` | the button says "Tentar novamente" | #148 |
 | `5617ddd9` | #153, #148 | `frontend/features/customers/contacts/components/contact-page.test.tsx` | the button says "Tentar novamente" | #153 |
-| `5617ddd9` | #127, #114 | `frontend/e2e-stack/several-accounts.spec.ts` | `ofTheChat`, and the conversation in the list of missing readings | #127 |
+| `5617ddd9` | #127, #114 | `frontend/e2e-stack/several-accounts.spec.ts` | `ofTheChat`, and the conversation in the list of missing readings | #130, which already has the routes of #127 |
 | `5617ddd9` | #146, #114 | `frontend/e2e-stack/several-accounts.spec.ts` | `ofADeparture`, `group=goes`, and the customer of the preview in the list of missing readings | #146 |
 | `5617ddd9` | #140, #114 | `frontend/e2e-stack/several-accounts.spec.ts` | `terms` in `ofThePerson` | #140 |
 | `5617ddd9` | #135, #114 | `frontend/e2e-stack/several-accounts.spec.ts` | the property of an individual account, its writes, and 404 in an agency | #135 |
