@@ -166,6 +166,23 @@ Assumed by Maestro, Luan may revisit. The texts are in the files of `docs/produc
 - **One text for trying again: "Tentar novamente"** on every button. Sentences may still say "tente de novo".
 - **Removing people from an agency** waits for T6, and agencies stay off until then.
 
+## 2026-12-23 — New acceptance of the terms, on the server (L2)
+
+Spec: `docs/product/legal-and-own-account.md`. Asked by the Maestro; Luan may revisit:
+
+- **A new version holds only when configured** (`TERMS_VERSIONS`). Without it, nothing changes for anybody.
+- **Every signed-in route is closed to whoever did not accept, except an exact list,** checked by a test over every route.
+- **With a new version pending, each person still lists, reads and erases their own conversations with the chat.** Asking and accepting the text of the chat wait for the terms. It is the rule of criterion 6 of `assistant-chat.md`. Maestro, 2026-12-24.
+- **Accepting carries the version shown;** another is 409. The API only reads and inserts in the table.
+
+Taken by the developer of the task; reversible:
+
+- **A version starts at midnight in São Paulo.** It can be accepted from the announcement, and accepting the last one covers the earlier ones.
+- **Withdrawing the marketing consent stays open; granting it does not.**
+- **A version that only tells is marked in the configuration** (`1.1@2027-06-01:notice`). Its notice shows from its date until the person dismisses it, on any device, and only while there is nothing to accept. Dismissing accepts nothing and is kept apart from the acceptances. It has no e-mail.
+- **The e-mail goes only for a version that asks for acceptance and has not started,** once to each person with a confirmed e-mail and phone who did not accept it or a later one. One a second, and a refused one is tried again every hour until the date. A version configured on or after its date sends none.
+- **Going back to a backup keeps the acceptances.** `restore-keep.sql` copies `auth.terms_acceptances`, `auth.terms_notices` and `auth.terms_emails` when the restored version has the tables. `backup.md`, which does not run it, saves the acceptances in a file.
+
 ## 2026-12-23 — Properties and the captor
 
 Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:**

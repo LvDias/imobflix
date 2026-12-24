@@ -5,7 +5,7 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
-use axum::{Json, Router};
+use axum::{Extension, Json, Router};
 use serde::{Deserialize, Serialize};
 use shared_kernel::{ErrorBody, SignedInUser, UseCaseError, clock};
 use time::{Duration, OffsetDateTime};
@@ -15,6 +15,7 @@ use uuid::Uuid;
 use super::client_ip::ClientIp;
 use super::cookies::{read_cookie, set_cookie};
 use super::invitation;
+use super::protection::TermsOutdated;
 use super::session_cookies::session_cookies;
 use crate::application::pending_flow::SIGN_UP;
 use crate::application::ports::Secrets;
@@ -76,8 +77,11 @@ pub fn router(context: &AuthContext) -> Router {
     let sign_up_repository = Arc::new(PostgresSignUpRepository::new(context.pool.clone()));
     let delivery = Arc::new(context.code_delivery(CodeFlow::SignUp));
     let is_open = context.config.sign_up_open;
-    let mut register =
-        RegisterSignUpUseCase::new(delivery.clone(), context.password_hasher.clone());
+    let mut register = RegisterSignUpUseCase::new(
+        delivery.clone(),
+        context.password_hasher.clone(),
+        context.config.terms.clone(),
+    );
     if !is_open {
         register = register.only_invited(invitation::open_use_case(context));
     }
@@ -511,16 +515,20 @@ async fn get_marketing_consent(
     responses(
         (status = 200, description = "Consent granted or revoked", body = MarketingConsentResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Not from the same origin", body = ErrorBody),
+        (status = 403, description = "Not from the same origin, or granting while a version of the terms has to be accepted (terms_outdated); withdrawing always works", body = ErrorBody),
         (status = 422, description = "Invalid field, or granting an outdated text (field marketing_consent)", body = ErrorBody),
     )
 )]
 async fn update_marketing_consent(
     State(use_cases): State<Arc<UseCases>>,
     user: SignedInUser,
+    outdated: Option<Extension<TermsOutdated>>,
     body: Result<Json<MarketingConsentBody>, JsonRejection>,
 ) -> Result<Json<MarketingConsentResponse>, UseCaseError> {
     let Json(body) = body?;
+    if body.granted && outdated.is_some() {
+        return Err(UseCaseError::TermsOutdated);
+    }
     let response = use_cases
         .update_consent
         .handle(

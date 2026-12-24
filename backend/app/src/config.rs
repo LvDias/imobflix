@@ -2,7 +2,9 @@ use std::env;
 use std::net::{IpAddr, Ipv4Addr};
 use std::num::NonZeroUsize;
 
-use auth::{AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits, Email, PhoneCodeBudget};
+use auth::{
+    AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits, Email, PhoneCodeBudget, TermsSchedule,
+};
 use axum::http::Uri;
 use shared_kernel::S3Config;
 use time::Duration;
@@ -56,6 +58,8 @@ impl Config {
                     development,
                 )?,
                 limits: AuthLimits::default(),
+                terms: TermsSchedule::parse(&env::var("TERMS_VERSIONS").unwrap_or_default())
+                    .map_err(|error| format!("TERMS_VERSIONS {error}"))?,
                 trusted_proxies: trusted_proxies(
                     &env::var("TRUSTED_PROXIES").unwrap_or_default(),
                     development,
