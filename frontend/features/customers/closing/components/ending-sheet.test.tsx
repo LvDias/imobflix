@@ -2,17 +2,21 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { useEffect } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
 import type { Ending } from "@/features/customers/shared/components/stage-rules";
-import { drawFramesEarly, renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { drawFramesEarly, member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { EndingSheet } from "./ending-sheet";
 import { useEnding } from "./use-ending";
 
 type Schemas = components["schemas"];
+
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 const cpf = "529.982.247-25";
 const whatsapp = "+5562999990000";
@@ -48,6 +52,7 @@ const ready: Schemas["DealDto"] = {
   assignees: [],
   labels: [],
   leads: [],
+  erasure_request_ids: [],
   missing: { deal: ["fee"], contacts: [] },
   parties: [
     { ...bia, role: "buyer", whatsapp, is_main: true },
@@ -101,7 +106,9 @@ async function fill(label: string, text: string) {
 const confirm = async () => userEvent.click(await screen.findByRole("button", { name: "Fechar negócio" }));
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
   onClose = vi.fn();
+  push.mockClear();
   deal = ready;
   contacts = [contact("bia", bia.name)];
   sent = [];
@@ -141,7 +148,10 @@ beforeEach(() => {
       return answers.end?.() ?? HttpResponse.json({ data: { id: deal.id, version: 9, stage_id: "x" } });
     }),
   );
+  return () => vi.useRealTimers();
 });
+
+afterEach(() => void toast.dismiss());
 
 describe("closing", () => {
   it("starts at the title and sends what was agreed, once, with the version it read", async () => {
@@ -163,9 +173,65 @@ describe("closing", () => {
           sale_value_cents: 35_000_000,
           fee: { percentage: "2.6" },
           closed_on: businessDate(),
+          erasure_request_ids: [],
         },
       },
     ]);
+  });
+
+  it("warns that closing keeps data someone asked to erase, and sends back only the requests it showed", async () => {
+    deal = { ...ready, erasure_request_ids: ["pedido"] };
+    open("close");
+    const button = await screen.findByRole("button", { name: "Fechar negócio" });
+    expect(await screen.findByText("Há um pedido para apagar os dados deste cliente.")).toBeInTheDocument();
+    expect(button).toHaveAccessibleDescription(/Fechar este negócio guarda os dados por 5 anos/);
+    await fill("Honorários em %", "2,6");
+    // Arrives after the page was read.
+    deal = { ...deal, erasure_request_ids: ["pedido", "outro"] };
+    await userEvent.click(button);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ path: "close", body: { erasure_request_ids: ["pedido"] } });
+  });
+
+  const toReview = "Negócio fechado. A comissão vai para o Financeiro, em Comissões, para você revisar.";
+
+  it.each([
+    ["Honorários em reais", "9.100"],
+    ["Honorários em %", "2,6"],
+  ])("leads who manages the finances to the commission, with %s", async (label, typed) => {
+    const { client } = open("close", "fechado", [...everything, "finance:manage"]);
+    client.setQueryData(["finance", "commissions", "to_review", 1], { data: [] });
+    await screen.findByRole("button", { name: "Fechar negócio" });
+    await fill(label, typed);
+    await confirm();
+    expect(await screen.findByText(toReview)).toBeInTheDocument();
+    expect(client.getQueryState(["finance", "commissions", "to_review", 1])?.isInvalidated).toBe(false);
+    await press("Ver comissões");
+    expect(push).toHaveBeenCalledExactlyOnceWith("/financeiro/comissoes");
+    expect(client.getQueryState(["finance", "commissions", "to_review", 1])?.isInvalidated).toBe(true);
+  });
+
+  it("keeps the notice of the commission for 10 seconds", async () => {
+    const success = vi.spyOn(toast, "success");
+    onTestFinished(() => success.mockRestore());
+    open("close", "fechado", [...everything, "finance:manage"]);
+    await screen.findByRole("button", { name: "Fechar negócio" });
+    await fill("Honorários em reais", "9.100");
+    await confirm();
+    await waitFor(() => expect(success).toHaveBeenCalledWith(toReview, expect.objectContaining({ duration: 10_000 })));
+  });
+
+  it.each([
+    ["a fee of zero in reais", "Honorários em reais", "0", [...everything, "finance:manage"]],
+    ["a fee of zero in %", "Honorários em %", "0", [...everything, "finance:manage"]],
+    ["no permission to manage the finances", "Honorários em reais", "9.100", [...everything, "finance:access"]],
+  ])("says nothing about the commission with %s", async (_, label, typed, permissions) => {
+    open("close", "fechado", permissions);
+    await screen.findByRole("button", { name: "Fechar negócio" });
+    await fill(label, typed);
+    await confirm();
+    expect(await screen.findByText("Negócio fechado.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ver comissões" })).not.toBeInTheDocument();
   });
 
   it("keeps what was typed while the check was loading, and fills in the rest", async () => {
@@ -563,6 +629,19 @@ describe("closing", () => {
     open("close", "fechado", ["customer:read", "customer:write", "deal:close"]);
     expect(await screen.findByText("Peça a quem tem acesso aos documentos.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Salvar dados/ })).not.toBeInTheDocument();
+  });
+
+  it("leaves the CPF to who brought the customer, and still takes the RG", async () => {
+    serveMembers([member("ana", "Ana Exemplo", true), member("caio", "Caio Teste")]);
+    const origin = { ownership: "broker" as const, owner_id: "caio", assignee_id: "ana", changed_by_others: [], repeated: [] };
+    contacts = [contact("bia", bia.name, { origin })];
+    deal = { ...ready, missing: { deal: [], contacts: [lacks("document", "rg")] } };
+    open("close");
+    expect(
+      await screen.findByText("Só quem trouxe o cliente, o titular ou um administrador preenche o CPF ou CNPJ."),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("CPF")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("RG")).toBeInTheDocument();
   });
 });
 

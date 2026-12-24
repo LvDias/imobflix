@@ -1,0 +1,81 @@
+-- What people did after the backup. Runs only in the current database.
+UPDATE auth.users SET email = 'new@example.com', email_normalized = 'new@example.com', password_hash = 'new', marketing_revoked_at = now() WHERE id = id('u', 1);
+UPDATE auth.users SET email = 'p1@example.com', email_normalized = 'p1@example.com' WHERE id = id('u', 2);
+UPDATE auth.broker_profiles SET pix_key = 'new';
+UPDATE auth.members SET role = 'admin' WHERE id = id('m', 1);
+UPDATE auth.members SET role = 'owner' WHERE id = id('m', 2);
+UPDATE auth.members SET deleted_at = now() WHERE id = id('m', 4);
+UPDATE auth.recovery_codes SET used_at = now();
+UPDATE auth.invitations SET deleted_at = now();
+UPDATE auth.workspaces SET hold_days = 30;
+INSERT INTO auth.person_events (id, user_id, event, channel, occurred_at) VALUES (id('p', 1), id('u', 1), 'password_changed', 'web', now());
+INSERT INTO auth.users (id, name, email, email_normalized, phone, password_hash, email_verified_at, phone_verified_at, created_at, updated_at)
+VALUES (id('u', 9), 'Nova', 'n@example.com', 'n@example.com', '+5562900000019', 'x', now(), now(), now(), now());
+INSERT INTO auth.members (id, workspace_id, kind, user_id, role, created_at, updated_at) VALUES (id('m', 9), id('a', 1), 'agency', id('u', 9), 'broker', now(), now());
+INSERT INTO auth.workspaces (id, name, holder_document_type, holder_document, created_at, updated_at)
+VALUES (id('a', 9), 'Outra conta', 'cpf', '52998224725', now(), now());
+INSERT INTO auth.members (id, workspace_id, user_id, role, created_at, updated_at) VALUES (id('m', 8), id('a', 9), id('u', 3), 'owner', now(), now());
+INSERT INTO auth.rule_acceptances (id, workspace_id, member_id, workspace_name, text_version, hold_days, accepted_at)
+SELECT id('n', n), id('a', 1), id('m', n), 'Conta Inventada', 1, 30, now() FROM unnest(ARRAY[3, 9]) n;
+
+UPDATE customers.contacts SET name = 'Pessoa removida', whatsapp = '', email = NULL, rg = NULL, rg_issuer = NULL, street = NULL, city = NULL, notes = NULL,
+       document_type = NULL, document = NULL, anonymized_at = now(), deleted_at = now(), version = 2 WHERE id = id('c', 1);
+DELETE FROM customers.contact_data_facts WHERE contact_id = id('c', 1);
+UPDATE customers.leads SET message = NULL WHERE id = id('l', 1);
+UPDATE customers.lead_submissions SET page_url = NULL WHERE lead_id = id('l', 1);
+UPDATE customers.contacts SET email = NULL, rg = NULL, rg_issuer = NULL, street = NULL, city = NULL, notes = NULL, document_type = NULL, document = NULL, version = 2
+ WHERE id = id('c', 2);
+DELETE FROM customers.deal_parties WHERE deal_id = id('d', 2) AND contact_id = id('c', 3);
+DELETE FROM customers.deal_parties WHERE deal_id = id('d', 4) AND contact_id = id('c', 5);
+UPDATE customers.deal_parties SET contact_id = id('c', 8) WHERE deal_id = id('d', 5);
+UPDATE customers.deals SET deleted_at = now() WHERE id = id('d', 1);
+UPDATE customers.contacts SET deleted_at = now(), version = 2 WHERE id = id('c', 3);
+UPDATE customers.contacts SET document = '33333333333', ownership = 'broker', owner_member_id = id('m', 4), assignee_member_id = NULL, version = 2 WHERE id = id('c', 4);
+UPDATE customers.contacts SET email = 'new@example.com', document = '55555555550', version = 2 WHERE id = id('c', 5);
+UPDATE customers.contact_data_facts SET replaced_at = now(), kept_value = '\x01' WHERE contact_id = id('c', 5) AND block = 'document';
+INSERT INTO customers.contact_data_facts (workspace_id, contact_id, block, member_id, recorded_at) VALUES (id('a', 1), id('c', 5), 'document', id('m', 1), now());
+UPDATE customers.contacts SET deleted_at = now(), merged_into_id = id('c', 6), version = 2 WHERE id = id('c', 7);
+UPDATE customers.contacts SET assignee_member_id = id('m', 4), version = 2 WHERE id = id('c', 6);
+UPDATE customers.contacts SET assignee_member_id = NULL WHERE id = id('c', 8);
+UPDATE customers.contacts SET assignee_member_id = id('m', 3), version = 2 WHERE id = id('c', 9);
+UPDATE customers.contacts SET assignee_member_id = id('m', 9), version = 2 WHERE id = id('c', 8);
+UPDATE customers.deals SET description = NULL WHERE id = id('d', 2);
+UPDATE customers.deal_assignees SET user_id = id('u', 2) WHERE deal_id = id('d', 2);
+UPDATE customers.activities SET deleted_at = now() WHERE id = id('v', 1);
+INSERT INTO customers.activities (id, workspace_id, deal_id, kind, body, occurred_at, created_at, updated_at)
+VALUES (id('v', 3), id('a', 1), id('d', 3), 'proposal', 'new', now(), now(), now());
+INSERT INTO customers.hold_facts (id, workspace_id, deal_id, member_id, reason, activity_id, recorded_at, ended_at, ended_by_member_id)
+VALUES (id('h', 1), id('a', 1), id('d', 3), id('m', 3), 'proposal', id('v', 3), now(), NULL, NULL),
+       (id('h', 2), id('a', 1), id('d', 2), id('m', 3), 'documentation', NULL, now(), now(), id('m', 1));
+INSERT INTO customers.ownership_requests (id, workspace_id, contact_id, from_member_id, to_member_id, side, requested_by_member_id, reason, status, created_at, answered_at, answered_by_member_id)
+VALUES (id('q', 1), id('a', 1), id('c', 5), id('m', 3), NULL, 'broker', id('m', 3), 'why', 'refused', now(), now(), id('m', 1)),
+       (id('q', 2), id('a', 1), id('c', 5), id('m', 3), NULL, 'agency', id('m', 1), NULL, 'open', now(), NULL, NULL);
+INSERT INTO customers.erasure_requests (id, workspace_id, contact_id, target, broker_member_id, requested_by_member_id, requested_by_user_id, reason, status, created_at, contest_until, contested_at, contested_by_member_id, contest_reason, attach_until, attachment_key, attachment_sha256, attached_at, attached_by_member_id, closed_at)
+VALUES (id('er', 1), id('a', 1), id('c', 5), 'contact', id('m', 3), id('m', 1), id('u', 1), 'asked', 'open', now(), current_date, now(), id('m', 3), 'no', current_date + 10, NULL, NULL, NULL, NULL, NULL),
+       (id('er', 2), id('a', 1), id('c', 5), 'contact', id('m', 3), id('m', 1), id('u', 1), 'asked', 'applied', now(), current_date, NULL, NULL, NULL, NULL, 'erasure-requests/a.pdf', decode(repeat('07', 32), 'hex'), now(), id('m', 1), now());
+INSERT INTO customers.erasure_requests (id, workspace_id, contact_id, target, block, broker_member_id, requested_by_member_id, requested_by_user_id, reason, status, created_at, contest_until)
+VALUES (id('er', 3), id('a', 1), id('c', 5), 'block', 'rg', id('m', 3), id('m', 1), id('u', 1), 'asked', 'open', now(), current_date);
+INSERT INTO customers.erasure_closings (workspace_id, request_id, deal_id, closing_id, closed_by_member_id, recorded_at, confirmed_at, confirmed_by_member_id)
+VALUES (id('a', 1), id('er', 1), id('d', 4), id('cl', 4), id('m', 3), now(), NULL, NULL),
+       (id('a', 1), id('er', 3), id('d', 3), id('cl', 3), id('m', 3), now(), NULL, NULL);
+-- Request 1 asks about a deal closed after the backup. Request 3 asked about one reopened since.
+UPDATE customers.deals SET closing_id = id('cl', 4), closed_on = current_date WHERE id = id('d', 4);
+UPDATE customers.deals SET closing_id = NULL, closed_on = NULL WHERE id = id('d', 3);
+UPDATE customers.erasure_requests SET question_since = now(), question_told_on = current_date, retained_until = current_date WHERE id = id('er', 1);
+INSERT INTO customers.erasure_request_emails (id, workspace_id, contact_id, member_id, day, next_attempt_at, sent_at)
+VALUES (id('ee', 1), id('a', 1), id('c', 5), id('m', 3), current_date, now(), now());
+INSERT INTO customers.owner_notices (id, workspace_id, member_id, contact_id, deal_id, kind, actor_member_id, fields, previous_value, occurred_at)
+VALUES (id('n', 1), id('a', 1), id('m', 3), id('c', 5), id('d', 2), 'deal_moved', id('m', 1), '{}', NULL, now()),
+       (id('n', 2), id('a', 1), id('m', 3), id('c', 5), NULL, 'contact_edited', id('m', 1), '{whatsapp}', 'secret', now());
+INSERT INTO customers.owner_notice_emails (id, workspace_id, member_id, day, attempts, next_attempt_at, sent_at)
+VALUES (id('ne', 1), id('a', 1), id('m', 3), current_date, 1, now(), now());
+UPDATE customers.follow_ups SET deleted_at = now() WHERE id = id('w', 1);
+UPDATE customers.deal_checklist_items SET deleted_at = now() WHERE id = id('k', 1);
+UPDATE customers.contact_documents SET deleted_at = now(), file_name = '' WHERE id = id('b', 1);
+INSERT INTO customers.lead_form_consents (workspace_id, form_id, version, text, created_at) VALUES (id('a', 1), id('f', 1), 2, 'second', now());
+UPDATE customers.lead_forms SET consent_version = 2, is_active = false, public_key = id('key', 2), version = 2;
+
+DELETE FROM finance.book_access;
+INSERT INTO finance.book_access (workspace_id, book_id, member_id) VALUES (id('a', 1), id('o', 1), id('m', 2));
+UPDATE finance.charge_emails SET sent_at = now();
+UPDATE kernel.outbox SET processed_at = now();

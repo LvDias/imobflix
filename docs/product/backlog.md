@@ -6,6 +6,10 @@
 2. **Properties for sale and for rent, and the captor** (`properties.md`): P1a may be built now; P1b and P1c after T5; P2a (photos) after P1a and P2b (files and authorization) after P1b; then P3 (agency), P4 (rent: P4a, the contract and its dates, may come right after P1b; then the funnel; the month waits for Luan), P5 and P6 (captor across accounts), P7 (launches, with a spec of its own). Luan decides whether launches come before rent.
 3. **Referral and reviews** (`referral-and-reviews.md`), only the two smallest starts: R1a (who referred a customer) after T5, R1b (a property) after P1b, and V1 (the customer reviews the broker, in private) after T5. No amount and nothing public. The portal of the referrer (Phase 4.1), payment and reviews between the other sides have no spec yet.
 
+## Request of 2026-12-23
+
+- **Chat with Claude** (`assistant-chat.md`): D1 closed, tasks A0 to A11. Only Luan's account, with invented data, until the legal reading. Its catalog of tools serves the MCP server of Phase 5 too.
+
 ## Ideas without a phase
 
 Ideas Luan asked for that have no phase yet. The PO turns them into a spec when Luan schedules them.

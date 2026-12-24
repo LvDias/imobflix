@@ -18,6 +18,7 @@ const heading = (page: Page, name: string, level = 1) => page.getByRole("heading
 async function mockEntry(page: Page, start: { user: Schemas["CurrentUserDto"] | null; invitation?: boolean }) {
   const api = { user: start.user, tokens: [] as string[], opened: start.invitation ?? false };
   const invitation = (): Schemas["OpenedInvitationDto"] => ({
+    id: "0197a000-0000-7000-8000-000000000001",
     workspace_name: `Corretora ${"Exemplo".repeat(8)}`,
     workspace_kind: "individual",
     role: "assistant",

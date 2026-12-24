@@ -69,7 +69,7 @@ impl SendDueNoticesUseCase {
             ),
             NoticeKind::SecondStepBlocked => (
                 "Muitas tentativas na verificação em duas etapas",
-                "A verificação em duas etapas do seu acesso ao Imobflix foi bloqueada por alguns minutos, depois de várias tentativas erradas,",
+                "A verificação em duas etapas do seu acesso ao Imobflix foi bloqueada por um tempo, depois de várias tentativas erradas,",
                 format!("Se não foi você, alguém pode saber a sua senha: {new_password}"),
             ),
         };

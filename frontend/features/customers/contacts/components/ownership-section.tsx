@@ -16,6 +16,7 @@ import { useSheet } from "@/features/customers/shared/components/use-sheet";
 import { Value, Values } from "@/features/customers/shared/components/values";
 import { ApiError } from "@/lib/api/client";
 import type { Contact } from "../api/use-contacts";
+import { OwnershipRequestPart } from "./ownership-request";
 import { repeatedNoticeId } from "./repeated-notice";
 import { SectionSheet, type SectionFormProps } from "./section-form";
 
@@ -50,6 +51,7 @@ export function OwnershipSection({ id, title, contact }: { id: string; title: st
           )}
         </Value>
       </Values>
+      <OwnershipRequestPart contact={contact} origin={origin} headingRef={headingRef} />
       <SectionSheet title={action} contact={contact} {...changing.sheet}>
         {(props) => (
           <AssigneeForm
@@ -144,7 +146,13 @@ function AssigneeForm({ contact, onSaved, onReload, onShowRepeated }: SectionFor
       />
       <div role="status" className="space-y-2 text-sm wrap-anywhere empty:sr-only">
         {members && after !== before && (
-          <Consequences ownerId={contact.origin?.owner_id} before={before} after={after} members={members} />
+          <Consequences
+            ownerId={contact.origin?.owner_id}
+            before={before}
+            after={after}
+            members={members}
+            endsRequest={contact.origin?.open_request?.to === "broker"}
+          />
         )}
       </div>
       <FormSheetFooter dirty={isDirty} pending={isSubmitting} />
@@ -157,11 +165,13 @@ function Consequences({
   before,
   after,
   members,
+  endsRequest,
 }: {
   ownerId: string | null | undefined;
   before: string;
   after: string;
   members: Parameters<typeof whoLosesAccess>[1];
+  endsRequest: boolean;
 }) {
   const loses = whoLosesAccess({ owner_id: ownerId, before, after }, members);
   const gains = whoGainsAccess({ owner_id: ownerId, after }, members);
@@ -172,6 +182,11 @@ function Consequences({
         <p>
           <strong className="font-semibold">{loses.name} deixa de ver este cliente.</strong> Continua vendo os negócios de que
           cuida, mas perde os follow-ups sem negócio, que ficam sem responsável.
+        </p>
+      )}
+      {endsRequest && (
+        <p>
+          O pedido para passar o cliente para <MemberName id={before} /> é cancelado.
         </p>
       )}
       {gains && <p>{gains.name} passa a ver o cadastro.</p>}

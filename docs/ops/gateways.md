@@ -36,6 +36,27 @@ In Compose, e-mails and WhatsApp codes both land in Mailpit (`http://127.0.0.1:8
 
 To switch modes, change `WHATSAPP_GATEWAY`, `EVOLUTION_INSTANCE` and `EVOLUTION_API_KEY`, then restart the API.
 
+## The daily ceiling of phone codes was reached
+
+`ALERT_EMAIL` receives "Teto diário de códigos por WhatsApp atingido", once a day. Until midnight in São Paulo no other phone code goes out, so new sign-ups and changes of phone wait. Sign-in, recovery by e-mail and everything else go on.
+
+1. **See where the codes went.** On the server:
+
+   ```
+   docker exec <postgres container> psql -U imobflix -c "SELECT count(*) AS addresses, sum(today) AS codes, max(today) AS most_from_one FROM (SELECT (SELECT count(*) FROM unnest(hits) AS hit WHERE hit >= date_trunc('day', now(), 'America/Sao_Paulo')) AS today FROM auth.rate_limits WHERE scope = 'codes_per_ip') AS counted WHERE today > 0"
+   ```
+
+   It counts e-mail and phone codes together. An address sends at most 30 a day, and is stored only as a keyed hash: the database cannot say which one it is.
+2. **Compare with the new accounts of the day:**
+
+   ```
+   docker exec <postgres container> psql -U imobflix -c "SELECT count(*) AS started, count(phone_verified_at) AS confirmed FROM auth.users WHERE created_at >= date_trunc('day', now(), 'America/Sao_Paulo')"
+   ```
+
+3. **Most of them confirmed: it is real use.** Raise `PHONE_CODE_DAILY_CEILING_CENTS` in EasyPanel (2000 is R$ 20.00, about 571 codes at R$ 0.035) and deploy again. It holds at once: what was already sent today still counts, so the new value must be above it.
+4. **Few confirmed: do not raise it yet.** Take the addresses from the log of the proxy in front of the site, when it keeps one, and block them in the firewall of the server or of its provider, never in `TRUSTED_PROXIES` or `EASYPANEL_PROXY`. Raise the ceiling after the codes stop growing (step 1 again).
+5. **The alert does not repeat on the same day.** After raising the ceiling, run step 1 again some hours later. The next day, put the usual value back if the raise was only for that day.
+
 ## What to watch in the logs
 
 No line has an address, phone, code or key. A Meta message id contains the phone number, so the log shows a hash of it (`message`), the same in the send and in its status.

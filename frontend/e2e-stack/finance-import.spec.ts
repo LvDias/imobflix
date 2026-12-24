@@ -1,6 +1,8 @@
-import type { Page } from "@playwright/test";
-import { createBook, createEntry, dialog, expectStatement, october, place, statement } from "./finance";
-import { button, expect, get, heading, region, send, signUpOwner, test, type Schemas } from "./test";
+import { randomInt } from "node:crypto";
+import type { BrowserContext, Page } from "@playwright/test";
+import { createBook, createEntry, dialog, expectStatement, october, place, statement, upload, type Book } from "./finance";
+import { databaseDump, expirePreview, serviceLogs } from "./stack";
+import { button, call, expect, get, heading, region, send, signUpOwner, test, type Schemas } from "./test";
 
 type Line = [day: string, amount: string, id: string, description: string];
 
@@ -149,4 +151,186 @@ test("a CSV of the bank says which column is which, and a value that can be read
     "Anúncio 9990 expense",
     "Comissão de Março 123456 income",
   ]);
+});
+
+const createAccount = async (context: BrowserContext, book: Book) =>
+  (await send<Schemas["AccountDto"]>(context, "POST", `/finance/books/${book.id}/accounts`, { name: "Conta Exemplo" })).id;
+const entriesOf = (context: BrowserContext, book: Book) =>
+  get<Schemas["EntryDto"][]>(context, `/finance/books/${book.id}/entries?year=2026&per_page=100`);
+const descriptions = async (context: BrowserContext, book: Book) =>
+  (await entriesOf(context, book)).map(({ description }) => description).sort();
+
+async function openPreview(page: Page, book: Book, lines: Line[]) {
+  await page.goto(place("/importar", book));
+  await choose(page, "outubro.ofx", ofx(lines));
+  await expect(heading(page, "Confira o que vai entrar", 2)).toBeVisible();
+}
+
+const sale: Line = ["02", "3000.00", "A1", "Recebimento de venda"];
+const ad: Line = ["12", "-80.00", "A4", "Anuncio em portal"];
+const coffee: Line = ["15", "-45.00", "A5", "Cafe com cliente"];
+
+test("lines that entered in another tab stop the whole import, and only what is left enters", async ({ page, context }) => {
+  await signUpOwner(context, "Ana");
+  const company = await createBook(context, "Empresa", "business");
+  await createAccount(context, company);
+  const other = await context.newPage();
+  await openPreview(page, company, [sale, ad]);
+  await openPreview(other, company, [sale, ad, coffee]);
+  for (const tab of [page, other]) {
+    await category(tab, sale[3]).selectOption("Vendas diretas");
+    await category(tab, ad[3]).selectOption("Marketing");
+  }
+  await category(other, coffee[3]).selectOption("Marketing");
+  await button(page, "Importar 2 lançamentos").click();
+  await expect(page.getByText("2 lançamentos importados em Conta Exemplo.")).toBeVisible();
+
+  await button(other, "Importar 3 lançamentos").click();
+  await expect(other.getByText("2 linhas mudaram de situação. Confira e importe de novo.")).toBeVisible();
+  for (const name of [sale[3], ad[3]]) await expect(line(other, name)).toContainText("Já importada");
+  expect(await descriptions(context, company)).toEqual([ad[3], sale[3]]);
+
+  await button(other, "Importar 1 lançamento").click();
+  await expect(other.getByText("1 lançamento importado em Conta Exemplo.")).toBeVisible();
+  await expect(other.getByText("2 linhas ficaram de fora: 2 já importadas.")).toBeVisible();
+  expect(await descriptions(context, company)).toEqual([ad[3], coffee[3], sale[3]]);
+});
+
+test("an import whose answer got lost is confirmed again and enters once", async ({ page, context }) => {
+  await signUpOwner(context, "Ana");
+  const company = await createBook(context, "Empresa", "business");
+  await createAccount(context, company);
+  await openPreview(page, company, [sale, ad]);
+  await category(page, sale[3]).selectOption("Vendas diretas");
+  await category(page, ad[3]).selectOption("Marketing");
+  await page.route("**/confirmation", async (route) => {
+    await route.fetch();
+    await route.abort();
+  }, { times: 1 });
+  await button(page, "Importar 2 lançamentos").click();
+  await expect(page.getByText("Não foi possível concluir. Verifique sua conexão e tente de novo.")).toBeVisible();
+  expect(await descriptions(context, company)).toEqual([ad[3], sale[3]]);
+  await button(page, "Importar 2 lançamentos").click();
+  await expect(page.getByText("2 lançamentos importados em Conta Exemplo.")).toBeVisible();
+  expect(await descriptions(context, company)).toEqual([ad[3], sale[3]]);
+});
+
+test("a preview past its 24 hours records nothing, and what was left out of a file is not kept", async ({ page, context }) => {
+  await signUpOwner(context, "Ana");
+  const company = await createBook(context, "Empresa", "business");
+  const account = await createAccount(context, company);
+  const mark = randomInt(100_000_000, 1_000_000_000);
+  const kept: Line = ["12", "-80.00", "A4", `Anuncio ${mark}`];
+  const leftOut: Line = ["15", "-45.00", "A5", `Particular ${mark}`];
+  const expired = page.getByText("Esta prévia não está mais disponível. Envie o arquivo de novo.");
+  await openPreview(page, company, [kept, leftOut]);
+  const address = page.url();
+  const id = new URL(address).searchParams.get("importacao");
+  if (!id) throw new Error("the address has no import");
+  await category(page, kept[3]).selectOption("Marketing");
+  await line(page, leftOut[3]).getByRole("checkbox").click();
+  expirePreview(id);
+  await button(page, "Importar 1 lançamento").click();
+  await expect(expired).toBeVisible();
+  await page.goto(address);
+  await expect(expired).toBeVisible();
+  expect(await entriesOf(context, company)).toEqual([]);
+
+  const bankNumber = `conta-${mark}`;
+  const notChosen = `Reservado ${mark}`;
+  const file = ofx([kept, ["15", "-45.00", "A5", notChosen]]).replace("<BANKTRANLIST>", `<BANKACCTFROM><ACCTID>${bankNumber}</BANKACCTFROM><BANKTRANLIST>`);
+  const again = await previewOf(context, company, account, file);
+  const chosen = { number: 1, situation: "new" as const, category: company.category("Marketing") };
+  expect((await confirm(context, company, again.id, [chosen])).status).toBe(200);
+  const dump = databaseDump();
+  expect([kept[3], notChosen, bankNumber].map((text) => dump.includes(text))).toEqual([true, false, false]);
+  for (const service of ["api", "web", "caddy", "postgres"]) expect(serviceLogs(service)).not.toContain(String(mark));
+});
+
+async function previewOf(context: BrowserContext, book: Book, account: string, content: string) {
+  const response = await upload(context, book.id, account, content);
+  expect(response.status(), await response.text()).toBe(201);
+  const { data } = (await response.json()) as Schemas["RegisteredStatementResponse"];
+  if (!data.import) throw new Error("no preview");
+  return data.import;
+}
+
+const confirm = (context: BrowserContext, book: Book, id: string, lines: Schemas["ChosenLineBody"][]) =>
+  call(context, "POST", `/finance/books/${book.id}/statement-imports/${id}/confirmation`, { lines });
+
+test("an entry explains one line of the file, and the identifier of the bank alone says nothing", async ({ context }) => {
+  await signUpOwner(context, "Ana");
+  const company = await createBook(context, "Empresa", "business");
+  const account = await createAccount(context, company);
+  const marketing = company.category("Marketing");
+  await createEntry(context, company, { category: "Marketing", date: "2026-10-10", amount: 1_000, description: "Café digitado" });
+  const read = (lines: Line[]) => previewOf(context, company, account, ofx(lines));
+  const situations = async (lines: Line[]) => (await read(lines)).lines.map(({ situation }) => situation);
+
+  const twoEqual: Line[] = [["10", "-10.00", "B1", "Cafe"], ["10", "-10.00", "B2", "Cafe"]];
+  const { id, lines } = await read(twoEqual);
+  expect(lines.map(({ situation }) => situation).sort()).toEqual(["new", "similar"]);
+  const chosen = lines.filter(({ situation }) => situation === "new");
+  const body = chosen.map(({ number, situation }) => ({ number, situation, category: marketing }));
+  expect((await confirm(context, company, id, body)).status).toBe(200);
+  expect(await entriesOf(context, company)).toHaveLength(2);
+  expect((await situations(twoEqual)).sort()).toEqual(["already_imported", "similar"]);
+
+  const bankId = twoEqual[chosen[0].number - 1][2];
+  expect(await situations([["10", "-12.00", bankId, "Cafe"], ["20", "-10.00", bankId, "Cafe"], ["10", "10.00", bankId, "Estorno"]])).toEqual(["new", "new", "new"]);
+  expect(await situations([["13", "-10.00", "C1", "Cafe"]])).toEqual(["similar"]);
+  expect(await situations([["14", "-10.00", "C1", "Cafe"]])).toEqual(["new"]);
+});
+
+test("two previews of one file confirmed at the same time enter once", async ({ context }) => {
+  await signUpOwner(context, "Ana");
+  const company = await createBook(context, "Empresa", "business");
+  const account = await createAccount(context, company);
+  for (const round of [1, 2, 3]) {
+    const file = ofx([["05", `-${round}0.00`, `D${round}`, "Placa"], ["06", `-${round}5.00`, `E${round}`, "Faixa"]]);
+    const first = await previewOf(context, company, account, file);
+    const second = await previewOf(context, company, account, file);
+    const lines = [1, 2].map((number) => ({ number, situation: "new" as const, category: company.category("Marketing") }));
+    const answers = await Promise.all([first, second, first].map(({ id }) => confirm(context, company, id, lines)));
+    const statuses = answers.map(({ status }) => status);
+    expect(statuses).toEqual(statuses[0] === 200 ? [200, 409, 200] : [409, 200, 409]);
+    expect(await entriesOf(context, company)).toHaveLength(2 * round);
+  }
+});
+
+test("an entry paired in another tab, or by two requests at once, gets one pair", async ({ page, context }) => {
+  await signUpOwner(context, "Ana");
+  const company = await createBook(context, "Empresa", "business");
+  const personal = await createBook(context, "Pessoal", "personal");
+  const withdraw = (description: string, amount: number) =>
+    createEntry(context, company, { category: "Retiradas dos sócios", date: "2026-10-08", amount, description });
+  const receive = (description: string, amount: number) =>
+    createEntry(context, personal, { category: "Outras receitas", date: "2026-10-10", amount, description });
+  await withdraw("Saque um", 50_000);
+  await withdraw("Saque dois", 50_000);
+  await receive("Veio da empresa", 50_000);
+
+  const other = await context.newPage();
+  const row = (tab: Page, description: string) => tab.getByRole("listitem").filter({ hasText: description });
+  const pair = (tab: Page, description: string) =>
+    row(tab, description).getByRole("button", { name: "Parear com Veio da empresa, 10/10/2026" });
+  for (const tab of [page, other]) await tab.goto(place("/conciliacao", company, { ano: "2026" }));
+  await expect(pair(other, "Saque dois")).toBeVisible();
+  await pair(page, "Saque um").click();
+  await expect(page.getByText("Lançamentos pareados.")).toBeVisible();
+  await pair(other, "Saque dois").click();
+  await expect(other.getByText("Este lançamento já tem par.")).toBeVisible();
+  await expect(other.getByRole("main")).toContainText(/Com parR\$\s500,00Sem par \(1\)R\$\s500,00/);
+  await expect(row(other, "Saque dois")).toContainText("Nenhum lançamento parecido no livro pessoal.");
+
+  const income = await receive("Outra entrada", 70_000);
+  const out = [await withdraw("Saque três", 70_000), await withdraw("Saque quatro", 70_000)];
+  const side = (book: Book, { id, version }: Schemas["EntryDto"]) => ({ book: book.id, id, version });
+  const answers = await Promise.all(
+    out.map((entry) => call(context, "POST", "/finance/pairs", { entry: side(company, entry), counterpart: side(personal, income) })),
+  );
+  expect(answers.map(({ status }) => status).sort()).toEqual([201, 409]);
+  const paired = await get<Schemas["ReconciledEntryDto"][]>(context, `/finance/reconciliation?company_book=${company.id}&personal_book=${personal.id}&year=2026&paired=true`);
+  expect(paired.map(({ counterpart }) => counterpart?.entry.description).sort()).toEqual(["Outra entrada", "Veio da empresa"]);
+  expect([(await entriesOf(context, company)).length, (await entriesOf(context, personal)).length]).toEqual([4, 2]);
 });

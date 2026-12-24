@@ -3,11 +3,20 @@ mod context;
 mod enterprise;
 mod infra;
 
-pub use application::ports::{Limit, Limits, Member, MemberDirectory, SiteFormLimits};
+pub use application::ports::{
+    ErasureEmail, Limit, Limits, Member, MemberDirectory, OwnerNoticeEmail, OwnerNoticeMailer,
+    PasswordCheck, SiteFormLimits,
+};
+pub use application::usecases::owner_notice::send_emails::SendOwnerNoticeEmailsUseCase;
 pub use context::CustomersContext;
-pub use infra::database::{NamedDeal, deal_names};
+pub use infra::database::{
+    AccountManagers, LastAnonymized, NamedDeal, RecordIds, RecordLock, deal_names, lock_records,
+    needs_answer_of, records_seen,
+};
 pub use infra::http::{ApiDoc, router};
-pub use infra::jobs::clean_up;
+pub use infra::jobs::{
+    apply_erasures, clean_up, erasure_emails, erasures, owner_notice_emails, send_owner_notices,
+};
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     let mut migrator = sqlx::migrate!("./migrations");

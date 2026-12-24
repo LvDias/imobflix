@@ -212,7 +212,7 @@ impl SiteLeadRepository for PostgresSiteLeadRepository {
             author_id: None,
             occurred_at: now,
             content: ActivityContent::History {
-                deal_id: lead.data().deal_id,
+                deal_id: Some(lead.data().deal_id),
                 change: HistoryChange::SiteForm {
                     contact_id: lead.data().contact_id,
                     form_name: submission.form_name.clone(),

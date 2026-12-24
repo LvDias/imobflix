@@ -14,7 +14,6 @@ use uuid::Uuid;
 
 use crate::application::pending_flow;
 use crate::application::ports::Secrets;
-use crate::application::second_step;
 use crate::application::usecases::session::end::{EndSessionRequest, EndSessionUseCase};
 use crate::application::usecases::session::end_all::EndAllSessionsUseCase;
 use crate::application::usecases::session::get_current_user::{
@@ -291,9 +290,9 @@ async fn sign_in(
             )?,
             SignInStatusDto::SignedIn,
         ),
-        SignInOutcome::VerificationRequired { user_id } => {
+        SignInOutcome::VerificationRequired { user } => {
             let flow = pending_flow::SIGN_UP;
-            let token = flow.issue(state.secrets.as_ref(), user_id, now);
+            let token = flow.issue(state.secrets.as_ref(), &user, now);
             let cookie = set_cookie(flow.cookie, &token, flow.lifetime)?;
             (
                 AppendHeaders(vec![(header::SET_COOKIE, cookie)]),
@@ -302,7 +301,7 @@ async fn sign_in(
         }
         SignInOutcome::SecondStepRequired { user } => {
             let flow = pending_flow::SECOND_STEP;
-            let token = second_step::issue(state.secrets.as_ref(), &user, now);
+            let token = flow.issue(state.secrets.as_ref(), &user, now);
             let cookie = set_cookie(flow.cookie, &token, flow.lifetime)?;
             (
                 AppendHeaders(vec![(header::SET_COOKIE, cookie)]),

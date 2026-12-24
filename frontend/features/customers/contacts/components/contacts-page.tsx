@@ -18,6 +18,8 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useLabels } from "@/features/customers/shared/api/use-labels";
 import { useIsInAgency, useOwnershipReviews } from "@/features/customers/shared/api/use-ownership";
+import { useUnseenNotices } from "@/features/customers/shared/api/use-owner-notices";
+import { useRequestsToAnswer } from "@/features/customers/shared/api/use-ownership-requests";
 import { profileLabels } from "@/features/customers/shared/components/contact-profiles";
 import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
@@ -61,6 +63,8 @@ export function ContactsPage() {
   const inAgency = useIsInAgency();
   const canManage = useCanManagePrivacy();
   const reviews = useOwnershipReviews(1, inAgency && canManage);
+  const toAnswer = useRequestsToAnswer().data?.meta.total ?? 0;
+  const unseen = useUnseenNotices().data?.meta.total ?? 0;
   const toReview = reviews.data?.meta.total ?? 0;
   const searchRef = useRef<HTMLInputElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -182,6 +186,26 @@ export function ContactsPage() {
               <Button asChild variant="outline" className="h-11 md:h-9">
                 <Link href="/clientes/revisar">Revisar quem trouxe ({toReview})</Link>
               </Button>
+            )}
+            {inAgency && (
+              <div className="flex flex-wrap gap-2 *:flex-1 md:*:flex-none">
+                <Button asChild variant="outline" className="h-11 md:h-9">
+                  <Link
+                    href="/clientes/pedidos"
+                    aria-label={`Pedidos sobre quem trouxe${toAnswer > 0 ? `, ${toAnswer} para responder` : ""}`}
+                  >
+                    Pedidos{toAnswer > 0 && ` (${toAnswer})`}
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" className="h-11 md:h-9">
+                  <Link
+                    href="/clientes/avisos"
+                    aria-label={`Avisos sobre os seus clientes${unseen > 0 ? `, ${unseen} ${unseen === 1 ? "novo" : "novos"}` : ""}`}
+                  >
+                    Avisos{unseen > 0 && ` (${unseen})`}
+                  </Link>
+                </Button>
+              </div>
             )}
           </div>
         }

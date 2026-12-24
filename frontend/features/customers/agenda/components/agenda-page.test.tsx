@@ -38,9 +38,11 @@ const drop = (id: unknown) => {
 
 describe("AgendaPage", () => {
   beforeEach(() => {
+    vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
     vi.stubGlobal("requestAnimationFrame", (callback: () => void) => setTimeout(callback));
     serveMembers([member(caio, "Caio Teste"), member(ana, "Ana Exemplo", true)]);
     rows = [];
+    return () => vi.useRealTimers();
   });
 
   it("groups the reader's own as late, today and next, with their numbers", async () => {
@@ -181,10 +183,10 @@ describe("AgendaPage", () => {
   });
 
   it.each([
-    ["the heading of Hoje, which stays", [followUp("hoje", 0), followUp("amanha", 1)], "heading", "Hoje (0)"],
-    ["the list, when it was the last one of all", [followUp("hoje", 0)], "region", "Follow-ups"],
+    ["the heading of Hoje, which stays", () => [followUp("hoje", 0), followUp("amanha", 1)], "heading", "Hoje (0)"],
+    ["the list, when it was the last one of all", () => [followUp("hoje", 0)], "region", "Follow-ups"],
   ])("moves the focus from the only one of today to %s", async (_, items, role, name) => {
-    rows = items;
+    rows = items();
     serveFollowUps(() => rows);
     server.use(
       http.delete("*/api/follow-ups/:id", ({ params }) => {
