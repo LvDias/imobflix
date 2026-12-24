@@ -5,6 +5,8 @@ use sqlx::{PgConnection, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::departure_requests::last_day;
+use super::postgres_departure_repository::erased_on_request;
 use super::{membership, stored};
 use crate::application::audit::deal_settled;
 use crate::application::repositories::traits::{
@@ -46,6 +48,8 @@ struct SummaryRow {
     commissions_to_answer: i64,
     contests_to_answer: i64,
     without_commission: i64,
+    open_requests: i64,
+    requests_until: Option<Date>,
 }
 
 impl From<SummaryRow> for DepartureSummary {
@@ -62,6 +66,8 @@ impl From<SummaryRow> for DepartureSummary {
             commissions_to_answer: row.commissions_to_answer,
             contests_to_answer: row.contests_to_answer,
             without_commission: row.without_commission,
+            open_requests: row.open_requests,
+            requests_until: row.requests_until,
         }
     }
 }
@@ -114,7 +120,7 @@ fn columns(value: Fee) -> (Option<i64>, Option<Decimal>) {
 }
 
 /// The first name and the last initial.
-fn short_name(name: &str) -> String {
+pub fn short_name(name: &str) -> String {
     let mut words = name.split_whitespace();
     let first = words.next().unwrap_or_default();
     match words.next_back().and_then(|last| last.chars().next()) {
@@ -247,7 +253,7 @@ fn summary_of(condition: &str) -> String {
     format!(
         "SELECT e.id, e.workspace_id, e.user_id, e.member_id, e.left_at, e.hold_days, \
          CASE WHEN e.ended_by_member_id <> e.member_id THEN e.ended_by_member_id END AS ended_by_member_id, \
-         counted.* FROM customers.departures e CROSS JOIN LATERAL (SELECT \
+         counted.*, asked.* FROM customers.departures e CROSS JOIN LATERAL (SELECT \
          count(*) FILTER (WHERE k.status = 'held') AS held_deals, \
          count(*) FILTER (WHERE m.id IS NOT NULL AND m.answer IS NULL) AS commissions_to_answer, \
          count(*) FILTER (WHERE c.contested_at IS NOT NULL AND c.answer IS NULL \
@@ -258,7 +264,14 @@ fn summary_of(condition: &str) -> String {
          AND k.departure_id = s.departure_id AND k.deal_id = s.deal_id \
          LEFT JOIN customers.departure_contests c ON c.workspace_id = s.workspace_id \
          AND c.departure_id = s.departure_id AND c.deal_id = s.deal_id \
-         {NEWEST_COMMISSION} WHERE s.workspace_id = e.workspace_id AND s.departure_id = e.id) counted WHERE {condition}"
+         {NEWEST_COMMISSION} WHERE s.workspace_id = e.workspace_id AND s.departure_id = e.id) counted \
+         CROSS JOIN LATERAL (SELECT count(*) AS open_requests, \
+         min({}) FILTER (WHERE r.kind = 'erasure' AND p.arrived_at IS NULL) AS requests_until \
+         FROM customers.departure_requests r LEFT JOIN customers.departure_packages p \
+         ON p.departure_id = r.departure_id AND p.contact_id = r.contact_id \
+         WHERE r.departure_id = e.id AND r.answer IS NULL AND r.customer_name IS NOT NULL \
+         AND NOT r.waits_for_hold) asked WHERE {condition}",
+        last_day("r", "(now() AT TIME ZONE 'America/Sao_Paulo')")
     )
 }
 
@@ -279,15 +292,15 @@ async fn lock_departure(
     .ok_or(UseCaseError::NotFound("departure"))
 }
 
-/// Whether someone who is or was in the deal was already anonymized: then the words are not kept.
+/// Whether someone who is or was in the deal was already erased on request: then the words are not kept.
 /// The history is never removed, so `deleted_at` only lets the index of the activities be used.
 async fn holds_someone_erased(
     conn: &mut PgConnection,
     user_id: Uuid,
     key: SettlementKey,
 ) -> Result<bool, UseCaseError> {
-    let are_erased: Vec<bool> = sqlx::query_scalar(
-        "SELECT c.anonymized_at IS NOT NULL FROM customers.contacts c \
+    let people: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT c.id FROM customers.contacts c \
          WHERE (c.workspace_id, c.id) IN ( \
          SELECT p.workspace_id, p.contact_id FROM customers.departures e \
          JOIN customers.deal_parties p ON p.workspace_id = e.workspace_id AND p.deal_id = $3 \
@@ -300,9 +313,16 @@ async fn holds_someone_erased(
     .bind(user_id)
     .bind(key.departure_id)
     .bind(key.deal_id)
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await?;
-    Ok(are_erased.contains(&true))
+    // Another query: the one that waited for the lock still reads the mark of the term as it was before.
+    let is_erased = erased_on_request();
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (SELECT FROM customers.contacts c WHERE c.id = ANY ($1) AND {is_erased})"
+    )))
+    .bind(&people)
+    .fetch_one(conn)
+    .await?)
 }
 
 struct Settlement {
@@ -459,6 +479,7 @@ impl DepartureRecordRepository for PostgresDepartureRecordRepository {
         actor: &Actor,
         key: SettlementKey,
         value: Fee,
+        replaces: Option<Uuid>,
     ) -> Result<(), UseCaseError> {
         let scope = Scope::from(actor);
         let side = DepartureSide::Agency(scope.workspace_id());
@@ -470,17 +491,23 @@ impl DepartureRecordRepository for PostgresDepartureRecordRepository {
                 "Este negócio já tinha terminado na saída e não recebe comissão aqui.",
             ));
         }
-        let is_accepted: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT FROM customers.departure_commissions \
-             WHERE workspace_id = $1 AND departure_id = $2 AND deal_id = $3 AND answer = 'accepted')",
+        // After one is accepted no other is recorded, so the accepted one is the newest.
+        let newest: Option<(Uuid, Option<String>)> = sqlx::query_as(
+            "SELECT id, answer FROM customers.departure_commissions \
+             WHERE workspace_id = $1 AND departure_id = $2 AND deal_id = $3 \
+             ORDER BY recorded_at DESC, id DESC LIMIT 1",
         )
         .bind(workspace_id)
         .bind(key.departure_id)
         .bind(key.deal_id)
-        .fetch_one(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await?;
-        if is_accepted {
+        let (newest, answer) = newest.unzip();
+        if answer.flatten().as_deref() == Some(CommissionAnswer::Accepted.as_str()) {
             return Err(refused("Esta comissão já foi aceita e não muda mais."));
+        }
+        if newest != replaces {
+            return Err(refused("Esta comissão mudou. Confira antes de salvar."));
         }
         let (cents, percentage) = columns(value);
         sqlx::query(

@@ -47,6 +47,15 @@ export function ErasureStatus({ request, isBroker }: Props) {
       </p>
     );
   }
+  // The customer left with the broker: nobody contests or attaches any more. A closing still waits for its answer.
+  if (request.is_only_agency_copy) {
+    return (
+      <p>
+        O cliente saiu com {broker}. Este pedido apaga só a cópia que ficou na imobiliária
+        {waits_for_answer ? "." : ", em breve."}
+      </p>
+    );
+  }
   const contested = contested_at && <>{isBroker ? "Você" : broker} contestou em {day(contested_at)}.</>;
   if (contested && !attached_at) {
     if (!attach_until || attach_until < today) {

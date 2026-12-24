@@ -6,13 +6,16 @@ use uuid::Uuid;
 
 use super::authorize;
 use crate::application::audit::contact_anonymized;
-use crate::application::repositories::traits::{AnonymizeResult, Erased, PrivacyRepository};
+use crate::application::repositories::traits::{
+    AnonymizeResult, Erased, PrivacyRepository, ShownToErase,
+};
 use crate::application::usecases::contact_document::delete_file;
 use crate::enterprise::value_objects::retention;
 
 pub struct AnonymizeContactRequest {
     pub id: Uuid,
     pub name: String,
+    pub shown: ShownToErase,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -57,6 +60,7 @@ impl AnonymizeContactUseCase {
                 actor.into(),
                 request.id,
                 &request.name,
+                &request.shown,
                 clock::now(),
                 &audit,
             )
@@ -102,6 +106,7 @@ mod tests {
         AnonymizeContactRequest {
             id: contact.id(),
             name: name.into(),
+            shown: ShownToErase::default(),
         }
     }
 
@@ -120,6 +125,7 @@ mod tests {
         let mut repository = InMemoryPrivacyRepository::default();
         repository.erased = Erased {
             property_ids: Vec::new(),
+            authorization_ids: Vec::new(),
             erasure_request_ids: Vec::new(),
             deal_ids: Vec::new(),
             contact_document_ids: vec![document],

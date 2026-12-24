@@ -31,10 +31,11 @@ pub struct OwnerContact {
     pub is_removed: bool,
 }
 
-/// Counted together with what the person reveals of customers.
+/// Counted together with what the person reveals, and the files they open, of customers.
 #[async_trait]
 pub trait RevealLimit: Send + Sync {
     async fn reserve(&self, actor: &Actor) -> Result<(), UseCaseError>;
+    async fn reserve_opening(&self, actor: &Actor) -> Result<(), UseCaseError>;
 }
 
 #[async_trait]

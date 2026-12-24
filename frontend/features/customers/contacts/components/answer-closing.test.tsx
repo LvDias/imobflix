@@ -29,6 +29,7 @@ const waiting: ErasureRequest = {
   contact_id: "bia",
   contact_name: "Bia Inventada",
   is_contact_removed: false,
+  is_only_agency_copy: false,
   broker_id: "caio",
   requested_by_id: "ana",
   created_at: "2026-12-29T15:00:00Z",
@@ -132,6 +133,19 @@ it("keeps the data with a yes, for the closings shown, and lands on the request"
   expect(await screen.findByText("Resposta registrada. Os dados ficam guardados.")).toBeInTheDocument();
   expect(sent).toEqual([{ keeps_data: true, closing_ids: ["a"] }]);
   await waitFor(() => expect(screen.getByRole("heading", { level: 2 })).toHaveFocus());
+});
+
+it.each<[string, Partial<ErasureRequest>]>([
+  ["the term still ran", {}],
+  ["the broker had contested", { contested_at: "2027-01-01T15:00:00Z", attach_until: "2027-01-13" }],
+])("says that a no erases the copy of the agency at once, although %s when the customer left", async (_, change) => {
+  rows = [{ ...waiting, is_only_agency_copy: true, ...change }];
+  open();
+  const form = await sheet();
+  await userEvent.click(await form.findByRole("radio", { name: /^Não, seguir com o pedido/ }));
+  expect(within(form.getByRole("status")).getByText("A cópia que ficou na imobiliária é apagada em seguida. Não dá para desfazer.")).toBeInTheDocument();
+  expect(form.queryByText(/Nada é apagado antes|nada é apagado\./)).not.toBeInTheDocument();
+  expect(form.getByRole("button", { name: "Responder e apagar" })).toBeInTheDocument();
 });
 
 it.each<[string, Partial<ErasureRequest>, RegExp]>([

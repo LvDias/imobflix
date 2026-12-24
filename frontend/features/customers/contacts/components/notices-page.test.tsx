@@ -321,3 +321,11 @@ describe("states", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
   });
 });
+
+it("leads owner and admin to the requests that who left recorded, without naming the customer", async () => {
+  notices = [notice("1", { kind: "customer_request", actor_id: null })];
+  renderSignedIn(<NuqsTestingAdapter><NoticesPage /></NuqsTestingAdapter>, read, "agency");
+  expect(await screen.findByText("Pedido de cliente registrado por um corretor que saiu")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Ver pedidos de clientes" })).toHaveAttribute("href", "/configuracoes/membros/saidas");
+  expect(screen.queryByText("Bia Inventada")).not.toBeInTheDocument();
+});

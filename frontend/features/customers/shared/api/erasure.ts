@@ -66,7 +66,9 @@ export function forgetDelivered(
 }
 
 const uuids = /[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/gi;
-// Commissions show the buyer, and the history who joined or left a deal, by name but without the id.
+// Commissions show the buyer, the history who joined or left a deal, and the record of a departure the customer of each
+// deal: by name but without the id.
+// So may the name of a file that stays with a property.
 const someoneWithoutId = "someone";
 
 // Next keeps earlier pages hidden in the document, also after their data left the cache or was read again without the
@@ -78,7 +80,9 @@ export function rememberShown(queryClient: QueryClient, shown: Set<string>) {
     if (queryKey[0] === "customers") {
       const text = JSON.stringify([queryKey, state.data]);
       for (const id of text.match(uuids) ?? []) shown.add(id);
-      if (text.includes('"kind":"party_')) shown.add(someoneWithoutId);
+      // The lists of departures have no customer, and Segurança and Membros read them on every visit.
+      const isDeparture = queryKey[1] === "departure-record" && queryKey[3] === "one";
+      if (text.includes('"kind":"party_') || text.includes('"kept_property_files":[{') || isDeparture) shown.add(someoneWithoutId);
     }
     if (queryKey[0] === "finance" && queryKey[1] === "commissions") shown.add(someoneWithoutId);
   });

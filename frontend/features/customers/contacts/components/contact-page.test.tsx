@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { File as NodeFile } from "node:buffer";
@@ -190,6 +190,26 @@ describe("data", () => {
     expect(order).toEqual([{ add: [launch.id], remove: [vip.id] }, 0]);
     expect(changes[0]).not.toHaveProperty("labels");
     expect(await within(await section("Perfil e origem")).findByText("Lançamento")).toBeInTheDocument();
+  });
+
+  it("saves a chosen label when the list of labels is gone and did not come back", async () => {
+    const sent: unknown[] = [];
+    contact = { ...bia, labels: [] };
+    server.use(
+      http.patch("*/api/contacts/:id/labels", async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ data: [launch, vip] });
+      }),
+    );
+    const { client } = open();
+    const dialog = await edit("Perfil e origem");
+    await userEvent.click(await within(dialog).findByRole("checkbox", { name: "VIP" }));
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: "Lançamento" }));
+    const list = client.getQueryCache().find({ queryKey: ["customers", "labels"] });
+    act(() => list?.setState({ data: undefined, dataUpdatedAt: 0, error: new Error("lost"), status: "error" }));
+    expect(await within(dialog).findByText("Não foi possível carregar.")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(sent).toEqual([{ add: [vip.id, launch.id], remove: [] }]));
   });
 
   it("goes to the section of the address, as the links of a deal ask", async () => {
@@ -430,6 +450,64 @@ describe("deals, timeline and removal", () => {
     expect(await within(deals).findByText("Visita · Vendedor")).toBeInTheDocument();
     expect(within(deals).getByRole("link", { name: "Negócio" })).toHaveAttribute("href", "/negocios/negocio");
     expect(within(deals).getByText("R$ 350.000,00")).toBeInTheDocument();
+  });
+
+  it("reads the timeline again when it is not known whether a conversation was saved", async () => {
+    let saved = false;
+    const note = { id: "nota", type: "record", version: 1, kind: "note", text: "Combinou a visita", occurred_at: "2026-12-01T15:00:00Z" };
+    server.use(
+      http.get("*/api/contacts/:id/timeline", () => list(saved ? [note] : [])),
+      http.post("*/api/activities", () => {
+        saved = true;
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await section("Linha do tempo");
+    await press("Registrar contato");
+    await userEvent.type(await screen.findByLabelText("Detalhes (opcional)"), "Combinou");
+    await press("Salvar");
+    expect(await screen.findByText("Combinou a visita")).toBeInTheDocument();
+  });
+
+  it("says that the timeline is not up to date when reading it again fails too, and tries again", async () => {
+    let reads = 0;
+    server.use(
+      http.get("*/api/contacts/:id/timeline", () => (++reads === 2 ? refuse(500) : list([]))),
+      http.post("*/api/activities", () => HttpResponse.error()),
+    );
+    open();
+    const timeline = within(await section("Linha do tempo"));
+    await timeline.findByText("Nada registrado ainda");
+    await press("Registrar contato");
+    await userEvent.type(await screen.findByLabelText("Detalhes (opcional)"), "Combinou");
+    await press("Salvar");
+    expect(await timeline.findByText("Não foi possível atualizar.")).toBeInTheDocument();
+    expect(timeline.getByText("Nada registrado ainda")).toBeInTheDocument();
+    await userEvent.click(timeline.getByText("Tentar novamente"), { pointerEventsCheck: 0 });
+    await waitFor(() => expect(timeline.queryByText("Não foi possível atualizar.")).not.toBeInTheDocument());
+    expect(reads).toBe(3);
+  });
+
+  it("says that the follow-ups are not up to date when reading them again fails too", async () => {
+    let lost = false;
+    server.use(
+      http.get("*/api/follow-ups", () => (lost ? refuse(500) : list([]))),
+      http.post("*/api/follow-ups", () => {
+        lost = true;
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    const followUps = within(await section("Follow-ups"));
+    await followUps.findByText("Nenhuma próxima ação.");
+    await press("Novo follow-up");
+    await userEvent.type(await screen.findByLabelText("O que fazer?"), "Ligar");
+    await press("Amanhã");
+    await screen.findByText(/\(você\)$/);
+    await press("Salvar");
+    expect(await followUps.findByText("Não foi possível atualizar.")).toBeInTheDocument();
+    expect(followUps.getByText("Tentar novamente")).toBeInTheDocument();
   });
 
   it("registers a conversation about this customer", async () => {

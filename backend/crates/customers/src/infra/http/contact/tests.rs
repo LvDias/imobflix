@@ -36,6 +36,7 @@ async fn app(pool: &PgPool) -> Router {
         storage: Arc::new(InMemoryStorage::default()),
         properties: crate::test_support::no_properties(),
         site_form_limits: Default::default(),
+        departures: Default::default(),
     })
 }
 

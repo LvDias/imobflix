@@ -10,14 +10,13 @@ use axum::extract::{DefaultBodyLimit, FromRequest, Path, Query, Request, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use shared_kernel::{Actor, ErrorBody, UseCaseError};
+use shared_kernel::{Actor, ErrorBody, UseCaseError, file_name_of_headers};
 use utoipa::OpenApi;
 use uuid::Uuid;
 
 use self::dto::{
     ContactDocumentLinkDto, ContactDocumentListResponse, ContactDocumentResponse,
     ListContactDocumentsQuery, RegisterContactDocumentQuery, RevealContactDocumentResponse,
-    file_name,
 };
 use crate::application::usecases::contact_document::PERMISSION;
 use crate::application::usecases::contact_document::list::{
@@ -157,7 +156,7 @@ async fn register_contact_document(
 ) -> Result<(StatusCode, Json<ContactDocumentResponse>), UseCaseError> {
     actor.require(PERMISSION)?;
     let Query(query) = query?;
-    let file_name = file_name(request.headers())?;
+    let file_name = file_name_of_headers(request.headers())?;
     let bytes = Bytes::from_request(request, &state)
         .await
         .map_err(unreadable_file)?;

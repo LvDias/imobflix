@@ -19,7 +19,9 @@ use crate::context::CustomersContext;
 use crate::enterprise::entities::{Activity, ActivityContent, ActivityData, ActivityTarget};
 use crate::enterprise::value_objects::RecordKind;
 use crate::infra::database::PostgresFollowUpRepository;
-use crate::test_support::{actor, encryption, insert_contact, insert_deal};
+use crate::test_support::{
+    actor, both_past_the_first_reading, encryption, insert_contact, insert_deal,
+};
 
 const BROKER: &[&str] = &["customer:read", "customer:write"];
 const OWNER: &[&str] = &["customer:read", "customer:write", "customer:manage"];
@@ -53,6 +55,7 @@ async fn app(pool: &PgPool, members: &[(Uuid, &Member)]) -> Router {
         passwords: Arc::new(crate::application::ports::fakes::FakePasswordCheck),
         properties: crate::test_support::no_properties(),
         site_form_limits: Default::default(),
+        departures: Default::default(),
         pool: pool.clone(),
         encryption: encryption(),
         members: Arc::new(directory),
@@ -182,6 +185,117 @@ async fn a_follow_up_is_created_changed_and_completed_once(pool: PgPool) {
     );
     for secret in ["reservado", "Atendeu", "Ana"] {
         assert!(audit.iter().all(|(_, text)| !text.contains(secret)));
+    }
+}
+
+async fn stored(pool: &PgPool) -> (i64, i64) {
+    sqlx::query_as(
+        "SELECT (SELECT count(*) FROM customers.follow_ups), (SELECT count(*) FROM kernel.outbox)",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_repeated_action_answers_the_first_follow_up_and_writes_nothing(pool: PgPool) {
+    let broker = actor(Uuid::now_v7(), BROKER);
+    let stranger = actor(Uuid::now_v7(), BROKER);
+    let me = member(broker.user_id(), "Rui Inventado", true);
+    let other = member(stranger.user_id(), "Lia Inventada", true);
+    let accounts = [
+        (broker.workspace_id(), &me),
+        (stranger.workspace_id(), &other),
+    ];
+    let app = app(&pool, &accounts).await;
+    let ana = insert_contact(&pool, broker.workspace_id(), "Ana Inventada").await;
+    let eva = insert_contact(&pool, stranger.workspace_id(), "Eva Inventada").await;
+    let body = |action_id: Option<Uuid>, action: &str| {
+        json!({
+            "action_id": action_id,
+            "action": action,
+            "due_on": "2026-12-30",
+            "assignee_id": me.id,
+            "contact_id": ana.id(),
+        })
+    };
+    let code = Some(Uuid::now_v7());
+
+    let first = send(&app, &broker, "POST", "/follow-ups", body(code, "Ligar")).await;
+    assert_eq!(first.0, 201, "{}", first.1);
+    let again = send(&app, &broker, "POST", "/follow-ups", body(code, "Ligar")).await;
+    assert_eq!(again, first);
+    let changed = send(&app, &broker, "POST", "/follow-ups", body(code, " ")).await;
+    assert_eq!(changed, first);
+    assert_eq!(stored(&pool).await, (1, 1));
+
+    let mut theirs = body(code, "Visitar");
+    theirs["assignee_id"] = json!(other.id);
+    theirs["contact_id"] = json!(eva.id());
+    let (status, theirs) = send(&app, &stranger, "POST", "/follow-ups", theirs).await;
+    assert_eq!(status, 201, "{theirs}");
+    assert_ne!(theirs["data"]["id"], first.1["data"]["id"]);
+    assert_eq!(theirs["data"]["contact"]["name"], "Eva Inventada");
+    for code in [Some(Uuid::now_v7()), None, None] {
+        let sent = send(&app, &broker, "POST", "/follow-ups", body(code, "Ligar")).await;
+        assert_eq!(sent.0, 201);
+        assert_ne!(sent.1["data"]["id"], first.1["data"]["id"]);
+    }
+    assert_eq!(stored(&pool).await, (5, 5));
+
+    let id = first.1["data"]["id"].as_str().unwrap();
+    let complete = format!("/follow-ups/{id}/complete");
+    assert_eq!(
+        send(&app, &broker, "POST", &complete, json!({})).await.0,
+        200
+    );
+    let done = send(&app, &broker, "POST", "/follow-ups", body(code, "Ligar")).await;
+    assert_eq!(done, first);
+
+    let removed = Some(Uuid::now_v7());
+    let (_, created) = send(&app, &broker, "POST", "/follow-ups", body(removed, "Ligar")).await;
+    let uri = format!("/follow-ups/{}", created["data"]["id"].as_str().unwrap());
+    assert_eq!(send(&app, &broker, "DELETE", &uri, json!({})).await.0, 200);
+    let before = stored(&pool).await;
+    let gone = send(&app, &broker, "POST", "/follow-ups", body(removed, "Ligar")).await;
+    assert_eq!(gone.0, 404);
+    let colleague = actor(broker.workspace_id(), OWNER);
+    let refused = send(&app, &colleague, "POST", "/follow-ups", body(code, "Ligar")).await;
+    assert_eq!((refused.0, &refused.1), (404, &gone.1));
+    let reader = actor(broker.workspace_id(), &["customer:read"]);
+    let refused = send(&app, &reader, "POST", "/follow-ups", body(code, "Ligar")).await;
+    assert_eq!(refused.0, 403);
+    let mut invalid = body(None, "Ligar");
+    invalid["action_id"] = json!("abc");
+    let refused = send(&app, &broker, "POST", "/follow-ups", invalid).await;
+    assert_eq!(refused.0, 422);
+    assert_eq!(refused.1["error"]["field"], "action_id");
+    assert_eq!(stored(&pool).await, before);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_same_action_at_the_same_time_registers_one_follow_up(pool: PgPool) {
+    let broker = actor(Uuid::now_v7(), BROKER);
+    let me = member(broker.user_id(), "Rui Inventado", true);
+    let app = app(&pool, &[(broker.workspace_id(), &me)]).await;
+    let ana = insert_contact(&pool, broker.workspace_id(), "Ana Inventada").await;
+    for round in 1..=5 {
+        let body = json!({
+            "action_id": Uuid::now_v7(),
+            "action": "Ligar",
+            "due_on": "2026-12-30",
+            "assignee_id": me.id,
+            "contact_id": ana.id(),
+        });
+        let (one, other) = both_past_the_first_reading(
+            &pool,
+            send(&app, &broker, "POST", "/follow-ups", body.clone()),
+            send(&app, &broker, "POST", "/follow-ups", body.clone()),
+        )
+        .await;
+        assert_eq!(one.0, 201, "{}", one.1);
+        assert_eq!(one, other);
+        assert_eq!(stored(&pool).await, (round, round));
     }
 }
 

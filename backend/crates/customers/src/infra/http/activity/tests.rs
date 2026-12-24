@@ -11,10 +11,18 @@ use time::format_description::well_known::Rfc3339;
 use tower::ServiceExt;
 use uuid::Uuid;
 
+use crate::application::audit::contact_anonymized;
 use crate::application::ports::Member;
 use crate::application::ports::fakes::{InMemoryLimits, InMemoryMemberDirectory};
+use crate::application::repositories::traits::{
+    AnonymizeResult, Erased, PrivacyRepository, ShownToErase,
+};
+use crate::application::scope::Scope;
 use crate::context::CustomersContext;
-use crate::test_support::{actor, encryption, insert_contact, insert_deal};
+use crate::infra::database::PostgresPrivacyRepository;
+use crate::test_support::{
+    actor, both_past_the_first_reading, broker, encryption, insert_contact, insert_deal,
+};
 
 const BROKER: &[&str] = &["customer:read", "customer:write"];
 const OWNER: &[&str] = &["customer:read", "customer:write", "customer:manage"];
@@ -54,6 +62,7 @@ async fn app(pool: &PgPool, people: &[(&Actor, &str)]) -> Router {
         passwords: Arc::new(crate::application::ports::fakes::FakePasswordCheck),
         properties: crate::test_support::no_properties(),
         site_form_limits: Default::default(),
+        departures: Default::default(),
         pool: pool.clone(),
         encryption: encryption(),
         members: Arc::new(members),
@@ -307,6 +316,216 @@ async fn every_change_of_a_deal_reads_with_names_and_without_ids(pool: PgPool) {
 
     assert_eq!(status, 200, "{body}");
     assert_eq!(json!(list(&body, "change")), json!(expected));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_repeated_action_answers_the_first_record_and_writes_nothing(pool: PgPool) {
+    let broker = actor(Uuid::now_v7(), BROKER);
+    let stranger = actor(Uuid::now_v7(), BROKER);
+    let app = app(&pool, &[(&broker, "Rui Inventado")]).await;
+    let ana = insert_contact(&pool, broker.workspace_id(), "Ana Inventada").await;
+    let eva = insert_contact(&pool, stranger.workspace_id(), "Eva Inventada").await;
+    let deal = insert_deal(&pool, &[&ana]).await;
+    let start = stored(&pool).await;
+    let when = minutes_ago(5);
+    let body = |action_id: Option<Uuid>, text: &str| {
+        json!({
+            "action_id": action_id,
+            "contact_id": ana.id(),
+            "kind": "note",
+            "occurred_at": when,
+            "text": text,
+        })
+    };
+    let register =
+        async |who: &Actor, body: Value| send(&app, who, "POST", "/activities", body).await;
+    let code = Some(Uuid::now_v7());
+
+    let first = register(&broker, body(code, "Conversa inventada")).await;
+    assert_eq!(first.0, 201, "{}", first.1);
+    for text in ["Conversa inventada", " "] {
+        assert_eq!(register(&broker, body(code, text)).await, first);
+    }
+    assert_eq!(stored(&pool).await - start, 2);
+
+    let mut theirs = body(code, "Outra conta");
+    theirs["contact_id"] = json!(eva.id());
+    let (status, theirs) = register(&stranger, theirs).await;
+    assert_eq!(status, 201, "{theirs}");
+    assert_eq!(theirs["data"]["contact_id"], json!(eva.id()));
+    let on_the_deal = json!({
+        "action_id": Uuid::now_v7(), "deal_id": deal.id(), "kind": "call", "occurred_at": when,
+    });
+    let of_deal = register(&broker, on_the_deal.clone()).await;
+    assert_eq!(of_deal.0, 201);
+    assert_eq!(register(&broker, on_the_deal).await, of_deal);
+    for code in [Some(Uuid::now_v7()), None, None] {
+        let sent = register(&broker, body(code, "Conversa inventada")).await;
+        assert_eq!(sent.0, 201);
+        assert_ne!(sent.1["data"]["id"], first.1["data"]["id"]);
+    }
+    assert_eq!(stored(&pool).await - start, 12);
+
+    let uri = format!("/activities/{}", first.1["data"]["id"].as_str().unwrap());
+    let colleague = actor(broker.workspace_id(), OWNER);
+    let not_theirs = register(&colleague, body(code, "Conversa inventada")).await;
+    assert_eq!(not_theirs.0, 404);
+    let reader = actor(broker.workspace_id(), &["customer:read"]);
+    assert_eq!(register(&reader, body(code, "Oi")).await.0, 403);
+    let mut invalid = body(None, "Oi");
+    invalid["action_id"] = json!("abc");
+    let refused = register(&broker, invalid).await;
+    assert_eq!(refused.0, 422);
+    assert_eq!(refused.1["error"]["field"], "action_id");
+    assert_eq!(send(&app, &broker, "DELETE", &uri, json!({})).await.0, 200);
+    let before = stored(&pool).await;
+    assert_eq!(register(&broker, body(code, "Oi")).await, not_theirs);
+    assert_eq!(stored(&pool).await, before);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_repeated_action_is_not_found_by_who_no_longer_sees_the_customer(pool: PgPool) {
+    let author = broker(Uuid::now_v7());
+    let app = app(&pool, &[]).await;
+    let ana = insert_contact(&pool, author.workspace_id(), "Ana Inventada").await;
+    let give_to = async |member_id: Option<Uuid>| {
+        sqlx::query("UPDATE customers.contacts SET ownership = 'agency', assignee_member_id = $2 WHERE id = $1")
+            .bind(ana.id())
+            .bind(member_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+    };
+    let body = json!({
+        "action_id": Uuid::now_v7(), "contact_id": ana.id(), "kind": "note",
+        "occurred_at": minutes_ago(5), "text": "Conversa inventada",
+    });
+    give_to(author.agency_member_id()).await;
+    let first = send(&app, &author, "POST", "/activities", body.clone()).await;
+    assert_eq!(first.0, 201, "{}", first.1);
+    let before = stored(&pool).await;
+
+    give_to(Some(Uuid::now_v7())).await;
+    let (status, answer) = send(&app, &author, "POST", "/activities", body.clone()).await;
+    assert_eq!(status, 404, "{answer}");
+    assert!(!answer.to_string().contains("Conversa"));
+    assert_eq!(stored(&pool).await, before);
+
+    give_to(author.agency_member_id()).await;
+    assert_eq!(
+        send(&app, &author, "POST", "/activities", body).await,
+        first
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_repeated_action_brings_back_no_text_of_an_anonymized_customer(pool: PgPool) {
+    let author = actor(Uuid::now_v7(), BROKER);
+    let workspace_id = author.workspace_id();
+    let app = app(&pool, &[]).await;
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let deal = insert_deal(&pool, &[&ana]).await;
+    let [of_contact, of_deal] =
+        [("contact_id", ana.id()), ("deal_id", deal.id())].map(|(target, id)| {
+            json!({
+                "action_id": Uuid::now_v7(), target: id, "kind": "note",
+                "occurred_at": minutes_ago(5), "text": "Conversa inventada",
+            })
+        });
+    for body in [&of_contact, &of_deal] {
+        let (status, answer) = send(&app, &author, "POST", "/activities", body.clone()).await;
+        assert_eq!(status, 201, "{answer}");
+    }
+
+    let audit = |erased: &Erased| contact_anonymized(&author, ana.id(), erased);
+    let everything = Scope::everything_in(workspace_id);
+    let erased = PostgresPrivacyRepository::new(
+        pool.clone(),
+        encryption(),
+        crate::test_support::no_properties(),
+    )
+    .anonymize(
+        everything,
+        ana.id(),
+        "Ana Inventada",
+        &ShownToErase::default(),
+        clock::now(),
+        &audit,
+    )
+    .await
+    .unwrap();
+    assert!(matches!(erased, AnonymizeResult::Anonymized(_)));
+    let before = stored(&pool).await;
+
+    let (status, answer) = send(&app, &author, "POST", "/activities", of_contact).await;
+    assert_eq!(status, 404, "{answer}");
+    let (status, answer) = send(&app, &author, "POST", "/activities", of_deal).await;
+    assert_eq!(
+        (status, &answer["data"]["text"]),
+        (201, &Value::Null),
+        "{answer}"
+    );
+    assert_eq!(stored(&pool).await, before);
+    let texts: Vec<Option<String>> =
+        sqlx::query_scalar("SELECT body FROM customers.activities WHERE action_id IS NOT NULL")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(texts, [None, None]);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_repeated_proposal_in_an_agency_holds_the_deal_once(pool: PgPool) {
+    let author = actor(Uuid::now_v7(), BROKER).in_agency(Uuid::now_v7());
+    let app = app(&pool, &[]).await;
+    let ana = insert_contact(&pool, author.workspace_id(), "Ana Inventada").await;
+    let deal = insert_deal(&pool, &[&ana]).await;
+    let body = json!({
+        "action_id": Uuid::now_v7(), "deal_id": deal.id(), "kind": "proposal",
+        "occurred_at": minutes_ago(5), "amount_cents": 100,
+    });
+    let (one, other) = both_past_the_first_reading(
+        &pool,
+        send(&app, &author, "POST", "/activities", body.clone()),
+        send(&app, &author, "POST", "/activities", body.clone()),
+    )
+    .await;
+    let later = send(&app, &author, "POST", "/activities", body).await;
+    assert_eq!(one.0, 201, "{}", one.1);
+    assert_eq!([&other, &later], [&one, &one]);
+
+    let facts: Vec<(Uuid, Option<Uuid>, bool)> =
+        sqlx::query_as("SELECT deal_id, activity_id, ended_at IS NULL FROM customers.hold_facts")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let id: Uuid = one.1["data"]["id"].as_str().unwrap().parse().unwrap();
+    assert_eq!(facts, [(deal.id(), Some(id), true)]);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_same_action_at_the_same_time_registers_one_record(pool: PgPool) {
+    let broker = actor(Uuid::now_v7(), BROKER);
+    let app = app(&pool, &[(&broker, "Rui Inventado")]).await;
+    let ana = insert_contact(&pool, broker.workspace_id(), "Ana Inventada").await;
+    let start = stored(&pool).await;
+    for round in 1..=5 {
+        let body = json!({
+            "action_id": Uuid::now_v7(),
+            "contact_id": ana.id(),
+            "kind": "call",
+            "occurred_at": minutes_ago(5),
+        });
+        let (one, other) = both_past_the_first_reading(
+            &pool,
+            send(&app, &broker, "POST", "/activities", body.clone()),
+            send(&app, &broker, "POST", "/activities", body.clone()),
+        )
+        .await;
+        assert_eq!(one.0, 201, "{}", one.1);
+        assert_eq!(one, other);
+        assert_eq!(stored(&pool).await - start, 2 * round);
+    }
 }
 
 #[sqlx::test(migrations = "./migrations")]

@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
 use shared_kernel::{Actor, UseCaseError};
@@ -62,6 +63,7 @@ impl Limits for InMemoryLimits {
 pub struct InMemoryMemberDirectory {
     members: Vec<(Uuid, Member)>,
     public_name: Option<String>,
+    accounts_read: AtomicUsize,
 }
 
 impl InMemoryMemberDirectory {
@@ -75,6 +77,11 @@ impl InMemoryMemberDirectory {
             public_name: name.map(String::from),
             ..Self::default()
         }
+    }
+
+    /// How many times an individual account was asked for.
+    pub fn accounts_read(&self) -> usize {
+        self.accounts_read.load(Ordering::Relaxed)
     }
 }
 
@@ -98,6 +105,7 @@ impl MemberDirectory for InMemoryMemberDirectory {
     }
 
     async fn individual_account_of(&self, user_id: Uuid) -> Result<Option<Uuid>, UseCaseError> {
+        self.accounts_read.fetch_add(1, Ordering::Relaxed);
         let mut members = self.members.iter();
         let own = members.find(|(_, member)| {
             member.user_id == user_id && member.is_owner && !member.is_in_agency

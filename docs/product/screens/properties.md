@@ -55,6 +55,7 @@ The tab title is "Imóvel · {brand}", never the address or the owner. The addre
 | "Buscar por título, código ou condomínio" | `busca` | search, 300 ms |
 | "Finalidade" | `finalidade` | "Todas", "Venda", "Locação". A property of both appears in either |
 | "Situação" | `situacao` | "No mercado" (default: Disponível and Reservado), then the five, "Todas" |
+| "Autorização" (P2b) | `autorizacao` | "Todas", "Em vigor", "Vencendo ou vencida", "Sem autorização". With "Finalidade", only what counts for it. "Em vigor" includes the ones about to end; "Sem autorização", the ones that did not start yet |
 | "Categoria" | `categoria` | the 17, in `optgroup`: "Residencial", "Comercial", "Terreno", "Rural" |
 | "Cidade", "Bairro" | `cidade`, `bairro` | selects with what the account has (†). The city carries its state, as "Goiânia-GO": two states can have a city with the same name. "Bairro" waits for the city: "Escolha a cidade antes." |
 | "Preço de", "até" | `de`, `ate` | `MoneyField`. With "Venda", the sale price; with "Locação", the rent without the other charges. With "Todas", off: "Escolha Venda ou Locação para filtrar por preço." |
@@ -165,6 +166,32 @@ The first section. Not designed before the build: the choices below are of the b
 - An order changed elsewhere: "As fotos deste imóvel mudaram em outro lugar. Confira a ordem e tente de novo.", with the new order on the screen.
 - Who only reads sees the photos and the captions. Empty: "Nenhuma foto."
 
+### "Autorização para anunciar" (P2b)
+
+After "Localização". Not designed before the build: texts and choices below are of the build, for review †.
+
+- **With only `property:read`:** the situation, the start and the end, from their own route, and nothing else is requested. "De 01/01/2026 a 31/12/2026" or "Desde 01/01/2026, prazo indeterminado". None: "Sem autorização para anunciar". A property for sale and rent has a line for each purpose.
+- Badges: "Ainda não começou", "Em vigor", "Vence em breve", "Vencida", "Encerrada", "Substituída".
+- **With `customer:document`:** each authorization with everything that was agreed; "Falta o arquivo assinado."; "Alterações", with who, when and the names of the fields. The ones whose place was taken are under "Autorizações anteriores (n)", where only the signed file can still be sent or replaced.
+- **"Registrar autorização",** `FormSheet`: "Quem autorizou" (already checked when there is only one owner), "A quem foi dada", "Finalidade", "Início", "Prazo" ("Tem data para acabar" + "Fim", or "Prazo indeterminado"), "Exclusiva" + "Exclusividade até (opcional)", "Honorários combinados" ("Não informar", "Em porcentagem", "Em reais"), "Arquivo assinado (opcional)". Nothing that has legal weight comes chosen. When there is one already: "A partir do início, ela toma o lugar da atual da mesma finalidade. A anterior fica guardada."
+- **Lost answer** with the sheet already discarded: "Não deu para confirmar se a autorização foi registrada. Confira na lista antes de registrar de novo." †
+- An open sheet stays, with what was typed, when another tab takes the place of the authorization or removes the last owner. "Recarregar" that no longer finds the authorization: "Esta autorização não existe mais. O que você digitou não foi salvo." †, with the focus and without the button; the sheet stays, to copy the text.
+- Without owners: "Para registrar uma autorização, adicione antes um proprietário ao imóvel." + "Ir para Proprietários".
+- **"Corrigir":** who gave it and left the property stays in the list as "{nome} (não é mais proprietário)", or "(cliente removido)" for an owner whose record was removed. "Fim" before a last day already given: "O fim não pode ser antes do último dia, {data}." † Unchecking somebody with the file sent: "O arquivo assinado continua guardado. Se ele tiver dados de quem você tirou, troque o arquivo depois de salvar."
+- **"Encerrar":** "Último dia", between the start and the end. Also for one that expired, which ends the notice. After it, "Mudar último dia". The record says "Último dia" until that day passes, then "Encerrada, com último dia em".
+- **"Trocar arquivo":** has to check "Apagar o arquivo atual e guardar o novo no lugar". Not checked: "Confirme para trocar o arquivo."
+
+**Início (P2b),** after "Avisos novos", only when there is one: "Autorizações vencendo ou vencidas" (n) †, the first 5: title with the link, code, purpose, "Vence em 28/12/2026" with "Últimos dias" † in the last 7, or "Venceu em 20/12/2026" with "Vencida". "Ver imóveis" opens the list with the filter. The block counts authorizations and the list counts properties, so the numbers may differ. Loading and failing show nothing, as in the other notices.
+
+### "Arquivos" (P2b)
+
+After "Matrícula", only with `customer:document`; sending and removing also need `property:write`. Not designed before the build: the choices below are of the build, for review †.
+
+- The list and the sending are the ones of a customer's files: kind, name, size, day, "Abrir" in a new tab, "Remover" ("Ele será apagado de vez."), one file at a time, PDF, JPG, PNG or WebP, up to 20 MB and 50 files. Kinds: "Matrícula", "IPTU", "Planta", "Outro".
+- "A planta que você quer mostrar com as fotos vai em Fotos, como imagem." †
+- "Cada abertura fica registrada na auditoria." Empty: "Nenhum arquivo."
+- Not read nor shown after the owner was anonymized: the API keeps no file of it.
+
 ### Possible duplicate
 
 On saving "Localização" with the same CEP, number and complement, or "Matrícula" with the same number (P1b), as another property of the account (†): nothing is saved at the first press. `Alert` between the fields and the buttons, focus on it: "**Este imóvel já está cadastrado?**", each as a link in a new tab: "IM-0031, Apartamento de 3 quartos, Setor Bueno. Mesmo endereço." or "Mesma matrícula." The button becomes "Salvar mesmo assim". Changing one of those fields starts again. The same way as `PossibleMatches`.
@@ -174,7 +201,7 @@ On saving "Localização" with the same CEP, number and complement, or "Matrícu
 - `<ul>`: name (link to the record), WhatsApp, "Tirar deste imóvel" (accessible name with the person's name). Empty: "Nenhum proprietário informado." + "Adicionar proprietário".
 - **"Adicionar proprietário":** `FormSheet`, `ContactSearch` or a new customer with name and WhatsApp, `PossibleMatches` included. "O proprietário entra em Clientes. Isso não cria um negócio." A new one has the fields of any quick registration, with the source "Captação" already chosen. Already there: "Já é proprietário", cannot be picked. Toast "Proprietário adicionado."
 - 10: "Este imóvel já tem o máximo de proprietários.", without the button.
-- "Tirar": `ConfirmDialog` "Tirar {nome} deste imóvel?", "O cadastro do cliente continua.", "Tirar". Focus on the next row or the heading.
+- "Tirar": `ConfirmDialog` "Tirar {nome} deste imóvel?", "O cadastro do cliente continua. As autorizações que ele já deu não mudam." †, "Tirar". Focus on the next row or the heading.
 - No CPF and no document here: they are in the customer's record, with its rules.
 
 ### "Negócios"
@@ -230,13 +257,16 @@ After "Negócios", only for who has `property:read` and only when the person own
 
 **"Anonimizar",** customer who owns properties, also removed ones. After the deals, `h3` "Imóveis desta pessoa", two lists, each only if it has items:
 
-- **Nobody else owns it:** "Nestes imóveis não há outro proprietário. Quase tudo é apagado:" and the list (code, title). Under it: "Sai: endereço, bairro, matrícula, título, descrição, áreas, características, condomínio, IPTU, condições de venda e locação, anotações e fotos. Fica: código, finalidade, categoria, cidade, preços de venda e de aluguel e negócios. O imóvel vai para Fora do mercado e não pode mais ser editado." Then: "Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa."
-- **Another owner stays:** "Estes imóveis têm outro proprietário e continuam como estão, com as fotos. Confira se os textos citam quem pediu:" with links to each. Then the same sentence about the copy of the title.
+- **Nobody else owns it:** "Nestes imóveis não há outro proprietário. Quase tudo é apagado:" and the list (code, title). Under it: "Sai: endereço, bairro, matrícula, título, descrição, áreas, características, condomínio, IPTU, condições de venda e locação, anotações, fotos, arquivos e a autorização para anunciar que só esta pessoa deu [, menos os arquivos da lista abaixo]. Fica: código, finalidade, categoria, cidade, preços de venda e de aluguel e negócios. O imóvel vai para Fora do mercado e não pode mais ser editado." Then: "Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa."
+- **Another owner stays:** "Estes imóveis têm outro proprietário e continuam como estão, com as fotos e os arquivos [, menos as autorizações apagadas da lista abaixo]. Confira se citam quem pediu:" with links to each. Then the same sentence about the copy of the title.
+- **"Autorizações para anunciar" (P2b)** †, `h3`, only when the person gave any, also when they own nothing: "A autorização que só esta pessoa deu é apagada, também em imóvel que não é mais dela:" and "A autorização que outra pessoa também deu continua, sem o nome desta:", or, with any signed file among them, "A autorização que outra pessoa também deu continua. O nome desta sai do cadastro, mas o arquivo assinado fica como está, com os dados dela:", because the content of the file does not change; each with its properties: "IM-0042: 1 autorização, com o arquivo assinado", "2 autorizações, 1 com arquivo assinado". The file is only mentioned where there is one. The button of the confirmation reads them.
+- **What would be erased changed (409 `conflict`)** †: "Anonimizar" sends the ids of the properties without another owner, removed ones too, and of the authorizations to erase, as they are on the screen, never of a preview read again behind it. When the API would erase anything else, nothing is erased: the sheet reads the preview again, shows the new lists and, with the focus, "O que será apagado mudou, e nada foi apagado ainda. Confira a lista e digite o nome de novo." Only the typed name is emptied, and the ticks stay, and nothing is sent again without a new click. If the new list does not load: "O que será apagado mudou, e nada foi apagado ainda. Não foi possível carregar a lista nova: digite o nome e tente de novo." When the request to the agency was already sent, the notice starts with "O pedido à imobiliária já foi enviado.", and the new click does not send it again.
+- **"Arquivos e fotos que ficam" (P2b)** †, or "Arquivos que ficam", "Fotos que ficam": `h3`, only when there is any, also of properties the person no longer owns but gave an authorization for. By property: code (link in a new tab, or "(removido)" without a link), "{tipo}: {nome do arquivo}", "12 fotos". Above: "Podem ter dados desta pessoa. Confira antes de continuar."; with files, "Se precisar, troque antes estes arquivos por uma cópia sem os dados desta pessoa."; when one is of a property about to be left without an owner, "O imóvel que ficar sem proprietário não pode mais ser editado: depois, não dá mais para trocar o arquivo."; when one is of a removed property, "Os arquivos de um imóvel removido só abrem depois de restaurar o imóvel." Last, with Imóveis on, always: "Imóveis que já foram desta pessoa e que ela não autorizou anunciar não aparecem aqui, e os textos e arquivos deles podem ainda citar o nome dela." † The same in "Pedir para apagar", where, when any property, authorization, file or photo is listed, it ends with "É o que vale hoje. Pode mudar até o dia em que os dados forem apagados." †
 - **[confirmar]** The 5 years after a closed deal follow the form of today, "Ainda não é possível anonimizar", with "Esta pessoa era proprietária do imóvel de um negócio fechado em {data}." when that is the reason (†).
 
 **The property after it.** `h1` is the automatic title, "Apartamento, Goiânia"; `Alert`, neutral: "Os dados deste imóvel foram apagados a pedido do proprietário. Ele não pode mais ser editado." Only prices, deals and history show. No "Editar", "Mudar situação", "Criar negócio", photo or file; "Falta preencher" is not rendered. "Remover imóvel" stays. In the search of a deal it does not appear.
 
-**"Exportar dados":** the list of what goes gains "imóveis de que é proprietário, inclusive os removidos, com endereço, matrícula, preços, descrição e anotações" and "As fotos dos imóveis ficam de fora.", until P2b.
+**"Exportar dados":** the list of what goes gains "imóveis de que é proprietário, inclusive os removidos, com endereço, matrícula, preços, descrição e anotações" and, from P2b, "e as autorizações para anunciar que esta pessoa deu. As fotos e os arquivos dos imóveis entram só como lista, sem o conteúdo: abra cada um no imóvel e cubra os dados de outras pessoas antes de entregar. Os de um imóvel removido só abrem depois de restaurar o imóvel." †
 
 **"Unir":** what comes together gains "imóveis". **"Remover cliente"** who owns a property is refused (409): the message of the API, and "Imóveis" of the record right above it, with "Tire a pessoa destes imóveis antes de remover."
 

@@ -1,0 +1,144 @@
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, ApiError } from "@/lib/api/client";
+import type { components } from "@/lib/api/schema";
+
+type Schemas = components["schemas"];
+
+export type SettledDeal = Schemas["SettledDealDto"];
+export type MyDeparture = Schemas["MyDepartureDto"];
+export type MemberDeparture = Schemas["MemberDepartureDto"];
+
+export type FoundCustomer = Schemas["FoundCustomerDto"];
+export type CustomerRequest = Schemas["CustomerRequestDto"];
+
+export type BrokerRequest = Schemas["BrokerRequestDto"];
+export type SearchedCustomer = { number: string; name: string };
+export type NewCustomerRequest = Schemas["RecordCustomerRequestBody"];
+
+export const departuresPerPage = 20;
+const recordKey = ["customers", "departure-record"];
+
+type Result<Data> = Promise<{ data?: Data; error?: ConstructorParameters<typeof ApiError>[1]; response: Response }>;
+
+async function whole<Data>(request: Result<Data>) {
+  const { data, error, response } = await request;
+  if (!data) throw new ApiError(response, error);
+  return data;
+}
+
+async function done(request: Result<unknown>) {
+  const { error, response } = await request;
+  if (!response.ok) throw new ApiError(response, error);
+}
+
+export function useMyDepartures(page: number) {
+  return useQuery({
+    queryKey: [...recordKey, "mine", "list", page],
+    queryFn: ({ signal }) =>
+      whole(api.GET("/api/departures", { params: { query: { page, per_page: departuresPerPage } }, signal })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useMyDeparture(id: string) {
+  return useQuery({
+    queryKey: [...recordKey, "mine", "one", id],
+    queryFn: ({ signal }) => whole(api.GET("/api/departures/{id}", { params: { path: { id } }, signal })),
+  });
+}
+
+// "one" in the key: it says the name of customers, so a tab that read it is replaced when one is erased.
+export function useCustomerRequests(id: string) {
+  return useQuery({
+    queryKey: [...recordKey, "mine", "one", id, "requests"],
+    queryFn: async ({ signal }) =>
+      (await whole(api.GET("/api/departures/{id}/requests", { params: { path: { id } }, signal }))).data,
+  });
+}
+
+export function useMemberDepartures(page: number, enabled: boolean) {
+  return useQuery({
+    queryKey: [...recordKey, "members", "list", page],
+    enabled,
+    queryFn: ({ signal }) =>
+      whole(api.GET("/api/member-departures", { params: { query: { page, per_page: departuresPerPage } }, signal })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useMemberDeparture(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...recordKey, "members", "one", id],
+    enabled,
+    queryFn: ({ signal }) => whole(api.GET("/api/member-departures/{id}", { params: { path: { id } }, signal })),
+  });
+}
+
+// Never a query: the number would stay in its key, in the cache.
+export const searchDepartedCustomers = async ({ number, name }: SearchedCustomer) =>
+  (await whole(api.POST("/api/member-departures/search", { body: { number, name: name || undefined } }))).data;
+
+export const recordCustomerRequest = (
+  { departure_id: id, contact_id }: FoundCustomer,
+  body: NewCustomerRequest,
+) => done(api.POST("/api/member-departures/{id}/customers/{contact_id}/requests", { params: { path: { id, contact_id } }, body }));
+
+// Neither is this one, for the same reason.
+export const searchKnownCustomers = async (id: string, number: string) =>
+  (await whole(api.POST("/api/departures/{id}/customers/search", { params: { path: { id } }, body: { number } }))).data;
+
+export const recordBrokerRequest = (id: string, contact_id: string, { kind, note }: NewCustomerRequest) =>
+  done(api.POST("/api/departures/{id}/customers/{contact_id}/requests", { params: { path: { id, contact_id } }, body: { kind, note } }));
+
+// What who left recorded for a customer, still without an answer.
+export function useBrokerRequests(enabled: boolean) {
+  return useQuery({
+    queryKey: [...recordKey, "members", "broker-requests"],
+    enabled,
+    queryFn: async ({ signal }) => (await whole(api.GET("/api/broker-requests", { signal }))).data,
+  });
+}
+
+export function useBrokerRequestWrites() {
+  const queryClient = useQueryClient();
+  return {
+    // A yes about a held customer also opens a request to erase, and the notices are read again.
+    reload: () => queryClient.invalidateQueries({ queryKey: ["customers"] }),
+    answer: (id: string, body: Schemas["AnswerBrokerRequestBody"]) =>
+      done(api.POST("/api/broker-requests/{id}/answer", { params: { path: { id } }, body })),
+  };
+}
+
+export function useMemberDepartureWrites(id: string) {
+  const queryClient = useQueryClient();
+  const path = (deal_id: string) => ({ params: { path: { id, deal_id } } });
+  return {
+    reload: () => queryClient.invalidateQueries({ queryKey: [...recordKey, "members"] }),
+    // What the deal has now, also when another person changed it a moment ago.
+    async rereadCommission(dealId: string) {
+      const queryKey = [...recordKey, "members", "one", id];
+      void queryClient.invalidateQueries({ queryKey: [...recordKey, "members", "list"] });
+      await queryClient.refetchQueries({ queryKey }, { throwOnError: true });
+      const read = queryClient.getQueryData<{ deals: SettledDeal[] }>(queryKey);
+      return read?.deals.find(({ deal_id }) => deal_id === dealId)?.commission;
+    },
+    recordCommission: (dealId: string, body: Schemas["RecordCommissionBody"]) =>
+      done(api.POST("/api/member-departures/{id}/deals/{deal_id}/commission", { ...path(dealId), body })),
+    answerContest: (dealId: string, body: Schemas["AnswerContestBody"]) =>
+      done(api.POST("/api/member-departures/{id}/deals/{deal_id}/contest-answer", { ...path(dealId), body })),
+  };
+}
+
+export function useMyDepartureWrites(id: string) {
+  const queryClient = useQueryClient();
+  const path = (deal_id: string) => ({ params: { path: { id, deal_id } } });
+  return {
+    reload: () => queryClient.invalidateQueries({ queryKey: [...recordKey, "mine"] }),
+    answerCommission: (dealId: string, body: Schemas["AnswerCommissionBody"]) =>
+      done(api.POST("/api/departures/{id}/deals/{deal_id}/commission-answer", { ...path(dealId), body })),
+    answerRequest: (request_id: string, body: Schemas["AnswerCustomerRequestBody"]) =>
+      done(api.POST("/api/departures/{id}/requests/{request_id}/answer", { params: { path: { id, request_id } }, body })),
+    contest: (dealId: string, body: Schemas["ContestSettlementBody"]) =>
+      done(api.POST("/api/departures/{id}/deals/{deal_id}/contest", { ...path(dealId), body })),
+  };
+}

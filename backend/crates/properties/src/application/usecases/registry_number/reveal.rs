@@ -3,7 +3,7 @@ use std::sync::Arc;
 use shared_kernel::{Actor, AuditAction, AuditChanges, UseCaseError};
 use uuid::Uuid;
 
-use super::{RegistryNumberDesk, require_document};
+use super::{RegistryNumberDesk, require_documents};
 use crate::application::audit;
 use crate::application::ports::RevealLimit;
 
@@ -30,7 +30,7 @@ impl RevealRegistryNumberUseCase {
         actor: &Actor,
         request: RevealRegistryNumberRequest,
     ) -> Result<RevealRegistryNumberResponse, UseCaseError> {
-        require_document(actor)?;
+        require_documents(actor)?;
 
         self.reveal_limit.reserve(actor).await?;
         let property = self

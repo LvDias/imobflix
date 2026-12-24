@@ -45,9 +45,10 @@ impl TimelineQuery {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "Exactly one of contact_id and deal_id. A comment on the card is a note on the deal"
+    description = "Exactly one of contact_id and deal_id. A comment on the card is a note on the deal. action_id is made by the client once per form and repeated until an answer arrives: a repetition by the same person answers the first record, whatever the other fields, and 404 when it was removed meanwhile. The code of somebody else of the workspace is 404. Without it, every request registers another one"
 )]
 pub struct RegisterActivityBody {
+    action_id: Option<Uuid>,
     contact_id: Option<Uuid>,
     deal_id: Option<Uuid>,
     kind: RecordKindDto,
@@ -80,6 +81,7 @@ impl TryFrom<RegisterActivityBody> for RegisterActivityRequest {
             }
         };
         Ok(Self {
+            action_id: body.action_id,
             target,
             kind: body.kind.into(),
             occurred_at: body.occurred_at,

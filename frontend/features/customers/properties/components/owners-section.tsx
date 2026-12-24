@@ -211,7 +211,7 @@ function OwnerRow({
             </Button>
           }
           title={`Tirar ${name} deste imóvel?`}
-          description="O cadastro do cliente continua."
+          description="O cadastro do cliente continua. As autorizações que ele já deu não mudam."
           confirmLabel="Tirar"
           onConfirm={() => {
             if (rowRef.current) onRemove(rowRef.current);

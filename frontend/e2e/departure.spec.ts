@@ -55,6 +55,7 @@ const customer: Schemas["DepartureCustomerDto"] = {
   closed_deals_total: 1,
 };
 const parts: Schemas["DepartureCustomerDetailDto"] = {
+  agency_copy_days: 30,
   goes: [
     { field: "rg", document: null, changed_on: "2026-12-15", is_my_value: true },
     {
@@ -98,7 +99,7 @@ async function serve(page: Page, role: Schemas["RoleDto"]) {
 const shot = (page: Page, file: string) =>
   process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${file}.png`, fullPage: true }) : undefined;
 
-for (const width of [360, 1280]) {
+for (const width of [320, 360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
     test.describe(`${width} px, ${colorScheme}`, () => {
       test.beforeEach(async ({ page }) => {
@@ -119,6 +120,7 @@ for (const width of [360, 1280]) {
         await opener.click();
         const sheet = page.getByRole("dialog", { name: "O que vai e o que fica" });
         await expect(sheet.getByText(/^Pode haver outros dados que você não via/)).toBeVisible();
+        await expect(sheet.getByText(/é apagado depois de 30 dias da saída do cliente/)).toBeVisible();
         await expectAccessible(page, width);
         await shot(page, `sair-cliente-${width}-${colorScheme}`);
         await page.keyboard.press("Escape");

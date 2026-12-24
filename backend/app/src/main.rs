@@ -17,6 +17,7 @@ mod gateways;
 mod healthcheck;
 mod http;
 mod limits;
+mod lost_files;
 mod members;
 mod migration;
 mod owned_properties;
@@ -31,8 +32,6 @@ mod spend_mailer;
 mod storage;
 mod terms_routes;
 mod uploads;
-// Nothing starts the notices of who waits yet.
-#[cfg(test)]
 mod waiting_mailer;
 
 use std::error::Error;
@@ -42,6 +41,7 @@ use assistant::SpendMailer;
 use auth::AuthContext;
 use customers::{CustomersContext, SiteFormLimits};
 use finance::FinanceContext;
+use shared_kernel::clock;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
@@ -60,6 +60,7 @@ use crate::photo_space::EmailSpaceAlert;
 use crate::property_members::properties_context;
 use crate::spend_mailer::EmailSpendMailer;
 use crate::storage::PublicUrlStorage;
+use crate::waiting_mailer::EmailWaitingMailer;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
@@ -100,6 +101,28 @@ async fn main() -> Result<(), Box<dyn Error>> {
         });
     let pool = PgPoolOptions::new().connect(&config.database_url).await?;
 
+    let storage = Arc::new(PublicUrlStorage::new(config.storage));
+    let alert_email = &config.auth.phone_code_budget.alert_email;
+    let waiting_mailer = Arc::new(EmailWaitingMailer {
+        pool: pool.clone(),
+        email_gateway: config.gateways.email.clone(),
+        web_url: config.auth.web_url.clone(),
+        alert_email: alert_email.as_ref().map(|email| email.address().to_owned()),
+    });
+    // Before anything runs or listens: it goes in the container of the API, next to it.
+    if let Some("lost-files") = std::env::args().nth(1).as_deref() {
+        let files = customers::lost_files(pool, waiting_mailer, storage);
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        match lost_files::run(&args, &files, clock::now()).await {
+            Ok(text) => println!("{text}"),
+            Err(why) => {
+                eprintln!("{why}");
+                std::process::exit(1);
+            }
+        }
+        return Ok(());
+    }
+
     tokio::spawn(dispatcher::run(
         pool.clone(),
         dispatcher::Consumers::new(&pool),
@@ -108,7 +131,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let listener = tokio::net::TcpListener::bind(&config.addr).await?;
     tracing::info!(addr = %config.addr, "api listening");
     let encryption = config.auth.keys.encryption();
-    let storage = Arc::new(PublicUrlStorage::new(config.storage));
     let charge_mailer = EmailChargeMailer {
         pool: pool.clone(),
         email_gateway: config.gateways.email.clone(),
@@ -158,6 +180,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         deal_stopped_after_days: 7,
         storage,
         site_form_limits: SiteFormLimits::default(),
+        departures: config.departures,
     };
     tokio::spawn(auth::send_notices(auth.clone()));
     tokio::spawn(auth::announce_terms(auth.clone()));
@@ -167,6 +190,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
     tokio::spawn(customers::send_owner_notices(
         customers.clone(),
         Arc::new(owner_notice_mailer),
+    ));
+    tokio::spawn(customers::deliver_packages(
+        customers.clone(),
+        waiting_mailer.clone(),
+    ));
+    tokio::spawn(customers::follow_departures(
+        customers.clone(),
+        waiting_mailer,
     ));
     let finance = FinanceContext::new(pool.clone(), Arc::new(AuthFinanceMembers(auth.clone())));
     tokio::spawn(finance::clean_up(finance.clone()));
@@ -178,6 +209,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let properties =
         properties_context(pool.clone(), &auth, &customers, config.photo_space.clone());
     tokio::spawn(properties::clean_up_photos(properties.clone()));
+    tokio::spawn(properties::clean_up_documents(properties.clone()));
     if auth.properties_enabled() {
         let space_alert = EmailSpaceAlert {
             to: alert_email,

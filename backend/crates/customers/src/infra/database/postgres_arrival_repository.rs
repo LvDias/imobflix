@@ -46,9 +46,13 @@ impl ArrivalRepository for PostgresArrivalRepository {
             .collect())
     }
 
-    async fn files(&self, arriving: Arriving) -> Result<Vec<PackedFile>, UseCaseError> {
+    async fn files(
+        &self,
+        arriving: Arriving,
+        now: OffsetDateTime,
+    ) -> Result<Vec<PackedFile>, UseCaseError> {
         let mut conn = self.pool.acquire().await?;
-        arrival::files_of(&mut conn, &self.encryption, arriving.package_id).await
+        arrival::files_of(&mut conn, &self.encryption, arriving.package_id, now).await
     }
 
     async fn arrive(

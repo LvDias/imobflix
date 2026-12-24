@@ -11,7 +11,7 @@ All need `customer:manage` (owner and admin) and the web channel. In an agency, 
 | `POST /contacts/{id}/merge-comparison` | the same as the merge; also needs `customer:document` | `different`: `document`, `rg` or none. What both have and is not equal, never a number nor its ending. In an agency, refused like the merge, first when one is in a held deal and then by origin, before comparing |
 | `POST /contacts/{id}/merge` | `version`, `other_id`, `other_version` | `{ id, version }` of the one that stays (`{id}`) |
 | `POST /contacts/{id}/exports` | none; also needs `customer:document` | everything kept about the person, as JSON; the browser saves the file |
-| `GET /contacts/{id}/anonymize` | none | `deals_with_other_people` (`id`, `property_title`, `is_removed`) and `properties` (`id`, `code`, `title`, `is_removed`, `has_other_owners`), to show before confirming |
+| `GET /contacts/{id}/anonymize` | none | `deals_with_other_people` (`id`, `property_title`, `is_removed`), `properties` (`id`, `code`, `title`, `is_removed`, `has_other_owners`) and `arrived_from`, to show before confirming |
 | `POST /contacts/{id}/anonymize` | `name`, typed to confirm | 204 |
 | `GET /contacts/removed` | query `text` (name or WhatsApp), `page`, `per_page` | `id`, `name`, `whatsapp_last_digits`, `removed_at`, `takes_a_request` (another person brought the customer), `has_open_request` (one about the whole customer is open); the last removed first |
 
@@ -53,20 +53,23 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `erasure_request_emails` | nothing: only when an e-mail went out | no | no |
 | `owner_notices` (`customers-ownership.md`) | moves | the replaced name, WhatsApp and e-mail, and when | `previous_value` erased, also in the merged ones |
 | `departures` | nothing | no | no data of the customer |
-| `departure_contacts`, `departure_deals` | refused (409) while the customer is in a held deal | no | stay: ids, dates and state |
+| `departure_contacts`, `departure_deals` | refused (409) while the customer is in a held deal | no | stay: ids, dates and state. `original_erased_at` says that the copy of the agency went by its term, and not because someone asked. `document_hash`, a keyed hash of the CPF or CNPJ, only exists from then to the 90th day, and goes at once when they ask the agency to be erased, not when who left passes it on |
 | `departure_fields` | same | of a held customer, the value, in `kept_values`, when it is neither the current one nor already there; never the list, nor a word about a departure [to confirm: LGPD, art. 18, II] | deleted; a request about one item deletes only that line |
-| `departure_files` | same | no | deleted, also the lines of other customers that point to an erased file, or to one without a customer named in a deal the person is or was in |
+| `departure_files` | same | no | deleted, also the lines of other customers that point to an erased file, or to one without a customer named in a deal the person is or was in. By the term of the copy of the agency, the ones without a customer named stay until everyone has the file |
 | `departure_follow_ups` | nothing | no | stay: ids |
 | `departure_settlements`, `departure_commissions` | refused (409) while the customer is in a held deal | no | stay: the property, amounts and days, no data of the customer |
-| `departure_contests` | same | no | the reason is erased in every deal the person is or was in, also under a merged record |
+| `departure_contests` | same | no | the reason is erased in every deal the person is or was in, also under a merged record. By the term of the copy of the agency, only after the answer |
+| `departure_requests` | nothing: who left is not merged | no | the short name, what to correct and the reason erased, also when who arrived is anonymized in the account of the broker, which ends the request; ids, days, the block or file asked for and the kind of answer stay |
+| `broker_requests` | nothing: who left is not merged | no | the short name, what to correct and the reason of a refusal erased, and the open ones end as done, or as expired by the term of the copy of the agency, without anybody who answered. An open request to erase whose person is still in a property or an authorization does not end with the term: it stays with the short name, so that the agency can answer it, and any answer or end erases the name. The reason of a refusal given after the term goes 90 days later [to confirm with the lawyer], or at once when they ask the agency by the document; ids, days and the kind of answer stay. The name and what to correct go already with the answer |
 | `departure_packages`, `departure_package_fields`, `departure_package_files`, `departure_package_deals` | nothing: who left is not merged | no [to confirm: LGPD, art. 18, II] | the content erased, with `erased_at`; the lines of the values, of the files and of the deals of this customer alone deleted. So are, in the package of anybody else, the files without a customer named of the deals the person is or was in. A request about one item or file deletes only its line. The objects in the bucket leave with the cleanup of the departures, up to 18 hours later. The arrival does the same with the package it delivers; the lines of `departure_fields` stay until the original goes, for a restore. The content of a deal goes with the last of its customers |
 | `arrivals` | moves, unless the kept one also arrived; `repeated_document_of` follows the merge | no | `missing_files` emptied: a file name may say who the person is. The rest is ids, days and names of items, never which account they came from |
+| `departure_losses` | nothing: who left is not merged | no | stays: ids, days and who of the operation decided, no data of the customer |
 | `departure_wait_emails` | nothing | no | nothing: the person who waits and the day, never a customer |
 | `stages`, `labels`, `deal_labels`, `deal_assignees` | no | stage name | no data of the person |
 
 Rows already removed are treated too. Outside `customers`, the outbox and the audit only ever had masked values, and keep them.
 
-**No request to erase is opened when who brought the customer has left** (409 `refused`), until the page of the departure lets them contest it. The ones already open run with 10 days. **A customer that broker had removed before leaving** stayed in the agency, so it is anonymized directly, with the name typed and the 5 years of a closed deal, unless a request is already open. `takes_a_request` is false for it.
+**When who brought the customer has left,** a request to erase is opened only about a customer still held here, who that broker answers on the page of the departure (`customers-ownership.md`); any other is 409 `refused`. The ones already open run with 10 days. **A customer that broker had removed before leaving** stayed in the agency, so it is anonymized directly, with the name typed and the 5 years of a closed deal, unless a request is already open. `takes_a_request` is false for it.
 
 **Who left with a broker** answers 404 to every route here, as a customer that does not exist. What ends a hold or copies the lists of a departure must skip `anonymized_at IS NOT NULL`.
 
@@ -86,6 +89,7 @@ Rows already removed are treated too. Outside `customers`, the outbox and the au
 - **An owner or admin can cancel the open request and then anonymize directly.** The customer was removed by the broker and does not go with them; both actions are audited.
 - With another person in a live deal, its description, comments, checklist, contract link and the files sent only to the deal stay, and may still mention or belong to who was anonymized. If that other person leaves the deal later, they stay too. **For W7:** before confirming, show the deals of `GET /contacts/{id}/anonymize`, so they are reviewed by hand; for the removed ones, say that they will be erased.
 - In a deal where everybody was anonymized, a new description, contract link or reference typed afterwards is accepted, and nothing erases it anymore. An old form gets 409.
+- The preview lists the other records with the same CPF or CNPJ (`same_person`), also the removed ones: anonymizing one never erases another, and afterwards nothing ties them (criterion 73). **Limits:** it only finds who has the same number recorded, at most 20, and never who left with a broker. The screen cannot say that there is no other record.
 - The preview and the export only know the deals the person is still in. Who left a deal may still be mentioned in its texts and files. **For W7:** the notice says so in one sentence.
 - In a removed deal, the erasure may delete text that speaks of the other person.
 - A name typed in the search of Clientes is in the address (`?busca=`), so it stays in the history of the browser after the person is anonymized or merged.

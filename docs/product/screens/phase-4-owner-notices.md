@@ -59,6 +59,9 @@ The same names of fields and, where the kind exists there, the same sentences of
 | `request_accepted` | "Pedido para mudar quem trouxe o cliente: aceito" |
 | `request_refused` | "Pedido para mudar quem trouxe o cliente: recusado" |
 | `request_cancelled` | "Pedido para mudar quem trouxe o cliente: cancelado" |
+| `customer_request` † | "Pedido de cliente registrado por um corretor que saiu", with "Ver pedidos de clientes" in the place of the customer |
+
+† Text to be read. The link opens "Quem saiu", where the requests are.
 
 - {campos}: names separated by commas, in the order of the API. An unknown name is left out; with none left, the sentence ends before the colon. With `about: null` there are no fields, so the same short form.
 - The seven kinds of the requests to erase are in `phase-4-erasure-requests.md`, section 8.

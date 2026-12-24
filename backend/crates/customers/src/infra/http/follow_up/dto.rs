@@ -8,6 +8,7 @@ use uuid::Uuid;
 use crate::application::repositories::traits::FollowUpWhen;
 use crate::application::usecases::follow_up::complete::FollowUpResult;
 use crate::application::usecases::follow_up::list::{ListFollowUpsRequest, WhoseFollowUps};
+use crate::application::usecases::follow_up::register::RegisterFollowUpRequest;
 use crate::application::usecases::follow_up::{FollowUpFields, FollowUpView};
 use crate::enterprise::value_objects::RecordKind;
 use crate::infra::http::activity::DealLinkDto;
@@ -68,7 +69,7 @@ impl TryFrom<ListFollowUpsQuery> for ListFollowUpsRequest {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. It is required to register; in an update, null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal"
+    description = "The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. Null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal"
 )]
 pub struct FollowUpBody {
     #[schema(max_length = 200)]
@@ -80,6 +81,42 @@ pub struct FollowUpBody {
     assignee_id: Option<Uuid>,
     contact_id: Uuid,
     deal_id: Option<Uuid>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[schema(
+    description = "assignee_id is the id of a current member who sees the contact or, when there is one, the deal, and the contact takes part in the deal. action_id is made by the client once per form and repeated until an answer arrives: a repetition by the same person answers the first follow-up, whatever the other fields, and 404 when it was removed meanwhile. The code of somebody else of the workspace is 404. Without it, every request registers another one"
+)]
+pub struct RegisterFollowUpBody {
+    action_id: Option<Uuid>,
+    #[schema(max_length = 200)]
+    action: String,
+    #[schema(format = Date)]
+    due_on: String,
+    #[schema(example = "14:30")]
+    due_time: Option<String>,
+    assignee_id: Option<Uuid>,
+    contact_id: Uuid,
+    deal_id: Option<Uuid>,
+}
+
+impl TryFrom<RegisterFollowUpBody> for RegisterFollowUpRequest {
+    type Error = UseCaseError;
+
+    fn try_from(body: RegisterFollowUpBody) -> Result<Self, Self::Error> {
+        let follow_up = FollowUpBody {
+            action: body.action,
+            due_on: body.due_on,
+            due_time: body.due_time,
+            assignee_id: body.assignee_id,
+            contact_id: body.contact_id,
+            deal_id: body.deal_id,
+        };
+        Ok(Self {
+            action_id: body.action_id,
+            fields: follow_up.try_into()?,
+        })
+    }
 }
 
 impl TryFrom<FollowUpBody> for FollowUpFields {

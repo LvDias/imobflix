@@ -28,6 +28,10 @@ pub struct DepartureSummary {
     pub commissions_to_answer: i64,
     pub contests_to_answer: i64,
     pub without_commission: i64,
+    /// Requests of customers on the page, without an answer of the person. Never shown to the agency.
+    pub open_requests: i64,
+    /// The first day on which silence erases one of them.
+    pub requests_until: Option<Date>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,11 +155,13 @@ pub trait DepartureRecordRepository: Send + Sync {
     ) -> Result<Option<(DepartureSummary, Vec<SettledDeal>)>, UseCaseError>;
 
     /// The newest one counts, and may be recorded again until the person accepts it.
+    /// `replaces`: the newest one the page showed, so two people do not overwrite each other.
     async fn record_commission(
         &self,
         actor: &Actor,
         key: SettlementKey,
         value: Fee,
+        replaces: Option<Uuid>,
     ) -> Result<(), UseCaseError>;
 
     /// `commission_id`: the one the person read.

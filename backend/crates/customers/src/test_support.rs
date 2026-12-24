@@ -8,7 +8,8 @@ use uuid::Uuid;
 
 use crate::application::ports::{Member, RegisteredProperty};
 use crate::application::repositories::traits::{
-    ErasedProperties, Exported, ExportedProperty, OwnedProperty,
+    ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, OwnedProperty,
+    PropertiesPreview,
 };
 use crate::application::scope::{READ_ALL_PERMISSION, Scope};
 use crate::enterprise::entities::{
@@ -234,12 +235,34 @@ impl OwnedProperties for NoProperties {
         Ok(false)
     }
 
+    async fn is_named(&self, _: &mut PgConnection, _: Uuid, _: Uuid) -> Result<bool, UseCaseError> {
+        Ok(false)
+    }
+
     async fn list(
         &self,
         _: &mut PgConnection,
         _: Uuid,
         _: Uuid,
     ) -> Result<Vec<OwnedProperty>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    async fn preview(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: Uuid,
+    ) -> Result<PropertiesPreview, UseCaseError> {
+        Ok(PropertiesPreview::default())
+    }
+
+    async fn export_authorizations(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: Uuid,
+    ) -> Result<Vec<Exported<ExportedAuthorization>>, UseCaseError> {
         Ok(Vec::new())
     }
 
@@ -271,4 +294,38 @@ impl OwnedProperties for NoProperties {
     ) -> Result<ErasedProperties, UseCaseError> {
         Ok(ErasedProperties::default())
     }
+}
+
+/// Holds the outbox, the last write of a registration, until both requests wait: neither saw what the other registers.
+pub async fn both_past_the_first_reading<T>(
+    pool: &PgPool,
+    one: impl Future<Output = T>,
+    other: impl Future<Output = T>,
+) -> (T, T) {
+    let mut holder = pool.begin().await.unwrap();
+    sqlx::query("LOCK TABLE kernel.outbox IN SHARE MODE")
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+    let release = async {
+        let mut blocked: i64 = 0;
+        for _ in 0..500 {
+            blocked = sqlx::query_scalar(
+                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() \
+                 AND wait_event_type = 'Lock'",
+            )
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            if blocked == 2 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        holder.rollback().await.unwrap();
+        blocked
+    };
+    let (one, other, blocked) = tokio::join!(one, other, release);
+    assert_eq!(blocked, 2);
+    (one, other)
 }

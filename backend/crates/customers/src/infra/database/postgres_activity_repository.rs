@@ -8,6 +8,7 @@ use super::hold_facts;
 use super::membership;
 use super::scope::{names_who_left, sees_contact, sees_deal, shown_name};
 use super::targets::{self, visible};
+use crate::application::attempt::Attempt;
 use crate::application::repositories::traits::{ActivityRepository, TimelineFilter, TimelineItem};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Activity, ActivityContent, ActivityTarget};
@@ -152,12 +153,34 @@ impl ActivityRepository for PostgresActivityRepository {
         Ok((items, total.unsigned_abs()))
     }
 
+    async fn registered_by(
+        &self,
+        scope: Scope,
+        attempt: Attempt,
+    ) -> Result<Option<Activity>, UseCaseError> {
+        let first: Option<(Uuid, Uuid)> = sqlx::query_as(
+            "SELECT id, action_user_id FROM customers.activities \
+             WHERE workspace_id = $1 AND action_id = $2",
+        )
+        .bind(scope.workspace_id())
+        .bind(attempt.action_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        let gone = || UseCaseError::NotFound("activity");
+        match first {
+            None => Ok(None),
+            Some((_, user_id)) if user_id != attempt.user_id => Err(gone()),
+            Some((id, _)) => Ok(Some(self.find_record(scope, id).await?.ok_or_else(gone)?)),
+        }
+    }
+
     async fn insert(
         &self,
         scope: Scope,
         activity: &Activity,
+        attempt: Option<Attempt>,
         event: &OutboxEvent,
-    ) -> Result<(), UseCaseError> {
+    ) -> Result<Activity, UseCaseError> {
         let contact_id = match activity.data().content {
             ActivityContent::Record {
                 target: ActivityTarget::Contact(id),
@@ -167,12 +190,17 @@ impl ActivityRepository for PostgresActivityRepository {
         };
         let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         targets::hold(&mut tx, scope, contact_id, activity.deal_id()).await?;
-        activities::insert(&mut tx, activity).await?;
+        let is_inserted = activities::insert_once(&mut tx, activity, attempt).await?;
+        if let Some(attempt) = attempt.filter(|_| !is_inserted) {
+            tx.rollback().await?;
+            let first = self.registered_by(scope, attempt).await?;
+            return first.ok_or(UseCaseError::NotFound("activity"));
+        }
         hold_facts::activity_changed(&mut tx, scope.agency_member_id(), None, Some(activity))
             .await?;
         outbox::publish(&mut tx, event).await?;
         tx.commit().await?;
-        Ok(())
+        Ok(activity.clone())
     }
 
     async fn update(

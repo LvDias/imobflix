@@ -20,16 +20,14 @@ export const documentKindLabels = {
 };
 
 export type DocumentKind = keyof typeof documentKindLabels;
-export type UploadDocument = (
-  document: { file: File; kind: DocumentKind },
+export type UploadDocument<Kind = DocumentKind> = (
+  document: { file: File; kind: Kind },
   options: { onProgress: (fraction: number) => void; signal: AbortSignal },
 ) => Promise<unknown>;
 
 const maxDocuments = 50;
 const maxBytes = 20 * 1024 * 1024;
 export const fileTypes = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
-const kindOptions = Object.entries(documentKindLabels).map(([value, label]) => ({ value, label }));
-const isKind = (value: string): value is DocumentKind => value in documentKindLabels;
 
 export function sizeText(bytes: number) {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -42,31 +40,36 @@ export function fileProblem(file: File) {
 }
 
 function uploadFailure(error: Error) {
-  const known = error instanceof ApiError && [403, 422, 429].includes(error.status);
+  const known =
+    error instanceof ApiError && ([403, 422, 429].includes(error.status) || error.detail?.code === "refused");
   return known ? failureText(error) : "O envio falhou. Tente de novo.";
 }
 
-export function DocumentUpload({
+export function DocumentUpload<Kind extends string>({
+  kinds,
   savedCount,
   upload,
   children,
 }: {
+  kinds: Record<Kind, string>;
   savedCount: number;
-  upload: UploadDocument;
+  upload: UploadDocument<Kind>;
   children?: React.ReactNode;
 }) {
+  const kindOptions = Object.entries<string>(kinds).map(([value, label]) => ({ value, label }));
+  const isKind = (value: string): value is Kind => value in kinds;
   const id = useId();
   const selectRef = useRef<HTMLSelectElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const sending = useRef<AbortController>(null);
-  const [kind, setKind] = useState<DocumentKind | "">("");
+  const [kind, setKind] = useState<Kind | "">("");
   const [kindMissing, setKindMissing] = useState(false);
   const [refused, setRefused] = useState<string>();
   const [cancelled, setCancelled] = useState(false);
   const [progress, setProgress] = useState(0);
   const { error, isPending, isSuccess, mutate, reset } = useMutation({
-    mutationFn: ({ file, kind }: { file: File; kind: DocumentKind }) => {
+    mutationFn: ({ file, kind }: { file: File; kind: Kind }) => {
       const controller = new AbortController();
       sending.current = controller;
       return upload({ file, kind }, { onProgress: setProgress, signal: controller.signal });

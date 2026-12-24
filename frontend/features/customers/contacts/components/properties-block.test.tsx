@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http } from "msw";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -92,6 +92,30 @@ it("fails alone, and tries again", async () => {
   expect(screen.getByRole("region", { name: "Negócios" })).toBeInTheDocument();
   await userEvent.click(within(await block()).getByRole("button", { name: "Tentar novamente" }));
   expect(await screen.findByRole("link", { name: "Apartamento Exemplo 1" })).toBeInTheDocument();
+});
+
+it("stays out for a customer who owns none when reading again fails", async () => {
+  serve([]);
+  const { client } = open();
+  await screen.findByRole("region", { name: "Negócios" });
+  await waitFor(() => expect(asked).toHaveLength(1));
+  const queryKey = ["customers", "contact-properties", bia.id];
+  await waitFor(() => expect(client.getQueryState(queryKey)?.status).toBe("success"));
+  server.use(http.get("*/api/properties/of-owner/:id", () => refuse(500)));
+  await act(() => client.invalidateQueries({ queryKey }));
+  expect(client.getQueryState(queryKey)?.status).toBe("error");
+  expect(screen.queryByRole("region", { name: "Imóveis" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: "Imóveis" })).not.toBeInTheDocument();
+});
+
+it("keeps what the customer owns, and says that it is not up to date, when reading again fails", async () => {
+  serve([property(1)]);
+  const { client } = open();
+  await block();
+  server.use(http.get("*/api/properties/of-owner/:id", () => refuse(500)));
+  await act(() => client.invalidateQueries({ queryKey: ["customers", "contact-properties", bia.id] }));
+  expect(await within(await block()).findByText("Não foi possível atualizar os imóveis deste cliente.")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Apartamento Exemplo 1" })).toBeInTheDocument();
 });
 
 it("takes the focus to the title of the page when trying again finds none", async () => {

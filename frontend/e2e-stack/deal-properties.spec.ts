@@ -13,8 +13,12 @@ const today = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Pa
 const register = (context: BrowserContext, name: string, data: object = {}) =>
   send<Contact>(context, "POST", "/contacts", { name, whatsapp: newPhone(), ...data });
 
-const anonymize = (context: BrowserContext, { id, name }: Contact) =>
-  call(context, "POST", `/contacts/${id}/anonymize`, { name });
+/** Sends the properties that the preview shows without another owner, as the screen does. */
+async function anonymize(context: BrowserContext, { id, name }: Contact) {
+  const { properties } = await get<Schemas["AnonymizationPreviewDto"]>(context, `/contacts/${id}/anonymize`);
+  const erased_property_ids = properties.filter((one) => !one.has_other_owners).map((one) => one.id);
+  return call(context, "POST", `/contacts/${id}/anonymize`, { name, erased_property_ids });
+}
 
 async function setOwner(context: BrowserContext, propertyId: string, owner: Contact) {
   const { version } = await get<Property>(context, `/properties/${propertyId}`);

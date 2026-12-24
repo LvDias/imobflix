@@ -125,6 +125,9 @@ async function serve(page: Page, more: { list?: Summary[]; enabled?: boolean } =
       },
     },
     "/registry-number": { data: { property_version: 1, masked: null } },
+    "/documents": { data: [] },
+    "/authorizations": { data: [] },
+    "/authorizations/situation": { data: [{ purpose: "sale", standing: null }] },
     "/price-changes": {
       data: [{ ...priceChange, changed_at: "2026-12-20T15:00:00Z", ...by }],
       meta: { page: 1, per_page: 20, total: 1 },
@@ -174,6 +177,28 @@ for (const width of [320, 360, 1280]) {
         await page.getByRole("button", { name: "Filtros" }).click();
         await expect(sheet(page, "Filtros")).toBeVisible();
         await expectAccessible(page, width);
+      });
+
+      test("the authorizations about to end, on Início, have no axe violations", async ({ page }) => {
+        await serve(page);
+        await page.route("**/api/properties/authorization-notices?*", (route) => {
+          const notice = { property_id: id(1), code: "IM-0001", title: record.title, purposes: ["sale", "rent"] };
+          return route.fulfill({
+            json: {
+              data: [
+                { ...notice, ends_on: "2026-12-20", has_ended: true, is_urgent: true },
+                { ...notice, property_id: id(2), ends_on: "2026-12-28", has_ended: false, is_urgent: true },
+              ],
+              meta: { page: 1, per_page: 5, total: 2 },
+            },
+          });
+        });
+        await open(page, "/", width, colorScheme);
+        const block = page.getByRole("region", { name: /^Autorizações vencendo ou vencidas/ });
+        await expect(block.getByRole("listitem")).toHaveCount(2);
+        await expectAccessible(page, width);
+        await block.getByRole("link", { name: "Ver imóveis" }).press("Enter");
+        await expect(page.getByRole("button", { name: "Filtros (1)" })).toBeVisible();
       });
 
       test("the empty list has no axe violations", async ({ page }) => {
@@ -287,8 +312,9 @@ test("fills the required fields with the keyboard and lands on the refused one",
   await page.keyboard.press("Space");
   await form.getByLabel("Categoria").selectOption("Casa");
   await form.getByLabel("Estado (UF)").selectOption("GO");
-  await form.getByLabel("Cidade").fill("Goiânia");
-  await form.getByLabel("Bairro").fill("Setor Bueno");
+  // Neither is a suggestion: in Safari, Enter over an open suggestion goes to the list, and not to the form.
+  await form.getByLabel("Cidade").fill("Cidade Inventada");
+  await form.getByLabel("Bairro").fill("Vila Inventada");
   await page.keyboard.press("Enter");
   await expect(form.getByText("Informe o bairro.")).toBeVisible();
   await expect(form.getByLabel("Bairro")).toBeFocused();
@@ -391,6 +417,9 @@ test("the pages kept hidden behind a record never take its focus", async ({ page
   );
   await page.route(new RegExp(`/api/properties/${id(2)}/(owners|registry-number)$`), (route) =>
     route.fulfill({ json: { data: { property_version: 1, owners: [], masked: null } } }),
+  );
+  await page.route(new RegExp(`/api/properties/${id(2)}/(documents|authorizations|authorizations/situation)$`), (route) =>
+    route.fulfill({ json: { data: [] } }),
   );
   await page.route(new RegExp(`/api/properties/${id(2)}/photos$`), (route) =>
     route.fulfill({ json: { data: [], meta: { version: 1 } } }),

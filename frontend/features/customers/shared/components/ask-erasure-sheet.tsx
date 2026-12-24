@@ -48,7 +48,7 @@ type Asked = {
   item?: { target: ErasureTarget; name: string };
   // Out of the lists: there is no record to open, merge or remove.
   isRemoved?: boolean;
-  children?: (id: string, deals: Preview["deals_with_other_people"]) => React.ReactNode;
+  children?: (id: string, preview: Preview) => React.ReactNode;
 };
 
 const schema = z.object({
@@ -206,6 +206,18 @@ function AskForm({
   const [password, file] = useWatch({ control: form.control, name: ["current_password", "file"] });
   const broker = brokerId ? <MemberName id={brokerId} /> : "Quem trouxe o cliente";
   const { contest_until } = preview;
+  const keepsFiles = preview.kept_property_files.length + preview.kept_property_photos.length > 0;
+  const hasAuthorizations = preview.erased_property_authorizations.length + preview.kept_property_authorizations.length > 0;
+  const hasProperties = hasAuthorizations || keepsFiles || preview.properties.length > 0;
+  const described = item
+    ? [`${id}-effect`]
+    : [
+        `${id}-erased`,
+        ...(hasAuthorizations ? [`${id}-erased-properties-authorizations`] : []),
+        ...(keepsFiles ? [`${id}-erased-properties-files`] : []),
+        ...(hasProperties ? [`${id}-today`] : []),
+        `${id}-effect`,
+      ];
   const afterTerm = contest_until ? "dessa data" : "do prazo";
 
   const recordPath = `/clientes/${contact.id}`;
@@ -279,7 +291,12 @@ function AskForm({
             continua.
           </p>
         ) : (
-          children?.(`${id}-erased`, preview.deals_with_other_people)
+          <>
+            {children?.(`${id}-erased`, preview)}
+            {hasProperties && (
+              <p id={`${id}-today`}>É o que vale hoje. Pode mudar até o dia em que os dados forem apagados.</p>
+            )}
+          </>
         )}
         <Alert role="note" id={`${id}-effect`}>
           <AlertDescription className="text-foreground">
@@ -345,7 +362,7 @@ function AskForm({
         dirty={isDirty}
         pending={isSubmitting}
         pendingLabel={progress > 0 ? `Enviando… ${Math.floor(progress * 100)}%` : "Enviando…"}
-        describedBy={item ? `${id}-effect` : `${id}-erased ${id}-effect`}
+        describedBy={described.join(" ")}
       >
         Enviar pedido
       </FormSheetFooter>

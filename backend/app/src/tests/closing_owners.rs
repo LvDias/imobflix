@@ -1,5 +1,5 @@
 use super::deal_properties::{buyer, close, deal, read, spawn, wait_for};
-use super::property_owners::{contact, property, set_owners};
+use super::property_owners::{contact, property, set_owners, shown_to_go};
 use super::*;
 
 struct Sale {
@@ -23,7 +23,7 @@ async fn sale(router: &Router, session: &str, buyer: &str, whatsapp: &str) -> Sa
 
 async fn anonymize(router: &Router, session: &str, contact_id: &str) -> (u16, Value) {
     let uri = format!("/api/contacts/{contact_id}/anonymize");
-    let body = json!({ "name": "Rui Inventado" });
+    let body = shown_to_go(router, session, contact_id, "Rui Inventado").await;
     call(router, session, "POST", &uri, body).await
 }
 
@@ -158,6 +158,7 @@ async fn a_closing_and_a_change_of_the_owner_wait_for_each_other(pool: PgPool) {
         let sale = sale(&router, &session, &buyer, &whatsapp).await;
         let twin = json!({ "name": "Rui Inventado", "whatsapp": whatsapp });
         let twin = contact(&router, &session, twin).await;
+        let shown = shown_to_go(&router, &session, &sale.owner, "Rui Inventado").await;
         let closing = || {
             let (method, uri, body) = close(&sale.deal, 1);
             spawn(&router, &session, method, uri, body)
@@ -165,8 +166,7 @@ async fn a_closing_and_a_change_of_the_owner_wait_for_each_other(pool: PgPool) {
         let changing = || match what {
             Change::Anonymized => {
                 let uri = format!("/api/contacts/{}/anonymize", sale.owner);
-                let body = json!({ "name": "Rui Inventado" });
-                spawn(&router, &session, "POST", uri, body)
+                spawn(&router, &session, "POST", uri, shown.clone())
             }
             Change::Sold => {
                 let uri = format!("/api/properties/{}/owners", sale.flat);

@@ -4,7 +4,8 @@ use shared_kernel::{Actor, Channel, UseCaseError};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::application::ports::{Disk, DiskSpace, PhotoSpace};
+use crate::application::ports::fakes::InMemoryOwnerDirectory;
+use crate::application::ports::{Disk, DiskSpace, OwnerDirectory, PhotoSpace};
 use crate::enterprise::entities::PropertyData;
 use crate::enterprise::value_objects::{Category, Purpose};
 use crate::infra::database::OwnerLock;
@@ -62,5 +63,23 @@ impl OwnerLock for NoCustomers {
         _: &[Uuid],
     ) -> Result<(), UseCaseError> {
         Err(UseCaseError::NotFound("contact"))
+    }
+}
+
+/// Holds nothing, and refuses who is not in the directory.
+pub struct CustomersOf(pub Arc<InMemoryOwnerDirectory>);
+
+#[async_trait::async_trait]
+impl OwnerLock for CustomersOf {
+    async fn hold(
+        &self,
+        _: &mut sqlx::PgConnection,
+        actor: &Actor,
+        ids: &[Uuid],
+    ) -> Result<(), UseCaseError> {
+        match self.0.list(actor, ids).await?.len() == ids.len() {
+            true => Ok(()),
+            false => Err(UseCaseError::NotFound("contact")),
+        }
     }
 }

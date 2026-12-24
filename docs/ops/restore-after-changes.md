@@ -47,7 +47,7 @@ It holds personal data: encrypt it, keep it off the repository and write down th
 
 ## 5. Restore next to the current one
 
-Only the database. **Do not restore the files**: that would bring back the files of erased customers.
+Only the database. **Do not restore the files**: that would bring back the files of erased customers. Only the ones that step 6 lists go back, one by one, so keep the `rustfs.tar` that came with the same copy.
 
 The backup must come from a version that already has `auth.person_events` and `auth.rule_acceptances`. With an older one, step 6 fails and applies nothing.
 
@@ -131,14 +131,17 @@ What the script copies from the current database:
 | What holds each deal at a departure | as it is now. A version from before `customers.hold_facts` has no place for it, and it is lost |
 | Who owned the property of a deal when it closed | as it is now, so their data is still kept for 5 years. When a merge that is undone took in the owner, both customers are kept, and are on the list. A deal created after the backup is lost, and this with it. A version from before `customers.closing_owners` has no place for it: it is only in the copy of step 4, and nothing there stops the owner from being anonymized |
 | Requests to change who brought a customer | as they are now, answered or open. A version from before `customers.ownership_requests` has no place for them, and they are lost |
-| Requests to erase data of a person | as they are now, with their terms and answers. A version from before `customers.erasure_requests` has no place for them, and they are lost |
-| Notices to who brought a customer, and the e-mails about them | as they are now, and no e-mail of a day already sent goes out again. A version from before `customers.owner_notices` has no place for them, and they are lost |
-| Who left an agency, what goes with them, and the customers and deals that left | as they are now. A version from before `customers.departures` has no place for them: if someone already left, step 6 ends with `ERROR` and applies nothing |
-| Customers who arrived in the individual account of a broker after the backup | they arrive again when the routine runs, with what the broker had recorded in the agency and without what was edited after the arrival. Who was erased or removed there does not come back. **Three limits:** a deal emptied because its only customer was erased comes back whole with the next of its customers, without the erased one but with comments that may name them: read it and erase what does; what the broker emptied or erased only in part after the arrival, such as an RG or a file, comes back and must be erased again, and what they had marked as told and checked is asked again; and once the original left the agency, 30 days after the departure, who arrived after the backup does not come back |
+| Requests to erase data of a person | as they are now, with their terms and answers. A version from before `customers.erasure_requests` has no place for them, and they are lost. One that has the table without `departed_at` or `agreed_at` has no place for what they say: if any request has one of them, step 6 ends with `ERROR` and applies nothing |
+| Notices to who brought a customer, and the e-mails about them | as they are now, and no e-mail of a day already sent goes out again. A version from before `customers.owner_notices` has no place for them, and they are lost. One from before `customers.broker_requests` loses only the notices of what a person who left passed on |
+| Who left an agency, what goes with them, and the customers and deals that left | as they are now. A version from before `customers.departures` has no place for them: if someone already left, step 6 ends with `ERROR` and applies nothing. The same for one that has `customers.departure_contacts` without `original_erased_at` or `document_hash`, if any customer who left has one of them |
+| Customers who arrived in the individual account of a broker after the backup | they arrive again when the routine runs, with what the broker had recorded in the agency and without what was edited after the arrival. Who was erased or removed there does not come back. When the agency had already erased its copy, 30 days after the departure, they come back from the package of the backup, or from the original there; with neither, or when they or somebody of the same deal asked to be erased, they go to the list below. **Three limits:** a deal emptied because its only customer was erased comes back whole with the next of its customers, without the erased one but with comments that may name them: read it and erase what does; what the broker emptied or erased only in part after the arrival, such as an RG or a file, comes back and must be erased again, and what they had marked as told and checked is asked again; and one whose copy the agency erased because the customer asked does not come back |
+| What a person who left recorded that a customer asked for | as it is now, open or answered. A version from before `customers.broker_requests` has no place for it: if any of them is a request to erase, answered or not, step 6 ends with `ERROR` and applies nothing. Only a correction is lost: read it in the copy of step 4 |
+| The files of who left that the operation goes on without | as they are now. A version from before `customers.departure_losses` has no place for them: decide them again |
+| What a customer who left asked for: correction or erasure | as it is now, open or answered. An open request to erase who arrives again has 10 new days, and the broker is told again. A version from before `customers.departure_requests` has no place for it: if any of them is a request to erase, answered or not, step 6 ends with `ERROR` and applies nothing. Only a correction is lost: read it in the copy of step 4 and record it again |
 | Customers, deals, comments, follow-ups, checklist items and files that were removed or erased | stay removed |
 | Customer or deal data that was emptied | stays empty |
 | Chat with Claude: on or off in each account, personal books, acceptances, conversations and spend | only as they are now: nothing of it comes from the backup, so an erased conversation stays erased. A conversation of a membership that was lost does not come. A version from before `assistant` has no place for them: they are only in the copy of step 4 |
-| Properties | the removed ones stay removed, the ones emptied with an anonymized owner stay empty and closed to changes, address and notes that were emptied stay empty, a code already used is never given again, and the owners of each property are as they are now. What a merge made after the backup had moved goes back to who owned it in the backup, because the merge is undone. One that was only edited goes back to the data, price and status of the backup, as a deal does. A version from before `properties` has no place for them: they are only in the copy of step 4, and the codes start over. A version from before the source "Captação" has no place for it: step 6 ends with `ERROR` and applies nothing if a removed customer has it. The same for a removed property whose history has a change of owner or of registry number |
+| Properties | the removed ones stay removed, the ones emptied with an anonymized owner stay empty and closed to changes, address and notes that were emptied stay empty, a code already used is never given again, and the owners of each property are as they are now. What a merge made after the backup had moved goes back to who owned it in the backup, because the merge is undone. When the backup does not say who, and the customer that was kept is lost, it goes to every customer merged into it, and so does an authorization: somebody may then be shown as an owner, or as who gave an authorization, without having been, and the list below says where. One that was only edited goes back to the data, price and status of the backup, as a deal does. A version from before `properties` has no place for them: they are only in the copy of step 4, and the codes start over. One that has it without `properties.documents` and `properties.authorizations` has no place for the documents and the authorizations: they are only in the copy of step 4. A version from before the source "Captação" has no place for it: step 6 ends with `ERROR` and applies nothing if a removed customer has it. The same for a removed property whose history has a change of owner or of registry number |
 | Photos of properties | as they are now, with their order and captions, while their property exists. An erased one stays erased |
 | Audit, the person's record, queued events and e-mails | kept; nothing already sent goes out again |
 
@@ -150,6 +153,8 @@ It ends with a list of what needs a person:
 | membership to invite again | invite again |
 | rule accepted by a membership that was lost | nothing: the new invitation asks for it. The proof is in the copy of step 4 |
 | customer, deal or file of a broker who left, created after the backup | it is only in the copy of step 4: the broker does not get it until someone enters it again |
+| `customer who arrived in an individual account and has nowhere to come from` | the broker lost this customer: the record of their account is only in the copy of step 4. Check there whether somebody of the same deal asked to be erased, and give the broker the rest to enter again |
+| `file of a customer who arrives again, to put back` | the file already left the bucket. Put it back before step 7: "Files that left the bucket", in `backup.md` |
 | customer edited after the backup | a corrected value went back to the old one: check it in the copy |
 | customer of a membership that was lost | only owner and admin see it: choose who attends it |
 | person taken out of a deal after the backup | they are back in that deal, and who attends it sees their name again: take them out |
@@ -157,8 +162,33 @@ It ends with a list of what needs a person:
 | deal left without anyone | the person in it was removed: remove the deal or add the right person |
 | deal closed after the backup | it is open again, or with its closing of before: close it again with the date in the copy. Until then nothing holds the data of who took part in it, and in a version from before `customers.closing_owners`, nor of who owned the property: anonymize none of them |
 | customer kept as an owner because a merge was undone | nobody can tell which of the two merged customers owned the property of the closed deal, so neither can be anonymized for 5 years. Do the merge again if they are the same person. If only one was the owner, the copy of step 4 does not say which: ask the account, and ask for help to take the other one out of `customers.closing_owners` |
+| authorization left without who gave it | that customer was registered after the backup, and is lost. The authorization and its file stay, and no erasure of a customer will reach them: register the owner again and add them in "Corrigir". That is refused when another authorization took its place, or when the property lost the data of its owner: use the command below this table |
+| property to check who owns it, authorization to check who gave it | a merge was undone and the backup does not say which of the customers it was, so one or more of them are linked. **Before anonymizing any of them,** do the merge again between them, or correct the owners and who authorized: anonymizing one does not empty the property nor erase the signed file while another one still counts |
 | property left without an owner | its owner was registered after the backup, and is lost. The property may still have their address: register the owner again and add them to it, or empty the address and remove the property |
 | `written request to erase a person, check that the file is there` | the file is in the bucket, which the backup of the database does not bring. Open it in the request. If it is gone, ask the agency for it again. If the list of requests below says that the request is `lost`, there is nothing to open: the agency asks again |
+
+**An authorization that "Corrigir" refuses:** ask the account. If another one took its place, the signed file can still be replaced by a copy without the data of who was lost. If the property lost the data of its owner, nothing changes in it.
+
+It can also be erased, with its history. The person who gave it still exists: only their record was lost. Run it only when the account asks for it in writing, after the account has opened the signed file and kept a copy if it needs the proof.
+
+The file opens in the page of the property. If the property was removed, restore it first. One that lost the data of its owner cannot be restored: take the file out by hand, before anything is erased. The first command shows its `<path>`, its size in bytes and its name, with a `|` between them. The last one saves it, and shows the size of the copy:
+
+```
+docker exec <postgres container> psql -U imobflix -d imobflix -Atc "SELECT workspace_id || '/' || storage_key, size_bytes, file_name FROM properties.authorizations WHERE id = '<id>'"
+umask 077
+rm -f signed-authorization
+docker exec <rustfs container> sh -c 'encode() { jq -rn --arg value "$1" "\$value | @uri"; }; RC_CONFIG_DIR=/tmp RC_HOST_r="http://$(encode "$RUSTFS_ACCESS_KEY"):$(encode "$RUSTFS_SECRET_KEY")@localhost:9000" rc cat "r/imobflix-private/$1"' sh '<path>' > signed-authorization && wc -c signed-authorization || rm -f signed-authorization
+```
+
+**With an error, or if the two sizes are not the same, there is no good copy:** check the `<path>` and do it again. Nothing is erased before the copy is right.
+
+The copy holds personal data. Do not open it on the server: take it to your computer, check there that it opens, and hand it over only to the owner or an administrator of the account (the `workspace_id` that begins the `<path>`), by a way that only they can read. Then delete it from the server and from every computer it went to. The system does not record this, so write down, outside the repository, who asked for it, who took it out, the day and the `id` of the authorization, without any name or content.
+
+Then erase, with the site up. It does nothing if somebody who gave it is still registered. The API erases the signed file by itself in up to two hours, and it cannot be undone:
+
+```
+docker exec <postgres container> psql -U imobflix -d imobflix -v ON_ERROR_STOP=1 --single-transaction -c "DELETE FROM properties.authorization_events e WHERE e.authorization_id = '<id>' AND NOT EXISTS (SELECT 1 FROM properties.authorization_signers s WHERE s.authorization_id = e.authorization_id); DELETE FROM properties.authorizations a WHERE a.id = '<id>' AND NOT EXISTS (SELECT 1 FROM properties.authorization_signers s WHERE s.authorization_id = a.id)"
+```
 
 Then a list of requests: every one to erase data of a customer, and the ones to change who brought a customer that were lost. It has no name, document or reason, only the account, the `id` of the customer, who asked (the `id` in `auth.members`) and when.
 
@@ -169,11 +199,11 @@ Then a list of requests: every one to erase data of a customer, and the ones to 
 | `lost`, `status` applied | nothing more to ask: what was erased stays erased. Check it in the customer |
 | `lost`, any other `status` | it had ended: tell the account only if it asks |
 
-**Not brought back and not on the list:** customers, deals, comments, recorded contacts, follow-ups, properties, files and finance entries created after the backup, finance entries edited or removed, new profile photos and CRECI cards. A deal, comment, follow-up, checklist item or lead that was edited goes back to the old text and stage, and a property to the old data, price and status. Merges made after the backup are undone: do the merge again before anonymizing either of the two customers, because the notices with an old WhatsApp or e-mail stayed with the one that was kept.
+**Not brought back and not on the list:** customers, deals, comments, recorded contacts, follow-ups, properties, files and finance entries created after the backup, finance entries edited or removed, new profile photos and CRECI cards. A deal, comment, follow-up, checklist item or lead that was edited goes back to the old text and stage, and a property to the old data, price and status. Merges made after the backup are undone: do the merge again before anonymizing either of the two customers, because the notices with an old WhatsApp or e-mail stayed with the one that was kept. When the one that was kept was removed after the merge, the other one is visible again: remove it too. When the one that was kept is lost, do it between the ones that came back. Until then, whoever became an owner of a property or gave an authorization after the backup may have come back without it, and anonymizing them reaches neither the property nor the signed file.
 
 ## 7. Open again
 
-1. If the chat with Claude is on, keep it off first: "The chat with Claude after a restore", in `backup.md`. Its key only goes back after the Anthropic Console was read. Then, in EasyPanel, choose as the Git ref the commit that was on the air before the deploy (`next-deploy.md` has you write it down) and press **Deploy**. It starts the site. **If `SIGN_UP_OPEN=false` closed the sign-ups, a version that does not know the variable, such as `07fa991c`, opens them again,** and nothing closes them until a newer version is on the air.
+1. If the chat with Claude is on, keep it off first: "The chat with Claude after a restore", in `backup.md`. Its key only goes back after the Anthropic Console was read. Leave `DEPARTURE_WAIT_TERM_ENABLED` off until whoever left an agency and lost their individual account in this restore has created it again. Leave `DEPARTURE_PACKAGES_ENABLED` and `DEPARTURE_ORIGINALS_TERM_ENABLED` off until every file that step 6 listed is back. Then, in EasyPanel, choose as the Git ref the commit that was on the air before the deploy (`next-deploy.md` has you write it down) and press **Deploy**. It starts the site. **If `SIGN_UP_OPEN=false` closed the sign-ups, a version that does not know the variable, such as `07fa991c`, opens them again,** and nothing closes them until a newer version is on the air.
 2. Do the checks of `deploy.md`, section 4.
 3. Work through the list, and tell the people affected what was lost.
 4. On the day written down, and never before the site was checked, Luan deletes by hand the folder of step 4, with every dump in it, the open copy (`rm -r /opt/imobflix-backup/restored`), which also has the files, and every database put aside. List the databases: the site uses `imobflix`, which stays. For each of the others (`imobflix_before`, `imobflix_failed_…`, `imobflix_broken`), `docker exec <postgres> psql -U imobflix -d postgres -c 'DROP DATABASE <name>'`.
@@ -200,7 +230,7 @@ docker exec -i <postgres> pg_restore -U imobflix -d postgres --create --exit-on-
 
 Then follow from step 6. What happened after the newest backup is lost.
 
-**After step 6 and before step 7, cancel every open request to erase a person.** The answers given after the newest backup are lost, and without this the API would erase a customer whose broker had contested. Whoever asked asks again, and the broker gets the whole term again. A request that had been contested counts as contested and cancelled, so the new one about that customer takes the written request of the person from the start. The same command empties the conversations of the chat, because one erased since would come back, and turns the chat off in every account until its owner turns it on again:
+**After step 6 and before step 7, cancel every open request to erase a person.** The answers given after the newest backup are lost, and without this the API would erase a customer whose broker had contested. Whoever asked asks again, and the broker gets the whole term again. On the page of a broker who left, the ones that were open there end too, and the ones the agency recorded after the departure have 10 new days: a contest made after the backup is lost. The routine of these requests starts only after this. A request that had been contested counts as contested and cancelled, so the new one about that customer takes the written request of the person from the start. The same command ends the decisions to go on without a file, because one undone since would come back: decide them again. It also empties the conversations of the chat, because one erased since would come back, and turns the chat off in every account until its owner turns it on again:
 
 ```
 docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'
@@ -209,6 +239,18 @@ DO $$ BEGIN
         UPDATE customers.erasure_requests SET status = 'cancelled', closed_at = now(),
                attachment_key = NULL, attachment_sha256 = NULL, attached_at = NULL,
                attached_by_member_id = NULL WHERE status = 'open';
+    END IF;
+    IF to_regclass('customers.departure_requests') IS NOT NULL THEN
+        UPDATE customers.departure_requests r SET answer = 'cancelled', answered_at = now(), customer_name = NULL
+         WHERE erasure_request_id IS NOT NULL AND (answer IS NULL OR (answer = 'done' AND NOT EXISTS (
+               SELECT 1 FROM customers.departure_contacts l WHERE l.departure_id = r.departure_id
+                  AND l.contact_id = r.contact_id AND l.left_at IS NOT NULL)));
+        UPDATE customers.departure_requests SET answer_until = current_date + 10, answer_at_most = NULL,
+               told_at = NULL, next_tell_at = NULL, tell_attempts = 0
+         WHERE kind = 'erasure' AND erasure_request_id IS NULL AND answer IS NULL;
+    END IF;
+    IF to_regclass('customers.departure_losses') IS NOT NULL THEN
+        UPDATE customers.departure_losses SET ended_at = now() WHERE ended_at IS NULL;
     END IF;
     IF to_regclass('assistant.conversations') IS NOT NULL THEN
         DELETE FROM assistant.conversations;
@@ -221,7 +263,32 @@ END $$;
 SQL
 ```
 
-**Before step 7, leave `DEPARTURE_PACKAGES_ENABLED` and `DEPARTURE_WAIT_TERM_ENABLED` off, with a newer backup or with none,** even if they were on. With the first, the API would deliver customers who were erased after the backup, or deliver again the ones already received. With the second, an individual account created after the backup is lost, and the API would erase the documents of customers who wait for somebody who had already created it. Turn them on again only after the customers erased since the backup are erased again and the ones who still wait were checked with their brokers.
+**The same day, write to every broker who left and has a request asked again,** even if they had already answered: the answer given after the backup is lost, and without a new one the data is erased. The command lists them, with the day. Before a version with `customers.departure_requests`, skip it.
+
+```
+docker exec -i <postgres> psql -U imobflix -d imobflix <<'SQL'
+SELECT DISTINCT u.email, r.answer_until AS until FROM customers.departure_requests r
+  JOIN customers.departures d ON d.id = r.departure_id JOIN auth.users u ON u.id = d.user_id
+ WHERE r.kind = 'erasure' AND r.erasure_request_id IS NULL AND r.answer IS NULL ORDER BY u.email;
+SQL
+```
+
+> Voltamos o sistema para uma cópia. Se você já respondeu a um pedido, responda de novo até {data}; sem resposta, os dados são apagados.
+
+**What a person who left recorded for a customer after the backup is lost, and a yes about a held customer no longer erases:** ask the agency to answer again, and the person who left to record it again. The command lists what the agency had agreed to erase and is still stored; one kept by a closed deal, and one the agency agreed to and cancelled later, are on it too. Before a version with `customers.broker_requests`, skip it.
+
+```
+docker exec -i <postgres> psql -U imobflix -d imobflix <<'SQL'
+SELECT w.name AS agency, u.email AS who_left, b.contact_id, b.answered_at FROM customers.broker_requests b
+  JOIN customers.contacts c ON c.workspace_id = b.workspace_id AND c.id = b.contact_id
+  JOIN customers.departures d ON d.id = b.departure_id JOIN auth.users u ON u.id = d.user_id
+  JOIN auth.workspaces w ON w.id = b.workspace_id
+ WHERE b.kind = 'erasure' AND b.answer = 'done' AND NOT b.waits_for_copy AND c.anonymized_at IS NULL
+ ORDER BY w.name, b.answered_at;
+SQL
+```
+
+**Before step 7, leave `DEPARTURE_PACKAGES_ENABLED`, `DEPARTURE_ORIGINALS_TERM_ENABLED` and `DEPARTURE_WAIT_TERM_ENABLED` off, with a newer backup or with none,** even if they were on. With the first, the API would deliver customers who were erased after the backup, or deliver again the ones already received, and end by the term a hold that somebody had already released or closed. With the second, the agency would lose its copy while what is outside was not checked again. With the third, an individual account created after the backup is lost, and the API would erase the documents of customers who wait for somebody who had already created it. Turn them on again only after the customers erased since the backup are erased again and the ones who still wait were checked with their brokers.
 
 If step 6 fails here, do not put `imobflix_before` back as the instructions there say: it is a backup, not the current database. If it ended with `ERROR`, nothing was applied, because it is one transaction: fix the cause and run step 6 again. If the connection was cut and you saw no `ERROR`, you cannot know, and it may still be writing: wait until the query of step 5 shows no connection to `imobflix`, put it aside as `imobflix_failed_<day>_<time>`, restore `old.dump` again and only then run step 6. If it fails again, keep the site closed and ask for help.
 
@@ -251,6 +318,58 @@ Before giving anyone access back, ask the owner of each account [confirm with le
 - which customers and properties were removed since the backup, because they are visible again. The codes of properties given after it will be given again, to other ones.
 
 Then, for each person: confirm who they are by a way that does not come from this database, as in `two-factor-reset.md`, step 1. Only then write their confirmed e-mail back in `email` and, in lower case, in `email_normalized`; they choose a new password at `/recuperar-senha`. Do not take off the verification of an e-mail instead of locking it: someone else could sign up over the account.
+
+## A file that nobody can read
+
+The operation gets an e-mail a day while a customer who left with a broker has a file outside the agency that is missing or is not the one that was copied. **Nothing is erased: the copy of the agency stays until this is solved.** The log of the API has the `departure_id`, the `contact_id` and no name.
+
+1. See which files the package has, and the original of each one. The path is the one in the bucket:
+
+   ```
+   docker exec -i <postgres> psql -U imobflix -d imobflix <<'SQL'
+   SELECT f.document_id AS id, p.departure_id || '/' || f.storage_key AS outside, encode(f.sha256, 'hex') AS sha256,
+          d.workspace_id || '/' || d.storage_key AS original, d.deleted_at IS NULL AS has_original
+     FROM customers.departure_packages p JOIN customers.departure_package_files f ON f.package_id = p.id
+     LEFT JOIN customers.contact_documents d ON d.id = f.document_id
+    WHERE p.departure_id = '<departure_id>' AND p.contact_id = '<contact_id>';
+   SQL
+   ```
+
+2. **The original exists.** Copy it in the bucket from `original` to `outside`, with the key of the storage. The `sha256` of what you copied has to be the one of the list: if it is not, copy nothing over and ask for help. The next day the routine reads it again, finds the same file and goes on.
+3. **The line has no `outside`,** or the customer already arrived without a file: the copy did not find the original at the time. If the original is there now, the broker gets it from the agency by hand.
+4. **Not even the original exists.** Look in the last copies: "Files that left the bucket", in `backup.md`, with the path of `original` or of `outside`. If no copy has it, Luan decides whether the broker goes on without it. Write in the diary of the operation, with no name: the day, the `departure_id`, the `contact_id`, the `id` of the file and where it was looked for. Then go on without it, as below.
+
+**If the log says `the storage does not answer: nothing else was erased by the term` every hour and the site opens other files,** the storage answers, but not for the first customers of the list. After three that it cannot read the routine stops, and it always starts from the same ones, so **nobody after them is erased**. The three lines `a file outside it could not be read` just before it have their `departure_id` and `contact_id`. List their files as in 1 and open each `outside` with the key of the storage: the one that gives an error, and not "not found", is damaged. Delete it from the bucket and put it back as in 2, or as in 4 when there is no original. If they all open, wait for the next hour. If no file opens, it is the storage: see its log first.
+
+### Go on without a file
+
+**Files missing in more than one departure are not a loss:** stop. It looks like the wrong storage, or a restore that did not finish. A file that is missing or changed keeps the copy of the agency. If the package had it, the customer does not arrive at the broker either.
+
+The command runs in the container of the API. It shows ids and states, never a name:
+
+```
+docker exec <api> /usr/local/bin/app lost-files show <departure_id> <contact_id>
+```
+
+Outside the agency a file is `ok`, `missing`, `changed` (not the one that was copied) or `unread` (the storage did not answer, which is not a loss: wait). `original` says whether the agency still has it.
+
+```
+docker exec <api> /usr/local/bin/app lost-files accept <departure_id> <contact_id> --decided-by "<who>" --reason lost --file <id>
+```
+
+- **`lost`:** nobody has it. The command refuses while the agency still has the original, which has to be copied as in 2.
+- **`by-hand`:** the agency gave it to the broker. Only with a confirmation in writing of the owner or of an administrator of the agency, kept outside the repository: there the original still opens, and it will be erased. The confirmation says which files. **With `--arrived`, `by-hand` covers every missing file:** use it only when the written confirmation names each file that `show` lists with `original ok`, and each one was given.
+- One `--file` for each file. Another one missing later still holds.
+- Who already arrived has no ids any more: `--arrived <how many>` in place of `--file`, with the number that `show` gives. `show` also lists the originals with the name of a missing one. `lost` is refused while any of them opens, even when it is another file with the same name: do not answer `by-hand` to get past it. Give that original to the broker as well, with the confirmation in writing, or leave the copy where it is.
+- `--decided-by` is who operates, never a customer. It stays in the database, and not in the log.
+
+**Nothing is erased by the command.** It holds only 24 hours later, and the operation gets an e-mail with the ids and that hour. A customer whose file was already read that day is read again only on the next one. Then the customer arrives, and the broker reads the name of the file among the ones that were missing; the copy of the agency goes by its term, with all its other rules. A file that is found meanwhile is delivered, and a changed one never is. Before erasing, the routine looks again for the original of a file decided as `lost`: if the agency has it after all, or the storage does not answer, nothing is erased and the daily e-mail goes on. Then take the decision back and copy the original as in 2. **To put an original back in the bucket yourself, take the decision back first,** while `undo` is still accepted: one that returns in the instant between that reading and the erasing is lost. The decision is of one customer: a file with no customer named that passes on to the package of another one needs a new decision there. Until the copy of the customer goes, take the decision back with the id that `accept` and `show` give:
+
+```
+docker exec <api> /usr/local/bin/app lost-files undo <decision_id>
+```
+
+After that `undo` is refused, even if a file with no customer named is still in the deal. If its original comes back, the file stays past the term and the daily e-mail goes on, with no command to end it: ask for help the same day, and do not touch the database by hand. Taking a decision back sends no e-mail: write it in the diary.
 
 ## Rehearse
 

@@ -212,6 +212,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/broker-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listBrokerRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/broker-requests/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["answerBrokerRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contact-changes/email": {
         parameters: {
             query?: never;
@@ -982,6 +1014,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/departures/{id}/customers/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["searchKnownCustomers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/departures/{id}/customers/{contact_id}/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordBrokerRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/departures/{id}/deals/{deal_id}/commission-answer": {
         parameters: {
             query?: never;
@@ -1008,6 +1072,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["contestSettlement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/departures/{id}/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listCustomerRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/departures/{id}/requests/{request_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["answerCustomerRequest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2391,6 +2487,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/member-departures/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["searchDepartedCustomers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/member-departures/{id}": {
         parameters: {
             query?: never;
@@ -2401,6 +2513,22 @@ export interface paths {
         get: operations["getMemberDeparture"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/member-departures/{id}/customers/{contact_id}/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordCustomerRequest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2823,6 +2951,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/authorization-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyAuthorizationNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/matches": {
         parameters: {
             query?: never;
@@ -2917,6 +3061,166 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["updateProperty"];
+        trace?: never;
+    };
+    "/api/properties/{id}/authorizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyAuthorizations"];
+        put?: never;
+        post: operations["registerPropertyAuthorization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/authorizations/situation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPropertyAuthorizationSituation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/authorizations/{authorization_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["correctPropertyAuthorization"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/authorizations/{authorization_id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyAuthorizationChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/authorizations/{authorization_id}/ending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["endPropertyAuthorization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/authorizations/{authorization_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sendPropertyAuthorizationFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/authorizations/{authorization_id}/file/reveals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revealPropertyAuthorizationFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyDocuments"];
+        put?: never;
+        post: operations["registerPropertyDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/documents/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removePropertyDocument"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/documents/{document_id}/reveals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revealPropertyDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/properties/{id}/history": {
@@ -3507,20 +3811,36 @@ export interface components {
             data: components["schemas"]["AgencyRuleDto"];
         };
         AnonymizationPreviewDto: {
+            /** @description In the individual account, where a customer who arrived came from. When the customer asked the agency too, send each one a request before anonymizing; without it the agency is told nothing. Empty for any other customer, and while a closed deal does not let this one be erased. It does not say whether the agency still has a copy. */
+            arrived_from: components["schemas"]["ArrivedFromDto"][];
             /**
              * Format: date
              * @description The last day to contest a request made today, for the whole customer or one item. Null when erasing needs no request.
              */
             contest_until?: string | null;
             deals_with_other_people: components["schemas"]["SharedDealDto"][];
+            /** @description The authorizations that only the person gave, by property, also of the ones they do not own any more. They are erased, with the signed files. */
+            erased_property_authorizations: components["schemas"]["ErasedPropertyAuthorizationsDto"][];
+            /** @description The authorizations that the person gave with somebody else, by property. They stay, without the person. Never one of erased_property_authorizations. */
+            kept_property_authorizations: components["schemas"]["PropertyAuthorizationCountDto"][];
+            /** @description Every file that stays, of their properties and of the ones they gave an authorization for. They have to be reviewed by hand. An authorization that nobody else gave is erased with its file. */
+            kept_property_files: components["schemas"]["KeptPropertyFileDto"][];
+            /** @description How many photos stay in each of the same properties. Only the ones that have any. */
+            kept_property_photos: components["schemas"]["KeptPropertyPhotosDto"][];
             /** @description What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand. */
             properties: components["schemas"]["OwnedPropertyDto"][];
+            /** @description Other records with the same CPF or CNPJ, at most 20. They are not erased together. */
+            same_person: components["schemas"]["SamePersonDto"][];
         };
         AnonymizationPreviewResponse: {
             data: components["schemas"]["AnonymizationPreviewDto"];
         };
         /** @description The name of the contact, typed to confirm. Case, accents and repeated spaces do not matter */
         AnonymizeContactBody: {
+            /** @description The ids of every line of erased_property_authorizations, as the preview showed them. Without it, a customer with any authorization to erase answers 409 conflict. */
+            erased_authorization_ids?: string[];
+            /** @description The ids of the properties that the preview showed with has_other_owners false. Without it, a customer who is the only owner of any answers 409 conflict. */
+            erased_property_ids?: string[];
             name: string;
         };
         /** @description closed_on, allowed_on and as_owner come only with the code retention_period; every other 409 has the usual shape */
@@ -3538,6 +3858,16 @@ export interface components {
             code: string;
             field?: string | null;
             message: string;
+        };
+        AnswerBrokerRequestBody: {
+            /** @description refused: only an erasure. */
+            answer: components["schemas"]["BrokerRequestAnswerDto"];
+            /** @description Required when done erases. */
+            current_password?: string | null;
+            /** @description Required to refuse. */
+            reason?: string | null;
+            /** @description Required when done erases: whether the page showed place held, where everything is erased. */
+            saw_held?: boolean | null;
         };
         AnswerClosingBody: {
             /** @description The closing_id of every deal that the page showed with is_confirmed false. 409 conflict when they changed. */
@@ -3558,6 +3888,17 @@ export interface components {
         AnswerContestBody: {
             /** @description kept: the hold goes on, and only for a deal still held; releasing it is its own route. accepted and refused: only for the commission asked for a contestable deal. */
             answer: components["schemas"]["ContestAnswerDto"];
+        };
+        AnswerCustomerRequestBody: {
+            answer: components["schemas"]["CustomerRequestReplyDto"];
+            /** @description Required when done erases what waits. */
+            current_password?: string | null;
+            /** @description Required to contest. */
+            reason?: string | null;
+            /** @description The has_arrived the page showed, for done: with one item, nothing is erased in the account of this person. false when it is not sent. */
+            saw_arrival?: boolean;
+            /** @description The is_attached the page showed, to contest while is_held or was_removed. false when it is not sent. */
+            saw_document?: boolean;
         };
         AnswerEventDto: {
             /** Format: uuid */
@@ -3615,6 +3956,13 @@ export interface components {
         };
         ArrivalResponse: {
             data: components["schemas"]["ArrivalDto"] | null;
+        };
+        /** @description Of the page of a departure of this person: `POST /departures/{departure_id}/customers/{contact_id}/requests`. */
+        ArrivedFromDto: {
+            /** Format: uuid */
+            contact_id: string;
+            /** Format: uuid */
+            departure_id: string;
         };
         AskAssistantBody: {
             /**
@@ -3780,6 +4128,36 @@ export interface components {
         };
         BookResponse: {
             data: components["schemas"]["BookDto"];
+        };
+        /** @enum {string} */
+        BrokerRequestAnswerDto: "done" | "refused";
+        BrokerRequestDto: {
+            /** @description Who left and recorded it. */
+            broker_name?: string | null;
+            /** Format: uuid */
+            contact_id: string;
+            /** @description The first name and the last initial, as who left knew them. */
+            customer_name: string;
+            /** Format: uuid */
+            departure_id: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Only with place left, and only for an erasure. The term already erased the copy of the agency, and the person is still an owner of a property, or gave an authorization, there: done takes them out of these too, and the record has no page to open. */
+            is_copy_erased: boolean;
+            /** @description Without an answer for 10 days. Nothing is erased because of it. */
+            is_late: boolean;
+            kind: components["schemas"]["CustomerRequestKindDto"];
+            /** Format: date */
+            left_on: string;
+            /** @description What to correct. */
+            note?: string | null;
+            /** @description left: done erases only the copy of the agency. held: done erases everything. removed: erased in the list of the removed ones, which ends this request; while a request of the agency to erase the whole customer is open, done erases everything here instead, with saw_held false. */
+            place: components["schemas"]["CustomerPlaceDto"];
+            /** Format: date */
+            recorded_on: string;
+        };
+        BrokerRequestListResponse: {
+            data: components["schemas"]["BrokerRequestDto"][];
         };
         BudgetDto: {
             /** Format: uuid */
@@ -4408,6 +4786,7 @@ export interface components {
             ownership_requests?: components["schemas"]["ExportedOwnershipRequestDto"][];
             previous_contacts?: components["schemas"]["ExportedPreviousContactDto"][];
             properties?: components["schemas"]["ExportedDto_ExportedPropertyDto"][];
+            property_authorizations?: components["schemas"]["ExportedDto_ExportedAuthorizationDto"][];
         };
         ContactExportResponse: {
             data: components["schemas"]["ContactExportDto"];
@@ -4571,6 +4950,11 @@ export interface components {
         };
         /** @enum {string} */
         ConversationStatusDto: "open" | "read_only" | "unavailable";
+        CorrectPropertyAuthorizationBody: {
+            terms: components["schemas"]["PropertyAuthorizationTerms"];
+            /** Format: int64 */
+            version: number;
+        };
         /** @description Either contact_id, for someone already registered, or name and whatsapp, which register a new contact. property_id copies title, use, type and price of a registered property; property_title and value_cents, when sent, win over the copy */
         CreateDealBody: {
             /** Format: uuid */
@@ -4675,6 +5059,58 @@ export interface components {
             permissions: string[];
             role: string;
         };
+        /** @enum {string} */
+        CustomerPlaceDto: "left" | "held" | "removed";
+        /** @enum {string} */
+        CustomerRequestAnswerDto: "done" | "contested" | "expired" | "cancelled";
+        CustomerRequestDto: {
+            answer?: components["schemas"]["CustomerRequestAnswerDto"] | null;
+            /**
+             * Format: date
+             * @description The last day to contest: on the next one, what waits is erased. Null without a term.
+             */
+            answer_until?: string | null;
+            /** Format: date */
+            answered_on?: string | null;
+            /**
+             * Format: uuid
+             * @description Link to the customer. Null while they did not arrive, or when they are not there any more.
+             */
+            arrived_contact_id?: string | null;
+            block?: components["schemas"]["DataBlockDto"] | null;
+            contest_reason?: string | null;
+            /** @description What was contested before leaving does not count here: it is asked again. */
+            contested_before: boolean;
+            /** @description The first name and the last initial. Null after the answer. */
+            customer_name?: string | null;
+            document_kind?: components["schemas"]["DocumentKindDto"] | null;
+            /** @description The customer is in the individual account of this person, and an erasure is answered there. */
+            has_arrived: boolean;
+            /** @description Only for a held or removed customer: this person recorded that the customer asked to be erased, whatever the agency answered. If it agrees, the data is erased there also against a contest. */
+            has_own_erasure_request: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @description Still in the agency, which has the written request: contesting counts only for what this person takes later. Send it back as saw_document. */
+            is_attached: boolean;
+            /** @description The customer is still held in the agency: the agency reads this answer, and done also erases there. */
+            is_held: boolean;
+            kind: components["schemas"]["CustomerRequestKindDto"];
+            /** @description What to correct. Null after the answer. */
+            note?: string | null;
+            /** Format: date */
+            recorded_on: string;
+            /** @description The agency erased the customer, or this item, while still there, also against a contest when it had the written request: it does not go any more. */
+            was_applied: boolean;
+            /** @description This person had removed the customer before leaving. They stay in the agency and never go; the answer counts there as for a held one. Never true with is_held. */
+            was_removed: boolean;
+        };
+        /** @enum {string} */
+        CustomerRequestKindDto: "correction" | "erasure";
+        CustomerRequestListResponse: {
+            data: components["schemas"]["CustomerRequestDto"][];
+        };
+        /** @enum {string} */
+        CustomerRequestReplyDto: "done" | "contested";
         /** @enum {string} */
         DataBlockDto: "name" | "whatsapp" | "email" | "document" | "rg" | "address" | "birth_date" | "marital_status" | "profession";
         DataCopyDto: {
@@ -4842,8 +5278,10 @@ export interface components {
             id: string;
             name: string;
         };
-        /** @description has_mixed_deal: a deal the reader opens also has someone who is not their customer */
+        /** @description has_mixed_deal: a deal the reader opens also has someone who is not their customer. agency_copy_days: as in the preview */
         DepartureCustomerDetailDto: {
+            /** Format: int64 */
+            agency_copy_days?: number | null;
             goes: components["schemas"]["GoingItemDto"][];
             has_mixed_deal: boolean;
             stays: components["schemas"]["StayingItemDto"][];
@@ -4875,8 +5313,10 @@ export interface components {
             id: string;
             name: string;
         };
-        /** @description version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all */
+        /** @description version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all. agency_copy_days: for how many days, at least, the agency keeps its copy of a customer after they leave. A closed deal, an open request to erase and a file not checked outside keep it for longer, so the page says after how many days, never a date. Null: nothing erases it, so the page may not promise a term */
         DeparturePreviewDto: {
+            /** Format: int64 */
+            agency_copy_days?: number | null;
             attended_by_colleagues: number;
             contestable_deals: components["schemas"]["ContestableDealDto"][];
             contestable_total: number;
@@ -4926,6 +5366,12 @@ export interface components {
         };
         EndChargeBody: {
             /** Format: int32 */
+            version: number;
+        };
+        EndPropertyAuthorizationBody: {
+            /** Format: date */
+            last_day: string;
+            /** Format: int64 */
             version: number;
         };
         EntriesResponse: {
@@ -5027,6 +5473,18 @@ export interface components {
             /** Format: int64 */
             withdrawal: number;
         };
+        /** @description signed_files: how many of them have the signed file. ids: what anonymizeContact takes back in erased_authorization_ids */
+        ErasedPropertyAuthorizationsDto: {
+            /** @example IM-0042 */
+            code: string;
+            count: number;
+            ids: string[];
+            is_removed: boolean;
+            /** Format: uuid */
+            property_id: string;
+            /** Format: int64 */
+            signed_files: number;
+        };
         /** @description id when it was asked; the two dates when a closed deal keeps the data */
         ErasureAttemptDto: {
             /** Format: date */
@@ -5104,6 +5562,8 @@ export interface components {
             is_contact_removed: boolean;
             /** @description 15 days or more without an answer. */
             is_late: boolean;
+            /** @description The customer left with the broker: applied means that the copy of the agency was erased, and says nothing of the one that went. */
+            is_only_agency_copy: boolean;
             /**
              * Format: date
              * @description While it waits for an answer: another closed deal keeps the data until this day even if the answer is no. The latest day, when there are several.
@@ -5206,6 +5666,28 @@ export interface components {
         } & {
             is_removed: boolean;
         };
+        ExportedDto_ExportedAuthorizationDto: {
+            /** Format: date */
+            ended_on?: string | null;
+            /** Format: date */
+            ends_on?: string | null;
+            /** Format: date */
+            exclusive_until?: string | null;
+            /** Format: int64 */
+            fee_cents?: number | null;
+            fee_percentage?: string | null;
+            /** Format: date-time */
+            file_sent_at?: string | null;
+            given_to: string;
+            is_exclusive: boolean;
+            /** @example IM-0042 */
+            property_code: string;
+            purpose: string;
+            /** Format: date */
+            starts_on: string;
+        } & {
+            is_removed: boolean;
+        };
         ExportedDto_ExportedChecklistItemDto: {
             done: boolean;
             text: string;
@@ -5262,9 +5744,13 @@ export interface components {
             condominium_name?: string | null;
             description?: string | null;
             district: string;
+            /** @description Without the name of the file, which may have the one of another owner. */
+            documents: components["schemas"]["ExportedPropertyDocumentDto"][];
             /** Format: date-time */
             linked_at: string;
             number?: string | null;
+            /** @description Only what they are. The images are seen in the property. */
+            photos: components["schemas"]["ExportedPropertyPhotoDto"][];
             private_notes?: string | null;
             /** Format: int64 */
             property_tax_cents?: number | null;
@@ -5353,6 +5839,17 @@ export interface components {
             replaced_at: string;
             whatsapp?: string | null;
         };
+        /** @description kind is registry_record, property_tax, floor_plan or other */
+        ExportedPropertyDocumentDto: {
+            kind: string;
+            /** Format: date-time */
+            sent_at: string;
+        };
+        ExportedPropertyPhotoDto: {
+            caption?: string | null;
+            /** Format: date-time */
+            sent_at: string;
+        };
         /** @description Only the one that was typed; percentage is a text such as 2.6 */
         FeeBody: {
             /** Format: int64 */
@@ -5376,7 +5873,7 @@ export interface components {
         FinanceMemberListResponse: {
             data: components["schemas"]["FinanceMemberDto"][];
         };
-        /** @description The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. It is required to register; in an update, null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal */
+        /** @description The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. Null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal */
         FollowUpBody: {
             action: string;
             /** Format: uuid */
@@ -5420,6 +5917,19 @@ export interface components {
         };
         FollowUpResponse: {
             data: components["schemas"]["FollowUpDto"];
+        };
+        /** @description The name of the customer is not said, nor whether they arrived. */
+        FoundCustomerDto: {
+            broker_name?: string | null;
+            /** Format: uuid */
+            contact_id: string;
+            /** Format: uuid */
+            departure_id: string;
+            /** Format: date */
+            left_on: string;
+        };
+        FoundCustomerListResponse: {
+            data: components["schemas"]["FoundCustomerDto"][];
         };
         /** @enum {string} */
         FrequencyDto: "once" | "monthly" | "yearly";
@@ -5555,12 +6065,42 @@ export interface components {
         JoinedWorkspaceResponse: {
             data: components["schemas"]["JoinedWorkspaceDto"];
         };
+        /** @description kind is registry_record, property_tax, floor_plan, other or authorization, which is the signed file. id is the one of the document or of the authorization. is_removed: the property was, and the file only opens after it is restored */
+        KeptPropertyFileDto: {
+            /** @example IM-0042 */
+            code: string;
+            file_name: string;
+            /** Format: uuid */
+            id: string;
+            is_removed: boolean;
+            kind: string;
+            /** Format: uuid */
+            property_id: string;
+        };
+        KeptPropertyPhotosDto: {
+            /** @example IM-0042 */
+            code: string;
+            /** Format: int64 */
+            count: number;
+            is_removed: boolean;
+            /** Format: uuid */
+            property_id: string;
+        };
         /** @description A value that another person of the agency changed and is still kept */
         KeptValueDto: {
             block: components["schemas"]["DataBlockDto"];
             /** Format: date-time */
             changed_at?: string | null;
             value: unknown;
+        };
+        KnownCustomerDto: {
+            /** Format: uuid */
+            contact_id: string;
+            /** @description The first name and the last initial, as this person knew them. */
+            name: string;
+        };
+        KnownCustomerListResponse: {
+            data: components["schemas"]["KnownCustomerDto"][];
         };
         /** @enum {string} */
         LabelColorDto: "gray" | "red" | "orange" | "mustard" | "green" | "blue" | "purple" | "pink";
@@ -5915,6 +6455,16 @@ export interface components {
             id: string;
             /** Format: date */
             left_on: string;
+            /**
+             * Format: int64
+             * @description Requests of customers that this person has not answered.
+             */
+            open_requests: number;
+            /**
+             * Format: date
+             * @description The nearest last day to answer one that erases: after it, without an answer, the data is erased. Null when no term runs.
+             */
+            requests_until?: string | null;
             /** @description The agency ended the membership, and not the person. */
             was_removed: boolean;
             /** Format: int64 */
@@ -6063,7 +6613,7 @@ export interface components {
             occurred_at: string;
         };
         /** @enum {string} */
-        OwnerNoticeKindDto: "contact_edited" | "contact_merged" | "contact_assigned" | "contact_exported" | "deal_edited" | "deal_moved" | "deal_closed" | "deal_lost" | "deal_reopened" | "request_opened" | "request_accepted" | "request_refused" | "request_cancelled" | "erasure_requested" | "erasure_contested" | "erasure_attached" | "erasure_cancelled" | "erasure_applied" | "erasure_fallen" | "erasure_term_ending" | "erasure_question" | "erasure_retained";
+        OwnerNoticeKindDto: "contact_edited" | "contact_merged" | "contact_assigned" | "contact_exported" | "deal_edited" | "deal_moved" | "deal_closed" | "deal_lost" | "deal_reopened" | "request_opened" | "request_accepted" | "request_refused" | "request_cancelled" | "erasure_requested" | "erasure_contested" | "erasure_attached" | "erasure_cancelled" | "erasure_applied" | "erasure_fallen" | "erasure_term_ending" | "erasure_question" | "erasure_retained" | "customer_request";
         OwnerNoticeListResponse: {
             data: components["schemas"]["OwnerNoticeDto"][];
             meta: components["schemas"]["PageMeta"];
@@ -6301,8 +6851,153 @@ export interface components {
         PropertyAuthorDto: {
             name: string;
         };
+        /** @description fields only with corrected, and never with their values. changed_by is null when the person left the account */
+        PropertyAuthorizationChangeDto: {
+            /** Format: date-time */
+            changed_at: string;
+            changed_by?: components["schemas"]["PropertyAuthorDto"] | null;
+            fields: components["schemas"]["PropertyAuthorizationFieldDto"][];
+            kind: components["schemas"]["PropertyAuthorizationEventKindDto"];
+        };
+        PropertyAuthorizationChangeListResponse: {
+            data: components["schemas"]["PropertyAuthorizationChangeDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /** @description signed_files: how many of them have the signed file */
+        PropertyAuthorizationCountDto: {
+            /** @example IM-0042 */
+            code: string;
+            count: number;
+            is_removed: boolean;
+            /** Format: uuid */
+            property_id: string;
+            /** Format: int64 */
+            signed_files: number;
+        };
+        /** @description ends_on is null when it has no end, and ended_on is the last day when it was ended by hand. removed_signers: how many of the people who gave it were anonymized. is_changeable: false once another one took its place, when only the signed file can still be sent or replaced, which standing only says while it would still be in force */
+        PropertyAuthorizationDto: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date */
+            ended_on?: string | null;
+            /** Format: date */
+            ends_on?: string | null;
+            /** Format: date */
+            exclusive_until?: string | null;
+            /** Format: int64 */
+            fee_cents?: number | null;
+            fee_percentage?: string | null;
+            file?: components["schemas"]["PropertyAuthorizationFileDto"] | null;
+            given_to: string;
+            /** Format: uuid */
+            id: string;
+            is_changeable: boolean;
+            is_exclusive: boolean;
+            purpose: components["schemas"]["PropertyPurposeDto"];
+            /** Format: int32 */
+            removed_signers: number;
+            signers: components["schemas"]["PropertyAuthorizationSignerDto"][];
+            standing: components["schemas"]["PropertyAuthorizationStandingDto"];
+            /** Format: date */
+            starts_on: string;
+            /** Format: int64 */
+            version: number;
+        };
+        /** @enum {string} */
+        PropertyAuthorizationEventKindDto: "registered" | "corrected" | "file_sent" | "file_replaced" | "ended";
+        /** @enum {string} */
+        PropertyAuthorizationFieldDto: "signers" | "given_to" | "purpose" | "exclusivity" | "start" | "end" | "fee";
+        PropertyAuthorizationFileDto: {
+            content_type: string;
+            file_name: string;
+            /** Format: date-time */
+            sent_at: string;
+            /** Format: int64 */
+            size_bytes: number;
+        };
+        PropertyAuthorizationListResponse: {
+            data: components["schemas"]["PropertyAuthorizationDto"][];
+        };
+        /** @description purposes: what the authorization that ends counts for. is_urgent: in the last 7 days, and after ends_on, which is still in force */
+        PropertyAuthorizationNoticeDto: {
+            /** @example IM-0042 */
+            code: string;
+            /** Format: date */
+            ends_on: string;
+            has_ended: boolean;
+            is_urgent: boolean;
+            /** Format: uuid */
+            property_id: string;
+            purposes: components["schemas"]["PropertyPriceKindDto"][];
+            title: string;
+        };
+        PropertyAuthorizationNoticeListResponse: {
+            data: components["schemas"]["PropertyAuthorizationNoticeDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        PropertyAuthorizationResponse: {
+            data: components["schemas"]["PropertyAuthorizationDto"];
+        };
+        /** @description is_removed: the customer was taken out of the list of customers, and their page does not open */
+        PropertyAuthorizationSignerDto: {
+            /** Format: uuid */
+            contact_id: string;
+            is_removed: boolean;
+            name: string;
+        };
+        /** @description One for each purpose of the property. Without a standing there is no authorization. last_day is null when it has no end */
+        PropertyAuthorizationSituationDto: {
+            /** Format: date */
+            last_day?: string | null;
+            purpose: components["schemas"]["PropertyPriceKindDto"];
+            standing?: components["schemas"]["PropertyAuthorizationStandingDto"] | null;
+            /** Format: date */
+            starts_on?: string | null;
+        };
+        PropertyAuthorizationSituationResponse: {
+            data: components["schemas"]["PropertyAuthorizationSituationDto"][];
+        };
+        /** @enum {string} */
+        PropertyAuthorizationStandingDto: "scheduled" | "in_force" | "expiring" | "expired" | "ended" | "replaced";
+        /** @description signer_ids: from 1 to 10 owners of the property. One of ends_on and has_no_end has to be chosen. exclusive_until only when is_exclusive. At most one of fee_cents and fee_percentage */
+        PropertyAuthorizationTerms: {
+            /** Format: date */
+            ends_on?: string | null;
+            /** Format: date */
+            exclusive_until?: string | null;
+            /** Format: int64 */
+            fee_cents?: number | null;
+            /** @example 2.6 */
+            fee_percentage?: string | null;
+            given_to: string;
+            has_no_end?: boolean;
+            is_exclusive: boolean;
+            purpose: components["schemas"]["PropertyPurposeDto"];
+            signer_ids: string[];
+            /** Format: date */
+            starts_on: string;
+        };
         /** @enum {string} */
         PropertyCategoryDto: "apartment" | "studio" | "flat" | "loft" | "penthouse" | "house" | "townhouse" | "condominium_house" | "office" | "store" | "floor_slab" | "commercial_point" | "lot" | "land" | "smallholding" | "country_place" | "farm";
+        PropertyDocumentDto: {
+            content_type: string;
+            /** Format: date-time */
+            created_at: string;
+            file_name: string;
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["PropertyDocumentKindDto"];
+            /** Format: int64 */
+            size_bytes: number;
+        };
+        /** @enum {string} */
+        PropertyDocumentKindDto: "registry_record" | "property_tax" | "floor_plan" | "other";
+        PropertyDocumentListResponse: {
+            data: components["schemas"]["PropertyDocumentDto"][];
+        };
+        PropertyDocumentResponse: {
+            data: components["schemas"]["PropertyDocumentDto"];
+        };
         /** @description Areas are decimal text with a dot; total_area is in total_area_unit. automatic_title is what the title would be without title_is_manual. monthly_total_cents is the rent with the condominium fee and a month of the property tax. private_notes comes only to who may change the property. can_manage says whether the person may remove it. has_price_history says whether a price changed after it was informed. With anonymized_at the data left with the owner: the property takes no change but the removal, and missing is empty */
         PropertyDto: {
             accepts_exchange?: boolean | null;
@@ -6376,6 +7071,12 @@ export interface components {
             /** Format: int64 */
             version: number;
             zip_code?: string | null;
+        };
+        PropertyFileLinkDto: {
+            url: string;
+        };
+        PropertyFileLinkResponse: {
+            data: components["schemas"]["PropertyFileLinkDto"];
         };
         /** @enum {string} */
         PropertyGuaranteeDto: "deposit" | "guarantor" | "rent_insurance" | "capitalization_bond" | "investment_fund_shares";
@@ -6609,8 +7310,25 @@ export interface components {
             unpaired_count: number;
             withdrawal: components["schemas"]["ReconciliationTotalDto"];
         };
+        RecordBrokerRequestBody: {
+            kind: components["schemas"]["CustomerRequestKindDto"];
+            /** @description What to correct, without the new value. Required for a correction, and refused for an erasure. */
+            note?: string | null;
+        };
         RecordCommissionBody: {
             commission: components["schemas"]["FeeBody"];
+            /**
+             * Format: uuid
+             * @description The one the page showed, null when there was none.
+             */
+            replaces_id: string | null;
+        };
+        RecordCustomerRequestBody: {
+            /** @description Required for an erasure. */
+            current_password?: string | null;
+            kind: components["schemas"]["CustomerRequestKindDto"];
+            /** @description What to correct, without the new value. Required for a correction, and refused for an erasure. */
+            note?: string | null;
         };
         /** @enum {string} */
         RecordKindDto: "call" | "message" | "visit" | "proposal" | "note";
@@ -6635,8 +7353,10 @@ export interface components {
             last_digits?: string | null;
             name: string;
         };
-        /** @description Exactly one of contact_id and deal_id. A comment on the card is a note on the deal */
+        /** @description Exactly one of contact_id and deal_id. A comment on the card is a note on the deal. action_id is made by the client once per form and repeated until an answer arrives: a repetition by the same person answers the first record, whatever the other fields, and 404 when it was removed meanwhile. The code of somebody else of the workspace is 404. Without it, every request registers another one */
         RegisterActivityBody: {
+            /** Format: uuid */
+            action_id?: string | null;
             /** Format: int64 */
             amount_cents?: number | null;
             /** Format: uuid */
@@ -6781,6 +7501,22 @@ export interface components {
             /** Format: uuid */
             subcategory?: string | null;
         };
+        /** @description assignee_id is the id of a current member who sees the contact or, when there is one, the deal, and the contact takes part in the deal. action_id is made by the client once per form and repeated until an answer arrives: a repetition by the same person answers the first follow-up, whatever the other fields, and 404 when it was removed meanwhile. The code of somebody else of the workspace is 404. Without it, every request registers another one */
+        RegisterFollowUpBody: {
+            action: string;
+            /** Format: uuid */
+            action_id?: string | null;
+            /** Format: uuid */
+            assignee_id?: string | null;
+            /** Format: uuid */
+            contact_id: string;
+            /** Format: uuid */
+            deal_id?: string | null;
+            /** Format: date */
+            due_on: string;
+            /** @example 14:30 */
+            due_time?: string | null;
+        };
         RegisterLabelBody: {
             color: components["schemas"]["LabelColorDto"];
             name: string;
@@ -6814,6 +7550,12 @@ export interface components {
             receiver: components["schemas"]["CompanyCategoryBody"];
             sender?: components["schemas"]["NewTransferSideBody"] | null;
             status: components["schemas"]["EntryStatusDto"];
+        };
+        /** @description terms is JSON. file is the signed authorization, which may come later: PDF, JPG, PNG or WebP up to 20 MB */
+        RegisterPropertyAuthorizationForm: {
+            /** Format: binary */
+            file?: string | null;
+            terms: components["schemas"]["PropertyAuthorizationTerms"];
         };
         /** @description Only action_id, purpose, category, state, city and district are required. action_id is made once per form: a repetition answers the first property. A field that the category or the purpose does not have is refused */
         RegisterPropertyBody: {
@@ -7096,6 +7838,13 @@ export interface components {
             id: string;
             name: string;
         };
+        SamePersonDto: {
+            /** Format: uuid */
+            id: string;
+            /** @description It has no page: it is in the list of the removed ones. */
+            is_removed: boolean;
+            name: string;
+        };
         SavedDealDto: {
             /** Format: uuid */
             id: string;
@@ -7115,6 +7864,16 @@ export interface components {
             page?: number | null;
             /** Format: int32 */
             per_page?: number | null;
+        };
+        SearchDepartedCustomerBody: {
+            /** @description Of the person who asks. Required when the number may be a WhatsApp, which two people may share, also when it may be a CPF too; otherwise not needed. */
+            name?: string | null;
+            /** @description A whole CPF, CNPJ or WhatsApp. */
+            number: string;
+        };
+        SearchKnownCustomerBody: {
+            /** @description A whole CPF, CNPJ or WhatsApp. */
+            number: string;
         };
         SecondStepDto: {
             /** Format: int64 */
@@ -8014,7 +8773,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Registered, with the caller as author */
+            /** @description Registered, now or by an earlier request with the same action_id, with the caller as author */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -8034,6 +8793,15 @@ export interface operations {
             };
             /** @description No permission or no workspace yet */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The record of this action_id was removed, came from somebody else, or is about a contact or deal the person no longer sees */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8916,6 +9684,122 @@ export interface operations {
             };
             /** @description Not found in this workspace */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listBrokerRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What people who left recorded that a customer asked for, still without an answer, the oldest first. At most 500 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokerRequestListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Only owner and admin of an agency, on the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    answerBrokerRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerBrokerRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Recorded, once. done to an erasure cannot be undone: of who left it erases only what the agency has, with their properties and authorizations, also after the term erased its copy (is_copy_erased), now or as soon as the package is checked and no closed deal keeps it; of who is held it erases everything, in the next run of the routine, without a term to contest */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Only owner and admin of an agency, on the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a request of this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused, with the message to show: already answered, or a removed customer without an open request of the agency, erased in the list of the removed ones. conflict: the hold started or ended since the page was read (saw_held); nothing was erased nor answered, and the page reads it again */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field answer, reason, current_password or saw_held */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many wrong passwords */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10015,7 +10899,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description What to show before confirming: the deals where there is another person */
+            /** @description What to show before confirming: the deals where there is another person, and the other records of the same person */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -10102,7 +10986,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed */
+            /** @description retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed. conflict: it would erase a property that is not in erased_property_ids or an authorization that is not in erased_authorization_ids, and nothing changed; read the preview again */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12434,6 +13318,138 @@ export interface operations {
             };
         };
     };
+    searchKnownCustomers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchKnownCustomerBody"];
+            };
+        };
+        responses: {
+            /** @description The customers this person brought to the agency they left, by a number they filled in. A number the agency wrote later finds nobody. Empty is the same for who was never theirs and who is not there any more. It never says whether the customer went, stayed or was removed. The agency does not learn of the search */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnownCustomerListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a departure of this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field number: only a part of it */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 30 searches in an hour, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    recordBrokerRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                contact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordBrokerRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Sent to owner and admin of the agency, who decide. The answer is the same when it is repeated, and it says nothing of where the customer is */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a departure of this person, or not a customer of theirs in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused, with the message to show: this page already asks them about erasing this customer */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field note */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 30 requests in a day, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     answerCommission: {
         parameters: {
             query?: never;
@@ -12547,6 +13563,116 @@ export interface operations {
             };
             /** @description Invalid data */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listCustomerRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the customers who left with this person asked the agency for, the ones with a term first and the answered ones last. At most 500. answer_until is the real last day: it is later than 10 days when the e-mail went out late */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerRequestListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a departure of this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    answerCustomerRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerCustomerRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Recorded, once. The agency is told only of a contest about a held customer. done erases what waits for this person when the request is to erase; it cannot be undone */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a departure of this person, or not a request of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused, with the message to show: already answered, done for a customer who is already in the account of this person, or it is late to contest. conflict: the written request, or the customer in the account of this person, arrived after the page was read */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field answer, reason or current_password */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many wrong passwords */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18436,11 +19562,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["FollowUpBody"];
+                "application/json": components["schemas"]["RegisterFollowUpBody"];
             };
         };
         responses: {
-            /** @description Registered */
+            /** @description Registered, now or by an earlier request with the same action_id */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -18460,6 +19586,15 @@ export interface operations {
             };
             /** @description No permission or no workspace yet */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The follow-up of this action_id was removed, came from somebody else, or is about a contact or deal the person no longer sees */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19963,6 +21098,66 @@ export interface operations {
             };
         };
     };
+    searchDepartedCustomers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchDepartedCustomerBody"];
+            };
+        };
+        responses: {
+            /** @description The customers with this number who left with a broker, and never whether they arrived anywhere. Recorded in the audit. Who asked to be erased is not found again. By WhatsApp the name has to match too (the same first name, and every word of the shorter one in the longer): another name, two records of the same broker and nobody are the same empty list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundCustomerListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Only owner and admin of an agency, on the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field number: only a part of it. Field name: missing, and the number may be a WhatsApp */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 30 searches in an hour, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     getMemberDeparture: {
         parameters: {
             query?: never;
@@ -20003,6 +21198,76 @@ export interface operations {
             };
             /** @description Not a departure of this agency */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    recordCustomerRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                contact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordCustomerRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Recorded, and who left is told. Of several corrections of a customer, at most one e-mail a day. The answer is the same whether the customer arrived or waits, and whether the copy of the agency is erased now or later */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Only owner and admin of an agency, on the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a customer who left in this departure, or one who already asked to be erased */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field note or current_password */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many wrong passwords, or more than 30 requests in a day, with Retry-After */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20062,7 +21327,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused: the person accepted one, or the deal takes none */
+            /** @description refused, with the message to show: the person accepted one, someone recorded another since the page was read, or the deal takes none */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -21708,6 +22973,11 @@ export interface operations {
                 bedrooms_from?: number;
                 /** @description Leaves out, also from the total, the ones emptied with an anonymized owner, which no deal can take. */
                 without_anonymized?: boolean;
+                /**
+                 * @description expiring: from 30 days before the end, and after it. missing: also when it was ended by hand.
+                 *     With purpose, only what counts for it.
+                 */
+                authorization?: "in_force" | "expiring" | "missing";
                 sort?: "updated" | "price_asc" | "price_desc" | "area_asc" | "area_desc";
             };
             header?: never;
@@ -21813,6 +23083,65 @@ export interface operations {
                 };
             };
             /** @description Invalid field, or one that the category or the purpose does not have */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyAuthorizationNotices: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description For Início: what ended, or ends in up to 30 days, of available and reserved properties, the first to end first. Not the ones without an end, replaced or ended by hand */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAuthorizationNoticeListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid page */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -22288,6 +23617,828 @@ export interface operations {
             };
             /** @description Invalid field; on accepts_loss, the change drops data; on purpose, the status has to change first */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyAuthorizations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every one, the last to start first; not paginated, because a property has at most 100 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAuthorizationListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerPropertyAuthorization: {
+        parameters: {
+            query: {
+                /** @description Repeating it gives the authorization already registered. */
+                action_id: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RegisterPropertyAuthorizationForm"];
+            };
+        };
+        responses: {
+            /** @description Saved, with the file when it came. It takes the place of the current one of the same purpose from its start */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAuthorizationResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: the property was removed, lost the data of its owner, or already has 100 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field signer_ids (also when the property has no owner), given_to, purpose, exclusive_until, starts_on, ends_on, fee, file or file_name. Nothing was saved */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many files today or at the same time, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPropertyAuthorizationSituation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All that who only reads properties may know of the authorizations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAuthorizationSituationResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    correctPropertyAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                authorization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectPropertyAuthorizationBody"];
+            };
+        };
+        responses: {
+            /** @description Corrected. The history keeps the names of the fields */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAuthorizationResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: changed after the page was read. refused, with the message to show: another one took its place, or the property is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The fields of the registration. Who already gave it may stay after leaving the property */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyAuthorizationChanges: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                authorization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAuthorizationChangeListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid page */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    endPropertyAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                authorization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndPropertyAuthorizationBody"];
+            };
+        };
+        responses: {
+            /** @description Ended after last_day, which is still in force. The file stays */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAuthorizationResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: changed after the page was read. refused, with the message to show: it has not started, another one took its place, or the property is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field last_day: before the start or after the end */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sendPropertyAuthorizationFile: {
+        parameters: {
+            query: {
+                version: number;
+                /** @description Whether the person confirmed that the current file is erased. */
+                replaces_file?: boolean;
+            };
+            header: {
+                /** @description Name of the file, percent-encoded (encodeURIComponent). It is a header because addresses reach logs */
+                "X-File-Name": string;
+            };
+            path: {
+                id: string;
+                authorization_id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Raw bytes of a PDF, JPG, PNG or WebP up to 20 MB */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Saved. The one before it was erased */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAuthorizationResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: changed after the page was read. refused, with the message to show: the property is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field replaces_file: there is one already, and nobody confirmed. Field file: wrong type or too large. Field file_name: missing or too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many files today or at the same time, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    revealPropertyAuthorizationFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                authorization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed URL valid for 2 minutes; writes an audit record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyFileLinkResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace or without a file, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 60 openings in an hour, counted with the ones of customers' files, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyDocuments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every file of the property, newest first; not paginated, because it has at most 50. The signed file of an authorization is in the authorization */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyDocumentListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerPropertyDocument: {
+        parameters: {
+            query: {
+                kind: components["schemas"]["PropertyDocumentKindDto"];
+            };
+            header: {
+                /** @description Name of the file, percent-encoded (encodeURIComponent). It is a header because addresses reach logs */
+                "X-File-Name": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Raw bytes of a PDF, JPG, PNG or WebP up to 20 MB */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Saved */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyDocumentResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: the property was removed, or lost the data of its owner */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field file: wrong type, too large or already 50 files. Field file_name: missing or too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many files today or at the same time, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removePropertyDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Erased. There is no restore */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    revealPropertyDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed URL valid for 2 minutes; writes an audit record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyFileLinkResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 60 openings in an hour, counted with the ones of customers' files, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

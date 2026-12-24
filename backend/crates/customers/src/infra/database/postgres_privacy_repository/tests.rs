@@ -39,11 +39,16 @@ const SECRETS: [&str; 8] = [
 const TREATED: &[(&str, &str)] = &[
     (
         "activities",
-        "amount_cents author_id body contact_id created_at deal_id deleted_at details id kind occurred_at updated_at version workspace_id",
+        "action_id action_user_id amount_cents author_id body contact_id created_at deal_id deleted_at details id kind occurred_at updated_at version workspace_id",
     ),
     (
         "arrivals",
         "arrived_at changes contact_id documents_erased_on files_may_name_others missing_files package_id repeated_document_of reviewed_at told_at workspace_id",
+    ),
+    // By the term, the short name stays only while a request to erase is still open.
+    (
+        "broker_requests",
+        "answer answered_at answered_by_member_id answered_by_user_id contact_id created_at customer_name departure_id id kind note refuse_reason told_on waits_for_copy workspace_id",
     ),
     (
         "closing_owners",
@@ -82,7 +87,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "departure_contacts",
-        "contact_id departure_id left_at workspace_id",
+        "contact_id departure_id document_hash left_at original_erased_at workspace_id",
     ),
     (
         "departure_contests",
@@ -105,6 +110,10 @@ const TREATED: &[(&str, &str)] = &[
         "departure_id follow_up_id workspace_id",
     ),
     (
+        "departure_losses",
+        "contact_id decided_at decided_by departure_id document_id ended_at files id reason workspace_id",
+    ),
+    (
         "departure_package_deals",
         "arrived_as content deal_id departure_id workspace_id",
     ),
@@ -119,6 +128,10 @@ const TREATED: &[(&str, &str)] = &[
     (
         "departure_packages",
         "arrived_at checked_at contact_id content departure_id documents_erased_on erased_at erased_blocks id refused_since told_days warned_on workspace_id",
+    ),
+    (
+        "departure_requests",
+        "answer answer_at_most answer_until answered_at block contact_id contest_reason contested_before copy_erased_at created_at customer_name departure_id document_id erasure_request_id id kind next_tell_at note recorded_by_member_id recorded_by_user_id tell_attempts told_at waits_for_hold workspace_id",
     ),
     (
         "departure_settlements",
@@ -142,11 +155,11 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "erasure_requests",
-        "attach_until attached_at attached_by_member_id attachment_key attachment_sha256 block broker_member_id cancelled_by_member_id closed_at closing_refused_at closing_refused_by_member_id contact_id contest_reason contest_until contested_at contested_by_member_id created_at document_id id question_since question_told_on reason requested_by_member_id requested_by_user_id retained_until status target term_told_at workspace_id",
+        "agreed_at attach_until attached_at attached_by_member_id attachment_key attachment_sha256 block broker_member_id cancelled_by_member_id closed_at closing_refused_at closing_refused_by_member_id contact_id contest_reason contest_until contested_at contested_by_member_id created_at departed_at document_id id question_since question_told_on reason requested_by_member_id requested_by_user_id retained_until status target term_told_at workspace_id",
     ),
     (
         "follow_ups",
-        "action assignee_id completed_at contact_id created_at deal_id deleted_at due_on due_time id updated_at workspace_id",
+        "action action_id action_user_id assignee_id completed_at contact_id created_at deal_id deleted_at due_on due_time id updated_at workspace_id",
     ),
     (
         "hold_facts",
@@ -396,7 +409,14 @@ async fn anonymize(
     let audit = |erased: &Erased| contact_anonymized(&author, id, erased);
     let name = &contact.data().name;
     repository
-        .anonymize(Scope::everything_in(workspace_id), id, name, now, &audit)
+        .anonymize(
+            Scope::everything_in(workspace_id),
+            id,
+            name,
+            &ShownToErase::default(),
+            now,
+            &audit,
+        )
         .await
 }
 
@@ -585,6 +605,7 @@ async fn anonymizing_leaves_no_personal_value_in_any_table_nor_in_a_chain_of_mer
             Scope::everything_in(workspace_id),
             last.id(),
             typed,
+            &ShownToErase::default(),
             NOW,
             &audit,
         )
@@ -778,6 +799,7 @@ async fn a_closing_holds_the_data_for_five_years_also_through_a_merge(pool: PgPo
             Scope::everything_in(workspace_id),
             kept.id(),
             "Bia",
+            &ShownToErase::default(),
             allowed,
             &audit,
         )
@@ -832,7 +854,12 @@ async fn a_save_that_started_before_the_erasure_brings_nothing_back(pool: PgPool
             Activity::new(workspace_id, record(Some("Segredo dito")), clock::now()).unwrap();
         let audit = contact_revealed(&actor(workspace_id, &[]), ana.id(), "x").unwrap();
         activities
-            .insert(Scope::everything_in(saved.workspace_id()), &saved, &audit)
+            .insert(
+                Scope::everything_in(saved.workspace_id()),
+                &saved,
+                None,
+                &audit,
+            )
             .await
             .unwrap();
         let edited = saved
@@ -1381,9 +1408,18 @@ async fn nothing_enters_a_deal_after_everybody_in_it_was_erased(pool: PgPool) {
     });
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     assert!(!uploading.is_finished());
-    erase_contact(&mut erasing, workspace_id, ana.id(), NOW)
-        .await
-        .unwrap();
+    erase_contact(
+        &mut erasing,
+        workspace_id,
+        ana.id(),
+        Cause::Request {
+            reach: Reach::Everything,
+            knows_already: &[],
+        },
+        NOW,
+    )
+    .await
+    .unwrap();
     erasing.commit().await.unwrap();
 
     let refused = |result: Result<(), UseCaseError>| {
@@ -1428,9 +1464,11 @@ async fn nothing_enters_a_deal_after_everybody_in_it_was_erased(pool: PgPool) {
             .insert(
                 Scope::everything_in(comment.workspace_id()),
                 &comment,
+                None,
                 &audit,
             )
-            .await,
+            .await
+            .map(|_| ()),
     );
     assert!(!dump(&pool, workspace_id).await.contains("segredo"));
 
@@ -1448,6 +1486,7 @@ async fn nothing_enters_a_deal_after_everybody_in_it_was_erased(pool: PgPool) {
         .insert(
             Scope::everything_in(comment.workspace_id()),
             &comment,
+            None,
             &audit,
         )
         .await

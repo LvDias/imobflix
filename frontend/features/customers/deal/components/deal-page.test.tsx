@@ -70,6 +70,32 @@ beforeEach(() => {
   return () => vi.useRealTimers();
 });
 
+describe("labels", () => {
+  const vip = { id: "vip", name: "VIP", color: "blue" as const, version: 1 };
+  const launch = { id: "lancamento", name: "Lançamento", color: "green" as const, version: 1 };
+
+  it("saves a chosen label when the list of labels is gone and did not come back", async () => {
+    const sent: unknown[] = [];
+    server.use(
+      http.get("*/api/labels", () => HttpResponse.json({ data: [launch, vip] })),
+      http.patch("*/api/deals/:id/labels", async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ data: [launch, vip] });
+      }),
+    );
+    const { client } = open();
+    await press(/^Editar etiquetas/);
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(await within(dialog).findByRole("checkbox", { name: "VIP" }));
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: "Lançamento" }));
+    const list = client.getQueryCache().find({ queryKey: ["customers", "labels"] });
+    act(() => list?.setState({ data: undefined, dataUpdatedAt: 0, error: new Error("lost"), status: "error" }));
+    expect(await within(dialog).findByText("Não foi possível carregar.")).toBeInTheDocument();
+    await save(dialog);
+    await waitFor(() => expect(sent).toEqual([{ add: [vip.id, launch.id], remove: [] }]));
+  });
+});
+
 describe("a possible duplicate", () => {
   const MergeSheet: MergeSheetType = ({ contact, other, sheet }) =>
     sheet.open && (
@@ -226,7 +252,7 @@ describe("the open card", () => {
     server.use(
       http.get("*/api/erasure-requests", () => list([])),
       http.get("*/api/contacts/:id/anonymize", () =>
-        HttpResponse.json({ data: { contest_until: "2027-01-03", deals_with_other_people: [] } }),
+        HttpResponse.json({ data: { contest_until: "2027-01-03", deals_with_other_people: [], properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [] } }),
       ),
       http.get("*/api/contact-documents", () =>
         HttpResponse.json({ data: [{ ...file, id: "arquivo", file_name: "contrato.pdf", contact_id: bia.contact_id }] }),
@@ -1122,6 +1148,67 @@ describe("comments and history", () => {
     expect(Date.parse(sent[0]!.occurred_at)).toBeLessThanOrEqual(Date.now());
     await waitFor(() => expect(field).toHaveValue(""));
     expect(field).toHaveFocus();
+  });
+
+  it("repeats the code of a comment until it is saved, and the next one has its own", async () => {
+    const codes: unknown[] = [];
+    server.use(
+      http.post("*/api/activities", async ({ request }) => {
+        codes.push(((await request.json()) as Schemas["RegisterActivityBody"]).action_id);
+        return codes.length === 1 ? HttpResponse.error() : HttpResponse.json({ data: {} }, { status: 201 });
+      }),
+    );
+    open();
+    const field = await screen.findByLabelText("Escreva um comentário");
+    await userEvent.type(field, "Cliente gostou.");
+    await press("Comentar");
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await press("Comentar");
+    await waitFor(() => expect(field).toHaveValue(""));
+    await userEvent.type(field, "Cliente gostou.");
+    await press("Comentar");
+    await waitFor(() => expect(codes).toHaveLength(3));
+    expect(codes).toEqual([expect.any(String), codes[0], expect.any(String)]);
+    expect(codes[2]).not.toBe(codes[0]);
+  });
+
+  it("says that the timeline is not up to date when a comment is lost and reading again fails too", async () => {
+    let lost = false;
+    server.use(
+      http.get("*/api/deals/:id/timeline", () => (lost ? refuse(500) : list([]))),
+      http.post("*/api/activities", () => {
+        lost = true;
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    const comments = within(await section("Comentários e histórico"));
+    await comments.findByText("Nada registrado ainda");
+    await userEvent.type(comments.getByLabelText("Escreva um comentário"), "Cliente gostou.");
+    await press("Comentar");
+    expect(await comments.findByText("Não foi possível atualizar.")).toBeInTheDocument();
+    expect(comments.getByText("Tentar novamente")).toBeInTheDocument();
+  });
+
+  it("says that the next actions are not up to date when reading them again fails too", async () => {
+    let lost = false;
+    server.use(
+      http.get("*/api/follow-ups", () => (lost ? refuse(500) : list([]))),
+      http.post("*/api/follow-ups", () => {
+        lost = true;
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    const next = within(await section("Próxima ação"));
+    await next.findByText("Nenhuma próxima ação.");
+    await press("Novo follow-up");
+    await userEvent.type(await screen.findByLabelText("O que fazer?"), "Ligar");
+    await press("Amanhã");
+    await screen.findByText(/\(você\)$/);
+    await press("Salvar");
+    expect(await next.findByText("Não foi possível atualizar.")).toBeInTheDocument();
+    expect(next.getByText("Tentar novamente")).toBeInTheDocument();
   });
 
   it("edits an entry with the version that was read", async () => {

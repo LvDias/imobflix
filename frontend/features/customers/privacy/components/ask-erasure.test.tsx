@@ -7,6 +7,7 @@ import { Toaster } from "@/components/ui/sonner";
 import type { ErasureRequest } from "@/features/customers/shared/api/use-erasures";
 import type { Origin } from "@/features/customers/shared/api/use-ownership";
 import { member, renderSignedIn, sendFilesNatively, serveMembers } from "@/features/customers/shared/components/test-support";
+import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { PrivacyActions } from "./privacy-actions";
 
@@ -22,6 +23,7 @@ const refuse = (status: number, message: string, field: string | null = null, co
 
 let earlier: ErasureRequest[];
 let sent: string[];
+let kept: Pick<components["schemas"]["AnonymizationPreviewDto"], "kept_property_files" | "kept_property_photos" | "erased_property_authorizations" | "kept_property_authorizations">;
 let answer: () => Response;
 let contestUntil: string | null;
 
@@ -51,19 +53,38 @@ beforeEach(async () => {
   earlier = [];
   sent = [];
   contestUntil = "2027-01-03";
+  kept = { kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [] };
   answer = () => HttpResponse.json({ data: { id: "novo" } }, { status: 201 });
   serveMembers([{ ...member("ana", "Ana Exemplo", true), role: "owner" }, member("caio", "Caio Teste")]);
   server.use(
     http.get("*/api/erasure-requests", ({ request }) => page(request.url.includes("status=open") ? earlier.filter(({ status }) => status === "open") : earlier)),
     http.get("*/api/contacts/:id/anonymize", () =>
       HttpResponse.json({
-        data: { contest_until: contestUntil, deals_with_other_people: [{ id: "negocio", property_title: "Casa Exemplo", is_removed: true }], properties: [] },
+        data: { contest_until: contestUntil, deals_with_other_people: [{ id: "negocio", property_title: "Casa Exemplo", is_removed: true }], properties: [], ...kept, arrived_from: [] },
       }),
     ),
     http.post("*/api/contacts/:id/erasure-requests", async ({ request }) => {
       sent.push(await request.text());
       return answer();
     }),
+  );
+});
+
+it("lists the files that stay, and the button reads what to do about them", async () => {
+  kept = {
+    erased_property_authorizations: [{ ids: ["a"], property_id: "imovel", code: "IM-0002", is_removed: false, count: 1, signed_files: 0 }],
+    kept_property_authorizations: [],
+    kept_property_files: [
+      { id: "a", property_id: "imovel", code: "IM-0002", is_removed: false, kind: "authorization", file_name: "assinada.pdf" },
+    ],
+    kept_property_photos: [{ property_id: "imovel", code: "IM-0002", is_removed: false, count: 12 }],
+  };
+  open();
+  await press("Pedir para apagar");
+  const list = await screen.findByRole("list", { name: "Arquivos e fotos que ficam" });
+  expect(list).toHaveTextContent("Autorização assinada: assinada.pdf12 fotos");
+  expect(screen.getByRole("button", { name: "Enviar pedido" })).toHaveAccessibleDescription(
+    /Apaga de vez.*só esta pessoa deu é apagada.*troque antes estes arquivos por uma cópia sem os dados desta pessoa\..*É o que vale hoje\. Pode mudar até o dia em que os dados forem apagados\. Nada é apagado agora/,
   );
 });
 
@@ -78,6 +99,9 @@ it("asks instead of erasing when someone else brought the customer", async () =>
     ),
   );
   expect(screen.getByText("Casa Exemplo")).toBeInTheDocument();
+  // Nothing about properties to speak of.
+  expect(screen.queryByText(/É o que vale hoje/)).not.toBeInTheDocument();
+  expect(send).not.toHaveAccessibleDescription(/É o que vale hoje/);
   await userEvent.click(send);
   expect(await screen.findByText("Diga por que os dados serão apagados.")).toBeInTheDocument();
   expect(sent).toEqual([]);

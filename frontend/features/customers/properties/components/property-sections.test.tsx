@@ -314,7 +314,7 @@ describe("owners", () => {
     open();
     await press("Tirar deste imóvel: Bia Inventada");
     expect(await screen.findByRole("alertdialog", { name: "Tirar Bia Inventada deste imóvel?" })).toHaveAccessibleDescription(
-      "O cadastro do cliente continua.",
+      "O cadastro do cliente continua. As autorizações que ele já deu não mudam.",
     );
     await press("Tirar");
     expect(await screen.findByText("Proprietário removido do imóvel.")).toBeInTheDocument();
