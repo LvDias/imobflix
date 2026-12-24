@@ -5,6 +5,12 @@ use super::*;
 const TABLES: &str = "SELECT format('%I.%I', schemaname, tablename) FROM pg_tables \
      WHERE schemaname IN ('auth', 'audit', 'billing', 'customers', 'finance', 'kernel') \
      AND tablename NOT LIKE '\\_%' ORDER BY 1";
+/// Created by the versions of the terms, after the backup: they come empty.
+const NEW_TABLES: [&str; 3] = [
+    "auth.terms_acceptances",
+    "auth.terms_emails",
+    "auth.terms_notices",
+];
 const REMOVED: &str = "UPDATE customers.deals SET deleted_at = now() WHERE id = id('d', 1); \
      UPDATE auth.members SET deleted_at = now() WHERE id = id('m', 4); \
      INSERT INTO auth.workspaces (id, name, holder_document_type, holder_document, created_at, updated_at) \
@@ -91,11 +97,11 @@ async fn old_data_stays_as_it_was_and_keeps_working_without_the_old_index(pool: 
 
     migrate(&pool).await.unwrap();
 
-    // A table that did not exist yet comes empty.
-    let mut after = rows(&pool).await;
-    after.retain(|(table, rows)| {
-        !rows.is_empty() || before.iter().any(|(existing, _)| existing == table)
-    });
+    let (new, after): (Vec<_>, Vec<_>) = rows(&pool)
+        .await
+        .into_iter()
+        .partition(|(table, _)| NEW_TABLES.contains(&table.as_str()));
+    assert_eq!(new, NEW_TABLES.map(|table| (table.to_owned(), vec![])));
     assert_eq!(after, before);
     sqlx::query("DELETE FROM kernel.outbox WHERE id = id('q', 1)")
         .execute(&pool)
