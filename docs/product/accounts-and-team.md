@@ -403,6 +403,7 @@ The agency and the broker's individual account are treated here as two controlle
 | History: calls, messages, visits, proposals, notes written by the broker; follow-ups they were in charge of | goes, with text, except in a deal with someone left out (criterion 41) | Texts can still name third parties. The departure screen tells the broker |
 | History written by other people | only kind and date, without text or author | |
 | Automatic history (stages, value, participants) | goes, without people left out and without the names of members | |
+| Requests to erase, with the answers of the agency about its own 5 years of a closed deal and who gave them | stays | |
 | Closed deal, before or during the hold | stays; the broker keeps property and close date | The 5 years |
 | Data of other people in the deal (spouse, seller) | stays, unless they are also the broker's customers | How to treat a couple registered with mixed origins |
 
