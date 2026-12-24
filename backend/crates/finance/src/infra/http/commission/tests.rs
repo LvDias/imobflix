@@ -266,6 +266,7 @@ async fn a_review_after_the_deal_was_reopened_says_so_and_saves_nothing(pool: Pg
 
         let discard = format!("{uri}/discard");
         let restore = format!("{uri}/restore");
+        let resolution = format!("{uri}/resolution");
         let reopened = "O negócio foi reaberto, e esta comissão não pode mais ser revisada.";
         for ((status, refused), message) in [
             (scene.confirm(&scene.ana, &uri).await, reopened),
@@ -275,6 +276,10 @@ async fn a_review_after_the_deal_was_reopened_says_so_and_saves_nothing(pool: Pg
             ),
             (
                 scene.send(&scene.ana, "POST", &restore, json!({})).await,
+                reopened,
+            ),
+            (
+                scene.send(&scene.ana, "POST", &resolution, json!({})).await,
                 "Esta comissão já foi revisada.",
             ),
         ] {
