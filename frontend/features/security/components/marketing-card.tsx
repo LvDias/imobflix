@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { marketingConsentText } from "@/lib/legal";
 import { useMarketingConsent, useSaveMarketingConsent, type MarketingConsent } from "../api/use-marketing-consent";
 import { formatDay } from "./last-use";
+import { focusOnPage } from "./use-form-focus";
 
 export function MarketingCard() {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -57,7 +58,11 @@ function ConsentField({ consent }: { consent: MarketingConsent }) {
 
   return (
     <div className="space-y-2">
-      {error && <FormAlert>{failureText(error)}</FormAlert>}
+      {error && (
+        <div ref={focusOnPage} tabIndex={-1}>
+          <FormAlert>{failureText(error)}</FormAlert>
+        </div>
+      )}
       <label htmlFor={id} className="flex min-h-11 items-center gap-3 text-sm">
         <Checkbox
           id={id}
