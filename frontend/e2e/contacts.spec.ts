@@ -346,14 +346,44 @@ for (const width of [360, 1280]) {
       );
       await expect(card.getByRole("button", { name: /^Unir com/ })).toBeVisible();
       await expectAccessible(page, width);
-      await card.getByRole("link", { name: "Conferir a base legal" }).click();
-      await expect(page.getByRole("heading", { name: "Perfil e origem" })).toBeInViewport();
+      await card.getByRole("button", { name: "Conferir a base legal" }).click();
+      await expect(page.getByRole("heading", { name: "Perfil e origem" })).toBeFocused();
       await card.getByRole("button", { name: "Já avisei" }).click();
       await expect(card.getByText("Avisado em 24/12/2026.")).toBeFocused();
       await card.getByRole("button", { name: "Já conferi" }).click();
       await expect(card.getByRole("heading")).toBeFocused();
       await expect(card.getByRole("button")).toHaveCount(0);
       await expectAccessible(page, width);
+      await page.getByRole("main").getByRole("link", { name: "Clientes", exact: true }).click();
+      await expect(page).toHaveURL(/\/clientes\?chegada=pendentes$/);
     });
   }
 }
+
+test("Conferir goes to the record on the screen, with another one opened before", async ({ page }) => {
+  await serve(page, { total: 2 });
+  const other = { ...bia, id: "cliente-1", name: "Cliente 1" };
+  await page.route("**/api/contacts/cliente-1", (route) => route.fulfill({ json: { data: other } }));
+  await page.route("**/api/contacts/*/arrival", (route) =>
+    route.fulfill({ json: { data: route.request().url().includes(bia.id) ? arrived : null } }),
+  );
+  await open(page, "/clientes", 1280);
+  await page.getByRole("link", { name: "Cliente 1", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Cliente 1" })).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: "Clientes", exact: true }).click();
+  await page.getByRole("link", { name: longName }).click();
+  const card = region(page, "Este cliente chegou de uma imobiliária");
+  await card.getByRole("button", { name: "Conferir a base legal" }).click();
+  await expect(page.getByRole("heading", { name: "Perfil e origem" })).toBeFocused();
+  await expect(page).toHaveURL(new RegExp(`${record}$`));
+  await page.goBack();
+  await expect(page).toHaveURL(/\/clientes$/);
+});
+
+test("the card of who arrived fits in 320px", async ({ page }) => {
+  await serve(page);
+  await page.route("**/api/contacts/*/arrival", (route) => route.fulfill({ json: { data: arrived } }));
+  await open(page, record, 320);
+  await expect(region(page, "Este cliente chegou de uma imobiliária")).toBeVisible();
+  await expectAccessible(page, 320);
+});

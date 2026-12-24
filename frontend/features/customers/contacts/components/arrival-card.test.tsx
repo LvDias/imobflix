@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import type { Arrival } from "@/features/customers/shared/api/use-arrival";
 import type { PrivacyActionsType } from "@/features/customers/shared/components/privacy-slots";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
@@ -10,7 +10,8 @@ import type { Contact } from "../api/use-contacts";
 import { ContactPage } from "./contact-page";
 import { bia, refuse, serveRecord } from "./test-support";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
+const { goBack } = vi.hoisted(() => ({ goBack: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), back: goBack }) }));
 
 const title = "Este cliente chegou de uma imobiliária";
 const nothing: Arrival = {
@@ -26,7 +27,7 @@ const nothing: Arrival = {
   files_may_name_others: false,
 };
 const text =
-  "Olá, Bia! Aqui é Caio Teste. Mudei de imobiliária e continuo cuidando do seu atendimento. Os seus dados de cadastro agora estão comigo. Se quiser corrigir ou apagar algum dado, é só responder esta mensagem.";
+  "Olá, Bia! Aqui é Caio Teste. Saí da imobiliária e continuo cuidando do seu atendimento. Os seus dados de cadastro agora estão comigo. Se quiser corrigir ou apagar algum dado, é só responder esta mensagem.";
 const everything = ["customer:read", "customer:write", "customer:document", "customer:manage"];
 
 let arrival: Arrival | null;
@@ -97,9 +98,6 @@ it("shows only what applies, each with its words", async () => {
     "Os documentos podem citar outra pessoa do negócio, que não veio. Confira antes de usar.",
   ]);
   expect(shown.getByRole("link", { name: "Bia de Antes" })).toHaveAttribute("href", "/clientes/outra");
-  expect(document.querySelector(shown.getByRole("link", { name: "Conferir a base legal" }).getAttribute("href")!)).toHaveTextContent(
-    "Perfil e origem",
-  );
   await userEvent.click(shown.getByRole("button", { name: "Unir com Bia de Antes" }));
   expect(screen.getByText("Unindo com Bia de Antes")).toBeInTheDocument();
 });
@@ -131,6 +129,49 @@ it("marks each step once, keeps the day and leaves the focus on what changed", a
   expect(shown.queryByRole("button")).not.toBeInTheDocument();
   expect(shown.getByText("Avisado em 25/12/2026.")).toBeInTheDocument();
   expect(sent).toEqual(["told", "reviewed"]);
+});
+
+it("leaves the focus where the person went while the mark was being saved", async () => {
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  server.use(
+    http.post("*/api/contacts/:id/arrival/told", async () => {
+      await held;
+      arrival = { ...nothing, told_at: "2026-12-25T15:00:00Z" };
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  open();
+  const shown = await card();
+  await userEvent.click(shown.getByRole("button", { name: "Já avisei" }));
+  const elsewhere = screen.getByRole("button", { name: "Editar Contato" });
+  elsewhere.focus();
+  release();
+  expect(await shown.findByText("Avisado em 25/12/2026.")).toBeInTheDocument();
+  await waitFor(() => expect(shown.getByRole("button", { name: "Já conferi" })).toHaveAttribute("aria-disabled", "false"));
+  expect(elsewhere).toHaveFocus();
+});
+
+it("goes to the legal basis of this record, not of one kept hidden, and leaves the address alone", async () => {
+  const hidden = document.createElement("h2");
+  hidden.id = "perfil";
+  hidden.tabIndex = -1;
+  hidden.checkVisibility = () => false;
+  document.body.prepend(hidden);
+  onTestFinished(() => hidden.remove());
+  open();
+  const address = window.location.href;
+  await userEvent.click((await card()).getByRole("button", { name: "Conferir a base legal" }));
+  expect(screen.getByRole("heading", { name: "Perfil e origem" })).toHaveFocus();
+  expect(window.location.href).toBe(address);
+});
+
+it("goes back to the list with its filters when the person came from it", async () => {
+  const entries = () => [{ url: "http://localhost/clientes?chegada=pendentes&perfil=comprador" }, { url: window.location.href }];
+  vi.stubGlobal("navigation", { currentEntry: { index: 1 }, entries });
+  onTestFinished(() => void vi.unstubAllGlobals());
+  open();
+  await userEvent.click(screen.getByRole("link", { name: "Clientes" }));
+  expect(goBack).toHaveBeenCalledOnce();
 });
 
 it("keeps the step to do when marking fails", async () => {

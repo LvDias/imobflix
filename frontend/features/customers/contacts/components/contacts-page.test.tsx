@@ -364,6 +364,14 @@ describe("Clientes que chegaram", () => {
     expect(screen.queryByText("Clientes que chegaram")).not.toBeInTheDocument();
   });
 
+  it("says that everybody was told and checked when nobody is left", async () => {
+    server.use(http.get("*/api/contacts", () => list([])));
+    open("?chegada=pendentes");
+    expect(await screen.findByText("Você já avisou e conferiu todos.")).toBeInTheDocument();
+    expect(screen.queryByText(/Nada encontrado/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ver todos os clientes" })).toBeInTheDocument();
+  });
+
   it("does not mark who a search by document found, because it does not use the filter", async () => {
     open("?chegada=pendentes");
     await screen.findAllByText("Chegou agora");

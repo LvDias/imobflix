@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { SearchX, SlidersHorizontal, UserRoundPlus, Users } from "lucide-react";
+import { PackageOpen, SearchX, SlidersHorizontal, UserRoundPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createParser, parseAsInteger, parseAsStringLiteral, useQueryStates } from "nuqs";
@@ -95,6 +95,8 @@ export function ContactsPage() {
   const chosen = [perfil, label, origem, chegada].filter(Boolean).length;
   const filtered = search !== "" || chosen > 0;
   const total = query.data?.meta.total;
+  const onlyArrived = chegada !== null && chosen === 1 && !search;
+  const allChecked = "Você já avisou e conferiu todos.";
   const totalPages = Math.max(1, Math.ceil((total ?? 0) / contactsPerPage));
 
   function applySearch(text: string) {
@@ -265,7 +267,9 @@ export function ContactsPage() {
           total === undefined || query.isPlaceholderData || refused || filtering
             ? undefined
             : total === 0
-              ? "Nenhum cliente encontrado."
+              ? onlyArrived
+                ? allChecked
+                : "Nenhum cliente encontrado."
               : `${total} ${total === 1 ? "cliente encontrado" : "clientes encontrados"}.`
         }
       />
@@ -308,7 +312,8 @@ export function ContactsPage() {
               }
             />
           )}
-          {query.data && total === 0 && filtered && (
+          {query.data && total === 0 && onlyArrived && <EmptyState icon={PackageOpen} title={allChecked} />}
+          {query.data && total === 0 && filtered && !onlyArrived && (
             <EmptyState
               icon={SearchX}
               title="Nada encontrado com estes filtros"

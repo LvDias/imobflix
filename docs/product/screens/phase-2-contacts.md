@@ -15,7 +15,7 @@ Uses `phase-2-shared.md`. Criteria 1 to 15, 53, 56 to 58, 69.
 
 By name, 20 per page, shared pagination. Loading: 10 rows. Empty: icon `Users`, "Nenhum cliente ainda", "Cadastre com nome e WhatsApp. O resto pode vir depois.", "Novo cliente". Error: "Não foi possível carregar seus clientes.".
 
-**Who arrived from an agency** (`?chegada=pendentes`, from Início): each row has the badge "Chegou agora", with "Clientes que chegaram" and "Ver todos os clientes" above the list.
+**Who arrived from an agency** (`?chegada=pendentes`, from Início): each row has the badge "Chegou agora", with "Clientes que chegaram" and "Ver todos os clientes" above the list. Nobody left: "Você já avisou e conferiu todos.". "← Clientes" in the record goes back to the list with its filters.
 
 ## New customer (`FormSheet`, `?novo=1`)
 
@@ -35,7 +35,7 @@ By name, 20 per page, shared pagination. Loading: 10 rows. Empty: icon `Users`, 
 
 First card of the record, "Este cliente chegou de uma imobiliária" and "Em {data}.". Rules in `../../conventions/customers-ownership.md`, "The card of who arrived".
 
-- **Tell the customer:** the text, "Escrever no WhatsApp" (new tab), "Copiar texto" and "Já avisei", then "Avisado em {data}.". The text is signed by the owner of the account, also when somebody else opens the record. A person is called by the first name, a company by the whole one.
+- **Tell the customer:** the text, "Escrever no WhatsApp" (new tab), "Copiar texto" and "Já avisei", then "Avisado em {data}.". The text is signed by the owner of the account, also when somebody else opens the record. A person is called by the first name, a company by the whole one. **[confirmar]**, legal review: "Olá, {primeiro nome}! Aqui é {corretor}. Saí da imobiliária e continuo cuidando do seu atendimento. Os seus dados de cadastro agora estão comigo. Se quiser corrigir ou apagar algum dado, é só responder esta mensagem."
 - **Check:** only what applies, and always the legal basis, because everybody arrives as "Procedimentos para contrato". "Já conferi" takes all of it away; the card stays with the day the customer was told.
 - **Missing files:** their names with `customer:document`; the others read only "Um arquivo não foi encontrado." or "{n} arquivos não foram encontrados.".
 - Marking needs `customer:write`. Loading or failing shows nothing: for who did not arrive the record is the same as always. In an agency nothing is asked.

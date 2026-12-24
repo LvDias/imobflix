@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useBackToList } from "@/components/shared/back-to-list";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
@@ -39,6 +40,7 @@ export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions
   const queryClient = useQueryClient();
   const query = useContact(id);
   const inAgency = useIsInAgency();
+  const back = useBackToList("/clientes");
   const gone = query.error instanceof ApiError && query.error.status === 404;
   const anonymizedOn = (!gone && query.data?.anonymized_on) || undefined;
   const contact = gone || anonymizedOn ? undefined : query.data;
@@ -62,6 +64,7 @@ export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions
         before={
           <Link
             href="/clientes"
+            onClick={back.onClick}
             className="inline-flex h-11 items-center gap-1 rounded-md text-sm text-primary underline md:h-auto"
           >
             <ArrowLeft className="size-4" aria-hidden />

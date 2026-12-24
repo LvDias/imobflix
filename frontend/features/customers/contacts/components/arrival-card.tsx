@@ -5,6 +5,7 @@ import { useId, useRef } from "react";
 import { CopyButton } from "@/components/shared/copy-button";
 import { documentLabels } from "@/components/shared/document-number";
 import { SaveFailure } from "@/components/shared/save-failure";
+import { shownElement } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useArrival, useMarkArrival, type Arrival } from "@/features/customers/shared/api/use-arrival";
@@ -29,7 +30,7 @@ function useBrokerName() {
 
 function messageTo({ contact_type, name }: Contact, broker: string) {
   const called = contact_type === "company" ? name : name.trim().split(/\s+/)[0];
-  return `Olá, ${called}! Aqui é ${broker}. Mudei de imobiliária e continuo cuidando do seu atendimento. Os seus dados de cadastro agora estão comigo. Se quiser corrigir ou apagar algum dado, é só responder esta mensagem.`;
+  return `Olá, ${called}! Aqui é ${broker}. Saí da imobiliária e continuo cuidando do seu atendimento. Os seus dados de cadastro agora estão comigo. Se quiser corrigir ou apagar algum dado, é só responder esta mensagem.`;
 }
 
 const filesNotFound = (count: number) =>
@@ -54,10 +55,16 @@ function Arrived({ contact, arrival, onMerge }: Props & { arrival: Arrival }) {
   const { told_at, reviewed_at } = arrival;
   const text = broker && messageTo(contact, broker);
 
-  function mark(step: "told" | "reviewed") {
+  function mark(step: "told" | "reviewed", button: HTMLElement) {
     if (isPending) return;
-    // The button goes away.
-    mutate(step, { onSuccess: () => (step === "told" ? toldRef : headingRef).current?.focus() });
+    mutate(step, {
+      onSuccess() {
+        // The button goes away. Who already went somewhere else stays there.
+        const { activeElement } = document;
+        if (activeElement && activeElement !== document.body && activeElement !== button) return;
+        (step === "told" ? toldRef : headingRef).current?.focus();
+      },
+    });
   }
 
   return (
@@ -98,7 +105,7 @@ function Arrived({ contact, arrival, onMerge }: Props & { arrival: Arrival }) {
                 )}
                 {text && <CopyButton text={text}>Copiar texto</CopyButton>}
                 {canWrite && (
-                  <Button variant="outline" className={buttonClass} aria-disabled={isPending} onClick={() => mark("told")}>
+                  <Button variant="outline" className={buttonClass} aria-disabled={isPending} onClick={(event) => mark("told", event.currentTarget)}>
                     {isPending && variables === "told" ? "Salvando…" : "Já avisei"}
                   </Button>
                 )}
@@ -108,7 +115,7 @@ function Arrived({ contact, arrival, onMerge }: Props & { arrival: Arrival }) {
           {!reviewed_at && <ToReview contact={contact} arrival={arrival} onMerge={onMerge} />}
         </ul>
         {!reviewed_at && canWrite && (
-          <Button variant="outline" className={buttonClass} aria-disabled={isPending} onClick={() => mark("reviewed")}>
+          <Button variant="outline" className={buttonClass} aria-disabled={isPending} onClick={(event) => mark("reviewed", event.currentTarget)}>
             {isPending && variables === "reviewed" ? "Salvando…" : "Já conferi"}
           </Button>
         )}
@@ -164,11 +171,11 @@ function ToReview({ contact, arrival, onMerge }: Props & { arrival: Arrival }) {
           Os documentos foram apagados porque a conta não foi criada até {formatDay(arrival.documents_waited_until)}.
         </li>
       )}
-      <li className="flex flex-col items-start gap-x-3 md:flex-row md:items-center">
+      <li className="space-y-2">
         <p>A base legal chegou como “Procedimentos para contrato”. Confira se é essa.</p>
-        <a href="#perfil" className="inline-flex min-h-11 shrink-0 items-center text-primary underline md:min-h-0">
+        <Button variant="outline" className={buttonClass} onClick={() => shownElement("#perfil")?.focus()}>
           Conferir <span className="sr-only">a base legal</span>
-        </a>
+        </Button>
       </li>
       {arrival.files_may_name_others && (
         <li>Os documentos podem citar outra pessoa do negócio, que não veio. Confira antes de usar.</li>
