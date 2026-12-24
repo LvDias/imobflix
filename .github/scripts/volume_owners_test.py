@@ -34,12 +34,24 @@ def changed(old, new):
 
 GONE = [f"service database, which uses the volume site_data, was renamed or removed. {TWICE}"]
 SHARED = [f"volume site_data would pass between services or be shared: database, web. {TWICE}"]
+MANY = ["service database has a volume and may run more than once: the copies would use the same volume."]
 
 for case, base, head, expected in [
     ("nothing changed", BASE, BASE, []),
     ("renamed", BASE, changed("  database: *database", "  postgres: *database"), GONE),
     ("removed", BASE, changed("  database: *database\n", ""), GONE),
-    ("the file was removed", BASE, None, GONE),
+    ("the file was removed", BASE, None, [f"{FILE} is missing in the head, so nothing was compared."]),
+    ("the base has no file", None, BASE, [f"{FILE} is missing in the base, so nothing was compared."]),
+    (
+        "volumes_from",
+        BASE,
+        changed("tmpfs: [/tmp]", "volumes_from: [database]"),
+        ["service web has volumes_from, which hides the volumes it uses. Write them out."],
+    ),
+    ("scale", BASE, changed("  image: postgres", "  scale: 2\n  image: postgres"), MANY),
+    ("replicas", BASE, changed("  image: postgres", "  deploy: {replicas: 2}\n  image: postgres"), MANY),
+    ("one replica", BASE, changed("  image: postgres", "  deploy: {replicas: 1}\n  image: postgres"), []),
+    ("many without a volume", BASE, changed("image: web", "image: web, scale: 2"), []),
     ("shared", BASE, changed("tmpfs: [/tmp]", "volumes: ['data:/data']"), SHARED),
     ("shared by an anchor", BASE, changed("{image: web, tmpfs: [/tmp]}", "*database"), SHARED),
     ("shared by extends", BASE, changed("{image: web, tmpfs: [/tmp]}", EXTENDS), SHARED),
@@ -108,7 +120,6 @@ for case, base, head, expected in [
     ),
     ("a change without volumes", BASE, changed("image: web", "image: other"), []),
     ("a service without volumes was renamed", BASE, changed("  web:", "  site:"), []),
-    ("the base has no file", None, BASE, []),
 ]:
     with tempfile.TemporaryDirectory() as folder:
         sides = [os.path.join(folder, side) for side in ("base", "head")]
