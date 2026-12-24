@@ -62,6 +62,7 @@ export function FormSheet({
   description,
   open,
   startsAtTitle = false,
+  readOnly = false,
   onOpenChange,
   onCloseAutoFocus,
   children,
@@ -71,6 +72,8 @@ export function FormSheet({
   description?: string;
   open: boolean;
   startsAtTitle?: boolean;
+  // Nothing to focus inside: the content itself takes the focus, so the keyboard can scroll it.
+  readOnly?: boolean;
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus?: (event: Event) => void;
   children: React.ReactNode;
@@ -110,7 +113,10 @@ export function FormSheet({
           </SheetTitle>
           {description && <SheetDescription>{description}</SheetDescription>}
         </SheetHeader>
-        <div className="min-h-0 scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6 in-data-account-changed:scroll-pt-0 in-data-account-changed:scroll-pb-[min(272px,50dvh)] in-data-account-changed:pb-[min(272px,50dvh)]">
+        <div
+          {...(readOnly && { role: "region", "aria-label": title, tabIndex: 0 })}
+          className="min-h-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6 in-data-account-changed:scroll-pt-0 in-data-account-changed:scroll-pb-[min(272px,50dvh)] in-data-account-changed:pb-[min(272px,50dvh)]"
+        >
           <SheetState value={{ open, asking, title }}>
             <DirtyRef value={dirty}>{children}</DirtyRef>
           </SheetState>
