@@ -1,11 +1,10 @@
 use std::sync::Arc;
 
-use aws_lc_rs::digest::{SHA256, digest};
 use shared_kernel::{Actor, UseCaseError, clock};
 use time::{Date, Duration};
 use uuid::Uuid;
 
-use super::{Plan, who_leaves};
+use super::{Plan, version_of, who_leaves};
 use crate::application::ports::MemberDirectory;
 use crate::application::repositories::traits::{DepartureDeal, DepartureRepository};
 use crate::enterprise::entities::{DealFate, HoldFact, HoldReason, still_counts};
@@ -130,12 +129,7 @@ impl PreviewDepartureUseCase {
             .snapshot(actor.into(), (&member).into(), None)
             .await?;
         let today = clock::business_date(clock::now());
-        let seen = format!("{today}|{hold_days:?}|{snapshot:?}");
-        let version = digest(&SHA256, seen.as_bytes())
-            .as_ref()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
+        let version = version_of(&snapshot, hold_days, today);
         let (reviews, repeated_reviews) = snapshot.reviews;
         let plan = Plan::new(snapshot, today);
 

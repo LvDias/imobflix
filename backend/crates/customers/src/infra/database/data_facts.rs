@@ -22,7 +22,7 @@ fn context(contact_id: Uuid, block: DataBlock) -> String {
     format!("customers.kept_value:{contact_id}:{}", block.as_str())
 }
 
-fn encrypted(
+pub fn encrypted(
     encryption: &Encryption,
     contact_id: Uuid,
     block: DataBlock,

@@ -43,7 +43,9 @@ async fn writes_share_the_lock_and_wait_for_a_departure_under_way(pool: PgPool) 
     drop((first, second));
 
     let mut departure = pool.begin().await.unwrap();
-    hold_alone(&mut departure, member_id).await.unwrap();
+    hold_for_departure(&mut departure, bia.workspace_id(), member_id, member_id)
+        .await
+        .unwrap();
     let leave = async {
         for _ in 0..1_000 {
             let waiting: i64 = sqlx::query_scalar(

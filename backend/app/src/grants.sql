@@ -52,7 +52,7 @@ GRANT SELECT, INSERT, UPDATE (contact_id, reason, status, answered_at, answered_
     ON customers.ownership_requests TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (contact_id, previous_value, seen_at, emailed_on)
     ON customers.owner_notices TO imobflix_app;
-GRANT SELECT, INSERT, UPDATE (contact_id, reason, status, contested_at, contested_by_member_id, contest_reason,
+GRANT SELECT, INSERT, UPDATE (contact_id, reason, status, contest_until, contested_at, contested_by_member_id, contest_reason,
     attach_until, term_told_at, attachment_key, attachment_sha256, attached_at, attached_by_member_id,
     retained_until, closed_at, cancelled_by_member_id)
     ON customers.erasure_requests TO imobflix_app;
@@ -67,6 +67,7 @@ GRANT SELECT, INSERT, DELETE ON
 GRANT SELECT, INSERT, UPDATE, DELETE ON customers.contact_data_facts TO imobflix_app;
 GRANT SELECT, INSERT ON customers.departures, customers.departure_contacts, customers.departure_fields,
     customers.departure_files, customers.departure_deals TO imobflix_app;
+GRANT DELETE ON customers.departure_fields, customers.departure_files TO imobflix_app;
 
 GRANT SELECT, INSERT, UPDATE ON
     finance.books,

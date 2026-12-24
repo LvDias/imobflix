@@ -48,6 +48,46 @@ pub fn contact_assigned(
         .into_event(actor.workspace_id())
 }
 
+pub struct ContactAtDeparture<'a> {
+    pub contact_id: Uuid,
+    /// It waits in the agency for a deal.
+    pub is_held: bool,
+    pub fields: Vec<&'a str>,
+    pub document_ids: Vec<Uuid>,
+    pub deal_ids: Vec<Uuid>,
+}
+
+/// The names of what goes, never a value, nor anything of another account.
+pub fn contact_departed(
+    actor: &Actor,
+    contact: &ContactAtDeparture<'_>,
+) -> Result<OutboxEvent, UseCaseError> {
+    let status = if contact.is_held { "held" } else { "left" };
+    let changes = AuditChanges::new()
+        .value("departure", status)
+        .value("fields", json!(contact.fields))
+        .value("document_ids", json!(contact.document_ids))
+        .value("deal_ids", json!(contact.deal_ids));
+    AuditEntry::new(
+        actor,
+        AuditAction::Updated,
+        "contact",
+        contact.contact_id,
+        changes,
+    )
+    .into_event(actor.workspace_id())
+}
+
+pub fn deal_left_by(
+    actor: &Actor,
+    deal_id: Uuid,
+    user_id: Uuid,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new().value("removed_assignee_id", user_id.to_string());
+    AuditEntry::new(actor, AuditAction::Updated, "deal", deal_id, changes)
+        .into_event(actor.workspace_id())
+}
+
 /// The change that made an open request lose its sense says so in its own record.
 pub fn with_cancelled_request(mut event: OutboxEvent) -> OutboxEvent {
     event.payload["changes"]["ownership_request"] = RequestStatus::Cancelled.as_str().into();

@@ -9,6 +9,7 @@ pub use application::ports::{
 };
 pub use application::usecases::owner_notice::send_emails::SendOwnerNoticeEmailsUseCase;
 pub use context::CustomersContext;
+pub use infra::database::departure::{Leaving, depart};
 pub use infra::database::{NamedDeal, deal_names};
 pub use infra::http::{ApiDoc, router};
 pub use infra::jobs::{

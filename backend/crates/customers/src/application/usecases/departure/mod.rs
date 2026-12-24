@@ -4,6 +4,7 @@ pub mod preview;
 
 use std::collections::HashSet;
 
+use aws_lc_rs::digest::{SHA256, digest};
 use shared_kernel::{Actor, UseCaseError};
 use time::Date;
 use uuid::Uuid;
@@ -47,15 +48,25 @@ impl From<&Member> for Leaver {
     }
 }
 
+/// What the reader saw. The departure refuses to run on anything else.
+pub fn version_of(snapshot: &DepartureSnapshot, hold_days: Option<i64>, today: Date) -> String {
+    let seen = format!("{today}|{hold_days:?}|{snapshot:?}");
+    digest(&SHA256, seen.as_bytes())
+        .as_ref()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 /// What the departure does today with each deal and customer.
-struct Plan {
+pub struct Plan {
     contacts: Vec<DepartureContact>,
-    deals: Vec<(DepartureDeal, DealFate)>,
-    held: HashSet<Uuid>,
+    pub deals: Vec<(DepartureDeal, DealFate)>,
+    pub held: HashSet<Uuid>,
 }
 
 impl Plan {
-    fn new(snapshot: DepartureSnapshot, today: Date) -> Self {
+    pub fn new(snapshot: DepartureSnapshot, today: Date) -> Self {
         let deals: Vec<_> = snapshot
             .deals
             .into_iter()
@@ -76,7 +87,7 @@ impl Plan {
         }
     }
 
-    fn mine(&self) -> impl Iterator<Item = &DepartureContact> {
+    pub fn mine(&self) -> impl Iterator<Item = &DepartureContact> {
         self.contacts
             .iter()
             .filter(|contact| contact.is_mine && !contact.is_removed)

@@ -46,6 +46,17 @@ VALUES (id('a', 1), id('d', 1), id('c', 3), 'buyer', 0), (id('a', 1), id('d', 2)
        (id('a', 1), id('d', 5), id('c', 3), 'buyer', 0);
 INSERT INTO customers.deal_assignees (workspace_id, deal_id, user_id, position)
 SELECT id('a', 1), id('d', n), id('u', 3), 0 FROM generate_series(1, 3) n;
+-- 10 leaves with broker 4 and takes deal 6 and a file; 11 waits for deal 7.
+INSERT INTO customers.contacts (id, workspace_id, contact_type, name, whatsapp, email, document_type, document, profiles, first_contact_on,
+    legal_basis, version, created_at, updated_at, ownership, owner_member_id)
+SELECT id('c', n), id('a', 1), 'person', 'Cliente ' || n, '+5562911111111', 'old@example.com', 'cpf', n || '000000000', '{}', current_date,
+       'consent', 1, now(), now(), 'broker', id('m', 4) FROM generate_series(10, 11) n;
+INSERT INTO customers.deals (id, workspace_id, stage_id, position, property_title, version, created_at, updated_at)
+SELECT id('d', n), id('a', 1), id('g', 1), n, 'old', 1, now(), now() FROM generate_series(6, 7) n;
+INSERT INTO customers.deal_parties (workspace_id, deal_id, contact_id, role, position)
+SELECT id('a', 1), id('d', n), id('c', n + 4), 'buyer', 0 FROM generate_series(6, 7) n;
+INSERT INTO customers.deal_assignees (workspace_id, deal_id, user_id, position)
+SELECT id('a', 1), id('d', n), id('u', 4), 0 FROM generate_series(6, 7) n;
 -- In each of these, 1 was removed later and 2 was not.
 INSERT INTO customers.activities (id, workspace_id, contact_id, kind, body, occurred_at, created_at, updated_at)
 SELECT id('v', n), id('a', 1), id('c', 5), 'note', 'old', now(), now(), now() FROM generate_series(1, 2) n;

@@ -8,6 +8,7 @@ use super::DataBlock;
 const DAYS_TO_CONTEST: i64 = 5;
 const DAYS_TO_ATTACH: i64 = 10;
 const DAYS_OF_WARNING: i64 = 2;
+const DAYS_TO_ANSWER_AFTER_LEAVING: i64 = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErasureTarget {
@@ -67,6 +68,11 @@ pub struct ErasureTerms {
     pub contest_until: Date,
     pub attach_until: Option<Date>,
     pub is_attached: bool,
+}
+
+/// The last day for a broker who leaves today to answer what was already asked (criterion 72).
+pub fn answered_after_leaving_until(today: Date) -> Date {
+    today + Duration::days(DAYS_TO_ANSWER_AFTER_LEAVING)
 }
 
 impl ErasureTerms {

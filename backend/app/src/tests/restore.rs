@@ -46,12 +46,43 @@ async fn going_back_reopens_nothing_that_was_closed_since_the_backup(pool: PgPoo
     }
 }
 
-async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
+async fn restored_database(pool: &PgPool) -> (String, PgPool) {
     let name = format!("restored_{}", Uuid::now_v7().simple());
     run(pool, &format!("CREATE DATABASE {name}")).await;
     let options = (*pool.connect_options()).clone().database(&name);
     let restored = PgPoolOptions::new().connect_with(options).await.unwrap();
     migrate_to_one_account(&restored).await;
+    (name, restored)
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_version_without_departures_is_refused_only_after_someone_left(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    run(&pool, include_str!("restore/backup.sql")).await;
+    let keep = KEEP.replace("imobflix_before", &current);
+    let (name, restored) = restored_database(&pool).await;
+    let tables = "DROP TABLE customers.departure_files, customers.departure_fields, \
+                  customers.departure_deals, customers.departure_contacts, customers.departures";
+    run(&restored, tables).await;
+    run(&restored, include_str!("restore/backup.sql")).await;
+    run(&restored, &keep).await;
+
+    run(&pool, include_str!("restore/after.sql")).await;
+    let refused = sqlx::raw_sql(sqlx::AssertSqlSafe(keep))
+        .execute(&restored)
+        .await
+        .unwrap_err();
+    assert!(refused.to_string().contains("already left"), "{refused}");
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
+    let (name, restored) = restored_database(pool).await;
     if !has_t5_tables {
         let tables = "DROP TABLE customers.hold_facts, customers.ownership_requests, \
                       customers.owner_notices, customers.owner_notice_emails, \
@@ -131,8 +162,11 @@ async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
         [
             "account created after the backup",
             "customer edited after the backup",
+            "customer of a broker who left, created after the backup",
             "customer of a membership that was lost",
+            "deal of a broker who left, created after the backup",
             "deal left without anyone",
+            "file of a broker who left, sent after the backup",
             "membership to invite again",
             "person signed up after the backup",
             "person taken out of a deal after the backup",

@@ -181,6 +181,8 @@ pub async fn erase_contact(
         "DELETE FROM customers.contact_data_facts f USING customers.contacts c \
          WHERE f.workspace_id = $1 AND c.workspace_id = $1 AND c.id = f.contact_id \
          AND (c.id = $2 OR c.merged_into_id = $2)",
+        "DELETE FROM customers.departure_fields WHERE workspace_id = $1 AND contact_id = $2",
+        "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND contact_id = $2",
     ] {
         sqlx::query(sql)
             .bind(workspace_id)
@@ -258,6 +260,15 @@ pub async fn erase_block(
     .bind(workspace_id)
     .bind(id)
     .bind(block.as_str())
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "DELETE FROM customers.departure_fields \
+         WHERE workspace_id = $1 AND contact_id = $2 AND block = $3",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .bind(block.as_str())
     .execute(conn)
     .await?;
     Ok(())
@@ -276,7 +287,14 @@ pub async fn erase_file(
     .bind(workspace_id)
     .bind(document_id)
     .bind(now)
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
+    .await?;
+    sqlx::query(
+        "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND document_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(document_id)
+    .execute(conn)
     .await?;
     let contact_document_ids = storage_keys.iter().map(|_| document_id).collect();
     Ok(Erased {

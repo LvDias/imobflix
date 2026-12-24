@@ -3,6 +3,7 @@ pub mod contacts;
 mod data_facts;
 mod deal_names;
 pub mod deals;
+pub mod departure;
 mod erasure;
 mod hold_facts;
 pub mod leads;

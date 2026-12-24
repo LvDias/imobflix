@@ -460,3 +460,194 @@ async fn a_contact_the_agency_changes_keeps_the_last_value_of_who_brought_it(poo
     patch(&of_ana, json!({ "name": "Terceira troca" })).await;
     assert_eq!(kept().await, [email, (json!("name"), json!("Corrigido"))]);
 }
+
+async fn leave(
+    pool: &PgPool,
+    workspace_id: Uuid,
+    author: &Person,
+    member_id: Uuid,
+    version: &str,
+) -> Result<(), UseCaseError> {
+    let sees_all = author.email == "ana@example.com";
+    let mut permissions = vec!["customer:read".to_owned()];
+    permissions.extend(sees_all.then(|| "customer:read_all".to_owned()));
+    let author_id = member_of(pool, author).await;
+    let actor =
+        Actor::new(author.user_id, workspace_id, permissions, Channel::Web).in_agency(author_id);
+    let encryption = Encryption::from_hex(&"01".repeat(32)).unwrap();
+    crate::departures::depart(pool, &encryption, &actor, member_id, version).await
+}
+
+fn version(preview: &Value) -> &str {
+    preview["version"].as_str().unwrap()
+}
+
+async fn text(pool: &PgPool, sql: &'static str) -> String {
+    let found: Option<String> = sqlx::query_scalar(sql).fetch_one(pool).await.unwrap();
+    found.unwrap_or_default()
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_leaves_takes_the_customers_they_brought_and_nothing_else_changes(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, caio]) = agency(&pool).await;
+    let [of_ana, of_bia, of_caio] = [
+        ana.sign_in(&router).await,
+        bia.sign_in(&router).await,
+        caio.sign_in(&router).await,
+    ];
+    let bia_id = member_of(&pool, &bia).await;
+    let sale = async |contact: Uuid, title: &str| {
+        let body = json!({ "contact_id": contact, "property_title": title });
+        create(&router, &of_bia, "/api/deals", body).await
+    };
+    let goes = register(&router, &of_bia, "Cliente que vai", Some("me")).await;
+    let uri = format!("/api/contacts/{goes}");
+    let change = json!({ "name": "Trocado", "profession": "Inventada" });
+    let change = with_version(&router, &of_ana, &uri, change).await;
+    let (status, answer) = call(&router, &of_ana, "PATCH", &uri, change).await;
+    assert_eq!(status, 200, "{answer}");
+    let left_sale = sale(goes, "Casa que vai").await;
+    let held = register(&router, &of_bia, "Cliente retido", Some("me")).await;
+    let held_sale = sale(held, "Casa retida").await;
+    let proposal = json!({
+        "deal_id": held_sale, "kind": "proposal", "occurred_at": "2026-12-20T12:00:00Z", "text": "x",
+    });
+    create(&router, &of_bia, "/api/activities", proposal).await;
+    let agencys = register(&router, &of_ana, "Cliente da imobiliária", Some("agency")).await;
+    let uri = format!("/api/contacts/{agencys}");
+    let give = with_version(&router, &of_ana, &uri, json!({ "assignee_id": bia_id })).await;
+    let (status, answer) = call(&router, &of_ana, "PUT", &format!("{uri}/assignee"), give).await;
+    assert_eq!(status, 200, "{answer}");
+    let task = json!({
+        "action": "Ligar", "due_on": "2027-01-10", "assignee_id": bia_id, "contact_id": agencys,
+    });
+    create(&router, &of_ana, "/api/follow-ups", task).await;
+    let ask = format!("{uri}/ownership-requests");
+    create(&router, &of_bia, &ask, json!({ "reason": "Fui eu" })).await;
+    let of_colleague = register(&router, &of_caio, "Cliente do Caio", Some("me")).await;
+
+    let mine = preview(&router, &of_bia, "").await;
+    let before = snapshot(&pool).await;
+    let caio_id = member_of(&pool, &caio).await;
+    let ana_id = member_of(&pool, &ana).await;
+    let refused = [
+        (&bia, bia_id, "stale", "Conflict"),
+        (&caio, bia_id, version(&mine), "Forbidden"),
+        (&bia, ana_id, version(&mine), "Forbidden"),
+        (&ana, ana_id, version(&mine), "Forbidden"),
+        (&ana, Uuid::now_v7(), version(&mine), "NotFound"),
+    ];
+    for (author, member_id, version, expected) in refused {
+        let error = leave(&app, workspace_id, author, member_id, version)
+            .await
+            .unwrap_err();
+        assert!(format!("{error:?}").starts_with(expected), "{error:?}");
+    }
+    assert_eq!(snapshot(&pool).await, before);
+    assert_eq!(member_of(&pool, &caio).await, caio_id);
+
+    leave(&app, workspace_id, &bia, bia_id, version(&mine))
+        .await
+        .unwrap();
+    let again = leave(&app, workspace_id, &ana, bia_id, version(&mine)).await;
+    assert!(matches!(again, Err(UseCaseError::NotFound("member"))));
+
+    let left = "SELECT string_agg(name, ', ' ORDER BY name) FROM customers.contacts WHERE transferred_at IS NOT NULL";
+    assert_eq!(text(&pool, left).await, "Trocado");
+    for (contact, expected) in [
+        (goes, 404),
+        (held, 200),
+        (agencys, 200),
+        (of_colleague, 200),
+    ] {
+        let (status, _) = get_as(&router, &of_ana, &format!("/api/contacts/{contact}")).await;
+        assert_eq!(status, expected);
+    }
+    for (deal, expected) in [(left_sale, 404), (held_sale, 200)] {
+        let (status, _) = get_as(&router, &of_ana, &format!("/api/deals/{deal}")).await;
+        assert_eq!(status, expected);
+    }
+    let lists = "SELECT string_agg(row, '; ' ORDER BY row) FROM ( \
+        SELECT 'contact ' || c.name || ' ' || (l.left_at IS NOT NULL) AS row \
+        FROM customers.departure_contacts l JOIN customers.contacts c ON c.id = l.contact_id \
+        UNION ALL SELECT 'deal ' || d.property_title || ' ' || l.status || ' ' || l.held_by_proposal \
+        FROM customers.departure_deals l JOIN customers.deals d ON d.id = l.deal_id \
+        UNION ALL SELECT 'field ' || c.name || ' ' || l.block || ' ' || (l.value IS NOT NULL) \
+        FROM customers.departure_fields l JOIN customers.contacts c ON c.id = l.contact_id) rows";
+    let expected = [
+        "contact Cliente retido false",
+        "contact Trocado true",
+        "deal Casa que vai left false",
+        "deal Casa retida held true",
+        "field Cliente retido name true",
+        "field Cliente retido whatsapp true",
+        "field Trocado name true",
+        "field Trocado whatsapp false",
+    ];
+    assert_eq!(text(&pool, lists).await, expected.join("; "));
+    let nobody = "SELECT concat_ws(' ', \
+        (SELECT count(*) FROM customers.contacts WHERE assignee_member_id IS NOT NULL AND name <> 'Cliente do Caio'), \
+        (SELECT count(*) FROM customers.deal_assignees), \
+        (SELECT count(*) FROM customers.follow_ups WHERE assignee_id IS NOT NULL), \
+        (SELECT count(*) FROM customers.ownership_requests WHERE status = 'open'), \
+        (SELECT count(*) FROM customers.owner_notices WHERE previous_value IS NOT NULL))";
+    assert_eq!(text(&pool, nobody).await, "0 0 0 0 0");
+    let audit = "SELECT string_agg(payload::text, ' ') FROM kernel.outbox WHERE payload::text LIKE '%departure%'";
+    let audit = text(&pool, audit).await;
+    for id in [goes, held] {
+        assert!(audit.contains(&id.to_string()), "{audit}");
+    }
+    for value in ["Trocado", "Cliente que vai", "Cliente retido", "987654321"] {
+        assert!(!audit.contains(value), "{value}");
+    }
+}
+
+/// Both need the stage and the deal: the one who moves the card is first in line for the stage.
+#[sqlx::test(migrations = false)]
+async fn a_departure_and_a_card_moved_at_the_same_time_never_stop_each_other(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let bia_id = member_of(&pool, &bia).await;
+    let contact = register(&router, &of_bia, "Cliente que vai", Some("me")).await;
+    let deal = create(
+        &router,
+        &of_bia,
+        "/api/deals",
+        json!({ "contact_id": contact }),
+    )
+    .await;
+    let [_, documentation] = stages_of(&router, &of_ana).await;
+    let mine = preview(&router, &of_bia, "").await;
+    let uri = format!("/api/deals/{deal}");
+    let place = json!({ "stage_id": documentation, "place": "first" });
+    let place = with_version(&router, &of_ana, &uri, place).await;
+
+    let mut stage = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM customers.stages WHERE id = $1 FOR UPDATE")
+        .bind(documentation)
+        .execute(&mut *stage)
+        .await
+        .unwrap();
+    let place_uri = format!("{uri}/place");
+    let moved = call(&router, &of_ana, "POST", &place_uri, place);
+    let left = async {
+        wait_for_locks(&pool, 1).await;
+        leave(&app, workspace_id, &bia, bia_id, version(&mine)).await
+    };
+    let release = async {
+        wait_for_locks(&pool, 2).await;
+        stage.commit().await.unwrap();
+    };
+    let ((status, answer), left, ()) = tokio::join!(moved, left, release);
+    assert_eq!(status, 200, "{answer}");
+    assert!(matches!(left, Err(UseCaseError::Conflict(_))), "{left:?}");
+
+    let mine = preview(&router, &of_bia, "").await;
+    leave(&app, workspace_id, &bia, bia_id, version(&mine))
+        .await
+        .unwrap();
+}

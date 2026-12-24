@@ -20,6 +20,13 @@ IMPORT FOREIGN SCHEMA customers FROM SERVER was INTO was_customers;
 IMPORT FOREIGN SCHEMA finance FROM SERVER was INTO was_finance;
 IMPORT FOREIGN SCHEMA kernel FROM SERVER was INTO was_kernel;
 
+-- Without the lists, nobody could say any more what each broker who left takes with them.
+DO $$ BEGIN
+    IF to_regclass('customers.departures') IS NULL AND EXISTS (SELECT 1 FROM was_customers.departures) THEN
+        RAISE EXCEPTION 'someone already left an agency: restore a version that has customers.departures';
+    END IF;
+END $$;
+
 -- Copies every column of the rows that exist on both sides, except the ones listed.
 CREATE PROCEDURE pg_temp.copy_rows(target regclass, except_columns text[], condition text DEFAULT 'true', key text DEFAULT 'id')
 LANGUAGE plpgsql AS $$
@@ -46,7 +53,7 @@ END $$;
 
 CREATE TEMP TABLE edited_contacts ON COMMIT DROP AS
 SELECT t.id FROM customers.contacts t JOIN was_customers.contacts w ON w.id = t.id
- WHERE w.version <> t.version AND w.deleted_at IS NULL;
+ WHERE w.version <> t.version AND w.deleted_at IS NULL AND w.transferred_at IS NULL;
 
 -- People: e-mail, phone, password, consent and removal as they were. Bank data and Pix key too.
 -- The first update frees the unique indexes, so that the order of the rows does not matter.
@@ -82,9 +89,9 @@ INSERT INTO customers.lead_form_consents
 SELECT w.* FROM was_customers.lead_form_consents w JOIN customers.lead_forms f ON f.id = w.form_id ON CONFLICT DO NOTHING;
 CALL pg_temp.copy_rows('customers.lead_forms', '{workspace_id}');
 
--- Customers: first the removed and the erased ones, which frees their document for another record.
+-- Customers: first the removed, the erased and the ones who left with a broker, which frees their document for another record.
 CALL pg_temp.copy_rows('customers.contacts', '{workspace_id,merged_into_id}',
-    'w.anonymized_at IS NOT NULL OR (w.deleted_at IS NOT NULL AND w.merged_into_id IS NULL)');
+    'w.anonymized_at IS NOT NULL OR w.transferred_at IS NOT NULL OR (w.deleted_at IS NOT NULL AND w.merged_into_id IS NULL)');
 CALL pg_temp.keep_empty('customers.contacts',
     '{email,rg,rg_issuer,birth_date,marital_status,profession,zip_code,street,street_number,complement,district,city,state,notes,source,external_reference}');
 
@@ -118,6 +125,13 @@ SELECT w.* FROM was_customers.contact_data_facts w JOIN current_documents c ON c
 -- What was removed or erased around them.
 UPDATE customers.deals t SET deleted_at = w.deleted_at
   FROM was_customers.deals w WHERE w.id = t.id AND w.deleted_at IS NOT NULL;
+-- The deals that left with a broker, after every other one so that no position repeats. A stage created
+-- after the backup is not here: the deal keeps the one it had.
+CALL pg_temp.copy_rows('customers.deals', '{workspace_id,stage_id,position}', 'w.transferred_at IS NOT NULL');
+UPDATE customers.deals t SET stage_id = w.stage_id, position = w.place
+  FROM (SELECT d.id, d.stage_id, (SELECT max(position) FROM customers.deals) + row_number() OVER (ORDER BY d.id) AS place
+          FROM was_customers.deals d JOIN customers.stages s ON s.id = d.stage_id WHERE d.transferred_at IS NOT NULL) w
+ WHERE w.id = t.id;
 CALL pg_temp.keep_empty('customers.deals', '{description,contract_url,external_reference}');
 DELETE FROM customers.deal_parties t USING customers.contacts c
  WHERE c.id = t.contact_id AND c.deleted_at IS NOT NULL AND NOT EXISTS (
@@ -170,6 +184,28 @@ DO $$ BEGIN
     END IF;
 END $$;
 CALL pg_temp.copy_rows('customers.follow_ups', '{workspace_id,contact_id,deal_id}', $$w.action = '' OR w.deleted_at IS NOT NULL$$);
+-- Who left, before the API runs: these rows say who still takes part, and what goes with each one.
+DO $$ BEGIN
+    IF to_regclass('customers.departures') IS NOT NULL THEN
+        UPDATE customers.follow_ups t SET assignee_id = NULL
+          FROM was_customers.follow_ups w WHERE w.id = t.id AND w.assignee_id IS NULL;
+        DELETE FROM customers.departure_files;
+        DELETE FROM customers.departure_fields;
+        DELETE FROM customers.departure_deals;
+        DELETE FROM customers.departure_contacts;
+        DELETE FROM customers.departures;
+        INSERT INTO customers.departures SELECT * FROM was_customers.departures;
+        INSERT INTO customers.departure_contacts
+        SELECT w.* FROM was_customers.departure_contacts w JOIN customers.contacts c ON c.id = w.contact_id;
+        INSERT INTO customers.departure_fields
+        SELECT w.* FROM was_customers.departure_fields w JOIN customers.contacts c ON c.id = w.contact_id;
+        INSERT INTO customers.departure_files
+        SELECT w.* FROM was_customers.departure_files w JOIN customers.contacts c ON c.id = w.contact_id
+          JOIN customers.contact_documents d ON d.id = w.document_id;
+        INSERT INTO customers.departure_deals
+        SELECT w.* FROM was_customers.departure_deals w JOIN customers.deals d ON d.id = w.deal_id;
+    END IF;
+END $$;
 CALL pg_temp.copy_rows('customers.deal_checklist_items', '{workspace_id,deal_id}', $$w.text = '' OR w.deleted_at IS NOT NULL$$);
 CALL pg_temp.keep_empty('customers.lead_submissions', '{page_url}', 'lead_id');
 DELETE FROM customers.contact_labels t USING customers.contacts c
@@ -210,6 +246,15 @@ SELECT 'form created after the backup', w.id FROM was_customers.lead_forms w
 UNION ALL
 SELECT 'written request to erase a person, check that the file is there', w.id FROM was_customers.erasure_requests w
  WHERE w.attachment_key IS NOT NULL
+UNION ALL
+SELECT 'customer of a broker who left, created after the backup', w.contact_id FROM was_customers.departure_contacts w
+ WHERE NOT EXISTS (SELECT 1 FROM customers.contacts t WHERE t.id = w.contact_id)
+UNION ALL
+SELECT 'deal of a broker who left, created after the backup', w.deal_id FROM was_customers.departure_deals w
+ WHERE NOT EXISTS (SELECT 1 FROM customers.deals t WHERE t.id = w.deal_id)
+UNION ALL
+SELECT 'file of a broker who left, sent after the backup', w.document_id FROM was_customers.departure_files w
+ WHERE NOT EXISTS (SELECT 1 FROM customers.contact_documents t WHERE t.id = w.document_id)
 UNION ALL
 SELECT 'customer edited after the backup', id FROM edited_contacts
 UNION ALL

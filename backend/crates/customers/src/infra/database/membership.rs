@@ -1,5 +1,5 @@
 use shared_kernel::UseCaseError;
-use sqlx::{PgPool, Postgres, Transaction};
+use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::application::scope::Scope;
@@ -20,20 +20,35 @@ pub async fn begin(
     members.sort_unstable();
     members.dedup();
     for member_id in &members {
-        sqlx::query(
-            "SELECT pg_advisory_xact_lock_shared(hashtextextended('customers.members:' || $1::text, 0))",
-        )
-        .bind(member_id)
-        .execute(&mut *tx)
-        .await?;
+        share(&mut tx, *member_id).await?;
     }
-    // In a query of its own: it has to see what was committed while the lock was awaited.
+    refuse_ended(&mut tx, scope.workspace_id(), &members, author).await?;
+    Ok(tx)
+}
+
+async fn share(conn: &mut PgConnection, member_id: Uuid) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock_shared(hashtextextended('customers.members:' || $1::text, 0))",
+    )
+    .bind(member_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// In a query of its own: it has to see what was committed while the lock was awaited.
+async fn refuse_ended(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    members: &[Uuid],
+    author: Uuid,
+) -> Result<(), UseCaseError> {
     let ended: Vec<Uuid> = sqlx::query_scalar(
         "SELECT member_id FROM customers.departures WHERE workspace_id = $1 AND member_id = ANY ($2)",
     )
-    .bind(scope.workspace_id())
-    .bind(&members)
-    .fetch_all(&mut *tx)
+    .bind(workspace_id)
+    .bind(members)
+    .fetch_all(conn)
     .await?;
     if ended.contains(&author) {
         return Err(UseCaseError::Forbidden);
@@ -41,22 +56,32 @@ pub async fn begin(
     if !ended.is_empty() {
         return Err(UseCaseError::Conflict("member".into()));
     }
-    Ok(tx)
+    Ok(())
 }
 
-/// The departure of this membership: waits for the writes under way and stops the next ones.
-#[cfg(test)]
-pub async fn hold_alone(
-    tx: &mut Transaction<'static, Postgres>,
-    member_id: Uuid,
+/// The departure: waits for the writes of `leaver` under way and stops the next ones. Who ends it
+/// shares their own lock, as in any other write.
+pub async fn hold_for_departure(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    leaver: Uuid,
+    author: Uuid,
 ) -> Result<(), UseCaseError> {
-    sqlx::query(
-        "SELECT pg_advisory_xact_lock(hashtextextended('customers.members:' || $1::text, 0))",
-    )
-    .bind(member_id)
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
+    let mut members = [leaver, author];
+    members.sort_unstable();
+    for member_id in members {
+        if member_id != leaver {
+            share(conn, member_id).await?;
+            continue;
+        }
+        sqlx::query(
+            "SELECT pg_advisory_xact_lock(hashtextextended('customers.members:' || $1::text, 0))",
+        )
+        .bind(member_id)
+        .execute(&mut *conn)
+        .await?;
+    }
+    refuse_ended(conn, workspace_id, &members, author).await
 }
 
 #[cfg(test)]

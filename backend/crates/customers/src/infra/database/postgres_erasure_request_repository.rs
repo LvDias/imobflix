@@ -642,7 +642,8 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
              next_attempt_at = $1 + \
              least(interval '5 minutes' * power(2, least(email.attempts, 4)), interval '1 hour') \
              WHERE id = (SELECT id FROM customers.erasure_request_emails waiting \
-             WHERE sent_at IS NULL AND next_attempt_at <= $1 AND EXISTS ( \
+             WHERE sent_at IS NULL AND next_attempt_at <= $1 AND NOT EXISTS (SELECT FROM customers.departures d WHERE d.workspace_id = waiting.workspace_id \
+             AND d.member_id = waiting.member_id) AND EXISTS ( \
                  SELECT FROM customers.erasure_requests r WHERE r.workspace_id = waiting.workspace_id \
                  AND r.contact_id = waiting.contact_id AND r.status = 'open' AND r.contested_at IS NULL \
                  AND r.contest_until >= $2 \

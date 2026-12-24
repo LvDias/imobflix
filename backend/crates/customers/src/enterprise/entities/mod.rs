@@ -26,7 +26,9 @@ pub use departure::{
     BlockAtDeparture, BlockFate, DealAtDeparture, DealFate, DealOfFile, FileAtDeparture, HoldFact,
     HoldReason, StayReason, still_counts,
 };
-pub use erasure_request::{ErasureStatus, ErasureStep, ErasureTarget, ErasureTerms};
+pub use erasure_request::{
+    ErasureStatus, ErasureStep, ErasureTarget, ErasureTerms, answered_after_leaving_until,
+};
 pub use follow_up::{FollowUp, FollowUpData, business_minute};
 pub use label::{Label, MAX_LABELS, label_limit_reached, label_name_taken, unknown_label};
 pub use lead::{Lead, LeadData, Utm};

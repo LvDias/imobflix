@@ -1,3 +1,4 @@
+pub mod departure;
 mod postgres_agency_rule_repository;
 mod postgres_cleanup_repository;
 mod postgres_contact_change_repository;
