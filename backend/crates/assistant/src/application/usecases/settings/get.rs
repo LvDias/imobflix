@@ -120,6 +120,7 @@ mod tests {
     use super::super::scene::Scene;
     use super::*;
     use crate::context::Workspaces;
+    use crate::enterprise::entities::Ceilings;
 
     #[tokio::test]
     async fn starts_off_and_only_the_owner_manages() {
@@ -164,7 +165,13 @@ mod tests {
     #[tokio::test]
     async fn does_not_exist_without_the_key_or_out_of_the_list() {
         let other = Workspaces::Only(vec![uuid::Uuid::now_v7()]);
-        for config in [None, Some(AssistantConfig { workspaces: other })] {
+        for config in [
+            None,
+            Some(AssistantConfig {
+                workspaces: other,
+                ceilings: Ceilings::ROOMY,
+            }),
+        ] {
             let mut scene = Scene::new();
             scene.config = config;
             let asked = scene.get(&scene.owner).await;

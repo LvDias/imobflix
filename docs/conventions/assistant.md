@@ -23,7 +23,7 @@ The chat acts as the signed-in person, in the channel `assistant`. Three locks, 
 
 ## Asking
 
-`AskUseCase` is the only loop of question, tools and answer. It has three ports, `Model`, `ChatTools` and `ChatSession`, implemented in `app`. **No route calls it before the spend is reserved (A5).**
+`AskUseCase` is the only loop of question, tools and answer. It has three ports, `Model`, `ChatTools` and `ChatSession`, implemented in `app`. **No route calls it yet (A5b).**
 
 - `sender` reads session, role, server, choice of the owner and acceptance again before the question, each tool and each send. Nothing is kept between them.
 - `read_at` is taken before the tool is called. The links and the audit go in before the result reaches the model, and `ensure_open` reads the conversation again before each send: a customer anonymized in between stops it. A conversation that is not open takes no question.
@@ -35,13 +35,26 @@ The chat acts as the signed-in person, in the channel `assistant`. Three locks, 
 
 `Anthropic` is the only client of the model, over `reqwest` and against a server of the test: no test calls the real one.
 
-- It sends each request once. Repeating is a decision of who reserves the spend.
+- It sends each request once: each one may be charged.
 - The key lives in a header marked as sensitive. The kind of an error goes to the log, never its message, which may repeat what was sent.
 - Instructions and tools never change during an answer, because the model refuses its own reasoning when they do. The date goes as a message.
 - A reply of more than 1 MB, also an error, is dropped there and counts as a failure.
 - A tool runs only when the stop reason is `tool_use`. A reply without its last event is a failure, not an answer.
 - `MODEL` has no fallback: another model would answer under terms that the accepted text does not describe.
 - `app/src/assistant_chat.rs` joins the loop to the real session and tools. It is compiled only for tests until the route exists.
+
+### What it costs
+
+Every send reserves its highest cost in `assistant.model_calls` before it goes out, and settles after. Nothing is sent without a reserve.
+
+- `Model::most` counts one token for each byte of the request, plus the output of the earlier steps, whose reasoning costs more than its bytes, plus 4,000 tokens of answer. A block that is not text has no such count, so it is refused: images and PDF need their own formula (A6). The prices are beside `MODEL`; change them together. The test of the request forbids what would make it dearer (`ttl`, `speed`, `inference_geo`).
+- `reserve` adds and stores in one short transaction, under one lock for everybody, never held during the request to Anthropic. Without the lock in 2 seconds it refuses.
+- Ceilings of the calendar month in São Paulo: everybody (`ASSISTANT_MONTHLY_BUDGET_USD`), the account (`ASSISTANT_ACCOUNT_MONTHLY_BUDGET_USD`) and the person, who has the same as an account, added across all of theirs. The three answer with the same `monthly_limit_reached`: a difference would tell somebody else's spend. Only the log says which.
+- 30 questions a day for each person, in all their accounts (`daily_limit_reached`). A question refused by a ceiling does not count; one that Anthropic refused does. The number is a constant.
+- 60,000 stored characters close a conversation to new questions (`conversation_too_long`, 409, because waiting does not help).
+- What is charged: the real cost when the reply ends; the real input plus the longest answer when it stops halfway and Anthropic had told the input; zero for a 4xx, except 408, and for a reserve that was not sent; the whole reserve otherwise, also when the server dies before settling. Known limit: 5xx and 529 stay charged, so an outage at Anthropic spends the ceilings.
+- `settle` counts once, in the day and month of the reserve. Failing to settle leaves the reserve charged and never loses the answer. A cost above the reserve is an error in the log: the count above is wrong.
+- The row has the login of the person, to add their spend across accounts, and no text. Erasing a conversation keeps it. For how long the login stays is not decided.
 
 ### The answer by lines
 
@@ -57,7 +70,7 @@ The chat acts as the signed-in person, in the channel `assistant`. Three locks, 
 
 - A message is the one of `GET /assistant/conversations/{id}`: `links`, `has_outside_contact` and `is_interrupted` are stored, so it looks the same on returning.
 - A line that ends in a digit waits until the next one begins with something else, and each batch passes through `hide_numbers`. The whole text is filtered again for `done`, which is the correction.
-- `error.code`: `answer_refused`, `answer_cut`, `no_answer`, or the code of an ordinary error. After `conflict` or `not_found`, read `GET /assistant` and the conversation again: the chat was turned off, the text changed or the conversation closed.
+- `error.code`: `answer_refused`, `answer_cut`, `no_answer`, or the code of an ordinary error. A ceiling can also be reached halfway, between two steps. After `conflict` or `not_found`, read `GET /assistant` and the conversation again: the chat was turned off, the text changed or the conversation closed.
 - "Parar" is closing the response. The question goes on in a task of its own, stops the model and stores only the lines that had been shown, with `is_interrupted`. A lost connection looks the same. Without any line, nothing is stored.
 - The text of an answer may have only these marks: paragraphs, `**bold**`, lists of one level with `- ` or `1. `, and tables with `|`. The model is told so and may still disobey: a line that begins with `#` is drawn as bold, and anything else as plain text.
 - `answer_refused` can come after lines were shown. They are what Anthropic stopped, so the screen erases them and shows only the message; the question stays.

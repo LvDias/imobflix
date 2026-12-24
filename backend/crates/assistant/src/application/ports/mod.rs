@@ -4,4 +4,4 @@ mod model;
 
 pub use chat_session::ChatSession;
 pub use chat_tools::{ChatTools, Subject, ToolAnswer};
-pub use model::{Model, ModelReply, OnText, ReplyEnd, ToolResult, ToolUse, Turn};
+pub use model::{Model, ModelError, ModelReply, OnTold, ReplyEnd, Told, ToolResult, ToolUse, Turn};

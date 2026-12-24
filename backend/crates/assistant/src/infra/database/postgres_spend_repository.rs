@@ -1,0 +1,306 @@
+use async_trait::async_trait;
+use shared_kernel::{UseCaseError, clock};
+use sqlx::PgPool;
+use time::OffsetDateTime;
+
+use crate::application::repositories::traits::SpendRepository;
+use crate::enterprise::entities::{Ceilings, ModelCall, Reached, Spent, Usage};
+
+pub struct PostgresSpendRepository {
+    pool: PgPool,
+}
+
+impl PostgresSpendRepository {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait]
+impl SpendRepository for PostgresSpendRepository {
+    async fn reserve(
+        &self,
+        call: &ModelCall,
+        ceilings: &Ceilings,
+    ) -> Result<Option<Reached>, UseCaseError> {
+        let business_day = clock::business_date(call.started_at);
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SET LOCAL lock_timeout = '2s'")
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('assistant.model_calls', 0))")
+            .execute(&mut *tx)
+            .await?;
+        let (everyone, account, person, questions_today) = sqlx::query_as(
+            "SELECT coalesce(sum(cost), 0)::bigint, \
+             coalesce(sum(cost) FILTER (WHERE workspace_id = $2), 0)::bigint, \
+             coalesce(sum(cost) FILTER (WHERE user_id = $3), 0)::bigint, \
+             count(DISTINCT answer_id) FILTER \
+             (WHERE user_id = $3 AND business_day = $1::date AND answer_id <> $4) \
+             FROM (SELECT workspace_id, user_id, answer_id, business_day, \
+             coalesce(charged_micros, reserved_micros) AS cost FROM assistant.model_calls \
+             WHERE business_day >= date_trunc('month', $1::date::timestamp)::date \
+             AND business_day < (date_trunc('month', $1::date::timestamp) + interval '1 month')::date \
+             ) AS calls",
+        )
+        .bind(business_day)
+        .bind(call.workspace_id)
+        .bind(call.user_id)
+        .bind(call.answer_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        let spent = Spent {
+            everyone,
+            account,
+            person,
+            questions_today,
+        };
+        let reached = ceilings.reached(&spent, call.reserved);
+        if reached.is_some() {
+            return Ok(reached);
+        }
+        sqlx::query(
+            "INSERT INTO assistant.model_calls (id, workspace_id, user_id, answer_id, model, \
+             business_day, reserved_micros, started_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        )
+        .bind(call.id)
+        .bind(call.workspace_id)
+        .bind(call.user_id)
+        .bind(call.answer_id)
+        .bind(call.model)
+        .bind(business_day)
+        .bind(call.reserved)
+        .bind(call.started_at)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(None)
+    }
+
+    async fn settle(
+        &self,
+        call: &ModelCall,
+        charged: i64,
+        usage: Option<Usage>,
+        settled_at: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        sqlx::query(
+            "UPDATE assistant.model_calls SET charged_micros = $3, input_tokens = $4, \
+             cache_write_tokens = $5, cache_read_tokens = $6, output_tokens = $7, settled_at = $8 \
+             WHERE workspace_id = $1 AND id = $2 AND settled_at IS NULL",
+        )
+        .bind(call.workspace_id)
+        .bind(call.id)
+        .bind(charged)
+        .bind(usage.map(|usage| usage.input))
+        .bind(usage.map(|usage| usage.cache_write))
+        .bind(usage.map(|usage| usage.cache_read))
+        .bind(usage.and_then(|usage| usage.output))
+        .bind(settled_at)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use time::macros::datetime;
+    use uuid::Uuid;
+
+    use super::*;
+
+    const NOON: OffsetDateTime = datetime!(2026-12-23 15:00 UTC);
+
+    fn call(workspace_id: Uuid, user_id: Uuid, started_at: OffsetDateTime) -> ModelCall {
+        ModelCall {
+            id: Uuid::now_v7(),
+            workspace_id,
+            user_id,
+            answer_id: Uuid::now_v7(),
+            model: "invented-model",
+            reserved: 10,
+            started_at,
+        }
+    }
+
+    async fn repository(pool: &PgPool) -> Arc<PostgresSpendRepository> {
+        crate::migrate(pool).await.unwrap();
+        Arc::new(PostgresSpendRepository::new(pool.clone()))
+    }
+
+    async fn reserve_together(
+        repository: &Arc<PostgresSpendRepository>,
+        calls: Vec<ModelCall>,
+        ceilings: Ceilings,
+    ) -> Vec<Option<Reached>> {
+        let calls = calls.into_iter().map(|call| {
+            let repository = repository.clone();
+            tokio::spawn(async move { repository.reserve(&call, &ceilings).await.unwrap() })
+        });
+        let mut answers = Vec::new();
+        for asked in calls.collect::<Vec<_>>() {
+            answers.push(asked.await.unwrap());
+        }
+        answers
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn calls_at_the_same_time_never_pass_a_ceiling(pool: PgPool) {
+        let repository = repository(&pool).await;
+        let (ana, bia) = (Uuid::now_v7(), Uuid::now_v7());
+        let ceilings = Ceilings {
+            everyone: 100,
+            account: 55,
+        };
+        let one_account: Vec<_> = (0..20).map(|_| call(ana, Uuid::now_v7(), NOON)).collect();
+        let answers = reserve_together(&repository, one_account, ceilings).await;
+        let passed = |answers: &[Option<Reached>]| answers.iter().flatten().count();
+        assert_eq!(answers.len() - passed(&answers), 5);
+        assert!(answers.contains(&Some(Reached::Account)));
+
+        let person = Uuid::now_v7();
+        let ceilings = Ceilings {
+            everyone: 1_000,
+            account: 55,
+        };
+        let one_person: Vec<_> = (0..20)
+            .map(|_| call(Uuid::now_v7(), person, NOON))
+            .collect();
+        let answers = reserve_together(&repository, one_person, ceilings).await;
+        assert_eq!(answers.len() - passed(&answers), 5);
+        assert!(answers.contains(&Some(Reached::Person)));
+
+        let ceilings = Ceilings {
+            everyone: 145,
+            account: 55,
+        };
+        let everyone: Vec<_> = (0..20)
+            .map(|_| call(Uuid::now_v7(), Uuid::now_v7(), NOON))
+            .collect();
+        let answers = reserve_together(&repository, everyone, ceilings).await;
+        assert_eq!(answers.len() - passed(&answers), 4);
+        assert!(answers.contains(&Some(Reached::Everyone)));
+        let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM assistant.model_calls")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(stored, 14);
+        assert_eq!(
+            repository
+                .reserve(&call(bia, person, NOON), &Ceilings::ROOMY)
+                .await
+                .unwrap(),
+            None
+        );
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_person_asks_30_questions_a_day_in_all_their_accounts(pool: PgPool) {
+        let repository = repository(&pool).await;
+        let (accounts, person) = ([Uuid::now_v7(), Uuid::now_v7()], Uuid::now_v7());
+        let questions: Vec<_> = (0..40)
+            .map(|index| call(accounts[index % 2], person, NOON))
+            .collect();
+        let answers = reserve_together(&repository, questions.clone(), Ceilings::ROOMY).await;
+        let refused = answers.iter().flatten().count();
+        assert_eq!(refused, 10);
+        assert!(answers.iter().flatten().all(|limit| *limit == Reached::Day));
+
+        let accepted = answers.iter().position(Option::is_none).unwrap();
+        let next_step = ModelCall {
+            id: Uuid::now_v7(),
+            ..questions[accepted].clone()
+        };
+        let asked = repository
+            .reserve(&next_step, &Ceilings::ROOMY)
+            .await
+            .unwrap();
+        assert_eq!(asked, None);
+
+        let last_minute = call(accounts[0], person, datetime!(2026-12-24 02:59:59 UTC));
+        let asked = repository
+            .reserve(&last_minute, &Ceilings::ROOMY)
+            .await
+            .unwrap();
+        assert_eq!(asked, Some(Reached::Day));
+        let tomorrow = call(accounts[0], person, datetime!(2026-12-24 03:00 UTC));
+        assert_eq!(
+            repository
+                .reserve(&tomorrow, &Ceilings::ROOMY)
+                .await
+                .unwrap(),
+            None
+        );
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn it_settles_once_in_the_month_of_the_reserve(pool: PgPool) {
+        let repository = repository(&pool).await;
+        let (account, person) = (Uuid::now_v7(), Uuid::now_v7());
+        let ceilings = Ceilings {
+            everyone: 12,
+            account: 12,
+        };
+        let december = datetime!(2027-01-01 02:59 UTC);
+        let january = datetime!(2027-01-01 03:00 UTC);
+        let first = call(account, person, december);
+        assert_eq!(repository.reserve(&first, &ceilings).await.unwrap(), None);
+        let refused = call(account, person, december);
+        let refused = repository.reserve(&refused, &ceilings).await.unwrap();
+        assert_eq!(refused, Some(Reached::Everyone));
+
+        let usage = Usage {
+            input: 1,
+            cache_write: 2,
+            cache_read: 3,
+            output: Some(4),
+        };
+        for (charged, usage) in [(2, Some(usage)), (9, None)] {
+            repository
+                .settle(&first, charged, usage, january)
+                .await
+                .unwrap();
+        }
+        let settled: (i64, i64, i64, i64, i64, OffsetDateTime) = sqlx::query_as(
+            "SELECT charged_micros, input_tokens, cache_write_tokens, cache_read_tokens, \
+             output_tokens, settled_at FROM assistant.model_calls",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(settled, (2, 1, 2, 3, 4, january));
+
+        let second = call(account, person, december);
+        assert_eq!(repository.reserve(&second, &ceilings).await.unwrap(), None);
+        let turned = call(account, person, january);
+        assert_eq!(repository.reserve(&turned, &ceilings).await.unwrap(), None);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn without_the_lock_in_time_it_reserves_nothing(pool: PgPool) {
+        let repository = repository(&pool).await;
+        let mut held = pool.begin().await.unwrap();
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('assistant.model_calls', 0))")
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        let waiting = call(Uuid::now_v7(), Uuid::now_v7(), NOON);
+        assert!(
+            repository
+                .reserve(&waiting, &Ceilings::ROOMY)
+                .await
+                .is_err()
+        );
+        held.rollback().await.unwrap();
+        assert_eq!(
+            repository
+                .reserve(&waiting, &Ceilings::ROOMY)
+                .await
+                .unwrap(),
+            None
+        );
+    }
+}

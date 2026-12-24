@@ -189,6 +189,10 @@ fn bare_router(
 fn assistant_on() -> Option<assistant::AssistantConfig> {
     Some(assistant::AssistantConfig {
         workspaces: assistant::Workspaces::All,
+        ceilings: assistant::Ceilings {
+            everyone: 50_000_000,
+            account: 5_000_000,
+        },
     })
 }
 
@@ -1403,6 +1407,9 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "UPDATE assistant.conversations SET member_id = id",
         "UPDATE assistant.conversation_records SET record_id = conversation_id",
         "DELETE FROM assistant.conversation_records",
+        "UPDATE assistant.model_calls SET reserved_micros = 1",
+        "UPDATE assistant.model_calls SET business_day = now()",
+        "DELETE FROM assistant.model_calls",
         "SELECT * FROM auth._sqlx_migrations",
         "ALTER TABLE audit.records ADD COLUMN x INT",
         "ALTER TABLE audit.records DISABLE TRIGGER ALL",

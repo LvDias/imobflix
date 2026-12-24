@@ -13,13 +13,29 @@ use serde_json::{Value, json};
 use shared_kernel::UseCaseError;
 use time::Date;
 
-use crate::application::ports::{Model, ModelReply, OnText, Turn};
+use crate::application::ports::{Model, ModelError, ModelReply, OnTold, Turn};
+use crate::enterprise::entities::Usage;
 use events::Reading;
 
 pub const MODEL: &str = "claude-opus-5-6";
 const ENDPOINT: &str = "https://api.anthropic.com/v1/messages";
 const VERSION: &str = "2026-10-21";
-const MAX_TOKENS: u32 = 4_000;
+const MAX_TOKENS: i64 = 4_000;
+/// Millionths of a dollar for each token of `MODEL`, read on 2026-12-23 at
+/// <https://platform.claude.com/docs/en/about-claude/pricing>. Change them together with it.
+const INPUT: i64 = 4;
+const CACHE_WRITE: i64 = 5;
+const CACHE_READS_FOR_ONE: i64 = 5;
+const OUTPUT: i64 = 20;
+/// What the service adds to a request with tools, with room to spare.
+const HIDDEN_TOKENS: i64 = 1_000;
+const TEXT_BLOCKS: [&str; 5] = [
+    "text",
+    "tool_use",
+    "tool_result",
+    "thinking",
+    "redacted_thinking",
+];
 const REPLY_MAX_BYTES: usize = 1_000_000;
 const INSTRUCTIONS: &str = include_str!("instructions.txt");
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -78,11 +94,11 @@ impl Anthropic {
         })
     }
 
-    async fn read(mut response: Response, on_text: &mut OnText<'_>) -> Result<ModelReply, String> {
+    async fn read(mut response: Response, on_told: &mut OnTold<'_>) -> Result<ModelReply, String> {
         let mut reading = Reading::default();
         let mut received = 0;
         while let Some(bytes) = next_bytes(&mut response, &mut received).await? {
-            reading.feed(&bytes, on_text)?;
+            reading.feed(&bytes, on_told)?;
         }
         reading.finish()
     }
@@ -116,8 +132,8 @@ impl Model for Anthropic {
         &self,
         turns: &[Turn],
         may_use_tools: bool,
-        on_text: &mut OnText<'_>,
-    ) -> Result<ModelReply, UseCaseError> {
+        on_told: &mut OnTold<'_>,
+    ) -> Result<ModelReply, ModelError> {
         let response = self
             .client
             .post(&self.endpoint)
@@ -126,19 +142,62 @@ impl Model for Anthropic {
             .json(&self.body(turns, may_use_tools))
             .send()
             .await
-            .map_err(|error| UseCaseError::ExternalService(without_text(&error)))?;
+            .map_err(|error| ModelError {
+                reason: without_text(&error),
+                is_free: false,
+            })?;
         let status = response.status().as_u16();
         let request_id = response.headers().get("request-id").cloned();
         let reply = if status == 200 {
-            Self::read(response, on_text).await
+            Self::read(response, on_told).await
         } else {
             let body = Self::read_error(response).await.unwrap_or_default();
             Err(format!("status {status}, {}", events::kind_of(&body)))
         };
         reply.map_err(|reason| {
-            tracing::warn!(?request_id, "Anthropic did not complete a reply");
-            UseCaseError::ExternalService(reason)
+            let is_free = (400..500).contains(&status) && status != 408;
+            if is_free {
+                tracing::error!(?request_id, %reason, "Anthropic refused a request");
+            } else {
+                tracing::warn!(?request_id, %reason, "Anthropic did not complete a reply");
+            }
+            ModelError { reason, is_free }
         })
+    }
+
+    /// A token takes at least one byte, so the bytes of the request never count less than its
+    /// tokens. The reasoning sent back is the exception: it costs what it was said to have.
+    fn most(&self, turns: &[Turn], may_use_tools: bool) -> Result<i64, UseCaseError> {
+        let body = self.body(turns, may_use_tools);
+        let messages = body["messages"].as_array().into_iter().flatten();
+        let mut blocks = messages.flat_map(|message| message["content"].as_array());
+        let is_text = |block: &Value| {
+            let kind = block["type"].as_str();
+            kind.is_some_and(|kind| TEXT_BLOCKS.contains(&kind))
+        };
+        if !blocks.all(|blocks| blocks.iter().all(is_text)) {
+            let reason = "the cost of a block that is not text is unknown";
+            return Err(UseCaseError::Internal(reason.into()));
+        }
+        let bytes = i64::try_from(body.to_string().len())
+            .map_err(|_| UseCaseError::Internal("the request is too big".into()))?;
+        let written = turns.iter().map(|turn| match turn {
+            Turn::Reply { output_tokens, .. } => output_tokens.unwrap_or(MAX_TOKENS),
+            _ => 0,
+        });
+        let input = bytes + HIDDEN_TOKENS + written.sum::<i64>();
+        Ok(input * CACHE_WRITE + MAX_TOKENS * OUTPUT)
+    }
+
+    fn price(&self, usage: Usage) -> i64 {
+        usage.input * INPUT
+            + usage.cache_write * CACHE_WRITE
+            + (usage.cache_read + CACHE_READS_FOR_ONE - 1) / CACHE_READS_FOR_ONE
+            + usage.output.unwrap_or(MAX_TOKENS) * OUTPUT
+    }
+
+    fn name(&self) -> &'static str {
+        MODEL
     }
 }
 
@@ -161,7 +220,7 @@ fn messages(turns: &[Turn]) -> Vec<Value> {
             Turn::Today(date) => ("user", text(today(*date))),
             Turn::Person(body) => ("user", text(body.clone())),
             Turn::Assistant(body) => ("assistant", text(body.clone())),
-            Turn::Reply(blocks) => ("assistant", blocks.clone()),
+            Turn::Reply { blocks, .. } => ("assistant", blocks.clone()),
             Turn::Results(results) => {
                 let result = |result: &crate::ToolResult| {
                     json!({

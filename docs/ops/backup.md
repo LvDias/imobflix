@@ -45,6 +45,15 @@ docker run --rm -i --network none -v <project>_rustfs-data:/data postgres:18.7 s
 
 Press **Deploy**. It starts everything again, runs the missing migrations, and creates the API's bucket key again, removing old ones that came back with the files. Then do the checks of `deploy.md`, section 4.
 
+### The chat with Claude after a restore
+
+The backup brings back an old record of what the chat spent, or none, so the ceilings would allow spending again. Before the API starts:
+
+1. Remove `ANTHROPIC_API_KEY` from the API in EasyPanel. The chat starts off.
+2. In the Anthropic Console, see what this month already cost.
+3. Put in `ASSISTANT_MONTHLY_BUDGET_USD` only what is left, in whole dollars, and the key back. With nothing left, leave the key out until the month turns.
+4. When the month turns, put the usual value back.
+
 ## Test a backup
 
 Do it once before real users, then every few months, on a machine that is not the server. It needs only Docker and the two files, decrypted, in the current folder. Nothing here touches production.
