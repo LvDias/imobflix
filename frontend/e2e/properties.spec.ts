@@ -381,6 +381,7 @@ test("photos are sent, and the keyboard changes their order without losing the p
   });
   await open(page, `/imoveis/${id(1)}`, 360);
   const file = (name: string) => ({ name, mimeType: "image/jpeg", buffer: Buffer.from("foto") });
+  await expect(page.getByRole("button", { name: "Adicionar fotos" })).toHaveAttribute("aria-disabled", "false");
   await page.locator('input[type="file"][multiple]').setInputFiles([file("1.jpg"), file("2.jpg")]);
   await expect(page.getByText("Envio terminado.")).toBeVisible();
   await expect(page.getByRole("listitem", { name: "Foto 4 de 4" }).getByRole("img", { name: "Foto nova 3" })).toBeVisible();

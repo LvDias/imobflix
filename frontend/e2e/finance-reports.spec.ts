@@ -143,8 +143,10 @@ test("the keyboard goes from the cash flow to a month and from a number to its e
   await open(page, "/financeiro/fluxo-de-caixa", 1280);
   const settled = page.getByRole("radio", { name: "Só efetivado" });
   await page.getByRole("radio", { name: "Total" }).focus();
-  await page.keyboard.press("ArrowRight", { delay: 100 });
+  // The option is only marked while the arrow is held.
+  await page.keyboard.down("ArrowRight");
   await expect(settled).toBeChecked();
+  await page.keyboard.up("ArrowRight");
   await expect(page).toHaveURL(/valores=efetivado/);
   await page.keyboard.press("Tab");
   await expect(page.getByRole("region", { name: "Fluxo de caixa de 2026" })).toBeFocused();
