@@ -70,6 +70,8 @@ async function serve(context: BrowserContext, start: { active?: string | null; m
     if (path === "profile") return route.fulfill({ json: { data: newProfile } });
     if (path === "finance/books") return route.fallback();
     if (path === `contacts/${contact.id}`) return route.fulfill({ json: { data: contact } });
+    // Who did not arrive from an agency.
+    if (path === `contacts/${contact.id}/arrival`) return route.fulfill({ json: { data: null } });
     const data = path === "contacts" && !new URL(route.request().url()).searchParams.has("arrival") ? [contact] : [];
     return route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length }, books: [] } });
   });
