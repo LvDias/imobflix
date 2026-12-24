@@ -147,7 +147,7 @@ for (const width of [360, 1280]) {
 
     api.terms = "9.9";
     await retry.click();
-    await expect(page.getByText("Os termos mudaram. Recarregue a página, leia de novo e aceite.")).toBeVisible();
+    await expect(page.getByText(/^Os termos mudaram\..* Você vai precisar preencher de novo\.$/)).toBeVisible();
     await submit(page);
     await expectAccessible(page, width);
     await expect(page.getByLabel("Senha", { exact: true })).toHaveValue("senhalonga1!");

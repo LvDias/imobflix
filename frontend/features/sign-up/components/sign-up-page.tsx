@@ -112,7 +112,8 @@ function SignUpForm({ creation }: { creation: ReturnType<typeof useCreateSignUp>
   const field = error instanceof ApiError ? formFields.safeParse(error.detail?.field).data : undefined;
 
   const retryTerms = async () => {
-    if ((await terms.refetch()).isSuccess) setFocus("terms");
+    if ((await terms.refetch()).data === legalVersion.number) setFocus("terms");
+    else termsProblem.current?.focus();
   };
 
   const submit = async (values: z.output<typeof schema>) => {
@@ -216,7 +217,9 @@ function SignUpForm({ creation }: { creation: ReturnType<typeof useCreateSignUp>
               </FormAlert>
             )}
             {terms.data !== undefined && terms.data !== legalVersion.number && (
-              <FormAlert>Os termos mudaram. Recarregue a página, leia de novo e aceite.</FormAlert>
+              <FormAlert>
+                Os termos mudaram. Recarregue a página, leia de novo e aceite. Você vai precisar preencher de novo.
+              </FormAlert>
             )}
           </div>
         </div>

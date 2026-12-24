@@ -188,7 +188,9 @@ describe("SignUpPage", () => {
     const bodies = acceptSignUp();
     renderPage(<SignUpPage />);
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Os termos mudaram. Recarregue a página, leia de novo e aceite.");
+    expect(alert).toHaveTextContent(
+      "Os termos mudaram. Recarregue a página, leia de novo e aceite. Você vai precisar preencher de novo.",
+    );
     expect(alert.parentElement).not.toHaveFocus();
     await fill();
     await submit();
@@ -242,6 +244,17 @@ describe("SignUpPage", () => {
     expect(screen.getByLabelText("Senha")).toHaveValue("senhalonga1!");
     await submit();
     await waitFor(() => expect(bodies).toEqual([expect.objectContaining({ terms_version: legalVersion.number })]));
+  });
+
+  it("moves to the notice, not to the box, when the version read again is another one", async () => {
+    server.use(http.get(urls.terms, () => fail(500)));
+    renderPage(<SignUpPage />);
+    const retry = await screen.findByRole("button", { name: "Tentar de novo" });
+    server.use(termsInForce("9.9"));
+    await userEvent.click(retry);
+    const alert = await screen.findByText(/^Os termos mudaram/);
+    await waitFor(() => expect(alert.closest("[tabindex='-1']")).toHaveFocus());
+    expect(terms()).not.toHaveFocus();
   });
 
   it("ignores a second submit while sending", async () => {
