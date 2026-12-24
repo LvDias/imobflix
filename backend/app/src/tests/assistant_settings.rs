@@ -81,6 +81,7 @@ async fn only_the_owner_turns_it_on_and_without_the_key_it_does_not_exist(pool: 
             json!({ "enabled": "x" }),
         ),
         ("POST", acceptances.as_str(), json!([])),
+        ("POST", "/api/assistant/messages", json!([])),
         ("POST", acceptances.as_str(), json!({ "text_version": 1 })),
     ] {
         let (status, _) = call(&without_the_key, &admin, method, uri, body).await;

@@ -1,9 +1,26 @@
-use assistant::{AssistantConfig, Ceilings, MODEL, Workspaces};
+use std::sync::Arc;
+
+use assistant::{Anthropic, AssistantConfig, Ceilings, MODEL, Workspaces};
 use uuid::Uuid;
+
+use crate::assistant_chat::{Chat, definitions};
 
 const MICROS: i64 = 1_000_000;
 
-pub fn assistant_config(
+/// What is wrong never says the value of a variable, least of all of the key.
+pub fn chat(read: impl Fn(&str) -> Option<String>) -> Result<Option<Chat>, String> {
+    let Some(config) = assistant_config(&read)? else {
+        return Ok(None);
+    };
+    let key = read("ANTHROPIC_API_KEY").unwrap_or_default();
+    let model = Anthropic::new(key.trim(), definitions())?;
+    Ok(Some(Chat {
+        config,
+        model: Arc::new(model),
+    }))
+}
+
+fn assistant_config(
     read: impl Fn(&str) -> Option<String>,
 ) -> Result<Option<AssistantConfig>, &'static str> {
     let value = |name| {
@@ -89,6 +106,23 @@ mod tests {
             };
             assert_eq!(config, Some(expected), "{value}");
         }
+    }
+
+    #[test]
+    fn a_key_that_does_not_fit_a_header_is_refused_without_showing_it() {
+        let with_key = |key: &str| {
+            chat(|asked| {
+                let found = COMPLETE.iter().find(|(name, _)| *name == asked);
+                found.map(|(name, value)| match *name {
+                    "ANTHROPIC_API_KEY" => key.to_string(),
+                    _ => value.to_string(),
+                })
+            })
+        };
+        assert!(with_key(" invented ").unwrap().is_some());
+        assert!(with_key("").unwrap().is_none());
+        let wrong = with_key("inven\nted").err().unwrap();
+        assert!(!wrong.contains("inven"), "{wrong}");
     }
 
     #[test]

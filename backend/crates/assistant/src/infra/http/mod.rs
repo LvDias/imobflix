@@ -1,4 +1,5 @@
 mod answer;
+mod ask;
 mod conversation;
 
 use std::sync::Arc;
@@ -26,6 +27,7 @@ use crate::enterprise::entities::{AssistantStatus, TEXT_VERSION};
 use crate::infra::database::PostgresSettingsRepository;
 
 pub use answer::answer_lines;
+pub use ask::ask_router;
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -33,6 +35,7 @@ pub use answer::answer_lines;
     choose_assistant,
     accept_assistant_text,
     choose_assistant_personal_books,
+    ask::ask_assistant,
     conversation::list_assistant_conversations,
     conversation::get_assistant_conversation,
     conversation::erase_assistant_conversation

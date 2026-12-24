@@ -23,7 +23,7 @@ The chat acts as the signed-in person, in the channel `assistant`. Three locks, 
 
 ## Asking
 
-`AskUseCase` is the only loop of question, tools and answer. It has three ports, `Model`, `ChatTools` and `ChatSession`, implemented in `app`. **No route calls it yet (A5b).**
+`AskUseCase` is the only loop of question, tools and answer. It has three ports, `Model`, `ChatTools` and `ChatSession`, implemented in `app`. `POST /assistant/messages` is the only route that calls it. `http::closed_api` gives the tools an API that is already closed and does not have this route, so the chat never asks itself.
 
 - `sender` reads session, role, server, choice of the owner and acceptance again before the question, each tool and each send. Nothing is kept between them. Before the answer is stored, session, active account and role are read once more: when one of them ended, nothing is stored.
 - `read_at` is taken before the tool is called. The links and the audit go in before the result reaches the model, and `ensure_open` reads the conversation again before each send: a customer anonymized in between stops it. A conversation that is not open takes no question.
@@ -41,7 +41,7 @@ The chat acts as the signed-in person, in the channel `assistant`. Three locks, 
 - A reply of more than 1 MB, also an error, is dropped there and counts as a failure.
 - A tool runs only when the stop reason is `tool_use`. A reply without its last event is a failure, not an answer.
 - `MODEL` has no fallback: another model would answer under terms that the accepted text does not describe.
-- `app/src/assistant_chat.rs` joins the loop to the real session and tools. It is compiled only for tests until the route exists.
+- `app/src/assistant_chat.rs` joins the loop to the real session and tools. `assistant_config::chat` builds the client from the key, which goes nowhere else; the tests put an invented model in its place.
 
 ### What it costs
 
@@ -58,7 +58,7 @@ Every send reserves its highest cost in `assistant.model_calls` before it goes o
 
 ### The answer by lines
 
-`answer_lines` turns a question into `application/x-ndjson`: one JSON object in each line, with `type`. What fails before the question is stored is an ordinary error of the API, with its status. After that the status is always 200, and the last line is `done` or `error`. A response that ends without either was cut.
+`POST /assistant/messages` takes `question` and, to go on with a conversation, `conversation_id`. `answer_lines` turns it into `application/x-ndjson`: one JSON object in each line, with `type`. What fails before the question is stored is an ordinary error of the API, with its status. After that the status is always 200, and the last line is `done` or `error`. A response that ends without either was cut.
 
 | `type` | Fields | What the screen does |
 |---|---|---|

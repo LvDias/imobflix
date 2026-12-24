@@ -26,6 +26,8 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 
 **Never go back to before the version that knows the channel `assistant`** once the chat has written to the audit: the older API does not know that channel, and the Auditoria screen of the account stops opening. **Turn the chat on (`ANTHROPIC_API_KEY` and the four `ASSISTANT_…`) only in a deploy after the one of the new version**, once that one is on the air and checked. `9bbec372`, one of the versions that may be on the air today, does not know the channel: going back to it with a record of the chat, also through `restore-after-changes.md`, which keeps the audit, breaks the Auditoria page with an error 500. `3c6f6deb` reads it.
 
+**Before turning the chat on,** ask one question through the public address and see the lines arrive one by one: a proxy in front of Caddy must neither hold `application/x-ndjson` until the end nor close a response that stays silent for 60 seconds.
+
 ## 1. Update the test environment
 
 1. If you want to keep anything from the test, back up (`backup.md`).

@@ -1,4 +1,3 @@
-#[cfg(test)]
 mod assistant_chat;
 mod assistant_config;
 mod assistant_members;
@@ -77,11 +76,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .init();
     }
 
-    let assistant = assistant_config::assistant_config(|name| std::env::var(name).ok())
-        .unwrap_or_else(|wrong| {
-            tracing::error!(wrong, "the chat stays off");
-            None
-        });
+    let chat = assistant_config::chat(|name| std::env::var(name).ok()).unwrap_or_else(|wrong| {
+        tracing::error!(%wrong, "the chat stays off");
+        None
+    });
     let pool = PgPoolOptions::new().connect(&config.database_url).await?;
 
     tokio::spawn(dispatcher::run(
@@ -138,7 +136,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Arc::new(charge_mailer),
     ));
     tokio::spawn(assistant::clean_up(pool.clone()));
-    let router = http::router(pool, auth, customers, assistant, config.upload_limits);
+    let router = http::router(pool, auth, customers, chat, config.upload_limits);
     axum::serve(
         listener,
         router.into_make_service_with_connect_info::<SocketAddr>(),

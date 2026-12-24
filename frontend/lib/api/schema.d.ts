@@ -148,6 +148,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assistant/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["askAssistant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assistant/personal-books": {
         parameters: {
             query?: never;
@@ -3174,6 +3190,42 @@ export interface components {
             current_password?: string | null;
             /** @description true: the closed deals keep the data for 5 years. false: they do not, also the ones closed later, and the request goes on. */
             keeps_data: boolean;
+        };
+        AnswerEventDto: {
+            /** Format: uuid */
+            conversation_id: string;
+            question: components["schemas"]["ConversationMessageDto"];
+            /** @enum {string} */
+            type: "started";
+        } | {
+            subject: components["schemas"]["AnswerSubjectDto"];
+            /** @enum {string} */
+            type: "consulting";
+        } | {
+            text: string;
+            /** @enum {string} */
+            type: "lines";
+        } | {
+            answer: components["schemas"]["ConversationMessageDto"];
+            is_stored: boolean;
+            /** @enum {string} */
+            type: "done";
+        } | {
+            code: string;
+            message: string;
+            /** @enum {string} */
+            type: "error";
+        };
+        /** @enum {string} */
+        AnswerSubjectDto: "contacts" | "deals" | "follow_ups" | "finance" | "charges" | "budgets";
+        AskAssistantBody: {
+            /**
+             * Format: uuid
+             * @description Without it a new conversation starts
+             */
+            conversation_id?: string | null;
+            /** @description Up to 4,000 characters */
+            question: string;
         };
         /** @description value is in cents */
         AssetDto: {
@@ -7840,6 +7892,84 @@ export interface operations {
             };
             /** @description Not found, of somebody else, or the server has no chat for this account */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    askAssistant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskAssistantBody"];
+            };
+        };
+        responses: {
+            /** @description One JSON object in each line, until done or error. Closing the response stops the answer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": components["schemas"]["AnswerEventDto"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The conversation does not exist or is of somebody else, or the server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The chat is not on, the person did not accept the current text, the conversation cannot be continued, or conversation_too_long */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description daily_limit_reached or monthly_limit_reached, with Retry-After */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

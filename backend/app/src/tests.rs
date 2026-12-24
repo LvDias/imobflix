@@ -24,6 +24,7 @@ use tower::ServiceExt;
 use utoipa::OpenApi;
 use uuid::Uuid;
 
+use crate::assistant_chat::Chat;
 use crate::charge_mailer::EmailChargeMailer;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
@@ -219,13 +220,16 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
     }
 }
 
-fn assistant_on() -> Option<assistant::AssistantConfig> {
-    Some(assistant::AssistantConfig {
-        workspaces: assistant::Workspaces::All,
-        ceilings: assistant::Ceilings {
-            everyone: 50_000_000,
-            account: 5_000_000,
+fn assistant_on() -> Option<Chat> {
+    Some(Chat {
+        config: assistant::AssistantConfig {
+            workspaces: assistant::Workspaces::All,
+            ceilings: assistant::Ceilings {
+                everyone: 50_000_000,
+                account: 5_000_000,
+            },
         },
+        model: assistant_chat::two_lines(false),
     })
 }
 
