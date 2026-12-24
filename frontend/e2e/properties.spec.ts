@@ -214,6 +214,21 @@ for (const width of [320, 360, 1280]) {
         });
       }
 
+      test("the photos, their caption and their removal have no axe violations", async ({ page }) => {
+        await serve(page);
+        await open(page, `/imoveis/${id(1)}`, width, colorScheme);
+        await expect(page.getByRole("img", { name: "Sala com varanda e vista para o parque" })).toBeVisible();
+        await expect(page.getByText("Não foi possível preparar esta foto.")).toBeVisible();
+        await expectAccessible(page, width);
+        await page.getByRole("button", { name: "Legenda da foto 2" }).click();
+        await expect(sheet(page, "Legenda da foto 2").getByLabel("Legenda", { exact: true })).toBeVisible();
+        await expectAccessible(page, width);
+        await page.keyboard.press("Escape");
+        await page.getByRole("button", { name: "Remover foto 1" }).click();
+        await expect(page.getByRole("alertdialog", { name: "Remover esta foto?" })).toBeVisible();
+        await expectAccessible(page, width);
+      });
+
       test("the situation and the removal have no axe violations", async ({ page }) => {
         await serve(page);
         await open(page, `/imoveis/${id(1)}`, width, colorScheme);
@@ -326,6 +341,9 @@ test("the pages kept hidden behind a record never take its focus", async ({ page
   );
   await page.route(new RegExp(`/api/properties/${id(2)}/(owners|registry-number)$`), (route) =>
     route.fulfill({ json: { data: { property_version: 1, owners: [], masked: null } } }),
+  );
+  await page.route(new RegExp(`/api/properties/${id(2)}/photos$`), (route) =>
+    route.fulfill({ json: { data: [], meta: { version: 1 } } }),
   );
   await page.route(new RegExp(`/api/properties/${id(2)}/history`), (route) =>
     route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 } } }),

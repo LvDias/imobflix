@@ -68,7 +68,7 @@ export function PhotosSection({ property, ...section }: { id: string; title: str
           photos.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nenhuma foto.</p>
           ) : (
-            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <ul className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
               {photos.map((photo, index) => (
                 <PhotoCard
                   key={photo.id}
@@ -235,7 +235,7 @@ function PhotoImage({ photo, position }: { photo: Photo; position: number }) {
     <img
       src={versions[0]?.url}
       srcSet={versions.map(({ url, width }) => `${url} ${width}w`).join(", ")}
-      sizes="(min-width: 1280px) 20rem, (min-width: 640px) 45vw, 90vw"
+      sizes="(min-width: 640px) 24rem, 90vw"
       alt={caption || `Foto ${position}`}
       loading="lazy"
       className="absolute inset-0 size-full object-contain"
