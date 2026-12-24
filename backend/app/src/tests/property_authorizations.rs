@@ -555,3 +555,133 @@ async fn a_signed_file_on_its_way_while_who_gave_it_is_anonymized_leaves_nothing
     }
     app.close().await;
 }
+
+#[sqlx::test(migrations = false)]
+async fn the_preview_counts_the_authorizations_that_go_and_the_ones_that_stay(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let [rui, lia] = people(&router, &session).await;
+    let twin = json!({ "name": "Rui Repetido", "whatsapp": "62900000008" });
+    let twin = contact(&router, &session, twin).await;
+    let mut ids = Vec::new();
+    // Only of the person, not theirs any more, with another owner, and of the one merged into them.
+    for owners in [
+        vec![rui.as_str()],
+        vec![&rui, &lia],
+        vec![&rui, &lia],
+        vec![&rui, &twin],
+    ] {
+        let id = property(&router, &session, json!({})).await;
+        let set = set_owners(&router, &session, &id, (1, &owners)).await;
+        assert_eq!(set.0, 200);
+        ids.push(id);
+    }
+    let [own, left, shared, merged] = ids.try_into().unwrap();
+    for (id, signers) in [
+        (&own, vec![rui.as_str()]),
+        (&own, vec![&rui]),
+        (&left, vec![&rui]),
+        (&left, vec![&rui, &lia]),
+        (&shared, vec![&rui]),
+        (&shared, vec![&rui, &lia]),
+        (&shared, vec![&rui, &lia]),
+        (&shared, vec![&lia]),
+        (&merged, vec![&twin]),
+        (&merged, vec![&rui, &twin]),
+    ] {
+        give(&router, &session, id, &signers).await;
+    }
+    sqlx::query(
+        "UPDATE properties.authorizations SET file_name = NULL, storage_key = NULL, \
+         content_type = NULL, size_bytes = NULL, sent_at = NULL WHERE id = \
+         (SELECT id FROM properties.authorizations WHERE property_id = $1::uuid LIMIT 1)",
+    )
+    .bind(&own)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let set = set_owners(&router, &session, &left, (2, &[&lia])).await;
+    assert_eq!(set.0, 200);
+    let body = json!({ "version": 1, "other_id": twin, "other_version": 1 });
+    let uri = format!("/api/contacts/{rui}/merge");
+    let done = call(&router, &session, "POST", &uri, body).await;
+    assert_eq!(done.0, 200, "{}", done.1);
+    sqlx::query(
+        "UPDATE properties.properties SET deleted_at = now(), \
+         removed_by_member_id = registered_by_member_id WHERE id = $1::uuid",
+    )
+    .bind(&left)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let preview = async |id: &str| {
+        let uri = format!("/api/contacts/{id}/anonymize");
+        let (status, preview) = get_as(&router, &session, &uri).await;
+        assert_eq!(status, 200);
+        let of = |list: &str| preview["data"][list].clone();
+        [
+            of("erased_property_authorizations"),
+            of("kept_property_authorizations"),
+        ]
+    };
+    let of = |id: &str, code: &str, is_removed: bool, count: i64, signed_files: i64| {
+        json!({ "property_id": id, "code": code, "is_removed": is_removed, "count": count,
+            "signed_files": signed_files })
+    };
+    let [erased, kept] = preview(&rui).await;
+    assert_eq!(
+        erased,
+        json!([
+            of(&own, "IM-0001", false, 2, 1),
+            of(&left, "IM-0002", true, 1, 1),
+            of(&shared, "IM-0003", false, 1, 1),
+            of(&merged, "IM-0004", false, 2, 2),
+        ])
+    );
+    assert_eq!(
+        kept,
+        json!([
+            of(&left, "IM-0002", true, 1, 1),
+            of(&shared, "IM-0003", false, 2, 2),
+        ])
+    );
+
+    let by_property = async || -> Vec<(String, i64)> {
+        sqlx::query_as(
+            "SELECT p.id::text, count(a.id) FROM properties.properties p \
+             LEFT JOIN properties.authorizations a ON a.property_id = p.id \
+             GROUP BY p.id ORDER BY p.code_number",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    let before = by_property().await;
+    let done = anonymize(&router, &session, &rui, "Rui Inventado").await;
+    assert_eq!(done, 204);
+    let gone: Vec<(String, i64)> = before
+        .into_iter()
+        .zip(by_property().await)
+        .map(|((id, before), (_, after))| (id, before - after))
+        .collect();
+    let told: Vec<(String, i64)> = erased
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| {
+            let id = one["property_id"].as_str().unwrap().to_string();
+            (id, one["count"].as_i64().unwrap())
+        })
+        .collect();
+    assert_eq!(gone, told);
+    // What was given with the one who left is now only of the other.
+    let [erased, kept] = preview(&lia).await;
+    let expected = json!([
+        of(&left, "IM-0002", true, 1, 1),
+        of(&shared, "IM-0003", false, 3, 3),
+    ]);
+    assert_eq!((erased, kept), (expected, json!([])));
+    app.close().await;
+}

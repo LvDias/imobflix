@@ -23,8 +23,8 @@ use super::{
 };
 use crate::application::repositories::traits::{
     AnonymizeResult, ContactExport, ContactMerge, ErasureAudit, Exported, ExportedActivity,
-    ExportedDeal, ExportedFollowUp, KeptInProperties, LabelTag, MergeResult, OwnedProperty,
-    PrivacyRepository, RemovedContact, SharedDeal,
+    ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, OwnedProperty, PrivacyRepository,
+    PropertiesPreview, RemovedContact, SharedDeal,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactDocument, HistoryChange, OwnerNoticeKind};
@@ -574,17 +574,17 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         owned.await
     }
 
-    async fn find_kept_in_properties(
+    async fn preview_in_properties(
         &self,
         scope: Scope,
         id: Uuid,
-    ) -> Result<KeptInProperties, UseCaseError> {
+    ) -> Result<PropertiesPreview, UseCaseError> {
         let mut conn = self.pool.acquire().await?;
         contacts::find_even_removed(&mut conn, &self.encryption, scope, id)
             .await?
             .ok_or(UseCaseError::NotFound("contact"))?;
         let workspace_id = scope.workspace_id();
-        let kept = self.properties.find_kept(&mut conn, workspace_id, id);
+        let kept = self.properties.preview(&mut conn, workspace_id, id);
         kept.await
     }
 

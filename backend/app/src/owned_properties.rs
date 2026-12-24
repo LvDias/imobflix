@@ -1,8 +1,8 @@
 use async_trait::async_trait;
 use customers::{
     ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, ExportedPropertyDocument,
-    ExportedPropertyPhoto, KeptInProperties, KeptPropertyFile, KeptPropertyPhotos, OwnedProperties,
-    OwnedProperty,
+    ExportedPropertyPhoto, KeptPropertyFile, KeptPropertyPhotos, OwnedProperties, OwnedProperty,
+    PropertiesPreview, PropertyAuthorizationCount,
 };
 use shared_kernel::{Encryption, UseCaseError};
 use sqlx::PgConnection;
@@ -42,14 +42,15 @@ impl OwnedProperties for PropertiesOfCustomers {
         Ok(owned.collect())
     }
 
-    async fn find_kept(
+    async fn preview(
         &self,
         conn: &mut PgConnection,
         workspace_id: Uuid,
         contact_id: Uuid,
-    ) -> Result<KeptInProperties, UseCaseError> {
+    ) -> Result<PropertiesPreview, UseCaseError> {
         let files = properties::list_kept_files(conn, workspace_id, contact_id).await?;
         let photos = properties::count_kept_photos(conn, workspace_id, contact_id).await?;
+        let given = properties::count_given(conn, workspace_id, contact_id).await?;
         let files = files.into_iter().map(|file| KeptPropertyFile {
             property_id: file.property_id,
             code: file.code,
@@ -64,9 +65,11 @@ impl OwnedProperties for PropertiesOfCustomers {
             is_removed: photos.is_removed,
             count: photos.count,
         });
-        Ok(KeptInProperties {
-            files: files.collect(),
-            photos: photos.collect(),
+        Ok(PropertiesPreview {
+            kept_files: files.collect(),
+            kept_photos: photos.collect(),
+            kept_authorizations: given.kept.into_iter().map(counted).collect(),
+            erased_authorizations: given.erased.into_iter().map(counted).collect(),
         })
     }
 
@@ -175,5 +178,15 @@ impl OwnedProperties for PropertiesOfCustomers {
             ids: erased.ids,
             storage_keys: erased.storage_keys,
         })
+    }
+}
+
+fn counted(given: properties::AuthorizationCount) -> PropertyAuthorizationCount {
+    PropertyAuthorizationCount {
+        property_id: given.property_id,
+        code: given.code,
+        is_removed: given.is_removed,
+        count: given.count,
+        signed_files: given.signed_files,
     }
 }

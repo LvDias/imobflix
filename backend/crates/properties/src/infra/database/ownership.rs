@@ -4,7 +4,8 @@
 mod authorizations;
 
 pub use authorizations::{
-    GivenAuthorization, KeptFile, KeptPhotos, count_kept_photos, export_given, list_kept_files,
+    AuthorizationCount, AuthorizationCounts, GivenAuthorization, KeptFile, KeptPhotos, count_given,
+    count_kept_photos, export_given, list_kept_files,
 };
 use serde::Deserialize;
 use shared_kernel::{Encryption, UseCaseError};

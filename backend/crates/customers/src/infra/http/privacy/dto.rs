@@ -9,7 +9,7 @@ use crate::application::repositories::traits::{
     ContactExport, Exported, ExportedActivity, ExportedAuthorization, ExportedDeal,
     ExportedErasureRequest, ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact,
     ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto, KeptPropertyFile,
-    KeptPropertyPhotos, KeptValue, OwnedProperty,
+    KeptPropertyPhotos, KeptValue, OwnedProperty, PropertyAuthorizationCount,
 };
 use crate::application::usecases::privacy::list_removed::ListRemovedContactsResponse;
 use crate::application::usecases::privacy::preview_anonymization::PreviewAnonymizationResponse;
@@ -215,6 +215,29 @@ impl From<KeptPropertyPhotos> for KeptPropertyPhotosDto {
 }
 
 #[derive(Serialize, ToSchema)]
+#[schema(description = "signed_files: how many of them have the signed file")]
+struct PropertyAuthorizationCountDto {
+    property_id: Uuid,
+    #[schema(example = "IM-0042")]
+    code: String,
+    is_removed: bool,
+    count: i64,
+    signed_files: i64,
+}
+
+impl From<PropertyAuthorizationCount> for PropertyAuthorizationCountDto {
+    fn from(given: PropertyAuthorizationCount) -> Self {
+        Self {
+            property_id: given.property_id,
+            code: given.code,
+            is_removed: given.is_removed,
+            count: given.count,
+            signed_files: given.signed_files,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
 struct AnonymizationPreviewDto {
     deals_with_other_people: Vec<SharedDealDto>,
     /// What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand.
@@ -223,6 +246,10 @@ struct AnonymizationPreviewDto {
     kept_property_files: Vec<KeptPropertyFileDto>,
     /// How many photos stay in each of the same properties. Only the ones that have any.
     kept_property_photos: Vec<KeptPropertyPhotosDto>,
+    /// The authorizations that the person gave with somebody else, by property. They stay, without the person. Never one of erased_property_authorizations.
+    kept_property_authorizations: Vec<PropertyAuthorizationCountDto>,
+    /// The authorizations that only the person gave, by property, also of the ones they do not own any more. They are erased, with the signed files.
+    erased_property_authorizations: Vec<PropertyAuthorizationCountDto>,
     /// The last day to contest a request made today, for the whole customer or one item. Null when erasing needs no request.
     #[serde(serialize_with = "iso_date::option::serialize")]
     #[schema(value_type = Option<String>, format = Date)]
@@ -250,14 +277,26 @@ impl From<PreviewAnonymizationResponse> for AnonymizationPreviewResponse {
                 deals_with_other_people,
                 properties: preview.properties.into_iter().map(Into::into).collect(),
                 kept_property_files: preview
-                    .kept_in_properties
-                    .files
+                    .in_properties
+                    .kept_files
                     .into_iter()
                     .map(Into::into)
                     .collect(),
                 kept_property_photos: preview
-                    .kept_in_properties
-                    .photos
+                    .in_properties
+                    .kept_photos
+                    .into_iter()
+                    .map(Into::into)
+                    .collect(),
+                kept_property_authorizations: preview
+                    .in_properties
+                    .kept_authorizations
+                    .into_iter()
+                    .map(Into::into)
+                    .collect(),
+                erased_property_authorizations: preview
+                    .in_properties
+                    .erased_authorizations
                     .into_iter()
                     .map(Into::into)
                     .collect(),
