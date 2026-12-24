@@ -656,6 +656,18 @@ const ABOUT_NO_CUSTOMER: [&str; 12] = [
     "PUT /api/lead-forms/{id}/key",
 ];
 
+// Proved in departures.rs: one side is the person who left, and the other owner and admin.
+const OF_A_DEPARTURE: [&str; 8] = [
+    "GET /api/departures",
+    "GET /api/departures/{id}",
+    "POST /api/departures/{id}/deals/{deal_id}/commission-answer",
+    "POST /api/departures/{id}/deals/{deal_id}/contest",
+    "GET /api/member-departures",
+    "GET /api/member-departures/{id}",
+    "POST /api/member-departures/{id}/deals/{deal_id}/commission",
+    "POST /api/member-departures/{id}/deals/{deal_id}/contest-answer",
+];
+
 fn search_body(route: &str) -> Value {
     match route {
         "/api/contacts/matches" => {
@@ -812,6 +824,7 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
     assert_eq!(snapshot(&pool).await, before);
 
     covered.extend(ABOUT_NO_CUSTOMER.map(String::from));
+    covered.extend(OF_A_DEPARTURE.map(String::from));
     let routes = customer_routes();
     assert!(routes.len() > 50, "{}", routes.len());
     assert_eq!(

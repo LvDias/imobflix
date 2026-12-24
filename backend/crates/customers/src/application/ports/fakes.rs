@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
@@ -98,6 +99,11 @@ impl MemberDirectory for InMemoryMemberDirectory {
             member.user_id == user_id && member.is_owner && !member.is_in_agency
         });
         Ok(own.map(|(workspace_id, _)| *workspace_id))
+    }
+
+    async fn account_names(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, UseCaseError> {
+        let name = |id: &Uuid| (*id, "Imobiliária Inventada".to_owned());
+        Ok(ids.iter().map(name).collect())
     }
 }
 
