@@ -69,7 +69,7 @@ impl UpdateMemberUseCase {
             .into_event(actor.workspace_id())?;
         if !self
             .member_repository
-            .update(before, &after, &event)
+            .update(before, &after, actor, &event)
             .await?
         {
             return Err(UseCaseError::Conflict("member changed meanwhile".into()));
@@ -90,7 +90,8 @@ mod tests {
     use shared_kernel::Channel;
 
     use super::*;
-    use crate::test_support::{account_store, agency_store};
+    use crate::application::usecases::invitation::register::RegisterInvitationRequest;
+    use crate::test_support::{InvitationFixture, account_store, agency_store};
 
     fn request(id: Uuid, role: &str, finance_granted: Option<bool>) -> UpdateMemberRequest {
         UpdateMemberRequest {
@@ -124,6 +125,39 @@ mod tests {
             state.events[0].payload["changes"],
             json!({ "role": ["broker", "admin"], "finance_granted": [false, true] })
         );
+    }
+
+    #[tokio::test]
+    async fn only_a_role_that_cannot_invite_cancels_the_invitations_already_sent() {
+        let fixture = InvitationFixture::new();
+        let [owner, admin, ..] = &fixture.members;
+        let by_owner = fixture.invite("nova@example.com", "broker").await;
+        let register = fixture.register();
+        let invitation = RegisterInvitationRequest {
+            email: "outra@example.com".into(),
+            role: "admin".into(),
+        };
+        register
+            .handle(&admin.actor(Channel::Web), invitation)
+            .await
+            .unwrap();
+        let use_case = UpdateMemberUseCase::new(fixture.store.clone(), fixture.store.clone());
+        let actor = owner.actor(Channel::Web);
+
+        for (role, granted, pending) in [("admin", Some(true), 2), ("broker", None, 1)] {
+            use_case
+                .handle(&actor, request(admin.id(), role, granted))
+                .await
+                .unwrap();
+            assert_eq!(fixture.store.state().invitations.len(), pending, "{role}");
+        }
+
+        let state = fixture.store.state();
+        assert_eq!(state.invitations, [by_owner]);
+        let cancelled = &state.events.last().unwrap().payload;
+        assert_eq!(cancelled["entity"], "invitation");
+        assert_eq!(cancelled["action"], "deleted");
+        assert_eq!(cancelled["actor_id"], json!(owner.user_id()));
     }
 
     #[tokio::test]

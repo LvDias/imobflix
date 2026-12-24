@@ -2,13 +2,42 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-23 — Chat with Claude: how long the spend keeps the login
+
+**Decided by Luan; the legal reading still confirms the period:**
+
+- **The login of the person leaves the record of spend 12 months after the month closes; the amounts stay.** Why: the login is only there for the ceiling of each person across accounts.
+- **It also leaves when the person deletes their account, never before the month turns.** Why: their ceiling would start again. Deleting an account does not exist yet, so this part is not built.
+
 ## 2026-12-23 — Chat with Claude: stored conversations while the server has no chat
 
 **Decided by the Maestro; Luan may revisit:**
 
 - **For now every route of the chat answers 404** without the key, or for an account out of the list, also the ones that list, read and erase conversations. Only one account, with invented data, uses it.
 - **Turning the chat off also turns off the personal book.** Turned on again, it starts off and the owner chooses again. Why: who turns the chat off does not expect it to read their private finance later without being asked.
+- **Listing, reading and erasing their own conversations never needs the acceptance of the text,** also of a new version. Only asking does.
 - **Before the first real account, a person lists, reads and erases their own conversations in both cases.** Why: whoever stored texts must be able to read and erase them at any time, even after the server closes the chat. Every other route keeps the 404.
+
+## 2026-12-23 — Chat with Claude inside Imobflix
+
+Spec: `docs/product/assistant-chat.md`. D1 (help, reading, attachments) is closed; D2 (writing with confirmation) is read again by `security-qa` before its code.
+
+**Answered by Luan, relayed to the Maestro:**
+
+- **The chat sees what the person already sees in the active account,** with CPF, CNPJ, RG and bank data hidden. Attachments are in the first delivery.
+- **One key for everybody, in EasyPanel.** Nothing else is built for now.
+- **Ceilings of USD 50 a month in total and USD 5 per account,** in variables.
+- **Only his account, with invented data, until the legal reading.**
+- **No conversation or file of the chat is erased by date, and conversations stay when a customer is anonymized.** The person erases by hand.
+- **The owner may erase by hand, without reading, the conversations linked to a customer,** also of whoever left the account (criterion 65). Never automatic. Built only before real accounts, and the legal reading still looks at it.
+
+**Assumed by the Maestro; Luan may revisit:**
+
+- **Claude Opus 5.6 in his account,** changed by a variable, until cost and quality are measured.
+- **In the chat, only the owner turns on personal finance, for their own conversations.** For everybody else a personal book never enters it. Changes section 10 of the brief for this channel.
+- **A new version of the text stops the chat for the whole account** until the owner accepts it.
+- **WhatsApp, e-mail, address, birth date, marital status and profession go to Anthropic in the open.** [confirmar] before real accounts.
+
 ## 2026-12-23 — Properties and the captor
 
 Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:**
@@ -19,19 +48,40 @@ Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:*
 - **The registry number is protected like a CPF:** with it anyone can get the owner's data at the registry office.
 - **Anonymizing the only owner erases almost everything about the property;** with another owner, the property stays as it is without that person. [confirmar]
 
+## 2026-12-23 — Limits and invitations of who left
+
+Asked by the Maestro; the values were chosen by the developer of the task, and are reversible:
+
+- **Invitations.** Whoever is removed, or gets a role that cannot invite, has the pending invitations they sent in that account cancelled at once. Who stays may invite the person again.
+- **Files a day:** 200 per person and 1.000 per account. Customer files, profile photo and CRECI card count together. The limit of the account must be the larger, so that one colleague does not stop the other.
+- **Every route that takes a file has these limits,** and a test compares `FILE_ROUTES` with the OpenAPI document. The statement import is out, because it has a limit of its own. When T5 is merged, its two routes, `POST /contacts/{id}/erasure-requests` and `POST /erasure-requests/{id}/attachment`, both with `customer:manage`, enter `FILE_ROUTES`.
+- **Files at the same time:** 10 in the whole API, 3 per account and 2 per person, chosen by the Maestro for a small server. Each may take 20 MB of memory, so 200 MB of files at most. The count lives in the process: with two copies of the API, each has its own.
+- **Time to send one file:** 2 minutes, enough for 20 MB at about 1.4 Mbps, a slow mobile connection. After that the place goes to the next one.
+- **Known limit:** the daily limits count files, not space: 200 files of 20 MB are 4 GB a day per person. A limit by space is left for later.
+- **Wrong codes of the second step:** 20 a day, besides 5 in 15 minutes. After that the second step waits until midnight, and the notice by e-mail tells the person to change the password.
+- **Sign-up in progress:** a new password ends it, and signing in opens it again. Cookies from before the deploy end too.
+- **Account name:** only what is a site address is refused: `://`, `www.`, a known ending like `.com` or `.com.br`, or a dot in a word followed by a slash. "S/A", "J.Silva" and "Dr.Ana" are valid.
+
 ## 2026-12-23 — Rule of the agency (T4)
 
 **Assumed by the Maestro; Luan may revisit:**
 
 - **T4 goes out in two deliveries.** T4a (the rule, the deadline, the acceptances and the new index) keeps `members_user_key`. T4b drops it, and is merged only after Luan says that `main` was published and which commit is in production.
+- **Both conditions of Luan are met** (2026-12-23, relayed by the Maestro): he published `9bbec372`, whose backend is the one of `158c66e7`, the version of the live switch tests; and he said yes to a person taking part in more than one account, already with agencies turned off.
 - **The new index is `(user_id, workspace_id)`,** not the reverse: the rule is the same, and every request looks up the memberships of a person.
 - **Each acceptance is a row of `auth.rule_acceptances`,** never changed or erased. Accepting a new deadline keeps the proof of the one before.
 - **A new deadline also holds for invitations already sent** and not yet accepted. If it changed after the person opened the page, the acceptance is refused and the page shows the new number.
+- **A person sends at most 40 invitation e-mails a day, across all their accounts,** besides the 20 of each account. With several accounts, the limit per account alone would let one person send hundreds from our domain.
 
 **For whoever writes the legal texts, before agencies are turned on:** the whole text of version 1, whether ticking the box is enough, and what to keep as proof. [confirmar]
 
 Taken by the developer of the task; reversible:
 
+- **The 10 accounts of criterion 78 count agencies only,** closed ones included. The individual account is limited to one by itself.
+- **One 500 without a known cause, accepted by the Maestro.** On 2026-12-23, running the suites of the previous version (`90dc4de`) on the database without `members_user_key`, the test `what_the_broker_brought_is_not_merged_emptied_or_left_by_others` got a 500 once, when registering a customer. The reason was not recorded.
+  - Discarded: a defect that repeats (10 runs alone and 4 whole runs of `auth` and `app` without it); a dependence on the index (no query names it or uses it in `ON CONFLICT`); a pause of the tests under load (a run frozen for 70 seconds passed).
+  - Not proved: a connection cut by the test environment, seen once in another test.
+  - What decides is the live swap with the real image: any 500 in the log of the API stops T4b. Since then a failing test prints the reason of its internal errors.
 - **An agency without a deadline takes nobody in** until the owner sets one. The API never assumes 90.
 - **Any member of an agency reads its rule;** only the owner changes the deadline.
 
@@ -315,7 +365,7 @@ All reversible. frontend-dev.
 Taken by the developer of the task; all reversible.
 
 - **Any text that looks like a whole or partly typed CPF or CNPJ stays out of the address,** not only a complete one: nine digits already give the rest away. A mobile number that is also a valid CPF stays out too. The API is not asked about unfinished numbers either, since the text goes in its address; the page asks for the whole number, or for the area code in parentheses when it is a phone.
-- **Known limits of that rule:** eleven digits with a 9 in the third place count as a mobile number even when they are a mistyped CPF, and a name stuck to a number ("Construtora7") counts as an unfinished CNPJ and is not searched.
+- **Known limits of that rule:** eleven digits with a 9 in the third place count as a mobile number even when they are a mistyped CPF, and a name stuck to a number ("Construtora7") counts as an unfinished CNPJ and is not searched. After a name, a CPF is held from the digit after its first point on ("Bia 529.9"): the first three digits, and one typed without points up to eight digits, look like any other number. So does the start of a CNPJ ("Bia 12.345"). "Lote 250.000" is held too, because it is the same as the start of a CPF; "Casa 1.500.000" is not.
 - **The same rule holds in the shared customer search** used by the follow-up form. Asked by the Maestro after a finding of the review.
 - **If the labels of a new customer fail to save,** the customer stays registered and the record opens with a warning. Nothing is sent twice.
 - **A search by document ignores the filters,** because the API takes none there, and the page says so.
@@ -323,6 +373,12 @@ Taken by the developer of the task; all reversible.
 - **A document already in use shows who has it,** with a link that opens in a new tab, so that what was typed is not lost. Only for who can see documents.
 - **"Remover cliente" is in "Dados e privacidade",** the last section, where the actions of W7 will be.
 - **A revealed number is hidden again after any change to the documents.**
+
+## 2026-12-23 — Daily check of advisories, and limits on the logs
+
+- **`cargo deny check advisories` and `pnpm audit --prod` run every day on `main`,** because an advisory can come out in a week without pull requests. Maestro, from the security review. GitHub e-mails the failure to who last changed the schedule. It checks `main`, not the version on the air, and GitHub turns the schedule off after 60 days without activity in the repository.
+- **Each production container keeps at most 100 MB of log.** What has to last is in the audit, not in the logs.
+- **No memory limit yet:** a wrong one takes the database down. It waits for numbers measured on the server.
 
 ## 2026-12-23 — E2E on the real stack in CI
 
@@ -431,6 +487,10 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
   - When the days of a card change, the open invoice runs until the next closing by the new days. It never closes on a date already past.
   - An entry moves at most one invoice away from the one of its date, and can go back. Changing its date or card later forgets the move for good. Changing the days of the card may forget it too, but only while that invoice is still open; the person can move the entry again.
   - The payment date cannot be in the future. A payment already made before the closing can be recorded with its real date, after the closing.
+  - A purchase in installments takes one invoice per part, without skipping any, counted from that of the first part. The dates stay as F8 says. Before, a purchase after the closing day could put two parts in the February invoice and none in the next.
+  - Purchases saved before this are not touched, by migration or by code. Who has two parts in the same invoice moves the later ones, one by one, to the next invoice in the entry. In a paid invoice, the payment has to be undone first.
+  - Known limit: changing the closing day of the card, or the date or card of one part, does not place the parts again, so two may meet in one invoice. They are moved by hand.
+  - Known limit: when the closing day changed after the purchase, a part may fall in an invoice that closes before its date. Closing on the 1st until 14/02 and on the 16th after it, bought on 01/01: the part of 01/03 is in the invoice of 16/02, because the change makes a short invoice and none is skipped.
   - An invoice that closed with nothing in it has no state.
   - Two payments of the same invoice are undone one at a time.
   - The payment settles an entry paired with another book even for who does not open that book: only the side of the card changes.
@@ -526,6 +586,7 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - A loan with installments recorded here is removed only after undoing them: its expenses are changed only at their origin (criterion 24).
 - The number of paid installments may be corrected by hand, but not below the last one recorded here.
 - The day of the first due date stays through shorter months: 31/01, 28/02, 31/03.
+  - A loan registered on the last day of a short month says its day in `due_day`; it is never guessed, because day 28 is as valid as 31. Loans already saved stay as they are: who sees the wrong day edits the loan and chooses it, or types the date again in a long month.
 - In a plan, a debt whose balance passes the largest amount accepted counts as one that never ends, but the others still get their term. The totals are then empty. While it is within that amount it still takes the extra when it comes first.
 - A removed card stays, with its name, in the debt that already used it.
 - Each list has at most 500 active records per book and is not paginated: the plan needs every debt.
@@ -542,6 +603,9 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - A card invoice, more than one bank account in the same file and a file cut in the middle are refused whole.
 - "Já importada" looks at what the bank sent, so it holds after the person edits the entry. After the entry is removed, the line comes back as Nova. When the bank repeats identifier, date and amount, each imported entry explains one line.
 - "Parece repetida" takes the nearest entry first. An entry Aguardando counts, a cancelled one does not.
+- Known limit: taking the nearest first may leave without a pair a line that another arrangement would explain. Lines of the same amount on the 10th and 13th, with entries on the 8th and 11th: the 10th takes the 11th and the 13th comes as Nova. Explaining the most lines and still preferring the nearest needs a matching algorithm; the screen already warns that repeated amounts may be marked wrong.
+- The day of an OFX line is the one written in the file, whatever its time zone. Converting would change the day of files that write midnight GMT only to say the day.
+- `TRNTYPE` of an OFX file is ignored: the sign of `TRNAMT` gives the direction, and the preview shows it. Known limit: a `DEBIT` with a positive amount enters as money received.
 - The entries have the form of payment "Outro", because the statement does not say it in a safe way, and no external reference. Without a description, the line says "Sem descrição"; a long one is cut at 200 characters.
 - Confirming deletes the preview at once. The lines left out need the file again.
 - Each person has at most 30 previews open in a workspace (429 after that), so that they do not fill the database.
@@ -806,3 +870,8 @@ Accepted recommendations worth naming: no birth date in the broker profile; spec
 - A removed card stays selectable in the debt that already uses it, because the API accepts it.
 - The table of card debts starts at 1280 px, and the two columns of Patrimônio too: with the menu open, neither fits at 1024 px.
 - The balance of a debt cannot be zero, so its help says "Quitou? Exclua a dívida."
+
+### Several accounts screens (T4b). Assumed by Maestro; Luan may revisit
+
+- After creating an account or accepting an invitation, the buttons are "Abrir a conta" and "Ficar na conta atual", not "Ir para {conta}": a name may have 80 characters. The names of both accounts are right above, and describe the buttons to screen readers.
+- "Criar imobiliária" and "Criar conta individual" are only in the list of accounts, not in "Escolha uma conta".

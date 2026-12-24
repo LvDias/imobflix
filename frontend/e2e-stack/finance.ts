@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import { newCpf, webUrl } from "./stack";
-import { address, call, expect, get, newPhone, region, send, shownAccount, type Schemas } from "./test";
+import { address, button, call, expect, get, newPhone, region, send, shownAccount, type Schemas } from "./test";
 
 export type Book = { id: string; name: string; category: (name: string) => string };
 type Entry = Schemas["EntryDto"];
@@ -43,6 +43,26 @@ export async function createEntry(
     category: book.category(category),
   });
   return created;
+}
+
+type NewEntry = { type?: string; amount: string; description: string; category: string; date: string; source?: string; installments?: string };
+
+export async function addEntry(page: Page, { type, amount, description, category, date, source, installments }: NewEntry) {
+  await button(page, "Novo lançamento").first().click();
+  const form = dialog(page, "Novo lançamento");
+  if (type) await form.getByRole("radio", { name: type, exact: true }).click();
+  await form.getByLabel("Valor em reais").fill(amount);
+  await form.getByLabel("Descrição").fill(description);
+  await form.getByLabel("Categoria", { exact: true }).selectOption(category);
+  await form.getByLabel("Data", { exact: true }).fill(date);
+  if (source) await form.getByLabel("Conta ou cartão").selectOption(source);
+  if (installments) {
+    await form.getByRole("checkbox", { name: "Parcelar" }).click();
+    await form.getByLabel("Número de parcelas").fill(installments);
+  }
+  await form.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  await expect(button(page, new RegExp(`^${description}`)).first()).toBeVisible();
 }
 
 /** Each line of a statement of the summary, [total, settled], as the screen shows it. */

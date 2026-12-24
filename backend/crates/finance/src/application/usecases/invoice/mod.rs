@@ -212,7 +212,10 @@ impl InvoiceDesk {
     }
 }
 
-fn calendar_of(card: &Card, previous: &[(Uuid, PreviousBillingDays)]) -> BillingCalendar {
+pub(crate) fn calendar_of(
+    card: &Card,
+    previous: &[(Uuid, PreviousBillingDays)],
+) -> BillingCalendar {
     let current = BillingDays {
         closing: card.data().closing_day,
         due: card.data().due_day,

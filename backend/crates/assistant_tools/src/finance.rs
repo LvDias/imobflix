@@ -245,6 +245,14 @@ mod tests {
                 "/financeiro/lancamentos?livro=ID",
             ),
             (
+                "list_entries",
+                json!({
+                    "year": 2026, "month": 1, "group": "expense", "status": "counted",
+                    "category": BOOK_ID, "text": "Água & luz",
+                }),
+                "/financeiro/lancamentos?livro=ID&ano=2026&mes=1&grupo=gasto&situacao=contados&categoria=ID&busca=%C3%81gua%20%26%20luz",
+            ),
+            (
                 "read_budgets",
                 json!({ "year": 2026, "month": 12 }),
                 "/financeiro/metas?livro=ID&ano=2026&mes=12",

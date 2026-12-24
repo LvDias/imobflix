@@ -18,8 +18,66 @@ The chat acts as the signed-in person, in the channel `assistant`. Three locks, 
 - A cut names the fields that go out, one by one also inside `change`; a new field of the API stays in. Only groups of amounts (`statement`, `totals`) and `installment` go whole. `app/src/tests/assistant_fields.txt` has the exact list, compared with a full record made from the OpenAPI: change it only on purpose. Lists have 20 items and say whether there are more. `read_deal` gives the last 5 leads and how many there are: anybody with the number of a customer can send the form of the site, and would otherwise make each question more expensive.
 - Every text of an answer goes through `hide_numbers`, which hides valid CPF and CNPJ numbers however they are written. A search refuses one, whether or not somebody has it. Known limits. These pass: RG, bank numbers, numbers in words, digits of other alphabets, a CPF with a colon in the middle or an extra digit glued to it, a CNPJ with letters glued to a word. About 1% of other sequences of 11 digits (a phone without parentheses, a date followed by a phone) are also a valid CPF: they are hidden in free text and refused in a search. The field `whatsapp` always goes whole.
 - Number of files, commission of a deal and follow-ups without a person in charge do not appear: the answer always says "Isto não aparece no chat. Veja na tela.", with the link, whether or not there is something there. The list of follow-ups gives no total, which would count them; `has_more` still comes from that total, so a page may be short, or empty, and have more after it. Accepted, because the person sees them on screen. The next action of a deal stays out, because the API does not say whether it has somebody in charge.
-- A personal book does not exist in the chat until the owner of the account turns it on, and then only in the conversations of the owner. `BookAccess::open` and `BookAccess::list` leave it out for this channel, also for who has access to it on screen, so it is in no list, total, notice or comparison, and its id answers as nonexistent. In the chat, half of a transfer never tells about the other book, personal or of the company, also when the person opens both: it is "Transferência com outro livro", with amount and category (`BookAccess::transfer_sides`). Otherwise the text would stay in a conversation linked only to the book that was read, after the access to the other one ends. So is an expense paid with personal money. Known limit: what the person wrote in the book of the company (description, category, account) goes out even if it speaks of private life. **A route of finance that reaches a book by another way must not be opened.** The choice is in `personal_book_choices`, where the last row of that membership counts; a new owner starts with it off, and an owner who stops being one and comes back finds the last choice again. Turning the chat off ends the choice: on again, it starts off. Finance asks through the port `PersonalBooksInChat`, and without an answer it is off. Its audit record has the finance prefix, so an administrator does not learn that a personal book exists.
+- A personal book does not exist in the chat until the owner of the account turns it on, and then only in the conversations of the owner. `BookAccess::open` and `BookAccess::list` leave it out for this channel, also for who has access to it on screen, so it is in no list, total, notice or comparison, and its id answers as nonexistent. In the chat, half of a transfer never tells about the other book, personal or of the company, also when the person opens both: it is "Transferência com outro livro", with amount and category (`BookAccess::transfer_sides`). Otherwise the text would stay in a conversation linked only to the book that was read, after the access to the other one ends. So is an expense paid with personal money. Known limit: what the person wrote in the book of the company (description, category, account) goes out even if it speaks of private life. **A route of finance that reaches a book by another way must not be opened.** The choice is in `personal_book_choices`, where the last row of that membership counts; a new owner starts with it off, and an owner who stops being one and comes back finds the last choice again. Turning the chat off ends the choice: on again, it starts off. Known limit: turning the personal book on and the chat off in the same instant may leave the choice on. Finance asks through the port `PersonalBooksInChat`, and without an answer it is off. Its audit record has the finance prefix, so an administrator does not learn that a personal book exists.
 - A link opens the screen where the number can be checked, with the book and the period that were asked.
+
+## Asking
+
+`AskUseCase` is the only loop of question, tools and answer. It has three ports, `Model`, `ChatTools` and `ChatSession`, implemented in `app`. **No route calls it yet (A5b).**
+
+- `sender` reads session, role, server, choice of the owner and acceptance again before the question, each tool and each send. Nothing is kept between them.
+- `read_at` is taken before the tool is called. The links and the audit go in before the result reaches the model, and `ensure_open` reads the conversation again before each send: a customer anonymized in between stops it. A conversation that is not open takes no question.
+- Only records that the person sees are linked, and only from calls that worked. A customer named inside a deal that this person cannot open is covered by the deal.
+- A result goes as data, with its origin, never as something the person said. At most 8 calls for each question; then the model is told to answer with what it has.
+- An answer keeps the id of its question (`answer_to`), because two asked at the same time may be stored before either answer. Nothing stops the second one. Only a question that has a stored answer goes back to the model. A refused one that stayed in the history would make it refuse every question after it, and Anthropic asks for it to be removed. One that was cut, stopped or failed stays on the screen and is not sent either.
+- Question and answer pass through `hide_numbers` before being sent or stored. Results and reasoning live only during one answer.
+- A book lost between the reading and the check ends the answer, and the result does not reach the model.
+
+`Anthropic` is the only client of the model, over `reqwest` and against a server of the test: no test calls the real one.
+
+- It sends each request once: each one may be charged.
+- The key lives in a header marked as sensitive. The kind of an error goes to the log, never its message, which may repeat what was sent.
+- Instructions and tools never change during an answer, because the model refuses its own reasoning when they do. The date goes as a message.
+- A reply of more than 1 MB, also an error, is dropped there and counts as a failure.
+- A tool runs only when the stop reason is `tool_use`. A reply without its last event is a failure, not an answer.
+- `MODEL` has no fallback: another model would answer under terms that the accepted text does not describe.
+- `app/src/assistant_chat.rs` joins the loop to the real session and tools. It is compiled only for tests until the route exists.
+
+### What it costs
+
+Every send reserves its highest cost in `assistant.model_calls` before it goes out, and settles after. Nothing is sent without a reserve.
+
+- `Model::most` counts one token for each byte of the request, plus the output of the earlier steps, whose reasoning costs more than its bytes, plus 4,000 tokens of answer. Known limit: near a ceiling a long conversation may be refused when a short one would still fit, because a byte counts much more than it costs. A block that is not text has no such count, so it is refused: images and PDF need their own formula (A6). The prices are beside `MODEL`; change them together. The test of the request forbids what would make it dearer (`ttl`, `speed`, `inference_geo`).
+- `reserve` adds and stores in one short transaction, under one lock for everybody, never held during the request to Anthropic. Without the lock in 2 seconds it refuses.
+- Ceilings of the calendar month in São Paulo: everybody (`ASSISTANT_MONTHLY_BUDGET_USD`), the account (`ASSISTANT_ACCOUNT_MONTHLY_BUDGET_USD`) and the person, who has the same as an account, added across all of theirs. The three answer with the same `monthly_limit_reached`: a difference would tell somebody else's spend. Only the log says which.
+- 30 questions a day for each person, in all their accounts (`daily_limit_reached`). A question refused by a ceiling does not count; one that Anthropic refused does, and so does one whose reserve was given back because the chat or the conversation closed before the send. The number is a constant.
+- 60,000 stored characters close a conversation to new questions (`conversation_too_long`, 409, because waiting does not help). Two questions at the same time may pass it by a little.
+- What is charged: the real cost when the reply ends; the real input plus the longest answer when it stops halfway and Anthropic had told the input; zero for a 4xx, except 408, and for what never left: a reserve that was not sent, or no connection to Anthropic; the whole reserve otherwise, also when the server dies before settling. Known limit: 5xx and 529 stay charged, so an outage at Anthropic spends the ceilings. **To confirm in the Console with the first real refusal:** that every 4xx is free, which the documentation does not say.
+- `settle` counts once, in the day and month of the reserve. Failing to settle leaves the reserve charged and never loses the answer. A cost above the reserve is an error in the log: the count above is wrong.
+- The row has the login of the person, to add their spend across accounts, and no text. Erasing a conversation keeps it. `assistant::clean_up` takes the login out 12 months after the month closed (`LOGIN_KEPT_MONTHS`), at startup and every 6 hours, also while the server has no chat; the amounts stay. **Whoever builds the deletion of an account must take the login out too, but only after the month turns,** or the ceiling of that person would start again.
+
+### The answer by lines
+
+`answer_lines` turns a question into `application/x-ndjson`: one JSON object in each line, with `type`. What fails before the question is stored is an ordinary error of the API, with its status. After that the status is always 200, and the last line is `done` or `error`. A response that ends without either was cut.
+
+| `type` | Fields | What the screen does |
+|---|---|---|
+| `started` | `conversation_id`, `question` (a message, already filtered) | shows the question as it was stored |
+| `consulting` | `subject`: `contacts`, `deals`, `follow_ups`, `finance`, `charges`, `budgets` | "Consultando …", and erases the lines shown so far: they were a step |
+| `lines` | `text`, one or more whole lines with their breaks | adds to the end |
+| `done` | `answer` (a message), `is_stored` | replaces every line by `answer.text`, with links and warnings |
+| `error` | `code`, `message` | keeps the lines and shows the error; after `answer_refused` it erases them |
+
+- `answer_to` of a message is the id of its question, null in a question. Messages come in the order they were stored, so after two questions at the same time the screen puts each answer under its own.
+- A message is the one of `GET /assistant/conversations/{id}`: `links`, `has_outside_contact` and `is_interrupted` are stored, so it looks the same on returning.
+- A line that ends in a digit waits until the next one begins with something else, and each batch passes through `hide_numbers`. The whole text is filtered again for `done`, which is the correction.
+- `error.code`: `answer_refused`, `answer_cut`, `no_answer`, or the code of an ordinary error. A ceiling can also be reached halfway, between two steps. After `conflict` or `not_found`, read `GET /assistant` and the conversation again: the chat was turned off, the text changed or the conversation closed.
+- "Parar" is closing the response. The question goes on in a task of its own, stops the model and stores only the lines that had been shown, with `is_interrupted`. A lost connection looks the same. Without any line, nothing is stored.
+- The text of an answer may have only these marks: paragraphs, `**bold**`, lists of one level with `- ` or `1. `, and tables with `|`. The model is told so and may still disobey: a line that begins with `#` is drawn as bold, and anything else as plain text.
+- `answer_refused` can come after lines were shown. They are what Anthropic stopped, so the screen erases them and shows only the message; the question stays.
+- Links come from the `link` of what the tools answered, never from the text of the model, and only to our own screens. A row of a list has one only when the answer writes its whole name, as whole words. At most 10.
+- `has_outside_contact` marks a phone, an e-mail, an address of the internet or a random Pix key that is not in `email` or `whatsapp` of a record read for this answer. Known limits: a landline without the area code passes; a sequence of 10 digits that is not a phone, or a contact repeated from an earlier answer, is marked by mistake.
+- The link of `list_entries` has the same filters. Without a year the tool reads every period and the screen opens on the current month: known limit.
 
 ## Turning it on
 
@@ -36,7 +94,7 @@ The chat acts as the signed-in person, in the channel `assistant`. Three locks, 
 
 ## Conversations
 
-- A conversation belongs to the membership, not to the login. Somebody else's answers 404, also to the owner. While the chat is off, each person still lists, reads and erases their own.
+- A conversation belongs to the membership, not to the login. Somebody else's answers 404, also to the owner. While the chat is off, or before the person accepts a new text, each person still lists, reads and erases their own: only asking needs the acceptance.
 - `conversation_records` keeps the ids of customers, deals and books. Link them **before** the result of a tool goes to Anthropic, and only the ids of calls that worked and that the person sees at that moment.
 - Each call of a tool leaves an audit record (`Consultation`): person, account, channel, tool, result and the ids asked for or answered, never the question, the answer nor what was read. `link` stores it in the same transaction, also when the call failed: then the ids asked for go only to the audit, with no record to link, or when the conversation was erased meanwhile. The ones of finance have `FINANCE_ENTITY_PREFIX`, so an administrator does not see them.
 - The status is computed at each read, never stored, so a merge, a removal or an anonymization writes nothing here. The most closed record decides: `unavailable` (the person no longer sees it: erase only) wins over `read_only` (anonymized, or a personal book turned off: read and erase, never continue). `read_only_reason` says which, and anonymized wins.

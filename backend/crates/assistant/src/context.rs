@@ -5,9 +5,14 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::application::members::AssistantMembers;
+use crate::application::ports::{ChatTools, Model};
 use crate::application::records::AssistantRecords;
 use crate::application::repositories::traits::{ConversationRepository, SettingsRepository};
-use crate::infra::database::{PostgresConversationRepository, PostgresSettingsRepository};
+use crate::application::usecases::ask::AskUseCase;
+use crate::enterprise::entities::Ceilings;
+use crate::infra::database::{
+    PostgresConversationRepository, PostgresSettingsRepository, PostgresSpendRepository,
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Workspaces {
@@ -18,6 +23,7 @@ pub enum Workspaces {
 #[derive(Debug, Clone, PartialEq)]
 pub struct AssistantConfig {
     pub workspaces: Workspaces,
+    pub ceilings: Ceilings,
 }
 
 #[derive(Clone)]
@@ -29,6 +35,19 @@ pub struct AssistantContext {
 }
 
 impl AssistantContext {
+    pub fn ask(&self, tools: Arc<dyn ChatTools>, model: Arc<dyn Model>) -> AskUseCase {
+        AskUseCase {
+            config: self.config.clone(),
+            members: self.members.clone(),
+            records: self.records.clone(),
+            settings_repository: Arc::new(PostgresSettingsRepository::new(self.pool.clone())),
+            conversation_repository: self.conversation_repository(),
+            spend_repository: Arc::new(PostgresSpendRepository::new(self.pool.clone())),
+            tools,
+            model,
+        }
+    }
+
     pub fn conversation_repository(&self) -> Arc<dyn ConversationRepository> {
         let (pool, records) = (self.pool.clone(), self.records.clone());
         Arc::new(PostgresConversationRepository::new(pool, records))

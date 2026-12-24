@@ -1,0 +1,29 @@
+use async_trait::async_trait;
+use shared_kernel::UseCaseError;
+use time::{Date, OffsetDateTime};
+
+use crate::enterprise::entities::{Ceilings, ModelCall, Reached, Usage};
+
+#[async_trait]
+pub trait SpendRepository: Send + Sync {
+    /// Adds and stores under one lock for everybody, so that calls at the same time never pass a
+    /// ceiling. When a limit is reached nothing is stored.
+    async fn reserve(
+        &self,
+        call: &ModelCall,
+        ceilings: &Ceilings,
+    ) -> Result<Option<Reached>, UseCaseError>;
+
+    /// Only the first one counts, always in the day of the reserve. A call never settled stays
+    /// charged by its reserve.
+    async fn settle(
+        &self,
+        call: &ModelCall,
+        charged: i64,
+        usage: Option<Usage>,
+        settled_at: OffsetDateTime,
+    ) -> Result<(), UseCaseError>;
+
+    /// Takes the login out of the calls of every account before `first_kept`. The amounts stay.
+    async fn forget_logins(&self, first_kept: Date) -> Result<(), UseCaseError>;
+}

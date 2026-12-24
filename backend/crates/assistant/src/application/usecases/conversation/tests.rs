@@ -14,7 +14,7 @@ use crate::application::repositories::fakes::InMemoryConversationRepository;
 use crate::application::repositories::traits::{ConversationRepository, Writer};
 use crate::context::{AssistantConfig, Workspaces};
 use crate::enterprise::entities::ConversationStatus::{Anonymized, Open, Unavailable};
-use crate::enterprise::entities::{Author, LinkedRecord, Message, RecordKind};
+use crate::enterprise::entities::{Author, Ceilings, LinkedRecord, Message, RecordKind};
 
 #[tokio::test]
 async fn each_person_reads_and_erases_only_their_own_and_a_lost_one_comes_without_texts() {
@@ -40,12 +40,7 @@ async fn each_person_reads_and_erases_only_their_own_and_a_lost_one_comes_withou
     let mut answers = BTreeMap::new();
     let mut ids = Vec::new();
     for status in statuses {
-        let question = Message {
-            id: Uuid::now_v7(),
-            author: Author::Person,
-            body: "Pergunta inventada".into(),
-            created_at: clock::now(),
-        };
+        let question = Message::new(Author::Person, "Pergunta inventada", clock::now());
         let id = repository.start(writer, &question).await.unwrap();
         let record = LinkedRecord {
             kind: RecordKind::Contact,
@@ -67,7 +62,10 @@ async fn each_person_reads_and_erases_only_their_own_and_a_lost_one_comes_withou
     let records = Arc::new(FixedRecords(answers));
     let members = Arc::new(FixedMembers(members.to_vec()));
     let listed = Workspaces::Only(vec![workspace_id]);
-    let on = Some(AssistantConfig { workspaces: listed });
+    let on = Some(AssistantConfig {
+        workspaces: listed,
+        ceilings: Ceilings::ROOMY,
+    });
 
     for (config, who, refused) in [
         (&on, &owner, 404),

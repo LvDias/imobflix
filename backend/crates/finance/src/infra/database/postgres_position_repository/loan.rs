@@ -30,7 +30,7 @@ impl TryFrom<LoanRow> for LoanData {
             total_installments: row.total_installments.unsigned_abs(),
             paid_installments: row.paid_installments.unsigned_abs(),
             next_due_on: row.next_due_on,
-            due_day: BillingDay::new("due_day", row.due_day.into())?,
+            due_day: Some(BillingDay::new("due_day", row.due_day.into())?),
             monthly_rate: row
                 .monthly_rate
                 .map(|rate| MonthlyRate::new("monthly_rate", rate))
@@ -77,7 +77,7 @@ impl StoredPosition for LoanData {
         .bind(data.total_installments.cast_signed())
         .bind(data.paid_installments.cast_signed())
         .bind(data.next_due_on)
-        .bind(i16::from(data.due_day.get()))
+        .bind(i16::from(data.due_day().get()))
         .bind(data.monthly_rate.map(MonthlyRate::percentage))
         .bind(&data.external_reference)
         .execute(conn)
@@ -108,7 +108,7 @@ impl StoredPosition for LoanData {
         .bind(data.total_installments.cast_signed())
         .bind(data.paid_installments.cast_signed())
         .bind(data.next_due_on)
-        .bind(i16::from(data.due_day.get()))
+        .bind(i16::from(data.due_day().get()))
         .bind(data.monthly_rate.map(MonthlyRate::percentage))
         .execute(conn)
         .await

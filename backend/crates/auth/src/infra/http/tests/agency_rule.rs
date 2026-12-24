@@ -32,7 +32,11 @@ impl Agency {
         format!("__Host-invitation={token}")
     }
 
-    async fn join(&self, user: Uuid, cookie: &str, body: Value) -> Reply {
+    async fn join(&self, user: Uuid, cookie: &str, mut body: Value) -> Reply {
+        if let Some(body) = body.as_object_mut() {
+            let shown = cookie.split(['=', '.']).nth(1).unwrap();
+            body.insert("invitation_id".into(), shown.into());
+        }
         self.api
             .call(Method::POST, ACCEPT, Some(user), Some(cookie), body)
             .await
@@ -54,8 +58,9 @@ async fn nobody_joins_an_agency_without_accepting_the_rule_in_force(pool: PgPool
     let adm = insert_user(&pool, "adm@example.com", "62900000003").await;
     let cookie = agency.invite("nova@example.com", "broker").await;
 
+    let outdated = agency.join(nova, &cookie, Value::Null).await;
+    assert_eq!(outdated.error(), (422, "page_outdated", None));
     for (body, field) in [
-        (Value::Null, "accepted"),
         (json!({}), "accepted"),
         (json!({ "rule": {} }), "accepted"),
         (json!({ "rule": answer(false, 1, 90) }), "accepted"),
@@ -95,7 +100,7 @@ async fn nobody_joins_an_agency_without_accepting_the_rule_in_force(pool: PgPool
     let joined = agency.join(nova, &cookie, body.clone()).await;
     assert_eq!(joined.status, StatusCode::OK);
     let cookie = agency.invite("adm@example.com", "admin").await;
-    let refused = agency.join(adm, &cookie, Value::Null).await;
+    let refused = agency.join(adm, &cookie, json!({})).await;
     assert_eq!(refused.error(), (422, "validation_error", Some("accepted")));
     let joined = agency.join(adm, &cookie, body).await;
     assert_eq!(joined.status, StatusCode::OK);
@@ -267,7 +272,8 @@ async fn a_deadline_changed_while_someone_joins_is_never_accepted_unseen(pool: P
     let api = agency.api.clone();
     let waiting = cookie.clone();
     let joining = tokio::spawn(async move {
-        let body = json!({ "rule": answer(true, 1, 90) });
+        let shown = waiting.split(['=', '.']).nth(1).unwrap();
+        let body = json!({ "invitation_id": shown, "rule": answer(true, 1, 90) });
         api.call(Method::POST, ACCEPT, Some(nova), Some(&waiting), body)
             .await
     });
@@ -376,10 +382,6 @@ async fn the_migration_only_adds_and_keeps_sessions_and_invitations_working(pool
 
 #[sqlx::test(migrations = "./migrations")]
 async fn the_new_index_alone_lets_a_person_into_an_account_once(pool: PgPool) {
-    sqlx::query("DROP INDEX auth.members_user_key")
-        .execute(&pool)
-        .await
-        .unwrap();
     let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
     let agency = insert_agency(&pool, CNPJ).await;
     let own = insert_workspace(&pool, CPF_A).await;

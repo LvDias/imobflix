@@ -15,7 +15,9 @@ use uuid::Uuid;
 use crate::application::book_access::BookAccess;
 use crate::application::entry_batch::EntryBatch;
 use crate::application::entry_details::EntryDetails;
-use crate::application::repositories::traits::{EntryListRepository, EntryRepository};
+use crate::application::repositories::traits::{
+    EntryListRepository, EntryRepository, InvoiceRepository,
+};
 use crate::enterprise::entities::Entry;
 use crate::enterprise::value_objects::{Amount, EntryStatus, Frequency, PaymentMethod};
 
@@ -38,6 +40,7 @@ pub struct EntryDesk {
     book_access: BookAccess,
     entry_repository: Arc<dyn EntryRepository>,
     entry_list_repository: Arc<dyn EntryListRepository>,
+    invoice_repository: Arc<dyn InvoiceRepository>,
 }
 
 impl EntryDesk {
@@ -45,11 +48,13 @@ impl EntryDesk {
         book_access: BookAccess,
         entry_repository: Arc<dyn EntryRepository>,
         entry_list_repository: Arc<dyn EntryListRepository>,
+        invoice_repository: Arc<dyn InvoiceRepository>,
     ) -> Self {
         Self {
             book_access,
             entry_repository,
             entry_list_repository,
+            invoice_repository,
         }
     }
 

@@ -135,12 +135,27 @@ enum MessageAuthorDto {
 }
 
 #[derive(Serialize, ToSchema)]
-struct ConversationMessageDto {
+pub(super) struct ConversationMessageDto {
     id: Uuid,
     author: MessageAuthorDto,
     text: String,
     #[serde(with = "time::serde::rfc3339")]
     created_at: OffsetDateTime,
+    /// Screens and records of the answer, built by the server
+    links: Vec<ConversationLinkDto>,
+    /// The answer has a contact or an address that did not come from a field of a record
+    has_outside_contact: bool,
+    /// The person stopped the answer
+    is_interrupted: bool,
+    /// The question of this answer. Two asked at the same time may come before either answer
+    #[schema(required = true)]
+    answer_to: Option<Uuid>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ConversationLinkDto {
+    label: String,
+    href: String,
 }
 
 impl From<Message> for ConversationMessageDto {
@@ -153,6 +168,17 @@ impl From<Message> for ConversationMessageDto {
             },
             text: message.body,
             created_at: message.created_at,
+            links: message
+                .links
+                .into_iter()
+                .map(|link| ConversationLinkDto {
+                    label: link.label,
+                    href: link.href,
+                })
+                .collect(),
+            has_outside_contact: message.has_outside_contact,
+            is_interrupted: message.is_interrupted,
+            answer_to: message.answer_to,
         }
     }
 }
