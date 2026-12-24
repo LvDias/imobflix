@@ -1,8 +1,8 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Activity, useRef } from "react";
 import { toast } from "sonner";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { FormSheetFooter, FormSheet } from "./form-sheet";
 import { useLateSubmit } from "./late-submit";
@@ -17,6 +17,7 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/agenda");
   toast.dismiss();
 });
+afterEach(() => void vi.useRealTimers());
 
 function Form({ arriving }: { arriving: boolean }) {
   const form = useRef<HTMLFormElement>(null);
@@ -50,6 +51,11 @@ function openForm({ arriving }: { arriving: boolean }) {
     if (next.hidden !== undefined) window.history.pushState(null, "", next.hidden ? "/clientes" : "/agenda");
     await act(async () => rerender(page()));
   };
+}
+
+// Long enough for sonner to take a notice away. In steps, because act holds the updates back until it ends.
+async function settle() {
+  for (let step = 0; step < 10; step++) await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 }
 
 const save = () => userEvent.click(screen.getByRole("button", { name: "Salvar" }));
@@ -143,8 +149,6 @@ it("takes the notice away when the same form is saved again", async () => {
 });
 
 it("keeps the notice while another form is open, until that one is saved", async () => {
-  // The notice of the test before leaves a little after it is dismissed, and would take this one, of the same id, along.
-  await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
   const change = openForm({ arriving: true });
   await save();
   await change({ hidden: true });
@@ -152,10 +156,45 @@ it("keeps the notice while another form is open, until that one is saved", async
   await change({ hidden: false, closed: true });
   await change({ closed: false, arriving: false });
   await userEvent.type(screen.getByLabelText("Valor"), "1");
-  await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+  await settle();
   expect(screen.getByText(unsaved)).toBeInTheDocument();
   await save();
   await waitFor(() => expect(screen.queryByText(unsaved)).not.toBeInTheDocument());
+});
+
+// Saving asks sonner to take the earlier notice away. It does so two frames later, by the id: a notice born between them
+// goes too if the id is the same, even when there was none to take away.
+it.each([
+  { earlier: "with an earlier notice on the screen", hasEarlier: true },
+  { earlier: "with no earlier notice", hasEarlier: false },
+])("keeps the notice of a page left right after the click, $earlier", async ({ hasEarlier }) => {
+  const change = openForm({ arriving: true });
+  if (hasEarlier) {
+    await save();
+    await change({ hidden: true });
+    await screen.findByText(unsaved);
+    await change({ hidden: false });
+  }
+  vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+  fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+  await act(async () => void vi.advanceTimersToNextFrame());
+  await change({ hidden: true });
+  await screen.findAllByText(unsaved);
+  await act(async () => void vi.advanceTimersToNextFrame());
+  await settle();
+  expect(screen.getAllByText(unsaved)).toHaveLength(1);
+});
+
+it("says it once when two clicks were still being validated", async () => {
+  let validate = () => {};
+  validated = new Promise((resolve) => (validate = resolve));
+  const change = openForm({ arriving: true });
+  await save();
+  await save();
+  await change({ hidden: true });
+  await act(async () => validate());
+  await settle();
+  expect(screen.getAllByText(unsaved)).toHaveLength(1);
 });
 
 type Step = Parameters<ReturnType<typeof openForm>>[0];

@@ -254,6 +254,24 @@ for (const form of forms) {
       });
     }
 
+    if (!form.closes) {
+      test("left again right after a new click: the notice of the second time stays, alone", async ({ page }) => {
+        const { sheet, sent, leaveAndReturn } = await openForm(page, form);
+        await leaveAndReturn();
+        await expect(page.getByText(unsaved)).toBeVisible();
+        await sheet.locator("button[type=submit]").evaluate(async (save: HTMLButtonElement) => {
+          save.click();
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push("/configuracoes/perfil");
+        });
+        await expect(page).toHaveURL(/\/configuracoes\/perfil$/);
+        await page.waitForTimeout(1000);
+        await expect(page.getByText(unsaved)).toHaveCount(1);
+        await expect(page.getByText(unsaved)).toBeVisible();
+        expect(sent).toEqual([]);
+      });
+    }
+
     test("closing the sheet with a click that waits says nothing", async ({ page }) => {
       const { sheet, sent } = await openForm(page, form);
       await page.keyboard.press("Escape");
