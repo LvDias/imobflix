@@ -531,6 +531,40 @@ async fn a_question_without_an_answer_is_not_sent_again() {
 }
 
 #[tokio::test]
+async fn questions_asked_together_keep_their_own_answers() {
+    let person = |body: &str| Message::new(Author::Person, body, clock::now());
+    let answer_to = |question: &Message, body: &str| Message {
+        answer_to: Some(question.id),
+        ..Message::new(Author::Assistant, body, clock::now())
+    };
+    for is_second_answered in [false, true] {
+        let scene = scene(Tools::default(), &[], vec![says("Sim")]);
+        let (first, second) = (person("Primeira"), person("Segunda"));
+        let id = scene.conversations.start(scene.writer, &first).await;
+        let id = id.unwrap();
+        let mut stored = vec![second.clone()];
+        let mut expected = vec![
+            Turn::Person("Primeira".into()),
+            Turn::Assistant("Resposta 1".into()),
+        ];
+        if is_second_answered {
+            stored.push(answer_to(&second, "Resposta 2"));
+            expected.push(Turn::Person("Segunda".into()));
+            expected.push(Turn::Assistant("Resposta 2".into()));
+        }
+        stored.push(answer_to(&first, "Resposta 1"));
+        for message in &stored {
+            let added = scene.conversations.add(scene.writer, id, message).await;
+            assert_eq!(added.unwrap(), Stored::Yes);
+        }
+        scene.ask(Some(id), "Terceira").await.unwrap();
+        expected.push(Turn::Today(clock::business_date(clock::now())));
+        expected.push(Turn::Person("Terceira".into()));
+        assert_eq!(scene.model.asked.lock().unwrap()[0].0, expected);
+    }
+}
+
+#[tokio::test]
 async fn an_answer_about_somebody_anonymized_meanwhile_is_shown_and_not_stored() {
     let scene = scene(Tools::default(), &[], vec![says("Pronto")]);
     *scene.conversations.is_anonymized.lock().unwrap() = true;

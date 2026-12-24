@@ -216,6 +216,15 @@ async fn an_answer_comes_by_lines_and_closing_it_keeps_what_was_shown(pool: PgPo
             .await
             .unwrap();
     assert_eq!(charged, [Some(7), Some(7)]);
+    let paired: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM assistant.messages answer JOIN assistant.messages question \
+         ON question.id = answer.answer_to AND question.author = 'person' \
+         AND question.conversation_id = answer.conversation_id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(paired, 2);
 }
 
 #[sqlx::test(migrations = false)]

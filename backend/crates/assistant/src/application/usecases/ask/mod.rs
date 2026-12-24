@@ -111,7 +111,7 @@ impl AskUseCase {
         let payer = Payer {
             workspace_id: writer.workspace_id,
             user_id: actor.user_id(),
-            answer_id: Uuid::now_v7(),
+            answer_id: question.id,
         };
         let first = self.reserve(payer, &turns, true).await?;
         let stored = self.store(writer, request.conversation_id, &question).await;
@@ -179,7 +179,11 @@ impl AskUseCase {
             let shown = lines.shown();
             let reply = match reply {
                 None if shown.trim().is_empty() => return Ok(Answer::Stopped),
-                None => return self.written(writer, id, shown, &read, true).await,
+                None => {
+                    return self
+                        .written(writer, id, payer.answer_id, shown, &read, true)
+                        .await;
+                }
                 Some(Err(_)) if !shown.is_empty() => return Ok(Answer::Cut),
                 Some(Err(error)) => return Err(UseCaseError::ExternalService(error.reason)),
                 Some(Ok(reply)) => reply,
@@ -187,7 +191,9 @@ impl AskUseCase {
             match reply.end {
                 ReplyEnd::Refused => return Ok(Answer::Refused),
                 ReplyEnd::Complete if !reply.text.trim().is_empty() => {
-                    return self.written(writer, id, &reply.text, &read, false).await;
+                    return self
+                        .written(writer, id, payer.answer_id, &reply.text, &read, false)
+                        .await;
                 }
                 ReplyEnd::Tools if calls < CALLS && !reply.tool_uses.is_empty() => {
                     let mut results = Vec::new();
@@ -223,6 +229,7 @@ impl AskUseCase {
         &self,
         writer: Writer,
         id: Uuid,
+        question_id: Uuid,
         text: &str,
         read: &[Value],
         is_interrupted: bool,
@@ -232,6 +239,7 @@ impl AskUseCase {
             links: references::links(read, &body),
             has_outside_contact: references::has_outside_contact(read, &body),
             is_interrupted,
+            answer_to: Some(question_id),
             ..Message::new(Author::Assistant, body, clock::now())
         };
         let stored = self
@@ -311,7 +319,7 @@ impl AskUseCase {
                 retry_after: None,
             });
         }
-        Ok(answered(messages))
+        Ok(answered(&messages))
     }
 
     async fn store(
@@ -412,22 +420,17 @@ impl AskUseCase {
     }
 }
 
-/// A question without an answer is never sent again: while a refused one stays in the history,
-/// the model refuses every question after it.
-fn answered(messages: Vec<Message>) -> Vec<Turn> {
-    let mut turns = Vec::new();
-    let mut messages = messages.into_iter().peekable();
-    while let Some(message) = messages.next() {
-        let next = messages.peek().map(|next| next.author);
-        match message.author {
-            Author::Assistant => turns.push(Turn::Assistant(message.body)),
-            Author::Person if next == Some(Author::Assistant) => {
-                turns.push(Turn::Person(message.body));
-            }
-            Author::Person => {}
-        }
-    }
-    turns
+/// Each question goes with its own answer, whatever the order they were stored in. One without an
+/// answer is never sent again: while a refused one stays in the history, the model refuses every
+/// question after it.
+fn answered(messages: &[Message]) -> Vec<Turn> {
+    let pair = |question: &Message| {
+        let mut answers = messages.iter();
+        let answer = answers.find(|message| message.answer_to == Some(question.id))?;
+        let question = Turn::Person(question.body.clone());
+        Some([question, Turn::Assistant(answer.body.clone())])
+    };
+    messages.iter().filter_map(pair).flatten().collect()
 }
 
 fn closed() -> UseCaseError {

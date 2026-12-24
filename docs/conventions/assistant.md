@@ -29,7 +29,7 @@ The chat acts as the signed-in person, in the channel `assistant`. Three locks, 
 - `read_at` is taken before the tool is called. The links and the audit go in before the result reaches the model, and `ensure_open` reads the conversation again before each send: a customer anonymized in between stops it. A conversation that is not open takes no question.
 - Only records that the person sees are linked, and only from calls that worked. A customer named inside a deal that this person cannot open is covered by the deal.
 - A result goes as data, with its origin, never as something the person said. At most 8 calls for each question; then the model is told to answer with what it has.
-- Only a question that has a stored answer goes back to the model. A refused one that stayed in the history would make it refuse every question after it, and Anthropic asks for it to be removed. One that was cut, stopped or failed stays on the screen and is not sent either.
+- An answer keeps the id of its question (`answer_to`), because two asked at the same time may be stored before either answer. Nothing stops the second one. Only a question that has a stored answer goes back to the model. A refused one that stayed in the history would make it refuse every question after it, and Anthropic asks for it to be removed. One that was cut, stopped or failed stays on the screen and is not sent either.
 - Question and answer pass through `hide_numbers` before being sent or stored. Results and reasoning live only during one answer.
 - A book lost between the reading and the check ends the answer, and the result does not reach the model.
 

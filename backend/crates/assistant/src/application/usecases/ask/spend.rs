@@ -11,6 +11,7 @@ use crate::enterprise::entities::{ModelCall, Reached, Usage};
 pub struct Payer {
     pub workspace_id: Uuid,
     pub user_id: Uuid,
+    /// The id of the question: each one has one answer.
     pub answer_id: Uuid,
 }
 

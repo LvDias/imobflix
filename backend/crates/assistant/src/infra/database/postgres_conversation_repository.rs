@@ -32,6 +32,7 @@ struct MessageRow {
     links: Json<Vec<LinkRow>>,
     has_outside_contact: bool,
     is_interrupted: bool,
+    answer_to: Option<Uuid>,
 }
 
 impl MessageRow {
@@ -47,6 +48,7 @@ impl MessageRow {
                 .collect(),
             has_outside_contact: self.has_outside_contact,
             is_interrupted: self.is_interrupted,
+            answer_to: self.answer_to,
         })
     }
 }
@@ -171,8 +173,8 @@ async fn insert_message(
         .collect();
     sqlx::query(
         "INSERT INTO assistant.messages (id, workspace_id, conversation_id, author, body, \
-         created_at, links, has_outside_contact, is_interrupted) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+         created_at, links, has_outside_contact, is_interrupted, answer_to) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
     )
     .bind(message.id)
     .bind(workspace_id)
@@ -183,6 +185,7 @@ async fn insert_message(
     .bind(Json(links))
     .bind(message.has_outside_contact)
     .bind(message.is_interrupted)
+    .bind(message.answer_to)
     .execute(conn)
     .await?;
     Ok(())
@@ -238,7 +241,7 @@ impl ConversationRepository for PostgresConversationRepository {
     async fn messages(&self, writer: Writer, id: Uuid) -> Result<Vec<Message>, UseCaseError> {
         let rows: Vec<MessageRow> = sqlx::query_as(
             "SELECT m.id, m.author, m.body, m.created_at, m.links, m.has_outside_contact, \
-             m.is_interrupted FROM assistant.messages m \
+             m.is_interrupted, m.answer_to FROM assistant.messages m \
              JOIN assistant.conversations c ON c.workspace_id = m.workspace_id \
              AND c.id = m.conversation_id \
              WHERE c.workspace_id = $1 AND c.member_id = $2 AND c.id = $3 \
