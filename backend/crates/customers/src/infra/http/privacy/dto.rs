@@ -9,7 +9,7 @@ use crate::application::repositories::traits::{
     ContactExport, Exported, ExportedActivity, ExportedAuthorization, ExportedDeal,
     ExportedErasureRequest, ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact,
     ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto, KeptPropertyFile,
-    KeptPropertyPhotos, KeptValue, OwnedProperty, PropertyAuthorizationCount,
+    KeptPropertyPhotos, KeptValue, OwnedProperty, PropertyAuthorizations,
 };
 use crate::application::usecases::privacy::list_removed::ListRemovedContactsResponse;
 use crate::application::usecases::privacy::preview_anonymization::PreviewAnonymizationResponse;
@@ -97,6 +97,9 @@ pub struct AnonymizeContactBody {
     #[serde(default)]
     #[schema(required = true)]
     pub name: String,
+    /// The ids of every line of erased_property_authorizations, as the preview showed them. Without it, a customer with any authorization to erase answers 409 conflict.
+    #[serde(default)]
+    pub erased_authorization_ids: Vec<Uuid>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -221,18 +224,45 @@ struct PropertyAuthorizationCountDto {
     #[schema(example = "IM-0042")]
     code: String,
     is_removed: bool,
-    count: i64,
+    count: usize,
     signed_files: i64,
 }
 
-impl From<PropertyAuthorizationCount> for PropertyAuthorizationCountDto {
-    fn from(given: PropertyAuthorizationCount) -> Self {
+impl From<PropertyAuthorizations> for PropertyAuthorizationCountDto {
+    fn from(given: PropertyAuthorizations) -> Self {
         Self {
             property_id: given.property_id,
             code: given.code,
             is_removed: given.is_removed,
-            count: given.count,
+            count: given.ids.len(),
             signed_files: given.signed_files,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "signed_files: how many of them have the signed file. ids: what anonymizeContact takes back in erased_authorization_ids"
+)]
+struct ErasedPropertyAuthorizationsDto {
+    property_id: Uuid,
+    #[schema(example = "IM-0042")]
+    code: String,
+    is_removed: bool,
+    count: usize,
+    signed_files: i64,
+    ids: Vec<Uuid>,
+}
+
+impl From<PropertyAuthorizations> for ErasedPropertyAuthorizationsDto {
+    fn from(given: PropertyAuthorizations) -> Self {
+        Self {
+            property_id: given.property_id,
+            code: given.code,
+            is_removed: given.is_removed,
+            count: given.ids.len(),
+            signed_files: given.signed_files,
+            ids: given.ids,
         }
     }
 }
@@ -249,7 +279,7 @@ struct AnonymizationPreviewDto {
     /// The authorizations that the person gave with somebody else, by property. They stay, without the person. Never one of erased_property_authorizations.
     kept_property_authorizations: Vec<PropertyAuthorizationCountDto>,
     /// The authorizations that only the person gave, by property, also of the ones they do not own any more. They are erased, with the signed files.
-    erased_property_authorizations: Vec<PropertyAuthorizationCountDto>,
+    erased_property_authorizations: Vec<ErasedPropertyAuthorizationsDto>,
     /// The last day to contest a request made today, for the whole customer or one item. Null when erasing needs no request.
     #[serde(serialize_with = "iso_date::option::serialize")]
     #[schema(value_type = Option<String>, format = Date)]

@@ -623,6 +623,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         scope: Scope,
         id: Uuid,
         typed_name: &str,
+        shown_authorization_ids: &[Uuid],
         now: OffsetDateTime,
         audit: ErasureAudit<'_>,
     ) -> Result<AnonymizeResult, UseCaseError> {
@@ -665,6 +666,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             now,
         )
         .await?;
+        erased.require_shown(shown_authorization_ids)?;
         let audit = audit(&erased)?;
         let audit =
             ownership_requests::cancel_open(&mut tx, scope, id, Cancelled::Any, audit).await?;

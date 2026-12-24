@@ -3466,7 +3466,7 @@ export interface components {
             contest_until?: string | null;
             deals_with_other_people: components["schemas"]["SharedDealDto"][];
             /** @description The authorizations that only the person gave, by property, also of the ones they do not own any more. They are erased, with the signed files. */
-            erased_property_authorizations: components["schemas"]["PropertyAuthorizationCountDto"][];
+            erased_property_authorizations: components["schemas"]["ErasedPropertyAuthorizationsDto"][];
             /** @description The authorizations that the person gave with somebody else, by property. They stay, without the person. Never one of erased_property_authorizations. */
             kept_property_authorizations: components["schemas"]["PropertyAuthorizationCountDto"][];
             /** @description Every file that stays, of their properties and of the ones they gave an authorization for. They have to be reviewed by hand. An authorization that nobody else gave is erased with its file. */
@@ -3481,6 +3481,8 @@ export interface components {
         };
         /** @description The name of the contact, typed to confirm. Case, accents and repeated spaces do not matter */
         AnonymizeContactBody: {
+            /** @description The ids of every line of erased_property_authorizations, as the preview showed them. Without it, a customer with any authorization to erase answers 409 conflict. */
+            erased_authorization_ids?: string[];
             name: string;
         };
         /** @description closed_on and allowed_on come only with the code retention_period; every other 409 has the usual shape */
@@ -4821,6 +4823,18 @@ export interface components {
             /** Format: int64 */
             withdrawal: number;
         };
+        /** @description signed_files: how many of them have the signed file. ids: what anonymizeContact takes back in erased_authorization_ids */
+        ErasedPropertyAuthorizationsDto: {
+            /** @example IM-0042 */
+            code: string;
+            count: number;
+            ids: string[];
+            is_removed: boolean;
+            /** Format: uuid */
+            property_id: string;
+            /** Format: int64 */
+            signed_files: number;
+        };
         /** @description id when it was asked; the two dates when a closed deal keeps the data */
         ErasureAttemptDto: {
             /** Format: date */
@@ -6089,7 +6103,6 @@ export interface components {
         PropertyAuthorizationCountDto: {
             /** @example IM-0042 */
             code: string;
-            /** Format: int64 */
             count: number;
             is_removed: boolean;
             /** Format: uuid */
@@ -9899,7 +9912,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed */
+            /** @description retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed. conflict: it would erase an authorization that is not in erased_authorization_ids, and nothing changed; read the preview again */
             409: {
                 headers: {
                     [name: string]: unknown;

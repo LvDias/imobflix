@@ -4,8 +4,8 @@
 mod authorizations;
 
 pub use authorizations::{
-    AuthorizationCount, AuthorizationCounts, GivenAuthorization, KeptFile, KeptPhotos, count_given,
-    count_kept_photos, export_given, list_kept_files,
+    AllAuthorizationsGiven, AuthorizationsGiven, GivenAuthorization, KeptFile, KeptPhotos,
+    count_given, count_kept_photos, export_given, list_kept_files,
 };
 use serde::Deserialize;
 use shared_kernel::{Encryption, UseCaseError};
@@ -244,6 +244,8 @@ pub async fn move_owner(
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct ErasedProperties {
     pub ids: Vec<Uuid>,
+    /// Also of properties that the person did not own.
+    pub authorization_ids: Vec<Uuid>,
     /// The files of what was erased, for the caller to delete after the commit.
     pub storage_keys: Vec<String>,
 }
@@ -321,10 +323,12 @@ pub async fn erase_owner(
     }
     let mut storage_keys = erase_photos(conn, workspace_id, &erased).await?;
     storage_keys.extend(erase_documents(conn, workspace_id, &erased).await?);
-    let given = authorizations::erase_signer(conn, workspace_id, contact_id, &erased).await?;
-    storage_keys.extend(given);
+    let (authorization_ids, signed) =
+        authorizations::erase_signer(conn, workspace_id, contact_id, &erased).await?;
+    storage_keys.extend(signed);
     Ok(ErasedProperties {
         ids: erased,
+        authorization_ids,
         storage_keys,
     })
 }

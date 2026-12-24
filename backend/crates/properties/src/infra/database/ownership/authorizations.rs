@@ -47,22 +47,22 @@ pub struct KeptPhotos {
     pub count: i64,
 }
 
-/// How many authorizations of a property the person gave.
+/// The authorizations of a property that the person gave.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AuthorizationCount {
+pub struct AuthorizationsGiven {
     pub property_id: Uuid,
     pub code: String,
     pub is_removed: bool,
-    pub count: i64,
+    pub ids: Vec<Uuid>,
     pub signed_files: i64,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
-pub struct AuthorizationCounts {
+pub struct AllAuthorizationsGiven {
     /// Nobody else gave them, so they go with the person, whoever owns the property.
-    pub erased: Vec<AuthorizationCount>,
+    pub erased: Vec<AuthorizationsGiven>,
     /// Somebody else gave them too.
-    pub kept: Vec<AuthorizationCount>,
+    pub kept: Vec<AuthorizationsGiven>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
@@ -191,30 +191,31 @@ pub async fn count_given(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     contact_id: Uuid,
-) -> Result<AuthorizationCounts, UseCaseError> {
-    let rows: Vec<(bool, Uuid, i32, bool, i64, i64)> = sqlx::query_as(AssertSqlSafe(format!(
-        "WITH {GIVEN} SELECT given.is_shared, p.id, p.code_number, p.deleted_at IS NOT NULL, \
-         count(*), count(a.storage_key) \
+) -> Result<AllAuthorizationsGiven, UseCaseError> {
+    let rows: Vec<(bool, Uuid, i32, bool, Vec<Uuid>, i64)> =
+        sqlx::query_as(AssertSqlSafe(format!(
+            "WITH {GIVEN} SELECT given.is_shared, p.id, p.code_number, p.deleted_at IS NOT NULL, \
+         array_agg(a.id ORDER BY a.id), count(a.storage_key) \
          FROM given JOIN properties.authorizations a ON a.workspace_id = $1 AND a.id = given.id \
          JOIN properties.properties p ON p.workspace_id = $1 AND p.id = given.property_id \
          GROUP BY given.is_shared, p.id ORDER BY p.code_number"
-    )))
-    .bind(workspace_id)
-    .bind(contact_id)
-    .fetch_all(conn)
-    .await?;
-    let mut counts = AuthorizationCounts::default();
-    for (is_shared, property_id, code_number, is_removed, count, signed_files) in rows {
+        )))
+        .bind(workspace_id)
+        .bind(contact_id)
+        .fetch_all(conn)
+        .await?;
+    let mut counts = AllAuthorizationsGiven::default();
+    for (is_shared, property_id, code_number, is_removed, ids, signed_files) in rows {
         let of = if is_shared {
             &mut counts.kept
         } else {
             &mut counts.erased
         };
-        of.push(AuthorizationCount {
+        of.push(AuthorizationsGiven {
             property_id,
             code: property_code(code_number),
             is_removed,
-            count,
+            ids,
             signed_files,
         });
     }
@@ -245,13 +246,14 @@ pub async fn move_signer(
 }
 
 /// An authorization goes with the last person who gave it. Until then it is the proof of the
-/// others, whoever owns the property now. The caller holds the properties.
+/// others, whoever owns the property now. The caller holds the properties. The answer is what was
+/// erased, and its files.
 pub async fn erase_signer(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     contact_id: Uuid,
     emptied: &[Uuid],
-) -> Result<Vec<String>, UseCaseError> {
+) -> Result<(Vec<Uuid>, Vec<String>), UseCaseError> {
     let alone: Vec<Uuid> = sqlx::query_scalar(AssertSqlSafe(format!(
         "WITH {GIVEN} SELECT id FROM given WHERE NOT is_shared"
     )))
@@ -299,5 +301,5 @@ pub async fn erase_signer(
     .bind("Autorização assinada")
     .execute(conn)
     .await?;
-    Ok(keys.into_iter().flatten().collect())
+    Ok((alone, keys.into_iter().flatten().collect()))
 }

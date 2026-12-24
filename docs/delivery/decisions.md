@@ -1099,6 +1099,8 @@ Decided by the Maestro:
 - **An authorization registered by mistake is not removed, for now:** it is corrected, and its file replaced.
 - **An authorization that has not started is corrected, not ended.**
 - **The confirmation of anonymizing lists every file that stays,** of the properties that the person owns or gave an authorization for, in `kept_property_files`. The ones about to be erased are not listed. The photos that stay are only counted, by property, in `kept_property_photos`. So are the authorizations that are erased with the person, in `erased_property_authorizations`, and the ones that stay without them, in `kept_property_authorizations`. **Limit:** a former owner who gave no authorization is not found.
+- **Anonymizing erases only the authorizations that were shown.** The preview has their ids, in each line of `erased_property_authorizations`, and the screen sends them in `erased_authorization_ids`. One that is not in the list answers 409 `conflict`, and nothing changes. They are compared by id, never by how many. The request to erase has no 409: the routine applies what is true on its day.
+- **P3, required before properties are turned on in agencies:** `POST /properties` with an `action_id` already used by another person of the account answers 404, as the follow-up does.
 - **The notice of an authorization that ended stays until it is ended by hand, replaced, or the status of the property changes.** It has no date to go away.
 - **When the last person who gave it is anonymized, data and file are erased,** even if the property has today other owners, who did not give it.
 - **"To whom it was given" is required,** up to 120 characters, and never filled in by the system.

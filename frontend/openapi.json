@@ -2643,7 +2643,7 @@
             }
           },
           "409": {
-            "description": "retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed",
+            "description": "retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed. conflict: it would erase an authorization that is not in erased_authorization_ids, and nothing changed; read the preview again",
             "content": {
               "application/json": {
                 "schema": {
@@ -22147,7 +22147,7 @@
           "erased_property_authorizations": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PropertyAuthorizationCountDto"
+              "$ref": "#/components/schemas/ErasedPropertyAuthorizationsDto"
             },
             "description": "The authorizations that only the person gave, by property, also of the ones they do not own any more. They are erased, with the signed files."
           },
@@ -22199,6 +22199,14 @@
           "name"
         ],
         "properties": {
+          "erased_authorization_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The ids of every line of erased_property_authorizations, as the preview showed them. Without it, a customer with any authorization to erase answers 409 conflict."
+          },
           "name": {
             "type": "string"
           }
@@ -27338,6 +27346,46 @@
           }
         }
       },
+      "ErasedPropertyAuthorizationsDto": {
+        "type": "object",
+        "description": "signed_files: how many of them have the signed file. ids: what anonymizeContact takes back in erased_authorization_ids",
+        "required": [
+          "property_id",
+          "code",
+          "is_removed",
+          "count",
+          "signed_files",
+          "ids"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "IM-0042"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "is_removed": {
+            "type": "boolean"
+          },
+          "property_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "signed_files": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "ErasureAttemptDto": {
         "type": "object",
         "description": "id when it was asked; the two dates when a closed deal keeps the data",
@@ -32046,7 +32094,7 @@
           },
           "count": {
             "type": "integer",
-            "format": "int64"
+            "minimum": 0
           },
           "is_removed": {
             "type": "boolean"
