@@ -275,6 +275,15 @@ describe("entries that another action controls", () => {
     );
   });
 
+  it("does not send to the invoice of a removed card", async () => {
+    scene.entries = [entryOf("a", { ...paid, card: { id: "removed", name: "Cartão Velho" }, invoice_payment_id: "pago" })];
+    openEntries();
+    await press("Lançamento a");
+    expect(await screen.findByText(/^O cartão desta compra foi excluído e a fatura está paga/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "abra a fatura" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salvar" })).toBeInTheDocument();
+  });
+
   it("asks before leaving a note that was not saved", async () => {
     scene.entries = [entryOf("a", { origin: "transfer", transfer_id: "t", is_linked: true, payment_method: "transfer" })];
     openEntries();

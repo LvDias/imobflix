@@ -303,7 +303,7 @@ describe("accounts and cards", () => {
     await press("Cartão Azul");
     expect(screen.getByText("Referência externa: planilha-7")).toBeInTheDocument();
     await press("Excluir");
-    expect(await screen.findByText(/Os lançamentos antigos continuam com Cartão Azul/)).toBeInTheDocument();
+    expect(await screen.findByText(/não dá mais para ver as faturas dele nem corrigir valor ou data das compras já pagas/)).toBeInTheDocument();
     await press("Cancelar");
     await type("Dia do fechamento", "32");
     await save();
