@@ -164,6 +164,7 @@ mod tests {
     use super::*;
     use crate::application::audit::stage_event;
     use crate::application::repositories::traits::StageRepository;
+    use crate::application::scope::Scope;
     use crate::infra::database::PostgresStageRepository;
     use crate::test_support::{actor, insert_contact, insert_deal};
 

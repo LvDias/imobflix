@@ -471,7 +471,7 @@ async fn a_contact_the_agency_changes_keeps_the_last_value_of_who_brought_it(poo
         [email.clone(), (json!("name"), json!("Primeiro Nome"))]
     );
     patch(&of_bia, json!({ "name": "Corrigido" })).await;
-    assert_eq!(kept().await, [email.clone()]);
+    assert_eq!(kept().await, std::slice::from_ref(&email));
     patch(&of_ana, json!({ "name": "Terceira troca" })).await;
     assert_eq!(kept().await, [email, (json!("name"), json!("Corrigido"))]);
 }
