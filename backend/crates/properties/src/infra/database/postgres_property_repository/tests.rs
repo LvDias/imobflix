@@ -530,9 +530,8 @@ async fn the_list_filters_and_sorts_with_empty_values_last(pool: PgPool) {
         .collect();
     assert_eq!(shown, [("Anápolis", 1), ("Goiânia", 1)]);
     let second = PageRequest::new(Some(2), Some(3)).unwrap();
-    let listed = scene
-        .repository
-        .list(scene.workspace_id(), &everything(), second);
+    let filter = everything();
+    let listed = scene.repository.list(scene.workspace_id(), &filter, second);
     let (rows, total) = listed.await.unwrap();
     assert_eq!((rows.len(), total), (1, 4));
 }

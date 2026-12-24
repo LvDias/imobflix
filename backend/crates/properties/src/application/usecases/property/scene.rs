@@ -120,7 +120,8 @@ impl Scene {
             place: ["GO", "Goiânia", "Setor Bueno"].map(String::from),
             changes,
         };
-        let response = RegisterPropertyUseCase::new(self.desk()).handle(actor, request);
+        let use_case = RegisterPropertyUseCase::new(self.desk());
+        let response = use_case.handle(actor, request);
         Ok(response.await?.data)
     }
 
@@ -143,7 +144,8 @@ impl Scene {
             accepts_loss: false,
             changes,
         };
-        let response = UpdatePropertyUseCase::new(self.desk()).handle(actor, request);
+        let use_case = UpdatePropertyUseCase::new(self.desk());
+        let response = use_case.handle(actor, request);
         Ok(response.await?.data)
     }
 
@@ -159,7 +161,8 @@ impl Scene {
             version,
             status,
         };
-        let response = SetPropertyStatusUseCase::new(self.desk()).handle(actor, request);
+        let use_case = SetPropertyStatusUseCase::new(self.desk());
+        let response = use_case.handle(actor, request);
         Ok(response.await?.data)
     }
 
@@ -185,7 +188,8 @@ impl Scene {
         let request = ListRemovedPropertiesRequest {
             page: PageRequest::default(),
         };
-        let response = ListRemovedPropertiesUseCase::new(self.desk()).handle(actor, request);
+        let use_case = ListRemovedPropertiesUseCase::new(self.desk());
+        let response = use_case.handle(actor, request);
         let removed = response.await.unwrap().data;
         removed.iter().map(|(property, _)| property.id).collect()
     }
@@ -195,7 +199,8 @@ impl Scene {
             id,
             page: PageRequest::default(),
         };
-        let response = ListPriceChangesUseCase::new(self.desk()).handle(&self.owner, request);
+        let use_case = ListPriceChangesUseCase::new(self.desk());
+        let response = use_case.handle(&self.owner, request);
         response.await.unwrap().data
     }
 
@@ -204,7 +209,8 @@ impl Scene {
             id,
             page: PageRequest::default(),
         };
-        let response = ListPropertyHistoryUseCase::new(self.desk()).handle(&self.owner, request);
+        let use_case = ListPropertyHistoryUseCase::new(self.desk());
+        let response = use_case.handle(&self.owner, request);
         let lines = response.await.unwrap().data;
         lines.into_iter().map(|(line, _)| line.event).collect()
     }

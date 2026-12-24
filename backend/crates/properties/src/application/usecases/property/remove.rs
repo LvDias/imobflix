@@ -54,7 +54,6 @@ impl RemovePropertyUseCase {
 mod tests {
     use super::super::changes::PropertyChanges;
     use super::super::scene::{Scene, status};
-    use super::*;
 
     #[tokio::test]
     async fn only_who_registered_it_or_manages_the_account_removes_and_restores() {

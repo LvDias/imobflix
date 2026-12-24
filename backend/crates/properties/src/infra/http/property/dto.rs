@@ -342,6 +342,7 @@ pub struct ListPropertiesQuery {
     #[param(max_length = 200)]
     text: Option<String>,
     purpose: Option<PropertyPriceKindDto>,
+    #[param(inline)]
     status: Option<PropertyStatusFilterDto>,
     category: Option<PropertyCategoryDto>,
     state: Option<String>,
@@ -351,6 +352,7 @@ pub struct ListPropertiesQuery {
     price_to: Option<i64>,
     #[param(minimum = 1, maximum = 5)]
     bedrooms_from: Option<i16>,
+    #[param(inline)]
     sort: Option<PropertySortDto>,
 }
 
