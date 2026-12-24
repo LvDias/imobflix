@@ -226,10 +226,10 @@ it("recovers from a list and a conversation that did not load", async () => {
   server.use(http.get(url, () => fail(422), { once: true }), http.get(`${url}/:id`, () => fail(422), { once: true }));
   await openEntry();
   expect(await screen.findByText("Não foi possível carregar as conversas.")).toBeInTheDocument();
-  await press("Tentar de novo");
+  await press("Tentar novamente");
   await press("Conversa de 23/12/2026 14:05");
   expect(await screen.findByText("Não foi possível carregar a conversa.")).toBeInTheDocument();
-  await press("Tentar de novo");
+  await press("Tentar novamente");
   expect(await screen.findByText(/Quem ligar hoje/)).toBeInTheDocument();
 });
 

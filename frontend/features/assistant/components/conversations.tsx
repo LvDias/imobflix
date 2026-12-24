@@ -97,7 +97,7 @@ function Failure({ children, retrying, onRetry }: { children: string; retrying: 
         aria-disabled={retrying}
         onClick={retrying ? undefined : onRetry}
       >
-        {retrying ? "Tentando…" : "Tentar de novo"}
+        {retrying ? "Tentando…" : "Tentar novamente"}
       </Button>
     </FormAlert>
   );
