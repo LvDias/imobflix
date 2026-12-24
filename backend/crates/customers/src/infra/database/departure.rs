@@ -192,7 +192,9 @@ async fn lock_records(
             "SELECT FROM customers.contacts c WHERE c.workspace_id = $1 AND $3::uuid IS NOT NULL \
              AND (({MINE}) OR c.assignee_member_id = $2 OR c.id IN ( \
              SELECT r.contact_id FROM customers.ownership_requests r WHERE r.workspace_id = $1 \
-             AND r.status = 'open' AND $2 IN (r.from_member_id, r.to_member_id))) \
+             AND r.status = 'open' AND $2 IN (r.from_member_id, r.to_member_id)) OR c.id IN ( \
+             SELECT r.contact_id FROM customers.erasure_requests r WHERE r.workspace_id = $1 \
+             AND r.status = 'open' AND r.broker_member_id = $2)) \
              ORDER BY c.id FOR NO KEY UPDATE"
         ),
         "SELECT FROM customers.stages WHERE workspace_id = $1 AND $2::uuid IS NOT NULL \

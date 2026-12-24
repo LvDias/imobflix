@@ -1219,12 +1219,33 @@ async fn open_question(router: &Router, broker: &str, manager: &str) -> (Uuid, U
 /// Both need the customer and the members: the one who answers is first in line for the customer.
 #[sqlx::test(migrations = false)]
 async fn a_departure_and_an_answer_at_the_same_time_never_stop_each_other(pool: PgPool) {
+    leave_while_answering(pool, false).await;
+}
+
+/// The request stays with who brought the customer when it was opened.
+#[sqlx::test(migrations = false)]
+async fn nor_when_the_customer_of_the_request_is_no_longer_theirs(pool: PgPool) {
+    leave_while_answering(pool, true).await;
+}
+
+async fn leave_while_answering(pool: PgPool, is_handed_over: bool) {
     let app = app_role_pool(&pool).await;
     let router = router(app.clone());
-    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    let (workspace_id, [ana, bia, caio]) = agency(&pool).await;
     let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
     let bia_id = member_of(&pool, &bia).await;
     let (contact, request, yes) = open_question(&router, &of_bia, &of_ana).await;
+    if is_handed_over {
+        sqlx::query(
+            "UPDATE customers.contacts SET ownership = 'agency', owner_member_id = NULL, \
+             assignee_member_id = $2 WHERE id = $1",
+        )
+        .bind(contact)
+        .bind(member_of(&pool, &caio).await)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
     let mine = preview(&router, &of_bia, "").await;
 
     let mut held = pool.begin().await.unwrap();
