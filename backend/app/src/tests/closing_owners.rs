@@ -227,6 +227,11 @@ async fn a_closing_and_a_change_of_the_owner_wait_for_each_other(pool: PgPool) {
                 [Uuid::parse_str(owner).unwrap()],
                 "{case}"
             );
+            if matches!(what, Change::Merged) {
+                let (status, answer) = anonymize(&router, &session, &twin).await;
+                let as_owner = &answer["error"]["as_owner"];
+                assert_eq!((status, as_owner), (409, &json!(true)), "{case} {answer}");
+            }
         } else {
             let code = &second.1["error"]["code"];
             assert_eq!((second.0, code), (409, &json!("conflict")), "{case}");
