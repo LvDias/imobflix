@@ -192,7 +192,7 @@ services:
       S3_BUCKET: imobflix-private
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?}
       S3_SECRET_KEY: ${S3_SECRET_KEY:?}
-      TRUSTED_PROXIES: 10.231.77.10/32
+      TRUSTED_PROXIES: 10.231.77.11/32
       EMAIL_GATEWAY: resend
       RESEND_API_KEY: ${RESEND_API_KEY:?}
       EMAIL_FROM: ${EMAIL_FROM:?}
@@ -246,7 +246,7 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
     networks:
       default:
-        ipv4_address: 10.231.77.10
+        ipv4_address: 10.231.77.11
     tmpfs:
       - /data
       - /config
