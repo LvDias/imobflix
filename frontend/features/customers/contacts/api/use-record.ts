@@ -42,6 +42,23 @@ export function useRoleInDeal(dealId: string, contactId: string) {
   });
 }
 
+export function useContactConsents(contactId: string) {
+  return useInfiniteQuery({
+    queryKey: ["customers", "contact-consents", contactId],
+    queryFn: async ({ pageParam, signal }) => {
+      const { data, error, response } = await api.GET("/api/contacts/{id}/consents", {
+        params: { path: { id: contactId }, query: { page: pageParam } },
+        signal,
+      });
+      if (!data) throw new ApiError(response, error);
+      // The API gives no id: the instant is what tells one submission from another.
+      return { ...data, data: data.data.map((consent) => ({ ...consent, id: consent.accepted_at })) };
+    },
+    ...pages,
+    select: joinPages,
+  });
+}
+
 export function useContactTimeline(contactId: string) {
   const queryClient = useQueryClient();
   const queryKey = ["customers", "timeline", "contact", contactId];

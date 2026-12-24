@@ -25,6 +25,7 @@ import {
   taxDocumentType,
   type NumberField,
 } from "./data-forms";
+import { SiteConsents } from "./site-consents";
 import { SectionSheet, type SectionFormProps } from "./section-form";
 
 type Section = { id: string; title: string; contact: Contact; onMerge?: (other: Person) => void };
@@ -35,10 +36,12 @@ function EditableSection({
   contact,
   form,
   onEdit,
+  headingRef,
   children,
 }: Section & {
   form: (props: SectionFormProps) => React.ReactNode;
   onEdit?: () => void;
+  headingRef?: React.Ref<HTMLHeadingElement>;
   children: React.ReactNode | ((edit: () => void) => React.ReactNode);
 }) {
   const [open, setOpen] = useState(false);
@@ -54,6 +57,7 @@ function EditableSection({
     <RecordSection
       id={id}
       title={title}
+      headingRef={headingRef}
       action={
         <Button
           ref={editRef}
@@ -226,9 +230,10 @@ export function AddressSection(section: Section) {
 }
 
 export function ProfileSection(section: Section) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const { profiles, labels, source, first_contact_on, legal_basis, external_reference, notes } = section.contact;
   return (
-    <EditableSection {...section} form={(props) => <ProfileForm {...props} />}>
+    <EditableSection {...section} headingRef={headingRef} form={(props) => <ProfileForm {...props} />}>
       <Values>
         <Value label="Perfis">{profiles.length > 0 && <ContactTags profiles={profiles} labels={[]} />}</Value>
         <Value label="Etiquetas">
@@ -236,7 +241,10 @@ export function ProfileSection(section: Section) {
         </Value>
         <Value label="Origem">{source ? sourceLabels[source] : "Não informada"}</Value>
         <Value label="Primeiro contato em">{formatDay(first_contact_on)}</Value>
-        <Value label="Base legal">{legalBasisLabels[legal_basis]}</Value>
+        <Value label="Base legal">
+          {legalBasisLabels[legal_basis]}
+          <SiteConsents contactId={section.contact.id} headingRef={headingRef} />
+        </Value>
         {external_reference && <Value label="Referência importada">{external_reference}</Value>}
         <Value label="Anotações" wide>
           {notes}

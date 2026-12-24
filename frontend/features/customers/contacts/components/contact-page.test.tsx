@@ -208,6 +208,66 @@ describe("data", () => {
   });
 });
 
+describe("submissions of the site", () => {
+  const consent = (day: string, changes: Partial<components["schemas"]["ContactConsentDto"]> = {}) => ({
+    accepted_at: `2026-12-${day}T15:00:00Z`,
+    form_name: "Nome interno",
+    consent_version: 2,
+    page_url: "https://exemplo.com.br/imoveis?a=1",
+    note: null,
+    ...changes,
+  });
+  const serve = (rows: () => Response) => server.use(http.get("*/api/contacts/:id/consents", rows));
+
+  it("says when and where each one came, with and without proof, and nothing internal", async () => {
+    serve(() =>
+      list([
+        consent("23"),
+        // Already the next day in UTC.
+        consent("22", { accepted_at: "2026-12-23T01:00:00Z", page_url: null }),
+        consent("20", { consent_version: null, note: "Nota da API" }),
+      ]),
+    );
+    open();
+    const profile = await section("Perfil e origem");
+    const page = "Autorização pelo site em 23/12/2026, na página https://exemplo.com.br/imoveis?a=1.";
+    expect(await within(profile).findByText(page)).toBeInTheDocument();
+    expect(within(profile).getByText("Autorização pelo site em 22/12/2026.")).toBeInTheDocument();
+    const unproven = within(profile).getByText("Autorização sem comprovante").closest("li");
+    expect(unproven).toHaveTextContent(
+      "Autorização sem comprovante · envio do site em 20/12/2026Não conseguimos comprovar qual texto esta pessoa viu. Use os dados desse envio só para responder ao que ela pediu.",
+    );
+    expect(within(profile).queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Nome interno|Nota da API/)).not.toBeInTheDocument();
+  });
+
+  it("loads more and moves to the first new one", async () => {
+    server.use(
+      http.get("*/api/contacts/:id/consents", ({ request }) =>
+        new URL(request.url).searchParams.get("page") === "2"
+          ? list([consent("01")], 21, 2)
+          : list(Array.from({ length: 20 }, (_, index) => consent(String(index + 2).padStart(2, "0"))), 21),
+      ),
+    );
+    open();
+    await press("Carregar mais");
+    await waitFor(() => expect(screen.getByText(/^Autorização pelo site em 01\/12\/2026/)).toHaveFocus());
+    expect(screen.queryByRole("button", { name: "Carregar mais" })).not.toBeInTheDocument();
+  });
+
+  it("says that it did not load, never that there was none, and tries again", async () => {
+    serve(() => refuse(422));
+    open();
+    const profile = await section("Perfil e origem");
+    expect(await within(profile).findByText("Não foi possível carregar os envios do site.")).toBeInTheDocument();
+    expect(within(profile).getByText("Procedimentos para contrato")).toBeInTheDocument();
+    serve(() => list([consent("23")]));
+    await userEvent.click(within(profile).getByRole("button", { name: "Tentar de novo" }));
+    expect(await within(profile).findByText(/^Autorização pelo site em 23/)).toBeInTheDocument();
+    expect(within(profile).getByRole("heading", { name: "Perfil e origem" })).toHaveFocus();
+  });
+});
+
 describe("documents", () => {
   it("reveals the CPF only when asked, and hides it after it changes", async () => {
     const revealed: unknown[] = [];
