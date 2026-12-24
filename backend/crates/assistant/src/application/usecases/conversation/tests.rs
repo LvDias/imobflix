@@ -12,7 +12,7 @@ use crate::application::records::FixedRecords;
 use crate::application::repositories::fakes::InMemoryConversationRepository;
 use crate::application::repositories::traits::{ConversationRepository, Writer};
 use crate::context::{AssistantConfig, Workspaces};
-use crate::enterprise::entities::ConversationStatus::{Open, ReadOnly, Unavailable};
+use crate::enterprise::entities::ConversationStatus::{Anonymized, Open, Unavailable};
 use crate::enterprise::entities::{Author, LinkedRecord, Message, RecordKind};
 
 #[tokio::test]
@@ -21,10 +21,13 @@ async fn each_person_reads_and_erases_only_their_own_and_a_lost_one_comes_withou
     let members = [true, false].map(|is_owner| AssistantMember {
         id: Uuid::now_v7(),
         user_id: Uuid::now_v7(),
+        name: "Pessoa Inventada".into(),
         is_owner,
     });
     let actor = |user_id, channel| Actor::new(user_id, workspace_id, vec![], channel);
-    let [owner, broker] = members.map(|member| actor(member.user_id, Channel::Web));
+    let [owner, broker] = members
+        .each_ref()
+        .map(|member| actor(member.user_id, Channel::Web));
     let chat = actor(members[1].user_id, Channel::Assistant);
     let stranger = actor(Uuid::now_v7(), Channel::Web);
     let writer = Writer {
@@ -32,7 +35,7 @@ async fn each_person_reads_and_erases_only_their_own_and_a_lost_one_comes_withou
         member_id: members[1].id,
     };
     let repository = Arc::new(InMemoryConversationRepository::default());
-    let statuses = [Open, ReadOnly, Unavailable];
+    let statuses = [Open, Anonymized, Unavailable];
     let mut answers = BTreeMap::new();
     let mut ids = Vec::new();
     for status in statuses {

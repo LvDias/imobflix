@@ -23,6 +23,8 @@ pub trait AssistantRecords: Send + Sync {
         records: &[LinkedRecord],
     ) -> Result<BTreeMap<LinkedRecord, ConversationStatus>, UseCaseError>;
 
+    async fn has_personal_book(&self, actor: &Actor) -> Result<bool, UseCaseError>;
+
     /// Keeps the people of these records from being anonymized until the transaction ends.
     async fn lock(
         &self,
@@ -45,6 +47,10 @@ impl AssistantRecords for FixedRecords {
     ) -> Result<BTreeMap<LinkedRecord, ConversationStatus>, UseCaseError> {
         let answer = |record: &LinkedRecord| Some((*record, *self.0.get(&record.id)?));
         Ok(records.iter().filter_map(answer).collect())
+    }
+
+    async fn has_personal_book(&self, _: &Actor) -> Result<bool, UseCaseError> {
+        Ok(true)
     }
 
     async fn lock(

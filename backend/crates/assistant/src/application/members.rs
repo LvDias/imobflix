@@ -2,10 +2,11 @@ use async_trait::async_trait;
 use shared_kernel::{Actor, UseCaseError};
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssistantMember {
     pub id: Uuid,
     pub user_id: Uuid,
+    pub name: String,
     pub is_owner: bool,
 }
 

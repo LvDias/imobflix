@@ -5,12 +5,13 @@ use shared_kernel::{OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::SettingsRepository;
-use crate::enterprise::entities::{Acceptance, AccountChoice};
+use crate::enterprise::entities::{Acceptance, AccountChoice, PersonalBooksChoice};
 
 #[derive(Default)]
 pub struct InMemorySettingsRepository {
     pub choices: Mutex<Vec<AccountChoice>>,
     pub acceptances: Mutex<Vec<Acceptance>>,
+    pub personal_books: Mutex<Vec<PersonalBooksChoice>>,
     pub events: Mutex<Vec<OutboxEvent>>,
 }
 
@@ -57,6 +58,29 @@ impl SettingsRepository for InMemorySettingsRepository {
         event: &OutboxEvent,
     ) -> Result<(), UseCaseError> {
         self.acceptances.lock().unwrap().push(acceptance.clone());
+        self.events.lock().unwrap().push(event.clone());
+        Ok(())
+    }
+
+    async fn are_personal_books_on(
+        &self,
+        workspace_id: Uuid,
+        member_id: Uuid,
+    ) -> Result<bool, UseCaseError> {
+        let choices = self.personal_books.lock().unwrap();
+        let mut latest = choices.iter().rev();
+        let mine = |choice: &&PersonalBooksChoice| {
+            choice.workspace_id == workspace_id && choice.member_id == member_id
+        };
+        Ok(latest.find(mine).is_some_and(|choice| choice.enabled))
+    }
+
+    async fn choose_personal_books(
+        &self,
+        choice: &PersonalBooksChoice,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError> {
+        self.personal_books.lock().unwrap().push(choice.clone());
         self.events.lock().unwrap().push(event.clone());
         Ok(())
     }

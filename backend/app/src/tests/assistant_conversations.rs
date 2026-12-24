@@ -6,7 +6,7 @@ use assistant::{
 };
 use tokio::time::sleep;
 
-use super::assistant_locks::contexts;
+use super::assistant_locks::{contexts, turn_personal_books};
 use super::customer_ownership::{agency, member_of, register};
 use super::*;
 use crate::assistant_members::AuthAssistantMembers;
@@ -94,6 +94,8 @@ async fn read(web: &Router, session: &str, id: Uuid) -> (Value, usize) {
     let (status, answer) = get_as(web, session, &format!("{URI}/{id}")).await;
     assert_eq!(status, 200, "{answer}");
     let messages = answer["data"]["messages"].as_array().unwrap().len();
+    let reason = answer["data"]["read_only_reason"].as_str();
+    assert_eq!(reason.is_some(), answer["data"]["status"] == "read_only");
     for date in ["created_at", "last_message_at"] {
         let is_hidden = answer["data"]["status"] == "unavailable";
         assert_eq!(answer["data"][date].is_null(), is_hidden, "{answer}");
@@ -326,6 +328,17 @@ async fn a_book_without_access_closes_and_a_personal_one_only_stops(pool: PgPool
     )
     .await;
     check(["open", "open", "read_only", "read_only"]).await;
+    let uri = format!("{URI}/{}", conversations[2]);
+    let (_, stopped) = get_as(&web, &sessions[0], &uri).await;
+    assert_eq!(stopped["data"]["read_only_reason"], "personal_book");
+    for (person, enabled, status) in [
+        (&bia, true, "read_only"),
+        (&ana, true, "open"),
+        (&ana, false, "read_only"),
+    ] {
+        turn_personal_books(&pool, person.user_id, enabled).await;
+        check(["open", "open", status, "read_only"]).await;
+    }
     change(
         &pool,
         "UPDATE finance.books SET deleted_at = now() WHERE id = ANY ($1)",

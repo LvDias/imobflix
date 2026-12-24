@@ -485,7 +485,7 @@
         "operationId": "getAssistant",
         "responses": {
           "200": {
-            "description": "The chat in this account. status is new_text while the owner has not accepted the current text: nobody sends messages. accepted is about the person asking and the current text_version. can_manage only for the owner",
+            "description": "The chat in this account. status is new_text while the owner has not accepted the current text: nobody sends messages. accepted is about the person asking and the current text_version. can_manage only for the owner, and so are enabled_at and enabled_by_name, while it is on, and personal_books: null for everybody else. enabled_by_name is null when that person left the account",
             "content": {
               "application/json": {
                 "schema": {
@@ -862,6 +862,86 @@
           },
           "404": {
             "description": "Not found, of somebody else, or the server has no chat for this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/personal-books": {
+      "put": {
+        "tags": [
+          "assistant"
+        ],
+        "operationId": "chooseAssistantPersonalBooks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChooseAssistantPersonalBooksBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The owner let the chat read their personal books, or stopped it, only in their own conversations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server has no chat for this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Turning it on while the chat is not on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid body",
             "content": {
               "application/json": {
                 "schema": {
@@ -17205,7 +17285,11 @@
           "status",
           "text_version",
           "accepted",
-          "can_manage"
+          "can_manage",
+          "has_conversations",
+          "enabled_at",
+          "enabled_by_name",
+          "personal_books"
         ],
         "properties": {
           "accepted": {
@@ -17214,12 +17298,53 @@
           "can_manage": {
             "type": "boolean"
           },
+          "enabled_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "enabled_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "has_conversations": {
+            "type": "boolean"
+          },
+          "personal_books": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AssistantPersonalBooksDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "status": {
             "$ref": "#/components/schemas/AssistantStatusDto"
           },
           "text_version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "AssistantPersonalBooksDto": {
+        "type": "object",
+        "required": [
+          "exists",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "exists": {
+            "type": "boolean"
           }
         }
       },
@@ -18761,6 +18886,17 @@
           }
         }
       },
+      "ChooseAssistantPersonalBooksBody": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
       "ChosenLineBody": {
         "type": "object",
         "description": "situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out",
@@ -20070,6 +20206,7 @@
         "required": [
           "id",
           "status",
+          "read_only_reason",
           "created_at",
           "last_message_at"
         ],
@@ -20091,6 +20228,16 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "read_only_reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReadOnlyReasonDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "$ref": "#/components/schemas/ConversationStatusDto"
@@ -24608,6 +24755,13 @@
             }
           }
         }
+      },
+      "ReadOnlyReasonDto": {
+        "type": "string",
+        "enum": [
+          "anonymized",
+          "personal_book"
+        ]
       },
       "ReceivedDto": {
         "type": "object",

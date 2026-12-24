@@ -83,16 +83,25 @@ impl From<ConversationStatus> for ConversationStatusDto {
     fn from(status: ConversationStatus) -> Self {
         match status {
             ConversationStatus::Open => Self::Open,
-            ConversationStatus::ReadOnly => Self::ReadOnly,
+            ConversationStatus::PersonalBooksOff | ConversationStatus::Anonymized => Self::ReadOnly,
             ConversationStatus::Unavailable => Self::Unavailable,
         }
     }
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum ReadOnlyReasonDto {
+    Anonymized,
+    PersonalBook,
+}
+
+#[derive(Serialize, ToSchema)]
 struct ConversationDto {
     id: Uuid,
     status: ConversationStatusDto,
+    #[schema(required = true)]
+    read_only_reason: Option<ReadOnlyReasonDto>,
     #[serde(with = "time::serde::rfc3339::option")]
     #[schema(required = true)]
     created_at: Option<OffsetDateTime>,
@@ -107,6 +116,11 @@ impl From<(Conversation, ConversationStatus)> for ConversationDto {
         Self {
             id: conversation.id,
             status: status.into(),
+            read_only_reason: match status {
+                ConversationStatus::Anonymized => Some(ReadOnlyReasonDto::Anonymized),
+                ConversationStatus::PersonalBooksOff => Some(ReadOnlyReasonDto::PersonalBook),
+                ConversationStatus::Open | ConversationStatus::Unavailable => None,
+            },
             created_at: is_shown.then_some(conversation.created_at),
             last_message_at: is_shown.then_some(conversation.last_message_at),
         }

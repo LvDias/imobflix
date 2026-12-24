@@ -46,13 +46,13 @@ impl AssistantRecords for AccountRecords {
                 let book = books.iter().find(|book| book.id == record.id);
                 return match book {
                     None => ConversationStatus::Unavailable,
-                    Some(book) if book.is_personal => ConversationStatus::ReadOnly,
-                    Some(_) => ConversationStatus::Open,
+                    Some(book) if book.is_open_in_chat => ConversationStatus::Open,
+                    Some(_) => ConversationStatus::PersonalBooksOff,
                 };
             }
             match customers.get(&record.id) {
                 None => ConversationStatus::Unavailable,
-                Some(at) if record.holds_erased_data(*at) => ConversationStatus::ReadOnly,
+                Some(at) if record.holds_erased_data(*at) => ConversationStatus::Anonymized,
                 Some(_) => ConversationStatus::Open,
             }
         };
@@ -60,6 +60,10 @@ impl AssistantRecords for AccountRecords {
             .iter()
             .map(|record| (*record, status_of(record)))
             .collect())
+    }
+
+    async fn has_personal_book(&self, actor: &Actor) -> Result<bool, UseCaseError> {
+        self.finance.has_personal_book(actor).await
     }
 
     async fn lock(

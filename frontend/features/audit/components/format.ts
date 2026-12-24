@@ -38,6 +38,7 @@ const entityLabels: Record<string, string> = {
   "finance.asset": "Bem",
   "finance.statement_import": "Importação de extrato",
   "finance.commission": "Comissão",
+  "finance.assistant_personal_books": "Financeiro pessoal na Ajuda com IA",
   "assistant.settings": "Ajuda com IA",
   "assistant.acceptance": "Aceite da Ajuda com IA",
 };

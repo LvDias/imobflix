@@ -5,7 +5,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::SettingsRepository;
-use crate::enterprise::entities::{Acceptance, AccountChoice};
+use crate::enterprise::entities::{Acceptance, AccountChoice, PersonalBooksChoice};
 
 pub struct PostgresSettingsRepository {
     pool: PgPool,
@@ -114,6 +114,44 @@ impl SettingsRepository for PostgresSettingsRepository {
         if inserted.rows_affected() == 1 {
             outbox::publish(&mut tx, event).await?;
         }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn are_personal_books_on(
+        &self,
+        workspace_id: Uuid,
+        member_id: Uuid,
+    ) -> Result<bool, UseCaseError> {
+        let latest: Option<bool> = sqlx::query_scalar(
+            "SELECT enabled FROM assistant.personal_book_choices \
+             WHERE workspace_id = $1 AND member_id = $2 ORDER BY chosen_at DESC, id DESC LIMIT 1",
+        )
+        .bind(workspace_id)
+        .bind(member_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(latest.unwrap_or(false))
+    }
+
+    async fn choose_personal_books(
+        &self,
+        choice: &PersonalBooksChoice,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query(
+            "INSERT INTO assistant.personal_book_choices \
+             (id, workspace_id, member_id, enabled, chosen_at) VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(choice.id)
+        .bind(choice.workspace_id)
+        .bind(choice.member_id)
+        .bind(choice.enabled)
+        .bind(choice.chosen_at)
+        .execute(&mut *tx)
+        .await?;
+        outbox::publish(&mut tx, event).await?;
         tx.commit().await?;
         Ok(())
     }

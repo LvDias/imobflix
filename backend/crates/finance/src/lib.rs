@@ -7,7 +7,7 @@ mod infra;
 
 pub use application::ports::{
     ChargeMailer, ChargeNoticeEmail, ChargeNoticeLine, DealDirectory, DealName, FinanceMember,
-    FinanceMembers,
+    FinanceMembers, PersonalBooksInChat,
 };
 pub use application::usecases::charge::send_notices::{
     SendChargeNoticesRequest, SendChargeNoticesUseCase,

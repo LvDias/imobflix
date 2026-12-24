@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
-use crate::enterprise::entities::{Acceptance, AccountChoice};
+use crate::enterprise::entities::{Acceptance, AccountChoice, PersonalBooksChoice};
 
 #[async_trait]
 pub trait SettingsRepository: Send + Sync {
@@ -24,6 +24,18 @@ pub trait SettingsRepository: Send + Sync {
     async fn accept(
         &self,
         acceptance: &Acceptance,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError>;
+
+    async fn are_personal_books_on(
+        &self,
+        workspace_id: Uuid,
+        member_id: Uuid,
+    ) -> Result<bool, UseCaseError>;
+
+    async fn choose_personal_books(
+        &self,
+        choice: &PersonalBooksChoice,
         event: &OutboxEvent,
     ) -> Result<(), UseCaseError>;
 }

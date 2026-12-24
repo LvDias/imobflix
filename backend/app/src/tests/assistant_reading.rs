@@ -3,7 +3,9 @@ use std::collections::BTreeSet;
 use assistant_tools::{call as call_tool, catalog};
 use axum::Extension;
 
-use super::assistant_locks::{ONLY_THE_ROUTE_LOCK, contexts, session_of, stored, with_ids};
+use super::assistant_locks::{
+    ONLY_THE_ROUTE_LOCK, contexts, session_of, stored, turn_personal_books, with_ids,
+};
 use super::*;
 use crate::channel_routes;
 
@@ -326,7 +328,9 @@ async fn in_an_agency_the_tools_show_a_broker_only_their_customers(pool: PgPool)
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_personal_book_is_nowhere_in_the_chat_not_even_for_its_owner(pool: PgPool) {
+async fn a_personal_book_is_nowhere_in_the_chat_until_its_owner_turns_it_on_for_themselves(
+    pool: PgPool,
+) {
     migrate(&pool).await.unwrap();
     let web = router(pool.clone());
     let ana = Person::ana(&pool).await;
@@ -425,6 +429,50 @@ async fn a_personal_book_is_nowhere_in_the_chat_not_even_for_its_owner(pool: PgP
     let searched = json!({ "book_id": company, "text": "Particular" });
     let searched = ask(&api, &chat, "list_entries", searched).await.unwrap();
     assert_eq!(searched["total"], json!(0));
+
+    turn_personal_books(&pool, ana.user_id, true).await;
+    for (tool, input) in finance_inputs(personal) {
+        let before = stored(&pool).await;
+        let answer = ask(&api, &chat, tool, input).await.unwrap();
+        assert_eq!(before, stored(&pool).await, "{tool}");
+        if ["list_books", "list_entries", "list_charge_notices"].contains(&tool) {
+            assert!(answer.to_string().contains("Particular"), "{tool} {answer}");
+        }
+    }
+    let of_the_admin = bia_as_admin_with(&pool, &ana, personal).await;
+    let books = ask(&api, &of_the_admin, "list_books", json!({})).await;
+    assert_eq!(books.unwrap()["books"], json!([]));
+    turn_personal_books(&pool, ana.user_id, false).await;
+    let books = ask(&api, &chat, "list_books", json!({})).await.unwrap();
+    assert_eq!(books["books"].as_array().unwrap().len(), 1);
+}
+
+async fn bia_as_admin_with(pool: &PgPool, ana: &Person, book: &str) -> Actor {
+    let bia = Person::bia(pool, "admin").await;
+    let member: Uuid = sqlx::query_scalar(
+        "UPDATE auth.members SET workspace_id = $1 WHERE user_id = $2 RETURNING id",
+    )
+    .bind(ana.workspace_id)
+    .bind(bia.user_id)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO finance.book_access (workspace_id, book_id, member_id) VALUES ($1, $2, $3)",
+    )
+    .bind(ana.workspace_id)
+    .bind(book.parse::<Uuid>().unwrap())
+    .bind(member)
+    .execute(pool)
+    .await
+    .unwrap();
+    let bia = Person {
+        workspace_id: ana.workspace_id,
+        ..bia
+    };
+    bia.sign_in(&router(pool.clone())).await;
+    turn_personal_books(pool, bia.user_id, true).await;
+    chat_of(pool, &bia).await
 }
 
 fn finance_inputs(book: &str) -> [(&'static str, Value); 6] {

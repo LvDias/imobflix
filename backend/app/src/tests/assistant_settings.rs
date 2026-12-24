@@ -12,7 +12,11 @@ async fn the_owner_turns_the_chat_on_for_one_account_and_each_person_accepts(poo
     let bia = Person::bia(&pool, "owner").await;
     let sessions = [ana.sign_in(&web).await, bia.sign_in(&web).await];
     let read = async |session: &str| get_as(&web, session, URI).await.1["data"].clone();
-    let off = json!({ "status": "off", "text_version": 1, "accepted": false, "can_manage": true });
+    let off = json!({
+        "status": "off", "text_version": 1, "accepted": false, "can_manage": true,
+        "has_conversations": false, "enabled_at": null, "enabled_by_name": null,
+        "personal_books": { "exists": false, "enabled": false },
+    });
     assert_eq!(read(&sessions[0]).await, off);
 
     let accept = async || {
@@ -26,9 +30,12 @@ async fn the_owner_turns_the_chat_on_for_one_account_and_each_person_accepts(poo
     assert_eq!((status, &answer["data"]["status"]), (200, &json!("on")));
     assert_eq!([accept().await, accept().await], [204, 204]);
 
-    let accepted =
-        json!({ "status": "on", "text_version": 1, "accepted": true, "can_manage": true });
-    assert_eq!(read(&sessions[0]).await, accepted);
+    let shown = read(&sessions[0]).await;
+    assert_eq!(
+        (&shown["status"], &shown["accepted"]),
+        (&json!("on"), &json!(true))
+    );
+    assert!(shown["enabled_at"].is_string() && shown["enabled_by_name"].is_string());
     assert_eq!(read(&sessions[1]).await, off);
     dispatch_all(&app).await;
     let (_, audit) = get_as(&web, &sessions[0], "/api/audit-records").await;
@@ -67,6 +74,11 @@ async fn only_the_owner_turns_it_on_and_without_the_key_it_does_not_exist(pool: 
         ("GET", conversation.as_str(), json!({})),
         ("DELETE", conversation.as_str(), json!({})),
         ("PUT", URI, json!({ "enabled": "x" })),
+        (
+            "PUT",
+            "/api/assistant/personal-books",
+            json!({ "enabled": "x" }),
+        ),
         ("POST", acceptances.as_str(), json!([])),
         ("POST", acceptances.as_str(), json!({ "text_version": 1 })),
     ] {
@@ -146,4 +158,48 @@ async fn the_last_choice_of_the_owner_counts_and_a_broker_only_accepts(pool: PgP
     let version = &current["text_version"];
     let on_screen = format!("assistantTextVersion = {version};");
     assert!(ON_SCREEN.contains(&on_screen), "{on_screen} {ON_SCREEN}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn only_the_owner_turns_their_personal_books_on_and_no_admin_hears_of_it(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let web = router(app.clone());
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "admin").await;
+    sqlx::query("UPDATE auth.members SET workspace_id = $1 WHERE user_id = $2")
+        .bind(ana.workspace_id)
+        .bind(bia.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let [owner, admin] = [ana.sign_in(&web).await, bia.sign_in(&web).await];
+    let choose = async |session: &str, enabled: bool| {
+        let uri = format!("{URI}/personal-books");
+        let (status, answer) =
+            call(&web, session, "PUT", &uri, json!({ "enabled": enabled })).await;
+        (status, answer["data"]["personal_books"].clone())
+    };
+    assert_eq!(choose(&owner, true).await.0, 409);
+    let on = json!({ "enabled": true, "text_version": 1 });
+    assert_eq!(call(&web, &owner, "PUT", URI, on).await.0, 200);
+    let book = json!({ "action_id": Uuid::now_v7(), "name": "Particular", "kind": "personal" });
+    let (status, _) = call(&web, &owner, "POST", "/api/finance/books", book).await;
+    assert_eq!(status, 201);
+    for enabled in [true, false, true] {
+        assert_eq!(choose(&admin, enabled).await.0, 403);
+        let books = json!({ "exists": true, "enabled": enabled });
+        assert_eq!(choose(&owner, enabled).await, (200, books));
+    }
+    let (_, shown) = get_as(&web, &admin, URI).await;
+    for hidden in ["enabled_at", "enabled_by_name", "personal_books"] {
+        assert_eq!(shown["data"][hidden], Value::Null, "{hidden}");
+    }
+    dispatch_all(&app).await;
+    for (session, records) in [(&owner, 3), (&admin, 0)] {
+        let (_, audit) = get_as(&web, session, "/api/audit-records").await;
+        let audit = audit["data"].as_array().unwrap().iter();
+        let changes = audit.filter(|record| record["entity"] == "finance.assistant_personal_books");
+        assert_eq!(changes.count(), records);
+    }
+    app.close().await;
 }

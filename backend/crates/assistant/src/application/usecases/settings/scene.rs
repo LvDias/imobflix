@@ -5,9 +5,13 @@ use uuid::Uuid;
 
 use super::accept::{AcceptTextRequest, AcceptTextUseCase};
 use super::choose::{ChooseSettingsRequest, ChooseSettingsUseCase};
+use super::choose_personal_books::{ChoosePersonalBooksRequest, ChoosePersonalBooksUseCase};
 use super::get::{GetSettingsRequest, GetSettingsUseCase, Settings};
 use crate::application::members::{AssistantMember, FixedMembers};
-use crate::application::repositories::fakes::InMemorySettingsRepository;
+use crate::application::records::FixedRecords;
+use crate::application::repositories::fakes::{
+    InMemoryConversationRepository, InMemorySettingsRepository,
+};
 use crate::context::{AssistantConfig, Workspaces};
 
 pub struct Scene {
@@ -25,6 +29,7 @@ impl Scene {
         let members = [true, false].map(|is_owner| AssistantMember {
             id: Uuid::now_v7(),
             user_id: Uuid::now_v7(),
+            name: "Pessoa Inventada".into(),
             is_owner,
         });
         let actor =
@@ -46,6 +51,8 @@ impl Scene {
             self.config.clone(),
             self.members.clone(),
             self.repository.clone(),
+            Arc::new(FixedRecords(Default::default())),
+            Arc::new(InMemoryConversationRepository::default()),
         );
         let response = use_case.handle(actor, GetSettingsRequest).await?;
         Ok(response.data)
@@ -67,6 +74,21 @@ impl Scene {
             text_version,
             now: clock::now(),
         };
+        use_case.handle(actor, request).await
+    }
+
+    pub async fn choose_personal_books(
+        &self,
+        actor: &Actor,
+        enabled: bool,
+    ) -> Result<(), UseCaseError> {
+        let use_case = ChoosePersonalBooksUseCase::new(
+            self.config.clone(),
+            self.members.clone(),
+            self.repository.clone(),
+        );
+        let now = clock::now();
+        let request = ChoosePersonalBooksRequest { enabled, now };
         use_case.handle(actor, request).await
     }
 

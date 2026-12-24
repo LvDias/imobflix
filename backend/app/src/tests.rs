@@ -1396,6 +1396,8 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "UPDATE billing.plans SET monthly_price_cents = 0",
         "UPDATE assistant.account_choices SET enabled = true",
         "DELETE FROM assistant.person_acceptances",
+        "UPDATE assistant.personal_book_choices SET enabled = true",
+        "DELETE FROM assistant.personal_book_choices",
         "UPDATE assistant.messages SET body = 'x'",
         "UPDATE assistant.conversations SET member_id = id",
         "UPDATE assistant.conversation_records SET record_id = conversation_id",

@@ -20,6 +20,7 @@ use crate::assistant_records::AccountRecords;
 use crate::channel_routes;
 use crate::deals::CustomersDealDirectory;
 use crate::finance_members::AuthFinanceMembers;
+use crate::personal_books::AssistantPersonalBooks;
 
 #[derive(OpenApi)]
 #[openapi(
@@ -83,7 +84,11 @@ fn routes(
         auth::resolve_client_ip,
     ));
     let finance = FinanceContext::new(pool.clone(), Arc::new(AuthFinanceMembers(auth.clone())))
-        .with_deals(Arc::new(CustomersDealDirectory::new(pool.clone())));
+        .with_deals(Arc::new(CustomersDealDirectory::new(pool.clone())))
+        .with_personal_in_chat(Arc::new(AssistantPersonalBooks {
+            pool: pool.clone(),
+            auth: auth.clone(),
+        }));
     let assistant = AssistantContext {
         pool: pool.clone(),
         config: assistant,

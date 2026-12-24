@@ -24,7 +24,8 @@ pub struct LinkedRecord {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ConversationStatus {
     Open,
-    ReadOnly,
+    PersonalBooksOff,
+    Anonymized,
     Unavailable,
 }
 
@@ -103,7 +104,7 @@ mod tests {
 
     #[test]
     fn the_most_closed_record_decides_and_silence_closes() {
-        use ConversationStatus::{Open, ReadOnly, Unavailable};
+        use ConversationStatus::{Anonymized, Open, PersonalBooksOff, Unavailable};
         let records = RecordKind::ALL.map(|kind| LinkedRecord {
             kind,
             id: Uuid::nil(),
@@ -116,8 +117,9 @@ mod tests {
         };
         assert_eq!(ConversationStatus::of(&[], &BTreeMap::new()), Open);
         assert_eq!(of(&[Open, Open, Open]), Open);
-        assert_eq!(of(&[Open, ReadOnly, Open]), ReadOnly);
-        assert_eq!(of(&[Unavailable, ReadOnly, Open]), Unavailable);
+        assert_eq!(of(&[Open, PersonalBooksOff, Open]), PersonalBooksOff);
+        assert_eq!(of(&[Open, Anonymized, PersonalBooksOff]), Anonymized);
+        assert_eq!(of(&[Unavailable, Anonymized, Open]), Unavailable);
         assert_eq!(of(&[Open, Open]), Unavailable);
     }
 

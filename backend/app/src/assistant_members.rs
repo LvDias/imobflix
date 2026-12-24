@@ -15,6 +15,7 @@ impl AssistantMembers for AuthAssistantMembers {
             .map(|member| AssistantMember {
                 id: member.id,
                 user_id: member.user_id,
+                name: member.name,
                 is_owner: member.is_owner,
             })
             .collect())

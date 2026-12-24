@@ -148,6 +148,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assistant/personal-books": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["chooseAssistantPersonalBooks"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-records": {
         parameters: {
             query?: never;
@@ -2711,9 +2727,18 @@ export interface components {
         AssistantDto: {
             accepted: boolean;
             can_manage: boolean;
+            /** Format: date-time */
+            enabled_at: string | null;
+            enabled_by_name: string | null;
+            has_conversations: boolean;
+            personal_books: components["schemas"]["AssistantPersonalBooksDto"] | null;
             status: components["schemas"]["AssistantStatusDto"];
             /** Format: int32 */
             text_version: number;
+        };
+        AssistantPersonalBooksDto: {
+            enabled: boolean;
+            exists: boolean;
         };
         AssistantResponse: {
             data: components["schemas"]["AssistantDto"];
@@ -3137,6 +3162,9 @@ export interface components {
             /** Format: int32 */
             text_version: number;
         };
+        ChooseAssistantPersonalBooksBody: {
+            enabled: boolean;
+        };
         /** @description situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out */
         ChosenLineBody: {
             /** Format: uuid */
@@ -3470,6 +3498,7 @@ export interface components {
             id: string;
             /** Format: date-time */
             last_message_at: string | null;
+            read_only_reason: components["schemas"]["ReadOnlyReasonDto"] | null;
             status: components["schemas"]["ConversationStatusDto"];
         };
         ConversationListResponse: {
@@ -4664,6 +4693,8 @@ export interface components {
             professional_name?: string | null;
             specialties: string[];
         };
+        /** @enum {string} */
+        ReadOnlyReasonDto: "anonymized" | "personal_book";
         ReceivedDto: {
             received: boolean;
         };
@@ -6135,7 +6166,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The chat in this account. status is new_text while the owner has not accepted the current text: nobody sends messages. accepted is about the person asking and the current text_version. can_manage only for the owner */
+            /** @description The chat in this account. status is new_text while the owner has not accepted the current text: nobody sends messages. accepted is about the person asking and the current text_version. can_manage only for the owner, and so are enabled_at and enabled_by_name, while it is on, and personal_books: null for everybody else. enabled_by_name is null when that person left the account */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -6455,6 +6486,75 @@ export interface operations {
             };
             /** @description Not found, of somebody else, or the server has no chat for this account */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    chooseAssistantPersonalBooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseAssistantPersonalBooksBody"];
+            };
+        };
+        responses: {
+            /** @description The owner let the chat read their personal books, or stopped it, only in their own conversations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not the owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Turning it on while the chat is not on */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid body */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

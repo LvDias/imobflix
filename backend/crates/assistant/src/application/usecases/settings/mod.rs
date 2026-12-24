@@ -1,5 +1,6 @@
 pub mod accept;
 pub mod choose;
+pub mod choose_personal_books;
 pub mod get;
 #[cfg(test)]
 mod scene;

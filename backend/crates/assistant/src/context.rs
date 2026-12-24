@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use crate::application::members::AssistantMembers;
 use crate::application::records::AssistantRecords;
-use crate::application::repositories::traits::ConversationRepository;
-use crate::infra::database::PostgresConversationRepository;
+use crate::application::repositories::traits::{ConversationRepository, SettingsRepository};
+use crate::infra::database::{PostgresConversationRepository, PostgresSettingsRepository};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Workspaces {
@@ -46,5 +46,25 @@ impl AssistantConfig {
         } else {
             Err(UseCaseError::NotFound("assistant"))
         }
+    }
+}
+
+/// Answers finance, which decides what the chat reads of each book.
+pub async fn are_personal_books_on(
+    pool: &PgPool,
+    members: &dyn AssistantMembers,
+    workspace_id: Uuid,
+    user_id: Uuid,
+) -> Result<bool, UseCaseError> {
+    let members = members.list(workspace_id).await?;
+    let mut members = members.iter();
+    let owner = members.find(|member| member.is_owner && member.user_id == user_id);
+    match owner {
+        Some(owner) => {
+            PostgresSettingsRepository::new(pool.clone())
+                .are_personal_books_on(workspace_id, owner.id)
+                .await
+        }
+        None => Ok(false),
     }
 }

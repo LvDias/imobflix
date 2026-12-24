@@ -6,7 +6,7 @@ mod infra;
 pub use application::members::{AssistantMember, AssistantMembers};
 pub use application::records::{AssistantRecords, RecordsLock};
 pub use application::repositories::traits::{ConversationRepository, Stored, Writer};
-pub use context::{AssistantConfig, AssistantContext, Workspaces};
+pub use context::{AssistantConfig, AssistantContext, Workspaces, are_personal_books_on};
 pub use enterprise::entities::{
     Author, Conversation, ConversationStatus, LinkedRecord, Message, RecordKind,
 };

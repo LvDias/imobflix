@@ -12,6 +12,7 @@ mod healthcheck;
 mod http;
 mod limits;
 mod members;
+mod personal_books;
 mod storage;
 
 use std::error::Error;
