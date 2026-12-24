@@ -11,6 +11,7 @@ use crate::enterprise::entities::{Conversation, LinkedRecord, Message};
 pub struct InMemoryConversationRepository {
     conversations: Mutex<Vec<(Writer, Conversation, Vec<Message>)>>,
     pub consulted: Mutex<Vec<OutboxEvent>>,
+    pub fails_to_link: Mutex<bool>,
 }
 
 impl InMemoryConversationRepository {
@@ -74,6 +75,9 @@ impl ConversationRepository for InMemoryConversationRepository {
         records: &[LinkedRecord],
         consulted: &OutboxEvent,
     ) -> Result<Stored, UseCaseError> {
+        if *self.fails_to_link.lock().unwrap() {
+            return Err(UseCaseError::Internal("the database is down".into()));
+        }
         self.consulted.lock().unwrap().push(consulted.clone());
         let linked = self.with(writer, id, |conversation, _| {
             conversation.records.extend(records);

@@ -353,6 +353,17 @@ async fn a_book_lost_while_it_was_read_ends_the_answer() {
 }
 
 #[tokio::test]
+async fn a_result_that_could_not_be_audited_does_not_reach_the_model() {
+    let replies = vec![uses(&["read_contact"]), says("Não pode sair")];
+    let scene = scene(Tools::default(), &[], replies);
+    *scene.conversations.fails_to_link.lock().unwrap() = true;
+    let ended = scene.ask(None, "Quem é?").await;
+    assert!(matches!(ended, Err(UseCaseError::Internal(_))));
+    assert_eq!(scene.tools.called_at.lock().unwrap().len(), 1);
+    assert_eq!(scene.sent(), 1);
+}
+
+#[tokio::test]
 async fn it_stops_at_eight_calls_and_tells_the_model() {
     let replies = vec![
         uses(&["read_contact"; 5]),
