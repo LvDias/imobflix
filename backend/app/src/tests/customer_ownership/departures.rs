@@ -2219,6 +2219,17 @@ async fn a_held_customer_leaves_with_the_last_deal_and_the_one_of_the_agency_nev
     for deal in [one, two, other] {
         assert_eq!(hold_of(deal).await, json!(false));
     }
+    let until = clock::business_date(clock::now()) + time::Duration::days(90);
+    let until = json!(until.to_string());
+    let (_, record) = get_as(&router, &of_ana, &format!("/api/contacts/{held}")).await;
+    let expected = json!({ "until": until, "broker_name": "Pessoa Inventada" });
+    assert_eq!(record["data"]["hold"], expected);
+    let (_, record) = get_as(&router, &of_ana, &format!("/api/contacts/{agencys}")).await;
+    assert_eq!(record["data"]["hold"], Value::Null);
+    let (_, listed) = get_as(&router, &of_ana, "/api/deals").await;
+    let cards = listed["data"].as_array().unwrap();
+    assert_eq!(cards.len(), 3);
+    assert!(cards.iter().all(|card| card["held_until"] == until));
     let lose = json!({ "reason": "gave_up" });
     for sale in [one, other] {
         on_deal(&router, &of_ana, sale, "lose", lose.clone()).await;

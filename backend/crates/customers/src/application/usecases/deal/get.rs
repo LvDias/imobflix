@@ -7,6 +7,7 @@ use uuid::Uuid;
 use super::CardView;
 use crate::application::ports::MemberDirectory;
 use crate::application::queries::{DealDetail, DealQuery, MissingToClose};
+use crate::application::usecases::departure::HoldShown;
 use crate::enterprise::value_objects::MissingDealField;
 
 pub struct GetDealRequest {
@@ -20,6 +21,7 @@ pub struct DealView {
     pub shows_fee: bool,
     pub shows_contract: bool,
     pub is_in_agency: bool,
+    pub hold: Option<HoldShown>,
 }
 
 pub struct GetDealResponse {
@@ -76,6 +78,9 @@ impl GetDealUseCase {
 
         Ok(GetDealResponse {
             data: DealView {
+                hold: detail
+                    .hold
+                    .map(|hold| HoldShown::new(hold.until, hold.member_id, &members)),
                 detail,
                 card,
                 missing,

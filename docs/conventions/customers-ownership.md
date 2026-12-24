@@ -203,6 +203,7 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - A customer leaves when no other deal of the same departure holds them, in the same transaction. `left_at` is the time of that moment.
 - **Locks:** customers, then the stage, the deal and `departure_deals`, as in every write of a deal. That is what gives a closing and the end of the term at the same instant one result.
 - **Confirmation:** closing, losing or releasing a held deal that takes a customer out of the agency needs `confirms_departure`; without it, 422 and nothing changes. The deal says so before, in `hold.customer_leaves`. When every customer stays, nothing is asked.
+- **Shown:** `held_until` in the board and in the list; `hold` in the deal and in the customer, with the last day and the name of who left. Everybody who opens the deal or the customer sees it.
 - **During the hold** (409): removing the customer, the deal or a file of the broker, emptying a block, merging, anonymizing without a request, and a request to change who brought them.
 - What each deal became is in `status` (`left`, `closed`, `stayed`), and why in `ended_as`.
 

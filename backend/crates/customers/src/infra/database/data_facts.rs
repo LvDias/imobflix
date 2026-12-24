@@ -5,7 +5,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::postgres_ownership_request_repository::{COLUMNS, RequestRow};
-use super::stored;
+use super::{departure_hold, stored};
 use crate::application::repositories::traits::{
     ContactOrigin, KeptValue, OpenOwnershipRequest, RepeatedContact,
 };
@@ -429,6 +429,7 @@ pub async fn origin_of(
     .fetch_all(&mut *conn)
     .await?;
     let open_request = open_request_of(conn, scope, contact_id).await?;
+    let hold = departure_hold::of_contact(conn, scope.workspace_id(), contact_id).await?;
     let repeated = if scope.only_member().is_none() {
         let rows: Vec<(Uuid, String, Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
             "SELECT other.id, other.name, other.owner_member_id, other.assignee_member_id FROM customers.contacts own \
@@ -458,6 +459,7 @@ pub async fn origin_of(
     Ok(Some(ContactOrigin {
         repeated,
         open_request,
+        hold,
         ownership: stored("contacts.ownership", Ownership::parse(&ownership))?,
         owner_member_id,
         assignee_member_id,

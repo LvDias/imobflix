@@ -3,7 +3,9 @@ use std::sync::Arc;
 use shared_kernel::{Actor, UseCaseError};
 use uuid::Uuid;
 
+use crate::application::ports::MemberDirectory;
 use crate::application::repositories::traits::{ContactRecord, ContactRepository};
+use crate::application::usecases::departure::HoldShown;
 
 pub struct GetContactRequest {
     pub id: Uuid,
@@ -11,15 +13,23 @@ pub struct GetContactRequest {
 
 pub struct GetContactResponse {
     pub data: ContactRecord,
+    pub hold: Option<HoldShown>,
 }
 
 pub struct GetContactUseCase {
     contact_repository: Arc<dyn ContactRepository>,
+    members: Arc<dyn MemberDirectory>,
 }
 
 impl GetContactUseCase {
-    pub fn new(contact_repository: Arc<dyn ContactRepository>) -> Self {
-        Self { contact_repository }
+    pub fn new(
+        contact_repository: Arc<dyn ContactRepository>,
+        members: Arc<dyn MemberDirectory>,
+    ) -> Self {
+        Self {
+            contact_repository,
+            members,
+        }
     }
 
     pub async fn handle(
@@ -40,7 +50,16 @@ impl GetContactUseCase {
         }
         .ok_or(UseCaseError::NotFound("contact"))?;
 
-        Ok(GetContactResponse { data })
+        let held = data.origin.as_ref().and_then(|origin| origin.hold);
+        let hold = match held {
+            Some((until, member_id)) => {
+                let members = self.members.list(actor.workspace_id()).await?;
+                Some(HoldShown::new(until, member_id, &members))
+            }
+            None => None,
+        };
+
+        Ok(GetContactResponse { data, hold })
     }
 }
 
@@ -49,6 +68,7 @@ mod tests {
     use shared_kernel::clock;
 
     use super::*;
+    use crate::application::ports::fakes::InMemoryMemberDirectory;
     use crate::application::repositories::fakes::InMemoryContactRepository;
     use crate::enterprise::entities::Contact;
     use crate::test_support::{actor, full_contact_data};
@@ -58,7 +78,10 @@ mod tests {
         let workspace_id = Uuid::now_v7();
         let saved = Contact::new(workspace_id, full_contact_data(), clock::now()).unwrap();
         let repository = InMemoryContactRepository::default().with(&saved);
-        let use_case = GetContactUseCase::new(Arc::new(repository));
+        let use_case = GetContactUseCase::new(
+            Arc::new(repository),
+            Arc::new(InMemoryMemberDirectory::default()),
+        );
         let id = saved.id();
 
         let reader = actor(workspace_id, &["customer:read"]);
@@ -87,7 +110,10 @@ mod tests {
             labels: Vec::new(),
             anonymized_on: Some(today),
         });
-        let use_case = GetContactUseCase::new(Arc::new(repository));
+        let use_case = GetContactUseCase::new(
+            Arc::new(repository),
+            Arc::new(InMemoryMemberDirectory::default()),
+        );
 
         let reader = actor(workspace_id, &["customer:read"]);
         let found = use_case.handle(&reader, GetContactRequest { id }).await;

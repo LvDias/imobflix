@@ -86,6 +86,8 @@ pub struct DealCard {
     pub checklist_done: i64,
     pub checklist_total: i64,
     pub possible_duplicate: bool,
+    /// The last day of the hold, while a broker who left holds it.
+    pub held_until: Option<Date>,
     pub last_movement_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
 }
@@ -153,6 +155,8 @@ pub struct DealDetail {
 pub struct DealHold {
     /// The last day.
     pub until: Date,
+    /// The one who left.
+    pub member_id: Uuid,
     /// Ending the hold takes a customer out of the agency: no other deal holds them.
     pub customer_leaves: bool,
 }
