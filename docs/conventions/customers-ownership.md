@@ -209,6 +209,19 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - **Known limits:** `hold.customer_leaves` false may tell that the customer has another held deal, which the reader does not see. And a departure recorded between `hold_customers` and the lock of the deal may make Postgres refuse one of the two: the person repeats it.
 - What each deal became is in `status` (`left`, `closed`, `stayed`), and why in `ended_as`.
 
+## The record of a departure
+
+`usecases/departure/record.rs`. What is still between the agency and who left: `/departures` for the person, by the session and in any account or none, and `/member-departures` for owner and admin.
+
+- For anyone else a departure does not exist (404), and a broker of the agency gets 403. Every query filters the account and the departure, because the foreign keys do not check the account.
+- **What the person reads:** a deal they could not open on the day they left has no property. A customer is the first name and the last initial, and only one they brought: the agency may put someone else in a held deal. A hold is in progress, closed, returned or ended, never why nor by whom.
+- **What the agency reads** of a deal that left: the property, the commission, and the contest of a deal ended before. The name of a customer who left follows `scope::names_who_left`.
+- **Commission:** only of a deal in progress or held at the departure. Each one takes the place of the one before, and the person answers only the newest. After one is accepted, no other is recorded. It moves no money.
+- **Contest:** once per deal, of a hold still in progress or, with the commission asked, of a deal someone else ended in the 30 days before. It changes no term. The agency answers `kept` to a hold, or releases the deal by its own route, and `accepted` or `refused` to a commission.
+- The reason is not kept when someone who is or was in the deal was already anonymized, and is erased with them later.
+- **Locks:** the customers of the deal (only to contest), the departure, then `departure_deals`. The audit has ids and the step, without the amount or the reason.
+- Known limit: the name of the customer is the current one, not the one of the day of the departure. A departure shows at most 500 deals.
+
 ## A customer who left, in the deals that stay
 
 - **WhatsApp:** nobody sees it. **Name:** only in a closed deal, to who sees every customer; elsewhere a neutral text, and the search does not find it. The same goes for their files, their leads and what they wrote in the form of the site. The rule is `scope::names_who_left`.

@@ -6,7 +6,7 @@ use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{ArrivalStep, Erased, LabelTarget, RequestStep};
-use crate::application::repositories::traits::{ErasureChange, SettledErasure};
+use crate::application::repositories::traits::{ErasureChange, SettledErasure, SettlementKey};
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityTarget, ChecklistItem, Contact, ContactData,
     ContactDocument, Deal, DealData, DealEnding, DealParty, ErasureStatus, ErasureTarget, FollowUp,
@@ -89,6 +89,20 @@ pub fn hold_ended(
         .value("hold", ended_as)
         .value("hold_of", json!(departure_ids));
     AuditEntry::new(actor, AuditAction::Updated, "deal", deal_id, changes)
+        .into_event(actor.workspace_id())
+}
+
+/// What the agency or the person who left recorded about a deal of the departure, without the amount or the reason.
+pub fn deal_settled(
+    actor: &Actor,
+    key: SettlementKey,
+    about: &str,
+    step: &str,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new()
+        .value(about, step)
+        .value("departure_id", json!(key.departure_id));
+    AuditEntry::new(actor, AuditAction::Updated, "deal", key.deal_id, changes)
         .into_event(actor.workspace_id())
 }
 
