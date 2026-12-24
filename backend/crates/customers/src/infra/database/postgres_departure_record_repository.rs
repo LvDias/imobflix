@@ -459,6 +459,7 @@ impl DepartureRecordRepository for PostgresDepartureRecordRepository {
         actor: &Actor,
         key: SettlementKey,
         value: Fee,
+        replaces: Option<Uuid>,
     ) -> Result<(), UseCaseError> {
         let scope = Scope::from(actor);
         let side = DepartureSide::Agency(scope.workspace_id());
@@ -470,17 +471,25 @@ impl DepartureRecordRepository for PostgresDepartureRecordRepository {
                 "Este negócio já tinha terminado na saída e não recebe comissão aqui.",
             ));
         }
-        let is_accepted: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT FROM customers.departure_commissions \
-             WHERE workspace_id = $1 AND departure_id = $2 AND deal_id = $3 AND answer = 'accepted')",
+        // After one is accepted no other is recorded, so the accepted one is the newest.
+        let newest: Option<(Uuid, Option<String>)> = sqlx::query_as(
+            "SELECT id, answer FROM customers.departure_commissions \
+             WHERE workspace_id = $1 AND departure_id = $2 AND deal_id = $3 \
+             ORDER BY recorded_at DESC, id DESC LIMIT 1",
         )
         .bind(workspace_id)
         .bind(key.departure_id)
         .bind(key.deal_id)
-        .fetch_one(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await?;
-        if is_accepted {
+        let (newest, answer) = newest.unzip();
+        if answer.flatten().as_deref() == Some(CommissionAnswer::Accepted.as_str()) {
             return Err(refused("Esta comissão já foi aceita e não muda mais."));
+        }
+        if newest != replaces {
+            return Err(refused(
+                "Outra pessoa mudou esta comissão. Confira antes de salvar.",
+            ));
         }
         let (cents, percentage) = columns(value);
         sqlx::query(

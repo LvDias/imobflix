@@ -326,11 +326,14 @@ fn commission(body: FeeBody) -> Result<Fee, UseCaseError> {
 #[derive(Deserialize, ToSchema)]
 pub struct RecordCommissionBody {
     commission: FeeBody,
+    /// The one the page showed, null when there was none.
+    #[schema(required = true)]
+    replaces_id: Option<Uuid>,
 }
 
 impl RecordCommissionBody {
-    pub fn into_value(self) -> Result<Fee, UseCaseError> {
-        commission(self.commission)
+    pub fn into_parts(self) -> Result<(Fee, Option<Uuid>), UseCaseError> {
+        Ok((commission(self.commission)?, self.replaces_id))
     }
 }
 

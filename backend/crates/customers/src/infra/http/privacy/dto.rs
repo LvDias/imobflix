@@ -144,8 +144,18 @@ struct SharedDealDto {
 }
 
 #[derive(Serialize, ToSchema)]
+struct SamePersonDto {
+    id: Uuid,
+    name: String,
+    /// It has no page: it is in the list of the removed ones.
+    is_removed: bool,
+}
+
+#[derive(Serialize, ToSchema)]
 struct AnonymizationPreviewDto {
     deals_with_other_people: Vec<SharedDealDto>,
+    /// Other records with the same CPF or CNPJ, at most 20. They are not erased together.
+    same_person: Vec<SamePersonDto>,
     /// The last day to contest a request made today, for the whole customer or one item. Null when erasing needs no request.
     #[serde(serialize_with = "iso_date::option::serialize")]
     #[schema(value_type = Option<String>, format = Date)]
@@ -168,9 +178,15 @@ impl From<PreviewAnonymizationResponse> for AnonymizationPreviewResponse {
                 is_removed: deal.is_removed,
             })
             .collect();
+        let same_person = preview.same_person.into_iter().map(|other| SamePersonDto {
+            id: other.id,
+            name: other.name,
+            is_removed: other.is_removed,
+        });
         Self {
             data: AnonymizationPreviewDto {
                 deals_with_other_people,
+                same_person: same_person.collect(),
                 contest_until: preview.contest_until,
             },
         }

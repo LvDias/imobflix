@@ -3034,7 +3034,12 @@ async fn who_left_and_the_agency_answer_each_other_and_nobody_else_reads_it(pool
         post(&of_bia, &mine, gone, "commission-answer", disagrees).await,
         ok
     );
-    let percentage = json!({ "commission": { "percentage": "2.6" } });
+    assert_eq!(
+        post(&of_ana, &theirs, gone, "commission", amount(200)).await,
+        refused,
+        "the page showed none"
+    );
+    let percentage = json!({ "commission": { "percentage": "2.6" }, "replaces_id": first });
     assert_eq!(
         post(&of_ana, &theirs, gone, "commission", percentage).await,
         ok
@@ -3263,9 +3268,9 @@ async fn settling(pool: &PgPool, names: &[&str]) -> Settling {
 }
 
 impl Settling {
-    async fn record(&self, sale: Uuid, cents: i64) -> (u16, Value) {
+    async fn record(&self, sale: Uuid, cents: i64, replaces: &Value) -> (u16, Value) {
         let uri = format!("{}/deals/{sale}/commission", self.theirs);
-        let body = json!({ "commission": { "amount_cents": cents } });
+        let body = json!({ "commission": { "amount_cents": cents }, "replaces_id": replaces });
         call(&self.router, &self.of_ana, "POST", &uri, body).await
     }
 
@@ -3333,10 +3338,10 @@ async fn one_behind_the_other<A, B>(
 async fn a_new_commission_and_the_acceptance_of_the_old_one_never_both_count(pool: PgPool) {
     let settling = settling(&pool, &["Cliente Um", "Cliente Dois"]).await;
     for (sale, records_first) in settling.sales.iter().copied().zip([true, false]) {
-        assert_eq!(settling.record(sale, 100).await.0, 204);
+        assert_eq!(settling.record(sale, 100, &Value::Null).await.0, 204);
         let (_, read) = get_as(&settling.router, &settling.of_bia, &settling.mine).await;
         let id = &settled(&read, sale)["commission"]["id"];
-        let (record, accept) = (settling.record(sale, 200), settling.accept(sale, id));
+        let (record, accept) = (settling.record(sale, 200, id), settling.accept(sale, id));
         let (first, second) = if records_first {
             one_behind_the_other(&pool, record, accept).await
         } else {
@@ -3354,6 +3359,28 @@ async fn a_new_commission_and_the_acceptance_of_the_old_one_never_both_count(poo
             json!([newest["value"]["amount_cents"], newest["answer"]]),
             expected
         );
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_people_do_not_overwrite_the_commission_of_each_other(pool: PgPool) {
+    let settling = settling(&pool, &["Cliente Um"]).await;
+    let sale = settling.sales[0];
+    let read = async || {
+        let (_, read) = get_as(&settling.router, &settling.of_bia, &settling.mine).await;
+        settled(&read, sale)["commission"].clone()
+    };
+    let mut shown = Value::Null;
+    for (cents, other) in [(100, 200), (300, 400)] {
+        let first = settling.record(sale, cents, &shown);
+        let second = settling.record(sale, other, &shown);
+        let (first, second) = one_behind_the_other(&pool, first, second).await;
+        assert_eq!((first.0, second.0), (204, 409), "{} {}", first.1, second.1);
+        let message = "Outra pessoa mudou esta comissão. Confira antes de salvar.";
+        assert_eq!(second.1["error"]["message"], message);
+        let newest = read().await;
+        assert_eq!(newest["value"]["amount_cents"], cents);
+        shown = newest["id"].clone();
     }
 }
 
