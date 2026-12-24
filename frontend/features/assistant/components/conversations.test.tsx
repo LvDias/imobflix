@@ -10,7 +10,7 @@ import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import type { Assistant } from "../api/use-assistant";
 import type { Conversation } from "../api/use-conversations";
-import { AssistantEntry, AssistantProvider } from "./assistant-entry";
+import { AssistantEntry, AssistantProvider, ConversationsLink } from "./assistant-entry";
 import { AssistantPage } from "./assistant-page";
 
 vi.mock("@/lib/api/send", async (original) => ({
@@ -282,4 +282,61 @@ it("has the conversations one step away while the chat is on", async () => {
   expect(await screen.findByRole("heading", { name: "Suas conversas" })).toHaveFocus();
   await press("Voltar");
   expect(await screen.findByText("Como posso ajudar?")).toBeInTheDocument();
+});
+
+const showLink = (assistantProvider = true) => {
+  const text = (
+    <>
+      <h1 tabIndex={-1}>Segurança</h1>
+      <p>
+        <ConversationsLink>Leia lá</ConversationsLink>.
+      </p>
+    </>
+  );
+  return render(
+    <QueryClientProvider client={createQueryClient()}>
+      {assistantProvider ? <AssistantProvider>{text}</AssistantProvider> : text}
+    </QueryClientProvider>,
+  );
+};
+
+it.each<Assistant["status"]>(["on", "off", "new_text"])(
+  "opens the list from a text of another page while the chat is %s, and gives the focus back",
+  async (status) => {
+    assistant = { ...assistant, status, can_manage: true };
+    showLink();
+    await press("Leia lá");
+    expect(await button("Conversa de 23/12/2026 14:05")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(async () => expect(await button("Leia lá")).toHaveFocus());
+  },
+);
+
+it("moves to the title when the owner erases the last one opened from the text", async () => {
+  assistant = { ...assistant, status: "on", can_manage: true };
+  conversations = [conversation("23")];
+  showLink();
+  await press("Leia lá");
+  await erase("Apagar conversa de 23/12/2026 14:05");
+  await waitFor(() => expect(screen.queryByRole("button", { name: /^Conversa de/ })).not.toBeInTheDocument());
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Leia lá" })).not.toBeInTheDocument());
+  expect(screen.getByRole("heading", { name: "Segurança" })).toHaveFocus();
+});
+
+it("leaves only the text for who has no conversation to open, or no chat", async () => {
+  conversations = [];
+  const asked = vi.fn();
+  server.events.on("response:mocked", ({ request }) => {
+    if (new URL(request.url).pathname === "/api/assistant") asked();
+  });
+  const { unmount } = showLink();
+  await waitFor(() => expect(asked).toHaveBeenCalled());
+  expect(screen.getByText("Leia lá.")).toBeInTheDocument();
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  unmount();
+
+  showLink(false);
+  expect(screen.getByText("Leia lá.")).toBeInTheDocument();
+  server.events.removeAllListeners();
 });

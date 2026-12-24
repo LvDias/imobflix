@@ -7,7 +7,7 @@ type Schemas = components["schemas"];
 export type TwoFactor = Schemas["TwoFactorDto"];
 export type TwoFactorSetup = Schemas["TwoFactorSetupDto"];
 
-const twoFactorKey = ["two-factor"];
+export const twoFactorKey = ["two-factor"];
 const formOptions = { mutationKey: securityFormKey, networkMode: "always", gcTime: 0 } as const;
 
 export function useTwoFactor() {

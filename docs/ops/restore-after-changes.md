@@ -22,7 +22,7 @@ Only for the version that lets a person belong to more than one account:
 docker exec <postgres> psql -U imobflix -d imobflix -c "SELECT count(*) FROM (SELECT user_id FROM auth.members WHERE deleted_at IS NULL GROUP BY user_id HAVING count(*) > 1) t"
 ```
 
-**This shortcut is only for an update whose one new migration was `20261224120000_several_accounts.sql`.** If the update brought any other migration, go on as with more than zero: `imobflix-migrate` of the previous code refuses the database (`VersionMissing`), and even with every file kept, the previous API answers 500 in the history of a customer in which the new version wrote what it does not know, and never applies the requests to erase a person.
+**This shortcut is only for an update whose one new migration was `20261224120000_several_accounts.sql`.** If the update brought any other migration, go on as with more than zero: `imobflix-migrate` of the previous code refuses the database (`VersionMissing`), and even with every file kept, the previous API answers 500 in the history of a customer in which the new version wrote what it does not know, and never applies the requests to erase a person. It also answers 500 in "Atividade de segurança" of whoever already has "Cópia dos seus dados baixada" (`data_downloaded`).
 
 **Zero, and no other migration: no restore.** With the site still closed, deploy the **previous code**, keeping the migration file of this version (`20261224120000_several_accounts.sql`) and adding one that creates `members_user_key` again. Without that file, `imobflix-migrate` refuses the database. Never deploy the new code with the index back: a second invitation would end in an error 500. Nothing is lost. Stop here.
 
@@ -116,6 +116,7 @@ What the script copies from the current database:
 | Links and codes in progress, sessions | cancelled; everyone signs in again |
 | Roles, who left, invitations, deadline and rules accepted | as they are now |
 | Versions of the terms: accepted, notices seen, e-mails | as they are now, and no e-mail already sent goes out again. A version from before `auth.terms_acceptances` has no place for them: the proof is only in the copy of step 4 |
+| Copies of the own data in the record of the person, and the previous e-mails that hear about them | as they are now. A version from before `auth.previous_emails` has no place for them, and they are lost |
 | Finance access | what was taken away stays away; what was given after the backup does not come |
 | Forms: key, on or off, and every consent text | as they are now. A version from before `notice` in `customers.lead_form_consents` has no place for the notice and the policy shown with each text, and they are lost |
 | Document of a customer, who brought and who attends each one, who attends each deal | as they are now |

@@ -33,6 +33,7 @@ pub struct Browser {
 pub struct Reply {
     pub status: u16,
     pub body: Value,
+    pub bytes: Vec<u8>,
     pub set_cookies: Vec<String>,
     pub retry_after: bool,
 }
@@ -99,6 +100,7 @@ impl Browser {
         Reply {
             status,
             body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+            bytes: bytes.to_vec(),
             set_cookies,
             retry_after,
         }

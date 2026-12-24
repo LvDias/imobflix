@@ -139,6 +139,37 @@ async fn going_back_loses_no_acceptance_of_the_terms_and_tells_nobody_twice(pool
 }
 
 #[sqlx::test(migrations = false)]
+async fn going_back_keeps_the_copies_of_the_own_data_and_who_hears_about_them(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        let old = "INSERT INTO auth.previous_emails VALUES (id('u', 2), 'over@example.com', '2026-01-01T12:00Z')";
+        run(database, old).await;
+    }
+    run(&pool, "DELETE FROM auth.previous_emails").await;
+    run(&pool, include_str!("restore/after.sql")).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let kept: (i64, Vec<String>) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM auth.person_events WHERE event = 'data_downloaded'), \
+         (SELECT array_agg(email) FROM auth.previous_emails)",
+    )
+    .fetch_one(&restored)
+    .await
+    .unwrap();
+    assert_eq!(kept, (1, vec!["old@example.com".to_string()]));
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+#[sqlx::test(migrations = false)]
 async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(pool: PgPool) {
     migrate(&pool).await.unwrap();
     let current: String = sqlx::query_scalar("SELECT current_database()")

@@ -18,7 +18,8 @@ impl SendDueNoticesUseCase {
     pub async fn handle(&self) -> Result<(), UseCaseError> {
         while let Some(claimed) = self.notice_repository.claim_due(clock::now()).await? {
             let notice = claimed.notice;
-            match self.email_gateway.send(&self.message(&notice)).await {
+            let message = self.message(&notice, claimed.signs_in);
+            match self.email_gateway.send(&message).await {
                 Ok(()) => self.notice_repository.delete(notice.id).await?,
                 Err(error) if claimed.attempts >= Notice::MAX_ATTEMPTS => {
                     tracing::error!(id = %notice.id, kind = notice.kind.as_str(), %error, "notice gave up after max attempts");
@@ -32,15 +33,10 @@ impl SendDueNoticesUseCase {
         Ok(())
     }
 
-    fn message(&self, notice: &Notice) -> EmailMessage {
-        let at = clock::business_time(notice.occurred_at);
+    fn message(&self, notice: &Notice, signs_in: bool) -> EmailMessage {
         let when = format!(
-            "{:02}/{:02}/{} às {:02}:{:02} (horário de Brasília)",
-            at.day(),
-            u8::from(at.month()),
-            at.year(),
-            at.hour(),
-            at.minute(),
+            "{} (horário de Brasília)",
+            clock::written_business_time(notice.occurred_at)
         );
         let recovery = format!("{}/recuperar-senha", self.web_url);
         let support = match &self.support_email {
@@ -50,6 +46,10 @@ impl SendDueNoticesUseCase {
         let nothing_to_do = "Se foi você, não precisa fazer nada.";
         let new_password = format!(
             "Se não foi você, crie uma nova senha agora:\n{recovery}\n\nDepois, fale {support}"
+        );
+        let only_support = format!(
+            "Se não foi você, fale agora {support}\n\n\
+             Este endereço não entra mais na sua conta, então criar uma nova senha não resolve."
         );
         let (subject, event, own, advice) = match notice.kind {
             NoticeKind::PasswordChanged => (
@@ -62,10 +62,7 @@ impl SendDueNoticesUseCase {
                 "O e-mail do seu acesso ao Imobflix mudou",
                 format!("O e-mail do seu acesso ao Imobflix foi alterado em {when}."),
                 "Se foi você, não precisa fazer nada. A partir de agora, entre com o e-mail novo.",
-                format!(
-                    "Se não foi você, fale agora {support}\n\n\
-                     Este endereço não entra mais na sua conta, então criar uma nova senha não resolve."
-                ),
+                only_support,
             ),
             NoticeKind::PhoneChanged => (
                 "O celular do seu acesso ao Imobflix mudou",
@@ -100,6 +97,18 @@ impl SendDueNoticesUseCase {
                 format!(
                     "Se não foi você, alguém pode saber a sua senha. Crie uma nova agora:\n{recovery}"
                 ),
+            ),
+            NoticeKind::DataDownloaded => (
+                "Uma cópia dos seus dados foi baixada",
+                format!("Uma cópia dos seus dados no Imobflix foi baixada em {when}."),
+                nothing_to_do,
+                if signs_in {
+                    format!(
+                        "Se não foi você, troque a senha agora: {recovery}\n\nDepois, fale {support}"
+                    )
+                } else {
+                    only_support
+                },
             ),
         };
         EmailMessage {
@@ -182,6 +191,10 @@ mod tests {
             (
                 "Alguém errou várias vezes o código do seu acesso ao Imobflix",
                 "https://imobflix.example/recuperar-senha\n",
+            ),
+            (
+                "Uma cópia dos seus dados foi baixada",
+                "Se não foi você, troque a senha agora: https://imobflix.example/recuperar-senha",
             ),
         ]) {
             assert_eq!(message.subject, subject);

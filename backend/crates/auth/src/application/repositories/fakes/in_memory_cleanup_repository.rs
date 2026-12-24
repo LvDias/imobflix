@@ -49,6 +49,14 @@ impl CleanupRepository for InMemoryCleanupRepository {
         Ok(())
     }
 
+    async fn delete_previous_emails(
+        &self,
+        replaced_before: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        self.record("previous_emails", replaced_before);
+        Ok(())
+    }
+
     async fn delete_person_events(
         &self,
         occurred_before: OffsetDateTime,

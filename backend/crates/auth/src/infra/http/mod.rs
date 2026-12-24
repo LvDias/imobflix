@@ -5,6 +5,7 @@ pub mod cookies;
 mod evolution_webhook;
 pub mod invitation;
 pub mod member;
+mod own_data;
 mod password;
 mod person_event;
 mod profile;
@@ -42,6 +43,7 @@ impl OpenApi for ApiDoc {
             .merge_from(member::ApiDoc::openapi())
             .merge_from(invitation::ApiDoc::openapi())
             .merge_from(password::ApiDoc::openapi())
+            .merge_from(own_data::ApiDoc::openapi())
             .merge_from(profile::ApiDoc::openapi())
             .merge_from(contact_change::ApiDoc::openapi())
             .merge_from(two_factor::ApiDoc::openapi())
@@ -60,6 +62,7 @@ pub fn router(context: AuthContext) -> Router {
         .merge(member::router(&context))
         .merge(invitation::router(&context))
         .merge(password::router(&context))
+        .merge(own_data::router(&context))
         .merge(profile::router(&context))
         .merge(contact_change::router(&context))
         .merge(two_factor::router(&context))

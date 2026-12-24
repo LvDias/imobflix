@@ -67,6 +67,17 @@ impl CleanupRepository for PostgresCleanupRepository {
         Ok(())
     }
 
+    async fn delete_previous_emails(
+        &self,
+        replaced_before: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        sqlx::query("DELETE FROM auth.previous_emails WHERE replaced_at < $1")
+            .bind(replaced_before)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     async fn delete_person_events(
         &self,
         occurred_before: OffsetDateTime,
@@ -105,6 +116,7 @@ mod tests {
     use time::Duration;
 
     use super::*;
+    use crate::enterprise::entities::PREVIOUS_EMAIL_LIFETIME;
     use crate::test_support::{insert_user, insert_workspace, person_events};
 
     async fn left(pool: &PgPool, sql: &'static str) -> Vec<String> {
@@ -200,6 +212,27 @@ mod tests {
 
         let kept = left(&pool, "SELECT channel FROM auth.contact_changes").await;
         assert_eq!(kept, ["phone"]);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_previous_email_is_kept_only_while_it_still_gets_the_notice(pool: PgPool) {
+        let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
+        execute(
+            &pool,
+            "INSERT INTO auth.previous_emails (user_id, email, replaced_at) VALUES \
+             ($1, 'old@example.com', now() - interval '169 hours'), \
+             ($1, 'recent@example.com', now() - interval '167 hours')",
+            ana,
+        )
+        .await;
+
+        PostgresCleanupRepository::new(pool.clone())
+            .delete_previous_emails(clock::now() - PREVIOUS_EMAIL_LIFETIME)
+            .await
+            .unwrap();
+
+        let kept = left(&pool, "SELECT email FROM auth.previous_emails").await;
+        assert_eq!(kept, ["recent@example.com"]);
     }
 
     #[sqlx::test(migrations = "./migrations")]
