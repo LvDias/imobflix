@@ -18,6 +18,7 @@ pub struct DepartureSummary {
     pub id: Uuid,
     pub workspace_id: Uuid,
     pub user_id: Uuid,
+    pub member_id: Uuid,
     pub left_at: OffsetDateTime,
     /// None when the person left by themselves.
     pub ended_by_member_id: Option<Uuid>,
@@ -155,7 +156,6 @@ pub trait DepartureRecordRepository: Send + Sync {
         actor: &Actor,
         key: SettlementKey,
         value: Fee,
-        now: OffsetDateTime,
     ) -> Result<(), UseCaseError>;
 
     /// `commission_id`: the one the person read.

@@ -100,9 +100,7 @@ impl DepartureRecordUseCase {
     ) -> Result<(), UseCaseError> {
         authorize(actor, "customer:write")?;
         let value = above_zero(value)?;
-        self.records
-            .record_commission(actor, key, value, clock::now())
-            .await
+        self.records.record_commission(actor, key, value).await
     }
 
     pub async fn answer_commission(
@@ -175,10 +173,13 @@ impl DepartureRecordUseCase {
         side: DepartureSide,
         summaries: Vec<DepartureSummary>,
     ) -> Result<Vec<DepartureView>, UseCaseError> {
-        let (accounts, members): (HashMap<Uuid, String>, Vec<Member>) = match side {
+        let (agencies, members): (HashMap<Uuid, String>, Vec<Member>) = match side {
             DepartureSide::Person(_) => {
-                let ids: Vec<Uuid> = summaries.iter().map(|one| one.workspace_id).collect();
-                (self.members.account_names(&ids).await?, Vec::new())
+                let left: Vec<(Uuid, Uuid)> = summaries
+                    .iter()
+                    .map(|one| (one.workspace_id, one.member_id))
+                    .collect();
+                (self.members.accepted_names(&left).await?, Vec::new())
             }
             DepartureSide::Agency(workspace_id) => {
                 (HashMap::new(), self.members.list(workspace_id).await?)
@@ -192,7 +193,7 @@ impl DepartureRecordUseCase {
             .into_iter()
             .map(|summary| DepartureView {
                 name: match side {
-                    DepartureSide::Person(_) => accounts.get(&summary.workspace_id).cloned(),
+                    DepartureSide::Person(_) => agencies.get(&summary.member_id).cloned(),
                     DepartureSide::Agency(_) => name_of(&|one| one.user_id == summary.user_id),
                 },
                 ended_by: summary

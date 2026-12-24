@@ -49,12 +49,20 @@ impl MemberDirectory for AuthMemberDirectory {
         individual_account_of(&mut conn, user_id).await
     }
 
-    async fn account_names(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, UseCaseError> {
-        let names: Vec<(Uuid, String)> =
-            sqlx::query_as("SELECT id, name FROM auth.workspaces WHERE id = ANY ($1)")
-                .bind(ids)
-                .fetch_all(&self.pool)
-                .await?;
+    async fn accepted_names(
+        &self,
+        memberships: &[(Uuid, Uuid)],
+    ) -> Result<HashMap<Uuid, String>, UseCaseError> {
+        let (accounts, members): (Vec<Uuid>, Vec<Uuid>) = memberships.iter().copied().unzip();
+        let names: Vec<(Uuid, String)> = sqlx::query_as(
+            "SELECT DISTINCT ON (member_id) member_id, workspace_name FROM auth.rule_acceptances \
+             WHERE (workspace_id, member_id) IN (SELECT * FROM unnest($1::uuid[], $2::uuid[])) \
+             ORDER BY member_id, accepted_at DESC, id DESC",
+        )
+        .bind(accounts)
+        .bind(members)
+        .fetch_all(&self.pool)
+        .await?;
         Ok(names.into_iter().collect())
     }
 }
