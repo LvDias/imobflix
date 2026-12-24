@@ -19697,7 +19697,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Still in the 24 hours of wait (data_copy_on_hold), already 3 copies today (data_copy_limit), or too many wrong attempts */
+            /** @description Still in the 24 hours of wait (data_copy_on_hold), already 3 copies today (data_copy_limit), too many copies open now (data_copy_busy, does not count in the day), or too many wrong attempts */
             429: {
                 headers: {
                     [name: string]: unknown;
