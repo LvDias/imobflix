@@ -230,6 +230,19 @@ SQL
 
 > Voltamos o sistema para uma cópia. Se você já respondeu a um pedido, responda de novo até {data}; sem resposta, os dados são apagados.
 
+**What a person who left recorded for a customer after the backup is lost, and a yes about a held customer no longer erases:** ask the agency to answer again, and the person who left to record it again. The command lists what the agency had agreed to erase and is still stored; one kept by a closed deal is on it too. Before a version with `customers.broker_requests`, skip it.
+
+```
+docker exec -i <postgres> psql -U imobflix -d imobflix <<'SQL'
+SELECT w.name AS agency, u.email AS who_left, b.contact_id, b.answered_at FROM customers.broker_requests b
+  JOIN customers.contacts c ON c.workspace_id = b.workspace_id AND c.id = b.contact_id
+  JOIN customers.departures d ON d.id = b.departure_id JOIN auth.users u ON u.id = d.user_id
+  JOIN auth.workspaces w ON w.id = b.workspace_id
+ WHERE b.kind = 'erasure' AND b.answer = 'done' AND NOT b.waits_for_copy AND c.anonymized_at IS NULL
+ ORDER BY w.name, b.answered_at;
+SQL
+```
+
 **Before step 7, leave `DEPARTURE_PACKAGES_ENABLED` and `DEPARTURE_WAIT_TERM_ENABLED` off, with a newer backup or with none,** even if they were on. With the first, the API would deliver customers who were erased after the backup, or deliver again the ones already received. With the second, an individual account created after the backup is lost, and the API would erase the documents of customers who wait for somebody who had already created it. Turn them on again only after the customers erased since the backup are erased again and the ones who still wait were checked with their brokers.
 
 If step 6 fails here, do not put `imobflix_before` back as the instructions there say: it is a backup, not the current database. If it ended with `ERROR`, nothing was applied, because it is one transaction: fix the cause and run step 6 again. If the connection was cut and you saw no `ERROR`, you cannot know, and it may still be writing: wait until the query of step 5 shows no connection to `imobflix`, put it aside as `imobflix_failed_<day>_<time>`, restore `old.dump` again and only then run step 6. If it fails again, keep the site closed and ask for help.

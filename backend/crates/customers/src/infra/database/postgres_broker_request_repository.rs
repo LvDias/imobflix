@@ -6,7 +6,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::departure_package::request::{hold, take_copy};
-use super::departure_requests::{OpenRequest, ask_who_left, name_for_the_broker};
+use super::departure_requests::name_for_the_broker;
 use super::owner_notices::tell_member;
 use super::{data_facts, erasure_closings, membership, stored};
 use crate::application::audit::{
@@ -85,20 +85,20 @@ async fn find_theirs(
     .transpose()
 }
 
-/// The agency already loses this customer without another request: one of them waits only for its day,
-/// its written request or the checked package.
+/// The agency already loses its copy, and can no longer give that up. A request about a held customer
+/// may still be cancelled, so it does not count.
 async fn is_on_the_way(conn: &mut PgConnection, departed: Departed) -> Result<bool, UseCaseError> {
     Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT FROM customers.departure_requests r \
-         LEFT JOIN customers.erasure_requests o ON o.id = r.erasure_request_id \
-         WHERE r.departure_id = $1 AND r.contact_id = $2 AND r.kind = 'erasure' \
-         AND r.block IS NULL AND r.document_id IS NULL AND (r.erasure_request_id IS NULL \
-         OR (o.status = 'open' AND (o.departed_at IS NOT NULL OR o.contested_at IS NULL OR o.attached_at IS NOT NULL)))) \
-         OR EXISTS (SELECT FROM customers.broker_requests b \
-         WHERE b.departure_id = $1 AND b.contact_id = $2 AND b.waits_for_copy)",
+        "SELECT EXISTS (SELECT FROM customers.departure_requests WHERE departure_id = $1 AND contact_id = $2 \
+         AND kind = 'erasure' AND erasure_request_id IS NULL) \
+         OR EXISTS (SELECT FROM customers.erasure_requests WHERE workspace_id = $3 AND contact_id = $2 \
+         AND target = 'contact' AND status = 'open' AND departed_at IS NOT NULL) \
+         OR EXISTS (SELECT FROM customers.broker_requests WHERE departure_id = $1 AND contact_id = $2 \
+         AND waits_for_copy)",
     )
     .bind(departed.departure_id)
     .bind(departed.contact_id)
+    .bind(departed.workspace_id)
     .fetch_one(conn)
     .await?)
 }
@@ -161,11 +161,10 @@ struct Confirmed<'a> {
 }
 
 /// Still in the agency: the whole customer is erased there by the routine, with the years a closed deal
-/// keeps them and its question, and without a term to contest. Who left asked for it, so it counts as
-/// their answer, also over a contest of their own.
+/// keeps them and its question, and without a term to contest. Who left asked for it, so a contest of
+/// theirs no longer counts, but their page stays as it was: they read only that the request was sent.
 async fn erase_held(
     conn: &mut PgConnection,
-    encryption: &Encryption,
     departed: Departed,
     open: Option<Uuid>,
     by: Confirmed<'_>,
@@ -176,54 +175,35 @@ async fn erase_held(
         contact_id,
         ..
     } = departed;
-    let today = clock::business_date(now);
-    let request_id = match open {
-        Some(id) => {
-            sqlx::query(
-                "UPDATE customers.erasure_requests SET contested_at = NULL, contested_by_member_id = NULL, \
-                 contest_reason = NULL, attach_until = NULL WHERE id = $1",
-            )
-            .bind(id)
-            .execute(&mut *conn)
-            .await?;
-            id
-        }
-        None => {
-            let id = Uuid::now_v7();
-            sqlx::query(
-                "INSERT INTO customers.erasure_requests (id, workspace_id, contact_id, target, broker_member_id, \
-                 requested_by_member_id, requested_by_user_id, reason, created_at, contest_until) \
-                 VALUES ($1, $2, $3, 'contact', $4, $5, $6, $7, $8, $9)",
-            )
-            .bind(id)
-            .bind(workspace_id)
-            .bind(contact_id)
-            .bind(by.broker)
-            .bind(by.author)
-            .bind(by.actor.user_id())
-            .bind(REASON)
-            .bind(now)
-            .bind(today)
-            .execute(&mut *conn)
-            .await?;
-            let request = OpenRequest {
-                erasure_request_id: id,
-                answer_until: today,
-                waits_for_hold: false,
-            };
-            ask_who_left(conn, encryption, departed, request, now).await?;
-            erasure_closings::carry(conn, workspace_id, (id, contact_id), by.people, now).await?;
-            id
-        }
-    };
+    if let Some(id) = open {
+        sqlx::query(
+            "UPDATE customers.erasure_requests SET contested_at = NULL, contested_by_member_id = NULL, \
+             contest_reason = NULL, attach_until = NULL, agreed_at = $2 WHERE id = $1",
+        )
+        .bind(id)
+        .bind(now)
+        .execute(conn)
+        .await?;
+        return Ok(());
+    }
+    let request_id = Uuid::now_v7();
     sqlx::query(
-        "UPDATE customers.departure_requests SET answer = 'done', answered_at = $2, contest_reason = NULL, \
-         customer_name = NULL, waits_for_hold = false WHERE erasure_request_id = $1",
+        "INSERT INTO customers.erasure_requests (id, workspace_id, contact_id, target, broker_member_id, \
+         requested_by_member_id, requested_by_user_id, reason, created_at, contest_until, agreed_at) \
+         VALUES ($1, $2, $3, 'contact', $4, $5, $6, $7, $8, $9, $8)",
     )
     .bind(request_id)
+    .bind(workspace_id)
+    .bind(contact_id)
+    .bind(by.broker)
+    .bind(by.author)
+    .bind(by.actor.user_id())
+    .bind(REASON)
     .bind(now)
+    .bind(clock::business_date(now))
     .execute(&mut *conn)
     .await?;
+    erasure_closings::carry(conn, workspace_id, (request_id, contact_id), by.people, now).await?;
     let change = ErasureChange {
         request_id,
         contact_id,
@@ -486,7 +466,7 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
                     broker,
                     people,
                 };
-                erase_held(&mut tx, &self.encryption, departed, open, by, now).await?;
+                erase_held(&mut tx, departed, open, by, now).await?;
             } else if !is_on_the_way(&mut tx, departed).await? {
                 let taken = take_copy(&mut tx, departed, actor.user_id(), now).await?;
                 waits_for_copy = taken.is_none();

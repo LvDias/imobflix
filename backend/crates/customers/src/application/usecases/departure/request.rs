@@ -198,14 +198,14 @@ impl CustomerRequestUseCase {
                     saw_document,
                 }
             }
-            CustomerRequestReply::Done => {
+            CustomerRequestReply::Done { saw_arrival } => {
                 if kind == CustomerRequestKind::Erasure {
                     let password = request.current_password.unwrap_or_default();
                     self.passwords
                         .check(user_id, &password, &request.ip_subject)
                         .await?;
                 }
-                CustomerRequestReply::Done
+                CustomerRequestReply::Done { saw_arrival }
             }
         };
         self.requests
