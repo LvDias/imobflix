@@ -1,14 +1,19 @@
 import { File as NodeFile } from "node:buffer";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import Link from "next/link";
+import { Activity } from "react";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { server } from "@/test/server";
 import { broker, flat, refuse, renderSignedIn } from "../../shared/test-support";
 import type { Photo } from "../api/use-photos";
 import { PhotosSection } from "./photos-section";
+
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 const at = `*/api/properties/${flat.id}/photos`;
 let photos: Photo[];
@@ -121,6 +126,8 @@ describe("photos of a property", () => {
     expect(rows[2]).toHaveTextContent("Este arquivo não é JPG, PNG ou WebP.");
     expect(within(rows[1]).queryByRole("button", { name: /Tentar novamente/ })).not.toBeInTheDocument();
     expect(sent[1].place).toBe("2");
+    expect(await screen.findByText("Envio terminado. 3 fotos não foram enviadas.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar todas de novo" })).not.toBeInTheDocument();
 
     await userEvent.click(within(rows[0]).getByRole("button", { name: "Tentar novamente 1.jpg" }));
     await waitFor(() => expect(sent).toHaveLength(3));
@@ -158,12 +165,46 @@ describe("photos of a property", () => {
     expect(await card(1, 1)).toBeInTheDocument();
   });
 
+  it("says that the sending stopped when the person left the page, and sends the rest again in order", async () => {
+    const page = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <PhotosSection id="fotos" title="Fotos" property={flat} />
+      </Activity>
+    );
+    const { rerender } = renderSignedIn(page("visible"), broker);
+    await card(1);
+    const first: (string | null)[] = [];
+    server.use(
+      http.post(
+        at,
+        ({ request }) => {
+          first.push(new URL(request.url).searchParams.get("action_id"));
+          photos = [...photos, waiting("arrived", "preparing")];
+          return new Promise<never>(() => {});
+        },
+        { once: true },
+      ),
+    );
+    await add(file("1.jpg"), file("2.jpg"), file("3.jpg"));
+    await waitFor(() => expect(first).toHaveLength(1));
+    rerender(page("hidden"));
+    rerender(page("visible"));
+    expect(await screen.findAllByText("O envio parou porque você saiu da página.")).toHaveLength(3);
+    expect(screen.queryByText(/Faltam/)).not.toBeInTheDocument();
+    expect(await card(4, 4)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Tentar todas de novo" }));
+    await waitFor(() => expect(sent.map(({ place }) => place)).toEqual(["1", "2", "3"]));
+    expect(sent[0].action).toBe(first[0]);
+    expect(await screen.findByText("Envio terminado.")).toBeInTheDocument();
+  });
+
   it("sends only what fits in 40", async () => {
     photos = Array.from({ length: 39 }, (_, index) => photo(`p${index}`));
     open();
     await card(1);
     await add(file("1.jpg"), file("2.jpg"), file("3.jpg"));
-    expect(await screen.findByText(/2 fotos não foram enviadas/)).toBeInTheDocument();
+    expect(await screen.findByText("Cabem 40 fotos por imóvel. 2 fotos não foram enviadas.")).toBeInTheDocument();
     expect(await screen.findByText(/Já são 40 fotos neste imóvel/)).toBeInTheDocument();
     expect(sent).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Adicionar fotos" })).toHaveAttribute("aria-disabled", "true");
@@ -187,12 +228,68 @@ describe("photos of a property", () => {
     expect(orders).toEqual([{ version: 5, photo_ids: ["c", "a", "b"] }]);
     expect(screen.getByText("Foto movida para a posição 1 de 3.")).toBeInTheDocument();
     await waitFor(async () => expect(await card(1)).toHaveFocus());
+    await press(1, "Depois");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Depois foto 2" })).toHaveFocus());
 
     version = 9;
     await press(1, "Antes");
-    expect(orders).toHaveLength(1);
+    expect(orders).toHaveLength(2);
     await press(1, "Depois");
     expect(await screen.findByText(/As fotos deste imóvel mudaram em outro lugar/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Depois foto 1" })).toHaveFocus());
+
+    version = 12;
+    photos = photos.slice(1);
+    await userEvent.click(screen.getByRole("button", { name: "Depois foto 1" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Fotos" })).toHaveFocus());
+  });
+
+  it("asks before leaving while it sends, also when closing the tab", async () => {
+    renderSignedIn(
+      <>
+        <Link href="/imoveis">Imóveis</Link>
+        <PhotosSection id="fotos" title="Fotos" property={flat} />
+      </>,
+      broker,
+    );
+    await card(1);
+    const closes = () => window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    expect(closes()).toBe(true);
+    server.use(http.post(at, () => new Promise<never>(() => {})));
+    await add(file("1.jpg"));
+    await screen.findByText("Enviando. Falta 1 foto.");
+    expect(closes()).toBe(false);
+    await userEvent.click(screen.getByRole("link", { name: "Imóveis" }));
+    const question = await screen.findByRole("alertdialog", { name: "Parar o envio das fotos?" });
+    await userEvent.click(within(question).getByRole("button", { name: "Continuar enviando" }));
+    expect(push).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("link", { name: "Imóveis" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Sair" }));
+    expect(push).toHaveBeenCalledWith("/imoveis");
+  });
+
+  it("asks for new addresses when the oldest one is about to end", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      photos = [photo("a"), waiting("b", "failed")];
+      server.use(
+        http.post(`${at}/b/preparation`, () => {
+          photos = [photo("a"), photo("b")];
+          return HttpResponse.json({ data: photos[1] });
+        }),
+      );
+      open();
+      const address = async () => within(await card(1)).getByRole("img").getAttribute("src");
+      const first = await address();
+      await vi.advanceTimersByTimeAsync(6 * 60_000);
+      fireEvent.click(screen.getByRole("button", { name: "Tentar novamente foto 2" }));
+      await waitFor(async () => expect(within(await card(2)).getByRole("img")).toBeInTheDocument());
+      expect(await address()).toBe(first);
+      await vi.advanceTimersByTimeAsync(3 * 60_000);
+      await waitFor(async () => expect(await address()).not.toBe(first));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps the address of a photo on the screen when the list comes again", async () => {

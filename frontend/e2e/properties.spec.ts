@@ -72,7 +72,7 @@ const record: Schemas["PropertyDto"] = {
 };
 const picture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#7aa"/></svg>')}`;
 const photo = (n: number, status: "ready" | "failed" | "preparing", caption: string | null = null) => ({
-  id: `0193e0a0-0000-7000-8000-00000000f00${n}`,
+  id: `0193e0a0-0000-7000-8000-00000000f0${String(n).padStart(2, "0")}`,
   status,
   caption,
   is_cover: n === 2,
@@ -337,6 +337,51 @@ test("opens the field that is missing, by keyboard, and comes back to it", async
   await expect(sheet(page, "Editar Descrição").getByLabel("Descrição")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Descrição", exact: true })).toBeFocused();
+});
+
+test("photos are sent, and the keyboard changes their order without losing the place", async ({ page }) => {
+  await serve(page);
+  let saved = [photo(2, "ready", "Sala"), photo(4, "ready", "Cozinha")];
+  const album = () => ({ json: { data: saved, meta: { version: 3 } } });
+  await page.route(new RegExp(`/api/properties/${id(1)}/photos`), (route) => {
+    const request = route.request();
+    if (request.method() === "PUT") {
+      const { photo_ids } = request.postDataJSON() as { photo_ids: string[] };
+      saved = photo_ids.map((one) => saved.find((photo) => photo.id === one)!);
+    }
+    if (request.method() !== "POST") return route.fulfill(album());
+    const added = photo(10 + saved.length, "ready", `Foto nova ${saved.length}`);
+    saved = [...saved, added];
+    return route.fulfill({ status: 201, json: { data: added } });
+  });
+  await open(page, `/imoveis/${id(1)}`, 360);
+  const file = (name: string) => ({ name, mimeType: "image/jpeg", buffer: Buffer.from("foto") });
+  await page.locator('input[type="file"][multiple]').setInputFiles([file("1.jpg"), file("2.jpg")]);
+  await expect(page.getByText("Envio terminado.")).toBeVisible();
+  await expect(page.getByRole("listitem", { name: "Foto 4 de 4" }).getByRole("img", { name: "Foto nova 3" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Depois foto 1" }).focus();
+  for (const position of [2, 3]) {
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: `Depois foto ${position}` })).toBeFocused();
+  }
+  await page.keyboard.press("Enter");
+  const last = page.getByRole("listitem", { name: "Foto 4 de 4" });
+  await expect(last).toBeFocused();
+  await expect(last.getByRole("img", { name: "Sala" })).toBeVisible();
+});
+
+test("40 photos fit in 320 px", async ({ page }) => {
+  await serve(page);
+  const many = Array.from({ length: 40 }, (_, index) => photo(index + 1, "ready", index === 0 ? "a".repeat(120) : null));
+  await page.route(new RegExp(`/api/properties/${id(1)}/photos$`), (route) =>
+    route.fulfill({ json: { data: many, meta: { version: 3 } } }),
+  );
+  await open(page, `/imoveis/${id(1)}`, 320);
+  await expect(page.getByRole("listitem", { name: "Foto 40 de 40" })).toBeAttached();
+  await expect(page.getByText(/^Já são 40 fotos neste imóvel/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Adicionar fotos" })).toHaveAttribute("aria-disabled", "true");
+  await expectAccessible(page, 320);
 });
 
 test("the pages kept hidden behind a record never take its focus", async ({ page }) => {

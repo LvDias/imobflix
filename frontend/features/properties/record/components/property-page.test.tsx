@@ -11,7 +11,7 @@ import type { DealSlots } from "./deal-slots";
 import { PropertyPage, type ExtraSection } from "./property-page";
 
 const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, back: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, back: vi.fn(), push: vi.fn() }) }));
 
 let saved: Property;
 let sent: { method: string; path: string; body: Record<string, unknown> }[];
