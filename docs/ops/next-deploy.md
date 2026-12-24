@@ -54,7 +54,15 @@ Compared with `07fa991c`. From an older version there is more: read the PRs in b
    ```
 
    The second column must start with `imobflix-` on every line. If one does not, it is from before #42: stop the service in EasyPanel and repeat the command until the list is empty, with `docker stop <name>` for what is left. Two Postgres on the same volume can corrupt the database.
-6. Press **Deploy**. The site is down for about 30 seconds after the images are built. `imobflix-migrate` and `imobflix-rustfs-key` stop with exit code 0: that is normal.
+6. **Right before Deploy, one question to the database.** Copy and paste, with only the name of the container changed:
+
+   ```
+   docker exec <postgres container> psql -U imobflix -d imobflix -At -c "SELECT CASE WHEN to_regclass('customers.departure_deals') IS NULL THEN '0' ELSE (xpath('//n/text()', query_to_xml('SELECT count(*) AS n FROM customers.departure_deals WHERE status = ''held'' AND held_until IS NULL', false, false, '')))[1]::text END"
+   ```
+
+   **It must answer `0`.** It counts the deals held after a broker left that have no term: one of the new migrations refuses them. It also answers `0` when the version on the air does not have that table yet. **With any other number, or an `ERROR`, do not press Deploy: stop and ask for help.** The site goes on working as it is.
+
+   Then press **Deploy**. The site is down for about 30 seconds after the images are built. `imobflix-migrate` and `imobflix-rustfs-key` stop with exit code 0: that is normal.
 7. Check, in this order:
    0. Postgres came back whole. The first command answers `docker-init`, and the second shows nothing:
 
