@@ -8,6 +8,10 @@
    - **Referral** ("indicador"): the affiliate of Phase 4.1.
    - **Reviews** between the sides of a deal.
 
+## Request of 2026-12-23
+
+- **Chat with Claude** (`assistant-chat.md`): D1 closed, tasks A0 to A11. Only Luan's account, with invented data, until the legal reading. Its catalog of tools serves the MCP server of Phase 5 too.
+
 ## Ideas without a phase
 
 Ideas Luan asked for that have no phase yet. The PO turns them into a spec when Luan schedules them.
