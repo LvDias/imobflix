@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
@@ -143,6 +143,34 @@ describe("two-step verification", () => {
     renderPage();
     expect(await screen.findByText(/Restam 3 de 10/)).toBeInTheDocument();
     expect(screen.getByText(/^Restam poucos códigos\./)).toBeInTheDocument();
+  });
+
+  it.each([true, false])("after turning off lands on its title, unless a dialog is over the page: %s", async (covered) => {
+    state.twoFactor = { enabled: true, recovery_codes_left: 9 };
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.post("*/api/two-factor/disable", async () => {
+        await answered;
+        return ok({ enabled: false, recovery_codes_left: 0 });
+      }),
+    );
+    renderPage();
+    render(
+      <div role="dialog" aria-label="Ajuda com IA">
+        <button type="button">Conversas</button>
+      </div>,
+    );
+    await click("Desativar");
+    await type("Senha atual", "senha");
+    await type("Código do aplicativo", "123456");
+    await click("Desativar verificação");
+    if (covered) await click("Conversas");
+    answer();
+    expect(await screen.findByText("Verificação em duas etapas desativada.")).toBeInTheDocument();
+    expect(await button("Ativar")).toBeInTheDocument();
+    const title = screen.getByRole("heading", { name: "Verificação em duas etapas" });
+    expect(covered ? await button("Conversas") : title).toHaveFocus();
   });
 
   it("turns off with the password and a recovery code, without saying which one was wrong", async () => {
