@@ -30,6 +30,7 @@ No code yet. **Answered by Luan, relayed to the Maestro:**
 
 From the security review:
 
+- **Known limit, accepted by the security review** [to confirm with the lawyer]: In a deal that stays, what the team wrote stays as it was: notes, calls, visits and proposals, the text of a follow-up, the description, the checklist, and a file with no customer named. It may mention a customer who left. Nobody can tell which text does, so nothing is hidden. The agency can edit or remove it.
 - **After the departure, a customer the broker had removed is exported only for a registered request of the person concerned,** with the reason, the current password and the written request attached, because nobody is left to contest it. It counts in the limits, is audited, and the broker is told at once. [confirmar] the document (art. 18, § 3). Anonymizing it is direct, within the 5 years of closed deals. With the broker active nothing changes.
 - **Erasing the original depends only on the checked package,** never on the arrival: the date would show who has no account.
 - **During a hold the protections of criterion 36 stay,** although the membership has ended. A new request to change who brought the customer is refused, because nobody in the account can answer it.

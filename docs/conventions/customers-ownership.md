@@ -143,3 +143,9 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - **Known limit:** `version` also changes when a deal the person does not open changes, or when a colleague attaches a file to it or to the customer. It says neither which nor what, and confirming the departure needs it.
 - The lists have limits (100 deals held, 100 to contest, 100 held customers with 20 other deals each, 20 closed deals per customer) and come with the total. The other deals of a held customer come once per customer, never once per held deal.
 - The owner has no departure (403). Owner and admin see the summary of someone else, not the customers one by one.
+
+## A customer who left, in the deals that stay
+
+- **WhatsApp:** nobody sees it. **Name:** only in a closed deal, to who sees every customer; elsewhere a neutral text, and the search does not find it. The same goes for their files, their leads and what they wrote in the form of the site. The rule is `scope::names_who_left`.
+- Nobody changes their lead, and the deal is not marked as repeated when they are the main customer.
+- **Known limit** [to confirm with the lawyer]: In a deal that stays, what the team wrote stays as it was: notes, calls, visits and proposals, the text of a follow-up, the description, the checklist, and a file with no customer named. It may mention a customer who left. Nobody can tell which text does, so nothing is hidden. The agency can edit or remove it.
