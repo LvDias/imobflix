@@ -262,7 +262,7 @@ describe("submissions of the site", () => {
     expect(await within(profile).findByText("Não foi possível carregar os envios do site.")).toBeInTheDocument();
     expect(within(profile).getByText("Procedimentos para contrato")).toBeInTheDocument();
     serve(() => list([consent("23")]));
-    await userEvent.click(within(profile).getByRole("button", { name: "Tentar de novo" }));
+    await userEvent.click(within(profile).getByRole("button", { name: "Tentar novamente" }));
     expect(await within(profile).findByText(/^Autorização pelo site em 23/)).toBeInTheDocument();
     expect(within(profile).getByRole("heading", { name: "Perfil e origem" })).toHaveFocus();
   });
