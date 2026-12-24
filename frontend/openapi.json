@@ -13252,7 +13252,7 @@
             }
           },
           "403": {
-            "description": "Not from the same origin",
+            "description": "Not from the same origin, or granting while a version of the terms has to be accepted (terms_outdated); withdrawing always works",
             "content": {
               "application/json": {
                 "schema": {
@@ -13282,7 +13282,7 @@
         "operationId": "getCurrentUser",
         "responses": {
           "200": {
-            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on",
+            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out",
             "content": {
               "application/json": {
                 "schema": {
@@ -13417,6 +13417,136 @@
           },
           "422": {
             "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/terms-acceptances": {
+      "get": {
+        "tags": [
+          "terms"
+        ],
+        "operationId": "listAcceptedTerms",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every version the caller accepted, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TermsAcceptanceListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "terms"
+        ],
+        "operationId": "acceptTerms",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptTermsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Accepted by the caller, also before its date. Repeating it records nothing new",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TermsAcceptanceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the same origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not the last version announced: nothing is accepted (refused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not accepted (accepted)",
             "content": {
               "application/json": {
                 "schema": {
@@ -15955,6 +16085,26 @@
         }
       }
     },
+    "/api/terms": {
+      "get": {
+        "tags": [
+          "terms"
+        ],
+        "operationId": "getTerms",
+        "responses": {
+          "200": {
+            "description": "The version of the terms and of the privacy policy in force today, which a sign-up accepts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TermsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/two-factor": {
       "get": {
         "tags": [
@@ -16318,6 +16468,17 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "AcceptTermsBody": {
+        "type": "object",
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -19897,6 +20058,16 @@
           },
           "name": {
             "type": "string"
+          },
+          "pending_terms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PendingTermsDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "phone": {
             "type": "string"
@@ -23611,6 +23782,27 @@
           }
         }
       },
+      "PendingTermsDto": {
+        "type": "object",
+        "description": "version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated",
+        "required": [
+          "version",
+          "effective_on",
+          "outdated"
+        ],
+        "properties": {
+          "effective_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "outdated": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
       "PeriodDto": {
         "type": "object",
         "required": [
@@ -26536,6 +26728,74 @@
           "workspace_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "TermsAcceptanceDto": {
+        "type": "object",
+        "required": [
+          "version",
+          "accepted_at"
+        ],
+        "properties": {
+          "accepted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "TermsAcceptanceListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TermsAcceptanceDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "TermsAcceptanceResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TermsAcceptanceDto"
+          }
+        }
+      },
+      "TermsDto": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "example": "0.1"
+          }
+        }
+      },
+      "TermsResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TermsDto"
           }
         }
       },

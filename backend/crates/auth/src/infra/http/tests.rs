@@ -25,6 +25,7 @@ use crate::test_support::{
 };
 
 mod agency_rule;
+mod terms;
 mod workspace_kind;
 
 const CPF_A: &str = "52998224725";

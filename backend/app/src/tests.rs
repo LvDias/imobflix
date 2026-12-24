@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use auth::{
     AccessTokenKeys, AuthConfig, AuthContext, AuthKeys, AuthLimits, InMemoryEmailGateway,
-    InMemoryWhatsAppGateway, PhoneCodeBudget, RateLimit,
+    InMemoryWhatsAppGateway, PhoneCodeBudget, RateLimit, TermsSchedule,
 };
 use axum::Router;
 use axum::body::{Body, to_bytes};
@@ -37,6 +37,7 @@ mod customer_ownership;
 mod customer_privacy;
 mod person_record;
 mod site_forms;
+mod terms;
 
 const PASSWORD: &str = "senhalonga1!";
 const SHOWN_WORKSPACE: &str = "x-workspace-id";
@@ -182,26 +183,31 @@ fn bare_router(
     http::router(pool, auth, customers)
 }
 
+fn auth_config() -> AuthConfig {
+    let key = "01".repeat(32);
+    AuthConfig {
+        keys: AuthKeys::from_hex(&key, &key).unwrap(),
+        access_token_keys: AccessTokenKeys::from_hex(&key, None).unwrap(),
+        limits: AuthLimits::default(),
+        terms: TermsSchedule::default(),
+        trusted_proxies: Vec::new(),
+        evolution_webhook_key: None,
+        phone_code_budget: PhoneCodeBudget::default(),
+        web_url: "http://localhost:3000".into(),
+        support_email: None,
+        agency_creation_enabled: false,
+        person_event_retention: None,
+    }
+}
+
 fn auth_context(
     pool: PgPool,
     email_gateway: Arc<InMemoryEmailGateway>,
     whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
 ) -> AuthContext {
-    let key = "01".repeat(32);
     AuthContext::new(
         pool,
-        AuthConfig {
-            keys: AuthKeys::from_hex(&key, &key).unwrap(),
-            access_token_keys: AccessTokenKeys::from_hex(&key, None).unwrap(),
-            limits: AuthLimits::default(),
-            trusted_proxies: Vec::new(),
-            evolution_webhook_key: None,
-            phone_code_budget: PhoneCodeBudget::default(),
-            web_url: "http://localhost:3000".into(),
-            support_email: None,
-            agency_creation_enabled: false,
-            person_event_retention: None,
-        },
+        auth_config(),
         email_gateway,
         whatsapp_gateway,
         Arc::new(InMemoryStorage::default()),
@@ -345,7 +351,9 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
     }
 }
 
-const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 13] = [
+const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 15] = [
+    "/api/terms",
+    "/api/me/terms-acceptances",
     "/api/health",
     "/api/me/security-events",
     "/api/me/rule-acceptances",
@@ -1378,6 +1386,8 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "UPDATE auth.workspaces SET kind = 'agency'",
         "UPDATE auth.rule_acceptances SET hold_days = 1",
         "DELETE FROM auth.rule_acceptances",
+        "UPDATE auth.terms_acceptances SET accepted_at = now()",
+        "DELETE FROM auth.terms_acceptances",
         "TRUNCATE audit.records",
         "DELETE FROM kernel.outbox",
         "DELETE FROM finance.entries",

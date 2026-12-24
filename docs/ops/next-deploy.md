@@ -14,9 +14,9 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 
 | Subject | What to do |
 |---|---|
-| Variables | None to add, none renamed. Leave `AGENCY_CREATION_ENABLED` out, so that agencies stay off, and `PERSON_EVENT_RETENTION_DAYS` too, so that nothing is erased (`deploy.md`, section 3) |
+| Variables | None to add, none renamed. Leave `AGENCY_CREATION_ENABLED` out, so that agencies stay off, `TERMS_VERSIONS`, so that nobody is asked to accept new terms, and `PERSON_EVENT_RETENTION_DAYS` too, so that nothing is erased (`deploy.md`, section 3) |
 | Service names | Already `imobflix-<name>` in the branch of #42 |
-| Migrations | Customers, finance, the active account in the sessions, the kind of each account (the existing ones become individual) and the record of each person. They only add. `imobflix-migrate` applies them alone |
+| Migrations | Customers, finance, the active account in the sessions, the kind of each account (the existing ones become individual) the record of each person and the versions of the terms each one accepted. They only add. `imobflix-migrate` applies them alone |
 | Volumes | The same four |
 | Jobs | Inside the API, nothing to schedule: cleanups, and the charge reminder e-mails, which go out through Resend |
 | Site forms | `POST /api/public/lead-forms/<key>/leads` is public, on the same domain. CORS is answered by the API, only to the sites listed in each form: do not add CORS in EasyPanel |

@@ -17,6 +17,7 @@ use utoipa::{OpenApi, ToSchema};
 use crate::channel_routes;
 use crate::deals::CustomersDealDirectory;
 use crate::finance_members::AuthFinanceMembers;
+use crate::terms_routes;
 
 #[derive(OpenApi)]
 #[openapi(
@@ -35,7 +36,7 @@ pub struct ApiDoc;
 pub fn router(pool: PgPool, auth: AuthContext, customers: CustomersContext) -> Router {
     let api = channel_routes::close(routes(pool, &auth, customers), channel_routes::OPEN);
     Router::new()
-        .nest("/api", auth::protect(api, &auth))
+        .nest("/api", auth::protect(terms_routes::close(api), &auth))
         .fallback(async || UseCaseError::NotFound("route"))
         .method_not_allowed_fallback(async || UseCaseError::MethodNotAllowed)
         .layer(middleware::map_response(no_store))

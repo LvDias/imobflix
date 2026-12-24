@@ -7,7 +7,7 @@ use super::Verification;
 use super::code_delivery::CodeDelivery;
 use super::verification::load_verification;
 use crate::application::ports::PasswordHasher;
-use crate::enterprise::entities::{SignUp, SignUpData};
+use crate::enterprise::entities::{SignUp, SignUpData, TermsSchedule};
 use crate::enterprise::value_objects::{ContactAddress, Password};
 
 pub struct RegisterSignUpRequest {
@@ -30,13 +30,19 @@ pub struct RegisterSignUpResponse {
 pub struct RegisterSignUpUseCase {
     delivery: Arc<CodeDelivery>,
     password_hasher: Arc<dyn PasswordHasher>,
+    terms: TermsSchedule,
 }
 
 impl RegisterSignUpUseCase {
-    pub fn new(delivery: Arc<CodeDelivery>, password_hasher: Arc<dyn PasswordHasher>) -> Self {
+    pub fn new(
+        delivery: Arc<CodeDelivery>,
+        password_hasher: Arc<dyn PasswordHasher>,
+        terms: TermsSchedule,
+    ) -> Self {
         Self {
             delivery,
             password_hasher,
+            terms,
         }
     }
 
@@ -56,6 +62,7 @@ impl RegisterSignUpUseCase {
                 marketing_consent: request.marketing_consent,
                 marketing_consent_version: &request.marketing_consent_version,
             },
+            self.terms.in_force(clock::business_date(now)),
             now,
         )?;
         let password = Password::new(request.password)?;

@@ -9,13 +9,14 @@ use crate::channel_routes;
 
 const READS_SENT_AS_WRITES: [&str; 2] =
     ["POST /api/contacts/matches", "POST /api/contacts/searches"];
-const ONLY_THE_ROUTE_LOCK: [&str; 14] = [
+const ONLY_THE_ROUTE_LOCK: [&str; 15] = [
     "PUT /api/active-workspace",
     "PUT /api/contact-changes/email",
     "PUT /api/contact-changes/phone",
     "POST /api/contact-changes/{channel}/codes",
     "POST /api/contact-changes/{channel}/confirm",
     "PUT /api/marketing-consent",
+    "POST /api/me/terms-acceptances",
     "POST /api/opened-invitation/accept",
     "PUT /api/password",
     "DELETE /api/sessions",
@@ -39,7 +40,7 @@ const WITHOUT_ANY_PERSON: [&str; 11] = [
     "PUT /api/sign-ups/current/phone",
 ];
 
-fn operations() -> Vec<(String, String)> {
+pub(super) fn operations() -> Vec<(String, String)> {
     let doc = serde_json::to_value(http::ApiDoc::openapi()).unwrap();
     let mut found = Vec::new();
     for (path, operations) in doc["paths"].as_object().unwrap() {
@@ -53,7 +54,7 @@ fn operations() -> Vec<(String, String)> {
     found
 }
 
-fn with_ids(path: &str) -> String {
+pub(super) fn with_ids(path: &str) -> String {
     let id = Uuid::now_v7().to_string();
     let part = |part: &str| match part {
         "{channel}" => "email".into(),
@@ -65,7 +66,7 @@ fn with_ids(path: &str) -> String {
     path.split('/').map(part).collect::<Vec<_>>().join("/")
 }
 
-fn contexts(pool: &PgPool) -> (AuthContext, CustomersContext) {
+pub(super) fn contexts(pool: &PgPool) -> (AuthContext, CustomersContext) {
     let auth = auth_context(
         pool.clone(),
         Arc::new(InMemoryEmailGateway::default()),
@@ -96,7 +97,7 @@ async fn without_the_route_lock_as(pool: &PgPool, person: &Person) -> Router {
     without_the_route_lock(pool, actor.unwrap()).layer(Extension(user))
 }
 
-async fn session_of(pool: &PgPool, user_id: Uuid) -> SignedInUser {
+pub(super) async fn session_of(pool: &PgPool, user_id: Uuid) -> SignedInUser {
     let session_id = sqlx::query_scalar(
         "SELECT id FROM auth.sessions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1",
     )
@@ -110,7 +111,7 @@ async fn session_of(pool: &PgPool, user_id: Uuid) -> SignedInUser {
     }
 }
 
-async fn stored(pool: &PgPool) -> String {
+pub(super) async fn stored(pool: &PgPool) -> String {
     sqlx::query_scalar(
         "SELECT string_agg(table_name || md5(query_to_xml(format( \
          'SELECT t::text FROM %I.%I t ORDER BY 1', table_schema, table_name), true, false, '')::text), ',' \

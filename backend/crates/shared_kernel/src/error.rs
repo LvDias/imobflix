@@ -31,6 +31,8 @@ pub enum UseCaseError {
     WorkspaceChoiceRequired,
     #[error("workspace changed")]
     WorkspaceChanged,
+    #[error("terms outdated")]
+    TermsOutdated,
     #[error("agency unavailable")]
     AgencyUnavailable,
     #[error("page outdated")]
@@ -85,6 +87,7 @@ impl UseCaseError {
             UseCaseError::Unauthorized => StatusCode::UNAUTHORIZED,
             UseCaseError::Forbidden
             | UseCaseError::WorkspaceRequired
+            | UseCaseError::TermsOutdated
             | UseCaseError::AgencyUnavailable
             | UseCaseError::WorkspaceChoiceRequired => StatusCode::FORBIDDEN,
             UseCaseError::NotFound(_) => StatusCode::NOT_FOUND,
@@ -153,6 +156,11 @@ impl UseCaseError {
             UseCaseError::WorkspaceChanged => (
                 "workspace_changed",
                 "A conta ativa mudou em outra aba. Atualize a página para continuar.".into(),
+                None,
+            ),
+            UseCaseError::TermsOutdated => (
+                "terms_outdated",
+                "Os Termos de uso e a Política de privacidade mudaram. Aceite a versão nova para continuar.".into(),
                 None,
             ),
             UseCaseError::AgencyUnavailable => (
@@ -298,6 +306,12 @@ mod tests {
                 409,
                 "workspace_changed",
                 "A conta ativa mudou em outra aba. Atualize a página para continuar.",
+            ),
+            (
+                UseCaseError::TermsOutdated,
+                403,
+                "terms_outdated",
+                "Os Termos de uso e a Política de privacidade mudaram. Aceite a versão nova para continuar.",
             ),
             (
                 UseCaseError::AgencyUnavailable,

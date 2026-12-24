@@ -10,6 +10,7 @@ mod http;
 mod limits;
 mod members;
 mod storage;
+mod terms_routes;
 
 use std::error::Error;
 use std::net::SocketAddr;

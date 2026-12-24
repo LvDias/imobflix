@@ -1911,6 +1911,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/terms-acceptances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAcceptedTerms"];
+        put?: never;
+        post: operations["acceptTerms"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members": {
         parameters: {
             query?: never;
@@ -2440,6 +2456,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTerms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/two-factor": {
         parameters: {
             query?: never;
@@ -2510,6 +2542,10 @@ export interface components {
     schemas: {
         AcceptInvitationBody: {
             rule?: components["schemas"]["RuleAnswerBody"] | null;
+        };
+        AcceptTermsBody: {
+            accepted?: boolean;
+            version?: string;
         };
         /** @description workspace_name is the name of the agency when the rule was accepted, not the current one */
         AcceptedRuleDto: components["schemas"]["RuleAcceptanceDto"] & {
@@ -3453,6 +3489,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            pending_terms?: components["schemas"]["PendingTermsDto"] | null;
             phone: string;
             workspace?: components["schemas"]["CurrentUserWorkspaceDto"] | null;
             workspaces?: components["schemas"]["OwnWorkspaceDto"][];
@@ -4457,6 +4494,13 @@ export interface components {
         PendingContactChangeResponse: {
             data: components["schemas"]["PendingContactChangeDto"];
         };
+        /** @description version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated */
+        PendingTermsDto: {
+            /** Format: date */
+            effective_on: string;
+            outdated: boolean;
+            version: string;
+        };
         PeriodDto: {
             categories: components["schemas"]["CategoryTotalDto"][];
             statement: components["schemas"]["StatementDto"];
@@ -5219,6 +5263,25 @@ export interface components {
         SwitchWorkspaceBody: {
             /** Format: uuid */
             workspace_id: string;
+        };
+        TermsAcceptanceDto: {
+            /** Format: date-time */
+            accepted_at: string;
+            version: string;
+        };
+        TermsAcceptanceListResponse: {
+            data: components["schemas"]["TermsAcceptanceDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        TermsAcceptanceResponse: {
+            data: components["schemas"]["TermsAcceptanceDto"];
+        };
+        TermsDto: {
+            /** @example 0.1 */
+            version: string;
+        };
+        TermsResponse: {
+            data: components["schemas"]["TermsDto"];
         };
         TimelineChangeDto: {
             /** @enum {string} */
@@ -15480,7 +15543,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not from the same origin */
+            /** @description Not from the same origin, or granting while a version of the terms has to be accepted (terms_outdated); withdrawing always works */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15509,7 +15572,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -15601,6 +15664,107 @@ export interface operations {
                 };
             };
             /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listAcceptedTerms: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every version the caller accepted, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TermsAcceptanceListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    acceptTerms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptTermsBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted by the caller, also before its date. Repeating it records nothing new */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TermsAcceptanceResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not from the same origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not the last version announced: nothing is accepted (refused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not accepted (accepted) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -17787,6 +17951,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getTerms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version of the terms and of the privacy policy in force today, which a sign-up accepts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TermsResponse"];
                 };
             };
         };

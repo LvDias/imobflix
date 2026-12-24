@@ -10,6 +10,7 @@ pub mod person_event;
 pub mod profile;
 pub mod session;
 pub mod sign_up;
+pub mod terms;
 pub mod two_factor;
 pub mod workspace;
 

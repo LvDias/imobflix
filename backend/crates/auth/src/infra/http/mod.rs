@@ -12,6 +12,7 @@ mod protection;
 mod session;
 pub mod session_cookies;
 mod sign_up;
+mod terms;
 mod two_factor;
 pub mod workspace;
 
@@ -21,7 +22,7 @@ use utoipa::OpenApi;
 
 use crate::context::AuthContext;
 
-pub use protection::protect;
+pub use protection::{TermsOutdated, protect};
 
 async fn finish_even_if_disconnected<T: Send + 'static>(
     work: impl Future<Output = Result<T, UseCaseError>> + Send + 'static,
@@ -46,6 +47,7 @@ impl OpenApi for ApiDoc {
             .merge_from(two_factor::ApiDoc::openapi())
             .merge_from(person_event::ApiDoc::openapi())
             .merge_from(agency_rule::ApiDoc::openapi())
+            .merge_from(terms::ApiDoc::openapi())
     }
 }
 
@@ -63,6 +65,7 @@ pub fn router(context: AuthContext) -> Router {
         .merge(two_factor::router(&context))
         .merge(person_event::router(&context))
         .merge(agency_rule::router(&context))
+        .merge(terms::router(&context))
         .layer(middleware::from_fn_with_state(
             context,
             client_ip::resolve_client_ip,

@@ -2,6 +2,20 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-23 — New acceptance of the terms, on the server (L2)
+
+Spec: `docs/product/legal-and-own-account.md`. Asked by the Maestro; Luan may revisit:
+
+- **A new version holds only when configured** (`TERMS_VERSIONS`). Without it, nothing changes for anybody.
+- **Every signed-in route is closed to whoever did not accept, except an exact list,** checked by a test over every route.
+- **Accepting carries the version shown;** another is 409. The API only reads and inserts in the table.
+
+Taken by the developer of the task; reversible:
+
+- **A version starts at midnight in São Paulo.** It can be accepted from the announcement, and accepting the last one covers the earlier ones.
+- **Withdrawing the marketing consent stays open; granting it does not.**
+- **Not built yet:** the e-mail that announces a version, and the kind of version that only tells. Until then, `TERMS_VERSIONS` holds only versions that ask for acceptance.
+
 ## 2026-12-23 — Properties and the captor
 
 Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:**

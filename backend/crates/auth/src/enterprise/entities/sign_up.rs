@@ -24,12 +24,17 @@ pub struct SignUp {
     name: String,
     email: Email,
     phone: Phone,
+    terms_version: String,
     marketing_consent: bool,
     created_at: OffsetDateTime,
 }
 
 impl SignUp {
-    pub fn new(data: SignUpData<'_>, now: OffsetDateTime) -> Result<Self, UseCaseError> {
+    pub fn new(
+        data: SignUpData<'_>,
+        terms_in_force: &str,
+        now: OffsetDateTime,
+    ) -> Result<Self, UseCaseError> {
         let name = data.name.trim();
         if name.is_empty() || name.chars().any(char::is_control) {
             return Err(UseCaseError::validation("name", "Informe seu nome."));
@@ -49,7 +54,7 @@ impl SignUp {
                 "Para continuar, aceite os termos.",
             ));
         }
-        if data.terms_version != TERMS_VERSION {
+        if data.terms_version != terms_in_force {
             return Err(UseCaseError::validation(
                 "terms",
                 "Os termos mudaram. Atualize a página, leia de novo e aceite.",
@@ -63,6 +68,7 @@ impl SignUp {
             name: name.to_string(),
             email,
             phone,
+            terms_version: data.terms_version.to_string(),
             marketing_consent: data.marketing_consent,
             created_at: now,
         })
@@ -82,6 +88,10 @@ impl SignUp {
 
     pub fn phone(&self) -> &Phone {
         &self.phone
+    }
+
+    pub fn terms_version(&self) -> &str {
+        &self.terms_version
     }
 
     pub fn marketing_consent(&self) -> bool {
@@ -114,7 +124,7 @@ mod tests {
 
     #[test]
     fn a_valid_sign_up_keeps_the_trimmed_name() {
-        let sign_up = SignUp::new(data(), clock::now()).unwrap();
+        let sign_up = SignUp::new(data(), TERMS_VERSION, clock::now()).unwrap();
         assert_eq!(sign_up.name(), "Ana Inventada");
         assert_eq!(sign_up.phone().as_e164(), "+5562900000000");
     }
@@ -202,7 +212,9 @@ mod tests {
                 "marketing_consent",
             ),
         ] {
-            let error = SignUp::new(invalid, clock::now()).err().unwrap();
+            let error = SignUp::new(invalid, TERMS_VERSION, clock::now())
+                .err()
+                .unwrap();
             assert_eq!(error.status().as_u16(), 422);
             assert_eq!(error.body().error.field.as_deref(), Some(field));
         }

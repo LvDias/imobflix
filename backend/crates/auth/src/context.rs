@@ -16,14 +16,16 @@ use crate::application::repositories::traits::{MemberRepository, SessionReposito
 use crate::application::session_starter::SessionStarter;
 use crate::application::two_factor_codes::TwoFactorCodes;
 use crate::application::usecases::sign_up::code_delivery::{CodeDelivery, CodeFlow};
-use crate::enterprise::entities::ActiveAccount;
+use crate::application::usecases::terms::TermsCheck;
+use crate::enterprise::entities::{ActiveAccount, TermsSchedule};
 use crate::enterprise::value_objects::{Email, Role};
 use crate::infra::crypto::{
     AccessTokenKeys, Argon2PasswordHasher, AuthKeys, AwsLcSecrets, AwsLcTotp,
 };
 use crate::infra::database::{
     PostgresMemberRepository, PostgresNoticeRepository, PostgresRateLimitRepository,
-    PostgresSessionRepository, PostgresSignUpRepository, PostgresUserRepository,
+    PostgresSessionRepository, PostgresSignUpRepository, PostgresTermsRepository,
+    PostgresUserRepository,
 };
 
 #[derive(Clone)]
@@ -31,6 +33,7 @@ pub struct AuthConfig {
     pub keys: AuthKeys,
     pub access_token_keys: AccessTokenKeys,
     pub limits: AuthLimits,
+    pub terms: TermsSchedule,
     pub trusted_proxies: Vec<IpNet>,
     pub evolution_webhook_key: Option<String>,
     pub phone_code_budget: PhoneCodeBudget,
@@ -123,6 +126,9 @@ impl AuthContext {
             .active_account(user, clock::now())
             .await?
             .ok_or(UseCaseError::Unauthorized)?;
+        if self.terms_check().is_outdated(user.user_id).await? {
+            return Err(UseCaseError::TermsOutdated);
+        }
         match account {
             ActiveAccount::Chosen(member) if member.workspace_id() == workspace_id => {
                 Ok(member.actor(Channel::Assistant))
@@ -130,6 +136,13 @@ impl AuthContext {
             ActiveAccount::Chosen(_) => Err(UseCaseError::WorkspaceChanged),
             ActiveAccount::ChoiceRequired => Err(UseCaseError::WorkspaceChoiceRequired),
             ActiveAccount::Missing => Err(UseCaseError::WorkspaceRequired),
+        }
+    }
+
+    pub(crate) fn terms_check(&self) -> TermsCheck {
+        TermsCheck {
+            schedule: self.config.terms.clone(),
+            terms_repository: Arc::new(PostgresTermsRepository::new(self.pool.clone())),
         }
     }
 
