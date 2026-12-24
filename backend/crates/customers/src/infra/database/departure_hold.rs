@@ -126,6 +126,28 @@ pub async fn of_contact(
     .await?)
 }
 
+/// Who is held stays for the deals of that departure only. Call it with the customers locked.
+pub async fn refuse_another_deal(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_ids: &[Uuid],
+) -> Result<(), UseCaseError> {
+    let is_held: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM customers.departure_contacts \
+         WHERE workspace_id = $1 AND contact_id = ANY ($2) AND left_at IS NULL)",
+    )
+    .bind(workspace_id)
+    .bind(contact_ids)
+    .fetch_one(conn)
+    .await?;
+    if is_held {
+        return Err(UseCaseError::Refused(
+            "Este cliente está retido e não entra em outro negócio.".into(),
+        ));
+    }
+    Ok(())
+}
+
 pub fn refuse_unconfirmed(left: bool, is_confirmed: bool) -> Result<(), UseCaseError> {
     if left && !is_confirmed {
         return Err(UseCaseError::validation(

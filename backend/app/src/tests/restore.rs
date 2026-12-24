@@ -472,6 +472,7 @@ async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
             "deal left without anyone",
             "deal of a broker who left, created after the backup",
             "file of a broker who left, sent after the backup",
+            "held deal closed after the backup",
             "membership to invite again",
             "person signed up after the backup",
             "person taken out of a deal after the backup",

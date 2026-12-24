@@ -2392,6 +2392,11 @@ async fn nothing_of_a_held_customer_is_removed_emptied_or_handed_over(pool: PgPo
     let before = snapshot(&pool).await;
     let empty = with_version(&router, &of_ana, &contact, json!({ "rg": null })).await;
     let ask = json!({ "reason": "Ficou com a imobiliária" });
+    let joined = format!("/api/deals/{of_agency}");
+    let parties = json!({ "parties": [
+        { "contact_id": agencys, "role": "buyer" }, { "contact_id": held, "role": "co_buyer" },
+    ] });
+    let parties = with_version(&router, &of_ana, &joined, parties).await;
     let refused = [
         ("DELETE", contact.clone(), Value::Null),
         ("DELETE", format!("/api/deals/{sale}"), Value::Null),
@@ -2402,6 +2407,8 @@ async fn nothing_of_a_held_customer_is_removed_emptied_or_handed_over(pool: PgPo
             Value::Null,
         ),
         ("PATCH", contact.clone(), empty),
+        ("POST", "/api/deals".into(), json!({ "contact_id": held })),
+        ("PATCH", joined, parties),
         ("POST", format!("{contact}/ownership-requests"), ask),
     ];
     for (method, uri, body) in refused {
@@ -2414,6 +2421,19 @@ async fn nothing_of_a_held_customer_is_removed_emptied_or_handed_over(pool: PgPo
         );
     }
     assert_eq!(snapshot(&pool).await, before);
+    let another = json!({ "contact_id": agencys });
+    create(&router, &of_ana, "/api/deals", another).await;
+
+    let (_, record) = get_as(&router, &of_ana, &contact).await;
+    let whatsapp = record["data"]["whatsapp"].as_str().unwrap();
+    let form = site_forms::create_form(&router, &of_ana).await;
+    let sent = site_forms::visitor(whatsapp);
+    let visit = site_forms::Visit::new(form["key"].as_str().unwrap(), sent);
+    assert_eq!(visit.send(&router).await.status, 202);
+    let who = "SELECT string_agg(c.ownership || ' ' || (p.contact_id = l.contact_id), ', ') \
+        FROM customers.contacts c JOIN customers.deal_parties p ON p.contact_id = c.id \
+        CROSS JOIN customers.departure_contacts l WHERE c.name = 'Visitante Secreto'";
+    assert_eq!(text(&pool, who).await, "agency false");
 
     let lose = json!({ "reason": "gave_up" });
     on_deal(&router, &of_ana, of_agency, "lose", lose).await;
