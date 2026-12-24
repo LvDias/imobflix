@@ -111,11 +111,21 @@ impl EraseOriginalsUseCase {
 
     /// Whether one of them was kept for being the last copy.
     async fn erase_shared_files(&self, now: OffsetDateTime) -> Result<bool, UseCaseError> {
-        let mut was_kept = false;
+        let (mut was_kept, mut unread) = (false, 0);
         for of in self.originals.shared_files().await? {
+            let lost = match self.originals.lost_shared_files(of, now).await {
+                Ok(lost) => lost,
+                Err(error) => {
+                    let deal_id = of.deal_id;
+                    tracing::error!(%deal_id, %error, "the files of who left were not erased, will run again");
+                    was_kept = true;
+                    continue;
+                }
+            };
             let mut gone = Vec::new();
-            for file in self.originals.lost_shared_files(of, now).await? {
+            for file in lost {
                 let found = self.storage.read(of.workspace_id, &file.storage_key).await;
+                unread = if found.is_err() { unread + 1 } else { 0 };
                 if matches!(found, Ok(None)) {
                     gone.push(file.document_id);
                     continue;
@@ -123,6 +133,9 @@ impl EraseOriginalsUseCase {
                 was_kept = true;
                 let document_id = file.document_id;
                 tracing::error!(%document_id, "a file of who left was kept: it was decided as lost, and the agency may have it");
+                if unread == MAX_UNREAD_IN_A_ROW {
+                    return Ok(was_kept);
+                }
             }
             match self.originals.erase_shared_files(of, &gone, now).await {
                 Ok(keys) => self.delete(of.workspace_id, &keys).await,

@@ -466,12 +466,13 @@ async fn with_a_file_of_nobody(pool: PgPool) -> (Asked, Package) {
 }
 
 const DECIDE: &str = "INSERT INTO customers.departure_losses (id, workspace_id, departure_id, contact_id, files, \
-     reason, decided_by, decided_at) SELECT gen_random_uuid(), workspace_id, departure_id, contact_id, 1, $1, 'Luan', \
-     $2 FROM customers.departure_contacts";
+     reason, decided_by, decided_at, document_id) \
+     SELECT gen_random_uuid(), workspace_id, departure_id, contact_id, 1, $1, 'Luan', $2, $3 \
+     FROM customers.departure_contacts";
 
 impl Asked {
-    async fn decide(&self, reason: &str, at: OffsetDateTime) {
-        let decided = sqlx::query(DECIDE).bind(reason).bind(at);
+    async fn decide(&self, reason: &str, at: OffsetDateTime, document_id: Option<Uuid>) {
+        let decided = sqlx::query(DECIDE).bind(reason).bind(at).bind(document_id);
         decided.execute(&self.pool).await.unwrap();
     }
 }
@@ -483,7 +484,7 @@ async fn a_file_of_nobody_goes_24_hours_after_the_decision(pool: PgPool) {
     let later = now + time::Duration::DAY;
     asked.originals_at(now).await;
     assert_eq!(text(&asked.pool, DOCUMENTS).await, "1", "nobody decided");
-    asked.decide("by_hand", now).await;
+    asked.decide("by_hand", now, None).await;
     asked.originals_at(later - time::Duration::MINUTE).await;
     assert_eq!(text(&asked.pool, DOCUMENTS).await, "1");
     asked
@@ -492,7 +493,7 @@ async fn a_file_of_nobody_goes_24_hours_after_the_decision(pool: PgPool) {
     asked.originals_at(later).await;
     assert_eq!(text(&asked.pool, DOCUMENTS).await, "1", "undone");
 
-    asked.decide("by_hand", now).await;
+    asked.decide("by_hand", now, None).await;
     asked.originals_at(later).await;
     assert_eq!(
         text(&asked.pool, DOCUMENTS).await,
@@ -506,7 +507,25 @@ async fn a_file_of_nobody_goes_24_hours_after_the_decision(pool: PgPool) {
 async fn a_file_of_nobody_that_is_back_is_kept(pool: PgPool) {
     let (mut asked, of) = with_a_file_of_nobody(pool).await;
     let now = clock::now() + time::Duration::days(40);
-    asked.decide("lost", now).await;
+    asked.decide("lost", now, None).await;
+    let later = now + time::Duration::DAY;
+    asked.is_kept_until_the_original_is_gone(&of, later).await;
+}
+
+/// Decided while they waited, so by the id, which stays after the arrival.
+#[sqlx::test(migrations = false)]
+async fn a_file_of_nobody_decided_by_its_id_is_kept_too(pool: PgPool) {
+    let (mut asked, of) = with_a_file_of_nobody(pool).await;
+    // Another name, so that only the id finds it.
+    asked
+        .run(
+            "UPDATE customers.contact_documents SET file_name = 'cpf.pdf' WHERE contact_id IS NULL",
+        )
+        .await;
+    let file = "SELECT id::text FROM customers.contact_documents WHERE contact_id IS NULL AND deleted_at IS NULL";
+    let file = text(&asked.pool, file).await.parse().unwrap();
+    let now = clock::now() + time::Duration::days(40);
+    asked.decide("lost", now, Some(file)).await;
     let later = now + time::Duration::DAY;
     asked.is_kept_until_the_original_is_gone(&of, later).await;
 }
