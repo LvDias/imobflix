@@ -915,9 +915,13 @@ async fn a_customer_removed_before_the_departure_is_anonymized_without_a_request
 }
 
 /// Three customers of Bia with a proposal in progress, one who goes, and Bia out of the agency.
-/// With the session of the owner.
-async fn held_customers(pool: &PgPool, router: &Router, app: &PgPool) -> ([Uuid; 3], Uuid, String) {
-    let (workspace_id, [ana, bia, _]) = agency(pool).await;
+/// With the sessions of the owner and of a colleague.
+async fn held_customers(
+    pool: &PgPool,
+    router: &Router,
+    app: &PgPool,
+) -> ([Uuid; 3], Uuid, [String; 2]) {
+    let (workspace_id, [ana, bia, caio]) = agency(pool).await;
     let [of_ana, of_bia] = [ana.sign_in(router).await, bia.sign_in(router).await];
     let mut held = Vec::new();
     for name in ["Retido Um", "Retido Dois", "Retido Três"] {
@@ -961,7 +965,8 @@ async fn held_customers(pool: &PgPool, router: &Router, app: &PgPool) -> ([Uuid;
     leave(app, workspace_id, &bia, bia_id, version(&mine))
         .await
         .unwrap();
-    (held.try_into().unwrap(), goes, of_ana)
+    let of_caio = caio.sign_in(router).await;
+    (held.try_into().unwrap(), goes, [of_ana, of_caio])
 }
 
 #[sqlx::test(migrations = false)]
@@ -1001,7 +1006,7 @@ async fn a_request_to_erase_a_held_customer_also_erases_what_would_go(pool: PgPo
 async fn no_request_to_erase_is_opened_about_who_left_without_a_way_to_contest(pool: PgPool) {
     let app = app_role_pool(&pool).await;
     let router = router(app.clone());
-    let ([_, _, held], goes, of_ana) = held_customers(&pool, &router, &app).await;
+    let ([_, _, held], goes, [of_ana, _]) = held_customers(&pool, &router, &app).await;
     let password: (&str, &[u8]) = ("current_password", PASSWORD.as_bytes());
     let reason: (&str, &[u8]) = ("reason", b"A pessoa pediu");
     let block: (&str, &[u8]) = ("block", b"profession");
@@ -1032,7 +1037,7 @@ async fn no_request_to_erase_is_opened_about_who_left_without_a_way_to_contest(p
 async fn the_export_of_a_held_customer_has_the_old_value_once_and_not_the_departure(pool: PgPool) {
     let app = app_role_pool(&pool).await;
     let router = router(app.clone());
-    let ([_, _, held], goes, of_ana) = held_customers(&pool, &router, &app).await;
+    let ([_, _, held], goes, [of_ana, _]) = held_customers(&pool, &router, &app).await;
     let uri = format!("/api/contacts/{held}");
     let exported = async || {
         let exports = format!("{uri}/exports");
@@ -1069,22 +1074,23 @@ async fn the_export_of_a_held_customer_has_the_old_value_once_and_not_the_depart
 async fn a_held_customer_is_never_merged_and_who_left_is_as_nobody(pool: PgPool) {
     let app = app_role_pool(&pool).await;
     let router = router(app.clone());
-    let ([_, _, held], goes, of_ana) = held_customers(&pool, &router, &app).await;
+    let ([_, _, held], goes, [of_ana, of_caio]) = held_customers(&pool, &router, &app).await;
     let other = register(&router, &of_ana, "Outro cadastro", Some("agency")).await;
-    let merge = async |kept: Uuid, removed: Uuid| {
+    let of_colleague = register(&router, &of_caio, "Cliente do Caio", Some("me")).await;
+    let merge = async |session: &str, kept: Uuid, removed: Uuid| {
         let mut versions = [1, 1];
         for (version, id) in versions.iter_mut().zip([kept, removed]) {
-            let (_, read) = get_as(&router, &of_ana, &format!("/api/contacts/{id}")).await;
+            let (_, read) = get_as(&router, session, &format!("/api/contacts/{id}")).await;
             *version = read["data"]["version"].as_i64().unwrap_or(1);
         }
         let body =
             json!({ "version": versions[0], "other_id": removed, "other_version": versions[1] });
         let uri = format!("/api/contacts/{kept}/merge");
-        call(&router, &of_ana, "POST", &uri, body).await
+        call(&router, session, "POST", &uri, body).await
     };
     let before = snapshot(&pool).await;
     for (kept, removed) in [(held, other), (other, held)] {
-        let (status, answer) = merge(kept, removed).await;
+        let (status, answer) = merge(&of_ana, kept, removed).await;
         let message = "Este cliente está em um negócio retido e não pode ser unido.";
         assert_eq!(
             (
@@ -1095,10 +1101,13 @@ async fn a_held_customer_is_never_merged_and_who_left_is_as_nobody(pool: PgPool)
             (409, &json!("refused"), &json!(message))
         );
     }
-    let nobody = merge(other, Uuid::now_v7()).await;
+    let nobody = merge(&of_ana, other, Uuid::now_v7()).await;
     assert_eq!(nobody.0, 404);
-    assert_eq!(merge(other, goes).await, nobody);
-    assert_eq!(merge(goes, other).await, nobody);
+    assert_eq!(merge(&of_ana, other, goes).await, nobody);
+    assert_eq!(merge(&of_ana, goes, other).await, nobody);
+    for (kept, removed) in [(of_colleague, held), (held, of_colleague)] {
+        assert_eq!(merge(&of_caio, kept, removed).await, nobody);
+    }
     assert_eq!(snapshot(&pool).await, before);
 }
 
