@@ -50,7 +50,7 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `FILE_UPLOADS_AT_ONCE`, `FILE_UPLOADS_AT_ONCE_PER_ACCOUNT`, `FILE_UPLOADS_AT_ONCE_PER_PERSON` | leave out: 10 files being sent at the same time in the whole API, 3 per account and 2 per person, for a small server. Each takes up to 20 MB of memory. Each must be larger than the next |
 | `FILE_UPLOAD_SECONDS` | leave out: 120 seconds to send one file. Keep it below the 5 minutes of `read_body` in the Caddyfile |
 | `PROPERTY_PHOTOS_PER_PERSON_PER_HOUR` | leave out: 120 photos of properties per person in an hour, apart from the daily limits above |
-| `PROPERTY_PHOTOS_MAX_GB`, `PROPERTY_PHOTOS_TOTAL_GB` | leave out: 10 GB of photos of properties per account and 20 GB in the whole server, originals and versions. **Before `PROPERTIES_ENABLED`, measure the free disk (`df -h /`) and the time of the backup, and choose the second one.** Whatever the numbers, sending stops when the disk has less than 20% free, and nothing is erased |
+| `PROPERTY_PHOTOS_MAX_GB`, `PROPERTY_PHOTOS_TOTAL_GB` | leave out: 10 GB of photos of properties per account and 20 GB in the whole server, originals and versions. **Before `PROPERTIES_ENABLED`, measure the free disk (`df -h /`) and the time of the backup, and choose the second one. Measure the free memory too (`free -m`, column `available`): preparing one photo uses about 300 MB.** Whatever the numbers, sending stops when the disk has less than 20% free, and nothing is erased |
 | `EASYPANEL_PROXY` | leave out in the first deploy; see section 5 |
 | `AUTH_HMAC_KEY`, `AUTH_ENCRYPTION_KEY`, `AUTH_JWT_KEY` | three different secrets |
 | `AUTH_JWT_PREVIOUS_KEY` | leave out: only while `AUTH_JWT_KEY` is being changed (`access-token-keys.md`) |
