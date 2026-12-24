@@ -67,7 +67,7 @@ async function mockSecurity(context: BrowserContext) {
 }
 
 async function withConversations(context: BrowserContext) {
-  const assistant: Schemas["AssistantDto"] = {
+  const assistant = {
     status: "on",
     text_version: 1,
     accepted: true,
@@ -76,7 +76,7 @@ async function withConversations(context: BrowserContext) {
     enabled_at: null,
     enabled_by_name: null,
     personal_books: null,
-  };
+  } satisfies Partial<Schemas["AssistantDto"]>;
   await context.route("**/api/assistant", (route) => route.fulfill({ json: { data: assistant } }));
 }
 
