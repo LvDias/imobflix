@@ -32,7 +32,7 @@ Above everything, neutral. A version that asks for acceptance: "Os Termos de uso
 
 - Nothing typed: any reading or change of page goes to `/novos-termos`, and comes back after the acceptance.
 - Something typed: the page stays and stops reading by itself. The form says "Os Termos de uso mudaram. Aceite a versão nova para salvar.", politely, with "Ver e aceitar" in a new tab. New forms outside `FormSheet` need `<TermsChanged dirty={…} />` above their button.
-- The page stays and no form on the screen says it (a field already saved, a form without the notice, something typed in a page that Next keeps hidden): `TermsPageNotice`, on top, "Os Termos de uso mudaram. Aceite a versão nova para continuar."
+- The page stays and no form on the screen says it (a field already saved, a form without the notice, something typed in a page that Next keeps hidden): `TermsPageNotice`, on top, "Os Termos de uso mudaram. Aceite a versão nova para continuar." It follows the scroll only on screens of 600 px of height or more, where `scroll-padding-top` grows with it.
 - `/criar-conta` and `/convite` go to the terms only on opening. Later they stay, and the refusal has the link.
 - A refused save: `SaveFailure` says "Nada foi salvo. …", with the focus. When the other tab accepts and the person comes back: "Aceite registrado. Agora salve de novo." Only the click sends, with the same account and version. A password is cleared: "Digite a senha de novo."
 - The account of the page is compared with `active_workspace_id`: whoever lost it meanwhile, or has another one active, loses the page at once, also with something typed, and so does the stopped copy.

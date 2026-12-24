@@ -40,38 +40,47 @@ export function AppShell({
       <AccountSwitcher accounts={accounts} activeId={user.workspace.id} creatable={newAccountsFor(user)} side={side} />
     );
 
-  if (user && !user.workspace) {
-    return (
-      <>
-        <header className="flex h-14 items-center border-b bg-background px-4 text-base font-semibold">{brandName}</header>
-        <main id="conteudo" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-6">
-          {children}
-        </main>
-      </>
-    );
-  }
+  // One tree for both: the account may come with the page open, and what was typed in it has to stay.
+  const hasMenu = !user || Boolean(user.workspace);
   return (
-    <div className="min-h-dvh lg:pl-60">
-      <a
-        href="#conteudo"
-        className="sr-only z-[60] rounded-md bg-background px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+    <div className={hasMenu ? "min-h-dvh lg:pl-60" : undefined}>
+      {hasMenu && (
+        <a
+          href="#conteudo"
+          className="sr-only z-[60] rounded-md bg-background px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+        >
+          Pular para o conteúdo
+        </a>
+      )}
+      {hasMenu && (
+        <Sidebar
+          account={switcher("left")}
+          pathname={pathname} items={navItems.filter(hasPlace)} allowed={allowed} counters={counters} help={help?.sidebar} />
+      )}
+      {hasMenu ? (
+        <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-3 border-b bg-background px-4 lg:hidden">
+          <Link href="/" className="mr-auto shrink-0 text-base font-semibold">
+            {brandName}
+          </Link>
+          {switcher("bottom")}
+          {help?.bar}
+        </header>
+      ) : (
+        <header className="flex h-14 items-center border-b bg-background px-4 text-base font-semibold">{brandName}</header>
+      )}
+      <main
+        id="conteudo"
+        tabIndex={-1}
+        className={cn(
+          "mx-auto w-full max-w-6xl px-4 py-6",
+          hasMenu && "pb-24 in-data-account-changed:pb-68 has-data-full-width:max-w-none md:px-6 lg:px-8 lg:pb-6",
+        )}
       >
-        Pular para o conteúdo
-      </a>
-      <Sidebar
-        account={switcher("left")}
-        pathname={pathname} items={navItems.filter(hasPlace)} allowed={allowed} counters={counters} help={help?.sidebar} />
-      <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-3 border-b bg-background px-4 lg:hidden">
-        <Link href="/" className="mr-auto shrink-0 text-base font-semibold">
-          {brandName}
-        </Link>
-        {switcher("bottom")}
-        {help?.bar}
-      </header>
-      <main id="conteudo" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-6 pb-24 in-data-account-changed:pb-68 has-data-full-width:max-w-none md:px-6 lg:px-8 lg:pb-6">
         {children}
       </main>
-      <BottomBar pathname={pathname} items={direct} more={more} allowed={allowed} counters={counters} help={help?.more} />
+      {hasMenu && (
+        <BottomBar pathname={pathname} items={direct} more={more} allowed={allowed} counters={counters} help={help?.more} />
+      )}
     </div>
   );
 }
