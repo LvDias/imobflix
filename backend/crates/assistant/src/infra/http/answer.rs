@@ -94,9 +94,14 @@ impl From<Asked> for AnswerEventDto {
                 Answer::Refused => error("answer_refused", REFUSED),
                 Answer::Cut | Answer::Stopped => error("answer_cut", CUT),
             },
-            Ok(Err(UseCaseError::ExternalService(_) | UseCaseError::Internal(_))) | Err(_) => {
-                error("no_answer", NO_ANSWER)
-            }
+            // `Refused` is a wait for a lock that ran out. It says that nothing changed, and here the
+            // question is already stored.
+            Ok(Err(
+                UseCaseError::ExternalService(_)
+                | UseCaseError::Internal(_)
+                | UseCaseError::Refused(_),
+            ))
+            | Err(_) => error("no_answer", NO_ANSWER),
             Ok(Err(refused)) => {
                 let told = refused.body().error;
                 error(told.code, &told.message)
@@ -142,4 +147,23 @@ pub async fn answer_lines(
 fn line(event: &AnswerEventDto) -> Result<String, Infallible> {
     let event = serde_json::to_string(event).unwrap_or_default();
     Ok(format!("{event}\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_ends_an_answer_after_it_started_never_says_that_nothing_changed() {
+        for (error, expected) in [
+            (UseCaseError::Refused("nada mudou".into()), "no_answer"),
+            (UseCaseError::Internal("x".into()), "no_answer"),
+            (UseCaseError::WorkspaceChanged, "workspace_changed"),
+        ] {
+            let ended: Asked = Ok(Err(error));
+            let event = serde_json::to_value(AnswerEventDto::from(ended)).unwrap();
+            assert_eq!(event["code"], expected, "{event}");
+            assert!(!event.to_string().contains("nada mudou"), "{event}");
+        }
+    }
 }
