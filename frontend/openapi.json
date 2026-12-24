@@ -21829,11 +21829,11 @@
       },
       "DealPartyDto": {
         "type": "object",
+        "description": "whatsapp is null when this customer left the agency with a broker",
         "required": [
           "contact_id",
           "role",
           "name",
-          "whatsapp",
           "is_main"
         ],
         "properties": {
@@ -21861,7 +21861,10 @@
             "$ref": "#/components/schemas/PartyRoleDto"
           },
           "whatsapp": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

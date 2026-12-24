@@ -8,7 +8,7 @@ use uuid::Uuid;
 use super::activities;
 use super::hold_facts;
 use super::membership;
-use super::scope::push_sees_target;
+use super::scope::{push_sees_target, shown_name};
 use super::targets::{self, visible};
 use crate::application::repositories::traits::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
@@ -17,16 +17,22 @@ use crate::application::scope::Scope;
 use crate::application::usecases::follow_up::assignee_without_access;
 use crate::enterprise::entities::{Activity, FollowUp, FollowUpData, business_minute};
 
-const SELECT: &str = "SELECT t.id, t.workspace_id, t.contact_id, t.deal_id, t.assignee_id, t.action, \
+fn select(scope: Scope) -> String {
+    let name = shown_name("c", "d.closed_on IS NOT NULL", scope);
+    format!(
+        "SELECT t.id, t.workspace_id, t.contact_id, t.deal_id, t.assignee_id, t.action, \
      t.due_on, t.due_time, t.completed_at, \
-     (SELECT c.name FROM customers.contacts c \
+     (SELECT {name} FROM customers.contacts c \
+      LEFT JOIN customers.deals d ON d.workspace_id = t.workspace_id AND d.id = t.deal_id \
       WHERE c.workspace_id = t.workspace_id AND c.id = t.contact_id) AS contact_name, \
      (SELECT d.property_title FROM customers.deals d \
       WHERE d.workspace_id = t.workspace_id AND d.id = t.deal_id) AS property_title, \
      (SELECT array_remove(ARRAY[c.owner_member_id, c.assignee_member_id], NULL) FROM customers.contacts c \
       WHERE c.workspace_id = t.workspace_id AND c.id = t.contact_id) AS contact_members, \
      EXISTS (SELECT 1 FROM customers.deal_assignees a WHERE a.workspace_id = t.workspace_id \
-      AND a.deal_id = t.deal_id AND a.user_id = t.assignee_id) AS assignee_is_in_deal";
+      AND a.deal_id = t.deal_id AND a.user_id = t.assignee_id) AS assignee_is_in_deal"
+    )
+}
 
 pub struct PostgresFollowUpRepository {
     pool: PgPool,
@@ -80,9 +86,9 @@ async fn find(
     scope: Scope,
     id: Uuid,
 ) -> Result<Option<FollowUpRecord>, UseCaseError> {
-    let visible = visible(3, 4);
+    let (select, visible) = (select(scope), visible(3, 4));
     let row: Option<FollowUpRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{SELECT} FROM customers.follow_ups t \
+        "{select} FROM customers.follow_ups t \
          WHERE t.workspace_id = $1 AND t.id = $2 AND t.deleted_at IS NULL AND {visible}"
     )))
     .bind(scope.workspace_id())
@@ -235,7 +241,7 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         push_matching(&mut count, scope, filter);
         let total: i64 = count.build_query_scalar().fetch_one(&mut *conn).await?;
 
-        let mut query = QueryBuilder::new(SELECT);
+        let mut query = QueryBuilder::new(select(scope));
         push_matching(&mut query, scope, filter);
         query
             .push(" ORDER BY t.due_on, t.due_time, t.id LIMIT ")

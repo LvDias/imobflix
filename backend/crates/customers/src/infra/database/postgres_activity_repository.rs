@@ -6,7 +6,7 @@ use uuid::Uuid;
 use super::activities::{self, ActivityRow, COLUMNS};
 use super::hold_facts;
 use super::membership;
-use super::scope::{sees_contact, sees_deal};
+use super::scope::{sees_contact, sees_deal, shown_name};
 use super::targets::{self, visible};
 use crate::application::repositories::traits::{ActivityRepository, TimelineFilter, TimelineItem};
 use crate::application::scope::Scope;
@@ -93,6 +93,7 @@ impl ActivityRepository for PostgresActivityRepository {
         }
 
         let visible = visible(5, 6);
+        let name = shown_name("c", "d.closed_on IS NOT NULL", scope);
         let matching = format!(
             "FROM customers.activities t WHERE workspace_id = $1 AND deleted_at IS NULL AND {about} \
              AND ($3::boolean IS NULL OR (kind = ANY ($4)) = $3) AND {visible}"
@@ -110,7 +111,8 @@ impl ActivityRepository for PostgresActivityRepository {
                 .await?;
         let rows: Vec<TimelineRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {COLUMNS}, \
-             (SELECT c.name FROM customers.contacts c \
+             (SELECT {name} FROM customers.contacts c \
+              LEFT JOIN customers.deals d ON d.workspace_id = t.workspace_id AND d.id = t.deal_id \
               WHERE c.workspace_id = t.workspace_id AND c.id = t.contact_id) AS contact_name, \
              (SELECT d.property_title FROM customers.deals d \
               WHERE d.workspace_id = t.workspace_id AND d.id = t.deal_id) AS property_title \
