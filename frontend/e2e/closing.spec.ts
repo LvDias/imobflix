@@ -973,6 +973,29 @@ test.describe("the page left behind", () => {
       }
     }
 
+    test("lose: the reading of the sheet itself is refused while the board still has the card", async ({ page }) => {
+      await serve(page, ready);
+      const state = { isRefused: false };
+      const card = { ...openDeal, ...ready, customer: bia, checklist: { done: 0, total: 0 }, held_until: hold.until };
+      await page.route(/\/api\/deals\/board(\?|$)/, (route) => {
+        const deals = (stage: string) => (stage === card.stage_id ? [card] : []);
+        return route.fulfill({ json: { data: stages.map((stage) => ({ stage, deals: deals(stage.id), total: deals(stage.id).length })) } });
+      });
+      await page.route(`**/api/deals/${id}`, (route) =>
+        state.isRefused
+          ? route.fulfill({ status: 403, json: { error: { code: "forbidden", message: "x", field: null } } })
+          : route.fulfill({ json: { data: { ...openDeal, ...ready } } }),
+      );
+      await open(page, "/negocios", 1280);
+      await sendTo(page, "Perdido");
+      await sheet(page).getByRole("radio", { name: "Preço" }).click();
+      await goTo(page, "/configuracoes/perfil");
+      state.isRefused = true;
+      await page.goBack();
+      await expect(page.getByText("Este negócio não está mais disponível. O que você digitou não foi salvo.")).toHaveCount(1);
+      await expect(sheet(page)).toHaveCount(0);
+    });
+
     for (const [what, label, typed] of [
       ["the percentage untouched", undefined, undefined],
       ["an amount typed", "Honorários em reais", "9100"],
