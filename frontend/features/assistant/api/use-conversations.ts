@@ -1,0 +1,55 @@
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, ApiError } from "@/lib/api/client";
+import type { components } from "@/lib/api/schema";
+
+export type Conversation = components["schemas"]["ConversationDto"];
+
+const conversationsKey = ["assistant-conversations"];
+const conversationKey = (id: string) => ["assistant-conversation", id];
+
+export function useConversations() {
+  return useInfiniteQuery({
+    queryKey: conversationsKey,
+    initialPageParam: 1,
+    queryFn: async ({ pageParam, signal }) => {
+      const { data, error, response } = await api.GET("/api/assistant/conversations", {
+        params: { query: { page: pageParam, per_page: 20 } },
+        signal,
+      });
+      if (!data) throw new ApiError(response, error);
+      return data;
+    },
+    getNextPageParam: ({ meta }) => (meta.page * meta.per_page < meta.total ? meta.page + 1 : undefined),
+    // A conversation used meanwhile moves to the top and pushes another one to the next page, which repeats it.
+    select: ({ pages }) => [...new Map(pages.flatMap(({ data }) => data).map((one) => [one.id, one])).values()],
+  });
+}
+
+export function useConversation(id: string) {
+  return useQuery({
+    queryKey: conversationKey(id),
+    // What was read is not kept: the person may lose the access to it before opening it again.
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
+      const { data, error, response } = await api.GET("/api/assistant/conversations/{id}", {
+        params: { path: { id } },
+        signal,
+      });
+      if (response.status === 404) return null;
+      if (!data) throw new ApiError(response, error);
+      return data.data;
+    },
+  });
+}
+
+export function useEraseConversation() {
+  const client = useQueryClient();
+  return useMutation({
+    networkMode: "always",
+    mutationFn: async (id: string) => {
+      const { error, response } = await api.DELETE("/api/assistant/conversations/{id}", { params: { path: { id } } });
+      if (!response.ok) throw new ApiError(response, error);
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: conversationsKey }),
+  });
+}

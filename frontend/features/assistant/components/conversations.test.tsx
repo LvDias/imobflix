@@ -1,0 +1,217 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { toast } from "sonner";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createQueryClient } from "@/components/shared/providers";
+import { Toaster } from "@/components/ui/sonner";
+import type { components } from "@/lib/api/schema";
+import { server } from "@/test/server";
+import type { Assistant } from "../api/use-assistant";
+import type { Conversation } from "../api/use-conversations";
+import { AssistantEntry, AssistantProvider } from "./assistant-entry";
+import { AssistantPage } from "./assistant-page";
+
+vi.mock("@/lib/api/send", async (original) => ({
+  ...(await original<typeof import("@/lib/api/send")>()),
+  confirmPerson: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", notFound: vi.fn() }));
+
+const url = "*/api/assistant/conversations";
+const conversation = (id: string, changes: Partial<Conversation> = {}): Conversation => ({
+  id,
+  status: "open",
+  read_only_reason: null,
+  created_at: `2026-12-${id}T17:05:00Z`,
+  last_message_at: `2026-12-${id}T17:05:00Z`,
+  ...changes,
+});
+const hidden = { status: "unavailable", created_at: null, last_message_at: null } as const;
+const messages: components["schemas"]["ConversationMessageDto"][] = [
+  { id: "1", author: "person", text: "Quem ligar hoje?", created_at: "2026-12-23T17:05:00Z" },
+  { id: "2", author: "assistant", text: "<b>Bia</b>\nhttps://exemplo.com 11912345678", created_at: "2026-12-23T17:05:09Z" },
+];
+let assistant: Assistant;
+let conversations: Conversation[];
+const fail = (status: number) => HttpResponse.json({ error: { code: "error", message: "Erro" } }, { status });
+
+beforeEach(() => {
+  assistant = {
+    status: "off",
+    text_version: 1,
+    accepted: true,
+    can_manage: false,
+    has_conversations: true,
+    enabled_at: null,
+    enabled_by_name: null,
+    personal_books: null,
+  };
+  conversations = [conversation("23"), conversation("22", { status: "read_only", read_only_reason: "anonymized" })];
+  const workspace = { id: "conta", role: "broker", permissions: [] };
+  const workspaces = [{ id: "conta", name: "Conta Exemplo", kind: "agency", role: "broker" }];
+  server.use(
+    http.get("*/api/me", () => HttpResponse.json({ data: { id: "ana", name: "Ana Exemplo", workspace, workspaces } })),
+    http.get("*/api/assistant", () =>
+      HttpResponse.json({ data: { ...assistant, has_conversations: conversations.length > 0 } }),
+    ),
+    http.get(url, ({ request }) => {
+      const page = Number(new URL(request.url).searchParams.get("page"));
+      const data = conversations.slice((page - 1) * 20, page * 20);
+      return HttpResponse.json({ data, meta: { page, per_page: 20, total: conversations.length } });
+    }),
+    http.get(`${url}/:id`, ({ params }) => {
+      const found = conversations.find(({ id }) => id === params.id);
+      if (!found) return fail(404);
+      return HttpResponse.json({ data: { ...found, messages: found.status === "unavailable" ? [] : messages } });
+    }),
+    http.delete(`${url}/:id`, ({ params }) => {
+      conversations = conversations.filter(({ id }) => id !== params.id);
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+});
+afterEach(() => {
+  toast.dismiss();
+});
+
+const button = (name: string) => screen.findByRole("button", { name });
+const press = async (name: string) => userEvent.click(await button(name));
+async function openEntry() {
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <AssistantProvider>
+        <AssistantEntry place="bar" />
+      </AssistantProvider>
+      <Toaster />
+    </QueryClientProvider>,
+  );
+  await press("Ajuda com IA");
+}
+const erase = async (name: string) => {
+  await press(name);
+  await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Apagar conversa" }));
+};
+
+it.each<[Assistant["status"], boolean, string]>([
+  ["off", false, "A Ajuda com IA está desligada nesta conta. Você ainda pode ler e apagar as suas conversas."],
+  ["new_text", false, "A Ajuda com IA está parada até o titular aceitar o texto novo. Você ainda pode ler e apagar as suas conversas."],
+])("opens straight on the conversations while the chat is %s", async (status, can_manage, text) => {
+  assistant = { ...assistant, status, can_manage, accepted: false };
+  await openEntry();
+  expect(await screen.findByText(text)).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Suas conversas" })).toHaveFocus());
+  expect(await button("Conversa de 23/12/2026 14:05")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Voltar" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Antes de começar")).not.toBeInTheDocument();
+});
+
+it("moves from the notice to the conversations when the chat stops", async () => {
+  assistant = { ...assistant, status: "on", accepted: false };
+  server.use(
+    http.post("*/api/assistant/acceptances", () => {
+      assistant = { ...assistant, status: "off" };
+      return fail(409);
+    }),
+  );
+  await openEntry();
+  await press("Continuar");
+  expect(await screen.findByText(/^A Ajuda com IA está desligada nesta conta\./)).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Suas conversas" })).toHaveFocus();
+});
+
+it("takes the owner from the page to their conversations, with the way to the new text", async () => {
+  assistant = { ...assistant, status: "new_text", can_manage: true };
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <AssistantProvider>
+        <AssistantPage />
+      </AssistantProvider>
+    </QueryClientProvider>,
+  );
+  await press("Ver as minhas conversas");
+  expect(await screen.findByText(/^A Ajuda com IA está parada até você aceitar o texto novo\./)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Ler e aceitar" })).toHaveAttribute("href", "/configuracoes/ajuda-com-ia");
+});
+
+it("reads a conversation as plain text, says why it is closed, and goes back", async () => {
+  await openEntry();
+  await press("Conversa de 22/12/2026 14:05 Só leitura");
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Conversa de 22/12/2026 14:05" })).toHaveFocus());
+  const [asked, answered] = within(screen.getByRole("dialog")).getAllByRole("listitem");
+  expect(asked).toHaveTextContent("Você: Quem ligar hoje?");
+  expect(answered).toHaveTextContent("Ajuda com IA: <b>Bia</b> https://exemplo.com 11912345678");
+  expect(within(answered).queryByRole("link")).not.toBeInTheDocument();
+  expect(screen.getByText(/^Os dados de um cliente citado aqui foram apagados\./)).toBeInTheDocument();
+  await press("Voltar");
+  expect(await screen.findByRole("heading", { name: "Suas conversas" })).toHaveFocus();
+});
+
+it("only lets erase what the person no longer sees", async () => {
+  conversations = [conversation("23", hidden)];
+  await openEntry();
+  expect(await screen.findByText("Conversa indisponível")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Conversa indisponível" })).not.toBeInTheDocument();
+  await erase("Apagar conversa indisponível");
+  expect(await screen.findByText("Nenhuma conversa guardada")).toBeInTheDocument();
+});
+
+it("takes the messages off the screen when the conversation is lost before it opens", async () => {
+  await openEntry();
+  const row = await button("Conversa de 23/12/2026 14:05");
+  conversations = [conversation("23", hidden)];
+  await userEvent.click(row);
+  expect(await screen.findByText("Esta conversa não está mais disponível.")).toHaveFocus();
+  expect(screen.queryByText(/Quem ligar hoje/)).not.toBeInTheDocument();
+});
+
+it("erases one by one, and the entry leaves only after the sheet closes", async () => {
+  await openEntry();
+  await erase("Apagar conversa de 23/12/2026 14:05");
+  expect(await screen.findByText("Conversa apagada.")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText("Conversa de 23/12/2026 14:05")).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Suas conversas" })).toHaveFocus());
+  await erase("Apagar conversa de 22/12/2026 14:05");
+  expect(await screen.findByText("Nenhuma conversa guardada")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Suas conversas" })).toHaveFocus());
+  await press("Fechar");
+  await waitFor(() => expect(screen.queryByText("Ajuda com IA")).not.toBeInTheDocument());
+});
+
+it("keeps the conversation when erasing fails", async () => {
+  server.use(http.delete(`${url}/:id`, () => fail(500)));
+  await openEntry();
+  await erase("Apagar conversa de 23/12/2026 14:05");
+  expect(await screen.findByText(/^Não foi possível concluir\./)).toBeInTheDocument();
+  expect(await button("Conversa de 23/12/2026 14:05")).toBeInTheDocument();
+});
+
+it("loads 20 at a time and moves to the first new one", async () => {
+  conversations = Array.from({ length: 21 }, (_, index) => conversation(String(index + 1).padStart(2, "0")));
+  await openEntry();
+  await press("Carregar mais");
+  await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(21));
+  await waitFor(() => expect(screen.getAllByRole("listitem")[20]).toHaveFocus());
+  expect(screen.queryByRole("button", { name: "Carregar mais" })).not.toBeInTheDocument();
+});
+
+it("recovers from a list and a conversation that did not load", async () => {
+  server.use(http.get(url, () => fail(422), { once: true }), http.get(`${url}/:id`, () => fail(422), { once: true }));
+  await openEntry();
+  expect(await screen.findByText("Não foi possível carregar as conversas.")).toBeInTheDocument();
+  await press("Tentar de novo");
+  await press("Conversa de 23/12/2026 14:05");
+  expect(await screen.findByText("Não foi possível carregar a conversa.")).toBeInTheDocument();
+  await press("Tentar de novo");
+  expect(await screen.findByText(/Quem ligar hoje/)).toBeInTheDocument();
+});
+
+it("has the conversations one step away while the chat is on", async () => {
+  assistant = { ...assistant, status: "on" };
+  await openEntry();
+  await press("Conversas");
+  expect(await screen.findByRole("heading", { name: "Suas conversas" })).toHaveFocus();
+  await press("Voltar");
+  expect(await screen.findByText("Disponível em breve")).toBeInTheDocument();
+});

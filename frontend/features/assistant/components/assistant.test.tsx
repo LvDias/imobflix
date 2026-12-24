@@ -23,7 +23,16 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const off: Assistant = { status: "off", text_version: 1, accepted: false, can_manage: true };
+const off: Assistant = {
+  status: "off",
+  text_version: 1,
+  accepted: false,
+  can_manage: true,
+  has_conversations: false,
+  enabled_at: null,
+  enabled_by_name: null,
+  personal_books: null,
+};
 const accounts = [{ id: "conta", name: "Conta Exemplo", kind: "individual", role: "owner" }];
 let workspaces: typeof accounts;
 let assistant: Assistant | null;
@@ -63,6 +72,7 @@ beforeEach(() => {
     }),
     http.post("*/api/assistant/acceptances", async ({ request }) => {
       sent.push(await request.json());
+      assistant = assistant && { ...assistant, accepted: true };
       return new HttpResponse(null, { status: 204 });
     }),
   );
@@ -305,6 +315,51 @@ describe("the page", () => {
     expect(await screen.findByText("Versão 1")).toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["Bia Exemplo", "Ligada em 23/12/2026 14:05 por Bia Exemplo."],
+    [null, "Ligada em 23/12/2026 14:05."],
+  ])("says since when, also when who turned it on left: %s", async (enabled_by_name, text) => {
+    assistant = { ...off, status: "on", enabled_at: "2026-12-23T17:05:00Z", enabled_by_name };
+    show(<AssistantPage />);
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it("saves the personal book at once, and puts it back when it fails", async () => {
+    assistant = { ...off, status: "on", personal_books: { exists: true, enabled: false } };
+    let works = true;
+    server.use(
+      http.put("*/api/assistant/personal-books", async ({ request }) => {
+        const body = (await request.json()) as { enabled: boolean };
+        sent.push(body);
+        if (!works) return fail(500);
+        assistant = { ...off, status: "on", personal_books: { exists: true, ...body } };
+        return answer();
+      }),
+    );
+    show(<AssistantPage />);
+    const book = await screen.findByRole("checkbox", { name: "Deixar a Ajuda com IA ler o meu financeiro pessoal" });
+    expect(book).not.toBeChecked();
+    await userEvent.click(book);
+    await waitFor(() => expect(book).toHaveAttribute("aria-disabled", "false"));
+    expect(book).toBeChecked();
+    works = false;
+    await userEvent.click(book);
+    expect(await screen.findByText(/^Não foi possível concluir\./)).toBeInTheDocument();
+    expect(book).toBeChecked();
+    expect(sent).toEqual([{ enabled: true }, { enabled: false }]);
+  });
+
+  it.each<[string, Partial<Assistant>]>([
+    ["off", { personal_books: { exists: true, enabled: true } }],
+    ["without a personal book", { status: "on", personal_books: { exists: false, enabled: false } }],
+    ["for who does not manage it", { status: "on", can_manage: false }],
+  ])("does not offer the personal book %s", async (_name, given) => {
+    assistant = { ...off, ...given };
+    show(<AssistantPage />);
+    expect(await screen.findByText("Versão 1")).toBeInTheDocument();
+    expect(screen.queryByText("Seu financeiro pessoal")).not.toBeInTheDocument();
   });
 
   it("only shows the text to who does not manage it", async () => {

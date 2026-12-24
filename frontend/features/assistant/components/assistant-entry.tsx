@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Sparkles } from "lucide-react";
+import { History, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { moreItemClass, sidebarItemClass } from "@/components/shared/app-shell";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -15,21 +15,31 @@ import { SettingsRow } from "@/components/shared/settings-list";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { assistantKey, useAcceptAssistantText, useAssistant, type Assistant } from "../api/use-assistant";
+import {
+  assistantKey,
+  choosesPersonalBooks,
+  useAcceptAssistantText,
+  useAssistant,
+  type Assistant,
+} from "../api/use-assistant";
+import { settingsPath } from "../settings-path";
 import { assistantTextVersion } from "../text-version";
 import { PersonText, TextToReload } from "./acceptance-text";
+import { BackButton, ConversationList, ConversationView } from "./conversations";
 
-const settingsPath = "/configuracoes/ajuda-com-ia";
 const name = "Ajuda com IA";
 
 type Opener = { openFrom: (button: HTMLElement) => void; barRef: React.RefObject<HTMLButtonElement | null> };
-const OpenerContext = createContext<Opener | null>(null);
+export const OpenerContext = createContext<Opener | null>(null);
 
 export function AssistantProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const client = useQueryClient();
   const { data: assistant } = useAssistant();
   const [open, setOpen] = useState(false);
+  // "" is the list of conversations, and null the chat.
+  const [conversation, setConversation] = useState<string | null>(null);
+  const [stopped, setStopped] = useState("");
   const [lastPathname, setLastPathname] = useState(pathname);
   const opener = useRef<HTMLElement>(null);
   const barRef = useRef<HTMLButtonElement>(null);
@@ -38,9 +48,24 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
     setOpen(false);
   }
   const isOn = assistant?.status === "on";
-  if (open && !isOn) setOpen(false);
+  // Who has conversations, or is reading them, stays: the list says that the chat stopped.
+  const nothingLeft = assistant && !isOn && conversation === null && !assistant.has_conversations;
+  if (open && (assistant === null || nothingLeft)) {
+    setOpen(false);
+    setStopped(assistant ? stoppedText(assistant) : "");
+  }
+  useEffect(() => {
+    if (stopped) toast.warning(stopped);
+  }, [stopped]);
+  // While it is stopped each person still reads and erases their own.
+  const shown = isOn ? conversation : (conversation ?? "");
+  const onSamePage = () => {
+    if (pathname === settingsPath) setOpen(false);
+  };
   const openFrom = (button: HTMLElement) => {
     opener.current = button;
+    setStopped("");
+    setConversation(isOn ? null : "");
     setOpen(true);
   };
   return (
@@ -49,23 +74,44 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent
           className="w-full gap-0 pb-[env(safe-area-inset-bottom)] sm:max-w-none md:max-w-[30rem]"
+          onInteractOutside={(event) => {
+            if (event.target instanceof Element && event.target.closest("[data-sonner-toaster]")) event.preventDefault();
+          }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            // Read now: when the chat stops, this sheet leaves with what it last drew.
-            const now = client.getQueryData<Assistant | null>(assistantKey);
-            if (now && now.status !== "on") toast.warning(stoppedText(now));
+            // The last conversation may have been erased, and the entry with it.
+            void client.invalidateQueries({ queryKey: assistantKey });
             // A link of the sheet opened another page, which already has the focus.
             if (document.activeElement !== document.body) return;
             // The row of "Mais" is gone with its sheet: the button of the top bar does the same.
             (opener.current?.isConnected ? opener.current : (barRef.current ?? document.querySelector("h1")))?.focus();
           }}
         >
-          <SheetHeader className="pr-14">
-            <SheetTitle>{name}</SheetTitle>
-            <SheetDescription>Usa o Claude, da Anthropic.</SheetDescription>
+          <SheetHeader className="flex-row items-start justify-between pr-14">
+            <div className="space-y-1.5">
+              <SheetTitle>{name}</SheetTitle>
+              <SheetDescription>Usa o Claude, da Anthropic.</SheetDescription>
+            </div>
+            {assistant?.accepted && shown === null && (
+              <Button variant="ghost" className="-mt-2 size-11" aria-label="Conversas" onClick={() => setConversation("")}>
+                <History aria-hidden />
+              </Button>
+            )}
           </SheetHeader>
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-6">
-            {assistant?.accepted ? (
+            {!assistant ? null : isOn && !assistant.accepted ? (
+              <FirstUse outdated={assistant.text_version !== assistantTextVersion} onSamePage={onSamePage} />
+            ) : shown ? (
+              <>
+                <BackButton onClick={() => setConversation("")} />
+                <ConversationView id={shown} assistant={assistant} onSamePage={onSamePage} />
+              </>
+            ) : shown === "" ? (
+              <>
+                {isOn && <BackButton onClick={() => setConversation(null)} />}
+                <ConversationList assistant={assistant} onOpen={setConversation} onSamePage={onSamePage} />
+              </>
+            ) : (
               <div ref={focusOnMount} tabIndex={-1}>
                 <EmptyState
                   icon={Sparkles}
@@ -73,13 +119,6 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
                   description="Esta área ainda está em construção. Ela aparecerá aqui assim que estiver pronta."
                 />
               </div>
-            ) : (
-              <FirstUse
-                outdated={assistant?.text_version !== assistantTextVersion}
-                onSamePage={() => {
-                  if (pathname === settingsPath) setOpen(false);
-                }}
-              />
             )}
           </div>
         </SheetContent>
@@ -148,8 +187,9 @@ const places = {
 export function AssistantEntry({ place }: { place: keyof typeof places }) {
   const { data: assistant } = useAssistant();
   const opener = useContext(OpenerContext);
-  const isOn = assistant?.status === "on";
-  if (!assistant || !opener || (!isOn && !assistant.can_manage)) return null;
+  if (!assistant || !opener) return null;
+  const isOn = assistant.status === "on";
+  if (!isOn && !assistant.can_manage && !assistant.has_conversations) return null;
 
   const content = (
     <>
@@ -157,7 +197,7 @@ export function AssistantEntry({ place }: { place: keyof typeof places }) {
       <span className={place === "bar" ? "sr-only" : undefined}>{name}</span>
     </>
   );
-  const entry = isOn ? (
+  const entry = isOn || !assistant.can_manage ? (
     <button
       type="button"
       ref={place === "bar" ? opener.barRef : undefined}
@@ -187,6 +227,11 @@ export function AssistantEntry({ place }: { place: keyof typeof places }) {
   );
 }
 
+function descriptionOf(assistant: Assistant) {
+  if (!assistant.can_manage) return "Veja o que é enviado e o que fica guardado.";
+  return choosesPersonalBooks(assistant) ? "Ligue ou desligue, e escolha o que ela pode ler." : "Ligue ou desligue.";
+}
+
 export function AssistantSettingsRow() {
   const { data: assistant } = useAssistant();
   if (!assistant || (assistant.status !== "on" && !assistant.can_manage)) return null;
@@ -195,7 +240,7 @@ export function AssistantSettingsRow() {
       label={name}
       href={settingsPath}
       icon={Sparkles}
-      description={assistant.can_manage ? "Ligue ou desligue." : "Veja o que é enviado e o que fica guardado."}
+      description={descriptionOf(assistant)}
     />
   );
 }
