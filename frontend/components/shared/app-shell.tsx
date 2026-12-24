@@ -30,7 +30,7 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const { data: user, isPending } = useCurrentUser();
-  const allowed = (item: NavItem) => canOpen(item, user?.workspace?.permissions);
+  const allowed = (item: NavItem) => canOpen(item, user);
   const hasPlace = (item: NavItem) => isPending || allowed(item);
 
   const { direct, more } = phoneItems(hasPlace);
