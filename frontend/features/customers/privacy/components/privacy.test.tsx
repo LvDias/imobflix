@@ -57,6 +57,10 @@ let sent: unknown[];
 let different: DifferentField[];
 let preview: components["schemas"]["SharedDealDto"][];
 let owned: components["schemas"]["OwnedPropertyDto"][];
+let keptOfProperties: Pick<
+  components["schemas"]["AnonymizationPreviewDto"],
+  "kept_property_files" | "kept_property_photos"
+>;
 
 function Actions({ start }: { start?: Person }) {
   const [mergeWith, setMergeWith] = useState(start);
@@ -96,6 +100,7 @@ beforeEach(() => {
   different = [];
   preview = [];
   owned = [];
+  keptOfProperties = { kept_property_files: [], kept_property_photos: [] };
   server.use(
     http.get("*/api/me", () => HttpResponse.json({ data: { id: "pessoa-ana", workspace: { id: "conta" } } })),
     http.get("*/api/contacts", () => page([bia, beatriz])),
@@ -111,7 +116,7 @@ beforeEach(() => {
       return HttpResponse.json({ data: { id: params.id, version: 9 } });
     }),
     http.get("*/api/contacts/:id/anonymize", () =>
-      HttpResponse.json({ data: { deals_with_other_people: preview, properties: owned } }),
+      HttpResponse.json({ data: { deals_with_other_people: preview, properties: owned, ...keptOfProperties } }),
     ),
     http.post("*/api/contacts/:id/anonymize", async ({ request }) => {
       sent.push(await request.json());
@@ -519,7 +524,7 @@ describe("exporting", () => {
     unmount();
     open(undefined, "individual", true);
     await press("Exportar dados");
-    expect(await screen.findByText(/^Vão também os imóveis .*, inclusive os removidos, com endereço, matrícula.* As fotos dos imóveis ficam de fora\..*revise antes de entregar\.$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Vão também os imóveis .*, inclusive os removidos, com endereço, matrícula.* As fotos e os arquivos dos imóveis entram só como lista.*cubra os dados de outras pessoas antes de entregar\..*revise antes de entregar\.$/)).toBeInTheDocument();
   });
 
   it("downloads a file without the name, revokes it and keeps nothing in the cache", async () => {
@@ -644,10 +649,51 @@ describe("anonymizing", () => {
     const erased = screen.getByRole("list", { name: /^Nestes imóveis não há outro proprietário/ });
     expect(within(erased).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["IM-0001, Casa Exemplo"]);
     expect(within(erased).queryByRole("link")).not.toBeInTheDocument();
-    const kept = screen.getByRole("list", { name: /^Estes imóveis têm outro proprietário e continuam como estão, com as fotos/ });
+    const kept = screen.getByRole("list", { name: /^Estes imóveis têm outro proprietário e continuam como estão, com as fotos e os arquivos/ });
     expect(within(kept).getByRole("link")).toHaveAttribute("href", "/imoveis/dos-dois");
     expect(kept).toHaveTextContent("IM-0003, Sala Exemplo (removido)");
-    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Sai: endereço, bairro, matrícula.* e fotos/);
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Sai: endereço, bairro, matrícula.*, fotos e arquivos\./);
+    expect(screen.queryByRole("heading", { name: /que ficam$/ })).not.toBeInTheDocument();
+  });
+
+  it("lists the files that stay, also of a property about to close or that is no longer theirs", async () => {
+    owned = [{ id: "so-dela", code: "IM-0001", title: "Casa Exemplo", is_removed: false, has_other_owners: false }];
+    const file = { id: "a", property_id: "so-dela", code: "IM-0001", is_removed: false, kind: "authorization", file_name: "assinada.pdf" };
+    keptOfProperties = {
+      kept_property_files: [
+        file,
+        { ...file, id: "b", property_id: "vendido", code: "IM-0002", kind: "registry_record", file_name: "matricula.pdf" },
+        { ...file, id: "c", property_id: "removido", code: "IM-0003", is_removed: true, kind: "floor_plan", file_name: "planta.pdf" },
+      ],
+      kept_property_photos: [
+        { property_id: "vendido", code: "IM-0002", is_removed: false, count: 12 },
+        { property_id: "removido", code: "IM-0003", is_removed: true, count: 1 },
+      ],
+    };
+    open();
+    await press("Anonimizar");
+    const kept = await screen.findByRole("list", { name: "Arquivos e fotos que ficam" });
+    expect([...kept.children].map(({ textContent }) => textContent)).toEqual([
+      "IM-0001 (abre em nova aba)Autorização assinada: assinada.pdf",
+      "IM-0002 (abre em nova aba)Matrícula: matricula.pdf12 fotos",
+      "IM-0003 (removido)Planta: planta.pdf1 foto",
+    ]);
+    expect(within(kept).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+      "/imoveis/so-dela",
+      "/imoveis/vendido",
+    ]);
+    expect(screen.getByText(/fotos e arquivos, menos os da lista abaixo\./)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(
+      /Se precisar, troque antes estes arquivos por uma cópia sem os dados desta pessoa\. O imóvel que ficar sem proprietário não pode mais ser editado.*só abrem depois de restaurar/,
+    );
+  });
+
+  it("counts the photos alone, without speaking of replacing files", async () => {
+    keptOfProperties.kept_property_photos = [{ property_id: "vendido", code: "IM-0002", is_removed: false, count: 3 }];
+    open();
+    await press("Anonimizar");
+    expect(await screen.findByRole("heading", { name: "Fotos que ficam" })).toBeInTheDocument();
+    expect(screen.queryByText(/troque antes/)).not.toBeInTheDocument();
   });
 
   it("does not speak of properties to who has none", async () => {

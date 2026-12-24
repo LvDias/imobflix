@@ -123,7 +123,17 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true } 
         { id: "so-dela", code: "IM-0001", title: longTitle, is_removed: false, has_other_owners: false },
         { id: "dos-dois", code: "IM-0002", title: longTitle, is_removed: false, has_other_owners: true },
       ];
-      return reply({ deals_with_other_people: [], properties });
+      const file = { property_id: "dos-dois", code: "IM-0002", is_removed: false };
+      return reply({
+        deals_with_other_people: [],
+        properties,
+        kept_property_files: [
+          { ...file, id: "a", kind: "registry_record", file_name: `${"matricula".repeat(12)}.pdf` },
+          { ...file, id: "b", property_id: "so-dela", code: "IM-0001", kind: "authorization", file_name: "assinada.pdf" },
+          { ...file, id: "c", property_id: "removido", code: "IM-0003", is_removed: true, kind: "floor_plan", file_name: "planta.pdf" },
+        ],
+        kept_property_photos: [{ ...file, count: 12 }],
+      } satisfies Schemas["AnonymizationPreviewDto"]);
     }
     if (["labels", "stages", "contact-documents"].includes(path)) return reply([]);
     if (["deals", "follow-ups", "members"].includes(path) || /\/(timeline|consents)$/.test(path)) return list([]);
@@ -155,7 +165,8 @@ for (const width of [320, 360, 768, 1024, 1280]) {
       await page.getByRole("button", { name: "Anonimizar" }).press("Enter");
       const dialog = page.getByRole("dialog");
       await expect(dialog.getByRole("heading", { name: "Imóveis desta pessoa" })).toBeVisible();
-      await expect(dialog.getByRole("link", { name: /IM-0002/ })).toBeVisible();
+      await expect(dialog.getByRole("link", { name: /IM-0002/ })).toHaveCount(2);
+      await expect(dialog.getByRole("list", { name: "Arquivos e fotos que ficam" })).toContainText("12 fotos");
       await expectAccessible(page, width);
     });
 

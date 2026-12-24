@@ -45,7 +45,7 @@ type Asked = {
   item?: { target: ErasureTarget; name: string };
   // Out of the lists: there is no record to open, merge or remove.
   isRemoved?: boolean;
-  children?: (id: string, deals: Preview["deals_with_other_people"]) => React.ReactNode;
+  children?: (id: string, preview: Preview) => React.ReactNode;
 };
 
 const schema = z.object({
@@ -218,7 +218,7 @@ function AskForm({
             continua.
           </p>
         ) : (
-          children?.(`${id}-erased`, preview.deals_with_other_people)
+          children?.(`${id}-erased`, preview)
         )}
         <Alert role="note" id={`${id}-effect`}>
           <AlertDescription className="text-foreground">

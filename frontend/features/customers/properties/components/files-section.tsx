@@ -5,17 +5,11 @@ import { usePropertyAccess } from "@/features/customers/shared/api/use-property-
 import { DocumentUpload } from "@/features/customers/shared/components/document-upload";
 import { FileList } from "@/features/customers/shared/components/file-list";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
+import { propertyFileKinds } from "@/features/customers/shared/components/property-file-kinds";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import type { Property } from "../api/use-property";
-import { usePropertyFiles, type PropertyFileKind } from "../api/use-property-files";
-
-const kinds: Record<PropertyFileKind, string> = {
-  registry_record: "Matrícula",
-  property_tax: "IPTU",
-  floor_plan: "Planta",
-  other: "Outro",
-};
+import { usePropertyFiles } from "../api/use-property-files";
 
 type Section = { id: string; title: string; property: Property };
 
@@ -34,7 +28,7 @@ function Files({ property, ...section }: Section) {
           <>
             <FileList
               files={files}
-              kinds={kinds}
+              kinds={propertyFileKinds}
               addressOf={addressOf}
               headingRef={headingRef}
               onRemove={canWrite ? remove : undefined}
@@ -42,7 +36,7 @@ function Files({ property, ...section }: Section) {
             />
             {canWrite && (
               <div className="border-t pt-4">
-                <DocumentUpload kinds={kinds} savedCount={files.length} upload={upload}>
+                <DocumentUpload kinds={propertyFileKinds} savedCount={files.length} upload={upload}>
                   <p className="text-sm text-muted-foreground">
                     A planta que você quer mostrar com as fotos vai em Fotos, como imagem.
                   </p>

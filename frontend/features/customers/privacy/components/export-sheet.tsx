@@ -153,7 +153,9 @@ function ExportForm({
         {readsProperties && (
           <p>
             Vão também os imóveis de que é proprietário, inclusive os removidos, com endereço, matrícula, preços,
-            descrição e anotações. As fotos dos imóveis ficam de fora. Quando o imóvel tem outro proprietário, a
+            descrição e anotações, e as autorizações para anunciar que esta pessoa deu. As fotos e os arquivos dos
+            imóveis entram só como lista, sem o conteúdo: abra cada um no imóvel e cubra os dados de outras pessoas antes
+            de entregar. Quando o imóvel tem outro proprietário, a
             descrição e as anotações podem citar essa pessoa: revise antes de entregar.
           </p>
         )}
