@@ -158,7 +158,7 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - **The CPF or CNPJ does not repeat.** When the account already has it, the customer arrives without it, and `arrivals.repeated_document_of` says where it is. A removed or merged record does not count.
 - **A deal arrives with the first of its customers,** in the stage of the same name or in Novo, and the others join it (`departure_package_deals.arrived_as`). What names a person arrives with them. A lost one stays lost, without a reason when the reason did not go.
 - **The author is the broker or nobody,** and no `deal.closed` nor new lead goes out. The audit in the destination has the `system` channel and never says which account they came from.
-- **Known limit:** a deal the broker removed before the second customer arrives stays removed, and that customer joins it there.
+- **Known limit:** a deal the broker removed before the second customer arrives stays removed, and that customer joins it there. In the same way, a deal emptied because its only customer was erased stays empty.
 
 ## The preview of a departure
 

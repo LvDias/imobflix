@@ -107,12 +107,17 @@ INSERT INTO customers.departure_package_files (id, workspace_id, package_id, doc
 VALUES (id('q', 1), id('a', 1), id('p', 2), id('b', 3), '\x03', 'package-1', sha256('a'));
 INSERT INTO customers.departure_package_fields (workspace_id, package_id, block, value) VALUES (id('a', 1), id('p', 2), 'name', '\x04');
 INSERT INTO customers.departure_package_deals (workspace_id, departure_id, deal_id, content) VALUES (id('a', 1), id('x', 1), id('d', 8), '\x05');
--- One arrived in the individual account: the restored database has neither the customer nor the deal of there.
+-- Three arrived in the individual account: one is there, one was erased there and one was removed there.
 INSERT INTO customers.departure_contacts (workspace_id, departure_id, contact_id, left_at) VALUES (id('a', 1), id('x', 1), id('c', 9), now());
-INSERT INTO customers.departure_fields (workspace_id, departure_id, contact_id, block, changed_on)
-VALUES (id('a', 1), id('x', 1), id('c', 9), 'whatsapp', current_date), (id('a', 1), id('x', 1), id('c', 9), 'profession', current_date);
+INSERT INTO customers.departure_fields (workspace_id, departure_id, contact_id, block, changed_on, value)
+VALUES (id('a', 1), id('x', 1), id('c', 9), 'whatsapp', current_date, '\x07');
 INSERT INTO customers.departure_packages (id, workspace_id, departure_id, contact_id, checked_at, arrived_at)
-VALUES (id('p', 3), id('a', 1), id('x', 1), id('c', 9), now(), now());
+SELECT id('p', n), id('a', 1), id('x', 1), id('c', (ARRAY[9, 5, 8])[n - 2]), now(), now() FROM generate_series(3, 5) n;
+INSERT INTO customers.contacts (id, workspace_id, contact_type, name, whatsapp, profiles, first_contact_on, legal_basis, version, created_at, updated_at, anonymized_at, deleted_at)
+SELECT id('c', n + 20), id('a', 2), 'person', 'Cliente', '', '{}', current_date, 'pre_contract', 1, now(), now(),
+       CASE WHEN n = 4 THEN now() END, CASE WHEN n > 3 THEN now() END FROM generate_series(3, 5) n;
+INSERT INTO customers.arrivals (workspace_id, contact_id, package_id, arrived_at, changes, missing_files, files_may_name_others)
+SELECT id('a', 2), id('c', n + 20), id('p', n), now(), '{}', '{}', false FROM generate_series(3, 5) n;
 INSERT INTO customers.departure_package_deals (workspace_id, departure_id, deal_id, content, arrived_as)
 VALUES (id('a', 1), id('x', 1), id('d', 6), NULL, gen_random_uuid()), (id('a', 1), id('x', 1), id('d', 7), '\x06', gen_random_uuid());
 

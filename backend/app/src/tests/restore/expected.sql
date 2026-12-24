@@ -41,16 +41,18 @@ SELECT what FROM (VALUES
     AND (SELECT transferred_at IS NULL FROM customers.contacts WHERE id = id('c', 11)) AND NOT EXISTS (SELECT 1 FROM customers.deal_assignees WHERE user_id = id('u', 4))
     AND (SELECT count(*) = 1 AND bool_and(hold_days = 90 AND member_id = id('m', 4)) FROM customers.departures)),
 ('what goes is the list of the departure', (SELECT array_agg(contact_id = id('c', 10) ORDER BY contact_id = id('c', 10)) FROM customers.departure_contacts) = '{f,f,t}'
-    AND (SELECT array_agg(block || ' ' || (value IS NOT NULL)::text ORDER BY block) FROM customers.departure_fields) = ARRAY['email true', 'name false', 'whatsapp false']
+    AND (SELECT array_agg(block || ' ' || (value IS NOT NULL)::text ORDER BY block) FROM customers.departure_fields) = ARRAY['email true', 'name false', 'whatsapp true']
     AND (SELECT array_agg(document_id) FROM customers.departure_files) = ARRAY[id('b', 2)]
     AND (SELECT array_agg(status || ' ' || (held_until IS NOT NULL)::text ORDER BY status) FROM customers.departure_deals) = ARRAY['held true', 'left false']
     AND (SELECT array_agg(follow_up_id) FROM customers.departure_follow_ups) = ARRAY[id('w', 2)]),
 ('what waits for the broker is whole, also of a customer the backup does not have',
-    (SELECT array_agg(content ORDER BY content) FROM customers.departure_packages) = ARRAY['\x01', '\x02']::bytea[]
+    (SELECT array_agg(content ORDER BY content) FROM customers.departure_packages WHERE content IS NOT NULL) = ARRAY['\x01', '\x02']::bytea[]
     AND (SELECT array_agg(storage_key) FROM customers.departure_package_files) = ARRAY['package-1']
     AND (SELECT array_agg(value) FROM customers.departure_package_fields) = ARRAY['\x04']::bytea[]
     AND (SELECT array_agg(content ORDER BY content) FROM customers.departure_package_deals) = ARRAY['\x05', '\x06']::bytea[]
     AND (SELECT bool_and(arrived_as IS NULL) FROM customers.departure_package_deals)),
+('of who arrived after the backup, only the one still there is copied again',
+    (SELECT array_agg(id ORDER BY id = id('p', 5)) FROM customers.departure_packages WHERE arrived_at IS NOT NULL) = ARRAY[id('p', 4), id('p', 5)]),
 ('nobody is in charge of what they had to do', (SELECT assignee_id IS NULL FROM customers.follow_ups WHERE id = id('w', 2)) AND (SELECT assignee_id IS NOT NULL FROM customers.follow_ups WHERE id = id('w', 1))),
 ('nothing sent goes out again', (SELECT bool_and(processed_at IS NOT NULL) FROM kernel.outbox) AND (SELECT bool_and(sent_at IS NOT NULL) FROM finance.charge_emails))
 ) checks (what, ok) WHERE ok IS NOT TRUE;

@@ -518,7 +518,7 @@ mod tests {
     use shared_kernel::clock;
     use sqlx::PgPool;
 
-    use super::super::erasure::erase_contact;
+    use super::super::erasure::{erase, erase_contact};
     use super::*;
     use crate::application::repositories::traits::Arriving;
     use crate::enterprise::entities::{Contact, Deal};
@@ -805,6 +805,74 @@ mod tests {
         .await
         .unwrap();
         assert_eq!((named, kept), (0, true));
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn the_second_customer_arrives_whatever_the_broker_did_with_the_first(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        for state in ["edited", "erased", "removed"] {
+            let left = left(&pool).await;
+            let own_id = Uuid::now_v7();
+            for contact in [&left.ana, &left.bia] {
+                left.copy(&pool, contact).await;
+            }
+            let mut conn = pool.acquire().await.unwrap();
+            left.arrive(&mut conn, &left.ana, own_id).await;
+            let (ana_there, deal_there): (Uuid, Uuid) = sqlx::query_as(
+                "SELECT contact_id, deal_id FROM customers.deal_parties WHERE workspace_id = $1",
+            )
+            .bind(own_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            let changes = match state {
+                "edited" => [
+                    "UPDATE customers.contacts SET name = 'Editada', version = version + 1 WHERE id = $1",
+                    "UPDATE customers.deals SET property_title = 'Editado', version = version + 1 WHERE id = $1",
+                ],
+                _ => [
+                    "UPDATE customers.contacts SET deleted_at = now() WHERE id = $1",
+                    "UPDATE customers.deals SET deleted_at = now() WHERE id = $1",
+                ],
+            };
+            if state == "erased" {
+                let deals = [deal_there];
+                erase(&mut conn, own_id, ana_there, &deals, &[], clock::now())
+                    .await
+                    .unwrap();
+            } else {
+                for (sql, id) in changes.into_iter().zip([ana_there, deal_there]) {
+                    sqlx::query(sql).bind(id).execute(&pool).await.unwrap();
+                }
+            }
+            let read = async || -> (serde_json::Value, serde_json::Value, i64) {
+                sqlx::query_as(
+                    "SELECT to_jsonb(c), to_jsonb(d) - '{version,updated_at}'::text[], \
+                     (SELECT count(body) FROM customers.activities WHERE deal_id = d.id) \
+                     FROM customers.contacts c, customers.deals d WHERE c.id = $1 AND d.id = $2",
+                )
+                .bind(ana_there)
+                .bind(deal_there)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+            };
+            let before = read().await;
+
+            left.arrive(&mut conn, &left.bia, own_id).await;
+
+            assert_eq!(read().await, before, "{state}");
+            let parties: Vec<(Uuid, String)> = sqlx::query_as(
+                "SELECT p.deal_id, c.name FROM customers.deal_parties p JOIN customers.contacts c ON c.id = p.contact_id \
+                 WHERE p.workspace_id = $1 AND p.contact_id <> $2",
+            )
+            .bind(own_id)
+            .bind(ana_there)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            assert_eq!(parties, [(deal_there, "Bia Inventada".into())], "{state}");
+        }
     }
 
     #[sqlx::test(migrations = "./migrations")]

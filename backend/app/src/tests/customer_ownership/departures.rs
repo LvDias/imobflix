@@ -1734,6 +1734,7 @@ async fn a_customer_who_left_arrives_once_and_whole_in_the_individual_account(po
     patch(&of_bia, buyer, json!({ "rg": "1234567" })).await;
     let cpf = json!({ "document": { "type": "cpf", "value": "52998224725" } });
     patch(&of_bia, partner, cpf.clone()).await;
+    patch(&of_ana, buyer, json!({ "whatsapp": "62911112222" })).await;
     let sale = async |title: &str| {
         let body = json!({ "contact_id": buyer, "property_title": title });
         create(&router, &of_bia, "/api/deals", body).await
@@ -1889,7 +1890,6 @@ async fn a_customer_who_left_arrives_once_and_whole_in_the_individual_account(po
         "SELECT count(*) FROM customers.departure_package_fields",
         "SELECT count(*) FROM customers.departure_package_files",
         "SELECT count(*) FROM customers.departure_package_deals WHERE content IS NOT NULL",
-        "SELECT count(*) FROM customers.departure_fields WHERE value IS NOT NULL",
         waiting,
     ] {
         assert_eq!(count(emptied).await, 0, "{emptied}");
@@ -1908,4 +1908,25 @@ async fn a_customer_who_left_arrives_once_and_whole_in_the_individual_account(po
             "{events:?}"
         );
     }
+
+    // A restore of a backup from before the arrival, where the individual account has nobody.
+    for sql in [
+        "DELETE FROM customers.arrivals WHERE package_id = (SELECT id FROM customers.departure_packages WHERE contact_id = $1)",
+        "DELETE FROM customers.departure_packages WHERE contact_id = $1",
+    ] {
+        sqlx::query(sql).bind(buyer).execute(&pool).await.unwrap();
+    }
+    copies.handle(clock::now()).await.unwrap();
+    arrivals.handle(clock::now()).await.unwrap();
+    let numbers: Vec<String> = sqlx::query_scalar(
+        "SELECT whatsapp FROM customers.contacts WHERE workspace_id = $1 AND name = 'Compradora Inventada'",
+    )
+    .bind(own_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        numbers, ["+5562987654321"; 2],
+        "never the one of the agency"
+    );
 }

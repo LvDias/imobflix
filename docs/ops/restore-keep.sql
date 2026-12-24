@@ -292,18 +292,19 @@ CALL pg_temp.replace_rows('customers.departure_package_files');
 CALL pg_temp.replace_rows('customers.departure_package_fields');
 CALL pg_temp.replace_rows('customers.departure_package_deals');
 -- A customer who arrived after the backup is not in the individual account any more: the copy and the arrival
--- run again, from the original in the agency. A value the agency had replaced was erased with the package, so
--- that item does not go; the name and the WhatsApp always go, as they are in the agency.
+-- run again, from the original in the agency. Not of who was erased or removed there: the empty package stays.
 DO $$ BEGIN
     IF to_regclass('customers.arrivals') IS NOT NULL THEN
         UPDATE customers.arrivals a SET missing_files = '{}'
           FROM customers.contacts c WHERE c.id = a.contact_id AND c.anonymized_at IS NOT NULL;
-        DELETE FROM customers.departure_fields f USING customers.departure_packages p
-         WHERE p.departure_id = f.departure_id AND p.contact_id = f.contact_id AND p.arrived_at IS NOT NULL
-           AND NOT EXISTS (SELECT 1 FROM customers.arrivals a WHERE a.package_id = p.id)
-           AND f.changed_on IS NOT NULL AND f.value IS NULL AND f.block NOT IN ('name', 'whatsapp');
-        DELETE FROM customers.departure_packages p WHERE p.arrived_at IS NOT NULL
-           AND NOT EXISTS (SELECT 1 FROM customers.arrivals a WHERE a.package_id = p.id);
+        IF to_regclass('was_customers.arrivals') IS NOT NULL THEN
+            DELETE FROM customers.departure_packages p WHERE p.arrived_at IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM customers.arrivals a WHERE a.package_id = p.id)
+               AND NOT EXISTS (
+                SELECT 1 FROM was_customers.arrivals w JOIN was_customers.contacts c ON c.id = w.contact_id
+                  JOIN was_customers.contacts kept ON kept.id = coalesce(c.merged_into_id, c.id)
+                 WHERE w.package_id = p.id AND (kept.anonymized_at IS NOT NULL OR kept.deleted_at IS NOT NULL));
+        END IF;
         DELETE FROM customers.departure_package_deals k WHERE k.content IS NULL
            AND NOT EXISTS (SELECT 1 FROM customers.deals d WHERE d.id = k.arrived_as);
         UPDATE customers.departure_package_deals k SET arrived_as = NULL WHERE k.arrived_as IS NOT NULL

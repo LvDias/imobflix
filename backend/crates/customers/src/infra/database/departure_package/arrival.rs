@@ -575,7 +575,8 @@ async fn note(
     .await
 }
 
-/// The lists of the departure keep only names and ids. Answers the files to delete.
+/// The lists of the departure stay, with what the broker had recorded: after a restore the copy runs again
+/// from them. They go with the original. Answers the files to delete.
 async fn empty(
     conn: &mut PgConnection,
     arriving: Arriving,
@@ -599,15 +600,6 @@ async fn empty(
     )
     .bind(arriving.package_id)
     .fetch_all(&mut *conn)
-    .await?;
-    sqlx::query(
-        "UPDATE customers.departure_fields SET value = NULL \
-         WHERE workspace_id = $1 AND departure_id = $2 AND contact_id = $3",
-    )
-    .bind(departed.workspace_id)
-    .bind(departed.departure_id)
-    .bind(departed.contact_id)
-    .execute(&mut *conn)
     .await?;
     // It arrived with this customer, so it does not go again with another one of the deal.
     sqlx::query(
