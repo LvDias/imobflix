@@ -13,9 +13,6 @@ function mayBeWhatsapp({ number, name }: SearchedCustomer) {
   return name.trim() !== "" && !(isDocument && !/^\d{2}9\d{8}$/.test(number.replace(/\D/g, "")));
 }
 
-const sharedNumber =
-  "Mais de uma pessoa pode usar este número. Prefira o CPF ou CNPJ e confira o nome completo com quem pediu: apagar a pessoa errada não tem volta.";
-
 const unsureOf = (kind: string) =>
   `Não deu para confirmar se o pedido foi registrado. ${
     kind === "erasure"
@@ -30,7 +27,7 @@ export function DepartedCustomerSearch() {
       title="Procurar cliente que saiu"
       intro="Use quando a própria pessoa pedir para corrigir ou apagar os dados dela. A busca fica registrada."
       nobody="Não encontramos um cliente que saiu com estes dados. Confira o nome e o número, ou procure pelo CPF ou CNPJ inteiro. Se não aparecer, peça ao corretor que atendia a pessoa para registrar o pedido na página da saída dele."
-      numberHelp={sharedNumber}
+      numberHelp="Prefira o CPF ou CNPJ: mais de uma pessoa pode usar o mesmo WhatsApp."
       nameHelp="Obrigatório quando a busca é pelo WhatsApp, porque duas pessoas podem usar o mesmo número."
       recordedText="Pedido registrado. O corretor responde na página da saída dele."
       search={searchDepartedCustomers}
@@ -47,7 +44,10 @@ export function DepartedCustomerSearch() {
             <strong className="font-semibold">Não dá para desfazer.</strong> O corretor também recebe o pedido, sobre a
             cópia dele.
             {mayBeWhatsapp(searched) && (
-              <span className="mt-2 block font-semibold">{sharedNumber}</span>
+              <span className="mt-2 block font-semibold">
+                Mais de uma pessoa pode usar este número. Antes de apagar, confirme com quem pediu o nome completo e o
+                corretor que atendia, ou procure pelo CPF ou CNPJ: apagar a pessoa errada não tem volta.
+              </span>
             )}
           </>
         ),
