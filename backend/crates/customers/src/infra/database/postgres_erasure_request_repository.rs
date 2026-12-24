@@ -216,11 +216,13 @@ impl From<ClosingRow> for ListedClosing {
     }
 }
 
+type ChangeRow = (Uuid, Uuid, String, Option<String>, Option<Uuid>);
+
 pub async fn changes_of(
     conn: &mut PgConnection,
     ids: &[Uuid],
 ) -> Result<Vec<ErasureChange>, UseCaseError> {
-    let rows: Vec<(Uuid, Uuid, String, Option<String>, Option<Uuid>)> = sqlx::query_as(
+    let rows: Vec<ChangeRow> = sqlx::query_as(
         "SELECT id, contact_id, target, block, document_id FROM customers.erasure_requests \
          WHERE id = ANY ($1) ORDER BY id",
     )
