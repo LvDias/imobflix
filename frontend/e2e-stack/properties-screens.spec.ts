@@ -39,7 +39,7 @@ test("a property goes from the registration with only what is required to sold, 
   const record = page.url();
 
   await test.step("completes from what is missing", async () => {
-    await button(page, "Faltam 5 dados").click();
+    await button(page, "Faltam 6 dados").click();
     await button(page, "Área").click();
     const features = sheet("Editar Características");
     await expect(features.getByLabel("Área privativa (m²)")).toBeFocused();
@@ -67,7 +67,8 @@ test("a property goes from the registration with only what is required to sold, 
     await button(page, "Preço").click();
     await sheet("Editar Preços").getByLabel("Preço de venda").fill("650000");
     await save("Editar Preços");
-    await expect(page.getByRole("heading", { name: "Falta preencher" })).toHaveCount(0);
+    // Only the owner is left.
+    await expect(button(page, "Falta 1 dado")).toBeVisible();
     await expect(button(page, "Ver histórico de preços")).toHaveCount(0);
   });
 
