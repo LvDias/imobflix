@@ -8,6 +8,7 @@ const request: ErasureRequest = {
   id: "pedido",
   status: "open",
   is_contact_removed: false,
+  is_only_agency_copy: false,
   contact_id: "bia",
   broker_id: "caio",
   requested_by_id: "ana",
