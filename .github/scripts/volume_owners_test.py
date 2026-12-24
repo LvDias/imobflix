@@ -2,9 +2,10 @@
 import os
 import tempfile
 
-from volume_owners import FILE, problems
+from volume_owners import EMPTY, FILE, TWICE, problems
 
 BASE = """
+name: site
 x-database: &database
   image: postgres
   environment: {PASSWORD: "${PASSWORD:?}"}
@@ -31,8 +32,8 @@ def changed(old, new):
     return BASE.replace(old, new)
 
 
-GONE = ["service database, which uses the volume data, was renamed or removed."]
-SHARED = ["volume data would pass between services or be shared: database, web."]
+GONE = [f"service database, which uses the volume site_data, was renamed or removed. {TWICE}"]
+SHARED = [f"volume site_data would pass between services or be shared: database, web. {TWICE}"]
 
 for case, base, head, expected in [
     ("nothing changed", BASE, BASE, []),
@@ -45,8 +46,8 @@ for case, base, head, expected in [
     ("shared behind a profile", BASE, changed("tmpfs: [/tmp]", "profiles: [a], volumes: ['data:/data']"), SHARED),
     (
         "shared by another key with the same name",
-        BASE.replace("{data: }", "{data: {name: data}}"),
-        BASE.replace("{data: }", "{data: {name: data}, other: {name: data}}").replace(
+        BASE,
+        BASE.replace("{data: }", "{data: {name: site_data}, other: {name: site_data}}").replace(
             "tmpfs: [/tmp]", "volumes: ['other:/data']"
         ),
         SHARED,
@@ -58,6 +59,38 @@ for case, base, head, expected in [
             "tmpfs: [/tmp]", "volumes: ['data:/data']"
         ),
         SHARED,
+    ),
+    (
+        "the project was renamed",
+        BASE,
+        changed("name: site", "name: other"),
+        [f"the project site was renamed to other. {EMPTY}"],
+    ),
+    (
+        "another volume in the same path",
+        BASE,
+        changed("data:/var", "new:/var").replace("{data: }", "{new: }"),
+        [f"service database has the volume site_new instead of site_data in /var/lib/postgresql. {EMPTY}"],
+    ),
+    (
+        "the name of the volume changed",
+        BASE,
+        changed("{data: }", "{data: {name: data}}"),
+        [f"service database has the volume data instead of site_data in /var/lib/postgresql. {EMPTY}"],
+    ),
+    (
+        "no longer mounted",
+        BASE,
+        changed('"data:/var/lib/postgresql", ', ""),
+        [f"service database no longer has the volume site_data in /var/lib/postgresql. {EMPTY}"],
+    ),
+    (
+        "a new volume in a new path",
+        BASE,
+        changed('"data:/var/lib/postgresql"', '"data:/var/lib/postgresql", "logs:/logs"').replace(
+            "{data: }", "{data: , logs: }"
+        ),
+        [],
     ),
     (
         "a new service with a new volume",
