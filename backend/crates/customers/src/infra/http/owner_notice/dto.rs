@@ -51,6 +51,8 @@ struct OwnerNoticeDto {
 struct NoticeAboutDto {
     contact_id: Uuid,
     contact_name: String,
+    /// The customer has no page anymore: show the name without a link.
+    is_contact_removed: bool,
     deal: Option<DealLinkDto>,
     fields: Vec<String>,
     previous: Option<PreviousContactDto>,
@@ -78,6 +80,7 @@ impl From<NoticeAbout> for NoticeAboutDto {
         Self {
             contact_id: about.contact_id,
             contact_name: about.contact_name,
+            is_contact_removed: about.is_contact_removed,
             deal: about
                 .deal
                 .map(|(id, property_title)| DealLinkDto { id, property_title }),

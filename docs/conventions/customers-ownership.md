@@ -104,7 +104,7 @@ Removing the customer, or a deal whose main customer they brought, is 409 `refus
 `customers.owner_notices` (T5b), only in an agency. One writer, `infra/database/owner_notices.rs`, in the transaction of the change. Nobody is told of what they did themselves (also a CHECK).
 
 - In a deal, the one told is who brought its main customer. In a request, the broker of that request.
-- `GET /owner-notices` answers by what the reader sees **now**: without the customer, `about` is null; without the deal, `deal` is null and `fields` is empty. The rows only have ids and names of fields.
+- `GET /owner-notices` answers by what the reader sees **now**: without the customer, `about` is null (a removed one is still named while its data is stored, with `is_contact_removed`, or the notice of an export would not say of whom); without the deal, `deal` is null and `fields` is empty. The rows only have ids and names of fields.
 - `previous_value` is the name, WhatsApp and e-mail that were replaced, encrypted per notice. Accepting a request to the agency and anonymizing erase it; a merge moves the notice; an export has it, without saying who can read it.
 - `contact_id` has no foreign key: a deal is locked before its customer here and after it in a merge.
 - The e-mail (`usecases/owner_notice/send_emails.rs`) follows the one of overdue charges: one reservation per person, account and day in `owner_notice_emails`, so two processes or a repetition never send two. What is seen before it goes out is not sent. Someone who left the account gets nothing.

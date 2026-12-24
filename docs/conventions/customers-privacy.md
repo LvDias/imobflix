@@ -12,7 +12,7 @@ All need `customer:manage` (owner and admin) and the web channel. In an agency, 
 | `POST /contacts/{id}/exports` | none; also needs `customer:document` | everything kept about the person, as JSON; the browser saves the file |
 | `GET /contacts/{id}/anonymize` | none | `deals_with_other_people` (`id`, `property_title`, `is_removed`), to show before confirming |
 | `POST /contacts/{id}/anonymize` | `name`, typed to confirm | 204 |
-| `GET /contacts/removed` | query `text` (name or WhatsApp), `page`, `per_page` | `id`, `name`, `whatsapp_last_digits`, `removed_at`, `takes_a_request` (another person brought the customer); the last removed first |
+| `GET /contacts/removed` | query `text` (name or WhatsApp), `page`, `per_page` | `id`, `name`, `whatsapp_last_digits`, `removed_at`, `takes_a_request` (another person brought the customer), `has_open_request` (one about the whole customer is open); the last removed first |
 
 - **Merge:** 409 `conflict` when one of them changed after the comparison; 422 on `document` when the CPF or CNPJ differ; 422 `opposite_sides`, with `error.deal`, when one buys and the other sells in the same deal.
 - **Anonymize:** 422 on `name` when it is another name (case, accents and spaces do not matter); 409 `retention_period`, with `closed_on` and `allowed_on`, when the person is in a deal closed less than 5 years ago. The date is checked before the name. A reopened deal has no close date anymore, so its 5 years count from the day of its last closing in the history (`deal_closed`): the day it was registered, never earlier than the real one. Who left the deal after a closing (`party_removed`) is held by that closing too.

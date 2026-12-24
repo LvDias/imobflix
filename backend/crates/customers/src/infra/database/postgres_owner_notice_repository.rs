@@ -4,6 +4,7 @@ use sqlx::PgPool;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::contacts::STILL_STORED;
 use super::owner_notices::readable;
 use super::scope::{sees_contact, sees_deal};
 use super::stored;
@@ -35,6 +36,7 @@ struct NoticeRow {
     occurred_at: OffsetDateTime,
     is_seen: bool,
     contact_name: Option<String>,
+    is_contact_removed: Option<bool>,
     sees_deal: Option<bool>,
     property_title: Option<String>,
 }
@@ -46,6 +48,7 @@ impl NoticeRow {
             Some(contact_name) => Some(NoticeAbout {
                 contact_id: self.contact_id,
                 contact_name,
+                is_contact_removed: self.is_contact_removed == Some(true),
                 deal: self
                     .deal_id
                     .filter(|_| !is_deal_hidden)
@@ -98,12 +101,13 @@ impl OwnerNoticeRepository for PostgresOwnerNoticeRepository {
             "SELECT n.id, n.contact_id, n.deal_id, n.kind, n.actor_member_id, n.fields, \
              coalesce($6 = ANY (n.removed_user_ids), false) AS left_deal, n.previous_value, \
              n.occurred_at, n.seen_at IS NOT NULL AS is_seen, c.name AS contact_name, \
+             c.deleted_at IS NOT NULL AS is_contact_removed, \
              {deal} AS sees_deal, d.property_title \
              FROM (SELECT * FROM customers.owner_notices \
                    WHERE workspace_id = $1 AND member_id = $2 AND (NOT $3 OR seen_at IS NULL) \
                    ORDER BY occurred_at DESC, id DESC LIMIT $7 OFFSET $8) n \
              LEFT JOIN customers.contacts c ON c.workspace_id = n.workspace_id AND c.id = n.contact_id \
-             AND c.deleted_at IS NULL AND {contact} \
+             AND {STILL_STORED} AND {contact} \
              LEFT JOIN customers.deals d ON d.workspace_id = n.workspace_id AND d.id = n.deal_id \
              AND d.deleted_at IS NULL \
              ORDER BY n.occurred_at DESC, n.id DESC"

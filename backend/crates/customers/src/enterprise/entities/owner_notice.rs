@@ -68,6 +68,7 @@ impl fmt::Debug for PreviousContact {
 pub struct NoticeAbout {
     pub contact_id: Uuid,
     pub contact_name: String,
+    pub is_contact_removed: bool,
     pub deal: Option<(Uuid, Option<String>)>,
     pub fields: Vec<String>,
     pub previous: Option<PreviousContact>,

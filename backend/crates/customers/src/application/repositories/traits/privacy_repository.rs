@@ -139,6 +139,8 @@ pub struct RemovedContact {
     pub removed_at: OffsetDateTime,
     /// Another broker brought it: erasing gives them time to contest.
     pub takes_a_request: bool,
+    /// About the whole customer. One about a single item does not stop another.
+    pub has_open_request: bool,
 }
 
 #[async_trait]

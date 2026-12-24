@@ -548,6 +548,8 @@ struct RemovedContactDto {
     removed_at: OffsetDateTime,
     /// True when another broker brought the customer: erasing takes `POST /contacts/{id}/erasure-requests`.
     takes_a_request: bool,
+    /// There already is an open request to erase the whole customer: another one is refused.
+    has_open_request: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -567,6 +569,7 @@ impl From<ListRemovedContactsResponse> for RemovedContactListResponse {
                 whatsapp_last_digits: contact.whatsapp_last_digits,
                 removed_at: contact.removed_at,
                 takes_a_request: contact.takes_a_request,
+                has_open_request: contact.has_open_request,
             })
             .collect();
         Self {

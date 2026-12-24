@@ -456,10 +456,13 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                 .bind(scope.only_member())
                 .fetch_one(&mut *conn)
                 .await?;
-        let removed: Vec<(Uuid, String, Option<String>, OffsetDateTime, bool)> =
+        let removed: Vec<(Uuid, String, Option<String>, OffsetDateTime, bool, bool)> =
             sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT id, name, nullif(right(whatsapp, 4), ''), deleted_at, \
-                 owner_member_id IS NOT NULL AND owner_member_id IS DISTINCT FROM $7 {filtered} \
+                 owner_member_id IS NOT NULL AND owner_member_id IS DISTINCT FROM $7, \
+                 EXISTS (SELECT FROM customers.erasure_requests r \
+                 WHERE r.workspace_id = contacts.workspace_id AND r.contact_id = contacts.id \
+                 AND r.target = 'contact' AND r.status = 'open') {filtered} \
                  ORDER BY deleted_at DESC, id DESC LIMIT $5 OFFSET $6"
             )))
             .bind(scope.workspace_id())
@@ -474,12 +477,20 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         let removed = removed
             .into_iter()
             .map(
-                |(id, name, whatsapp_last_digits, removed_at, takes_a_request)| RemovedContact {
+                |(
                     id,
                     name,
                     whatsapp_last_digits,
                     removed_at,
                     takes_a_request,
+                    has_open_request,
+                )| RemovedContact {
+                    id,
+                    name,
+                    whatsapp_last_digits,
+                    removed_at,
+                    takes_a_request,
+                    has_open_request,
                 },
             )
             .collect();

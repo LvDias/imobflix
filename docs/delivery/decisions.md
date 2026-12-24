@@ -47,6 +47,7 @@ Requests to erase a customer (T5c), **taken by the developer; the Maestro and Lu
 - **The audit of an erasure applied by the routine names who asked,** through the channel `system`.
 - **Who asked is warned 2 days before the term of the written request ends.** Applied or fallen, both sides are told.
 - **With an unreadable database, the open requests are cancelled** by the system, and have to be made again with a whole new term.
+- **A removed customer is still named to who already saw them,** in the requests to erase and in the notices, while the data is stored: the broker could not contest without knowing for whom. It changes the rule approved before, which hid the name on removal; **accepted by the security review and by the Maestro, 2026-12-23.** Erasing, merging or losing the customer still hides it.
 
 Requests to change who brought a customer (T5b), proposed by the developer and **assumed by the Maestro; Luan may revisit:**
 

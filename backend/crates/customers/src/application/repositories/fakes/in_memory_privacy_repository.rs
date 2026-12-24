@@ -109,6 +109,7 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
                 whatsapp_last_digits: None,
                 removed_at: OffsetDateTime::UNIX_EPOCH,
                 takes_a_request: false,
+                has_open_request: false,
             })
             .collect();
         let total = removed.len() as u64;

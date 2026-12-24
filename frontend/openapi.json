@@ -24698,6 +24698,7 @@
         "required": [
           "contact_id",
           "contact_name",
+          "is_contact_removed",
           "fields"
         ],
         "properties": {
@@ -24723,6 +24724,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "is_contact_removed": {
+            "type": "boolean",
+            "description": "The customer has no page anymore: show the name without a link."
           },
           "previous": {
             "oneOf": [
@@ -26939,9 +26944,14 @@
           "id",
           "name",
           "removed_at",
-          "takes_a_request"
+          "takes_a_request",
+          "has_open_request"
         ],
         "properties": {
+          "has_open_request": {
+            "type": "boolean",
+            "description": "There already is an open request to erase the whole customer: another one is refused."
+          },
           "id": {
             "type": "string",
             "format": "uuid"

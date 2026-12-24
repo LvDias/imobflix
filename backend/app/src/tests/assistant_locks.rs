@@ -310,7 +310,7 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person) {
             "acceptances",
             json!({ "accepted": true, "hold_days": 90, "text_version": 1 }),
         ),
-        ("agency-rule", json!({ "hold_days": 60 })),
+        ("agency-rule", json!({ "hold_days": 90 })),
         ("labels", json!({ "color": "red", "name": "Vip" })),
         (
             "contacts",

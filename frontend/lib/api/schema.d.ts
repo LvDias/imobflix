@@ -4649,6 +4649,8 @@ export interface components {
             contact_name: string;
             deal?: components["schemas"]["DealLinkDto"] | null;
             fields: string[];
+            /** @description The customer has no page anymore: show the name without a link. */
+            is_contact_removed: boolean;
             previous?: components["schemas"]["PreviousContactDto"] | null;
         };
         OpenInvitationBody: {
@@ -5218,6 +5220,8 @@ export interface components {
             data: components["schemas"]["RegisteredStatementDto"];
         };
         RemovedContactDto: {
+            /** @description There already is an open request to erase the whole customer: another one is refused. */
+            has_open_request: boolean;
             /** Format: uuid */
             id: string;
             name: string;

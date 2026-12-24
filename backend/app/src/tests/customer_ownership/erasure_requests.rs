@@ -261,12 +261,17 @@ async fn each_side_lists_its_requests_and_only_the_agency_opens_the_document(poo
     };
     let still_stored = (json!("Segunda da Bia"), json!("Segundo"));
     assert_eq!(shown().await, still_stored);
-    sqlx::query("UPDATE customers.contacts SET anonymized_at = now() WHERE id = $1")
-        .bind(second)
-        .execute(&pool)
-        .await
-        .unwrap();
-    assert_eq!(shown().await, (Value::Null, Value::Null));
+    for gone in [
+        "anonymized_at = now()",
+        "anonymized_at = NULL, merged_into_id = $2",
+    ] {
+        let sql = format!("UPDATE customers.contacts SET {gone} WHERE id = $1 AND id <> $2");
+        let sql = sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(second)
+            .bind(first);
+        sql.execute(&pool).await.unwrap();
+        assert_eq!(shown().await, (Value::Null, Value::Null), "{gone}");
+    }
 }
 
 #[sqlx::test(migrations = false)]
@@ -582,6 +587,11 @@ async fn removing_the_customer_of_a_broker_never_skips_the_request_to_erase(pool
         (json!(of_house), json!(false)),
     ];
     assert_eq!(removed, expected);
+    let has_open_request = async || {
+        let (_, listed) = get_as(&router, &of_ana, list).await;
+        listed["data"][0]["has_open_request"].clone()
+    };
+    assert_eq!(has_open_request().await, false);
 
     let exports = format!("{uri}/exports");
     let (status, export) = call(&router, &of_ana, "POST", &exports, Value::Null).await;
@@ -592,6 +602,8 @@ async fn removing_the_customer_of_a_broker_never_skips_the_request_to_erase(pool
     };
     let notice = told().await;
     assert_eq!(notice["kind"], "contact_exported", "{notice}");
+    assert_eq!(notice["about"]["contact_name"], "Cliente da Bia");
+    assert_eq!(notice["about"]["is_contact_removed"], true);
 
     let anonymize = format!("{uri}/anonymize");
     let (status, answer) = call(&router, &of_ana, "POST", &anonymize, name).await;
@@ -619,16 +631,6 @@ async fn removing_the_customer_of_a_broker_never_skips_the_request_to_erase(pool
         mark(column, "NULL").await;
     }
 
-    let (status, answer) = ask_to_erase(&router, &of_ana, contact, &fields).await;
-    assert_eq!(status, 201, "{answer}");
-    assert_eq!(told().await["kind"], "erasure_requested");
-    let (_, asked) = get_as(&router, &of_bia, "/api/erasure-requests").await;
-    let asked = &asked["data"][0];
-    assert_eq!(asked["contact_name"], "Cliente da Bia");
-    assert_eq!(
-        (&asked["is_contact_removed"], &asked["can_contest"]),
-        (&json!(true), &json!(true))
-    );
     let is_erased = async || -> bool {
         sqlx::query_scalar("SELECT anonymized_at IS NOT NULL FROM customers.contacts WHERE id = $1")
             .bind(contact)
@@ -636,6 +638,28 @@ async fn removing_the_customer_of_a_broker_never_skips_the_request_to_erase(pool
             .await
             .unwrap()
     };
+    let (status, answer) = ask_to_erase(&router, &of_ana, contact, &[reason, password]).await;
+    assert_eq!(status, 201, "{answer}");
+    assert_eq!(told().await["kind"], "erasure_requested");
+    assert_eq!(has_open_request().await, true);
+    let (_, asked) = get_as(&router, &of_bia, "/api/erasure-requests").await;
+    let asked = &asked["data"][0];
+    assert_eq!(asked["contact_name"], "Cliente da Bia");
+    assert_eq!(asked["is_contact_removed"], true);
+    let contest = format!("/api/erasure-requests/{}/contest", id_of(&answer));
+    let why = json!({ "reason": "Ela ainda quer comprar", "is_attached": false });
+    let (status, answer) = call(&router, &of_bia, "POST", &contest, why).await;
+    assert_eq!(status, 204, "{answer}");
+    days_later(&app, 30).await;
+    assert_eq!(told().await["kind"], "erasure_fallen");
+    assert_eq!(has_open_request().await, false);
+    assert!(
+        !is_erased().await,
+        "contested, and nobody attached the file"
+    );
+
+    let (status, answer) = ask_to_erase(&router, &of_ana, contact, &fields).await;
+    assert_eq!(status, 201, "{answer}");
     days_later(&app, 4).await;
     assert!(!is_erased().await, "the days to contest are running");
     days_later(&app, 6).await;
