@@ -404,6 +404,32 @@ async fn an_address_changed_before_the_notice_goes_hears_from_the_support(pool: 
 #[derive(Default)]
 struct BrokenStorage(InMemoryStorage);
 
+struct SilentStorage;
+
+#[async_trait]
+impl Storage for SilentStorage {
+    async fn put(&self, _: Uuid, _: &str, _: Vec<u8>, _: &str) -> Result<(), UseCaseError> {
+        std::future::pending().await
+    }
+    async fn read(&self, _: Uuid, _: &str) -> Result<Option<Vec<u8>>, UseCaseError> {
+        std::future::pending().await
+    }
+    async fn presigned_get(
+        &self,
+        _: Uuid,
+        _: &str,
+        _: std::time::Duration,
+    ) -> Result<String, UseCaseError> {
+        std::future::pending().await
+    }
+    async fn delete(&self, _: Uuid, _: &str) -> Result<(), UseCaseError> {
+        std::future::pending().await
+    }
+    async fn list(&self, _: Uuid, _: &str) -> Result<Vec<String>, UseCaseError> {
+        std::future::pending().await
+    }
+}
+
 #[async_trait]
 impl Storage for BrokenStorage {
     async fn put(
@@ -624,4 +650,30 @@ async fn a_person_has_one_copy_open_and_an_address_two(pool: PgPool) {
 
     drop(first);
     assert_eq!(copy_when_free(&mut people[2].1).await.status, 200);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn images_that_do_not_come_in_time_give_the_slot_back_and_do_not_count(pool: PgPool) {
+    let (ana, browser) = people_with_a_photo(&pool, 1).await.remove(0);
+    let mut context = context(pool.clone());
+    assert_eq!(
+        context.config.limits.data_copy_images_within,
+        Duration::MINUTE
+    );
+    context.config.limits.data_copy_images_within = Duration::milliseconds(200);
+    context.storage = Arc::new(SilentStorage);
+    let router = protect(auth_router(context.clone()), &context);
+    let mut silent = Browser {
+        router: showing_the_active_account(router),
+        ..browser
+    };
+    for _ in 0..4 {
+        let failed = copy(&mut silent, PASSWORD, "").await;
+        assert_eq!(
+            (failed.status, error(&failed).1),
+            (502, "external_service_error")
+        );
+    }
+    assert_eq!(downloads(&pool, ana).await, 0);
+    assert!(context.copy_slots.take(ana, "ip").is_ok());
 }
