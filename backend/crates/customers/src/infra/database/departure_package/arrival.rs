@@ -233,8 +233,9 @@ pub async fn insert(
     let files = arrive_files(conn, encryption, arriving, owner, &deals, copies, now).await?;
     sqlx::query(
         "INSERT INTO customers.arrivals (workspace_id, contact_id, package_id, arrived_at, \
-         repeated_document_of, changes, missing_files, files_may_name_others) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+         repeated_document_of, changes, missing_files, files_may_name_others, documents_erased_on) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, \
+         (SELECT documents_erased_on FROM customers.departure_packages WHERE id = $3))",
     )
     .bind(workspace_id)
     .bind(contact_id)

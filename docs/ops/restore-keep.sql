@@ -291,6 +291,8 @@ CALL pg_temp.replace_rows('customers.departure_packages');
 CALL pg_temp.replace_rows('customers.departure_package_files');
 CALL pg_temp.replace_rows('customers.departure_package_fields');
 CALL pg_temp.replace_rows('customers.departure_package_deals');
+-- Whoever was told stays told, and the documents erased at the end of the term stay erased.
+CALL pg_temp.replace_rows('customers.departure_wait_emails');
 -- A customer who arrived after the backup is not in the individual account any more: the copy and the arrival
 -- run again, from the original in the agency. Not of who was erased or removed there: the empty package stays.
 DO $$ BEGIN

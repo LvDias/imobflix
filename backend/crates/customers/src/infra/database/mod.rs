@@ -34,6 +34,7 @@ mod postgres_ownership_request_repository;
 mod postgres_privacy_repository;
 mod postgres_site_lead_repository;
 mod postgres_stage_repository;
+mod postgres_waiting_term_repository;
 mod record_access;
 mod scope;
 pub mod stages;
@@ -64,6 +65,7 @@ pub use postgres_ownership_request_repository::PostgresOwnershipRequestRepositor
 pub use postgres_privacy_repository::PostgresPrivacyRepository;
 pub use postgres_site_lead_repository::PostgresSiteLeadRepository;
 pub use postgres_stage_repository::PostgresStageRepository;
+pub use postgres_waiting_term_repository::PostgresWaitingTermRepository;
 pub use record_access::{LastAnonymized, RecordIds, RecordLock, lock_records, records_seen};
 
 use shared_kernel::UseCaseError;

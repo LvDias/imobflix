@@ -1,4 +1,5 @@
 pub mod arrival;
+pub mod term;
 
 use std::collections::HashSet;
 
@@ -873,6 +874,60 @@ mod tests {
             .unwrap();
             assert_eq!(parties, [(deal_there, "Bia Inventada".into())], "{state}");
         }
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn who_arrives_after_the_term_has_no_documents_and_knows_the_day(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        let left = left(&pool).await;
+        let own_id = Uuid::now_v7();
+        sqlx::query("UPDATE customers.contacts SET document_type = 'cpf', document = '52998224725' WHERE id = $1")
+            .bind(left.ana.id())
+            .execute(&pool)
+            .await
+            .unwrap();
+        left.copy(&pool, &left.ana).await;
+        let package_id = sqlx::query_scalar("SELECT id FROM customers.departure_packages")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let package = Arriving {
+            package_id,
+            departed: left.of(&left.ana),
+            user_id: left.broker,
+        };
+        let day = time::macros::date!(2027 - 01 - 19);
+        let mut conn = pool.acquire().await.unwrap();
+        assert!(term::hold(&mut conn, package).await.unwrap());
+        term::erase_documents(&mut conn, package, day)
+            .await
+            .unwrap();
+        assert!(!term::hold(&mut conn, package).await.unwrap());
+
+        left.arrive(&mut conn, &left.ana, own_id).await;
+
+        type Arrived = (String, Option<String>, Option<Date>, Vec<String>, i64, i64);
+        let arrived: Arrived = sqlx::query_as(
+            "SELECT c.name, c.document, a.documents_erased_on, a.missing_files, \
+             (SELECT count(*) FROM customers.contact_documents WHERE workspace_id = $1), \
+             (SELECT count(*) FROM customers.deals WHERE workspace_id = $1) \
+             FROM customers.arrivals a JOIN customers.contacts c ON c.id = a.contact_id WHERE a.workspace_id = $1",
+        )
+        .bind(own_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            arrived,
+            ("Ana Inventada".into(), None, Some(day), vec![], 0, 1)
+        );
+        let origin: Option<String> =
+            sqlx::query_scalar("SELECT document FROM customers.contacts WHERE id = $1")
+                .bind(left.ana.id())
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(origin.is_some(), "the original has a term of its own");
     }
 
     #[sqlx::test(migrations = "./migrations")]

@@ -160,6 +160,17 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - **The author is the broker or nobody,** and no `deal.closed` nor new lead goes out. The audit in the destination has the `system` channel and never says which account they came from.
 - **Known limit:** a deal the broker removed before the second customer arrives stays removed, and that customer joins it there. In the same way, a deal emptied because its only customer was erased stays empty.
 
+## Who waits without an individual account
+
+`usecases/departure::WaitForAccountsUseCase` tells the person and, at the end, erases the documents of the package. The numbers are in `enterprise/entities/waiting_term.rs`. Nothing starts it: `DEPARTURE_WAIT_TERM_ENABLED` is refused while the erasure of the originals (criterion 74) does not exist.
+
+- **90 days for each customer,** in days of São Paulo, from the day they left the agency. On day 90 they arrive whole; the documents go on day 91.
+- **Notices** at the departure and 30, 7 and 1 days before, one e-mail a day for each person, with the nearest date and how many customers have it. One with another date is told on another day. No name of a customer or of the agency.
+- **At least 7 days from the warning,** also for who already waited when this is turned on: the date in the e-mail is then 7 days ahead, not the past one.
+- **When the warning is refused,** the operation gets an e-mail (`ALERT_EMAIL`), the first time and on every day of the warning. The documents go at most on day 120, after 3 days of trying. A day counts only when that alert went out: it proves that the provider was working. Without it the limit moves one day.
+- **It never runs for who owns an individual account,** also when the arrival keeps failing. That is read again with the package locked.
+- **What goes:** the lines of `departure_package_fields` but name, WhatsApp and e-mail, all of `departure_package_files`, and the same lines of `departure_fields` and `departure_files`, so that a copy made again does not bring them. `documents_erased_on` and `erased_blocks` are the record, without values. Nothing is written to the audit of the agency, which would tell who has no account. `arrivals.documents_erased_on` is what the page of a later arrival shows.
+
 ## The preview of a departure
 
 `GET /departure-preview` and its two customer routes only read. Removing someone from an agency is still refused.

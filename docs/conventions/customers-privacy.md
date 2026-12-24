@@ -53,6 +53,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `departure_follow_ups` | nothing | no | stay: ids |
 | `departure_packages`, `departure_package_fields`, `departure_package_files`, `departure_package_deals` | nothing: who left is not merged | no [to confirm: LGPD, art. 18, II] | the content erased, with `erased_at`; the lines of the values, of the files and of the deals of this customer alone deleted. So are, in the package of anybody else, the files without a customer named of the deals the person is or was in. A request about one item or file deletes only its line. The objects in the bucket leave with the cleanup of the departures, up to 18 hours later. The arrival does the same with the package it delivers; the lines of `departure_fields` stay until the original goes, for a restore. The content of a deal goes with the last of its customers |
 | `arrivals` | moves, unless the kept one also arrived; `repeated_document_of` follows the merge | no | `missing_files` emptied: a file name may say who the person is. The rest is ids, days and names of items, never which account they came from |
+| `departure_wait_emails` | nothing | no | nothing: the person who waits and the day, never a customer |
 | `stages`, `labels`, `deal_labels`, `deal_assignees` | no | stage name | no data of the person |
 
 Rows already removed are treated too. Outside `customers`, the outbox and the audit only ever had masked values, and keep them.

@@ -55,5 +55,9 @@ SELECT what FROM (VALUES
     (SELECT array_agg(id ORDER BY id) FROM customers.departure_packages WHERE arrived_at IS NOT NULL)
     = (SELECT array_agg(id('p', n) ORDER BY id('p', n)) FROM generate_series(4, 6) n)),
 ('nobody is in charge of what they had to do', (SELECT assignee_id IS NULL FROM customers.follow_ups WHERE id = id('w', 2)) AND (SELECT assignee_id IS NOT NULL FROM customers.follow_ups WHERE id = id('w', 1))),
+('the documents erased at the end of the wait stay erased, and who was told is not told again',
+    (SELECT warned_on IS NOT NULL AND documents_erased_on IS NOT NULL AND erased_blocks = '{document,files}' AND told_days = 7
+       FROM customers.departure_packages WHERE id = id('p', 1))
+    AND (SELECT count(*) FROM customers.departure_wait_emails WHERE sent_at IS NOT NULL) = 1),
 ('nothing sent goes out again', (SELECT bool_and(processed_at IS NOT NULL) FROM kernel.outbox) AND (SELECT bool_and(sent_at IS NOT NULL) FROM finance.charge_emails))
 ) checks (what, ok) WHERE ok IS NOT TRUE;

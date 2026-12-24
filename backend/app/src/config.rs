@@ -43,6 +43,10 @@ impl Config {
         let gateways = gateways(development, |name| {
             env::var(name).ok().filter(|value| !value.is_empty())
         })?;
+        refuse_departure_terms(
+            env::var("DEPARTURE_WAIT_TERM_ENABLED").ok().as_deref(),
+            env::var("DEPARTURE_ORIGINALS_TERM_ENABLED").ok().as_deref(),
+        )?;
         let web_url = web_url(&env::var("WEB_URL").unwrap_or_default(), development)?;
         Ok(Self {
             database_url: env::var("DATABASE_URL")
@@ -254,6 +258,28 @@ fn agency_creation_enabled(value: Option<&str>) -> Result<bool, String> {
         Some("true") => Ok(true),
         Some(_) => Err("AGENCY_CREATION_ENABLED must be true or false".to_string()),
     }
+}
+
+/// Both erase for good, and neither may be on yet. The documents that wait never go before the original:
+/// the CPF would leave the package and stay hidden in the agency.
+fn refuse_departure_terms(wait: Option<&str>, originals: Option<&str>) -> Result<(), String> {
+    let is_on = |name: &str, value: Option<&str>| match value {
+        None | Some("" | "false") => Ok(false),
+        Some("true") => Ok(true),
+        Some(_) => Err(format!("{name} must be true or false")),
+    };
+    let wait = is_on("DEPARTURE_WAIT_TERM_ENABLED", wait)?;
+    if is_on("DEPARTURE_ORIGINALS_TERM_ENABLED", originals)? {
+        return Err(
+            "DEPARTURE_ORIGINALS_TERM_ENABLED: this version cannot erase the originals".into(),
+        );
+    }
+    if wait {
+        return Err(
+            "DEPARTURE_WAIT_TERM_ENABLED needs DEPARTURE_ORIGINALS_TERM_ENABLED".to_string(),
+        );
+    }
+    Ok(())
 }
 
 fn sign_up_open(value: Option<&str>) -> Result<bool, String> {
@@ -500,6 +526,29 @@ mod tests {
         assert_eq!(agency_creation_enabled(Some("true")), Ok(true));
         for value in ["1", "TRUE", "on", " true"] {
             assert!(agency_creation_enabled(Some(value)).is_err(), "{value}");
+        }
+    }
+
+    #[test]
+    fn the_terms_of_a_departure_cannot_be_turned_on_yet() {
+        for off in [None, Some(""), Some("false")] {
+            assert_eq!(refuse_departure_terms(off, off), Ok(()));
+        }
+        let refused = |wait, originals| refuse_departure_terms(wait, originals).unwrap_err();
+        assert!(refused(Some("true"), None).contains("needs"));
+        assert!(refused(Some("true"), Some("true")).contains("cannot"));
+        assert!(refused(None, Some("true")).contains("cannot"));
+        assert!(refused(Some("1"), None).contains("true or false"));
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            for name in [
+                "DEPARTURE_WAIT_TERM_ENABLED",
+                "DEPARTURE_ORIGINALS_TERM_ENABLED",
+            ] {
+                assert!(compose.contains(&format!("{name}: ${{{name}:-false}}")));
+            }
         }
     }
 

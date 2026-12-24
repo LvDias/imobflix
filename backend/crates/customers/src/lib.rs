@@ -5,7 +5,7 @@ mod infra;
 
 pub use application::ports::{
     ErasureEmail, Limit, Limits, Member, MemberDirectory, OwnerNoticeEmail, OwnerNoticeMailer,
-    PasswordCheck, SiteFormLimits,
+    PasswordCheck, SiteFormLimits, WaitingEmail, WaitingMailer,
 };
 pub use application::usecases::owner_notice::send_emails::SendOwnerNoticeEmailsUseCase;
 pub use context::CustomersContext;
@@ -17,7 +17,7 @@ pub use infra::database::{
 pub use infra::http::{ApiDoc, router};
 pub use infra::jobs::{
     apply_erasures, clean_up, departure_arrivals, departure_copies, departure_leftovers,
-    erasure_emails, erasures, owner_notice_emails, send_owner_notices,
+    departure_waits, erasure_emails, erasures, owner_notice_emails, send_owner_notices,
 };
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {

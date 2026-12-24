@@ -63,6 +63,8 @@ No code yet. **Answered by Luan, relayed to the Maestro:**
   - It waits for the e-mail of 7 days before to be accepted by the provider, up to day 120. That limit does not run while the sending fails for everyone. The date is also shown on the departure page and on entering Imobflix.
   - The key only turns on together with the one that erases the original (criterion 74), or the documents would stay hidden in the agency.
   - Turning it on erases nothing at once. The backups keep the documents until they expire.
+  - Assumed by the backend, to be confirmed by the security review: the e-mail counts as failing for this person alone only on a day when the alert to the operation went out, so a provider that is down never costs anybody the documents. For who already waited when it is turned on, the limit is 30 days after the date that the warning would have.
+  - Nothing goes to the audit of the agency, which would tell it who has no account. The record is on the package.
 
 From the security review:
 

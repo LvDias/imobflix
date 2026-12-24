@@ -29,7 +29,7 @@ billing.plans: id monthly_price_cents name published_properties_limit published_
 billing.subscriptions: id plan_id started_at status workspace_id
 billing.usage_records: event_id id metric occurred_at period_start workspace_id
 customers.activities: amount_cents author_id body contact_id created_at deal_id deleted_at details id kind occurred_at updated_at version workspace_id
-customers.arrivals: arrived_at changes contact_id files_may_name_others missing_files package_id repeated_document_of workspace_id
+customers.arrivals: arrived_at changes contact_id documents_erased_on files_may_name_others missing_files package_id repeated_document_of workspace_id
 customers.contact_data_facts: block contact_id kept_value member_id recorded_at replaced_at workspace_id
 customers.contact_documents: contact_id content_type created_at deal_id deleted_at file_name id kind sender_member_id size_bytes storage_key updated_at workspace_id
 customers.contact_labels: contact_id label_id workspace_id
@@ -47,7 +47,8 @@ customers.departure_follow_ups: departure_id follow_up_id workspace_id
 customers.departure_package_deals: arrived_as content deal_id departure_id workspace_id
 customers.departure_package_fields: block changed_on package_id value workspace_id
 customers.departure_package_files: details document_id id package_id sha256 storage_key workspace_id
-customers.departure_packages: arrived_at checked_at contact_id content departure_id erased_at id workspace_id
+customers.departure_packages: arrived_at checked_at contact_id content departure_id documents_erased_on erased_at erased_blocks id refused_since told_days warned_on workspace_id
+customers.departure_wait_emails: attempts day id next_attempt_at provider_worked sent_at user_id
 customers.departures: ended_by_member_id hold_days id left_at member_id user_id workspace_id
 customers.erasure_closings: closed_by_member_id closing_id confirmed_at confirmed_by_member_id deal_id recorded_at request_id workspace_id
 customers.erasure_request_emails: attempts contact_id day id member_id next_attempt_at sent_at workspace_id

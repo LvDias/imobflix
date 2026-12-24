@@ -4,11 +4,12 @@ use std::time::Duration;
 use shared_kernel::clock;
 use tokio::time::sleep;
 
-use crate::application::ports::OwnerNoticeMailer;
+use crate::application::ports::{OwnerNoticeMailer, WaitingMailer};
 use crate::application::usecases::contact_document::clean_up::CleanUpContactDocumentsUseCase;
 use crate::application::usecases::departure::arrive::ArriveUseCase;
 use crate::application::usecases::departure::clean_up::CleanUpPackagesUseCase;
 use crate::application::usecases::departure::copy::CopyDeparturesUseCase;
+use crate::application::usecases::departure::wait::WaitForAccountsUseCase;
 use crate::application::usecases::erasure::send_emails::SendErasureEmailsUseCase;
 use crate::application::usecases::erasure::settle::SettleErasuresUseCase;
 use crate::application::usecases::owner_notice::send_emails::SendOwnerNoticeEmailsUseCase;
@@ -17,7 +18,7 @@ use crate::context::CustomersContext;
 use crate::infra::database::{
     PostgresArrivalRepository, PostgresContactDocumentRepository,
     PostgresDeparturePackageRepository, PostgresErasureRequestRepository,
-    PostgresOwnerNoticeRepository, PostgresPrivacyRepository,
+    PostgresOwnerNoticeRepository, PostgresPrivacyRepository, PostgresWaitingTermRepository,
 };
 
 const EMAIL_INTERVAL: Duration = Duration::from_secs(300);
@@ -65,7 +66,7 @@ pub fn erasures(context: &CustomersContext) -> SettleErasuresUseCase {
     }
 }
 
-/// Nothing starts these three: nobody leaves an agency yet.
+/// Nothing starts these four: nobody leaves an agency yet.
 pub fn departure_copies(context: &CustomersContext) -> CopyDeparturesUseCase {
     CopyDeparturesUseCase {
         packages: packages(context),
@@ -80,6 +81,22 @@ pub fn departure_arrivals(context: &CustomersContext) -> ArriveUseCase {
             context.encryption.clone(),
         )),
         members: context.members.clone(),
+        storage: context.storage.clone(),
+    }
+}
+
+/// Starts only together with the erasure of the original (criterion 74), which does not exist yet.
+pub fn departure_waits(
+    context: &CustomersContext,
+    mailer: Arc<dyn WaitingMailer>,
+) -> WaitForAccountsUseCase {
+    WaitForAccountsUseCase {
+        packages: Arc::new(PostgresWaitingTermRepository::new(
+            context.pool.clone(),
+            context.managers.clone(),
+        )),
+        members: context.members.clone(),
+        mailer,
         storage: context.storage.clone(),
     }
 }

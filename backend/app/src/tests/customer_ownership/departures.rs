@@ -1,3 +1,5 @@
+use customers::WaitingMailer;
+
 use super::*;
 
 async fn preview(router: &Router, session: &str, query: &str) -> Value {
@@ -1929,4 +1931,111 @@ async fn a_customer_who_left_arrives_once_and_whole_in_the_individual_account(po
         numbers, ["+5562987654321"; 2],
         "never the one of the agency"
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_waits_without_an_account_is_told_without_names_and_keeps_all_after_creating_one(
+    pool: PgPool,
+) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (agency_id, [_, bia, _]) = agency(&pool).await;
+    let of_bia = bia.sign_in(&router).await;
+    let bia_id = member_of(&pool, &bia).await;
+    let ana = register(&router, &of_bia, "Cliente Inventada", Some("me")).await;
+    let departure_id = Uuid::now_v7();
+    for sql in [
+        "INSERT INTO customers.departures (id, workspace_id, member_id, user_id, ended_by_member_id, left_at) \
+         SELECT $1, $2, $3, $4, $3, now() - interval '83 days' WHERE $5 IS NOT NULL",
+        "INSERT INTO customers.departure_contacts (workspace_id, departure_id, contact_id, left_at) \
+         SELECT $2, $1, $5, now() - interval '83 days' WHERE num_nonnulls($3, $4) = 2",
+        "INSERT INTO customers.departure_packages (id, workspace_id, departure_id, contact_id, content, checked_at) \
+         SELECT $1, $2, $1, $5, '\\x01', now() WHERE num_nonnulls($3, $4) = 2",
+        "INSERT INTO customers.departure_package_fields (workspace_id, package_id, block, value) \
+         SELECT $2, $1, block, '\\x01' FROM unnest(ARRAY['name', 'rg']) block WHERE num_nonnulls($3, $4, $5) = 3",
+    ] {
+        sqlx::query(sql)
+            .bind(departure_id)
+            .bind(agency_id)
+            .bind(bia_id)
+            .bind(bia.user_id)
+            .bind(ana)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let emails = Arc::new(InMemoryEmailGateway::default());
+    let auth = auth_context(app.clone(), emails.clone(), Arc::default());
+    let mailer = EmailWaitingMailer {
+        pool: app.clone(),
+        email_gateway: emails.clone(),
+        web_url: "https://imobflix.example".into(),
+        alert_email: Some("alerta@example.com".into()),
+    };
+    let waits = customers::departure_waits(&customers_context(&app, &auth), Arc::new(mailer));
+    let day = |days: u64| {
+        let midnight = clock::next_business_day_start(clock::now());
+        midnight + Duration::from_secs((days * 24 + 9) * 3600)
+    };
+    waits.handle(day(0)).await.unwrap();
+    let sent = emails.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].to, bia.email);
+    let text = &sent[0].text;
+    assert!(
+        text.contains("1 cliente que você trouxe espera por você"),
+        "{text}"
+    );
+    assert!(
+        text.contains("https://imobflix.example/criar-conta\n"),
+        "{text}"
+    );
+    for hidden in ["Cliente Inventada", "Imobiliária Inventada"] {
+        assert!(!text.contains(hidden), "{text}");
+    }
+
+    let erased = async || -> bool {
+        sqlx::query_scalar(
+            "SELECT documents_erased_on IS NOT NULL FROM customers.departure_packages",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let own_id = Uuid::now_v7();
+    for sql in [
+        "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, created_at, updated_at) \
+         SELECT $1, 'Conta Inventada', 'individual', 'cpf', '11144477735', now(), now() WHERE $2::uuid IS NOT NULL",
+        "INSERT INTO auth.members (id, workspace_id, user_id, role, kind, created_at, updated_at) \
+         VALUES (gen_random_uuid(), $1, $2, 'owner', 'individual', now(), now())",
+    ] {
+        let run = sqlx::query(sql).bind(own_id).bind(bia.user_id);
+        run.execute(&pool).await.unwrap();
+    }
+    waits.handle(day(40)).await.unwrap();
+    assert!(!erased().await, "the arrival is still being tried");
+    sqlx::query("DELETE FROM auth.members WHERE workspace_id = $1")
+        .bind(own_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    waits.handle(day(40)).await.unwrap();
+    assert!(erased().await);
+    assert_eq!(emails.sent().len(), 1);
+
+    emails.refuse(true);
+    let waiting = customers::WaitingEmail {
+        id: Uuid::now_v7(),
+        user_id: Uuid::now_v7(),
+        customers: 2,
+        last_day: clock::business_date(clock::now()),
+    };
+    let mailer = EmailWaitingMailer {
+        pool: app.clone(),
+        email_gateway: emails.clone(),
+        web_url: String::new(),
+        alert_email: None,
+    };
+    assert!(mailer.send(&waiting).await.is_err(), "nobody has this id");
+    assert!(mailer.alert(1).await.is_err(), "there is no address");
 }

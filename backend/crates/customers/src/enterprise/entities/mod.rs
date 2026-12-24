@@ -15,6 +15,7 @@ mod lead_form;
 mod owner_notice;
 mod ownership_request;
 mod stage;
+mod waiting_term;
 
 pub use activity::{Activity, ActivityContent, ActivityData, ActivityTarget, HistoryChange};
 pub use checklist_item::{ChecklistItem, MAX_CHECKLIST_ITEMS, checklist_limit_reached};
@@ -41,3 +42,4 @@ pub use ownership_request::{
     AgencyMember, OwnershipChange, OwnershipRequest, RequestSide, RequestStatus,
 };
 pub use stage::{Funnel, Stage};
+pub use waiting_term::WaitingTerm;

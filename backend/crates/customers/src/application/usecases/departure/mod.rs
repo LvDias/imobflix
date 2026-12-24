@@ -4,6 +4,7 @@ pub mod copy;
 pub mod customer;
 pub mod customers;
 pub mod preview;
+pub mod wait;
 
 use std::collections::HashSet;
 

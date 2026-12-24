@@ -17,6 +17,7 @@ mod ownership_request_repository;
 mod privacy_repository;
 mod site_lead_repository;
 mod stage_repository;
+mod waiting_term_repository;
 
 pub use activity_repository::{ActivityRepository, TimelineFilter, TimelineItem};
 pub use arrival_repository::{ArrivalRepository, ArrivedFile, Arriving, PackedFile};
@@ -61,3 +62,4 @@ pub use site_lead_repository::{
     Arrival, ContactConsent, SiteLead, SiteLeadRepository, SiteSubmission,
 };
 pub use stage_repository::StageRepository;
+pub use waiting_term_repository::{Waiting, WaitingTermRepository};

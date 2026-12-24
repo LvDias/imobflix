@@ -23,7 +23,7 @@ const DECIDED: &[Decided] = &[
         table: "arrivals",
         goes: "",
         goes_on_a_condition: "",
-        stays: "arrived_at changes contact_id files_may_name_others missing_files package_id repeated_document_of workspace_id",
+        stays: "arrived_at changes contact_id documents_erased_on files_may_name_others missing_files package_id repeated_document_of workspace_id",
     },
     Decided {
         table: "contact_data_facts",
@@ -132,7 +132,13 @@ const DECIDED: &[Decided] = &[
         table: "departure_packages",
         goes: "",
         goes_on_a_condition: "",
-        stays: "arrived_at checked_at contact_id content departure_id erased_at id workspace_id",
+        stays: "arrived_at checked_at contact_id content departure_id documents_erased_on erased_at erased_blocks id refused_since told_days warned_on workspace_id",
+    },
+    Decided {
+        table: "departure_wait_emails",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "attempts day id next_attempt_at provider_worked sent_at user_id",
     },
     Decided {
         table: "departures",
