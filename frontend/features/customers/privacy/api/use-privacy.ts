@@ -91,6 +91,7 @@ export async function anonymizeContact(
     params: { path: { id } },
     body: {
       name,
+      erased_property_ids: shown.properties.filter(({ has_other_owners }) => !has_other_owners).map(({ id }) => id),
       erased_authorization_ids: shown.erased_property_authorizations.flatMap(({ ids }) => ids),
     },
   });

@@ -634,7 +634,7 @@ describe("anonymizing", () => {
     await type();
     await submit();
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/clientes", "Dados apagados."));
-    expect(sent).toEqual([{ name: "bia inventada", erased_authorization_ids: [] }]);
+    expect(sent).toEqual([{ name: "bia inventada", erased_property_ids: [], erased_authorization_ids: [] }]);
   });
 
   it("says what is erased of the properties that nobody else owns, and what stays", async () => {
@@ -813,12 +813,41 @@ describe("anonymizing", () => {
     expect(document.activeElement).toContainElement(alert);
     expect(screen.getByRole("list", { name: /só esta pessoa deu é apagada/ })).toHaveTextContent(/^IM-0004/);
     expect(screen.getByLabelText(/^Digite Bia/)).toHaveValue("");
-    expect(sent).toEqual([{ name: "bia inventada", erased_authorization_ids: ["a", "b", "c"] }]);
+    expect(sent).toEqual([{ name: "bia inventada", erased_property_ids: [], erased_authorization_ids: ["a", "b", "c"] }]);
     after = () => new HttpResponse(null, { status: 204 });
     await type();
     await submit();
     await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
-    expect(sent.at(-1)).toEqual({ name: "bia inventada", erased_authorization_ids: ["d"] });
+    expect(sent.at(-1)).toEqual({ name: "bia inventada", erased_property_ids: [], erased_authorization_ids: ["d"] });
+  });
+
+  it("sends the properties that lose their data, and shows the one that now does too", async () => {
+    const property = (id: string, over = {}) => ({
+      id, code: `IM-${id}`, title: "", is_removed: false, has_other_owners: false, ...over,
+    });
+    owned = [property("0001"), property("0002", { is_removed: true }), property("0003", { has_other_owners: true })];
+    let after = () => refuse(409, { code: "conflict" });
+    server.use(
+      http.post("*/api/contacts/:id/anonymize", async ({ request }) => {
+        sent.push(await request.json());
+        return after();
+      }),
+    );
+    open();
+    await press("Anonimizar");
+    await type();
+    // The other owner left it after the sheet opened.
+    owned = [property("0001"), property("0002", { is_removed: true }), property("0003")];
+    await submit();
+    expect(await screen.findByText(/^O que será apagado mudou/)).toBeInTheDocument();
+    expect(sent).toEqual([{ name: "bia inventada", erased_property_ids: ["0001", "0002"], erased_authorization_ids: [] }]);
+    expect(within(screen.getByRole("list", { name: /Quase tudo é apagado/ })).getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.queryByText(/têm outro proprietário/)).not.toBeInTheDocument();
+    after = () => new HttpResponse(null, { status: 204 });
+    await type();
+    await submit();
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+    expect(sent.at(-1)).toMatchObject({ erased_property_ids: ["0001", "0002", "0003"] });
   });
 
   it("does not show an old list as the new one when reading it again fails", async () => {
