@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { ErrorState } from "@/components/shared/error-state";
 import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
@@ -11,7 +12,8 @@ import { formatDay } from "@/features/customers/shared/components/dates";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { ApiError } from "@/lib/api/client";
 import { useCurrentUser } from "@/lib/session";
-import { useDeparturePreview, type ContestableDeal, type DeparturePreview } from "../api/use-departure";
+import { useDeparturePreview, useRereadDeparture, type ContestableDeal, type DeparturePreview } from "../api/use-departure";
+import { ConfirmDeparture, GoToEnd } from "./confirm-departure";
 import { DepartingCustomers } from "./departing-customers";
 import { DepartureSummary } from "./departure-summary";
 import {
@@ -19,22 +21,27 @@ import {
   dealName,
   dealsText,
   firstOnesText,
+  leaveEffect,
+  lowerFirst,
   seenDealsText,
   unseenCustomer,
   unseenDeal,
 } from "./departure-texts";
 import { HeldDeals, OtherDeals, Section } from "./held-deals";
 
-const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 const membersLink = <BackLink href="/configuracoes/membros">Membros</BackLink>;
 
 export function LeavePage() {
   const { data: user } = useCurrentUser();
   const inAgency = useIsInAgency();
   const account = user?.workspaces?.find(({ id }) => id === user.workspace?.id);
+  const accountName = account?.name ?? "imobiliária";
   // The owner has no departure.
-  const allowed = inAgency && user?.workspace?.role !== "owner";
+  const isOn = Boolean(user?.departures_enabled);
+  const allowed = isOn && inAgency && user?.workspace?.role !== "owner";
   const query = useDeparturePreview(undefined, allowed);
+  const reread = useRereadDeparture(query);
+  if (user && !isOn) notFound();
   const forbidden = !allowed || (query.error instanceof ApiError && query.error.status === 403);
 
   return (
@@ -55,7 +62,30 @@ export function LeavePage() {
           onRetry={() => void query.refetch()}
         />
       )}
-      {!forbidden && query.data && <Preview preview={query.data} />}
+      {!forbidden && query.data && (
+        <ConfirmDeparture
+          preview={query.data}
+          onReread={reread}
+          changed={[
+            "Algo mudou desde que você abriu esta página. Nada foi feito. Confira de novo antes de sair.",
+            "Algo mudou desde que você abriu esta página. Nada foi feito. Não foi possível carregar os dados novos: recarregue a página antes de sair.",
+          ]}
+          texts={{
+            button: "Sair da imobiliária",
+            title: `Sair de ${accountName}?`,
+            effect: leaveEffect(query.data),
+            submit: "Sair da imobiliária",
+            pending: "Saindo…",
+            notDone: `Você não saiu de ${accountName}.`,
+            unsure: "Não deu para confirmar se você saiu. Confira em Suas saídas antes de tentar de novo.",
+            proof: { label: "Ver suas saídas", href: "/configuracoes/seguranca/saidas" },
+            done: { path: "/configuracoes/seguranca/saidas", notice: `Você saiu de ${accountName}.` },
+            gone: { path: "/configuracoes/seguranca/saidas", notice: `Você já não faz parte de ${accountName}.` },
+          }}
+        >
+          <Preview preview={query.data} />
+        </ConfirmDeparture>
+      )}
     </div>
   );
 }
@@ -92,7 +122,8 @@ function Preview({ preview }: { preview: DeparturePreview }) {
           },
         ]}
       />
-      <Section id="o-que-acontece" title="O que acontece quando você sair">
+      <GoToEnd />
+      <Section title="O que acontece quando você sair">
         <WhatHappens preview={preview} />
       </Section>
       {removed_customers > 0 && (
@@ -104,7 +135,7 @@ function Preview({ preview }: { preview: DeparturePreview }) {
         </p>
       )}
       {held_deals.length > 0 && (
-        <Section id="negocios-retidos" title="Negócios retidos">
+        <Section title="Negócios retidos">
           <p className="text-sm">
             Ficam na imobiliária até fechar, ser perdidos, liberados ou o prazo acabar. Se um deles fechar, o negócio
             fica na imobiliária, e o seu cliente vai para você.
@@ -119,7 +150,7 @@ function Preview({ preview }: { preview: DeparturePreview }) {
         <DepartingCustomers group="stays" title="Ficam na imobiliária" />
       )}
       {contestable_deals.length > 0 && (
-        <Section id="contestar" title="Negócios que você pode contestar">
+        <Section title="Negócios que você pode contestar">
           <p className="text-sm">Depois de sair, você pode contestar cada um na página da sua saída.</p>
           <Contestable deals={contestable_deals} total={contestable_total} />
         </Section>

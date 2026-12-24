@@ -1,4 +1,4 @@
-use super::property_owners::{contact, property, set_owners, takes_the_role};
+use super::property_owners::{contact, property, set_owners, shown_to_go, takes_the_role};
 use super::*;
 
 const BEFORE_THE_LINK: i64 = 20261225120000;
@@ -282,6 +282,7 @@ async fn a_link_and_a_change_of_its_property_wait_for_each_other(pool: PgPool) {
             spawn(&router, &session, "PATCH", uri.clone(), body)
         };
         let of_flat = format!("/api/properties/{flat}");
+        let shown = shown_to_go(&router, &session, &owner, "Rui Inventado").await;
         let changing = || match what {
             Change::Edited => {
                 let mut body = properties::body();
@@ -295,8 +296,7 @@ async fn a_link_and_a_change_of_its_property_wait_for_each_other(pool: PgPool) {
             }
             Change::Anonymized => {
                 let uri = format!("/api/contacts/{owner}/anonymize");
-                let body = json!({ "name": "Rui Inventado" });
-                spawn(&router, &session, "POST", uri, body)
+                spawn(&router, &session, "POST", uri, shown.clone())
             }
         };
         // Every write ends in the outbox: the first one stops there, still holding the property.
@@ -426,7 +426,7 @@ async fn the_link_starts_empty_and_changes_no_customer_or_deal_that_existed(pool
         let mut rows: Vec<String> = Vec::new();
         for table in &tables {
             let sql = format!(
-                "SELECT concat('{table} ', ctid, xmin, to_jsonb(t) - 'property_id') FROM {table} t ORDER BY 1"
+                "SELECT concat('{table} ', ctid, xmin, to_jsonb(t) - '{{property_id,action_id,action_user_id}}'::text[]) FROM {table} t ORDER BY 1"
             );
             let of_table = sqlx::query_scalar(sqlx::AssertSqlSafe(sql));
             rows.extend(of_table.fetch_all(&pool).await.unwrap());

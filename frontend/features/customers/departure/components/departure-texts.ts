@@ -7,6 +7,10 @@ export const unseenCustomer = "Cliente que você não atende mais";
 // Always there, with the same words: it must not tell whether there is anything else. Only in the sheet of a customer.
 export const mayBeMore = "Pode haver outros dados que você não via. Eles também ficam na imobiliária.";
 
+// "depois de", never "em" nor a date: an open request or a file not checked keeps the copy for longer.
+export const agencyCopyText = (days: number) =>
+  `Fica na imobiliária, sem aparecer nas telas, e é apagado depois de ${days} ${days === 1 ? "dia" : "dias"} da saída do cliente, menos o que um negócio fechado exige e os textos e arquivos de negócios com outra pessoa.`;
+
 export function customersText(count: number) {
   if (count === 0) return "Nenhum cliente";
   return `${count} ${count === 1 ? "cliente" : "clientes"}`;
@@ -28,6 +32,28 @@ export const seenDealsText = (count: number) =>
 export const firstOnesText = (shown: number, total: number) =>
   total > shown ? `Mostrando ${shown} de ${total}.` : undefined;
 
+export const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+const heldText = ({ deals }: Amounts) =>
+  deals === 0 ? "" : ` ${deals === 1 ? "Fica retido" : "Ficam retidos"} ${dealsText(deals)}.`;
+
+export function leaveEffect({ goes, held }: Record<"goes" | "held", Amounts>) {
+  const { customers, deals } = goes;
+  const verb = customers + deals === 1 ? "Vai" : "Vão";
+  let going = `Vão com você ${customersText(customers)} e ${seenDealsText(deals)}.`;
+  if (deals === 0) going = `${verb} com você ${customersText(customers)}, e nenhum negócio que você vê.`;
+  if (customers === 0) going = `${verb} com você ${seenDealsText(deals)}, e nenhum cliente.`;
+  if (customers + deals === 0) going = "Nenhum cliente vai com você.";
+  return `Você perde o acesso na hora. ${going}${heldText(held)}`;
+}
+
+export function removeEffect({ goes, held }: Record<"goes" | "held", Amounts>, name: string) {
+  const total = goes.customers + goes.deals;
+  const going =
+    total === 0 ? "Nenhum cliente sai da imobiliária." : `${total === 1 ? "Sai" : "Saem"} ${amountsText(goes)}.`;
+  return `${name} perde o acesso na hora. ${going}${heldText(held)}`;
+}
+
 const recorded = {
   proposal: "registrou uma proposta",
   documentation: "pôs o negócio em Documentação",
@@ -48,3 +74,6 @@ export function reasonText({ reason, recorded_on, ended_on, ended_as }: HeldDeal
         : ending[reason];
   return `${who} ${recorded[reason]} e ${how} em ${formatDay(ended_on)}, há menos de 30 dias.`;
 }
+
+export const copyErased =
+  "A cópia deste cliente já foi apagada pelo prazo. Se você concordar, a pessoa sai também dos imóveis e das autorizações.";

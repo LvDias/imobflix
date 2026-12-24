@@ -30,6 +30,7 @@ const user: components["schemas"]["CurrentUserDto"] = {
   email: "ana@exemplo.com",
   phone: "+5511912345678",
   agency_creation_enabled: false,
+  departures_enabled: false,
   properties_enabled: false,
   workspace: { id: "0193e0a0-0000-7000-8000-000000000002", role: "owner", permissions: [] },
 };
@@ -172,7 +173,7 @@ describe("SessionGuard", () => {
 
   it("opens only the security pages to who has no active account", async () => {
     const workspaces = [{ id: "0193e0a0-0000-7000-8000-000000000003", name: "Conta Exemplo", kind: "individual" as const, role: "owner" as const }];
-    const security = ["/configuracoes/seguranca", "/configuracoes/seguranca/atividade", "/configuracoes/seguranca/regras-aceitas"];
+    const security = ["/configuracoes/seguranca", "/configuracoes/seguranca/atividade", "/configuracoes/seguranca/regras-aceitas", "/configuracoes/seguranca/saidas", "/configuracoes/seguranca/saidas/[id]"];
     const open: string[] = [];
     for (const accounts of [[], workspaces]) {
       server.use(

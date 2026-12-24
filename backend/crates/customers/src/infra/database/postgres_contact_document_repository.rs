@@ -284,6 +284,14 @@ impl ContactDocumentRepository for PostgresContactDocumentRepository {
         )
     }
 
+    async fn departed_user_ids(&self) -> Result<Vec<Uuid>, UseCaseError> {
+        Ok(
+            sqlx::query_scalar("SELECT DISTINCT user_id FROM customers.departures")
+                .fetch_all(&self.pool)
+                .await?,
+        )
+    }
+
     async fn keys_in_use(
         &self,
         workspace_id: Uuid,
@@ -312,8 +320,9 @@ mod tests {
 
     use super::*;
     use crate::application::audit::contact_document_event;
+    use crate::application::ports::fakes::InMemoryMemberDirectory;
     use crate::application::usecases::contact_document::clean_up::CleanUpContactDocumentsUseCase;
-    use crate::test_support::{actor, insert_contact, insert_deal};
+    use crate::test_support::{actor, insert_contact, insert_deal, member};
 
     async fn repository(pool: &PgPool) -> PostgresContactDocumentRepository {
         shared_kernel::migrate(pool).await.unwrap();
@@ -595,10 +604,31 @@ mod tests {
             put(workspace_id, key).await;
         }
 
-        CleanUpContactDocumentsUseCase::new(repository, storage.clone())
+        // Without any customer: what is there came from an arrival that failed.
+        let without_customers = Uuid::now_v7();
+        let mut owner = member("Caio Inventado", true);
+        owner.is_owner = true;
+        put(without_customers, &never_saved).await;
+        put(without_customers, &sending_now).await;
+        sqlx::query(
+            "INSERT INTO customers.departures (id, workspace_id, member_id, user_id, ended_by_member_id, \
+             left_at) VALUES ($1, $2, $1, $3, $1, now())",
+        )
+        .bind(Uuid::now_v7())
+        .bind(ana)
+        .bind(owner.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let members = InMemoryMemberDirectory::default().with(without_customers, owner);
+
+        CleanUpContactDocumentsUseCase::new(repository, Arc::new(members), storage.clone())
             .handle()
             .await
             .unwrap();
+
+        assert!(storage.get(without_customers, &never_saved).is_none());
+        assert!(storage.get(without_customers, &sending_now).is_some());
 
         for document in &in_use {
             let kept = storage.get(document.workspace_id(), document.storage_key());

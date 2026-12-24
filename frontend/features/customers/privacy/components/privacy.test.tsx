@@ -2,9 +2,10 @@ import type { QueryClient } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { useState } from "react";
+import { Activity, useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { departed, forgetHere } from "@/features/customers/shared/api/erasure";
 import { pageHasToGo } from "@/components/shared/hold-browser";
 import { useLeaveGuard } from "@/components/shared/leave-dialog";
 import { Toaster } from "@/components/ui/sonner";
@@ -14,6 +15,7 @@ import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { RecoveryCodes } from "@/features/security/components/recovery-codes";
 import { useComparison, type Contact, type DifferentField } from "../api/use-privacy";
+import { AnonymizeSheet } from "./anonymize-sheet";
 import { ErasureWatch } from "./erasure-watch";
 import { mergeRows } from "./merge-rows";
 import { PrivacyActions } from "./privacy-actions";
@@ -60,6 +62,11 @@ let sent: unknown[];
 let different: DifferentField[];
 let preview: components["schemas"]["SharedDealDto"][];
 let owned: components["schemas"]["OwnedPropertyDto"][];
+let arrivedFrom: { departure_id: string; contact_id: string }[];
+let keptOfProperties: Pick<
+  components["schemas"]["AnonymizationPreviewDto"],
+  "kept_property_files" | "kept_property_photos" | "erased_property_authorizations" | "kept_property_authorizations"
+>;
 
 function Actions({ start }: { start?: Person }) {
   const [mergeWith, setMergeWith] = useState(start);
@@ -100,6 +107,8 @@ beforeEach(() => {
   different = [];
   preview = [];
   owned = [];
+  arrivedFrom = [];
+  keptOfProperties = { kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [] };
   server.use(
     http.get("*/api/me", () => HttpResponse.json({ data: { id: "pessoa-ana", workspace: { id: "conta" } } })),
     http.get("*/api/contacts", () => page([bia, beatriz])),
@@ -115,7 +124,7 @@ beforeEach(() => {
       return HttpResponse.json({ data: { id: params.id, version: 9 } });
     }),
     http.get("*/api/contacts/:id/anonymize", () =>
-      HttpResponse.json({ data: { deals_with_other_people: preview, properties: owned } }),
+      HttpResponse.json({ data: { deals_with_other_people: preview, properties: owned, ...keptOfProperties, arrived_from: arrivedFrom } }),
     ),
     http.post("*/api/contacts/:id/anonymize", async ({ request }) => {
       sent.push(await request.json());
@@ -523,7 +532,7 @@ describe("exporting", () => {
     unmount();
     open(undefined, "individual", true);
     await press("Exportar dados");
-    expect(await screen.findByText(/^Vão também os imóveis .*, inclusive os removidos, com endereço, matrícula.* As fotos dos imóveis ficam de fora\..*revise antes de entregar\.$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Vão também os imóveis .*, inclusive os removidos, com endereço, matrícula.* As fotos e os arquivos dos imóveis entram só como lista.*cubra os dados de outras pessoas antes de entregar\. Os de um imóvel removido só abrem depois de restaurar o imóvel\..*revise antes de entregar\.$/)).toBeInTheDocument();
   });
 
   it("downloads a file without the name, revokes it and keeps nothing in the cache", async () => {
@@ -621,7 +630,7 @@ describe("anonymizing", () => {
     ];
     open();
     await press("Anonimizar");
-    const live = await screen.findByRole("list", { name: /Nestes negócios há outra pessoa/ });
+    const live = await screen.findByRole("list", { name: "Nestes negócios há outra pessoa. Textos, arquivos e follow-ups dela ficam; confira se citam quem pediu." });
     expect(within(live).getByRole("link", { name: /Apartamento Exemplo/ })).toHaveAttribute("target", "_blank");
     const removed = screen.getByRole("list", { name: /Estes negócios removidos serão apagados/ });
     expect(removed).toHaveTextContent("Casa Exemplo");
@@ -633,7 +642,7 @@ describe("anonymizing", () => {
     await type();
     await submit();
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/clientes", "Dados apagados."));
-    expect(sent).toEqual([{ name: "bia inventada" }]);
+    expect(sent).toEqual([{ name: "bia inventada", erased_property_ids: [], erased_authorization_ids: [] }]);
   });
 
   it("says what is erased of the properties that nobody else owns, and what stays", async () => {
@@ -648,16 +657,120 @@ describe("anonymizing", () => {
     const erased = screen.getByRole("list", { name: /^Nestes imóveis não há outro proprietário/ });
     expect(within(erased).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["IM-0001, Casa Exemplo"]);
     expect(within(erased).queryByRole("link")).not.toBeInTheDocument();
-    const kept = screen.getByRole("list", { name: /^Estes imóveis têm outro proprietário e continuam como estão, com as fotos/ });
+    const kept = screen.getByRole("list", { name: /^Estes imóveis têm outro proprietário e continuam como estão, com as fotos e os arquivos\. Confira/ });
     expect(within(kept).getByRole("link")).toHaveAttribute("href", "/imoveis/dos-dois");
     expect(kept).toHaveTextContent("IM-0003, Sala Exemplo (removido)");
-    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Sai: endereço, bairro, matrícula.* e fotos/);
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Sai: endereço, bairro, matrícula.*, fotos, arquivos e a autorização para anunciar que só esta pessoa deu\./);
+    expect(screen.queryByRole("heading", { name: /que ficam$/ })).not.toBeInTheDocument();
     const copiedTitle = "Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa.";
     for (const group of [erased, kept]) expect(group.parentElement).toHaveTextContent(copiedTitle);
   });
 
-  it("does not speak of properties to who has none", async () => {
+  it("lists the files that stay, also of a property about to close or that is no longer theirs", async () => {
+    owned = [{ id: "so-dela", code: "IM-0001", title: "Casa Exemplo", is_removed: false, has_other_owners: false }];
+    const file = { id: "a", property_id: "so-dela", code: "IM-0001", is_removed: false, kind: "authorization", file_name: "assinada.pdf" };
+    keptOfProperties = {
+      ...keptOfProperties,
+      kept_property_files: [
+        file,
+        { ...file, id: "b", property_id: "vendido", code: "IM-0002", kind: "registry_record", file_name: "matricula.pdf" },
+        { ...file, id: "c", property_id: "removido", code: "IM-0003", is_removed: true, kind: "floor_plan", file_name: "planta.pdf" },
+      ],
+      kept_property_photos: [
+        { property_id: "vendido", code: "IM-0002", is_removed: false, count: 12 },
+        { property_id: "removido", code: "IM-0003", is_removed: true, count: 1 },
+      ],
+    };
+    open();
+    await press("Anonimizar");
+    const kept = await screen.findByRole("list", { name: "Arquivos e fotos que ficam" });
+    expect([...kept.children].map(({ textContent }) => textContent)).toEqual([
+      "IM-0001 (abre em nova aba)Autorização assinada: assinada.pdf",
+      "IM-0002 (abre em nova aba)Matrícula: matricula.pdf12 fotos",
+      "IM-0003 (removido)Planta: planta.pdf1 foto",
+    ]);
+    expect(within(kept).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+      "/imoveis/so-dela",
+      "/imoveis/vendido",
+    ]);
+    expect(screen.getByText(/que só esta pessoa deu, menos os arquivos da lista abaixo\./)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(
+      /Se precisar, troque antes estes arquivos por uma cópia sem os dados desta pessoa\. O imóvel que ficar sem proprietário não pode mais ser editado.*só abrem depois de restaurar/,
+    );
+  });
+
+  it("says where the authorizations go or stay, also when the person owns nothing any more", async () => {
+    const row = { property_id: "vendido", code: "IM-0002", is_removed: false, count: 1, signed_files: 0 };
+    keptOfProperties.erased_property_authorizations = [
+      { ...row, ids: [] },
+      { ...row, ids: [], property_id: "removido", code: "IM-0003", is_removed: true, signed_files: 1 },
+      { ...row, ids: [], property_id: "varias", code: "IM-0004", count: 3, signed_files: 2 },
+      { ...row, ids: [], property_id: "todas", code: "IM-0005", count: 2, signed_files: 2 },
+    ];
+    open();
+    await press("Anonimizar");
+    const erased = await screen.findByRole("list", { name: /^A autorização que só esta pessoa deu é apagada, também em imóvel que não é mais dela/ });
+    expect(within(erased).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([
+      "IM-0002 (abre em nova aba): 1 autorização",
+      "IM-0003 (removido): 1 autorização, com o arquivo assinado",
+      "IM-0004 (abre em nova aba): 3 autorizações, 2 com arquivo assinado",
+      "IM-0005 (abre em nova aba): 2 autorizações, com os arquivos assinados",
+    ]);
+    expect(screen.queryByText(/outra pessoa também deu/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Imóveis desta pessoa" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/só esta pessoa deu é apagada.*IM-0002/);
+  });
+
+  it("says that an authorization goes with the only property of the person, and another stays without the name", async () => {
+    owned = [{ id: "so-dela", code: "IM-0001", title: "Casa Exemplo", is_removed: false, has_other_owners: false }];
+    const row = { property_id: "so-dela", code: "IM-0001", is_removed: false, count: 1, signed_files: 1 };
+    keptOfProperties.erased_property_authorizations = [{ ...row, ids: [] }];
+    keptOfProperties.kept_property_authorizations = [{ ...row, signed_files: 0 }];
+    open();
+    await press("Anonimizar");
+    expect(await screen.findByRole("list", { name: /só esta pessoa deu é apagada/ })).toHaveTextContent("com o arquivo assinado");
+    expect(screen.getByRole("list", { name: "A autorização que outra pessoa também deu continua, sem o nome desta:" })).toHaveTextContent("1 autorização");
+  });
+
+  it("says that a signed file that stays keeps the data of the person, and what another owner loses", async () => {
+    owned = [{ id: "dos-dois", code: "IM-0002", title: "Lote Exemplo", is_removed: false, has_other_owners: true }];
+    const row = { property_id: "dos-dois", code: "IM-0002", is_removed: false, count: 1, signed_files: 0 };
+    keptOfProperties.erased_property_authorizations = [{ ...row, ids: [] }];
+    keptOfProperties.kept_property_authorizations = [row, { ...row, property_id: "outro", code: "IM-0004", signed_files: 1 }];
+    open();
+    await press("Anonimizar");
+    expect(
+      await screen.findByRole("list", {
+        name: "A autorização que outra pessoa também deu continua. O nome desta sai do cadastro, mas o arquivo assinado fica como está, com os dados dela:",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("list", {
+        name: "Estes imóveis têm outro proprietário e continuam como estão, com as fotos e os arquivos, menos as autorizações apagadas da lista abaixo. Confira se citam quem pediu:",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("counts the photos alone, without speaking of replacing files", async () => {
+    keptOfProperties.kept_property_photos = [{ property_id: "vendido", code: "IM-0002", is_removed: false, count: 3 }];
+    open();
+    await press("Anonimizar");
+    expect(await screen.findByRole("heading", { name: "Fotos que ficam" })).toBeInTheDocument();
+    expect(screen.queryByText(/troque antes/)).not.toBeInTheDocument();
+  });
+
+  it("only tells who has no property here that a former one is not listed", async () => {
     open(undefined, "individual", true);
+    await press("Anonimizar");
+    await screen.findByLabelText(/^Digite Bia/);
+    expect(screen.getAllByText(/imóveis/i).map(({ textContent }) => textContent)).toEqual([
+      "Imóveis que já foram desta pessoa e que ela não autorizou anunciar não aparecem aqui, e os textos e arquivos deles podem ainda citar o nome dela.",
+    ]);
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Imóveis que já foram desta pessoa/);
+  });
+
+  it("does not speak of properties while they are off", async () => {
+    open();
     await press("Anonimizar");
     await screen.findByLabelText(/^Digite Bia/);
     expect(screen.queryByText(/imóveis/i)).not.toBeInTheDocument();
@@ -683,6 +796,367 @@ describe("anonymizing", () => {
     await submit();
     expect(await screen.findByText("O nome não confere.")).toBeInTheDocument();
     expect(screen.getByLabelText(/^Digite/)).toHaveFocus();
+  });
+
+  describe("a customer who came from an agency", () => {
+    const label = "O cliente pediu para apagar também na imobiliária";
+    const erased = { name: "bia inventada", erased_property_ids: [], erased_authorization_ids: [] };
+    let answer: () => Response;
+    beforeEach(() => {
+      arrivedFrom = [{ departure_id: "saida", contact_id: "la" }];
+      answer = () => new HttpResponse(null, { status: 204 });
+      server.use(
+        http.post("*/api/departures/:id/customers/:contact/requests", async ({ request, params }) => {
+          sent.push([`${params.id}/${params.contact}`, await request.json()]);
+          return answer();
+        }),
+      );
+    });
+
+    it("tells the agency only when it is ticked, and before anonymizing", async () => {
+      const first = open();
+      await press("Anonimizar");
+      expect(await screen.findByRole("checkbox", { name: label })).not.toBeChecked();
+      await type();
+      await submit();
+      await waitFor(() => expect(sent).toEqual([erased]));
+      first.unmount();
+      sent.length = 0;
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      await waitFor(() => expect(sent).toEqual([["saida/la", { kind: "erasure" }], erased]));
+    });
+
+    it.each([
+      [429, true],
+      [0, true],
+      [404, true],
+      [429, false],
+    ])("says after the person left that the agency was told, when it was (%s, %s)", async (status, ticked) => {
+      const { held, release } = hold();
+      server.use(
+        http.post("*/api/contacts/:id/anonymize", async () => {
+          await held;
+          return status ? refuse(status) : HttpResponse.error();
+        }),
+      );
+      const { rerender } = open();
+      await press("Anonimizar");
+      const box = await screen.findByRole("checkbox", { name: label });
+      if (ticked) await userEvent.click(box);
+      await type();
+      await submit();
+      await screen.findByText("Anonimizando…");
+      if (ticked) await waitFor(() => expect(sent).toHaveLength(1));
+      rerender(
+        <>
+          <ErasureWatch>Outra página</ErasureWatch>
+          <Toaster />
+        </>,
+      );
+      release();
+      const told = /O pedido à imobiliária já foi enviado\.$/;
+      if (status === 404) {
+        await waitFor(() =>
+          expect(replaceDocument).toHaveBeenCalledWith(expect.anything(), { warning: expect.stringMatching(told) }),
+        );
+        return;
+      }
+      const notice = await screen.findByText(/^“Anonimizar” /);
+      if (ticked) expect(notice).toHaveTextContent(told);
+      else expect(notice).not.toHaveTextContent(/imobiliária/);
+    });
+
+    it("says it also when the customer is gone with the page open", async () => {
+      server.use(http.post("*/api/contacts/:id/anonymize", () => refuse(404)));
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      await waitFor(() =>
+        expect(replaceDocument).toHaveBeenCalledWith("/clientes", {
+          warning: expect.stringMatching(/^Não encontramos este cliente\. .* O pedido à imobiliária já foi enviado\.$/),
+        }),
+      );
+    });
+
+    it("says that one of two agencies was told", async () => {
+      arrivedFrom.push({ departure_id: "outra", contact_id: "la" });
+      let answers = 0;
+      answer = () => (answers++ ? refuse(404) : new HttpResponse(null, { status: 204 }));
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      expect(await screen.findByText(/desmarque a caixa\. Uma das imobiliárias já recebeu o pedido\.$/)).toBeInTheDocument();
+      expect(replaceDocument).not.toHaveBeenCalled();
+    });
+
+    it("asks nothing of the agency for another name", async () => {
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type("Bianca");
+      await submit();
+      expect(await screen.findByText("O nome não confere.")).toBeInTheDocument();
+      expect(screen.getByLabelText(/^Digite/)).toHaveFocus();
+      expect(sent).toEqual([]);
+      await userEvent.clear(screen.getByLabelText(/^Digite/));
+      await type("  BÍA   inventada ");
+      await submit();
+      await waitFor(() => expect(sent).toHaveLength(2));
+    });
+
+    const notSent = "Não foi possível enviar o pedido à imobiliária, e nada foi anonimizado.";
+    it.each([
+      [404, `${notSent} Veja a página da sua saída. Para continuar, desmarque a caixa.`],
+      [409, "A imobiliária já tem um pedido para apagar este cliente. Para continuar, desmarque a caixa."],
+      [429, /^Não foi possível enviar .* Tente de novo ou desmarque a caixa\.$/],
+      [500, /^Não deu para confirmar se o pedido chegou à imobiliária\. Nada foi anonimizado aqui\. Pode tentar de novo: o pedido não se repete\.$/],
+      [0, /^Não deu para confirmar se o pedido chegou à imobiliária\./],
+    ])("anonymizes nothing when the agency was not told (%s), and says why", async (status, text) => {
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      answer = () => (status ? refuse(status) : (HttpResponse.error() as Response));
+      await submit();
+      const alert = await screen.findByText(text);
+      expect(alert.closest("[tabindex='-1']")).toHaveFocus();
+      expect(sent).toHaveLength(1);
+      expect(replaceDocument).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole("checkbox", { name: label }));
+      await submit();
+      await waitFor(() => expect(sent.at(-1)).toEqual(erased));
+    });
+
+    it.each([
+      [429, /O pedido à imobiliária já foi enviado\. Os dados daqui ainda não foram apagados\./],
+      [500, /^O pedido à imobiliária já foi enviado\.$/],
+    ])("says that the agency was told when anonymizing fails after it (%s), and does not ask twice", async (status, text) => {
+      server.use(http.post("*/api/contacts/:id/anonymize", () => refuse(status), { once: true }));
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      expect(await within(await screen.findByRole("alert")).findByText(text)).toBeInTheDocument();
+      expect(screen.getAllByText(/O pedido à imobiliária já foi enviado/)).toHaveLength(1);
+      expect(screen.queryByRole("checkbox", { name: label })).not.toBeInTheDocument();
+      await submit();
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+      expect(sent).toEqual([["saida/la", { kind: "erasure" }], erased]);
+    });
+
+    it("says that the agency was told when what would be erased changed after it, and does not ask twice", async () => {
+      const authorized = (id: string) => ({
+        property_id: id, code: `IM-${id}`, is_removed: false, count: 1, signed_files: 0, ids: [id],
+      });
+      keptOfProperties.erased_property_authorizations = [authorized("0002")];
+      server.use(
+        http.post(
+          "*/api/contacts/:id/anonymize",
+          async ({ request }) => {
+            sent.push(await request.json());
+            return refuse(409, { code: "conflict" });
+          },
+          { once: true },
+        ),
+      );
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      keptOfProperties.erased_property_authorizations = [authorized("0004")];
+      await submit();
+      const alert = await screen.findByText(
+        "O pedido à imobiliária já foi enviado. O que será apagado mudou, e nada foi apagado ainda. Confira a lista e digite o nome de novo.",
+      );
+      expect(document.activeElement).toContainElement(alert);
+      expect(screen.getAllByText(/O pedido à imobiliária já foi enviado/)).toHaveLength(1);
+      expect(screen.queryByRole("checkbox", { name: label })).not.toBeInTheDocument();
+      expect(screen.getByLabelText(/^Digite/)).toHaveValue("");
+      await type();
+      await submit();
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+      expect(sent).toEqual([
+        ["saida/la", { kind: "erasure" }],
+        { ...erased, erased_authorization_ids: ["0002"] },
+        { ...erased, erased_authorization_ids: ["0004"] },
+      ]);
+    });
+
+    it("still says that the agency was told after the person leaves the page and comes back, and does not ask twice", async () => {
+      server.use(http.post("*/api/contacts/:id/anonymize", () => refuse(429), { once: true }));
+      const place = (mode: "visible" | "hidden") => (
+        <ErasureWatch>
+          <Activity mode={mode}>
+            <Actions />
+          </Activity>
+        </ErasureWatch>
+      );
+      const { rerender } = renderSignedIn(place("visible"), owner);
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      await screen.findByText(/Os dados daqui ainda não foram apagados\./);
+      rerender(place("hidden"));
+      rerender(place("visible"));
+      expect(await screen.findByLabelText(/^Digite/)).toHaveValue("");
+      expect(screen.getByText("O pedido à imobiliária já foi enviado.")).toBeInTheDocument();
+      expect(screen.queryByRole("checkbox", { name: label })).not.toBeInTheDocument();
+      await type();
+      await submit();
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+      expect(sent).toEqual([["saida/la", { kind: "erasure" }], erased]);
+    });
+
+    it("does not say of another customer that the agency was told", async () => {
+      server.use(http.post("*/api/contacts/:id/anonymize", () => refuse(429)));
+      const sheet = (contact: Person) => (
+        <AnonymizeSheet contact={contact} sheet={{ open: true, onOpenChange: () => {}, onCloseAutoFocus: () => {} }} />
+      );
+      const { rerender } = renderSignedIn(sheet(bia), owner);
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      await screen.findByText(/Os dados daqui ainda não foram apagados\./);
+      rerender(sheet(beatriz));
+      expect(await screen.findByRole("checkbox", { name: label })).toBeInTheDocument();
+      expect(screen.queryByText(/O pedido à imobiliária já foi enviado/)).not.toBeInTheDocument();
+    });
+
+    it("closes without a question when the agency was told and nothing else was typed", async () => {
+      server.use(http.post("*/api/contacts/:id/anonymize", () => refuse(409, { code: "conflict" })));
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      await screen.findByText(/^O pedido à imobiliária já foi enviado\. O que será apagado mudou/);
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
+
+    it("says it also to who left before the list changed", async () => {
+      const { held, release } = hold();
+      server.use(
+        http.post("*/api/contacts/:id/anonymize", async () => {
+          await held;
+          return refuse(409, { code: "conflict" });
+        }),
+      );
+      const { rerender } = open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      await waitFor(() => expect(sent).toHaveLength(1));
+      rerender(
+        <>
+          <ErasureWatch>Outra página</ErasureWatch>
+          <Toaster />
+        </>,
+      );
+      release();
+      expect(await screen.findByText(/^“Anonimizar” não foi feito\..* O pedido à imobiliária já foi enviado\.$/)).toBeInTheDocument();
+    });
+
+    it("keeps the tick of who did not ask the agency as it was when the list changed", async () => {
+      server.use(http.post("*/api/contacts/:id/anonymize", () => refuse(409, { code: "conflict" }), { once: true }));
+      open();
+      await press("Anonimizar");
+      const box = await screen.findByRole("checkbox", { name: label });
+      await type();
+      await submit();
+      expect(await screen.findByText(/^O que será apagado mudou/)).toBeInTheDocument();
+      expect(box).not.toBeChecked();
+      await userEvent.click(box);
+      await type();
+      await submit();
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+      expect(sent).toEqual([["saida/la", { kind: "erasure" }], erased]);
+    });
+  });
+
+  const authorized = (property_id: string, ids: string[]) => ({
+    property_id, code: `IM-${property_id}`, is_removed: false, count: ids.length, signed_files: 0, ids,
+  });
+
+  it("asks again when it would erase an authorization that was not on the screen", async () => {
+    keptOfProperties.erased_property_authorizations = [authorized("0002", ["a", "b"]), authorized("0003", ["c"])];
+    let after = () => refuse(409, { code: "conflict" });
+    server.use(
+      http.post("*/api/contacts/:id/anonymize", async ({ request }) => {
+        sent.push(await request.json());
+        return after();
+      }),
+    );
+    const { client } = open();
+    await press("Anonimizar");
+    await type();
+    // Read again behind the sheet: what is on the screen is still what was read first.
+    keptOfProperties.erased_property_authorizations = [authorized("0004", ["d"])];
+    await client.refetchQueries({ queryKey: ["customers", "anonymization-preview"] });
+    expect(screen.queryByText(/IM-0004/)).not.toBeInTheDocument();
+    await submit();
+    const alert = await screen.findByText("O que será apagado mudou, e nada foi apagado ainda. Confira a lista e digite o nome de novo.");
+    expect(document.activeElement).toContainElement(alert);
+    expect(screen.getByRole("list", { name: /só esta pessoa deu é apagada/ })).toHaveTextContent(/^IM-0004/);
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveValue("");
+    expect(sent).toEqual([{ name: "bia inventada", erased_property_ids: [], erased_authorization_ids: ["a", "b", "c"] }]);
+    after = () => new HttpResponse(null, { status: 204 });
+    await type();
+    await submit();
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+    expect(sent.at(-1)).toEqual({ name: "bia inventada", erased_property_ids: [], erased_authorization_ids: ["d"] });
+  });
+
+  it("sends the properties that lose their data, and shows the one that now does too", async () => {
+    const property = (id: string, over = {}) => ({
+      id, code: `IM-${id}`, title: "", is_removed: false, has_other_owners: false, ...over,
+    });
+    owned = [property("0001"), property("0002", { is_removed: true }), property("0003", { has_other_owners: true })];
+    let after = () => refuse(409, { code: "conflict" });
+    server.use(
+      http.post("*/api/contacts/:id/anonymize", async ({ request }) => {
+        sent.push(await request.json());
+        return after();
+      }),
+    );
+    open();
+    await press("Anonimizar");
+    await type();
+    // The other owner left it after the sheet opened.
+    owned = [property("0001"), property("0002", { is_removed: true }), property("0003")];
+    await submit();
+    expect(await screen.findByText(/^O que será apagado mudou/)).toBeInTheDocument();
+    expect(sent).toEqual([{ name: "bia inventada", erased_property_ids: ["0001", "0002"], erased_authorization_ids: [] }]);
+    expect(within(screen.getByRole("list", { name: /Quase tudo é apagado/ })).getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.queryByText(/têm outro proprietário/)).not.toBeInTheDocument();
+    after = () => new HttpResponse(null, { status: 204 });
+    await type();
+    await submit();
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+    expect(sent.at(-1)).toMatchObject({ erased_property_ids: ["0001", "0002", "0003"] });
+  });
+
+  it("does not show an old list as the new one when reading it again fails", async () => {
+    server.use(http.post("*/api/contacts/:id/anonymize", () => refuse(409, { code: "conflict" })));
+    open();
+    await press("Anonimizar");
+    await type();
+    server.use(http.get("*/api/contacts/:id/anonymize", () => refuse(500)));
+    await submit();
+    expect(await screen.findByText(/Não foi possível carregar a lista nova: digite o nome e tente de novo\.$/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveValue("");
   });
 
   it("says from which day it is allowed", async () => {
@@ -862,10 +1336,30 @@ describe("other tabs", () => {
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
   });
 
+  it.each([
+    ["reloads", "lists files that stay, whose names may cite anyone", [{ file_name: "bia.pdf" }]],
+    ["does not reload", "lists none", []],
+  ])("%s when the preview of somebody else %s", async (outcome, _, kept_property_files) => {
+    const { client } = open();
+    client.setQueryData(["customers", "anonymization-preview", beatriz.id], { kept_property_files });
+    otherTab.postMessage({ id: bia.id, reason: "anonymized" });
+    if (outcome === "reloads") return waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
+    // The answer to the notice, in the tab that stays.
+    await waitFor(() => expect(client.getQueryData(["customers", "anonymization-preview", beatriz.id])).toBeUndefined());
+    expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
   it("reloads when an earlier page showed commissions, which have the name of the buyer but not the id", async () => {
     const { client } = open();
     client.setQueryData(["finance", "commissions", "all", 1], { buyer_name: bia.name });
     otherTab.postMessage({ id: bia.id, reason: "anonymized" });
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
+  });
+
+  it("reloads when an earlier page showed the record of a departure, which has the name of the customer but not the id", async () => {
+    const { client } = open();
+    client.setQueryData(["customers", "departure-record", "mine", "one", "saida"], { deals: [{ customer_name: bia.name }] });
+    otherTab.postMessage({ id: bia.id, reason: "delivered" });
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
   });
 
@@ -909,6 +1403,50 @@ describe("other tabs", () => {
       expect(asks()).toBe(true);
     });
 
+    it("says that the text of a sheet was lost when its record is merged from another tab", async () => {
+      window.history.replaceState(null, "", `/clientes/${bia.id}`);
+      onTestFinished(() => window.history.replaceState(null, "", "/"));
+      openTyped(<div data-dirty />);
+      otherTab.postMessage({ id: bia.id, reason: "merged" });
+      await waitFor(() =>
+        expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(`/clientes/${bia.id}`, { warning: "O que você digitou não foi salvo." }),
+      );
+    });
+
+    describe("in a sheet of another customer, on a page left behind", () => {
+      const openBeside = (start?: Person) =>
+        renderSignedIn(
+          <>
+            <Activity mode="hidden"><div data-dirty /></Activity>
+            <Actions start={start} />
+          </>,
+          owner,
+        );
+
+      it.each([
+        [204, "/clientes", "Dados apagados. O que você digitou não foi salvo."],
+        [404, "/clientes", "Não encontramos este cliente. Ele pode ter sido removido ou unido a outro cadastro. O que você digitou não foi salvo."],
+      ])("says so after anonymizing, %i", async (status, path, warning) => {
+        server.use(http.post("*/api/contacts/:id/anonymize", () => (status === 204 ? new HttpResponse(null, { status }) : refuse(status))));
+        openBeside();
+        await press("Anonimizar");
+        const sheet = within(await screen.findByRole("dialog"));
+        await userEvent.type(await sheet.findByLabelText(/^Digite/), bia.name);
+        await userEvent.click(sheet.getByRole("button", { name: "Anonimizar" }));
+        await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(path, { warning }));
+      });
+
+      it("says so after a merge", async () => {
+        openBeside(beatriz);
+        await screen.findByRole("region", { name: "Resultado" });
+        await press("Unir cadastros");
+        await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Unir cadastros" }));
+        await waitFor(() =>
+          expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(`/clientes/${bia.id}`, { warning: "Cadastros unidos. O que você digitou não foi salvo." }),
+        );
+      });
+    });
+
     it.each(["anonymized", "delivered"])("leaves alone a tab that never showed who left (%s)", async (reason) => {
       openTyped(<Typed />);
       // One for each customer and one for the deal.
@@ -918,6 +1456,93 @@ describe("other tabs", () => {
       }
       expect(replaceDocument).not.toHaveBeenCalled();
       expect(asks()).toBe(true);
+    });
+
+    it.each([
+      ["goes along with the person while it is on the screen", false],
+      ["is not said again after it left the screen", true],
+    ])("the notice %s", async (_, isGone) => {
+      const page = (text: string) => <ErasureWatch><p>{text}</p><Toaster /></ErasureWatch>;
+      const { rerender } = renderSignedIn(page("Esta página"), owner);
+      act(() => forgetHere(departed, "Caio não faz mais parte da imobiliária."));
+      await screen.findByText("Caio não faz mais parte da imobiliária.");
+      if (isGone) act(() => void toast.dismiss());
+      const before = route.path;
+      onTestFinished(() => void (route.path = before));
+      route.path = "/clientes";
+      rerender(page("Outra página"));
+      await waitFor(() =>
+        expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", isGone ? undefined : "Caio não faz mais parte da imobiliária."),
+      );
+    });
+
+    it.each([
+      ["what was typed in a sheet", <div key="sheet" data-dirty />, undefined, { warning: "O que você digitou não foi salvo." }],
+      [
+        "it with the notice on the screen",
+        <div key="sheet" data-dirty />,
+        "Caio não faz mais parte da imobiliária.",
+        { warning: "Caio não faz mais parte da imobiliária. O que você digitou não foi salvo." },
+      ],
+      ["that nobody knows what was being sent", <div key="sheet" data-dirty data-pending />, undefined, lost],
+      ["nothing of a sheet that is closing", <div key="sheet" data-state="closed"><div data-dirty /></div>, undefined, undefined],
+    ])("on leaving the page after somebody left the agency, says %s", async (_, sheet, notice, says) => {
+      const page = (mode: "visible" | "hidden", text: string) => (
+        <>
+          <ErasureWatch>
+            <Activity mode={mode}>{sheet}</Activity>
+            <p>{text}</p>
+          </ErasureWatch>
+          <Toaster />
+        </>
+      );
+      const { rerender } = renderSignedIn(page("visible", "Esta página"), owner);
+      act(() => forgetHere(departed, notice));
+      if (notice) await screen.findByText(notice);
+      const before = route.path;
+      onTestFinished(() => void (route.path = before));
+      route.path = "/clientes";
+      rerender(page("hidden", "Outra página"));
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", says));
+      expect(screen.queryByText("Outra página")).not.toBeInTheDocument();
+    });
+
+    it("reads again and keeps the text when somebody left the agency, and reloads on leaving the page", async () => {
+      const page = (text: string) => <ErasureWatch><Typed /><p>{text}</p></ErasureWatch>;
+      const { client, rerender } = renderSignedIn(page("Esta página"), owner);
+      client.setQueryData(["customers", "contact", bia.id], bia);
+      otherTab.postMessage({ id: "", reason: "departed" });
+      await waitFor(() => expect(client.getQueryData(["customers", "contact", bia.id])).toBeUndefined());
+      expect(screen.getByText("Esta página")).toBeInTheDocument();
+      expect(replaceDocument).not.toHaveBeenCalled();
+      expect(asks()).toBe(true);
+      // Staying would leave the person with nothing on the screen.
+      let asked: boolean | undefined;
+      replaceDocument.mockImplementation(() => void (asked = asks()));
+      // Next keeps the earlier pages hidden, with the text of who left.
+      const before = route.path;
+      onTestFinished(() => void (route.path = before));
+      route.path = "/clientes";
+      rerender(page("Outra página"));
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledOnce());
+      expect(asked).toBe(false);
+    });
+
+    it.each([
+      ["mine", "delivered"],
+      ["mine", "anonymized"],
+      ["members", "delivered"],
+      ["members", "anonymized"],
+    ])("leaves alone a tab that only read the list of departures (%s, %s)", async (side, reason) => {
+      const { client } = renderSignedIn(<ErasureWatch><Typed /></ErasureWatch>, owner);
+      client.setQueryData(["customers", "departure-record", side, "list", 1], { data: [], meta: { total: 0 } });
+      otherTab.postMessage({ id: bia.id, reason });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(replaceDocument).not.toHaveBeenCalled();
+      expect(asks()).toBe(true);
+      client.setQueryData(["customers", "departure-record", side, "one", "saida"], { deals: [{ customer_name: bia.name }] });
+      otherTab.postMessage({ id: bia.id, reason });
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", lost));
     });
 
     it("says that the recovery codes left the screen", async () => {

@@ -10,12 +10,12 @@ import { freezePage } from "./freeze-page";
 type Leaving = Parameters<Parameters<typeof watchPage>[0]["leave"]>[0];
 type Frozen = ReturnType<typeof freezePage>;
 
-function openDocument({ path = "/", signedOut, lostAccount }: Leaving) {
+function openDocument({ path = "/", notice, signedOut, lostAccount }: Leaving) {
   if (signedOut) {
     const returnTo = window.location.pathname + window.location.search;
     return replaceDocument(signInPath({ notice: "sessao-encerrada", returnTo }));
   }
-  if (!lostAccount?.name) return replaceDocument(path);
+  if (!lostAccount?.name) return notice ? replaceDocument(path, notice) : replaceDocument(path);
   if (!lostAccount.choosing) {
     return replaceDocument(path, { warning: `Você não tem mais acesso à conta ${lostAccount.name}.` });
   }

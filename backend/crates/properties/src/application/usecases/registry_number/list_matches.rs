@@ -1,7 +1,7 @@
 use shared_kernel::{Actor, UseCaseError};
 use uuid::Uuid;
 
-use super::{RegistryNumberDesk, require_document};
+use super::{RegistryNumberDesk, require_documents};
 use crate::application::repositories::traits::AddressMatch;
 use crate::enterprise::value_objects::RegistryNumber;
 
@@ -28,7 +28,7 @@ impl ListRegistryNumberMatchesUseCase {
         actor: &Actor,
         request: ListRegistryNumberMatchesRequest,
     ) -> Result<ListRegistryNumberMatchesResponse, UseCaseError> {
-        require_document(actor)?;
+        require_documents(actor)?;
 
         let Some(number) = RegistryNumber::parse(request.registry_number)? else {
             return Ok(ListRegistryNumberMatchesResponse { data: Vec::new() });

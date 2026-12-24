@@ -44,6 +44,7 @@ async fn scene(pool: PgPool, ownership: Ownership) -> Scene {
     Scene {
         repository: PostgresErasureRequestRepository::new(
             pool.clone(),
+            encryption(),
             crate::test_support::no_properties(),
         ),
         contact_id: contact.id(),
@@ -656,6 +657,7 @@ async fn one_file_leaves_the_record_and_the_bucket_and_the_others_stay(pool: PgP
     let routine = SettleErasuresUseCase {
         requests: Arc::new(PostgresErasureRequestRepository::new(
             scene.pool.clone(),
+            encryption(),
             crate::test_support::no_properties(),
         )),
         members: Arc::new(InMemoryMemberDirectory::default()),
@@ -705,6 +707,7 @@ async fn a_request_that_fails_does_not_hold_the_others(pool: PgPool) {
     let routine = SettleErasuresUseCase {
         requests: Arc::new(PostgresErasureRequestRepository::new(
             scene.pool.clone(),
+            encryption(),
             crate::test_support::no_properties(),
         )),
         members: Arc::new(InMemoryMemberDirectory::default()),
@@ -725,6 +728,7 @@ async fn a_document_that_is_refused_never_reaches_the_bucket(pool: PgPool) {
     let use_case = AnswerErasureUseCase {
         requests: Arc::new(PostgresErasureRequestRepository::new(
             scene.pool.clone(),
+            encryption(),
             crate::test_support::no_properties(),
         )),
         passwords: Arc::new(FakePasswordCheck),
@@ -743,6 +747,7 @@ async fn a_document_that_is_refused_never_reaches_the_bucket(pool: PgPool) {
     let use_case = RequestErasureUseCase {
         requests: Arc::new(PostgresErasureRequestRepository::new(
             scene.pool.clone(),
+            encryption(),
             crate::test_support::no_properties(),
         )),
         passwords: Arc::new(FakePasswordCheck),
@@ -808,6 +813,7 @@ impl Scene {
         let routine = SettleErasuresUseCase {
             requests: Arc::new(PostgresErasureRequestRepository::new(
                 self.pool.clone(),
+                encryption(),
                 crate::test_support::no_properties(),
             )),
             members: Arc::new(InMemoryMemberDirectory::default()),

@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { LeaveDialog, useLeaveGuard } from "@/components/shared/leave-dialog";
+import { scrollToProblem } from "@/components/shared/scroll-to-problem";
 import { Button } from "@/components/ui/button";
 import { maxPhotos, photoTypes, usePhotoUploads, type Upload } from "../api/use-photo-uploads";
 
@@ -14,6 +15,8 @@ export function PhotoUpload({ propertyId, savedCount }: { propertyId: string; sa
   const id = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  const shown = useRef(false);
   const [left, setLeft] = useState(0);
   const [exit, setExit] = useState<string>();
   const router = useRouter();
@@ -26,6 +29,16 @@ export function PhotoUpload({ propertyId, savedCount }: { propertyId: string; sa
   useLeaveGuard(sending.length > 0, setExit);
   if (exit !== undefined && sending.length === 0) setExit(undefined);
 
+  // Once per sending, at its end: not at each photo, nor when the person comes back to the page.
+  const finished = sending.length === 0 && outcome === "finished";
+  useEffect(() => {
+    if (!finished) shown.current = false;
+    else if (!shown.current && failed + left > 0) {
+      shown.current = true;
+      scrollToProblem(buttonRef.current, statusRef.current);
+    }
+  }, [finished, failed, left]);
+
   let status = "";
   if (sending.length > 0) status = `Enviando. ${sending.length === 1 ? "Falta 1 foto" : `Faltam ${sending.length} fotos`}.`;
   else if (outcome === "cancelled") status = "Envio cancelado. As fotos que já chegaram ficam.";
@@ -33,6 +46,7 @@ export function PhotoUpload({ propertyId, savedCount }: { propertyId: string; sa
 
   function choose(files: File[]) {
     if (files.length === 0) return;
+    shown.current = false;
     setLeft(Math.max(0, files.length - room));
     add(files.slice(0, room));
   }
@@ -101,7 +115,7 @@ export function PhotoUpload({ propertyId, savedCount }: { propertyId: string; sa
           {`Cabem ${maxPhotos} fotos por imóvel. ${notSent(left)}.`}
         </FieldProblem>
       )}
-      <p role="status" className="text-sm empty:sr-only">
+      <p ref={statusRef} role="status" className="text-sm empty:sr-only">
         {status}
       </p>
       {uploads.length > 0 && (

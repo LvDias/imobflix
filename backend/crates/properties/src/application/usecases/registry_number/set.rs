@@ -1,7 +1,7 @@
 use shared_kernel::{Actor, AuditAction, AuditChanges, UseCaseError};
 use uuid::Uuid;
 
-use super::{MaskedRegistryNumber, RegistryNumberDesk, require_document};
+use super::{MaskedRegistryNumber, RegistryNumberDesk, require_documents};
 use crate::application::audit;
 use crate::application::repositories::traits::RegistryNumberUpdate;
 use crate::application::usecases::property::WRITE;
@@ -31,7 +31,7 @@ impl SetRegistryNumberUseCase {
         actor: &Actor,
         request: SetRegistryNumberRequest,
     ) -> Result<SetRegistryNumberResponse, UseCaseError> {
-        require_document(actor)?;
+        require_documents(actor)?;
         actor.require(WRITE)?;
 
         let desk = &self.desk.property_desk;
@@ -60,17 +60,17 @@ impl SetRegistryNumberUseCase {
 mod tests {
     use std::sync::Arc;
 
+    use super::super::RegistryNumberDesk;
     use super::super::get::{GetRegistryNumberRequest, GetRegistryNumberUseCase};
     use super::super::list_matches::{
         ListRegistryNumberMatchesRequest, ListRegistryNumberMatchesUseCase,
     };
     use super::super::reveal::{RevealRegistryNumberRequest, RevealRegistryNumberUseCase};
-    use super::super::{READ_DOCUMENTS, RegistryNumberDesk};
     use super::*;
     use crate::application::ports::fakes::InMemoryRevealLimit;
     use crate::application::repositories::traits::HistoryEvent;
-    use crate::application::usecases::property::READ;
     use crate::application::usecases::property::scene::{Scene, status};
+    use crate::application::usecases::property::{READ, READ_DOCUMENTS};
     use crate::enterprise::value_objects::Section;
 
     fn desk(scene: &Scene) -> RegistryNumberDesk {
@@ -147,11 +147,11 @@ mod tests {
         assert_eq!(scene.history(id).await[0], changed);
         let events = scene.properties.events();
         assert_eq!(events.len(), 3);
-        assert!(
-            events
-                .iter()
-                .all(|event| !event.payload.to_string().contains("345"))
-        );
+        // Whole, because a random id may have three digits of it.
+        for event in &events {
+            let payload = event.payload.to_string();
+            assert!(!payload.contains("12.345") && !payload.contains("12345"));
+        }
 
         let cleared = set(&scene, &broker, (id, 2), None).await.unwrap();
         assert_eq!((cleared.property_version, cleared.masked), (3, None));

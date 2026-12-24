@@ -1,3 +1,4 @@
+pub mod attempt;
 pub mod audit;
 pub mod ports;
 pub mod queries;

@@ -77,6 +77,11 @@ export const endContestTerm = (requestId: string) =>
      question_since = question_since - interval '16 days' WHERE id = '${requestId}'`,
   );
 
+/** An account whose owner is gone, which cannot happen: storing a lead of its site form there is an error of the server. */
+export const removeOwner = (workspaceId: string) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `UPDATE auth.members SET deleted_at = now() WHERE workspace_id = '${workspaceId}' AND role = 'owner'`);
+
 /** Runs one more API while the work lasts: each one applies the erasures due as it starts, and then only every hour. */
 export async function withErasuresApplied(work: () => Promise<void>) {
   const [{ Config }] = JSON.parse(docker("inspect", `${project}-api-1`));
@@ -88,6 +93,14 @@ export async function withErasuresApplied(work: () => Promise<void>) {
     docker("rm", "-f", id);
   }
 }
+
+/** The last day of a hold was yesterday: the routine of the next API to start ends it. */
+export const endHoldTerm = (departureId: string, dealId: string) =>
+  docker(
+    "exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `UPDATE customers.departure_deals SET held_until = (now() AT TIME ZONE 'America/Sao_Paulo')::date - 1
+     WHERE departure_id = '${departureId}' AND deal_id = '${dealId}'`,
+  );
 
 export const databaseDump = () =>
   docker("exec", `${project}-postgres-1`, "pg_dump", "-U", "imobflix", "--data-only", "--inserts", "imobflix");

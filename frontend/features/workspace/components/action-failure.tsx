@@ -1,4 +1,4 @@
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { staleVersion } from "@/components/shared/messages";
 import { Button } from "@/components/ui/button";
@@ -13,23 +13,22 @@ export function ActionFailure({
   onReload: () => void;
   children?: React.ReactNode;
 }) {
-  if (!isStale(error)) {
-    return (
-      <div data-slot="save-failure" tabIndex={-1}>
-        <FormAlert>
-          {failureText(error)}
-          {children}
-        </FormAlert>
-      </div>
-    );
-  }
   return (
-    <div data-slot="save-failure" tabIndex={-1}>
+    <div ref={focusOnMount} data-slot="save-failure" tabIndex={-1}>
       <FormAlert>
-        <p>{staleVersion}</p>
-        <Button type="button" variant="outline" className="mt-2 h-11 text-foreground md:h-9" onClick={onReload}>
-          Recarregar
-        </Button>
+        {isStale(error) ? (
+          <>
+            <p>{staleVersion}</p>
+            <Button type="button" variant="outline" className="mt-2 h-11 text-foreground md:h-9" onClick={onReload}>
+              Recarregar
+            </Button>
+          </>
+        ) : (
+          <>
+            {failureText(error)}
+            {children}
+          </>
+        )}
       </FormAlert>
     </div>
   );

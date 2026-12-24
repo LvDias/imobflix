@@ -320,6 +320,7 @@ describe("another account", () => {
       email: "ana@exemplo.com",
       phone: "+5511912345678",
       agency_creation_enabled: true,
+      departures_enabled: false,
       properties_enabled: false,
       workspace: { id: own.id, role: "owner", permissions: [] },
       workspaces: [own],

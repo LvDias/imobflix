@@ -9,14 +9,17 @@ use crate::channel_routes;
 
 const READS_SENT_AS_WRITES: [&str; 2] =
     ["POST /api/contacts/matches", "POST /api/contacts/searches"];
-pub(super) const ONLY_THE_ROUTE_LOCK: [&str; 19] = [
+pub(super) const ONLY_THE_ROUTE_LOCK: [&str; 22] = [
     "PUT /api/active-workspace",
     "PUT /api/contact-changes/email",
     "PUT /api/contact-changes/phone",
     "POST /api/contact-changes/{channel}/codes",
     "POST /api/contact-changes/{channel}/confirm",
+    "POST /api/departures/{id}/customers/search",
+    "POST /api/departures/{id}/customers/{contact_id}/requests",
     "POST /api/departures/{id}/deals/{deal_id}/commission-answer",
     "POST /api/departures/{id}/deals/{deal_id}/contest",
+    "POST /api/departures/{id}/requests/{request_id}/answer",
     "PUT /api/marketing-consent",
     "POST /api/me/data-copy",
     "POST /api/me/terms-acceptances",
@@ -84,7 +87,13 @@ fn without_the_route_lock(pool: &PgPool, actor: Actor) -> Router {
     let (auth, customers) = contexts(pool);
     let api =
         http::routes_without_the_lock(pool.clone(), &auth, customers, assistant_on(), roomy());
-    Router::new().nest("/api", api).layer(Extension(actor))
+    Router::new()
+        .nest("/api", api)
+        .layer(Extension(actor))
+        .layer(middleware::from_fn_with_state(
+            auth,
+            auth::resolve_client_ip,
+        ))
 }
 
 async fn without_the_route_lock_as(pool: &PgPool, person: &Person) -> Router {
@@ -358,14 +367,34 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
         ),
         ("commission", json!({ "commission": { "amount_cents": 1 } })),
         ("contest-answer", json!({ "answer": "refused" })),
+        (
+            "broker-requests",
+            json!({ "answer": "done", "saw_held": false }),
+        ),
+        ("search", json!({ "number": "52998224725" })),
+        (
+            "requests",
+            json!({ "kind": "correction", "note": "Telefone" }),
+        ),
         ("seen", json!({ "ids": [id] })),
         (
             "acceptances",
             json!({ "accepted": true, "hold_days": 90, "text_version": 1 }),
         ),
         ("agency-rule", json!({ "hold_days": 90 })),
+        (
+            "start",
+            json!({ "version": "1", "current_password": "Senha" }),
+        ),
         ("labels", json!({ "color": "red", "name": "Vip" })),
         ("owners", json!({ "contact_ids": [id], "version": 1 })),
+        ("ending", json!({ "last_day": "2026-01-10", "version": 1 })),
+        (
+            "authorizations",
+            json!({ "version": 1, "terms": { "purpose": "sale", "signer_ids": [id],
+                "given_to": "Corretora", "is_exclusive": false, "starts_on": "2026-01-10",
+                "has_no_end": true } }),
+        ),
         (
             "properties",
             json!({ "action_id": id, "purpose": "sale", "category": "apartment", "state": "GO",

@@ -18,7 +18,7 @@ pub mod scene;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use shared_kernel::{Actor, UseCaseError};
+use shared_kernel::{Actor, Channel, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::ports::MemberDirectory;
@@ -28,6 +28,17 @@ use crate::enterprise::entities::Property;
 pub const READ: &str = "property:read";
 pub const WRITE: &str = "property:write";
 pub const MANAGE: &str = "property:manage";
+pub const READ_DOCUMENTS: &str = "customer:document";
+
+/// What is as sensitive as the documents of a customer: registry number, files and authorization.
+pub fn require_documents(actor: &Actor) -> Result<(), UseCaseError> {
+    actor.require(READ)?;
+    actor.require(READ_DOCUMENTS)?;
+    match actor.channel() {
+        Channel::Web => Ok(()),
+        _ => Err(UseCaseError::Forbidden),
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct PropertyDetails {
@@ -80,7 +91,7 @@ impl PropertyDesk {
             .ok_or(UseCaseError::Forbidden)
     }
 
-    async fn names(&self, workspace_id: Uuid) -> Result<HashMap<Uuid, String>, UseCaseError> {
+    pub async fn names(&self, workspace_id: Uuid) -> Result<HashMap<Uuid, String>, UseCaseError> {
         let members = self.member_directory.list_active(workspace_id).await?;
         let names = members.into_iter().map(|member| (member.id, member.name));
         Ok(names.collect())

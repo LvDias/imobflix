@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -13,15 +13,16 @@ use super::{
     hold_people, stored,
 };
 use crate::application::audit::contact_arrived;
-use crate::application::repositories::traits::{ArrivedFile, Arriving, PackedFile};
+use crate::application::repositories::traits::{ArrivedFile, Arriving, Departed, PackedFile};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityData, ActivityTarget, Contact, ContactData, DataBlock,
     MAX_LABELS,
 };
 use crate::enterprise::value_objects::{
-    ContactProfile, ContactType, LeadSource, Placement, RecordKind, WhatsApp,
+    ContactProfile, ContactType, LeadSource, Placement, RecordKind, WhatsApp, original_term,
 };
+use crate::infra::database::postgres_departure_repository::people_of;
 use crate::infra::database::{places, stages};
 
 fn opened<T: DeserializeOwned>(
@@ -42,25 +43,72 @@ fn opened_file(
     opened(encryption, &context, details)
 }
 
+/// The name in what waits for the broker, or in the record that arrived. None: neither exists any more.
+pub async fn name_outside(
+    conn: &mut PgConnection,
+    encryption: &Encryption,
+    departed: Departed,
+) -> Result<Option<String>, UseCaseError> {
+    let found: Option<(Uuid, Option<Vec<u8>>, Option<String>)> = sqlx::query_as(
+        "SELECT p.id, f.value, kept.name FROM customers.departure_packages p \
+         LEFT JOIN customers.departure_package_fields f ON f.package_id = p.id AND f.block = 'name' \
+         LEFT JOIN customers.arrivals a ON a.package_id = p.id \
+         LEFT JOIN customers.contacts there ON there.id = a.contact_id \
+         LEFT JOIN customers.contacts kept ON kept.id = coalesce(there.merged_into_id, there.id) \
+         AND kept.anonymized_at IS NULL \
+         WHERE p.workspace_id = $1 AND p.departure_id = $2 AND p.contact_id = $3",
+    )
+    .bind(departed.workspace_id)
+    .bind(departed.departure_id)
+    .bind(departed.contact_id)
+    .fetch_optional(conn)
+    .await?;
+    let Some((package_id, waiting, arrived)) = found else {
+        return Ok(None);
+    };
+    let Some(waiting) = waiting else {
+        return Ok(arrived);
+    };
+    let context = format!("customers.departure_package:{package_id}:name");
+    opened(encryption, &context, &waiting).map(Some)
+}
+
+/// Of a file `f` and its package `k`. $2 is the instant of `loss_decided_until`.
+pub const GIVEN_UP: &str = "EXISTS (SELECT FROM customers.departure_losses x WHERE x.departure_id = k.departure_id \
+     AND x.contact_id = k.contact_id AND x.document_id = f.document_id AND x.ended_at IS NULL AND x.decided_at <= $2)";
+
+#[derive(sqlx::FromRow)]
+struct PackedRow {
+    id: Uuid,
+    details: Vec<u8>,
+    storage_key: String,
+    sha256: Vec<u8>,
+    is_given_up: bool,
+}
+
 pub async fn files_of(
     conn: &mut PgConnection,
     encryption: &Encryption,
     package_id: Uuid,
+    now: OffsetDateTime,
 ) -> Result<Vec<PackedFile>, UseCaseError> {
-    let rows: Vec<(Uuid, Vec<u8>, String, Vec<u8>)> = sqlx::query_as(
-        "SELECT id, details, storage_key, sha256 FROM customers.departure_package_files \
-         WHERE package_id = $1 AND storage_key IS NOT NULL ORDER BY id",
-    )
+    let rows: Vec<PackedRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT f.id, f.details, f.storage_key, f.sha256, {GIVEN_UP} AS is_given_up \
+         FROM customers.departure_package_files f JOIN customers.departure_packages k ON k.id = f.package_id \
+         WHERE k.id = $1 AND f.storage_key IS NOT NULL ORDER BY f.id"
+    )))
     .bind(package_id)
+    .bind(original_term::loss_decided_until(now))
     .fetch_all(conn)
     .await?;
     rows.into_iter()
-        .map(|(id, details, storage_key, sha256)| {
+        .map(|row| {
             Ok(PackedFile {
-                id,
-                storage_key,
-                content_type: opened_file(encryption, id, &details)?.content_type,
-                sha256,
+                id: row.id,
+                storage_key: row.storage_key,
+                content_type: opened_file(encryption, row.id, &row.details)?.content_type,
+                sha256: row.sha256,
+                is_given_up: row.is_given_up,
             })
         })
         .collect()
@@ -104,6 +152,7 @@ pub async fn insert(
     let Some(content) = content else {
         return Ok(Vec::new());
     };
+    let tainted = deals_with_someone_erased(conn, departed, workspace_id).await?;
     let context = format!("customers.departure_package:{package_id}");
     let package: PackagedContact = opened(encryption, &context, &content)?;
 
@@ -175,7 +224,9 @@ pub async fn insert(
         now,
     )
     .await?;
-    for follow_up in package.follow_ups {
+    let mut follow_ups = package.follow_ups;
+    follow_ups.retain(|one| one.of_deal_id.is_none_or(|id| !tainted.contains(&id)));
+    for follow_up in follow_ups {
         sqlx::query(
             "INSERT INTO customers.follow_ups (id, workspace_id, contact_id, deal_id, assignee_id, action, \
              due_on, due_time, completed_at, created_at, updated_at) \
@@ -230,7 +281,16 @@ pub async fn insert(
     }
 
     let owner = (workspace_id, contact_id);
-    let files = arrive_files(conn, encryption, arriving, owner, &deals, copies, now).await?;
+    let files = arrive_files(
+        conn,
+        encryption,
+        arriving,
+        owner,
+        (&deals, &tainted),
+        copies,
+        now,
+    )
+    .await?;
     let erased_on: Option<Date> = sqlx::query_scalar(
         "SELECT documents_erased_on FROM customers.departure_packages WHERE id = $1",
     )
@@ -274,6 +334,53 @@ pub async fn insert(
     )?;
     outbox::publish(conn, &audit).await?;
     empty(conn, arriving, &files.unnamed, now).await
+}
+
+/// The deals of this customer with someone erased, in the same account after arriving or still on the way: what
+/// may be about them does not come with another customer. The agency learns nothing of it.
+async fn deals_with_someone_erased(
+    conn: &mut PgConnection,
+    departed: Departed,
+    workspace_id: Uuid,
+) -> Result<HashSet<Uuid>, UseCaseError> {
+    let people = people_of("mine.deal_id");
+    let there = format!(
+        "FROM (SELECT deal_id FROM customers.deal_parties WHERE workspace_id = $1 AND contact_id = $2 \
+         UNION SELECT deal_id FROM customers.activities WHERE workspace_id = $1 AND contact_id = $2 \
+         AND kind = 'party_removed' AND deleted_at IS NULL) mine \
+         CROSS JOIN LATERAL ({people}) person \
+         JOIN customers.contacts origin ON origin.workspace_id = $1 AND origin.id = person.contact_id \
+         JOIN customers.departure_packages k ON k.departure_id = $3 \
+         AND k.contact_id = coalesce(origin.merged_into_id, origin.id) \
+         LEFT JOIN customers.arrivals a ON a.workspace_id = $4 AND a.package_id = k.id \
+         LEFT JOIN customers.contacts own ON own.workspace_id = $4 AND own.id = a.contact_id \
+         LEFT JOIN customers.contacts c ON c.workspace_id = $4 AND c.id = coalesce(own.merged_into_id, own.id)"
+    );
+    // Another query after the lock: the one that waits still reads them as they were before.
+    let locked = format!(
+        "SELECT FROM customers.contacts WHERE workspace_id = $4 AND id IN (SELECT c.id {there}) ORDER BY id FOR SHARE"
+    );
+    // After a restore, an arrival with no record is of who was erased or removed there.
+    let erased = format!(
+        "SELECT DISTINCT mine.deal_id {there} \
+         WHERE c.anonymized_at IS NOT NULL OR k.erased_at IS NOT NULL \
+         OR (k.arrived_at IS NOT NULL AND a.package_id IS NULL)"
+    );
+    sqlx::query(sqlx::AssertSqlSafe(locked))
+        .bind(departed.workspace_id)
+        .bind(departed.contact_id)
+        .bind(departed.departure_id)
+        .bind(workspace_id)
+        .execute(&mut *conn)
+        .await?;
+    let deal_ids: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(erased))
+        .bind(departed.workspace_id)
+        .bind(departed.contact_id)
+        .bind(departed.departure_id)
+        .bind(workspace_id)
+        .fetch_all(conn)
+        .await?;
+    Ok(deal_ids.into_iter().collect())
 }
 
 /// The CPF or CNPJ that the account already has does not repeat: the customer arrives without it,
@@ -509,40 +616,67 @@ struct Files {
     unnamed: Vec<Uuid>,
 }
 
+#[derive(sqlx::FromRow)]
+struct ArrivingFile {
+    id: Uuid,
+    document_id: Uuid,
+    of_deal_id: Option<Uuid>,
+    details: Vec<u8>,
+    /// Nobody waits for it: it had no copy, or the operation goes on without it.
+    may_be_missing: bool,
+}
+
 async fn arrive_files(
     conn: &mut PgConnection,
     encryption: &Encryption,
     arriving: Arriving,
     contact: (Uuid, Uuid),
-    deals: &HashMap<Uuid, Uuid>,
+    (deals, tainted): (&HashMap<Uuid, Uuid>, &HashSet<Uuid>),
     copies: &[ArrivedFile],
     now: OffsetDateTime,
 ) -> Result<Files, UseCaseError> {
     let (workspace_id, contact_id) = contact;
-    let rows: Vec<(Uuid, Uuid, Vec<u8>, bool)> = sqlx::query_as(
-        "SELECT id, document_id, details, storage_key IS NULL FROM customers.departure_package_files \
-         WHERE package_id = $1 ORDER BY id",
-    )
+    let rows: Vec<ArrivingFile> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT f.id, f.document_id, t.deal_id AS of_deal_id, f.details, \
+         f.storage_key IS NULL OR {GIVEN_UP} AS may_be_missing \
+         FROM customers.departure_package_files f JOIN customers.departure_packages k ON k.id = f.package_id \
+         LEFT JOIN customers.contact_documents t ON t.id = f.document_id WHERE k.id = $1 ORDER BY f.id"
+    )))
     .bind(arriving.package_id)
+    .bind(original_term::loss_decided_until(now))
     .fetch_all(&mut *conn)
     .await?;
     let mut files = Files::default();
-    for (id, original_id, details, is_missing) in rows {
+    let mut missing_ids = Vec::new();
+    for row in rows {
+        let ArrivingFile {
+            id,
+            document_id: original_id,
+            of_deal_id,
+            details,
+            may_be_missing,
+        } = row;
         let file = opened_file(encryption, id, &details)?;
         if !file.names_the_customer {
             files.unnamed.push(original_id);
+            // The copy already made is for the cleanup of the account.
+            if of_deal_id
+                .or(file.deal_id)
+                .is_some_and(|id| tainted.contains(&id))
+            {
+                continue;
+            }
         }
-        if is_missing {
+        let copy = copies.iter().find(|copy| copy.packed_id == id);
+        if copy.is_none() && may_be_missing {
             // Who does not read documents reads the history.
             let text = "Um arquivo não foi encontrado".into();
             note(conn, workspace_id, contact_id, text, now).await?;
             files.missing.push(file.file_name);
+            missing_ids.push(original_id);
             continue;
         }
-        let copy = copies
-            .iter()
-            .find(|copy| copy.packed_id == id)
-            .ok_or_else(|| UseCaseError::Conflict("package file".into()))?;
+        let copy = copy.ok_or_else(|| UseCaseError::Conflict("package file".into()))?;
         let deal_id = file.deal_id.and_then(|id| deals.get(&id));
         sqlx::query(
             "INSERT INTO customers.contact_documents (id, workspace_id, contact_id, deal_id, kind, file_name, \
@@ -565,6 +699,17 @@ async fn arrive_files(
         files.document_ids.push(copy.document_id);
         files.may_name_others |= file.may_name_others;
     }
+    // A decision about a file that was found, or about an arrival undone by a restore, would cover another loss.
+    sqlx::query(
+        "UPDATE customers.departure_losses SET ended_at = $4 WHERE departure_id = $1 AND contact_id = $2 \
+         AND ended_at IS NULL AND (document_id IS NULL OR document_id <> ALL ($3))",
+    )
+    .bind(arriving.departed.departure_id)
+    .bind(arriving.departed.contact_id)
+    .bind(&missing_ids)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
     Ok(files)
 }
 

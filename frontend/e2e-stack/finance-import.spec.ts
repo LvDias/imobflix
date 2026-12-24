@@ -224,6 +224,7 @@ test("a preview past its 24 hours records nothing, and what was left out of a fi
   const leftOut: Line = ["15", "-45.00", "A5", `Particular ${mark}`];
   const expired = page.getByText("Esta prévia não está mais disponível. Envie o arquivo de novo.");
   await openPreview(page, company, [kept, leftOut]);
+  await expect(page).toHaveURL(/importacao=/);
   const address = page.url();
   const id = new URL(address).searchParams.get("importacao");
   if (!id) throw new Error("the address has no import");
@@ -291,9 +292,12 @@ test("two previews of one file confirmed at the same time enter once", async ({ 
     const first = await previewOf(context, company, account, file);
     const second = await previewOf(context, company, account, file);
     const lines = [1, 2].map((number) => ({ number, situation: "new" as const, category: company.category("Marketing") }));
-    const answers = await Promise.all([first, second, first].map(({ id }) => confirm(context, company, id, lines)));
+    // Two, because a person confirms at most two statements at the same time.
+    const answers = await Promise.all([first, second].map(({ id }) => confirm(context, company, id, lines)));
     const statuses = answers.map(({ status }) => status);
-    expect(statuses).toEqual(statuses[0] === 200 ? [200, 409, 200] : [409, 200, 409]);
+    expect(statuses).toEqual(statuses[0] === 200 ? [200, 409] : [409, 200]);
+    const again = await Promise.all([first, first].map(({ id }) => confirm(context, company, id, lines)));
+    expect(again.map(({ status }) => status)).toEqual([statuses[0], statuses[0]]);
     expect(await entriesOf(context, company)).toHaveLength(2 * round);
   }
 });

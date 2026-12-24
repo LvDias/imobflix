@@ -22,6 +22,7 @@ use self::dto::{
 };
 use super::activity::dto::DealLinkDto;
 use super::contact::contact_id;
+use crate::application::repositories::traits::ShownToErase;
 use crate::application::usecases::privacy::anonymize::{
     AnonymizeAttempt, AnonymizeContactRequest, AnonymizeContactUseCase,
 };
@@ -211,7 +212,7 @@ async fn export_contact(
     operation_id = "previewAnonymization",
     params(("id" = Uuid, Path)),
     responses(
-        (status = 200, description = "What to show before confirming: the deals where there is another person", body = AnonymizationPreviewResponse),
+        (status = 200, description = "What to show before confirming: the deals where there is another person, and the other records of the same person", body = AnonymizationPreviewResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No customer:manage or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, or already anonymized", body = ErrorBody),
@@ -241,7 +242,7 @@ async fn preview_anonymization(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No customer:manage or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, or already anonymized", body = ErrorBody),
-        (status = 409, description = "retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed", body = AnonymizeContactErrorBody),
+        (status = 409, description = "retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed. conflict: it would erase a property that is not in erased_property_ids or an authorization that is not in erased_authorization_ids, and nothing changed; read the preview again", body = AnonymizeContactErrorBody),
         (status = 422, description = "Field name: it is not the name of the contact", body = ErrorBody),
     )
 )]
@@ -256,6 +257,10 @@ async fn anonymize_contact(
     let request = AnonymizeContactRequest {
         id,
         name: body.name,
+        shown: ShownToErase {
+            property_ids: body.erased_property_ids,
+            authorization_ids: body.erased_authorization_ids,
+        },
     };
     Ok(match state.anonymize.handle(&actor, request).await?.data {
         AnonymizeAttempt::Anonymized => StatusCode::NO_CONTENT.into_response(),

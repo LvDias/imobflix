@@ -241,7 +241,7 @@ export function FormSheet({
         </SheetHeader>
         <div
           {...(readOnly && { role: "region", "aria-label": title, tabIndex: 0 })}
-          className="min-h-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6 in-data-account-changed:scroll-pt-0 in-data-account-changed:scroll-pb-[min(272px,50dvh)] in-data-account-changed:pb-[min(272px,50dvh)]"
+          className="min-h-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6 in-data-account-changed:scroll-pt-0 in-data-account-changed:scroll-pb-[calc(min(272px,50dvh)+26px)] in-data-account-changed:pb-[calc(min(272px,50dvh)+26px)]"
         >
           <SheetState value={{ open, asking, title, startOver }}>
             <DirtyRef value={dirty}>

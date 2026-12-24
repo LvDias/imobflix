@@ -46,13 +46,41 @@ pub fn people_of(deal_id: &str) -> String {
     )
 }
 
+/// Of a contact `c`: who left recorded that this customer asked to be erased. It counts with any answer, also
+/// a refusal or none.
+pub const PASSED_ON: &str = "EXISTS (SELECT FROM customers.broker_requests asked \
+     WHERE asked.workspace_id = c.workspace_id AND asked.contact_id = coalesce(c.merged_into_id, c.id) \
+     AND asked.kind = 'erasure')";
+
+/// Of a contact `c`: erased because someone asked, and not only by the term of the original. A merged
+/// record has the term of the one it became. Who asked the agency after the term counts too, with any answer, like
+/// who asked before it.
+pub fn erased_on_request() -> String {
+    format!(
+        "(c.anonymized_at IS NOT NULL AND ({PASSED_ON} OR NOT EXISTS ( \
+         SELECT FROM customers.departure_contacts term LEFT JOIN customers.departure_packages waits \
+         ON waits.departure_id = term.departure_id AND waits.contact_id = term.contact_id \
+         WHERE term.workspace_id = c.workspace_id AND term.contact_id = coalesce(c.merged_into_id, c.id) \
+         AND term.original_erased_at IS NOT NULL AND waits.erased_at IS NULL \
+         AND NOT EXISTS (SELECT FROM customers.departure_requests later WHERE later.workspace_id = term.workspace_id \
+         AND later.departure_id = term.departure_id AND later.contact_id = term.contact_id AND later.kind = 'erasure' \
+         AND later.block IS NULL AND later.document_id IS NULL AND later.erasure_request_id IS NULL))))"
+    )
+}
+
 /// Someone who is or was in the deal of `deal_id` and is not a customer of `member_id`, or was
-/// erased. The preview, the departure and the package ask it, so it cannot look at who already left.
+/// erased, also only from what waits for the broker, or asked the broker for it: the agency may still keep its
+/// copy. The preview, the departure and the package ask it, so it cannot look at who already left.
+/// It starts from the people: with `c.id IN`, Postgres reads every customer of the account.
 pub fn has_someone_left_out(deal_id: &str, member_id: &str) -> String {
     let people = people_of(deal_id);
+    let is_erased = erased_on_request();
     format!(
-        "EXISTS (SELECT FROM customers.contacts c WHERE c.workspace_id = $1 AND c.id IN ({people}) \
-         AND (c.ownership = 'broker' AND c.owner_member_id = {member_id} AND c.anonymized_at IS NULL) IS NOT TRUE)"
+        "EXISTS (SELECT FROM ({people}) AS person JOIN customers.contacts c \
+         ON c.workspace_id = $1 AND c.id = person.contact_id \
+         WHERE (c.ownership = 'broker' AND c.owner_member_id = {member_id} AND NOT {is_erased} AND NOT {PASSED_ON} \
+         AND NOT EXISTS (SELECT FROM customers.departure_packages waits WHERE waits.workspace_id = $1 \
+         AND waits.contact_id = coalesce(c.merged_into_id, c.id) AND waits.erased_at IS NOT NULL)) IS NOT TRUE)"
     )
 }
 
@@ -256,21 +284,28 @@ pub async fn files_of(
 ) -> Result<Vec<(Uuid, DepartureFile)>, UseCaseError> {
     let (sees_file, left_out) = (
         sees_deal_of("t", 4),
-        has_someone_left_out("t.deal_id", "$2"),
+        has_someone_left_out("one.deal_id", "$2"),
     );
+    // Of each deal once: a deal has many files.
     let rows: Vec<FileRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT mine.id AS contact_id, t.id, t.file_name, t.kind, \
-         t.sender_member_id IS NOT DISTINCT FROM $2 AS was_sent_by_the_broker, \
-         t.contact_id IS NOT NULL AS names_a_customer_of_the_broker, t.deal_id IS NOT NULL AS is_in_a_deal, \
-         d.closed_on IS NOT NULL AS is_closed, {left_out} AS has_someone_left_out \
-         FROM unnest($3::uuid[]) AS mine (id) CROSS JOIN LATERAL ( \
+        "WITH files AS MATERIALIZED ( \
+         SELECT mine.id AS mine_id, t.* FROM unnest($3::uuid[]) AS mine (id) CROSS JOIN LATERAL ( \
          SELECT own.* FROM customers.contact_documents own WHERE own.workspace_id = $1 AND own.contact_id = mine.id \
          AND own.deleted_at IS NULL \
          UNION ALL SELECT shared.* FROM customers.deal_parties p JOIN customers.contact_documents shared \
          ON shared.workspace_id = $1 AND shared.deal_id = p.deal_id AND shared.contact_id IS NULL \
          AND shared.deleted_at IS NULL WHERE p.workspace_id = $1 AND p.contact_id = mine.id) t \
+         WHERE {sees_file}), \
+         mixed AS MATERIALIZED (SELECT one.deal_id, {left_out} AS has_someone_left_out \
+         FROM (SELECT DISTINCT deal_id FROM files WHERE deal_id IS NOT NULL) one) \
+         SELECT t.mine_id AS contact_id, t.id, t.file_name, t.kind, \
+         t.sender_member_id IS NOT DISTINCT FROM $2 AS was_sent_by_the_broker, \
+         t.contact_id IS NOT NULL AS names_a_customer_of_the_broker, t.deal_id IS NOT NULL AS is_in_a_deal, \
+         d.closed_on IS NOT NULL AS is_closed, \
+         coalesce(mixed.has_someone_left_out, false) AS has_someone_left_out \
+         FROM files t LEFT JOIN mixed ON mixed.deal_id = t.deal_id \
          LEFT JOIN customers.deals d ON d.workspace_id = t.workspace_id AND d.id = t.deal_id \
-         WHERE {sees_file} ORDER BY mine.id, t.created_at, t.id"
+         ORDER BY t.mine_id, t.created_at, t.id"
     )))
     .bind(reader.workspace_id())
     .bind(leaver.member_id)

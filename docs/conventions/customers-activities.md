@@ -7,11 +7,22 @@ Built by C3 (`usecases/activity`, `usecases/follow_up`). Types: `frontend/lib/ap
 | Route | What |
 |---|---|
 | `GET /contacts/{id}/timeline`, `GET /deals/{id}/timeline` | `type=record` ("Comentários e contatos"), `type=history` ("Mudanças"), or neither ("Tudo"); `page`, `per_page` (20) |
-| `POST /activities` | exactly one of `contact_id` and `deal_id`; `kind`, `occurred_at`, `text`, `amount_cents`. A comment on the card is a `note` on the deal |
+| `POST /activities` | exactly one of `contact_id` and `deal_id`; `kind`, `occurred_at`, `text`, `amount_cents`. A comment on the card is a `note` on the deal. Takes an `action_id`, below |
 | `PUT`, `DELETE /activities/{id}` | the whole record, `PUT` with the `version` that was read (409 `conflict` when it changed or was erased): an omitted text or amount is erased. The author and the contact or deal stay |
 | `GET /follow-ups` | open ones only. `when`, `assignee`, `contact_id`, `deal_id`, `page`, `per_page` (up to 100) |
-| `POST /follow-ups`, `PUT`, `DELETE /follow-ups/{id}` | the whole follow-up: an omitted `due_time` or `deal_id` is erased |
+| `POST /follow-ups`, `PUT`, `DELETE /follow-ups/{id}` | the whole follow-up: an omitted `due_time` or `deal_id` is erased. `POST` takes an `action_id`, below |
 | `POST /follow-ups/{id}/complete` | `{}`, or `kind` and `text`; a text without `kind` is a note |
+
+## Sending again after a lost answer
+
+- `action_id` of `POST /follow-ups` and `POST /activities` is made by the client once per form and content (`useActionId`) and repeated until an answer arrives. A repetition answers the first record, whatever the other fields and also when it was completed or edited meanwhile, and records nothing. Two at the same time register one.
+- Only who sent it gets the first one back. The code of somebody else of the account, or of a record that was removed or is out of sight, is 404. Another account never meets it.
+- It is optional: a page opened before the version that sends it goes on working, without this protection.
+- The history that the system writes and the result of a completed follow-up have none: a follow-up is completed once.
+- It is of one request and not of the record: the copy of a departure and the arrival leave it empty.
+- Closing the form and filling another one is another record.
+- Known limit, as in Finance: when the answer is lost and the person changes the content before saving again, there are two records.
+- The comment on a deal keeps the code while the text is the same, whatever the time of each try, and changes it after each one saved.
 
 ## Timeline
 

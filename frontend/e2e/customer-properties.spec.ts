@@ -49,7 +49,8 @@ const property: Schemas["PropertyDto"] = {
   created_at: "2026-12-22T15:00:00Z",
 };
 
-async function serve(page: Page, { total = 6, erased = false, hasOwner = true } = {}) {
+async function serve(page: Page, { total = 6, erased = false, hasOwner = true, losesOwner = false } = {}) {
+  let isOnlyOwner = false;
   let version = 1;
   const first = { contact_id: bia.id, name: longName, whatsapp: bia.whatsapp, is_removed: false };
   let owners = hasOwner ? [first] : [];
@@ -84,6 +85,33 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true } 
       return reply({ property_version: version, owners });
     }
     if (path === "properties/imovel/registry-number") return reply({ property_version: version, masked: "••.•45" });
+    if (path === "properties/imovel/authorizations/situation") {
+      return reply([{ purpose: "sale", standing: "expiring", starts_on: "2026-01-01", last_day: "2026-12-31" }]);
+    }
+    if (path === "properties/imovel/authorizations") {
+      const authorization: Schemas["PropertyAuthorizationDto"] = {
+        id: "autorizacao",
+        version: 1,
+        standing: "expiring",
+        is_changeable: true,
+        purpose: "sale",
+        signers: [{ contact_id: "bia", name: longName, is_removed: false }],
+        removed_signers: 1,
+        given_to: "Corretora Exemplo de Nome Bastante Comprido",
+        is_exclusive: true,
+        exclusive_until: "2026-12-31",
+        starts_on: "2026-01-01",
+        ends_on: "2026-12-31",
+        fee_cents: 99_999_999_999,
+        file: { file_name: `${"autorizacao".repeat(10)}.pdf`, content_type: "application/pdf", size_bytes: 2048, sent_at: "2026-01-02T12:00:00Z" },
+        created_at: "2026-01-01T12:00:00Z",
+      };
+      return reply([authorization, { ...authorization, id: "antiga", standing: "replaced", is_changeable: false }]);
+    }
+    if (path === "properties/imovel/documents") {
+      const file = { kind: "registry_record", file_name: `${"matricula".repeat(12)}.pdf`, content_type: "application/pdf", size_bytes: 20480, created_at: property.created_at };
+      return reply([{ ...file, id: "a" }, { ...file, id: "b", kind: "floor_plan" }]);
+    }
     if (path === "properties/matches/registry-number") {
       return reply([{ id: "outro", code: "IM-0031", title: longTitle, district: "Centro", reason: "address" }]);
     }
@@ -94,9 +122,39 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true } 
     if (path === `contacts/${bia.id}/anonymize`) {
       const properties: Schemas["OwnedPropertyDto"][] = [
         { id: "so-dela", code: "IM-0001", title: longTitle, is_removed: false, has_other_owners: false },
-        { id: "dos-dois", code: "IM-0002", title: longTitle, is_removed: false, has_other_owners: true },
+        { id: "dos-dois", code: "IM-0002", title: longTitle, is_removed: false, has_other_owners: !isOnlyOwner },
       ];
-      return reply({ deals_with_other_people: [], properties });
+      if (method === "POST") {
+        // Like the API: it erases nothing that the page did not say it showed.
+        if (losesOwner) isOnlyOwner = true;
+        const body = request.postDataJSON() as Schemas["AnonymizeContactBody"];
+        const erased = isOnlyOwner ? ["so-dela", "dos-dois"] : ["so-dela"];
+        const isShown =
+          erased.every((id) => body.erased_property_ids?.includes(id)) &&
+          ["a", "b"].every((id) => body.erased_authorization_ids?.includes(id));
+        if (isShown) return route.fulfill({ status: 204 });
+        return route.fulfill({ status: 409, json: { error: { code: "conflict", field: null, message: "Mudou" } } });
+      }
+      const file = { property_id: "dos-dois", code: "IM-0002", is_removed: false };
+      return reply({
+        deals_with_other_people: [],
+        same_person: [],
+        arrived_from: [],
+        properties,
+        kept_property_files: [
+          ...Array.from({ length: 30 }, (_, index) => ({
+            ...file,
+            id: `a${index}`,
+            kind: "registry_record",
+            file_name: `${"matricula".repeat(12)}-${index}.pdf`,
+          })),
+          { ...file, id: "b", property_id: "so-dela", code: "IM-0001", kind: "authorization", file_name: "assinada.pdf" },
+          { ...file, id: "c", property_id: "removido", code: "IM-0003", is_removed: true, kind: "floor_plan", file_name: "planta.pdf" },
+        ],
+        kept_property_photos: [{ ...file, count: 12 }],
+        erased_property_authorizations: [{ ...file, ids: ["a", "b"], count: 2, signed_files: 1 }],
+        kept_property_authorizations: [{ ...file, property_id: "so-dela", code: "IM-0001", count: 1, signed_files: 1 }],
+      } satisfies Schemas["AnonymizationPreviewDto"]);
     }
     if (["labels", "stages", "contact-documents"].includes(path)) return reply([]);
     if (["deals", "follow-ups", "members"].includes(path) || /\/(timeline|consents)$/.test(path)) return list([]);
@@ -114,6 +172,40 @@ async function open(page: Page, path: string, width: number, colorScheme: "light
 const record = `/clientes/${bia.id}`;
 const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 
+for (const { losesOwner, width } of [
+  { losesOwner: false, width: 360 },
+  { losesOwner: true, width: 360 },
+  { losesOwner: true, width: 320 },
+]) {
+  test(`anonymizing ${losesOwner ? "asks again when another property goes too" : "erases what the sheet showed"} at ${width}px`, async ({ page }) => {
+    await serve(page, { losesOwner });
+    await open(page, record, width);
+    await page.getByRole("button", { name: "Anonimizar" }).click();
+    const dialog = page.getByRole("dialog");
+    const confirmation = dialog.getByRole("textbox", { name: /^Digite/ });
+    await confirmation.fill(longName);
+    await dialog.getByRole("button", { name: "Anonimizar" }).click();
+    if (losesOwner) {
+      const alert = dialog.getByText(/^O que será apagado mudou/);
+      await expect(alert).toBeInViewport({ ratio: 0.99 });
+      // Neither the title nor the buttons of the sheet, which stay in place, are over it.
+      const isCovered = await alert.evaluate((element) => {
+        const { left, top, bottom } = element.getBoundingClientRect();
+        return [top + 1, bottom - 1].some((y) => !element.contains(document.elementFromPoint(left + 1, y)));
+      });
+      expect(isCovered).toBe(false);
+      // The list is long: the field where the person was is now out of sight.
+      await expect(confirmation).not.toBeInViewport();
+      await expect(dialog.getByRole("list", { name: /Quase tudo é apagado/ }).getByRole("listitem")).toHaveCount(2);
+      await expect(confirmation).toHaveValue("");
+      await expectAccessible(page, width);
+      await confirmation.fill(longName);
+      await dialog.getByRole("button", { name: "Anonimizar" }).click();
+    }
+    await expect(page.getByText("Dados apagados.")).toBeVisible();
+  });
+}
+
 for (const width of [320, 360, 768, 1024, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
     test(`what a customer owns has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
@@ -128,7 +220,43 @@ for (const width of [320, 360, 768, 1024, 1280]) {
       await page.getByRole("button", { name: "Anonimizar" }).press("Enter");
       const dialog = page.getByRole("dialog");
       await expect(dialog.getByRole("heading", { name: "Imóveis desta pessoa" })).toBeVisible();
-      await expect(dialog.getByRole("link", { name: /IM-0002/ })).toBeVisible();
+      await expect(dialog.getByRole("link", { name: /IM-0002/ })).toHaveCount(3);
+      await expect(dialog.getByRole("list", { name: "Arquivos e fotos que ficam" })).toContainText("12 fotos");
+      // Thirty files do not put the confirmation out of reach.
+      const confirmation = dialog.getByRole("textbox", { name: /^Digite/ });
+      await confirmation.focus();
+      await expect(confirmation).toBeInViewport();
+      await confirmation.fill("outro nome");
+      await expect(confirmation).toHaveValue("outro nome");
+      await expectAccessible(page, width);
+    });
+
+    test(`the authorization of a property has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await serve(page);
+      await open(page, "/imoveis/imovel", width, colorScheme);
+      const section = region(page, "Autorização para anunciar");
+      await section.getByRole("button", { name: "Autorizações anteriores (1)" }).press("Enter");
+      await expect(section.getByText("Substituída")).toBeVisible();
+      await expectAccessible(page, width);
+      await section.getByRole("button", { name: "Registrar autorização" }).press("Enter");
+      const registering = page.getByRole("dialog", { name: "Registrar autorização" });
+      await registering.getByRole("radio", { name: "Tem data para acabar" }).click();
+      await registering.getByRole("radio", { name: "Sim" }).click();
+      await registering.getByRole("radio", { name: "Em reais" }).click();
+      await registering.getByRole("button", { name: "Salvar" }).press("Enter");
+      await expect(registering.getByText("Informe a quem a autorização foi dada.")).toBeVisible();
+      await expectAccessible(page, width);
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Descartar" }).press("Enter");
+      await section.getByRole("button", { name: /^Trocar arquivo/ }).first().press("Enter");
+      const replacing = page.getByRole("dialog", { name: "Arquivo assinado" });
+      await replacing.getByRole("button", { name: "Trocar arquivo assinado" }).press("Enter");
+      await expect(replacing.getByText("Confirme para trocar o arquivo.")).toBeVisible();
+      await expectAccessible(page, width);
+      await page.keyboard.press("Escape");
+      await expect(replacing).toBeHidden();
+      await section.getByRole("button", { name: /^Encerrar/ }).press("Enter");
+      await expect(page.getByLabel("Último dia")).toBeVisible();
       await expectAccessible(page, width);
     });
 
@@ -137,6 +265,9 @@ for (const width of [320, 360, 768, 1024, 1280]) {
       await open(page, "/imoveis/imovel", width, colorScheme);
       await expect(region(page, "Proprietários").getByRole("link", { name: longName })).toBeVisible();
       await expect(region(page, "Matrícula").getByRole("button", { name: /^Mostrar/ })).toBeVisible();
+      await expect(region(page, "Arquivos").getByRole("listitem")).toHaveCount(2);
+      await region(page, "Arquivos").getByRole("button", { name: "Escolher arquivo" }).press("Enter");
+      await expect(page.getByText("Escolha o tipo do documento.")).toBeVisible();
       await expectAccessible(page, width);
       await page.getByRole("button", { name: "Adicionar proprietário" }).press("Enter");
       const adding = page.getByRole("dialog", { name: "Adicionar proprietário" });
@@ -166,7 +297,7 @@ for (const width of [320, 1280]) {
     await expect(page.getByText(/foram apagados a pedido do proprietário/)).toBeVisible();
     await expect(page.getByRole("button", { name: /^Editar|Mudar situação/ })).toHaveCount(0);
     await expectAccessible(page, width);
-    expect(addresses.filter((address) => /owners|registry-number/.test(address))).toEqual([]);
+    expect(addresses.filter((address) => /owners|registry-number|documents|authorizations/.test(address))).toEqual([]);
   });
 }
 

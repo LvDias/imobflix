@@ -3,16 +3,17 @@ use std::sync::Arc;
 use ipnet::IpNet;
 use shared_kernel::{Actor, Channel, PageRequest, SignedInUser, Storage, UseCaseError, clock};
 use sqlx::PgPool;
-use time::Duration;
+use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::application::copy_slots::CopySlots;
 use crate::application::current_password::CurrentPasswordCheck;
 use crate::application::gateways::{EmailGateway, WhatsAppGateway};
+use crate::application::identity::{ConfirmedIdentity, IdentityCheck};
 use crate::application::limits::AuthLimits;
 use crate::application::phone_code_budget::PhoneCodeBudget;
 use crate::application::ports::{PasswordHasher, Secrets};
-use crate::application::rate_limiter::RateLimiter;
+use crate::application::rate_limiter::{RateLimiter, Reservation};
 use crate::application::repositories::traits::{
     MemberRepository, SessionRepository, UserRepository,
 };
@@ -28,7 +29,7 @@ use crate::infra::crypto::{
 use crate::infra::database::{
     ManagerGuard, PostgresMemberRepository, PostgresNoticeRepository, PostgresRateLimitRepository,
     PostgresSessionRepository, PostgresSignUpRepository, PostgresTermsRepository,
-    PostgresUserRepository,
+    PostgresTwoFactorRepository, PostgresUserRepository,
 };
 
 #[derive(Clone)]
@@ -43,6 +44,7 @@ pub struct AuthConfig {
     pub web_url: String,
     pub support_email: Option<Email>,
     pub agency_creation_enabled: bool,
+    pub departures_enabled: bool,
     pub sign_up_open: bool,
     pub properties_enabled: bool,
     pub person_event_retention: Option<Duration>,
@@ -108,6 +110,10 @@ impl AuthContext {
         self.config.properties_enabled
     }
 
+    pub fn departures_enabled(&self) -> bool {
+        self.config.departures_enabled
+    }
+
     pub async fn members_with(
         &self,
         workspace_id: Uuid,
@@ -171,6 +177,65 @@ impl AuthContext {
         self.current_password_check()
             .check(&user, password, ip_subject)
             .await
+    }
+
+    /// The password and, for who uses it, the second step. Nothing is spent until `spend_identity`.
+    pub async fn confirm_identity(
+        &self,
+        signed_in: &SignedInUser,
+        password: &str,
+        code: Option<&str>,
+        ip_subject: &str,
+        now: OffsetDateTime,
+    ) -> Result<ConfirmedIdentity, UseCaseError> {
+        self.identity_check()
+            .confirm(signed_in, password, code, ip_subject, now)
+            .await
+    }
+
+    /// After what the identity was confirmed for ended, well or not.
+    pub async fn finish_identity<T>(
+        &self,
+        identity: ConfirmedIdentity,
+        ended: Result<T, UseCaseError>,
+        now: OffsetDateTime,
+    ) -> Result<T, UseCaseError> {
+        self.identity_check().finish(identity, ended, now).await
+    }
+
+    /// Every attempt counts, also a right one.
+    pub async fn count_departure(
+        &self,
+        user_id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        let limit = self.config.limits.departures_per_user;
+        let _ = self
+            .rate_limiter
+            .reserve(&[(limit, &user_id.to_string())], now)
+            .await?;
+        Ok(())
+    }
+
+    /// To be released when nobody was removed.
+    pub async fn reserve_removal(
+        &self,
+        admin_member_id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<Reservation, UseCaseError> {
+        let limit = self.config.limits.removals_per_admin;
+        self.rate_limiter
+            .reserve(&[(limit, &admin_member_id.to_string())], now)
+            .await
+    }
+
+    fn identity_check(&self) -> IdentityCheck {
+        IdentityCheck {
+            user_repository: Arc::new(PostgresUserRepository::new(self.pool.clone())),
+            two_factor_repository: Arc::new(PostgresTwoFactorRepository::new(self.pool.clone())),
+            current_password: self.current_password_check(),
+            codes: self.two_factor_codes(),
+        }
     }
 
     pub(crate) fn terms_check(&self) -> TermsCheck {

@@ -4,6 +4,7 @@ import { newProfile, savedProfile } from "../features/profile/components/test-su
 import { brandName } from "../lib/brand";
 import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
+import { isUncovered } from "./uncovered";
 
 const pixel = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
@@ -327,5 +328,76 @@ for (const slug of ["contato", "dados-bancarios"]) {
     await expect(save).toHaveCount(1);
     await save.click();
     await expect.poll(() => sent).toBe(2);
+  });
+}
+
+for (const width of [360, 1280]) {
+  test.describe(`a photo that fails at ${width}px`, () => {
+    const failure = (page: Page) => page.getByRole("alert").filter({ hasText: "O envio falhou. Tente de novo." });
+
+    async function sendFromTheEnd(page: Page) {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await mockProfile(page, withPhoto(null));
+      await page.route("**/api/profile/photo", async (route) => {
+        await held;
+        return route.fulfill({ status: 502, json: { error: { code: "external_service_error", field: "photo", message: "Falhou" } } });
+      });
+      await page.setViewportSize({ width, height: 640 });
+      await page.goto("/configuracoes/perfil?etapa=identificacao");
+      const button = page.getByRole("button", { name: "Escolher foto" });
+      await expect(button).toBeVisible();
+      await page.evaluate(() => {
+        document.documentElement.style.paddingBottom = "1000px";
+      });
+      await button.evaluate((element) => element.scrollIntoView({ block: "end" }));
+      const chooser = page.waitForEvent("filechooser");
+      await button.click();
+      await (await chooser).setFiles({ name: "foto.png", mimeType: "image/png", buffer: pixel });
+      await expect(page.getByRole("progressbar", { name: "Envio: Foto de perfil" })).toBeAttached();
+      return { button, release };
+    }
+
+    test("shows why, and the focus stays where the click left it", async ({ page }) => {
+      const { button, release } = await sendFromTheEnd(page);
+      const focused = await page.evaluateHandle(() => document.activeElement);
+      release();
+      await expect(failure(page)).toBeVisible();
+      await expect.poll(() => isUncovered(failure(page))).toBe(true);
+      expect(await focused.evaluate((element) => element === document.activeElement)).toBe(true);
+      await expect(button).toBeInViewport();
+    });
+
+    test("shows why when the click leaves the focus on the content around the button", async ({ page }) => {
+      const { release } = await sendFromTheEnd(page);
+      const content = page.locator("#conteudo");
+      await content.evaluate((element) => element.focus({ preventScroll: true }));
+      release();
+      await expect(failure(page)).toBeVisible();
+      await expect.poll(() => isUncovered(failure(page))).toBe(true);
+      await expect(content).toBeFocused();
+    });
+
+    test("leaves alone who scrolled away from the button", async ({ page }) => {
+      const { button, release } = await sendFromTheEnd(page);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await expect(button).not.toBeInViewport();
+      release();
+      await expect(failure(page)).toBeAttached();
+      await page.waitForTimeout(300);
+      await expect(failure(page)).not.toBeInViewport();
+    });
+
+    test("leaves alone who went on to another field", async ({ page }) => {
+      const { release } = await sendFromTheEnd(page);
+      const name = page.getByLabel("Nome profissional");
+      await name.focus();
+      const before = await page.evaluate(() => window.scrollY);
+      release();
+      await expect(failure(page)).toBeAttached();
+      await page.waitForTimeout(300);
+      await expect(name).toBeFocused();
+      expect(await page.evaluate(() => window.scrollY)).toBe(before);
+    });
   });
 }

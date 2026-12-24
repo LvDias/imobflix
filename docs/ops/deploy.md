@@ -41,26 +41,28 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY` | root key of the file storage: a name of your choice, not the development one, and a secret. The API never receives it |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | the API's key, limited to the bucket: another name and another secret |
 | `AGENCY_CREATION_ENABLED` | leave out: agencies stay off. Set it to `true` only after the departure of a broker (T6) is deployed, the legal review is read and Luan gives the GO; turned off again, it also refuses repeating the creation of an agency that exists |
-| `DEPARTURE_PACKAGES_ENABLED` | leave out. It will turn on the copy of the customers who left an agency and their arrival in the individual account. `true` stops the API at startup in this version. So does any value that is not `true` or `false`: the API does not start and keeps restarting, and the reason is only in its log, in EasyPanel. After a restore it stays off until the anonymizations are done again (`backup.md`, `restore-after-changes.md`). The files that a failed copy left are cleaned with it on or off |
-| `DEPARTURE_WAIT_TERM_ENABLED`, `DEPARTURE_ORIGINALS_TERM_ENABLED` | leave out: nothing of a departure is erased by a term. `true` stops the API at startup, because this version cannot erase the originals and the first never runs without the second. Later, only after the legal review and with Luan's GO: they erase for good |
+| `DEPARTURES_ENABLED` | leave out until the departure of a broker is ready, with Luan's GO. `true` lets a person leave an agency or be removed from it. Outside development the API does not start with `AGENCY_CREATION_ENABLED=true` and without this one, or people would be in an agency that nobody can remove them from. **The first time, turn it on together with `DEPARTURE_PACKAGES_ENABLED`.** After that it stays on, after a restore too, when `DEPARTURE_PACKAGES_ENABLED` waits: access can always be ended, and the customers wait hidden. A value that is not `true` or `false` stops the API at startup |
+| `DEPARTURE_PACKAGES_ENABLED` | leave out until the departure of a broker is on, with Luan's GO. `true` turns on, once an hour, the copy of the customers who left an agency, their arrival in the individual account and the end of a hold after its term. With any value that is not `true` or `false` the API does not start and keeps restarting, and the reason is only in its log, in EasyPanel. After a restore it stays off until the anonymizations are done again (`backup.md`, `restore-after-changes.md`). The files that a failed copy left are cleaned with it on or off |
+| `DEPARTURE_WAIT_TERM_ENABLED`, `DEPARTURE_ORIGINALS_TERM_ENABLED` | leave out: nothing of a departure is erased by a term. They erase for good, so this version refuses `true` outside development: the API does not start and keeps restarting, and the reason is only in its log, in EasyPanel. The second erases the copy of the agency 30 days after a customer left, and needs `DEPARTURE_PACKAGES_ENABLED`; the first erases, after 90 days, the documents that wait for who has no individual account, and needs the second. Before a version that accepts them: the legal list of what a closed deal requires, what "Before the copies of the agencies are erased by a term", in `customers-ownership.md`, asks for, and Luan's GO |
 | `SIGN_UP_OPEN` | leave out: anyone may sign up. Set it to `false` to close new sign-ups: only whoever opens an invitation sent to that same e-mail can sign up. Whoever has a login, or is in the middle of confirming one, goes on as before. Any other value, an empty one included, stops the API at startup. Takes effect when the API is deployed again; to open, remove it and deploy |
 | `TERMS_VERSIONS` | leave out: nobody is asked to accept anything. To ask everybody to accept a new version of the terms and of the privacy policy: `1.0@2027-01-15`, the number and the day it starts, in the time of São Paulo. From the deploy until that day it is only announced; from that day, whoever did not accept opens nothing of the account until accepting. Only after the texts of that version and the screens of the acceptance are published, the legal review is read and Luan gives the GO. **The site must show the version in force, on the day it starts:** `sign-up-page.tsx` reads it from `GET /api/terms` and lets nobody sign up while it is not `legalVersion` of `frontend/lib/legal.ts`, `:notice` included, so publishing the new text before that day, or after it, closes the sign-up in between. For another version, add it at the end, `1.0@2027-01-15,1.1@2027-06-01`, and never remove one that already started. For a correction that changes no right or use, `1.2@2027-08-01:notice` only shows a notice from that day. Each version that asks for acceptance sends one e-mail to every person, starting at the deploy: before it, check that the plan of Resend covers all of them on top of the daily codes, because at the limit the codes stop too. A wrong value stops the API at startup. The consent to receive news has a version of its own, outside this variable: `marketingConsentVersion` of `frontend/lib/legal.ts` and `MARKETING_CONSENT_VERSION` of the backend change together, and only when the text of that consent changes |
 | `PROPERTIES_ENABLED` | leave out: Imóveis stays off, and its routes answer 404. Any value other than `true` is off. Set it to `true` only with Luan's GO, after the owners of a property (P1b) are deployed |
 | `PERSON_EVENT_RETENTION_DAYS` | leave out: nothing is erased from the record of sign-ins and account changes that each person sees. Set the number of days, 180 or more, only after the legal answer: older events are erased for good within 6 hours |
 | `ANTHROPIC_API_KEY`, `ASSISTANT_MONTHLY_BUDGET_USD`, `ASSISTANT_ACCOUNT_MONTHLY_BUDGET_USD`, `ASSISTANT_MODEL`, `ASSISTANT_WORKSPACES` | leave out: the chat with Claude does not exist and its routes answer 404. With the key, the other four are required; one missing or wrong keeps the chat off, the rest starts, and the log names the variable. Budgets in whole dollars for each calendar month: everybody together, and each account (also the most of one person across accounts). Before the key, set a monthly spend limit in the workspace of the Anthropic Console, never above the first one, and leave that workspace in the global geography: another one costs more than the server counts. `ASSISTANT_MODEL` is `claude-opus-5-6`; `ASSISTANT_WORKSPACES` lists the account ids. `*` (every account) only after the legal reading |
 | `ASSISTANT_ALERT_EMAIL` | who receives one e-mail a month when the chat reaches 80% of `ASSISTANT_MONTHLY_BUDGET_USD`. Leave it out and the alert goes only to the log, and the month is already marked as warned: an address set after that gets its first e-mail only in a later month. Set it only in production: the id of the e-mail depends on nothing but the month, so of two environments with the same Resend account the second one to reach 80% may have its e-mail dropped as a repeat. A wrong address keeps the chat off, as the variables above |
-| `FILE_UPLOADS_PER_PERSON_PER_DAY`, `FILE_UPLOADS_PER_ACCOUNT_PER_DAY` | leave out: 200 files a day per person and 1.000 per account, customer files, profile photo and CRECI card together. The one of the account must be the larger |
+| `FILE_UPLOADS_PER_PERSON_PER_DAY`, `FILE_UPLOADS_PER_ACCOUNT_PER_DAY` | leave out: 200 files a day per person and 1.000 per account, customer files, files and signed authorizations of properties, profile photo and CRECI card together. The one of the account must be the larger |
 | `FILE_UPLOADS_AT_ONCE`, `FILE_UPLOADS_AT_ONCE_PER_ACCOUNT`, `FILE_UPLOADS_AT_ONCE_PER_PERSON` | leave out: 10 files being sent at the same time in the whole API, 3 per account and 2 per person, for a small server. Each takes up to 20 MB of memory. Each must be larger than the next |
-| `FILE_UPLOAD_SECONDS` | leave out: 120 seconds to send one file. Keep it below the 5 minutes of `read_body` in the Caddyfile |
+| `FILE_UPLOAD_SECONDS` | leave out: 120 seconds to send one file. Keep it below the 150 seconds of `read_body` in the Caddyfile |
 | `PROPERTY_PHOTOS_PER_PERSON_PER_HOUR` | leave out: 120 photos of properties per person in an hour, apart from the daily limits above |
-| `PROPERTY_PHOTOS_MAX_GB`, `PROPERTY_PHOTOS_TOTAL_GB` | leave out: 10 GB of photos of properties per account and 20 GB in the whole server, originals and versions. **Before `PROPERTIES_ENABLED`, measure the free disk (`df -h /`) and the time of the backup, and choose the second one.** **Required before it too: the memory of the section "Before turning on the photos of properties", below.** Whatever the numbers, sending stops when the disk has less than 20% free, and nothing is erased |
+| `PROPERTY_PHOTOS_MAX_GB`, `PROPERTY_PHOTOS_TOTAL_GB` | leave out: 10 GB of photos of properties per account and 20 GB in the whole server, originals and versions. The other files of a property and the signed authorizations are not counted, only limited to 50 files per property and by the daily limits above. **Before `PROPERTIES_ENABLED`, measure the free disk (`df -h /`) and the time of the backup, and choose the second one.** **Required before it too: `API_MEMORY_LIMIT` and the steps of the section "Before turning on the photos of properties", below.** Whatever the numbers, sending stops when the disk has less than 20% free, and nothing is erased |
+| `API_MEMORY_LIMIT`, `WEB_MEMORY_LIMIT`, `CADDY_MEMORY_LIMIT` | leave out: `1536m`, `768m` and `1280m`, the most memory that the API, the site and Caddy may use. Above it the service is stopped and starts again by itself, and what was in progress has to be sent again. Never below these values. The API needs `3g` before `PROPERTIES_ENABLED`. **The server must have room for the sum:** "Memory of the server", below |
 | `EASYPANEL_PROXY` | leave out in the first deploy; see section 5 |
 | `AUTH_HMAC_KEY`, `AUTH_ENCRYPTION_KEY`, `AUTH_JWT_KEY` | three different secrets |
 | `AUTH_JWT_PREVIOUS_KEY` | leave out: only while `AUTH_JWT_KEY` is being changed (`access-token-keys.md`) |
 | `PHONE_CODE_DAILY_CEILING_CENTS`, `PHONE_CODE_PRICE_MILLS` | leave out: at most 2000 cents a day in codes by WhatsApp, at 35 thousandths of a real each (`gateways.md`) |
 | `RUST_LOG` | leave out: `info` |
 | `RESEND_API_KEY`, `EMAIL_FROM` | see `gateways.md` |
-| `ALERT_EMAIL` | who receives the spending alert, and the one of the space of photos |
+| `ALERT_EMAIL` | who receives the spending alert, the one of the space of photos, and the one that a broker who left was not told of a request of a customer. Required before the departure is on: without it the alert is only in the log |
 | `NEXT_PUBLIC_SUPPORT_EMAIL` | support address shown on screen; read when the image is built |
 | `WHATSAPP_GATEWAY` | `cloud_api` or `baileys` |
 | `EVOLUTION_GLOBAL_API_KEY`, `EVOLUTION_META_WEBHOOK_TOKEN`, `EVOLUTION_WEBHOOK_KEY` | three different secrets |
@@ -116,7 +118,14 @@ curl -s -o /dev/null -w '%{http_code}\n' https://files.example.com/rustfs/admin/
 
    `f` and `f`; only `imobflix_app` connected; `terse`. With any other value than `terse`, the Postgres log shows the CPF, e-mail or phone of whoever tries to register a repeated one.
 5. Make a real sign-up: both codes arrive. Upload a profile photo and see it on the screen.
-6. **The API sees real visitor addresses.** The IP limits depend on it. EasyPanel must send `X-Forwarded-For` with the visitor's address. Temporarily run `docker exec <postgres container> psql -U imobflix -c "SELECT count(*) FROM auth.rate_limits"` before and after a wrong sign-in with the same e-mail from two networks (home and mobile data): the second attempt must add a row. If it does not, everybody shares one limit: stop and fix the proxy.
+6. **The API sees real visitor addresses. After a deploy, do this check before the others.** The IP limits depend on it. EasyPanel must send `X-Forwarded-For` with the visitor's address. Temporarily run `docker exec <postgres container> psql -U imobflix -c "SELECT count(*) FROM auth.rate_limits"` before and after a wrong sign-in with the same e-mail from two networks (home and mobile data): the second attempt must add a row. If it does not, everybody shares one limit: stop and fix the proxy. **Required before the first real customer, and again after every update of EasyPanel.**
+7. **How many files each service may keep open.** Every connection is one, and in Caddy a request that goes to the API or to the site takes two while it lasts: 20,000 serve about 10,000 at the same time. This only reads:
+
+   ```
+   for name in api web caddy; do grep 'open files' /proc/$(docker inspect -f '{{.State.Pid}}' $(docker ps -q --filter label=com.docker.compose.service=imobflix-$name))/limits; done
+   ```
+
+   Three lines, each with two numbers. If any number is below 20,000, nothing stops now: write them down and tell the Maestro, before the first real customer.
 
 ## 5. Tell Caddy which address is EasyPanel's
 
@@ -144,9 +153,10 @@ If the address in step 1 is a gateway (it ends in `.1`) and not Traefik's, stop 
 ## 6. Update
 
 1. Read the PRs since the last deploy for new variables and migrations. Write down the commit that is on the air. For the next one, this is done: follow `next-deploy.md`.
-2. Back up (section 8), and wait until it **finishes**. Never deploy while the database is being copied, nor with somebody using the site: a migration may find a table busy and stop.
-3. Press **Deploy**. The site is unavailable for a moment while the containers change. If `imobflix-migrate` or `imobflix-rustfs-key` fails, **the site stays down until a new deploy works**: read that service's log.
-   - `imobflix-migrate` with `lock timeout`: a table was busy. Press **Deploy** again, on the same version.
+2. Back up (section 8), and wait until it **finishes**. Never deploy while the database is being copied, nor with somebody using the site: a migration may find a table busy, which keeps the site down for longer or stops the update.
+3. Press **Deploy**. The site is unavailable for about 30 seconds while the containers change, or up to some 3 minutes if a table is busy. If `imobflix-migrate` or `imobflix-rustfs-key` fails, **the site stays down until a new deploy works**: read that service's log.
+   - `imobflix-migrate` still running, with `attempt N: a table is busy` in the log: wait. It tries again by itself for up to 2 minutes, with one line for each attempt. Nobody presses **Deploy** meanwhile.
+   - `imobflix-migrate` stopped with `lock timeout`: the table stayed busy. Press **Deploy** again, on the same version. It is not known whether EasyPanel cuts a service that takes 2 minutes: if it does, treat it as stopped with an error.
    - Any other error: do not try again. Save the log and ask for help.
    - After `imobflix-migrate` fails, never deploy the previous code by itself: the migrations before the one that failed stay applied, and it refuses the database (`VersionMissing`).
 
@@ -159,19 +169,65 @@ If the address in step 1 is a gateway (it ends in `.1`) and not Traefik's, stop 
 
 Choose the previous commit as the Git ref and press **Deploy**. If the update brought a new migration and it was applied, this is not enough: migrations are not undone, and the `imobflix-migrate` of the previous version refuses a newer database. Then also restore the backup from before the update (`backup.md`), which **loses what was written since**. When people already used the new version, follow `restore-after-changes.md` instead: a plain restore also brings back old passwords, cancelled invitations and erased customers.
 
+A version from before the e-mails of a departure must never send the notices of this database: it does not know their three kinds, and they would stay in the queue. Before its API runs on it, delete them: `DELETE FROM auth.notices WHERE departure_id IS NOT NULL;`. After a restore of a backup from before those e-mails there is nothing to delete.
+
 ## 8. Backup
 
 Daily, encrypted, copied off the server, and tested by restoring it once before real users. It is `deploy/backup.sh`, not the backup of the panel: how to turn it on, restore and test is in `backup.md`.
 
 **Destroying the Compose service in EasyPanel removes its files.** Back up first.
 
+## Memory of the server
+
+Before pressing **Deploy** the first time with the memory limits, and before raising any of them. The server must have room for the most that every container of Imobflix may use:
+
+| Container | MB |
+|---|---|
+| API, the site and Caddy: their limits | 1,536 + 768 + 1,280 |
+| Postgres, which has no limit: measured use, with slack | 512 |
+| RustFS, which has no limit: measured use, with slack | 512 |
+| Evolution and its Postgres, which have no limit: a guess, not measured | 768 + 256 |
+| Slack for the server | 512 |
+| **Sum** | **6,144** |
+
+Postgres and RustFS have no limit on purpose: stopped in the middle of their work, they do more harm than using more memory.
+
+If a container stops several times within 10 seconds of starting, Docker waits longer each time before starting it again.
+
+On the server, with only `<project>` changed (`next-deploy.md`, top):
+
+```
+ids=$(docker ps -q --filter label=com.docker.compose.project=<project>); used=0
+[ -z "$ids" ] || used=$(docker stats --no-stream --format '{{.MemUsage}}' $ids | awk '{ n = $1 + 0; if ($1 ~ /GiB/) n *= 1024; if ($1 ~ /KiB/) n /= 1024; sum += n } END { printf "%d", sum }')
+free=$(awk '/^MemAvailable:/ { printf "%d", $2 / 1024 }' /proc/meminfo)
+echo "free now: $free MB, used by Imobflix now: $used MB, room: $((free + used)) MB"
+```
+
+**Compare the sum with `room`, not with the free memory.** What Imobflix uses now goes back to the server in the deploy, and is already in the sum: without adding it back, it would count twice. What other applications use is already out of the free memory.
+
+Two examples, with invented numbers:
+
+- `free now: 5900 MB, used by Imobflix now: 700 MB, room: 6600 MB`: 6,600 is more than 6,144. It fits, although 5,900 alone would not.
+- `free now: 3100 MB, used by Imobflix now: 700 MB, room: 3800 MB`: it does not fit.
+
+The API also has a limit of processor cores, `API_CPUS`, and leaving it out gives 2: its memory was measured with 2, and more cores take more memory. Docker refuses to start a container that asks for more cores than the server has, so run `nproc` too. **It must answer 2 or more.** Raise `API_CPUS` only together with a new measure of the memory.
+
+**If `nproc` answers 1, or if `room` is below the sum, do not press Deploy: stop and ask for help.** Do not lower a limit to make it fit. Also ask for help if `used by Imobflix now` is 0 with the site on the air, because the `<project>` is wrong, or if `docker stats --no-stream` shows Evolution above 500 MB.
+
 ## Before turning on the photos of properties
 
-Required before `PROPERTIES_ENABLED`, measured in the server itself:
+Required before `PROPERTIES_ENABLED`, in this order:
 
-1. With the API in normal use, send 10 photos of 20 MB at the same time, and look at `available` in `free -m`. **At least 1 GB must be left.** One photo is prepared at a time, and the worst case found takes 570 MB: another file may take more.
-2. Write a memory limit for the API container in `compose.prod.yml`, which has none today. **It must be above the sum of the normal use, the 10 photos of 20 MB and the 570 MB, with room to spare:** below what a photo needs, that photo stops the whole API.
-3. If 1 GB is not left, do not turn it on. The way out is to refuse a progressive JPG above a size before decoding it, with a clear message. That does not exist yet.
+1. **The memory of the API is measured again,** with the version about to be deployed and on a machine that is not the server: photos, files, copies of the own data and other requests at the same time. `3g` must be at least 25% above the peak. It is a development task: ask for it.
+2. Do "Memory of the server", above. With `3g` for the API, the sum is 7,680 MB. If it does not fit, do not turn it on: ask for help.
+3. In EasyPanel, set `API_MEMORY_LIMIT=3g` in the same change as `PROPERTIES_ENABLED=true`, and press **Deploy**. Preparing one photo takes up to 646 MB in the worst case found, and one is prepared at a time.
+4. See that the limit is in use. It must answer `3221225472 3221225472`:
+
+   ```
+   docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' <api container>
+   ```
+
+If a photo ever takes more than the limit, the API stops and starts again by itself, up to three times, and then that photo is shown as failed. The others go on.
 
 ## The database roles
 
@@ -206,4 +262,6 @@ Our services and both databases run with a read-only disk, no Linux capability a
 - **Every service name starts with `imobflix-`.** EasyPanel puts services that have a domain on a network shared with every project on the server. With the plain name `web`, the first deploy (22/12/2026) showed the sign-in page of another project.
 - **`/api/webhooks/*` is 404 on the public site.** Evolution runs in the same Compose project and calls `http://imobflix-api:8080` directly, so the webhook works without being public. It also checks a JWT.
 - **Caddy replaces `X-Forwarded-For`** with the address EasyPanel reports, and the API trusts only Caddy. Caddy believes that header from any private address, so another container on the EasyPanel network could forge one: run nothing untrusted on this server. Evolution is on a separate network and cannot reach Caddy, Postgres or RustFS through ours. `EASYPANEL_PROXY` closes this (section 5).
+- **The site only answers GET and HEAD**, with at most 1 KB sent. A form sent before its page was ready (POST) opens the same page again, empty, and Caddy does not pass on what was in it. Any other method gets 405: what is sent goes to `/api`. A page that needs another method, such as a server action or a `route.ts`, needs a change in the Caddyfile first.
+- **Caddy gives 150 seconds for a whole request to arrive**, the body included. The API ends an upload before that (`FILE_UPLOAD_SECONDS`).
 - **Caddy waits 60 s for the API.** A sign-up can take about 46 s, when both providers are slow. A proxy in front with a shorter limit would break it.

@@ -1,12 +1,13 @@
 import { useRef } from "react";
 import { flushSync } from "react-dom";
+import { focusOnMount } from "@/components/shared/failure-text";
 import type { Forms } from "./security-page";
 
 // The chat may have been opened over the page while the form was being sent.
 export const isUnderDialog = () => Boolean(document.activeElement?.closest("[role=dialog]"));
 
 export function focusOnPage(element: HTMLElement | null | undefined) {
-  if (!isUnderDialog()) element?.focus();
+  if (!isUnderDialog()) focusOnMount(element ?? null);
 }
 
 export function useFormFocus(forms: Forms) {

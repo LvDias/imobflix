@@ -273,7 +273,7 @@ function ResultStep({
           ref={(node) => {
             if (!node || landingRef.current) return;
             landingRef.current = node;
-            node.focus();
+            focusOnMount(node);
           }}
           tabIndex={-1}
         >

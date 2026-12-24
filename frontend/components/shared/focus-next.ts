@@ -1,8 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-export function focusNext(row: HTMLElement, target: HTMLElement | null) {
+// Only from where the person was: in the row, or in what is around the target. A click in Safari leaves the focus there,
+// and so does an element that is gone.
+export function focusNext(row: HTMLElement | null, target: HTMLElement | null) {
   const { activeElement } = document;
-  if (activeElement === document.body || row.contains(activeElement)) target?.focus();
+  if (row?.contains(activeElement) || activeElement?.contains(target)) target?.focus();
 }
 
 export function rowAfter(row: HTMLElement) {
@@ -52,4 +54,28 @@ export function useLandingAfterRow(
       setTimeout(landAfter, 0, row, rowAfter(row), headingRef);
     };
   }, [headingRef, rowRef]);
+}
+
+// The button and the notice of a failure take the place of each other: who had the focus in the one that leaves
+// goes to the one that arrives in the same drawing. `moveOn` takes the focus from there, unless the person went elsewhere.
+export function useKeptFocus() {
+  const hadFocus = useRef(false);
+  const shown = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    hadFocus.current = false;
+    return () => {
+      hadFocus.current = false;
+    };
+  });
+  const buttonRef = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return;
+    shown.current = button;
+    if (hadFocus.current) button.focus();
+    return () => {
+      shown.current = null;
+      hadFocus.current = document.activeElement === button;
+    };
+  }, []);
+  const moveOn = useCallback((target: HTMLElement) => focusNext(shown.current, target), []);
+  return { buttonRef, moveOn };
 }

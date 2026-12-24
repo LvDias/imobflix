@@ -255,7 +255,7 @@ describe("the open card", () => {
     server.use(
       http.get("*/api/erasure-requests", () => list([])),
       http.get("*/api/contacts/:id/anonymize", () =>
-        HttpResponse.json({ data: { contest_until: "2027-01-03", deals_with_other_people: [] } }),
+        HttpResponse.json({ data: { contest_until: "2027-01-03", deals_with_other_people: [], properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [] } }),
       ),
       http.get("*/api/contact-documents", () =>
         HttpResponse.json({ data: [{ ...file, id: "arquivo", file_name: "contrato.pdf", contact_id: bia.contact_id }] }),
@@ -431,6 +431,49 @@ describe("releasing a held deal", () => {
     const alert = screen.getByText("O que sai da imobiliária mudou. Confira e confirme de novo.");
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(alert.closest("[tabindex='-1']")).toHaveFocus();
+    expect(bodies).toEqual([]);
+  });
+
+  it("warns once, and leaves the focus where the person types when the page is read again", async () => {
+    const { client } = open();
+    await userEvent.click(await button());
+    await screen.findByRole("alertdialog");
+    const changed = { ...hold, leaves_outside_deal: true };
+    deal = { ...openDeal, hold: changed };
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal"] }));
+    const alert = await screen.findByText("O que sai da imobiliária mudou. Confira e confirme de novo.");
+    await waitFor(() => expect(alert.closest("[tabindex='-1']")).toHaveFocus());
+    const section = await screen.findByRole("region", { name: "Descrição" });
+    await userEvent.click(within(section).getByRole("button", { name: /Adicionar|Editar/ }));
+    const text = within(section).getByRole("textbox");
+    await userEvent.type(text, "Prefere ");
+    deal = { ...openDeal, property_title: "Outro título", hold: changed };
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal"] }));
+    expect(await screen.findAllByText("Outro título")).not.toHaveLength(0);
+    expect(alert).toBeInTheDocument();
+    expect(text).toHaveFocus();
+    await userEvent.keyboard("andar alto");
+    expect(text).toHaveValue("Prefere andar alto");
+  });
+
+  it("takes the focus again when what leaves changes a second time with the question open", async () => {
+    const { client } = open();
+    const text = "O que sai da imobiliária mudou. Confira e confirme de novo.";
+    const change = async (changed: Partial<typeof hold>) => {
+      await userEvent.click(await button());
+      const question = await screen.findByRole("alertdialog");
+      await waitFor(() => expect(question).toContainElement(document.activeElement as HTMLElement));
+      deal = { ...openDeal, hold: { ...hold, ...changed } };
+      await act(() => client.refetchQueries({ queryKey: ["customers", "deal"] }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      return screen.getByText(text);
+    };
+    const first = await change({ leaves_outside_deal: true });
+    expect(first.closest("[tabindex='-1']")).toHaveFocus();
+    const second = await change({ leaves_outside_deal: false });
+    expect(second).not.toBe(first);
+    expect(second.closest("[tabindex='-1']")).toHaveFocus();
     expect(bodies).toEqual([]);
   });
 
@@ -1151,6 +1194,67 @@ describe("comments and history", () => {
     expect(Date.parse(sent[0]!.occurred_at)).toBeLessThanOrEqual(Date.now());
     await waitFor(() => expect(field).toHaveValue(""));
     expect(field).toHaveFocus();
+  });
+
+  it("repeats the code of a comment until it is saved, and the next one has its own", async () => {
+    const codes: unknown[] = [];
+    server.use(
+      http.post("*/api/activities", async ({ request }) => {
+        codes.push(((await request.json()) as Schemas["RegisterActivityBody"]).action_id);
+        return codes.length === 1 ? HttpResponse.error() : HttpResponse.json({ data: {} }, { status: 201 });
+      }),
+    );
+    open();
+    const field = await screen.findByLabelText("Escreva um comentário");
+    await userEvent.type(field, "Cliente gostou.");
+    await press("Comentar");
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await press("Comentar");
+    await waitFor(() => expect(field).toHaveValue(""));
+    await userEvent.type(field, "Cliente gostou.");
+    await press("Comentar");
+    await waitFor(() => expect(codes).toHaveLength(3));
+    expect(codes).toEqual([expect.any(String), codes[0], expect.any(String)]);
+    expect(codes[2]).not.toBe(codes[0]);
+  });
+
+  it("says that the timeline is not up to date when a comment is lost and reading again fails too", async () => {
+    let lost = false;
+    server.use(
+      http.get("*/api/deals/:id/timeline", () => (lost ? refuse(500) : list([]))),
+      http.post("*/api/activities", () => {
+        lost = true;
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    const comments = within(await section("Comentários e histórico"));
+    await comments.findByText("Nada registrado ainda");
+    await userEvent.type(comments.getByLabelText("Escreva um comentário"), "Cliente gostou.");
+    await press("Comentar");
+    expect(await comments.findByText("Não foi possível atualizar.")).toBeInTheDocument();
+    expect(comments.getByText("Tentar novamente")).toBeInTheDocument();
+  });
+
+  it("says that the next actions are not up to date when reading them again fails too", async () => {
+    let lost = false;
+    server.use(
+      http.get("*/api/follow-ups", () => (lost ? refuse(500) : list([]))),
+      http.post("*/api/follow-ups", () => {
+        lost = true;
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    const next = within(await section("Próxima ação"));
+    await next.findByText("Nenhuma próxima ação.");
+    await press("Novo follow-up");
+    await userEvent.type(await screen.findByLabelText("O que fazer?"), "Ligar");
+    await press("Amanhã");
+    await screen.findByText(/\(você\)$/);
+    await press("Salvar");
+    expect(await next.findByText("Não foi possível atualizar.")).toBeInTheDocument();
+    expect(next.getByText("Tentar novamente")).toBeInTheDocument();
   });
 
   it("edits an entry with the version that was read", async () => {

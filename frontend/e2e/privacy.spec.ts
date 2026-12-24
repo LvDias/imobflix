@@ -124,7 +124,7 @@ async function serve(context: BrowserContext, { retained = false, limited = fals
         { id: deal.id, property_title: deal.property_title, is_removed: false },
         { id: "removido", property_title: "Casa Exemplo Removida", is_removed: true },
       ];
-      return route.fulfill({ json: { data: { deals_with_other_people, properties: [] } } });
+      return route.fulfill({ json: { data: { deals_with_other_people, properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [{ departure_id: "saida", contact_id: "la" }] } } });
     }
     if (action === "anonymize") {
       if (retained) return refuse(409, { code: "retention_period", closed_on: "2026-12-22", allowed_on: "2031-12-22" });
@@ -170,7 +170,8 @@ async function expectNothingCut(page: Page) {
   const cut = await page.getByRole("dialog").evaluate((dialog) => {
     const { left, right } = dialog.getBoundingClientRect();
     return [...dialog.querySelectorAll<HTMLElement>("*")]
-      .filter((element) => !element.closest(".sr-only, input[type=radio]"))
+      // Radix keeps the native input of a radio and of a checkbox invisible, beside the button that is drawn.
+      .filter((element) => !element.closest(".sr-only, input[type=radio], input[type=checkbox][aria-hidden=true]"))
       .filter((element) => {
         const box = element.getBoundingClientRect();
         return box.right > right + 1 || box.left < left - 1;
@@ -212,6 +213,7 @@ for (const width of [360, 1280]) {
       await expect(dialog).toBeHidden();
       await start(page, "Anonimizar");
       await expect(dialog.getByText("Casa Exemplo Removida")).toBeVisible();
+      await expect(dialog.getByRole("checkbox", { name: "O cliente pediu para apagar também na imobiliária" })).not.toBeChecked();
       await dialog.getByRole("button", { name: "Anonimizar" }).press("Enter");
       const problem = dialog.getByText("O nome não confere.");
       await expect(problem).toBeVisible();
@@ -282,6 +284,19 @@ test("a removed customer is found and anonymized without leaving the name in the
   await expect(page.getByRole("button", { name: /^Anonimizar/ })).toHaveCount(1);
   await expect(page.getByText("final 0000")).toHaveCount(0);
 });
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`anonymizing who came from an agency fits at 320px ${colorScheme}`, async ({ page, context }) => {
+    await serve(context);
+    await open(page, record, 320, colorScheme);
+    await start(page, "Anonimizar");
+    const box = page.getByRole("checkbox", { name: "O cliente pediu para apagar também na imobiliária" });
+    await box.click();
+    await expect(box).toBeChecked();
+    await expectNothingCut(page);
+    await expectAccessible(page, 320);
+  });
+}
 
 for (const width of [768, 1024]) {
   test(`everything fits at ${width}px`, async ({ page, context }) => {

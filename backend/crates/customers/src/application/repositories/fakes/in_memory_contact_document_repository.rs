@@ -13,6 +13,7 @@ use crate::enterprise::entities::ContactDocument;
 #[derive(Default)]
 pub struct InMemoryContactDocumentRepository {
     pub contacts: Vec<(Uuid, Uuid)>,
+    pub departed: Vec<Uuid>,
     pub fails_to_write: bool,
     pub fails_on_workspace: Option<Uuid>,
     pub documents: Mutex<Vec<ContactDocument>>,
@@ -128,6 +129,10 @@ impl ContactDocumentRepository for InMemoryContactDocumentRepository {
 
     async fn workspace_ids(&self) -> Result<Vec<Uuid>, UseCaseError> {
         Ok(self.contacts.iter().map(|(id, _)| *id).collect())
+    }
+
+    async fn departed_user_ids(&self) -> Result<Vec<Uuid>, UseCaseError> {
+        Ok(self.departed.clone())
     }
 
     async fn keys_in_use(

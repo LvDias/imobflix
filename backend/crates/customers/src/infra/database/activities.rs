@@ -6,6 +6,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::stored;
+use crate::application::attempt::Attempt;
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityData, ActivityTarget, EntryFate, HistoryChange,
     RequestStatus,
@@ -431,12 +432,23 @@ fn content(row: &ActivityRow) -> Option<ActivityContent> {
 }
 
 pub async fn insert(conn: &mut PgConnection, activity: &Activity) -> Result<(), UseCaseError> {
+    insert_once(conn, activity, None).await?;
+    Ok(())
+}
+
+/// False when the attempt already registered one, and then nothing is written.
+pub async fn insert_once(
+    conn: &mut PgConnection,
+    activity: &Activity,
+    attempt: Option<Attempt>,
+) -> Result<bool, UseCaseError> {
     let data = activity.data();
     let columns = Columns::from(&data.content);
-    sqlx::query(
+    let inserted = sqlx::query(
         "INSERT INTO customers.activities (id, workspace_id, contact_id, deal_id, author_id, kind, body, \
-         amount_cents, details, occurred_at, version, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), now())",
+         amount_cents, details, occurred_at, version, action_id, action_user_id, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now(), now()) \
+         ON CONFLICT (workspace_id, action_id) DO NOTHING",
     )
     .bind(activity.id())
     .bind(activity.workspace_id())
@@ -449,6 +461,53 @@ pub async fn insert(conn: &mut PgConnection, activity: &Activity) -> Result<(), 
     .bind(columns.details.map(Json))
     .bind(data.occurred_at)
     .bind(activity.version())
+    .bind(attempt.map(|attempt| attempt.action_id))
+    .bind(attempt.map(|attempt| attempt.user_id))
+    .execute(conn)
+    .await?;
+    Ok(inserted.rows_affected() == 1)
+}
+
+pub async fn insert_all(
+    conn: &mut PgConnection,
+    activities: &[Activity],
+) -> Result<(), UseCaseError> {
+    let columns: Vec<_> = activities
+        .iter()
+        .map(|activity| Columns::from(&activity.data().content))
+        .collect();
+    let ids: Vec<Uuid> = activities.iter().map(Activity::id).collect();
+    let workspace_ids: Vec<Uuid> = activities.iter().map(Activity::workspace_id).collect();
+    let versions: Vec<i64> = activities.iter().map(Activity::version).collect();
+    let data = || activities.iter().map(Activity::data);
+    let author_ids: Vec<Option<Uuid>> = data().map(|data| data.author_id).collect();
+    let instants: Vec<OffsetDateTime> = data().map(|data| data.occurred_at).collect();
+    let contact_ids: Vec<Option<Uuid>> = columns.iter().map(|row| row.contact_id).collect();
+    let deal_ids: Vec<Option<Uuid>> = columns.iter().map(|row| row.deal_id).collect();
+    let kinds: Vec<&str> = columns.iter().map(|row| row.kind).collect();
+    let bodies: Vec<Option<&str>> = columns.iter().map(|row| row.body).collect();
+    let amounts: Vec<Option<i64>> = columns.iter().map(|row| row.amount_cents).collect();
+    let details: Vec<Option<Json<&Details>>> = columns
+        .iter()
+        .map(|row| row.details.as_ref().map(Json))
+        .collect();
+    sqlx::query(
+        "INSERT INTO customers.activities (id, workspace_id, contact_id, deal_id, author_id, kind, body, \
+         amount_cents, details, occurred_at, version, created_at, updated_at) \
+         SELECT *, now(), now() FROM unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::uuid[], $5::uuid[], \
+         $6::text[], $7::text[], $8::int8[], $9::jsonb[], $10::timestamptz[], $11::int8[])",
+    )
+    .bind(ids)
+    .bind(workspace_ids)
+    .bind(contact_ids)
+    .bind(deal_ids)
+    .bind(author_ids)
+    .bind(kinds)
+    .bind(bodies)
+    .bind(amounts)
+    .bind(details)
+    .bind(instants)
+    .bind(versions)
     .execute(conn)
     .await?;
     Ok(())

@@ -2,13 +2,16 @@ use std::sync::Arc;
 
 use shared_kernel::{Actor, AuditAction, UseCaseError, clock};
 use time::OffsetDateTime;
+use uuid::Uuid;
 
+use crate::application::attempt::Attempt;
 use crate::application::audit::activity_event;
 use crate::application::repositories::traits::ActivityRepository;
 use crate::enterprise::entities::{Activity, ActivityContent, ActivityData, ActivityTarget};
 use crate::enterprise::value_objects::RecordKind;
 
 pub struct RegisterActivityRequest {
+    pub action_id: Option<Uuid>,
     pub target: ActivityTarget,
     pub kind: RecordKind,
     pub occurred_at: OffsetDateTime,
@@ -38,6 +41,15 @@ impl RegisterActivityUseCase {
     ) -> Result<RegisterActivityResponse, UseCaseError> {
         actor.require("customer:write")?;
 
+        let attempt = request.action_id.map(|id| Attempt::new(actor, id));
+        if let Some(attempt) = attempt {
+            let first = self
+                .activity_repository
+                .registered_by(actor.into(), attempt);
+            if let Some(data) = first.await? {
+                return Ok(RegisterActivityResponse { data });
+            }
+        }
         let data = ActivityData {
             author_id: Some(actor.user_id()),
             occurred_at: request.occurred_at,
@@ -50,8 +62,9 @@ impl RegisterActivityUseCase {
         };
         let data = Activity::new(actor.workspace_id(), data, clock::now())?;
         let event = activity_event(actor, AuditAction::Created, None, &data)?;
-        self.activity_repository
-            .insert(actor.into(), &data, &event)
+        let data = self
+            .activity_repository
+            .insert(actor.into(), &data, attempt, &event)
             .await?;
 
         Ok(RegisterActivityResponse { data })
@@ -61,7 +74,6 @@ impl RegisterActivityUseCase {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
-    use uuid::Uuid;
 
     use super::*;
     use crate::application::repositories::fakes::InMemoryActivityRepository;
@@ -74,6 +86,7 @@ mod tests {
         let workspace_id = Uuid::now_v7();
         let deal_id = Uuid::now_v7();
         let request = |text: &str| RegisterActivityRequest {
+            action_id: None,
             target: ActivityTarget::Deal(deal_id),
             kind: RecordKind::Note,
             occurred_at: clock::now(),

@@ -3,11 +3,16 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { FieldValues, UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
+import { focusOnMount } from "@/components/shared/failure-text";
+import { FormAlert } from "@/components/shared/form-alert";
 import { FormSheet, FormSheetFooter, useLateFailure, useLeavingSheet } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
 
 type Landing = Parameters<SheetControl["landOn"]>[0];
+
+// Thrown by `reload` when what the sheet changes no longer exists: there is nothing newer to show, only the reason.
+export class Gone extends Error {}
 
 export type PropertyFormProps<Data> = {
   start: Data;
@@ -85,6 +90,7 @@ export function PropertyForm<Input extends FieldValues, Output>({
   unconfirmed,
   notice,
   submitLabel,
+  pendingLabel,
   onSaved,
   onReload,
   children,
@@ -99,6 +105,7 @@ export function PropertyForm<Input extends FieldValues, Output>({
   unconfirmed?: () => string | undefined;
   notice: string;
   submitLabel?: string;
+  pendingLabel?: string;
   children: React.ReactNode;
 }) {
   const [failure, setFailure] = useState<{ error: Error; unconfirmed?: string }>();
@@ -113,6 +120,15 @@ export function PropertyForm<Input extends FieldValues, Output>({
       leaving.current = true;
     };
   }, [isLeaving]);
+
+  async function reload() {
+    try {
+      await onReload();
+    } catch (error) {
+      if (!(error instanceof Gone)) throw error;
+      setFailure({ error });
+    }
+  }
 
   async function submit(values: Output) {
     setFailure(undefined);
@@ -141,9 +157,15 @@ export function PropertyForm<Input extends FieldValues, Output>({
         if (!isSubmitting) void form.handleSubmit(submit)();
       }}
     >
-      {failure && <SaveFailure {...failure} onReload={onReload} />}
+      {failure?.error instanceof Gone ? (
+        <div ref={focusOnMount} data-slot="save-failure" tabIndex={-1}>
+          <FormAlert>{failure.error.message}</FormAlert>
+        </div>
+      ) : (
+        failure && <SaveFailure {...failure} onReload={reload} />
+      )}
       {children}
-      <FormSheetFooter dirty={isDirty} pending={isSubmitting}>
+      <FormSheetFooter dirty={isDirty} pending={isSubmitting} pendingLabel={pendingLabel}>
         {submitLabel}
       </FormSheetFooter>
     </form>

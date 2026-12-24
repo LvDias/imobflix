@@ -109,7 +109,6 @@ describe("leaving", () => {
     expect(await region("Vão com você")).toHaveTextContent(/fechado em 05\/11\/2026 fica na imobiliária/);
     expect(await region("Ficam na imobiliária")).toHaveTextContent("2 negócios que você vê");
     expect(document.body).not.toHaveTextContent(/Pode haver outros|Mostrando/);
-    expect(screen.queryByRole("button", { name: /^Sair/ })).not.toBeInTheDocument();
     expect(asked).toContain("");
   });
 
@@ -184,6 +183,21 @@ describe("leaving", () => {
     await userEvent.click(await going.findByRole("button", { name: /próxima/i }));
     await waitFor(() => expect(going.queryByRole("button", { name: /próxima/i })).not.toBeInTheDocument());
     expect(going.getByRole("heading", { name: "Bia Inventada" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["the term, when something erases the copy", 30, 1],
+    ["no term, when nothing does", null, 0],
+    ["no term, from an API without the field", undefined, 0],
+  ])("tells %s", async (_, agency_copy_days, times) => {
+    parts = { ...parts, agency_copy_days };
+    renderSignedIn(<LeavePage />, broker, "agency");
+    await userEvent.click(await screen.findByRole("button", { name: "Ver o que vai e o que fica de Bia Inventada" }));
+    const staying = within(await screen.findByRole("region", { name: "Fica na imobiliária" }));
+    const term =
+      "Fica na imobiliária, sem aparecer nas telas, e é apagado depois de 30 dias da saída do cliente, menos o que um negócio fechado exige e os textos e arquivos de negócios com outra pessoa.";
+    expect(staying.queryAllByText(term)).toHaveLength(times);
+    expect(staying.queryAllByText(/apagado/)).toHaveLength(times);
   });
 
   it("says field by field what goes and what stays, with the reason and no value", async () => {

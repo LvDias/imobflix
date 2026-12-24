@@ -165,6 +165,8 @@ struct ErasureDto {
     contact_name: Option<String>,
     /// The customer has no page anymore: show the name without a link.
     is_contact_removed: bool,
+    /// The customer left with the broker: applied means that the copy of the agency was erased, and says nothing of the one that went.
+    is_only_agency_copy: bool,
     block: Option<DataBlockDto>,
     document_id: Option<Uuid>,
     status: ErasureStatusDto,
@@ -270,6 +272,7 @@ impl ErasureListResponse {
                     contact_id: listed.contact_id,
                     contact_name: listed.contact_name,
                     is_contact_removed: listed.is_contact_removed,
+                    is_only_agency_copy: listed.is_only_agency_copy,
                     block,
                     document_id,
                     status: listed.status.into(),

@@ -70,6 +70,7 @@ async function serve(context: BrowserContext, start: { active?: string | null; m
     if (path === "profile") return route.fulfill({ json: { data: newProfile } });
     if (path === "finance/books") return route.fallback();
     if (path === `contacts/${contact.id}`) return route.fulfill({ json: { data: contact } });
+    // Who did not arrive from an agency.
     if (path === `contacts/${contact.id}/arrival`) return route.fulfill({ json: { data: null } });
     const data = path === "contacts" && !new URL(route.request().url()).searchParams.has("arrival") ? [contact] : [];
     return route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length }, books: [] } });
@@ -354,7 +355,7 @@ for (const [width, height] of [[320, 256], [640, 360]] as const) {
       const seen: string[] = [];
       for (let step = 0; step < 40; step++) {
         await page.keyboard.press("Tab");
-        const at = await page.evaluate(() => {
+        const look = () => page.evaluate(() => {
           const field = document.activeElement!;
           if (!field.matches("input, textarea, select")) return { name: field.textContent, field: false, hidden: "" };
           const { x, y, width, height } = field.getBoundingClientRect();
@@ -365,7 +366,9 @@ for (const [width, height] of [[320, 256], [640, 360]] as const) {
           });
           return { name: field.id, field: true, hidden: covered.length > 0 ? `${field.id} ${y}..${y + height}` : "" };
         });
-        expect(at.hidden).toBe("");
+        // Safari scrolls to the field only in the next frame.
+        await expect.poll(async () => (await look()).hidden).toBe("");
+        const at = await look();
         if (at.field) seen.push(at.name ?? "");
         if (at.name === "Recarregar") break;
       }

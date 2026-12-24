@@ -127,12 +127,14 @@ impl Commission {
 
     fn ensure(&self, expected: CommissionStatus) -> Result<(), UseCaseError> {
         if self.0.status == expected {
-            Ok(())
-        } else {
-            Err(UseCaseError::Refused(
-                "Esta comissão já foi revisada.".into(),
-            ))
+            return Ok(());
         }
+        let message = if expected != CommissionStatus::Issue && self.0.reopened_at.is_some() {
+            "O negócio foi reaberto, e esta comissão não pode mais ser revisada."
+        } else {
+            "Esta comissão já foi revisada."
+        };
+        Err(UseCaseError::Refused(message.into()))
     }
 
     fn changed(&self, record: CommissionRecord) -> Self {

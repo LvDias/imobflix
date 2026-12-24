@@ -1,6 +1,13 @@
 //! What the customers need of the properties a person owns, inside their transaction (ADR 0004).
 //! They hold the contact, and the deals when they need them; here the properties are locked by id.
 
+mod authorizations;
+
+pub use authorizations::{
+    AllAuthorizationsGiven, AuthorizationsGiven, GivenAuthorization, KeptFile, KeptPhotos,
+    count_given, count_kept_photos, export_given, list_kept_files,
+};
+use serde::Deserialize;
 use shared_kernel::{Encryption, UseCaseError};
 use sqlx::{AssertSqlSafe, PgConnection};
 use time::OffsetDateTime;
@@ -53,6 +60,26 @@ pub struct OwnedPropertyData {
     pub property_tax_period: Option<String>,
     pub description: Option<String>,
     pub private_notes: Option<String>,
+    #[sqlx(json)]
+    pub photos: Vec<OwnedPhoto>,
+    #[sqlx(json)]
+    pub documents: Vec<OwnedDocument>,
+}
+
+/// Without the content.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct OwnedPhoto {
+    pub caption: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub sent_at: OffsetDateTime,
+}
+
+/// Without the name of the file, which may have the one of another owner.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct OwnedDocument {
+    pub kind: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub sent_at: OffsetDateTime,
 }
 
 #[derive(sqlx::FromRow)]
@@ -74,6 +101,22 @@ pub async fn owns_any(
         "SELECT EXISTS (SELECT 1 FROM properties.owners o JOIN properties.properties p \
          ON p.workspace_id = o.workspace_id AND p.id = o.property_id \
          WHERE o.workspace_id = $1 AND o.contact_id = $2 AND p.deleted_at IS NULL)",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// An owner, or who gave an authorization, also of a removed property.
+pub async fn is_named(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<bool, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM properties.owners WHERE workspace_id = $1 AND contact_id = $2) \
+         OR EXISTS (SELECT 1 FROM properties.authorization_signers WHERE workspace_id = $1 AND contact_id = $2)",
     )
     .bind(workspace_id)
     .bind(contact_id)
@@ -121,7 +164,13 @@ pub async fn export_owned(
     contact_id: Uuid,
 ) -> Result<Vec<OwnedPropertyData>, UseCaseError> {
     let rows: Vec<OwnedRow> = sqlx::query_as(
-        "SELECT p.*, p.deleted_at IS NOT NULL AS is_removed, o.linked_at \
+        "SELECT p.*, p.deleted_at IS NOT NULL AS is_removed, o.linked_at, \
+         (SELECT coalesce(json_agg(json_build_object('caption', ph.caption, 'sent_at', ph.created_at) \
+         ORDER BY ph.position), '[]') FROM properties.photos ph \
+         WHERE ph.workspace_id = p.workspace_id AND ph.property_id = p.id) AS photos, \
+         (SELECT coalesce(json_agg(json_build_object('kind', d.kind, 'sent_at', d.created_at) \
+         ORDER BY d.created_at, d.id), '[]') FROM properties.documents d \
+         WHERE d.workspace_id = p.workspace_id AND d.property_id = p.id) AS documents \
          FROM properties.owners o JOIN properties.properties p \
          ON p.workspace_id = o.workspace_id AND p.id = o.property_id \
          WHERE o.workspace_id = $1 AND o.contact_id = $2 ORDER BY p.code_number",
@@ -142,7 +191,8 @@ pub async fn export_owned(
         .collect()
 }
 
-/// Nobody can become an owner meanwhile, because the caller holds the contact.
+/// Also the ones that the person authorized and does not own any more. Nobody can become an owner,
+/// or give an authorization, meanwhile, because the caller holds the contact.
 async fn lock_owned(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -150,8 +200,12 @@ async fn lock_owned(
 ) -> Result<(), UseCaseError> {
     sqlx::query(
         "SELECT 1 FROM properties.properties p WHERE p.workspace_id = $1 \
-         AND EXISTS (SELECT 1 FROM properties.owners o WHERE o.workspace_id = p.workspace_id \
-         AND o.property_id = p.id AND o.contact_id = $2) ORDER BY p.id FOR UPDATE",
+         AND (EXISTS (SELECT 1 FROM properties.owners o WHERE o.workspace_id = p.workspace_id \
+         AND o.property_id = p.id AND o.contact_id = $2) \
+         OR EXISTS (SELECT 1 FROM properties.authorizations a JOIN properties.authorization_signers s \
+         ON s.workspace_id = a.workspace_id AND s.authorization_id = a.id \
+         WHERE a.workspace_id = p.workspace_id AND a.property_id = p.id AND s.contact_id = $2)) \
+         ORDER BY p.id FOR UPDATE",
     )
     .bind(workspace_id)
     .bind(contact_id)
@@ -178,7 +232,7 @@ async fn advance(
     Ok(())
 }
 
-/// What the merged customer owned becomes of the one that stays.
+/// What the merged customer owned, and authorized, becomes of the one that stays.
 pub async fn move_owner(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -199,14 +253,17 @@ pub async fn move_owner(
     .bind(removed)
     .fetch_all(&mut *conn)
     .await?;
-    advance(conn, workspace_id, &moved, now).await
+    advance(conn, workspace_id, &moved, now).await?;
+    authorizations::move_signer(conn, workspace_id, [kept, removed]).await
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct ErasedProperties {
     pub ids: Vec<Uuid>,
-    /// The files of their photos, for the caller to delete after the commit.
-    pub photo_keys: Vec<String>,
+    /// Also of properties that the person did not own.
+    pub authorization_ids: Vec<Uuid>,
+    /// The files of what was erased, for the caller to delete after the commit.
+    pub storage_keys: Vec<String>,
 }
 
 /// Takes the person out of every property, and empties the ones that nobody else owns, which are
@@ -280,11 +337,29 @@ pub async fn erase_owner(
         }
         erased.push(record.id);
     }
-    let photo_keys = erase_photos(conn, workspace_id, &erased).await?;
+    let mut storage_keys = erase_photos(conn, workspace_id, &erased).await?;
+    storage_keys.extend(erase_documents(conn, workspace_id, &erased).await?);
+    let (authorization_ids, signed) =
+        authorizations::erase_signer(conn, workspace_id, contact_id, &erased).await?;
+    storage_keys.extend(signed);
     Ok(ErasedProperties {
         ids: erased,
-        photo_keys,
+        authorization_ids,
+        storage_keys,
     })
+}
+
+async fn erase_documents(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    property_ids: &[Uuid],
+) -> Result<Vec<String>, UseCaseError> {
+    let keys = sqlx::query_scalar(
+        "DELETE FROM properties.documents WHERE workspace_id = $1 AND property_id = ANY ($2) \
+         RETURNING storage_key",
+    );
+    let keys = keys.bind(workspace_id).bind(property_ids);
+    Ok(keys.fetch_all(conn).await?)
 }
 
 async fn erase_photos(

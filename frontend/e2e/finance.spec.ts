@@ -86,6 +86,33 @@ test("period and book live in the address, with the keyboard, and the back butto
   await expect(page.getByRole("combobox", { name: "Mês" })).toBeFocused();
 });
 
+test("opening today in another tab leaves this one, and its focus, as they were", async ({ page }) => {
+  await open(page, `${gallery}?livro=empresa&ano=2025&mes=1`, 1280);
+  const opened = page.context().waitForEvent("page");
+  await page.getByRole("link", { name: "Ir para hoje" }).click({ modifiers: ["ControlOrMeta"] });
+  await opened;
+  await expect(page.getByRole("combobox", { name: "Mês" })).not.toBeFocused();
+  await expect(page).toHaveURL(/livro=empresa&ano=2025&mes=1$/);
+});
+
+test("going to today right after another book is chosen keeps that book", async ({ page }) => {
+  await open(page, `${gallery}?livro=empresa&ano=2025&mes=1&categoria=c1`, 1280);
+  const book = page.getByRole("combobox", { name: "Livro" });
+  const today = page.getByRole("link", { name: "Ir para hoje" });
+  await expect(book).toHaveValue("empresa");
+  const link = await today.elementHandle();
+  await book.evaluate(async (select: HTMLSelectElement, link) => {
+    select.value = "pessoal";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    while (!location.search.includes("livro=pessoal")) await new Promise((resolve) => setTimeout(resolve));
+    (link as HTMLElement).click();
+  }, link);
+  await expect(page).toHaveURL(new RegExp(`${gallery}\\?livro=pessoal$`));
+  await expect(book).toHaveValue("pessoal");
+  await page.goBack();
+  await expect(page).toHaveURL(/livro=pessoal&ano=2025&mes=1$/);
+});
+
 test("navigation shows the counts and gives back the focus of Mais", async ({ page }) => {
   const [company, personal] = financeBooks.map(({ id, name }) => ({ id, name }));
   await page.route("**/api/finance/charge-notices?*", (route) =>

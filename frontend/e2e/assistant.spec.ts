@@ -205,6 +205,15 @@ const expectFree = (target: Locator) =>
       }),
     )
     .toBe(true);
+/** On a touch screen Enter is a new line, so there the button sends. The focus ends in the field either way. */
+async function send(page: Page) {
+  if (!(await page.evaluate(() => matchMedia("(pointer: coarse)").matches))) return page.keyboard.press("Enter");
+  await button(page, "Enviar").click();
+  await page.getByRole("textbox", { name: "Sua pergunta" }).focus();
+  // WebKit scrolls to the focus a frame later, which would move who already went to read further up.
+  await settled(page);
+}
+
 const started = { type: "started", conversation_id: "conversa", question };
 const done = { type: "done", answer, is_stored: true };
 
@@ -223,7 +232,7 @@ for (const width of [360, 1280]) {
       await expect(page.getByText("Escreva a sua pergunta.")).toBeVisible();
       await expectAccessible(page, width);
       await field.pressSequentially("Quem ligar hoje?");
-      await field.press("Enter");
+      await send(page);
       const list = page.getByRole("region", { name: "Conversa", exact: true });
       await expect(list.getByRole("region", { name: "Tabela: Cliente, Telefone, Observação" })).toBeVisible();
       await expect(list.getByRole("link")).toHaveText(["Ver em Clientes"]);
@@ -331,7 +340,7 @@ async function readLine20(page: Page) {
   await page.goto("/");
   await button(page, "Ajuda com IA").click();
   await page.getByRole("textbox", { name: "Sua pergunta" }).fill("Quem ligar hoje?");
-  await page.keyboard.press("Enter");
+  await send(page);
   await expectFree(page.getByRole("link", { name: "Ver em Clientes" }));
   const line = page.getByText(/^Linha 20 /);
   await line.evaluate((node) => node.scrollIntoView({ block: "start" }));
@@ -396,7 +405,7 @@ test("turning the phone keeps the place after an answer arrived further down", a
     return route.fulfill({ contentType: "application/x-ndjson", body: events.map((event) => `${JSON.stringify(event)}\n`).join("") });
   });
   await page.getByRole("textbox", { name: "Sua pergunta" }).fill("E amanhã?");
-  await page.keyboard.press("Enter");
+  await send(page);
   await expect(button(page, "Parar")).toBeVisible();
   await line.evaluate((node) => node.scrollIntoView({ block: "start" }));
   await expect(button(page, "Ir para o fim")).toBeVisible();
@@ -407,4 +416,33 @@ test("turning the phone keeps the place after an answer arrived further down", a
   await page.setViewportSize({ width: 800, height: 360 });
   await settled(page);
   await expect(line).toBeInViewport();
+});
+
+test("the conversations keep the focus of who uses the keyboard when they fail to bring more", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await serve(page, { status: "off", can_manage: false, has_conversations: true });
+  const all = Array.from({ length: 21 }, (_, index) => {
+    const at = `2026-12-${String(23 - index).padStart(2, "0")}T17:05:00Z`;
+    return { id: `conversa-${index}`, status: "open", read_only_reason: null, created_at: at, last_message_at: at };
+  });
+  let fails = true;
+  await page.route("**/api/assistant/conversations?*", (route) => {
+    const current = Number(new URL(route.request().url()).searchParams.get("page"));
+    if (current === 2 && fails) return route.fulfill({ status: 404, json: {} });
+    const data = all.slice((current - 1) * 20, current * 20);
+    return route.fulfill({ json: { data, meta: { page: current, per_page: 20, total: all.length } } });
+  });
+  await page.goto("/");
+  await button(page, "Ajuda com IA").click();
+  await expect(page.getByRole("heading", { name: "Suas conversas" })).toBeFocused();
+  await button(page, "Carregar mais").focus();
+  await page.keyboard.press("Enter");
+  const again = page.getByRole("alert").filter({ hasText: "Não foi possível carregar mais." }).getByRole("button");
+  await expect(again).toBeFocused();
+  await expectAccessible(page, 360);
+  fails = false;
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("listitem").filter({ hasText: "Conversa de 03/12/2026" })).toBeFocused();
+  await expect(again).toBeHidden();
 });

@@ -42,7 +42,7 @@ async fn who_was_taken_out_of_a_deal_is_still_someone_else_in_it(pool: PgPool) {
         user_id: Uuid::now_v7(),
     };
     let mine = insert_contact(&pool, workspace_id, "Ana Inventada").await;
-    let agencys = insert_contact(&pool, workspace_id, "Caio Inventado").await;
+    let caio = insert_contact(&pool, workspace_id, "Caio Inventado").await;
     let deal = insert_deal(&pool, &[&mine]).await;
     for sql in [
         "UPDATE customers.contacts SET ownership = 'broker', owner_member_id = $4 WHERE id = $2 AND $1 <> $3",
@@ -75,10 +75,26 @@ async fn who_was_taken_out_of_a_deal_is_still_someone_else_in_it(pool: PgPool) {
     .bind(Uuid::now_v7())
     .bind(workspace_id)
     .bind(deal.id())
-    .bind(agencys.id())
+    .bind(caio.id())
     .bind(serde_json::json!({ "role": { "role": "seller" } }))
     .execute(&pool)
     .await
     .unwrap();
     assert_eq!(seen().await, (Some(StayReason::NamesSomeoneElse), true));
+
+    // A customer another broker brought is as much someone else as one of the agency.
+    for (owner, expected) in [
+        (Uuid::now_v7(), (Some(StayReason::NamesSomeoneElse), true)),
+        (leaver.member_id, (None, false)),
+    ] {
+        sqlx::query(
+            "UPDATE customers.contacts SET ownership = 'broker', owner_member_id = $2 WHERE id = $1",
+        )
+        .bind(caio.id())
+        .bind(owner)
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert_eq!(seen().await, expected);
+    }
 }

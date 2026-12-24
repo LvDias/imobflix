@@ -2,29 +2,72 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useId, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { ErrorState } from "@/components/shared/error-state";
-import { focusOnMount } from "@/components/shared/failure-text";
+import { CheckboxRow } from "@/components/shared/checkbox-row";
+import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheet, FormSheetFooter } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, isUnconfirmed } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SheetClose } from "@/components/ui/sheet";
 import { useAnonymizationPreview } from "@/features/customers/shared/api/use-erasures";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
 import { ApiError } from "@/lib/api/client";
-import { anonymizeContact, type AnonymizationPreview, type Retention } from "../api/use-privacy";
+import { anonymizeContact, askAgencyToErase, type AnonymizationPreview, type ArrivedFrom, type Retention } from "../api/use-privacy";
 import { customers, useFinalWrite, type CustomerList } from "./use-final-write";
 import { useFreshOnReturn } from "./use-fresh-on-return";
 import { WhatHappensToProperties } from "./what-happens-to-properties";
 import { WhatIsErased } from "./what-is-erased";
 
-const schema = z.object({ name: z.string().trim().min(1, "O nome não confere.") });
+const otherName = "O nome não confere.";
+const schema = z.object({ name: z.string().trim().min(1, otherName), tells_agency: z.boolean() });
+
+// Nothing is erased here unless the request that the person ticked was sent.
+async function tellAgencies(arrivedFrom: ArrivedFrom[]) {
+  const results = await Promise.allSettled(arrivedFrom.map(askAgencyToErase));
+  const failures = results.filter((result) => result.status === "rejected");
+  if (failures.length === 0) return;
+  const text = whyUntold(failures[0]!.reason);
+  return failures.length < results.length ? `${text} Uma das imobiliárias já recebeu o pedido.` : text;
+}
+
+function whyUntold(error: unknown) {
+  if (!(error instanceof Error)) throw error;
+  const status = error instanceof ApiError ? error.status : undefined;
+  if (isUnconfirmed(error)) {
+    return "Não deu para confirmar se o pedido chegou à imobiliária. Nada foi anonimizado aqui. Pode tentar de novo: o pedido não se repete.";
+  }
+  if (status === 409) {
+    return "A imobiliária já tem um pedido para apagar este cliente. Para continuar, desmarque a caixa.";
+  }
+  const reason = status === 404 ? "Veja a página da sua saída." : failureText(error);
+  const next = status === 429 ? "Tente de novo ou desmarque a caixa." : "Para continuar, desmarque a caixa.";
+  return `Não foi possível enviar o pedido à imobiliária, e nada foi anonimizado. ${reason} ${next}`;
+}
+
+// As `customers.search_key` compares it: no request goes to the agency for a name that the API would refuse.
+const nameKey = (name: string) =>
+  name
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+
+const wasTold = "O pedido à imobiliária já foi enviado.";
+const nothingErased = "Os dados daqui ainda não foram apagados.";
+
+const changed = "O que será apagado mudou, e nada foi apagado ainda. Confira a lista e digite o nome de novo.";
+const unread =
+  "O que será apagado mudou, e nada foi apagado ainda. Não foi possível carregar a lista nova: digite o nome e tente de novo.";
 const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404;
 
 function retentionText({ closed_on, allowed_on, as_owner }: Retention) {
@@ -35,10 +78,14 @@ function retentionText({ closed_on, allowed_on, as_owner }: Retention) {
 }
 
 type Props = { contact: Person; list?: CustomerList; onExport?: () => void; onAsk?: () => void };
+type FormProps = Props & { busyRef: React.RefObject<boolean>; isTold: boolean; onTold: () => void };
 
 export function AnonymizeSheet({ sheet, ...props }: Props & { sheet: SheetControl["sheet"] }) {
   const busyRef = useRef(false);
   const opening = useFreshOnReturn(busyRef);
+  // Out of the form, which starts again when the person leaves the page: the request was sent all the same.
+  const [toldAbout, setToldAbout] = useState<string>();
+  const { id } = props.contact;
   return (
     <FormSheet
       title={`Anonimizar ${props.contact.name}`}
@@ -48,7 +95,7 @@ export function AnonymizeSheet({ sheet, ...props }: Props & { sheet: SheetContro
         if (!busyRef.current) sheet.onOpenChange(open);
       }}
     >
-      <Anonymization key={opening} {...props} busyRef={busyRef} />
+      <Anonymization key={opening} {...props} busyRef={busyRef} isTold={toldAbout === id} onTold={() => setToldAbout(id)} />
     </FormSheet>
   );
 }
@@ -67,11 +114,11 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
   );
 }
 
-function Anonymization({ contact, list = customers, onExport, onAsk, busyRef }: Props & { busyRef: React.RefObject<boolean> }) {
+function Anonymization({ contact, list = customers, onExport, onAsk, busyRef, isTold, onTold }: FormProps) {
   const query = useAnonymizationPreview(contact.id);
-  const [retention, setRetention] = useState<Retention>();
+  const [retention, setRetention] = useState<string>();
 
-  if (retention) return <Notice title="Ainda não é possível anonimizar">{retentionText(retention)}</Notice>;
+  if (retention) return <Notice title="Ainda não é possível anonimizar">{retention}</Notice>;
   if (isMissing(query.error)) {
     return (
       <Notice title="Não encontramos este cliente">{list.gone}</Notice>
@@ -95,7 +142,13 @@ function Anonymization({ contact, list = customers, onExport, onAsk, busyRef }: 
       onExport={onExport}
       onAsk={onAsk}
       onRetained={setRetention}
+      onReread={async () => {
+        const { data, isSuccess } = await query.refetch();
+        return isSuccess ? data : undefined;
+      }}
       busyRef={busyRef}
+      isTold={isTold}
+      onTold={onTold}
     />
   );
 }
@@ -103,48 +156,98 @@ function Anonymization({ contact, list = customers, onExport, onAsk, busyRef }: 
 function AnonymizeForm({
   contact,
   list,
-  preview,
+  preview: opened,
   onExport,
   onAsk,
   onRetained,
+  onReread,
   busyRef,
-}: Props & {
+  isTold,
+  onTold,
+}: FormProps & {
   list: CustomerList;
   preview: AnonymizationPreview;
-  onRetained: (retention: Retention) => void;
-  busyRef: React.RefObject<boolean>;
+  onRetained: (text: string) => void;
+  onReread: () => Promise<AnonymizationPreview | undefined>;
 }) {
   const id = useId();
   const { pending, run } = useFinalWrite("Anonimizar", busyRef, list);
+  // What the person read. A later read only takes its place together with the notice that it changed.
+  const [preview, setPreview] = useState(opened);
+  const [change, setChange] = useState<string>();
   const [failure, setFailure] = useState<Error>();
-  const form = useForm({ resolver: zodResolver(schema), defaultValues: { name: "" } });
+  const [untold, setUntold] = useState<string>();
+  const form = useForm({ resolver: zodResolver(schema), defaultValues: { name: "", tells_agency: false } });
   const { errors, isDirty } = form.formState;
+  // The agencies this customer came from. Empty for any other customer.
+  const arrivedFrom = preview.arrived_from;
   const erasesProperties = preview.properties.some(({ has_other_owners }) => !has_other_owners);
+  const { canRead } = usePropertyAccess();
+  const hasAuthorizations = preview.erased_property_authorizations.length + preview.kept_property_authorizations.length > 0;
+  const keepsFiles = preview.kept_property_files.length + preview.kept_property_photos.length > 0;
   const fieldRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (errors.name) fieldRef.current?.scrollIntoView({ block: "nearest" });
   }, [errors.name]);
 
-  const submit = form.handleSubmit(({ name }) => {
+  const submit = form.handleSubmit(({ name, tells_agency }) => {
     setFailure(undefined);
+    setUntold(undefined);
+    const tells = tells_agency && !isTold;
+    let wasSent = isTold;
+    if (tells && nameKey(name) !== nameKey(contact.name)) {
+      form.setError("name", { message: otherName }, { shouldFocus: true });
+      return;
+    }
+    setChange(undefined);
     return run(
       { id: contact.id, reason: "anonymized" },
       async () => {
-        const { retention } = await anonymizeContact(contact.id, name);
-        if (retention) return { text: retentionText(retention), show: () => onRetained(retention) };
+        if (tells) {
+          const failed = await tellAgencies(arrivedFrom);
+          if (failed) return { text: failed, show: () => setUntold(failed) };
+          wasSent = true;
+          onTold();
+          // The box leaves the screen, and what is not there cannot make the sheet ask before closing.
+          form.resetField("tells_agency");
+        }
+        const { retention } = await anonymizeContact(contact.id, name, preview);
+        if (retention) {
+          const text = [retentionText(retention), wasSent && `${wasTold} ${nothingErased}`].filter(Boolean).join(" ");
+          return { text, show: () => onRetained(text) };
+        }
         return { path: list.path, notice: "Dados apagados." };
       },
-      (error) => {
+      async (error) => {
+        if (error instanceof ApiError && error.status === 409 && error.detail?.code === "conflict") {
+          const fresh = await onReread();
+          if (fresh) setPreview(fresh);
+          form.resetField("name");
+          setChange(fresh ? changed : unread);
+          return;
+        }
         if (!showFieldFailure(form, error)) setFailure(error);
       },
+      () => (wasSent ? wasTold : undefined),
     );
   });
 
   return (
     <form noValidate className="space-y-6" onSubmit={submit}>
+      {change && (
+        <div ref={focusOnMount} tabIndex={-1}>
+          <FormAlert>{isTold ? `${wasTold} ${change}` : change}</FormAlert>
+        </div>
+      )}
       {failure && (
         <SaveFailure error={failure}>
+          {isTold && (
+            // Without an answer, the data may have been erased.
+            <p>
+              {wasTold} {!isUnconfirmed(failure) && nothingErased}
+            </p>
+          )}
           {onAsk && failure instanceof ApiError && failure.detail?.code === "refused" && (
             <Button type="button" variant="outline" className="mt-2 h-11 text-foreground md:h-9" onClick={onAsk}>
               Pedir para apagar
@@ -152,9 +255,14 @@ function AnonymizeForm({
           )}
         </SaveFailure>
       )}
+      {untold && (
+        <div ref={focusOnMount} tabIndex={-1}>
+          <FormAlert>{untold}</FormAlert>
+        </div>
+      )}
       <div className="space-y-4 text-sm">
         <WhatIsErased id={id} deals={preview.deals_with_other_people} />
-        <WhatHappensToProperties id={`${id}-properties`} properties={preview.properties} />
+        <WhatHappensToProperties id={`${id}-properties`} preview={preview} />
         <p>Negócios de que esta pessoa já saiu não aparecem aqui e podem ainda citar o nome dela.</p>
         <p id={`${id}-again`}>
           Confira também se a pessoa está em Clientes ou em Removidos com outro cadastro.
@@ -176,13 +284,31 @@ function AnonymizeForm({
           </Button>
         )}
       </div>
+      {isTold && !failure && !change && <p className="text-sm">{wasTold}</p>}
+      {arrivedFrom.length > 0 && !isTold && (
+        <Controller
+          control={form.control}
+          name="tells_agency"
+          render={({ field: { value, onChange, ...field } }) => (
+            <CheckboxRow
+              {...field}
+              label="O cliente pediu para apagar também na imobiliária"
+              hint="A imobiliária recebe um pedido seu para apagar a cópia dela, e decide. O pedido não diz que você tem este cadastro aqui."
+              checked={value}
+              onCheckedChange={(checked) => {
+                if (!pending) onChange(checked === true);
+              }}
+            />
+          )}
+        />
+      )}
       <div ref={fieldRef}>
         <FormField label={`Digite ${contact.name} para confirmar`} error={errors.name?.message}>
           {(control) => (
             <Input
               {...control}
               {...form.register("name")}
-              aria-describedby={[control["aria-describedby"], id, erasesProperties && `${id}-properties`, `${id}-again`].filter(Boolean).join(" ")}
+              aria-describedby={[control["aria-describedby"], id, erasesProperties && `${id}-properties`, hasAuthorizations && `${id}-properties-authorizations`, keepsFiles && `${id}-properties-files`, canRead && `${id}-properties-former`, `${id}-again`].filter(Boolean).join(" ")}
               autoComplete="off"
               spellCheck={false}
               readOnly={pending}

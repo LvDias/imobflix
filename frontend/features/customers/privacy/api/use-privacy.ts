@@ -81,10 +81,30 @@ export function useRemovedContacts(text: string, page: number, enabled: boolean)
   });
 }
 
-export async function anonymizeContact(id: string, name: string): Promise<{ retention?: Retention }> {
+export type ArrivedFrom = Schemas["ArrivedFromDto"];
+
+// The customer asked the agency too: it receives a request of who left, and decides.
+export async function askAgencyToErase({ departure_id: id, contact_id }: ArrivedFrom) {
+  const { error, response } = await api.POST("/api/departures/{id}/customers/{contact_id}/requests", {
+    params: { path: { id, contact_id } },
+    body: { kind: "erasure" },
+  });
+  if (!response.ok) throw new ApiError(response, error);
+}
+
+// `shown` is the preview on the screen: the API refuses to erase what was not in it.
+export async function anonymizeContact(
+  id: string,
+  name: string,
+  shown: AnonymizationPreview,
+): Promise<{ retention?: Retention }> {
   const { error, response } = await api.POST("/api/contacts/{id}/anonymize", {
     params: { path: { id } },
-    body: { name },
+    body: {
+      name,
+      erased_property_ids: shown.properties.filter(({ has_other_owners }) => !has_other_owners).map(({ id }) => id),
+      erased_authorization_ids: shown.erased_property_authorizations.flatMap(({ ids }) => ids),
+    },
   });
   if (response.ok) return {};
   const detail = error?.error;

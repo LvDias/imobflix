@@ -4,11 +4,14 @@ import { letBrowserGo } from "@/components/shared/hold-browser";
 import { showsRecoveryCodes } from "@/components/shared/shows-recovery-codes";
 import { replaceDocument, type ArrivalNotice } from "@/lib/session";
 import { dropLeftBehind } from "./drop-left-behind";
+import { textLost } from "./use-lost-participants";
 
 const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("customer-erasure");
 
 export type ErasureNotice = ArrivalNotice;
-export type Erasure = { id: string; reason: "merged" | "anonymized" | "delivered" };
+// "departed": somebody left the agency with customers, and the API does not say which. The id is of nothing shown.
+export type Erasure = { id: string; reason: "merged" | "anonymized" | "delivered" | "departed" };
+export const departed: Erasure = { id: "", reason: "departed" };
 type Forget = (erasure: Erasure, notice?: ErasureNotice) => void;
 let forgetInThisTab: Forget = () => {};
 
@@ -39,14 +42,31 @@ export function replaceWithoutAsking(path: string, notice: ErasureNotice | undef
   replaceDocument(path, lostText ? sayingTextIsLost(notice) : notice);
 }
 
+const mayBeLost = "O que você estava digitando ou enviando pode não ter sido salvo. Confira antes de repetir.";
+
 // It stays until it is closed, whatever the notice was.
-function sayingTextIsLost(notice: ErasureNotice | undefined): ErasureNotice {
+function sayingTextIsLost(notice: ErasureNotice | undefined, lost = mayBeLost): ErasureNotice {
   const done = typeof notice === "string" ? notice : notice && ("warning" in notice ? notice.warning : notice.text);
   const codes = document.documentElement.hasAttribute(showsRecoveryCodes)
     ? "Os códigos de recuperação saíram da tela. Se você não os guardou, desative e ative de novo para gerar outros."
     : undefined;
-  const lost = "O que você estava digitando ou enviando pode não ter sido salvo. Confira antes de repetir.";
   return { warning: [done, lost, codes].filter(Boolean).join(" ") };
+}
+
+export type LostInSheets = "nothing" | "typed" | "sending";
+
+// In the sheets of every page, also of those that Next keeps hidden. One that is closing has nothing to lose.
+export function lostInSheets(): LostInSheets {
+  const typed = [...document.querySelectorAll("[data-dirty]")].filter((node) => !node.closest("[data-state=closed]"));
+  if (typed.length === 0) return "nothing";
+  return typed.some((node) => node.matches("[data-pending]")) ? "sending" : "typed";
+}
+
+// For a new document that takes the sheets of every page away.
+export function sayingSheetsAreLost(notice: ErasureNotice | undefined, lost = lostInSheets()) {
+  if (lost === "nothing") return notice;
+  // Nobody knows whether what was on its way arrived.
+  return sayingTextIsLost(notice, lost === "typed" ? textLost : mayBeLost);
 }
 
 // The broker who left took customers of a held deal: no page may keep what it read of them. The deal goes along, because
@@ -67,7 +87,9 @@ export function forgetDelivered(
 }
 
 const uuids = /[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/gi;
-// Commissions show the buyer, and the history who joined or left a deal, by name but without the id.
+// Commissions show the buyer, the history who joined or left a deal, and the record of a departure the customer of each
+// deal: by name but without the id.
+// So may the name of a file that stays with a property.
 const someoneWithoutId = "someone";
 
 // Next keeps earlier pages hidden in the document, also after their data left the cache or was read again without the
@@ -79,13 +101,17 @@ export function rememberShown(queryClient: QueryClient, shown: Set<string>) {
     if (queryKey[0] === "customers") {
       const text = JSON.stringify([queryKey, state.data]);
       for (const id of text.match(uuids) ?? []) shown.add(id);
-      if (text.includes('"kind":"party_')) shown.add(someoneWithoutId);
+      // The lists of departures have no customer, and Segurança and Membros read them on every visit.
+      const isDeparture = queryKey[1] === "departure-record" && queryKey[3] === "one";
+      if (text.includes('"kind":"party_') || text.includes('"kept_property_files":[{') || isDeparture) shown.add(someoneWithoutId);
     }
     if (queryKey[0] === "finance" && queryKey[1] === "commissions") shown.add(someoneWithoutId);
   });
 }
 
 export function mustReload(queryClient: QueryClient, shown: Set<string>, { id, reason }: Erasure) {
+  // Nobody knows whether this tab shows one of them: it reads again, and what was typed stays.
+  if (reason === "departed") return false;
   if (reason === "merged") return window.location.pathname === `/clientes/${id}`;
   if (shown.has(id) || shown.has(someoneWithoutId)) return true;
   // A page that is still reading the person.

@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { answer } from "@/features/customers/shared/api/answer";
 import { keptForReturn } from "@/features/customers/shared/api/kept-for-return";
 import { joinPages, pages } from "@/features/customers/shared/api/pages";
@@ -28,16 +29,24 @@ export function useTimelineWrites(dealId: string) {
   const queryClient = useQueryClient();
 
   async function saved(request: Promise<unknown>) {
-    await request;
+    const timelines = { queryKey: ["customers", "timeline"] };
+    try {
+      await request;
+    } catch (error) {
+      // It may have been saved: the timeline shows whether it was.
+      if (error instanceof Error && isUnconfirmed(error)) void queryClient.invalidateQueries(timelines);
+      throw error;
+    }
     void queryClient.invalidateQueries({
       queryKey: ["customers"],
       predicate: ({ queryKey: [, area] }) => area !== "timeline",
     });
-    await queryClient.invalidateQueries({ queryKey: ["customers", "timeline"] });
+    await queryClient.invalidateQueries(timelines);
   }
 
   return {
-    register: (body: Activity) => saved(answer(api.POST("/api/activities", { body: { ...body, deal_id: dealId } }))),
+    register: (body: Activity, action_id: string) =>
+      saved(answer(api.POST("/api/activities", { body: { ...body, deal_id: dealId, action_id } }))),
     update: (id: string, body: Activity & { version: number }) =>
       saved(answer(api.PUT("/api/activities/{id}", { params: { path: { id } }, body }))),
     remove: (id: string) => saved(answer(api.DELETE("/api/activities/{id}", { params: { path: { id } } }))),

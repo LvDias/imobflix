@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
+import { isUncovered } from "./uncovered";
 
 type Schemas = components["schemas"];
 type Summary = Schemas["PropertySummaryDto"];
@@ -125,6 +126,9 @@ async function serve(page: Page, more: { list?: Summary[]; enabled?: boolean } =
       },
     },
     "/registry-number": { data: { property_version: 1, masked: null } },
+    "/documents": { data: [] },
+    "/authorizations": { data: [] },
+    "/authorizations/situation": { data: [{ purpose: "sale", standing: null }] },
     "/price-changes": {
       data: [{ ...priceChange, changed_at: "2026-12-20T15:00:00Z", ...by }],
       meta: { page: 1, per_page: 20, total: 1 },
@@ -174,6 +178,28 @@ for (const width of [320, 360, 1280]) {
         await page.getByRole("button", { name: "Filtros" }).click();
         await expect(sheet(page, "Filtros")).toBeVisible();
         await expectAccessible(page, width);
+      });
+
+      test("the authorizations about to end, on Início, have no axe violations", async ({ page }) => {
+        await serve(page);
+        await page.route("**/api/properties/authorization-notices?*", (route) => {
+          const notice = { property_id: id(1), code: "IM-0001", title: record.title, purposes: ["sale", "rent"] };
+          return route.fulfill({
+            json: {
+              data: [
+                { ...notice, ends_on: "2026-12-20", has_ended: true, is_urgent: true },
+                { ...notice, property_id: id(2), ends_on: "2026-12-28", has_ended: false, is_urgent: true },
+              ],
+              meta: { page: 1, per_page: 5, total: 2 },
+            },
+          });
+        });
+        await open(page, "/", width, colorScheme);
+        const block = page.getByRole("region", { name: /^Autorizações vencendo ou vencidas/ });
+        await expect(block.getByRole("listitem")).toHaveCount(2);
+        await expectAccessible(page, width);
+        await block.getByRole("link", { name: "Ver imóveis" }).press("Enter");
+        await expect(page.getByRole("button", { name: "Filtros (1)" })).toBeVisible();
       });
 
       test("the empty list has no axe violations", async ({ page }) => {
@@ -287,8 +313,9 @@ test("fills the required fields with the keyboard and lands on the refused one",
   await page.keyboard.press("Space");
   await form.getByLabel("Categoria").selectOption("Casa");
   await form.getByLabel("Estado (UF)").selectOption("GO");
-  await form.getByLabel("Cidade").fill("Goiânia");
-  await form.getByLabel("Bairro").fill("Setor Bueno");
+  // Neither is a suggestion: in Safari, Enter over an open suggestion goes to the list, and not to the form.
+  await form.getByLabel("Cidade").fill("Cidade Inventada");
+  await form.getByLabel("Bairro").fill("Vila Inventada");
   await page.keyboard.press("Enter");
   await expect(form.getByText("Informe o bairro.")).toBeVisible();
   await expect(form.getByLabel("Bairro")).toBeFocused();
@@ -355,6 +382,8 @@ test("photos are sent, and the keyboard changes their order without losing the p
     return route.fulfill({ status: 201, json: { data: added } });
   });
   await open(page, `/imoveis/${id(1)}`, 360);
+  // Until the photos load, there is no telling how many fit, and the button is off.
+  await expect(page.getByRole("img", { name: "Sala" })).toBeAttached();
   const file = (name: string) => ({ name, mimeType: "image/jpeg", buffer: Buffer.from("foto") });
   await page.locator('input[type="file"][multiple]').setInputFiles([file("1.jpg"), file("2.jpg")]);
   await expect(page.getByText("Envio terminado.")).toBeVisible();
@@ -370,6 +399,43 @@ test("photos are sent, and the keyboard changes their order without losing the p
   await expect(last).toBeFocused();
   await expect(last.getByRole("img", { name: "Sala" })).toBeVisible();
 });
+
+for (const width of [360, 1280]) {
+  for (const isAround of [false, true]) {
+    const where = isAround ? ", with the focus on the content around the button" : "";
+    test(`photos that fail are summed up in view once, at the end, at ${width}px${where}`, async ({ page }) => {
+      await serve(page);
+      await page.route(new RegExp(`/api/properties/${id(1)}/photos`), (route) =>
+        route.request().method() === "POST"
+          ? route.fulfill({ status: 500, json: { error: { code: "internal", field: null, message: "Erro" } } })
+          : route.fulfill({ json: { data: [photo(2, "ready", "Sala")], meta: { version: 3 } } }),
+      );
+      await page.addInitScript(() => {
+        const real = Element.prototype.scrollIntoView;
+        Element.prototype.scrollIntoView = function (options) {
+          if (this.matches("[role=status]")) document.body.dataset.moves = `${document.body.dataset.moves ?? ""}|${this.textContent}`;
+          real.call(this, options);
+        };
+      });
+      await page.setViewportSize({ width, height: 640 });
+      await page.goto(`/imoveis/${id(1)}`);
+      const button = page.getByRole("button", { name: "Adicionar fotos" });
+      await expect(page.getByRole("img", { name: "Sala" })).toBeAttached();
+      await button.evaluate((element) => element.scrollIntoView({ block: "end" }));
+      const chooser = page.waitForEvent("filechooser");
+      await button.click();
+      if (isAround) await page.locator("#conteudo").evaluate((element) => element.focus({ preventScroll: true }));
+      const focused = await page.evaluateHandle(() => document.activeElement);
+      const files = ["1.jpg", "2.jpg", "3.jpg"].map((name) => ({ name, mimeType: "image/jpeg", buffer: Buffer.from("foto") }));
+      await (await chooser).setFiles(files);
+      const summary = page.getByRole("status").filter({ hasText: "Envio terminado. 3 fotos não foram enviadas." });
+      await expect(summary).toBeVisible();
+      await expect.poll(() => isUncovered(summary)).toBe(true);
+      await expect(page.locator("body")).toHaveAttribute("data-moves", "|Envio terminado. 3 fotos não foram enviadas.");
+      expect(await focused.evaluate((element) => element === document.activeElement)).toBe(true);
+    });
+  }
+}
 
 test("40 photos fit in 320 px", async ({ page }) => {
   await serve(page);
@@ -391,6 +457,9 @@ test("the pages kept hidden behind a record never take its focus", async ({ page
   );
   await page.route(new RegExp(`/api/properties/${id(2)}/(owners|registry-number)$`), (route) =>
     route.fulfill({ json: { data: { property_version: 1, owners: [], masked: null } } }),
+  );
+  await page.route(new RegExp(`/api/properties/${id(2)}/(documents|authorizations|authorizations/situation)$`), (route) =>
+    route.fulfill({ json: { data: [] } }),
   );
   await page.route(new RegExp(`/api/properties/${id(2)}/photos$`), (route) =>
     route.fulfill({ json: { data: [], meta: { version: 1 } } }),

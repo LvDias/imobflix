@@ -12,6 +12,7 @@ import {
 import { ChargesBlock } from "@/features/finance/charges/components/home-block";
 import { HomePage, type HomeEntry } from "@/features/home/components/home-page";
 import { FirstStepsBook } from "@/features/finance/shared/components/first-steps-book";
+import { AuthorizationNoticesBlock } from "@/features/properties/home/components/authorization-notices";
 import { FirstStepsProfile } from "@/features/profile/components/first-steps-profile";
 import { TermsNotice } from "@/features/terms/components/terms-notice";
 
@@ -31,6 +32,7 @@ export default function Page() {
       <ArrivalsBlock />
       <RequestsBlock />
       <NoticesBlock />
+      <AuthorizationNoticesBlock />
       <FirstCustomer>
         <FirstStepsBook />
         <FirstStepsProfile />

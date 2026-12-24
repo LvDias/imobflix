@@ -22,7 +22,7 @@ export function WhatIsErased({ id, deals }: { id: string; deals: SharedDeal[] })
       {live.length > 0 && (
         <div className="space-y-2">
           <p id={`${id}-live`}>
-            Nestes negócios há outra pessoa. Textos e arquivos ficam; confira se citam quem pediu.
+            Nestes negócios há outra pessoa. Textos, arquivos e follow-ups dela ficam; confira se citam quem pediu.
           </p>
           <ul aria-labelledby={`${id}-live`} className="list-disc space-y-2 pl-5">
             {live.map((deal) => (

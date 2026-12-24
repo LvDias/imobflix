@@ -1,9 +1,17 @@
 import { useEffect, useState } from "react";
 import { replaceDocument, termsPath, useCurrentUser } from "@/lib/session";
+import { noticeOnScreen } from "./lasting-notice";
 
 // Everything else asks the API for something that it refuses until the person accepts.
 export const opensBeforeTerms = (pathname: string) =>
   ["/novos-termos", "/configuracoes/seguranca", "/configuracoes/seguranca/atividade"].includes(pathname);
+
+export function openTerms() {
+  const path = termsPath(window.location.pathname + window.location.search);
+  const notice = noticeOnScreen();
+  if (notice) replaceDocument(path, notice);
+  else replaceDocument(path);
+}
 
 // With new terms not accepted, the API leaves the accounts out of the person: look here before saying that there is none.
 // With `onlyOnOpening`, a page that was already open stays: the person may have typed something in it.
@@ -14,7 +22,7 @@ export function useNewTermsFirst(asked = true, onlyOnOpening = false) {
   if (onlyOnOpening && asked && user && !mustAccept && !stays) setStays(true);
   const leaving = asked && mustAccept && !stays;
   useEffect(() => {
-    if (leaving) replaceDocument(termsPath(window.location.pathname + window.location.search));
+    if (leaving) openTerms();
   }, [leaving]);
   return leaving;
 }

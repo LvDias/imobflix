@@ -2,6 +2,12 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-24 — The site does not wait for the API in a deploy
+
+**Decided by the Maestro, after measuring; reversible:**
+
+- **`imobflix-web` has no `depends_on` of `imobflix-api` in `compose.prod.yml`.** Compose stops both old containers before it starts the new ones, so the new site never met the old API in the measure. Updating from `c08d77e5`, with invented data and Caddy up, the site was down for about 1 second without the wait and 6 to 7 seconds with it; the API, 1.3 seconds in both. If the new API never becomes healthy, without the wait the site opens and says that the problem is ours; with it, everybody gets an empty 502. Measured with `docker compose`, not in EasyPanel.
+
 ## 2026-12-23 — Chat with Claude: how long the spend keeps the login
 
 **Decided by Luan; the legal reading still confirms the period:**
@@ -253,7 +259,7 @@ Taken by the developer of the task; reversible:
 
 Taken by the developer of the task; reversible:
 
-- **Limits of a photo:** 20 MB, 50 megapixels, 16,383 pixels on a side and 200 MB of memory. Above that it is refused or fails, and never stops the others. One photo is prepared at a time in the whole API: one of 48 megapixels takes about 2 seconds. Measured in the peak of the whole process: 190 to 240 MB for the usual JPG of 48 megapixels, 285 MB for one of 3050 by 16,383, 470 MB for a progressive one of 48 megapixels, and 570 MB for the worst found, progressive and in CMYK. The limits are set before the file is opened.
+- **Limits of a photo:** 20 MB, 50 megapixels, 16,383 pixels on a side and 200 MB of memory. Above that it is refused or fails, and never stops the others. One photo is prepared at a time in the whole API: one of 48 megapixels takes about 2 seconds. Measured in the peak of the whole process: 190 to 240 MB for the usual JPG of 48 megapixels, 285 MB for one of 3050 by 16,383, 470 MB for a progressive one of 48 megapixels, and 646 MB for the worst found, progressive and in CMYK. The limits are set before the file is opened.
 - **A photo narrower than a size gets one version at its own width** and no larger one.
 - **`PROPERTY_PHOTOS_PER_PERSON_PER_HOUR` is 120 and apart from the daily limits of files,** so that photos do not use up the ones of customer files.
 - **`PROPERTY_PHOTOS_TOTAL_GB` is 20 until the disk of the server is measured.** Each photo holds 3 MB for its versions until they are ready, and a failed one keeps them, so that trying again always has room.
@@ -314,6 +320,9 @@ Spec: `docs/product/accounts-and-team.md`.
 - **Deals held at a departure** (2): for 90 days, a number the owner can set from 1 to 180. What the broker undoes in the 30 days before leaving still counts.
 - **Taking the card out of Documentação ends only the fact of Documentação;** a proposal in the same deal goes on holding it. Perdido, removal and release end all of them (criterion 42).
 - **After the departure, a held deal only stops being held** when it closes, is marked Perdido, is released or reaches the deadline. Moving it between stages ends nothing, and removing it is refused (42, 45, 46).
+- **The preview of anonymizing counts the 5 years of the owners of a property.** `list_arrived_from` uses the same check as anonymizing, so that no request goes to the agency about a customer who cannot be erased here. Done when the two met in one branch, with a test.
+- **A request made after the term of the copy of the agency also empties the properties and authorizations** that the term left there, after the 5 years of a property that was sold (`customers-ownership.md`).
+- **A request to erase that the broker passed on and nobody answered outlives that term** while the person is in a property or an authorization, and only a yes takes them out. The reason of a no goes after 90 days [confirmar com o jurídico].
 - **Closing, losing or releasing a held deal asks for an explicit confirmation** when the customer leaves the agency because of it (45).
 - **The broker's commission is recorded after the departure,** and never delays the cut of access (43).
 - **A deal closed after a request for erasure** only holds it with the confirmation of an owner or admin who is not the broker of the request; closed by one of them, it is born confirmed. Without an answer the request waits, with reminders, and nothing is erased. A "Não" holds for the whole request, and reopening ends the hold (36). [confirmar] The silence of the broker, before or after leaving, does not stop an erasure.
@@ -1104,3 +1113,28 @@ Chosen by the developer of P1b; the Maestro may revisit:
 - **Revealing a registry number counts with revealing CPF and RG:** 30 an hour per person.
 - **The search hash of the registry number has a key of its own, made from the encryption key.** There is no new variable to configure.
 - **Two registry numbers are the same without looking at punctuation, spaces or case.** The registry office is not recorded, so two offices may use the same number: the screen only warns.
+
+## 2026-12-24 — Files and authorization of a property (P2b), server side
+
+Decided by the Maestro:
+
+- **An authorization given with others stays, with its signed file, also when the property is left without an owner** and the other person who gave it no longer owned it (criterion 20). Erasing cannot be undone, and keeping can be corrected later. The one-year keeping of the contract against a request of the owner is another question, and is still open. **[confirmar]**
+- **An authorization that was given only by someone else stays in a property that is left without an owner:** it goes with the person who gave it. **[confirmar]**
+- **A signed file that stays is renamed "Autorização assinada",** with its extension, when who gave it is anonymized, and so are all the ones of a property left without an owner: the name may have the one of who left.
+- **The export of an owner never has the name of a file of a property,** which may have the one of another owner: only the kind and the date.
+- **The signed file can be sent or replaced also when another authorization took the place,** while the property is open, so that the data of somebody can leave it.
+- **An authorization registered by mistake is not removed, for now:** it is corrected, and its file replaced.
+- **An authorization that has not started is corrected, not ended.**
+- **The confirmation of anonymizing lists every file that stays,** of the properties that the person owns or gave an authorization for, in `kept_property_files`. The ones about to be erased are not listed. The photos that stay are only counted, by property, in `kept_property_photos`. So are the authorizations that are erased with the person, in `erased_property_authorizations`, and the ones that stay without them, in `kept_property_authorizations`. **Limit:** a former owner who gave no authorization is not found.
+- **Anonymizing erases only the properties and authorizations that were shown.** The preview has their ids: the properties with `has_other_owners` false, and each line of `erased_property_authorizations`. The screen sends them in `erased_property_ids` and `erased_authorization_ids`. One that is not in the list answers 409 `conflict`, and nothing changes. They are compared by id, never by how many. The request to erase has no 409: the routine applies what is true on its day.
+- **P3, required before properties are turned on in agencies:** `POST /properties` with an `action_id` already used by another person of the account answers 404, as the follow-up does.
+- **The notice of an authorization that ended stays until it is ended by hand, replaced, or the status of the property changes.** It has no date to go away.
+- **When the last person who gave it is anonymized, data and file are erased,** even if the property has today other owners, who did not give it.
+- **"To whom it was given" is required,** up to 120 characters, and never filled in by the system.
+- **A new authorization takes the place of the current one from its start, and the old one never comes back,** also when the new one ends first. The history shows both.
+- **Filter "Autorização":** "em vigor" includes the one about to expire, which is also in "vencendo ou vencida"; one ended by hand is "sem autorização". A property for sale and rent is shown if any of its purposes fits; with the filter of purpose, only that one counts.
+- **Limits:** 50 files per property, 20 MB each, and the signed file does not count as one of the 50. Opening them counts with opening the files of customers, 60 an hour per person. The space limit of the photos does not count files.
+
+Taken by the developer of the task; reversible:
+
+- **At most 100 authorizations per property.**

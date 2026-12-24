@@ -36,7 +36,7 @@ export function DepartingCustomers({ group, title }: { group: Group; title: stri
   if (query.isSuccess && !query.isFetching && page > totalPages) setPage(totalPages);
 
   return (
-    <Section ref={headingRef} id={`grupo-${group}`} title={title}>
+    <Section ref={headingRef} title={title}>
       <div className="md:max-w-md">
         <SearchField
           ref={searchRef}

@@ -98,6 +98,8 @@ pub struct ListedErasure {
     /// None when the reader does not see the customer now, and then both reasons are None too.
     pub contact_name: Option<String>,
     pub is_contact_removed: bool,
+    /// The customer left with the broker: nothing here changes any more.
+    pub is_only_agency_copy: bool,
     pub target: ErasureTarget,
     pub status: ErasureStatus,
     pub broker_member_id: Uuid,

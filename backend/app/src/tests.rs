@@ -26,6 +26,7 @@ use utoipa::OpenApi;
 use uuid::Uuid;
 
 use crate::assistant_chat::Chat;
+use crate::bodies::BodyLimits;
 use crate::charge_mailer::EmailChargeMailer;
 use crate::deal_properties::PropertiesOfDeals;
 use crate::finance_members::AuthFinanceMembers;
@@ -43,6 +44,7 @@ mod assistant_conversations;
 mod assistant_locks;
 mod assistant_reading;
 mod assistant_settings;
+mod bodies;
 mod busy_tables;
 mod closing_owners;
 mod commissions;
@@ -55,6 +57,8 @@ mod own_data;
 mod person_record;
 mod photo_space;
 mod properties;
+mod property_authorizations;
+mod property_files;
 mod property_owners;
 mod restore;
 mod restore_owners;
@@ -207,12 +211,21 @@ fn limited_router(
     whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
     upload_limits: UploadLimits,
 ) -> Router {
+    let auth = auth_context(pool.clone(), email_gateway, whatsapp_gateway);
+    router_with_limits(pool, auth, upload_limits, BodyLimits::default())
+}
+
+fn router_with_limits(
+    pool: PgPool,
+    auth: AuthContext,
+    upload_limits: UploadLimits,
+    body_limits: BodyLimits,
+) -> Router {
     // A failing test prints the reason behind each 500, which the answer hides.
     let _ = tracing_subscriber::fmt()
         .with_max_level(tracing::Level::ERROR)
         .with_test_writer()
         .try_init();
-    let auth = auth_context(pool.clone(), email_gateway, whatsapp_gateway);
     let customers = customers_context(&pool, &auth);
     http::router(
         pool,
@@ -221,6 +234,7 @@ fn limited_router(
         assistant_on(),
         roomy(),
         upload_limits,
+        body_limits,
     )
 }
 
@@ -264,6 +278,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         deal_stopped_after_days: 7,
         storage: Arc::new(InMemoryStorage::default()),
         site_form_limits: SiteFormLimits::default(),
+        departures: customers::DepartureSwitches::default(),
     }
 }
 
@@ -295,6 +310,7 @@ fn auth_config() -> AuthConfig {
         web_url: "http://localhost:3000".into(),
         support_email: None,
         agency_creation_enabled: false,
+        departures_enabled: false,
         sign_up_open: true,
         properties_enabled: true,
         person_event_retention: None,
@@ -682,7 +698,15 @@ fn openapi_documents_every_route() {
         "/api/departures/{id}",
         "/api/departures/{id}/deals/{deal_id}/commission-answer",
         "/api/departures/{id}/deals/{deal_id}/contest",
+        "/api/departures/{id}/requests",
+        "/api/departures/{id}/customers/search",
+        "/api/departures/{id}/customers/{contact_id}/requests",
+        "/api/broker-requests",
+        "/api/broker-requests/{id}/answer",
+        "/api/departures/{id}/requests/{request_id}/answer",
         "/api/member-departures",
+        "/api/member-departures/search",
+        "/api/member-departures/{id}/customers/{contact_id}/requests",
         "/api/member-departures/{id}",
         "/api/member-departures/{id}/deals/{deal_id}/commission",
         "/api/member-departures/{id}/deals/{deal_id}/contest-answer",
@@ -1467,8 +1491,7 @@ async fn send(
     (cookies, serde_json::from_slice(&bytes).unwrap())
 }
 
-async fn app_role_pool(pool: &PgPool) -> PgPool {
-    migrate(pool).await.unwrap();
+async fn create_app_role(pool: &PgPool) {
     sqlx::raw_sql(
         "DO $$ BEGIN CREATE ROLE imobflix_app; \
          EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$",
@@ -1476,6 +1499,11 @@ async fn app_role_pool(pool: &PgPool) -> PgPool {
     .execute(pool)
     .await
     .unwrap();
+}
+
+async fn app_role_pool(pool: &PgPool) -> PgPool {
+    migrate(pool).await.unwrap();
+    create_app_role(pool).await;
     grant_app_role(pool).await.unwrap();
     let options = (*pool.connect_options())
         .clone()

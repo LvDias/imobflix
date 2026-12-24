@@ -131,6 +131,7 @@ mod tests {
             price_to: None,
             bedrooms_from: None,
             without_anonymized: false,
+            authorization: None,
             sort: PropertySort::Updated,
         }
     }

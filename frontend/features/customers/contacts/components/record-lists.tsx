@@ -7,6 +7,7 @@ import { useStageNames } from "@/features/customers/shared/api/use-stage-names";
 import { localDateTime, nearDay } from "@/features/customers/shared/components/dates";
 import { DealLink } from "@/features/customers/shared/components/deal-link";
 import { partyRoleLabels, reais } from "@/features/customers/shared/components/history-text";
+import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadMore } from "@/features/customers/shared/components/load-more";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
@@ -79,6 +80,17 @@ export function TimelineBlock({
   const headingRef = useRef<HTMLHeadingElement>(null);
   return (
     <RecordSection {...section} headingRef={headingRef}>
+      {query.isRefetchError && !query.isFetchNextPageError && (
+        <LoadFailure
+          retrying={query.isFetching}
+          onRetry={() => {
+            headingRef.current?.focus();
+            void query.refetch();
+          }}
+        >
+          Não foi possível atualizar.
+        </LoadFailure>
+      )}
       <Timeline
         place="contact"
         entries={query.data?.rows}

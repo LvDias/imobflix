@@ -1,7 +1,8 @@
 import type { BrowserContext, Page, Route } from "@playwright/test";
 import { brandName } from "../lib/brand";
 import { expectAccessible } from "./axe";
-import { expect, owner, test } from "./test";
+import { test } from "./https-site";
+import { expect, owner } from "./test";
 
 const password = "senhalonga1!";
 
