@@ -3172,3 +3172,41 @@ async fn the_record_of_a_departure_names_nobody_new_and_keeps_no_word_of_the_era
         "SELECT count(*)::text || coalesce(max(reason), ' none') FROM customers.departure_contests";
     assert_eq!(text(&pool, kept).await, "1 none");
 }
+
+/// The erasure marks the merged record too, so the person taken out of the deal counts as erased.
+#[sqlx::test(migrations = false)]
+async fn a_contest_keeps_no_word_of_who_was_taken_out_merged_and_then_erased(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, people) = agency(&pool).await;
+    let of_bia = people[1].sign_in(&router).await;
+    let held = register(&router, &of_bia, "Rui Inventado", Some("me")).await;
+    let sale = closing_questions::sale_of(&router, &of_bia, held).await;
+    let account = (workspace_id, &people);
+    let of_ana = leave_holding(&pool, (&router, &app), account, &[sale]).await;
+    let taken_out = register(&router, &of_ana, "Vera Repetida", Some("agency")).await;
+    let stays = register(&router, &of_ana, "Vera Inventada", Some("agency")).await;
+    for sql in [
+        "INSERT INTO customers.activities (id, workspace_id, deal_id, contact_id, kind, details, occurred_at, \
+         created_at, updated_at) SELECT gen_random_uuid(), workspace_id, $1, $2, 'party_removed', \
+         '{\"role\":{\"role\":\"seller\"}}', now(), now(), now() FROM customers.contacts WHERE id = $3",
+        "UPDATE customers.contacts SET merged_into_id = $3, deleted_at = now() WHERE id = $2 AND $1 IS NOT NULL",
+    ] {
+        let sql = sqlx::query(sql).bind(sale).bind(taken_out).bind(stays);
+        assert_eq!(sql.execute(&pool).await.unwrap().rows_affected(), 1);
+    }
+    let uri = format!("/api/contacts/{stays}/anonymize");
+    let name = json!({ "name": "Vera Inventada" });
+    let (status, answer) = call(&router, &of_ana, "POST", &uri, name).await;
+    assert_eq!(status, 204, "{answer}");
+
+    let of_bia = people[1].sign_in(&router).await;
+    let id = text(&pool, "SELECT id::text FROM customers.departures").await;
+    let uri = format!("/api/departures/{id}/deals/{sale}/contest");
+    let contest = json!({ "reason": "Vera pediu para ficar" });
+    let (status, answer) = call(&router, &of_bia, "POST", &uri, contest).await;
+    assert_eq!(status, 204, "{answer}");
+    let kept =
+        "SELECT count(*)::text || coalesce(max(reason), ' none') FROM customers.departure_contests";
+    assert_eq!(text(&pool, kept).await, "1 none");
+}
