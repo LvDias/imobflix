@@ -20,6 +20,7 @@ Error types live only in `shared_kernel`, built with `thiserror`. The API respon
 | No permission | 403 |
 | Signed in, but without a workspace yet (`workspace_required`) | 403 |
 | Asked for an agency while their creation is turned off (`agency_unavailable`) | 403 |
+| Signing up while it is closed, without an invitation opened in this browser (`sign_up_closed`): the same whether or not the e-mail has a login | 403 |
 | Signed in, with accounts but none active in this session (`workspace_choice_required`) | 403 |
 | Does not exist in this workspace (or unknown route) | 404 |
 | HTTP method not allowed on the route (`method_not_allowed`) | 405 |

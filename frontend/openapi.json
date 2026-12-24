@@ -17152,6 +17152,24 @@
       }
     },
     "/api/sign-ups": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "getSignUpAvailability",
+        "responses": {
+          "200": {
+            "description": "Whether anyone may sign up; when false, only whoever opened an invitation in this browser",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignUpAvailabilityResponse"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "auth"
@@ -17179,7 +17197,7 @@
             }
           },
           "403": {
-            "description": "Not from the same origin",
+            "description": "Not from the same origin, or sign_up_closed: it needs an invitation opened in this browser",
             "content": {
               "application/json": {
                 "schema": {
@@ -29673,6 +29691,28 @@
           "verification_required",
           "second_step_required"
         ]
+      },
+      "SignUpAvailabilityDto": {
+        "type": "object",
+        "required": [
+          "open"
+        ],
+        "properties": {
+          "open": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SignUpAvailabilityResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SignUpAvailabilityDto"
+          }
+        }
       },
       "SignUpDto": {
         "type": "object",

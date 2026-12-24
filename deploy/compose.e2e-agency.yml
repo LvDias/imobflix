@@ -1,6 +1,6 @@
 # Apart from compose.e2e.yml because the workflow builds the images from that one with bake, which cannot follow `extends` here.
 services:
-  # The same API with agencies and the chat on, which stay off for the web. Only the tests call it.
+  # The same API with agencies and the chat on, and sign-ups closed: the opposite of the one behind the web. Only the tests call it.
   api-agency:
     extends:
       file: compose.dev.yml
@@ -21,6 +21,7 @@ services:
       ASSISTANT_WORKSPACES: "*"
     extra_hosts: &nowhere
       - "api.anthropic.com:127.0.0.1"
+      SIGN_UP_OPEN: "false"
     ports: !override
       - "127.0.0.1:${AGENCY_API_PORT:-8081}:8080"
   # The chat only for the accounts of the list, nobody until `openChatTo` starts it again with one.

@@ -97,6 +97,11 @@ export const expirePreview = (id: string) =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
     `UPDATE finance.statement_imports SET expires_at = now() - interval '1 minute' WHERE id = '${id}'`);
 
+/** The 7 days of an invitation are over. */
+export const expireInvitation = (id: string) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `UPDATE auth.invitations SET expires_at = now() - interval '1 minute' WHERE id = '${id}'`);
+
 export const serviceLogs = (service: string) => {
   const name = `${project}-${service}-1`;
   return execFileSync("sh", ["-c", `docker logs ${name} 2>&1`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });

@@ -166,7 +166,10 @@ async function sendThrough(request: Request, transport: Transport) {
     if (stopped.signal.aborted) stopPage();
     request = new Request(request, { signal: AbortSignal.any([request.signal, stopped.signal]) });
   }
-  if (signUpRoutes.test(pathname)) return globalThis.fetch(request, { signal: AbortSignal.timeout(60_000) });
+  if (signUpRoutes.test(pathname)) {
+    // A signal given here replaces the one of the request, so both go together.
+    return globalThis.fetch(request, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(60_000)]) });
+  }
   // Only compared by the server: the account this page was opened with, never the one that is active now.
   if (page?.account) request.headers.set("X-Workspace-Id", page.account.id);
   const attempt = async (copy: Request) => {
