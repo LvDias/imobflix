@@ -18,6 +18,8 @@ export function ErasureWatch({ children }: { children: React.ReactNode }) {
   const hasUnsavedText = useUnsavedText();
   const lostText = useRef(false);
   const hidesMerged = useRef(false);
+  // The new document would take away a notice that the person is still reading.
+  const said = useRef<{ notice: ErasureNotice; isShown: () => boolean }>(undefined);
   const leaving = staleOn !== undefined && staleOn !== pathname;
 
   const forget = useEffectEvent((erasure: Erasure, notice?: ErasureNotice) => {
@@ -33,12 +35,12 @@ export function ErasureWatch({ children }: { children: React.ReactNode }) {
     }
     dropPersonalData(queryClient, erasure.reason);
     setStaleOn(pathname);
-    if (notice) showNotice(notice);
+    if (notice) said.current = { notice, isShown: showNotice(notice) };
   });
   useEffect(() => rememberShown(queryClient, shown), [queryClient, shown]);
   useEffect(() => onErasure((erasure, notice) => forget(erasure, notice)), []);
   useEffect(() => {
-    if (leaving) reopen();
+    if (leaving) reopen(said.current?.isShown() ? said.current.notice : undefined);
   }, [leaving]);
 
   return leaving ? null : children;

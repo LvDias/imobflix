@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
@@ -172,6 +172,13 @@ function ConfirmForm({
     };
   }, []);
 
+  // The answer was lost: what this tab kept of the customers goes with the sheet, which still says what happened.
+  const mayBeDone = useRef(false);
+  const forgetWithTheSheet = useEffectEvent(() => {
+    if (mayBeDone.current) forgetInThisTab();
+  });
+  useEffect(() => () => forgetWithTheSheet(), []);
+
   // Who left cannot stay on any page of the account. Who removed somebody and went to another page may be typing there.
   function land(path: string, arrival: string | { warning: string }) {
     tellOtherTabs(!memberId);
@@ -182,8 +189,12 @@ function ConfirmForm({
   async function fail(error: Error) {
     if (isRefusal(error, 404)) return land(texts.gone.path, { warning: texts.gone.notice });
     if (isUnconfirmed(error)) {
-      tellOtherTabs(!memberId);
       if (!memberId) void checkOwnAccount();
+      else {
+        tellOtherTabs(false);
+        mayBeDone.current = true;
+        if (!here.current) forgetInThisTab();
+      }
     }
     const isConflict = isRefusal(error, 409, "conflict");
     // The sheet does not close while sending: the person went to another page.
@@ -199,8 +210,9 @@ function ConfirmForm({
     const isAskedForCode = !codeKind && isRefusal(error, 422) && (error as ApiError).detail?.field === "code";
     if (isAskedForCode) flushSync(() => setCodeKind("app"));
     else {
-      form.setValue("current_password", "");
-      form.setValue("code", "");
+      // Nothing typed is left, so closing the sheet has nothing to ask.
+      form.resetField("current_password");
+      form.resetField("code");
     }
     if (!showFieldFailure(form, error)) setFailure(error);
   }

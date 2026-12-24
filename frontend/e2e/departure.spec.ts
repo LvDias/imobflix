@@ -241,3 +241,28 @@ test("the last step fits 320 px with a long name", async ({ page }) => {
   const cut = await sheet.evaluate((node) => [...node.querySelectorAll("*")].some((child) => child.getBoundingClientRect().right > 320.5));
   expect(cut).toBe(false);
 });
+
+test("a removal keeps what was typed in another tab, which reads the customers again", async ({ page, context }) => {
+  await serveRemoval(page);
+  const other = await context.newPage();
+  await serve(other, "owner");
+  let reads = 0;
+  other.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/contacts") reads += 1;
+  });
+  await other.goto("/clientes");
+  await other.getByRole("button", { name: "Novo cliente" }).click();
+  const name = other.getByRole("dialog", { name: "Novo cliente" }).getByLabel("Nome");
+  await name.fill("Cliente Inventado");
+  await page.goto(`/configuracoes/membros/${member.id}/remover`);
+  await page.getByRole("button", { name: "Remover Caio Teste" }).click();
+  const sheet = page.getByRole("dialog", { name: "Remover Caio Teste?" });
+  await sheet.getByLabel("Senha atual").fill("senha-de-teste");
+  await page.keyboard.press("Enter");
+  await sheet.getByLabel("Código do aplicativo").fill("123456");
+  const before = reads;
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/configuracoes\/membros\/saidas\/saida$/);
+  await expect.poll(() => reads).toBeGreaterThan(before);
+  await expect(name).toHaveValue("Cliente Inventado");
+});

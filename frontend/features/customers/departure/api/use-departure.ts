@@ -41,9 +41,15 @@ export function useDepartureStart() {
     // Who leaves: the other tabs check the account. Who removes: they read the customers again.
     tellOtherTabs: (isLeaving: boolean) => (isLeaving ? tellAccountChange() : announceErasure(departed)),
     // Drops the page by itself when the account is gone.
-    checkOwnAccount: () => queryClient.refetchQueries({ queryKey: currentUserKey }),
+    // The other tabs are told only when the account is gone: told without a connection, they would drop what was typed.
+    checkOwnAccount: async () => {
+      const before = queryClient.getQueryData<Schemas["CurrentUserDto"]>(currentUserKey)?.workspace?.id;
+      const { data } = await api.GET("/api/me").catch(() => ({ data: undefined }));
+      if (data && data.data.workspace?.id !== before) tellAccountChange();
+      await queryClient.refetchQueries({ queryKey: currentUserKey });
+    },
     // The person already went to another page, which stays, with what was typed.
-    forgetInThisTab: (notice: ArrivalNotice) => {
+    forgetInThisTab: (notice?: ArrivalNotice) => {
       forgetHere(departed, notice);
       void queryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== "customers" });
     },

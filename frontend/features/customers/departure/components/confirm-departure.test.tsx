@@ -240,9 +240,29 @@ describe("leaving", () => {
     expect(sheet.getByRole("link", { name: "Ver suas saídas" })).toHaveAttribute("href", "/configuracoes/seguranca/saidas");
     // The session says whether the account is gone, and then the page goes by itself.
     await waitFor(() => expect(reads).toContain("me"));
-    expect(tellAccountChange).toHaveBeenCalledOnce();
+    // No connection: the other tabs would drop what was typed, and maybe nothing was done.
+    expect(tellAccountChange).not.toHaveBeenCalled();
     expect(sent).toHaveLength(1);
     expect(password()).toHaveValue("");
+  });
+
+  it.each([
+    ["tells the other tabs when the account is gone", null, 1],
+    ["tells nobody when the account is still there", { id: "conta", role: "broker", permissions: broker }, 0],
+  ])("after a lost answer, %s", async (_, workspace, times) => {
+    answer = () => HttpResponse.error();
+    let checks = 0;
+    server.use(
+      http.get("*/api/me", () => {
+        checks += 1;
+        return HttpResponse.json({ data: { id: "pessoa-ana", name: "Ana Exemplo", workspaces: [], workspace } });
+      }),
+    );
+    openLeave();
+    await ask();
+    await confirm();
+    await waitFor(() => expect(checks).toBeGreaterThan(1));
+    expect(tellAccountChange).toHaveBeenCalledTimes(times);
   });
 
   it("goes to the departures when it had been done before", async () => {
@@ -399,6 +419,41 @@ describe("customers who left with somebody", () => {
     await ask("Remover Caio Teste");
     await confirm("Remover");
     await waitFor(() => expect(heard).toHaveBeenCalledExactlyOnceWith({ id: "", reason: "departed" }));
+  });
+
+  it.each(["the sheet closes", "the person is already on another page"])("are forgotten here after a lost answer, when %s", async (when) => {
+    const isAway = when !== "the sheet closes";
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    answer = async () => {
+      if (isAway) await held;
+      return HttpResponse.error();
+    };
+    preview = { ...base, member: caio as DeparturePreview["member"] };
+    const at = (mode: "visible" | "hidden") => (
+      <ErasureWatch>
+        <Activity mode={mode}>
+          <RemovePage memberId="caio" />
+        </Activity>
+        <Toaster />
+      </ErasureWatch>
+    );
+    const { client, rerender } = renderSignedIn(at("visible"), admin, "agency");
+    const kept = () => client.getQueryData(["customers", "contacts"]);
+    client.setQueryData(["customers", "contacts"], [{ name: "Cliente Entregue" }]);
+    await ask("Remover Caio Teste");
+    await confirm("Remover");
+    if (isAway) {
+      rerender(at("hidden"));
+      release();
+    }
+    await screen.findByText(/^Não deu para confirmar se Caio Teste saiu/);
+    if (!isAway) {
+      expect(kept()).toBeDefined();
+      await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    }
+    await waitFor(() => expect(kept()).toBeUndefined());
+    expect(screen.queryByText(/não faz mais parte/)).not.toBeInTheDocument();
   });
 
   it("are not said to have left when nothing was done", async () => {
