@@ -121,7 +121,7 @@ test("the whole text opens from the notice, on the phone, and the sheet leaves",
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1, name: "Ajuda com IA" })).toBeFocused();
   await expect(button(page, "Desligar")).toHaveCount(0);
-  await expect(page).toHaveTitle("Ajuda com IA · Imobflix");
+  await expect(page).toHaveTitle("Configurações · Imobflix");
   await page.getByRole("main").getByRole("link", { name: "Configurações" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Configurações" })).toBeVisible();
   await expect(page).toHaveTitle("Configurações · Imobflix");

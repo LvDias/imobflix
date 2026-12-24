@@ -48,7 +48,8 @@ export function useEraseConversation() {
     networkMode: "always",
     mutationFn: async (id: string) => {
       const { error, response } = await api.DELETE("/api/assistant/conversations/{id}", { params: { path: { id } } });
-      if (!response.ok) throw new ApiError(response, error);
+      // Already erased, in another tab for example: what the person asked for is done.
+      if (!response.ok && response.status !== 404) throw new ApiError(response, error);
     },
     onSettled: () => client.invalidateQueries({ queryKey: conversationsKey }),
   });

@@ -179,6 +179,19 @@ it("erases one by one, and the entry leaves only after the sheet closes", async 
   await waitFor(() => expect(screen.queryByText("Ajuda com IA")).not.toBeInTheDocument());
 });
 
+it("counts as erased what another tab already erased", async () => {
+  server.use(
+    http.delete(`${url}/:id`, () => {
+      conversations = [];
+      return fail(404);
+    }),
+  );
+  await openEntry();
+  await erase("Apagar conversa de 23/12/2026 14:05");
+  expect(await screen.findByText("Conversa apagada.")).toBeInTheDocument();
+  expect(await screen.findByText("Nenhuma conversa guardada")).toBeInTheDocument();
+});
+
 it("keeps the conversation when erasing fails", async () => {
   server.use(http.delete(`${url}/:id`, () => fail(500)));
   await openEntry();

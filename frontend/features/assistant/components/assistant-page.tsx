@@ -15,7 +15,6 @@ import { FormAlert } from "@/components/shared/form-alert";
 import { PageHeader } from "@/components/shared/page-header";
 import { SaveFailure } from "@/components/shared/save-failure";
 import { SettingsBackLink } from "@/components/shared/settings-back-link";
-import { useTabTitle } from "@/components/shared/use-tab-title";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -64,7 +63,6 @@ export function AssistantPage() {
 }
 
 function Content({ assistant }: { assistant: Assistant }) {
-  useTabTitle("Ajuda com IA");
   const textRef = useRef<HTMLHeadingElement>(null);
   const turnedOnRef = useRef(false);
   const landing = useCallback((heading: HTMLElement | null) => {
@@ -134,7 +132,7 @@ function PersonalBooks({ enabled }: { enabled: boolean }) {
       <h2 className="text-base font-semibold">Seu financeiro pessoal</h2>
       <CheckboxRow
         label="Deixar a Ajuda com IA ler o meu financeiro pessoal"
-        hint="Vale só para você. Os livros de empresa seguem o acesso que você já tem."
+        hint="Vale só para você. O que ela ler do seu financeiro pessoal vai para a Anthropic."
         checked={isPending ? variables : enabled}
         aria-disabled={isPending}
         onCheckedChange={(checked) => {
