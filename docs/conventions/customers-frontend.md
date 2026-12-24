@@ -2,6 +2,8 @@
 
 `frontend/features/customers/shared`, built by W0b on mocks and used by W1–W7. Behavior: `product/screens/phase-2-shared.md`. All of them can be seen in `/componentes/clientes` (test build).
 
+The pieces that properties use too live in `components/shared` and `lib/api` (`answer.ts`, `pages.ts`); the old paths in `features/customers` only export them again.
+
 ## Data comes in by props
 
 The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions and queries, and the prop types are only what a piece shows. The area writes the call with `api` in its own `api/` folder and maps the answer. Throw `ApiError` when it is refused: the pieces read `status`, `detail` and `retryAfter`. Return the promise of `invalidateQueries` from a write, so that focus moves after the list is updated.

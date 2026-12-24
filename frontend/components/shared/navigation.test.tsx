@@ -14,7 +14,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
 
 const texts = (container: HTMLElement) => within(container).getAllByRole("link").map((link) => link.textContent);
 
-function open(pathname: string, permissions: string[], counters?: React.ComponentProps<typeof AppShell>["counters"]) {
+function open(pathname: string, permissions: string[], counters?: React.ComponentProps<typeof AppShell>["counters"], propertiesEnabled = false) {
   route.pathname = pathname;
   server.use(
     http.get("*/api/me", () =>
@@ -24,6 +24,7 @@ function open(pathname: string, permissions: string[], counters?: React.Componen
           name: "Ana Exemplo",
           email: "ana@exemplo.com",
           phone: "+5511912345678",
+          properties_enabled: propertiesEnabled,
           workspace: { id: "conta", role: "finance", permissions },
         },
       }),
@@ -49,14 +50,10 @@ describe("navigation by permission", () => {
     open("/", ["member:read", "finance:access"]);
     await screen.findAllByRole("link", { name: "Financeiro" });
     const [sidebar, bar] = screen.getAllByRole("navigation", { name: "Principal" });
-    expect(texts(sidebar)).toEqual(["Início", "Financeiro", "Imóveis", "Afiliados", "Publicações", "Configurações"]);
+    expect(texts(sidebar)).toEqual(["Início", "Financeiro", "Afiliados", "Publicações", "Configurações"]);
     expect(texts(bar)).toEqual(["Início", "Financeiro", "Configurações"]);
     await userEvent.click(within(bar).getByRole("button", { name: "Mais" }));
-    expect(texts(await screen.findByRole("dialog"))).toEqual([
-      "Imóveis",
-      "Afiliados",
-      "Publicações",
-    ]);
+    expect(texts(await screen.findByRole("dialog"))).toEqual(["Afiliados", "Publicações"]);
   });
 
   it("keeps the places of the hidden items until it knows the person", async () => {
@@ -66,14 +63,14 @@ describe("navigation by permission", () => {
     expect(bar.querySelectorAll("li")).toHaveLength(5);
     expect(texts(bar)).toEqual(["Início"]);
     await waitFor(() => expect(bar.querySelectorAll("li")).toHaveLength(4));
-    expect(sidebar.querySelectorAll("li")).toHaveLength(6);
+    expect(sidebar.querySelectorAll("li")).toHaveLength(5);
   });
 
   it("shows them with customer:read", async () => {
     open("/clientes/ana", ["customer:read"]);
     expect(await screen.findByText("Conteúdo")).toBeInTheDocument();
     const [sidebar, bar] = screen.getAllByRole("navigation", { name: "Principal" });
-    expect(texts(sidebar)).toHaveLength(8);
+    expect(texts(sidebar)).toHaveLength(7);
     expect(texts(sidebar)).not.toContain("Financeiro");
     expect(texts(bar)).toEqual(["Início", "Clientes", "Negócios", "Agenda"]);
   });
@@ -102,5 +99,48 @@ describe("navigation by permission", () => {
     open(pathname, ["finance:access"]);
     expect(await screen.findByText("Você não tem permissão para ver esta página.")).toBeInTheDocument();
     expect(screen.queryByText("Conteúdo")).not.toBeInTheDocument();
+  });
+
+  describe("Imóveis", () => {
+    const broker = ["customer:read", "finance:access", "property:read"];
+
+    it("takes a direct place on the phone when it is on", async () => {
+      open("/imoveis", broker, undefined, true);
+      expect(await screen.findByText("Conteúdo")).toBeInTheDocument();
+      const [sidebar, bar] = screen.getAllByRole("navigation", { name: "Principal" });
+      expect(texts(sidebar)).toContain("Imóveis");
+      expect(texts(bar)).toEqual(["Início", "Clientes", "Negócios", "Imóveis"]);
+      await userEvent.click(within(bar).getByRole("button", { name: "Mais" }));
+      expect(texts(await screen.findByRole("dialog"))).toContain("Financeiro");
+    });
+
+    it("moves the count of Financeiro to Mais with it", async () => {
+      open("/", broker, { "/financeiro": <MenuCount count={4} /> }, true);
+      const bar = screen.getAllByRole("navigation", { name: "Principal" })[1];
+      const more = await within(bar).findByRole("button", { name: "Mais, 4 para ver" });
+      await userEvent.click(more);
+      const item = within(await screen.findByRole("dialog")).getByRole("link", { name: "Financeiro, 4 para ver" });
+      expect(item).toHaveAttribute("href", "/financeiro");
+      cleanup();
+      open("/", broker, { "/financeiro": <MenuCount count={4} /> });
+      await waitFor(() => expect(screen.getAllByRole("link", { name: "Financeiro, 4 para ver" })).toHaveLength(2));
+      expect(screen.getByRole("button", { name: "Mais" })).toBeInTheDocument();
+    });
+
+    it.each(["/imoveis", "/imoveis/removidos", "/imoveis/qualquer"])("does not exist while it is off: %s", async (pathname) => {
+      open(pathname, broker);
+      expect(await screen.findByRole("heading", { level: 1, name: "Página não encontrada" })).toBeInTheDocument();
+      expect(screen.queryByText("Conteúdo")).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Imóveis" })).not.toBeInTheDocument();
+    });
+
+    it("is refused without property:read, and off wins over the permission", async () => {
+      open("/imoveis", ["finance:access"], undefined, true);
+      expect(await screen.findByText("Você não tem permissão para ver esta página.")).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Imóveis" })).not.toBeInTheDocument();
+      cleanup();
+      open("/imoveis", ["finance:access"]);
+      expect(await screen.findByRole("heading", { level: 1, name: "Página não encontrada" })).toBeInTheDocument();
+    });
   });
 });
