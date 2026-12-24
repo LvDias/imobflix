@@ -134,7 +134,7 @@ impl RequestRow {
         target(&self.target, self.block.as_deref(), self.document_id)
     }
 
-    fn terms(&self) -> ErasureTerms {
+    pub(super) fn terms(&self) -> ErasureTerms {
         ErasureTerms {
             contest_until: self.contest_until,
             attach_until: self.attach_until,
@@ -434,6 +434,38 @@ async fn kept_until(
     Ok(closed_on
         .map(retention::may_erase_from)
         .filter(|from| clock::business_date(now) < *from))
+}
+
+/// Whether a closed deal keeps the data of a request that is due. Then it is written down, and who
+/// follows the request is told.
+pub(super) async fn retain(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    id: Uuid,
+    row: &RequestRow,
+    deal_ids: &[Uuid],
+    people: &AccountPeople,
+    now: OffsetDateTime,
+) -> Result<bool, UseCaseError> {
+    let (contact_id, request) = (row.contact_id, (id, row.created_at));
+    let kept = kept_until(conn, workspace_id, contact_id, deal_ids, request, now).await?;
+    let Some(from) = kept else {
+        return Ok(false);
+    };
+    sqlx::query(
+        "UPDATE customers.erasure_requests SET retained_until = $3 \
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .bind(from)
+    .execute(&mut *conn)
+    .await?;
+    let about = (OwnerNoticeKind::ErasureRetained, None);
+    for member_id in people.who_follows(row.broker_member_id, row.requested_by_member_id) {
+        tell_member(conn, workspace_id, contact_id, member_id, about, now).await?;
+    }
+    Ok(true)
 }
 
 /// Holds the contact, so two requests for the same thing wait for each other here.
@@ -1018,24 +1050,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
                 return Ok(None);
             }
             deal_ids = lock_deals(&mut tx, workspace_id, contact_id).await?;
-            let request = (id, row.created_at);
-            let kept =
-                kept_until(&mut tx, workspace_id, contact_id, &deal_ids, request, now).await?;
-            if let Some(from) = kept {
-                sqlx::query(
-                    "UPDATE customers.erasure_requests SET retained_until = $3 \
-                     WHERE workspace_id = $1 AND id = $2",
-                )
-                .bind(workspace_id)
-                .bind(id)
-                .bind(from)
-                .execute(&mut *tx)
-                .await?;
-                let about = (OwnerNoticeKind::ErasureRetained, None);
-                let asked_by = row.requested_by_member_id;
-                for member_id in people.who_follows(row.broker_member_id, asked_by) {
-                    tell_member(&mut tx, workspace_id, contact_id, member_id, about, now).await?;
-                }
+            if retain(&mut tx, workspace_id, id, &row, &deal_ids, people, now).await? {
                 tx.commit().await?;
                 return Ok(None);
             }
