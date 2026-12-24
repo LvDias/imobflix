@@ -50,6 +50,17 @@ export function InvitationPage() {
       />
     );
   }
+  // The link of an invitation this person has already accepted.
+  if (invitation.error instanceof ApiError && invitation.error.status === 409) {
+    return (
+      <div key="joined" className="space-y-6">
+        <PageHeader title="Você já aceitou este convite" description="Você já participa da conta, e ela aparece na sua lista." />
+        <Button className="h-11 w-full" onClick={() => replaceDocument("/")}>
+          Ir para o Início
+        </Button>
+      </div>
+    );
+  }
   if (invitation.data) {
     const Content = { signed_out: SignedOut, recipient: Recipient, other_email: OtherEmail }[invitation.data.viewer];
     return (
