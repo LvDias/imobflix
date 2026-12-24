@@ -7032,6 +7032,8 @@ export interface components {
             per_page?: number | null;
         };
         SearchDepartedCustomerBody: {
+            /** @description Of the person who asks. Required when the number may be a WhatsApp, which two people may share, also when it may be a CPF too; otherwise not needed. */
+            name?: string | null;
             /** @description A whole CPF, CNPJ or WhatsApp. */
             number: string;
         };
@@ -20062,7 +20064,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The customers with this number who left with a broker, and never whether they arrived anywhere. Recorded in the audit. Who asked to be erased is not found again */
+            /** @description The customers with this number who left with a broker, and never whether they arrived anywhere. Recorded in the audit. Who asked to be erased is not found again. By WhatsApp the name has to match too (the same first name, and every word of the shorter one in the longer): another name, two records of the same broker and nobody are the same empty list */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -20089,7 +20091,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Field number: only a part of it */
+            /** @description Field number: only a part of it. Field name: missing, and the number may be a WhatsApp */
             422: {
                 headers: {
                     [name: string]: unknown;

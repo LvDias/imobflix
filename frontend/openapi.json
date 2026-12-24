@@ -16252,7 +16252,7 @@
         },
         "responses": {
           "200": {
-            "description": "The customers with this number who left with a broker, and never whether they arrived anywhere. Recorded in the audit. Who asked to be erased is not found again",
+            "description": "The customers with this number who left with a broker, and never whether they arrived anywhere. Recorded in the audit. Who asked to be erased is not found again. By WhatsApp the name has to match too (the same first name, and every word of the shorter one in the longer): another name, two records of the same broker and nobody are the same empty list",
             "content": {
               "application/json": {
                 "schema": {
@@ -16282,7 +16282,7 @@
             }
           },
           "422": {
-            "description": "Field number: only a part of it",
+            "description": "Field number: only a part of it. Field name: missing, and the number may be a WhatsApp",
             "content": {
               "application/json": {
                 "schema": {
@@ -34736,6 +34736,14 @@
           "number"
         ],
         "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Of the person who asks. Required when the number may be a WhatsApp, which two people may share, also when it may be a CPF too; otherwise not needed.",
+            "maxLength": 200
+          },
           "number": {
             "type": "string",
             "description": "A whole CPF, CNPJ or WhatsApp."

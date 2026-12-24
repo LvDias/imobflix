@@ -154,7 +154,7 @@ pub trait DepartureRequestRepository: Send + Sync {
         &self,
         actor: &Actor,
         number: &SearchedNumber,
-        /// Of who asks. By WhatsApp it has to be the name of the record too.
+        // Of who asks. By WhatsApp it has to be the name of the record too.
         name: Option<&str>,
     ) -> Result<Vec<DepartedCustomer>, UseCaseError>;
 
