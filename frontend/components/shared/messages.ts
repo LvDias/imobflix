@@ -9,6 +9,7 @@ export const accountNotOpened = "Não foi possível abrir esta conta.";
 export const actionForbidden = "Você não tem permissão para fazer isso.";
 export const termsChanged = "Nada foi salvo. Os Termos de uso mudaram. Aceite a versão nova e salve de novo.";
 export const leftBeforeSaved = "Nada foi salvo: você saiu antes de a página terminar de carregar.";
+export const maybeRegistered = "Não deu para confirmar se foi salvo. Confira antes de registrar de novo.";
 export const termsWaiting = "Os Termos de uso mudaram. Aceite a versão nova para continuar.";
 export const passwordAgain = "Digite a senha de novo.";
 export const staleVersion = "Estes dados foram alterados em outro lugar. Recarregue para ver a versão atual.";

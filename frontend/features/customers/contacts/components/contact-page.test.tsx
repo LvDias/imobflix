@@ -432,6 +432,24 @@ describe("deals, timeline and removal", () => {
     expect(within(deals).getByText("R$ 350.000,00")).toBeInTheDocument();
   });
 
+  it("reads the timeline again when it is not known whether a conversation was saved", async () => {
+    let saved = false;
+    const note = { id: "nota", type: "record", version: 1, kind: "note", text: "Combinou a visita", occurred_at: "2026-12-01T15:00:00Z" };
+    server.use(
+      http.get("*/api/contacts/:id/timeline", () => list(saved ? [note] : [])),
+      http.post("*/api/activities", () => {
+        saved = true;
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await section("Linha do tempo");
+    await press("Registrar contato");
+    await userEvent.type(await screen.findByLabelText("Detalhes (opcional)"), "Combinou");
+    await press("Salvar");
+    expect(await screen.findByText("Combinou a visita")).toBeInTheDocument();
+  });
+
   it("registers a conversation about this customer", async () => {
     const registered: unknown[] = [];
     server.use(
