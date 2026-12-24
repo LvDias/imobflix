@@ -162,7 +162,7 @@ function PartyRow({
         </p>
         <p className="flex flex-wrap gap-x-3 text-muted-foreground">
           <span>{partyRoleLabels[role]}</span>
-          <span className="tabular-nums">{formatInternationalPhone(whatsapp)}</span>
+          {whatsapp && <span className="tabular-nums">{formatInternationalPhone(whatsapp)}</span>}
         </p>
         {isRestricted(missing) && <RestrictedData />}
         {known.length > 0 && <p>Falta: {known.map((field) => personFieldLabel(field, known)).join(", ")}</p>}

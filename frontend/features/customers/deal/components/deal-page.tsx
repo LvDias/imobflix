@@ -185,7 +185,9 @@ function OpenDeal({
           </AlertDescription>
         </Alert>
       )}
-      {deal.possible_duplicate && main && <DuplicateNotice dealId={id} customer={main} MergeSheet={MergeSheet} />}
+      {deal.possible_duplicate && main?.whatsapp && (
+        <DuplicateNotice dealId={id} customer={{ ...main, whatsapp: main.whatsapp }} MergeSheet={MergeSheet} />
+      )}
       <SectionJump sections={shown.map(([, section]) => section)} />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:items-start">
         {missing && (
