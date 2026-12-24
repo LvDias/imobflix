@@ -2416,3 +2416,54 @@ async fn nothing_of_a_held_customer_is_removed_emptied_or_handed_over(pool: PgPo
     .await;
     assert_eq!(status, 200, "{answer}");
 }
+
+#[sqlx::test(migrations = false)]
+async fn owner_and_admin_release_a_held_deal_and_only_that(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, people) = agency(&pool).await;
+    let of_bia = people[1].sign_in(&router).await;
+    let held = register(&router, &of_bia, "Cliente retido", Some("me")).await;
+    let sale = closing_questions::sale_of(&router, &of_bia, held).await;
+    let account = (workspace_id, &people);
+    let of_ana = leave_holding(&pool, (&router, &app), account, &[sale]).await;
+    let of_caio = people[2].sign_in(&router).await;
+    let own = register(&router, &of_caio, "Cliente do Caio", Some("me")).await;
+    let own_sale = closing_questions::sale_of(&router, &of_caio, own).await;
+
+    let release = async |session: &str, deal: Uuid, version: i64, confirms: bool| {
+        let uri = format!("/api/deals/{deal}/release");
+        let body = json!({ "version": version, "confirms_departure": confirms });
+        call(&router, session, "POST", &uri, body).await
+    };
+    let (_, read) = get_as(&router, &of_ana, &format!("/api/deals/{sale}")).await;
+    let version = read["data"]["version"].as_i64().unwrap();
+    let before = snapshot(&pool).await;
+    let holds = text(&pool, HOLDS).await;
+    for (session, deal, version, confirms, expected) in [
+        (&of_caio, sale, version, true, 403),
+        (&of_ana, own_sale, 1, true, 409),
+        (&of_ana, Uuid::now_v7(), 1, true, 404),
+        (&of_ana, sale, version + 1, true, 409),
+        (&of_ana, sale, version, false, 422),
+    ] {
+        let (status, answer) = release(session, deal, version, confirms).await;
+        assert_eq!(status, expected, "{answer}");
+    }
+    assert_eq!(snapshot(&pool).await, before);
+    assert_eq!(text(&pool, HOLDS).await, holds);
+
+    let (one, other) = tokio::join!(
+        release(&of_ana, sale, version, true),
+        release(&of_ana, sale, version, true)
+    );
+    let mut statuses = [one.0, other.0];
+    statuses.sort_unstable();
+    assert_eq!(statuses, [204, 404]);
+    let expected = "Casa Inventada left released true";
+    assert_eq!(text(&pool, HOLDS).await, expected);
+    assert_eq!(text(&pool, WHO_LEFT).await, "Cliente retido true true");
+    let audit =
+        "SELECT count(*)::text FROM kernel.outbox WHERE payload::text LIKE '%\"released\"%'";
+    assert_eq!(text(&pool, audit).await, "1");
+}

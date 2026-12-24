@@ -3,14 +3,18 @@ use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::application::audit::{ContactAtDeparture, contact_departed};
+use crate::application::audit::{ContactAtDeparture, contact_departed, hold_ended};
 use crate::application::queries::DealHold;
 use crate::enterprise::entities::Deal;
+
+/// The same words with or without an individual account to receive the customer.
+const CUSTOMER_LEAVES: &str = "O cliente sai da imobiliária. Confirme para continuar.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HoldEnd {
     Closed,
     Lost,
+    Released,
     Expired,
 }
 
@@ -19,6 +23,7 @@ impl HoldEnd {
         match self {
             Self::Closed => "closed",
             Self::Lost => "lost",
+            Self::Released => "released",
             Self::Expired => "expired",
         }
     }
@@ -100,13 +105,23 @@ pub async fn of_deal(
     }))
 }
 
+pub fn refuse_unconfirmed(left: bool, is_confirmed: bool) -> Result<(), UseCaseError> {
+    if left && !is_confirmed {
+        return Err(UseCaseError::validation(
+            "confirms_departure",
+            CUSTOMER_LEAVES,
+        ));
+    }
+    Ok(())
+}
+
 pub async fn refuse_removal(conn: &mut PgConnection, deal: &Deal) -> Result<(), UseCaseError> {
     if of_deal(conn, deal.workspace_id(), deal.id())
         .await?
         .is_some()
     {
         return Err(UseCaseError::Refused(
-            "Este negócio está retido e não pode ser removido. Para encerrar a retenção, marque como perdido."
+            "Este negócio está retido e não pode ser removido. Para encerrar a retenção, marque como perdido ou libere."
                 .into(),
         ));
     }
@@ -177,6 +192,8 @@ pub async fn end(
         .execute(&mut *conn)
         .await?;
     }
+    let ended = hold_ended(actor, deal_id, &ending, how.as_str())?;
+    outbox::publish(&mut *conn, &ended).await?;
     let events = let_customers_go(conn, actor, deal_id, &ending, now).await?;
     outbox::publish_all(conn, &events).await?;
     Ok(!events.is_empty())

@@ -623,6 +623,7 @@ fn openapi_documents_every_route() {
         "/api/deals/{id}/place",
         "/api/deals/{id}/close",
         "/api/deals/{id}/lose",
+        "/api/deals/{id}/release",
         "/api/deals/{id}/reopen",
         "/api/leads/{id}",
         "/api/contacts/{id}/timeline",

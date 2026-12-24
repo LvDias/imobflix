@@ -6,6 +6,7 @@ pub mod customer;
 pub mod customers;
 pub mod expire;
 pub mod preview;
+pub mod release;
 pub mod tell;
 pub mod wait;
 
