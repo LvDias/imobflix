@@ -2,6 +2,7 @@
 
 import { cn } from "cn";
 import { Building2, Plus, SearchX, SlidersHorizontal } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -21,6 +22,7 @@ import {
   usePropertyPermissions,
   type Property,
 } from "../../shared/api/use-properties";
+import { useRemovedProperties } from "../../shared/api/use-removed";
 import { NewPropertyForm } from "./new-property-form";
 import { AllFilters, PurposeFilter, SortChoice, StatusFilter, type PriceRangeHandle } from "./property-filters";
 import { PropertyList } from "./property-list";
@@ -30,7 +32,9 @@ export function PropertiesPage() {
   const router = useRouter();
   const address = usePropertyAddress();
   const { chosen, filters, page, refused, search } = address;
-  const { canWrite } = usePropertyPermissions();
+  const { canManage, canWrite } = usePropertyPermissions();
+  // Who cannot manage every property may still restore the ones they registered.
+  const canRestore = (useRemovedProperties(1, 1).data?.meta.total ?? 0) > 0 || canManage;
   const [filtering, setFiltering] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -205,6 +209,11 @@ export function PropertiesPage() {
             </div>
           )}
         </section>
+      )}
+      {canRestore && (
+        <Link href="/imoveis/removidos" className="inline-flex min-h-11 items-center text-sm text-primary underline">
+          Imóveis removidos
+        </Link>
       )}
       <FormSheet
         title="Cadastrar imóvel"

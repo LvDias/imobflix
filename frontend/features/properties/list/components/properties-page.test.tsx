@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
-import { flat, list, refuse, renderSignedIn, servePlaces, summary } from "../../shared/test-support";
+import { broker, flat, list, refuse, renderSignedIn, servePlaces, summary } from "../../shared/test-support";
 import { PropertiesPage } from "./properties-page";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
@@ -43,6 +43,7 @@ beforeEach(() => {
   sent = [];
   servePlaces();
   server.use(
+    http.get("*/api/properties/removed", () => list([])),
     http.get("*/api/properties", ({ request }) => {
       asked.push(Object.fromEntries(new URL(request.url).searchParams));
       return list([summary()]);
@@ -163,6 +164,27 @@ it("searches by the code", async () => {
   await screen.findByRole("table");
   await userEvent.type(screen.getByRole("searchbox"), "IM-0042");
   await waitFor(() => expect(lastAsked()).toMatchObject({ text: "IM-0042" }));
+});
+
+describe("removed properties", () => {
+  const link = () => screen.queryByRole("link", { name: "Imóveis removidos" });
+
+  it("are linked for who manages them, also in an empty list", async () => {
+    server.use(http.get("*/api/properties", () => list([])));
+    open("", [...broker, "property:manage"]);
+    await screen.findByText("Nenhum imóvel ainda");
+    expect(link()).toHaveAttribute("href", "/imoveis/removidos");
+  });
+
+  it("are linked for the others only when there is one to restore", async () => {
+    const { unmount } = open();
+    await screen.findByRole("table");
+    expect(link()).not.toBeInTheDocument();
+    unmount();
+    server.use(http.get("*/api/properties/removed", () => list([{}], 1)));
+    open();
+    await waitFor(() => expect(link()).toBeInTheDocument());
+  });
 });
 
 describe("filters sheet", () => {

@@ -116,6 +116,17 @@ async function serve(page: Page, more: { list?: Summary[]; enabled?: boolean } =
     const path = new URL(route.request().url()).pathname.split(id(1))[1] ?? "";
     return route.fulfill({ json: answers[path] });
   });
+  await page.route("**/api/properties/removed?*", (route) =>
+    route.fulfill({
+      json: {
+        data: list.map(({ id, code, title, district, city }, index) => ({
+          ...{ id, code, title, district, city, removed_at: "2026-12-20T15:00:00Z" },
+          removed_by: index === 0 ? null : { name: "Ana Exemplo de Nome Bastante Comprido" },
+        })),
+        meta: { page: 1, per_page: 20, total: list.length * 10 },
+      },
+    }),
+  );
   await page.route("**/api/properties/matches", (route) =>
     route.fulfill({
       json: { data: [{ id: id(2), code: "IM-0002", title: "Casa, Setor Bueno", district: "Setor Bueno", reason: "address" }] },
@@ -134,7 +145,7 @@ async function open(page: Page, path: string, width: number, colorScheme: "light
 const main = (page: Page) => page.getByRole("main");
 const sheet = (page: Page, name: string) => page.getByRole("dialog", { name });
 
-for (const width of [360, 1280]) {
+for (const width of [320, 360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
     test.describe(`${width}px ${colorScheme}`, () => {
       test("the list and its filters have no axe violations", async ({ page }) => {
@@ -182,6 +193,7 @@ for (const width of [360, 1280]) {
           if (section === "Finalidade e título") await form.getByLabel("Categoria").selectOption("Fazenda");
           if (section === "Descrição") await form.getByLabel("Descrição").fill("Por R$ 650 mil");
           if (section === "Localização") {
+            await form.getByLabel("Unidade").fill("302");
             await form.getByRole("button", { name: "Salvar" }).click();
             await expect(form.getByRole("group", { name: "Este imóvel já está cadastrado?" })).toBeFocused();
           }
@@ -198,6 +210,20 @@ for (const width of [360, 1280]) {
         await page.keyboard.press("Escape");
         await page.getByRole("button", { name: "Remover imóvel" }).click();
         await expect(page.getByRole("alertdialog", { name: "Remover IM-0001?" })).toBeVisible();
+        await expectAccessible(page, width);
+      });
+
+      test("the removed ones have no axe violations", async ({ page }) => {
+        await serve(page);
+        await open(page, "/imoveis/removidos", width, colorScheme);
+        await expect(page.getByRole("button", { name: "Restaurar IM-0003" })).toBeVisible();
+        await expectAccessible(page, width);
+      });
+
+      test("the empty list of removed ones has no axe violations", async ({ page }) => {
+        await serve(page, { list: [] });
+        await open(page, "/imoveis/removidos", width, colorScheme);
+        await expect(page.getByText("Nenhum imóvel removido")).toBeVisible();
         await expectAccessible(page, width);
       });
 
@@ -278,4 +304,31 @@ test("opens the field that is missing, by keyboard, and comes back to it", async
   await expect(sheet(page, "Editar Descrição").getByLabel("Descrição")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Descrição", exact: true })).toBeFocused();
+});
+
+test("the pages kept hidden behind a record never take its focus", async ({ page }) => {
+  await serve(page);
+  await page.route(new RegExp(`/api/properties/${id(2)}$`), (route) =>
+    route.fulfill({ json: { data: { ...record, id: id(2), title: "Casa, Setor Bueno" } } }),
+  );
+  await page.route(new RegExp(`/api/properties/${id(2)}/history`), (route) =>
+    route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 } } }),
+  );
+  await open(page, "/imoveis", 360);
+  await main(page).getByRole("link", { name: /^Apartamento/ }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name: /^Apartamento/ })).toBeFocused();
+  await main(page).getByRole("link", { name: "Imóveis", exact: true }).click();
+  await main(page).getByRole("link", { name: /^Casa/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Casa, Setor Bueno" })).toBeFocused();
+  await page.getByLabel("Ir para").filter({ visible: true }).selectOption("Localização");
+  await page.getByRole("button", { name: "Ir para a seção" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Localização" })).toBeFocused();
+
+  await page.getByRole("button", { name: "Editar Descrição" }).click();
+  await sheet(page, "Editar Descrição").getByLabel("Descrição").fill("Sol da manhã.");
+  await page.route(new RegExp(`/api/properties/${id(2)}$`), (route) =>
+    route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Não encontrado" } } }),
+  );
+  await sheet(page, "Editar Descrição").getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Não encontramos este imóvel" })).toBeFocused();
 });
