@@ -383,7 +383,9 @@ describe("payment", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
     const sheet = await openPayment();
     expect(sheet).toHaveTextContent("O 1 lançamento que falta passa para Efetivado.");
-    expect(sheet).toHaveTextContent("O pagamento é sempre de tudo o que falta.");
+    expect(sheet).toHaveTextContent(
+      "O pagamento é sempre de tudo o que falta. Pagou menos? Registre assim mesmo e, depois, cadastre em Dívidas o que faltou pagar.",
+    );
   });
 
   it("asks for a bank account when the book has none", async () => {

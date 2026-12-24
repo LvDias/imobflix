@@ -160,8 +160,8 @@ function AmountToPay({ invoice: { pending, total, settled } }: { invoice: Invoic
         </p>
       )}
       <p className="text-sm text-muted-foreground">
-        O pagamento é sempre {settled > 0 ? "de tudo o que falta" : "do valor total"}. Pagou menos? Registre aqui e, depois,
-        cadastre em Dívidas o que ficou.
+        O pagamento é sempre {settled > 0 ? "de tudo o que falta" : "do valor total"}. Pagou menos? Registre assim mesmo e,
+        depois, cadastre em Dívidas o que faltou pagar.
       </p>
     </div>
   );
