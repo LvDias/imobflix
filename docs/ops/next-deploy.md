@@ -48,7 +48,15 @@ Compared with `07fa991c`. From an older version there is more: read the PRs in b
 1. Write down the commit that is on the air (top of this page), and `<project>`.
 2. **Back up.** The version on the air may not have `deploy/backup.sh`, and `07fa991c` does not: take the file from the commit you are about to deploy, with step 2 of "Turn it on", in `backup.md`. If the backup was never turned on, do steps 1 to 6 of that section, which start by choosing the storage. Step 6 is the e-mail that tells when a backup fails: create its key before step 3, which asks for it. If the backup is already on, run `./backup.sh`. Go on only after `backup finished`, and write down the ID of this copy, from `./backup.sh snapshots`.
 
-   Only with nothing but test data may this step be skipped, and then there is no way back.
+   Only with nothing but test data may this step be skipped. Without a copy, if the new version fails and cannot be fixed, everything is lost: accounts, customers, finance, files and the WhatsApp connection. The only way is to start from zero, as in part 2. Before the first real customer, the backup is mandatory.
+
+   **Before skipping it, count the accounts of people,** because the sign-ups of the version on the air may be open:
+
+   ```
+   docker exec <postgres container> psql -U imobflix -d imobflix -At -c "SELECT count(*) FROM auth.users"
+   ```
+
+   The number must be the one of the accounts that the owner created. If it is larger, somebody from outside signed up, and the copy cannot be skipped. The same if somebody from outside sent a form of a site.
 3. In EasyPanel, the Compose service → Git source: the branch is `main`. Change it if it is another one. Decide `SIGN_UP_OPEN` now (table above).
 4. Domains: `app.example.com` → `imobflix-caddy`, port 80; `files.example.com` → `imobflix-caddy`, port 9000.
 5. On the server, list only the containers of this project:
@@ -67,7 +75,7 @@ Compared with `07fa991c`. From an older version there is more: read the PRs in b
 
    **It must answer `0`.** It counts the deals held after a broker left that have no term: one of the new migrations refuses them. It also answers `0` when the version on the air does not have that table yet. **With any other number, or an `ERROR`, do not press Deploy: stop and ask for help.** The site goes on working as it is.
 
-   **Two more conditions.** The backup of step 2 has **finished**: never deploy while the database is being copied. And nobody is using the site. In both cases a migration may find a table busy and stop.
+   **Two more conditions.** The backup of step 2, if it was not skipped, has **finished**: never deploy while the database is being copied. And nobody is using the site. In both cases a migration may find a table busy and stop.
 
    Then press **Deploy**. The site is down for about 30 seconds after the images are built. `imobflix-migrate` and `imobflix-rustfs-key` stop with exit code 0: that is normal.
 8. Check, in this order:

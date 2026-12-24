@@ -25,11 +25,14 @@ You choose the storage. The suggestion is **Backblaze B2**: it takes a key that 
 2. On the server, put `deploy/backup.sh` in a folder of its own. `<commit>` is the whole hash of a commit that has the file: in a deploy, the one being deployed. `07fa991c` does not have it:
 
    ```
-   mkdir -p -m 700 /opt/imobflix-backup
-   cd /opt/imobflix-backup
-   curl -fsSL -o backup.sh https://raw.githubusercontent.com/LvDias/imobflix/<commit>/deploy/backup.sh
+   mkdir -p /opt/imobflix-backup &&
+   chmod 700 /opt/imobflix-backup &&
+   cd /opt/imobflix-backup &&
+   curl -fsSL -o backup.sh https://raw.githubusercontent.com/LvDias/imobflix/<commit>/deploy/backup.sh &&
    chmod 700 backup.sh
    ```
+
+   If the repository becomes private, this address stops working: copy the file to the server in another way.
 3. Create `/opt/imobflix-backup/backup.env` in a text editor, without quotes, then `chmod 600`:
 
    ```
