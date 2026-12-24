@@ -103,7 +103,7 @@ export function NewPartyForm({
     form.clearErrors(["contact", "name", "whatsapp", "ownership"]);
   }
 
-  const focusLater = (name: "contact" | "name" | "role") => requestAnimationFrame(() => setFocus(name));
+  const focusLater = (name: "contact" | "name" | "whatsapp" | "role") => requestAnimationFrame(() => setFocus(name));
 
   return (
     <DealForm
@@ -160,9 +160,12 @@ export function NewPartyForm({
                 choose({ contact: { id, name }, registering: false });
                 focusLater("role");
               }}
-              onCreate={() => {
+              onCreate={(typed) => {
                 choose({ contact: null, registering: true });
-                focusLater("name");
+                // Coming back from the search with nothing there keeps what was typed here.
+                if (typed.name) setValue("name", typed.name, { shouldDirty: true });
+                if (typed.whatsapp) setValue("whatsapp", typed.whatsapp, { shouldDirty: true });
+                focusLater(typed.name ? "whatsapp" : "name");
               }}
             />
           )}

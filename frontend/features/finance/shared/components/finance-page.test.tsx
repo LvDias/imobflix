@@ -234,7 +234,7 @@ describe("FinanceNav", () => {
     );
     open([company], "?livro=empresa&ano=2025&mes=2&categoria=c1");
     await screen.findByText("Resultado empresa 2");
-    expect(await screen.findByRole("link", { name: "Avisos, 3 para ver" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "Cobranças, 3 para ver" })).toHaveAttribute(
       "href",
       "/financeiro/avisos?livro=empresa&ano=2025&mes=2",
     );

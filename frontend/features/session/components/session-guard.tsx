@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
+import { retryAdvice } from "@/components/shared/failure-text";
 import { PageHeader } from "@/components/shared/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
@@ -49,7 +50,7 @@ export function SessionGuard({ children }: { children: React.ReactNode }) {
       <div className="space-y-6">
         <PageHeader title="Algo deu errado" />
         <ErrorState
-          description="Verifique sua conexão e tente novamente."
+          description={retryAdvice(user ? entry.error : error)}
           onRetry={() => void (user ? entry.refetch() : refetch())}
         />
       </div>

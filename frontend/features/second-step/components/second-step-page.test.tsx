@@ -149,7 +149,7 @@ describe("SecondStepPage", () => {
 
   it.each([
     ["429", () => fail(429, "rate_limited", null, { "Retry-After": "840" }), "Muitas tentativas. Tente de novo em 14 minutos."],
-    ["5xx", () => fail(500), "Não foi possível concluir. Verifique sua conexão e tente de novo."],
+    ["5xx", () => fail(500), "Não foi possível concluir. O problema é nosso, não da sua conexão. Tente de novo em alguns minutos."],
     ["network failure", () => HttpResponse.error(), "Não foi possível concluir. Verifique sua conexão e tente de novo."],
   ])("on a %s says why and keeps the code", async (_name, answer, text) => {
     mockSecondStep(answer);

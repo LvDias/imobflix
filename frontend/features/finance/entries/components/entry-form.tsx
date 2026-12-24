@@ -58,7 +58,7 @@ const fieldNames = { account: "source", card: "source" };
 const foldedFields = ["source", "date", "status", "subcategory", "payment_method", "installments", "frequency", "note"] as const;
 const cardHelp = "O gasto conta no mês da compra, mesmo que a fatura vença depois.";
 const cardStatusHelp = "Fica aguardando até você registrar o pagamento da fatura.";
-const frequencyHelp = "Só para consulta. Não cria outros lançamentos. Para ser avisado todo mês, use Avisos.";
+const frequencyHelp = "Só para consulta. Não cria outros lançamentos. Para ser avisado todo mês, use Cobranças.";
 
 function defaultsOf(entry: Entry | undefined, draft: EntryDraft | undefined, startingSource: string): EntryInput {
   if (!entry) {
