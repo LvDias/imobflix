@@ -85,6 +85,18 @@ const TREATED: &[(&str, &str)] = &[
         "contact_id departure_id document_id workspace_id",
     ),
     (
+        "departure_follow_ups",
+        "departure_id follow_up_id workspace_id",
+    ),
+    (
+        "departure_package_files",
+        "document_id id package_id sha256 storage_key workspace_id",
+    ),
+    (
+        "departure_packages",
+        "arrived_at checked_at contact_id content departure_id erased_at id workspace_id",
+    ),
+    (
         "departures",
         "ended_by_member_id hold_days id left_at member_id user_id workspace_id",
     ),
@@ -1137,6 +1149,11 @@ async fn an_erased_file_leaves_the_list_of_every_customer_who_left(pool: PgPool)
         "INSERT INTO customers.departure_files (workspace_id, departure_id, contact_id, document_id) \
          SELECT $1, $3, c.contact_id, f.id FROM customers.departure_contacts c, customers.contact_documents f \
          WHERE $2::uuid IS NOT NULL",
+        "INSERT INTO customers.departure_packages (id, workspace_id, departure_id, contact_id, content, checked_at) \
+         SELECT contact_id, $1, $3, contact_id, '\\x01', now() FROM customers.departure_contacts WHERE $2::uuid IS NOT NULL",
+        "INSERT INTO customers.departure_package_files (id, workspace_id, package_id, document_id, storage_key, sha256) \
+         SELECT p.id, $1, p.id, f.id, p.id::text, sha256('a') \
+         FROM customers.departure_packages p, customers.contact_documents f WHERE $2::uuid <> $3::uuid",
     ] {
         run(&pool, sql, ids).await;
     }
@@ -1149,6 +1166,18 @@ async fn an_erased_file_leaves_the_list_of_every_customer_who_left(pool: PgPool)
     assert_eq!(count(&pool, listed, workspace_id).await, 0);
     let customers = "SELECT count(*) FROM customers.departure_contacts WHERE workspace_id = $1";
     assert_eq!(count(&pool, customers, workspace_id).await, 2);
+    let waiting: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT contact_id FROM customers.departure_packages WHERE content IS NOT NULL",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(waiting, [bia.id()]);
+    let erased = "SELECT count(*) FROM customers.departure_packages WHERE contact_id = $1 AND content IS NULL \
+         AND erased_at IS NOT NULL";
+    assert_eq!(count(&pool, erased, ana.id()).await, 1);
+    let files = "SELECT count(*) FROM customers.departure_package_files WHERE workspace_id = $1";
+    assert_eq!(count(&pool, files, workspace_id).await, 0);
 }
 
 #[sqlx::test(migrations = "./migrations")]

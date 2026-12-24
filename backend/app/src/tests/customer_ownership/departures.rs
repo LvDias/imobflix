@@ -551,6 +551,15 @@ async fn who_leaves_takes_the_customers_they_brought_and_nothing_else_changes(po
         "action": "Ligar", "due_on": "2027-01-10", "assignee_id": bia_id, "contact_id": agencys,
     });
     create(&router, &of_ana, "/api/follow-ups", task).await;
+    for (assignee_id, action) in [
+        (bia_id, "Visitar"),
+        (member_of(&pool, &ana).await, "Cobrar"),
+    ] {
+        let task = json!({
+            "action": action, "due_on": "2027-01-10", "assignee_id": assignee_id, "contact_id": goes,
+        });
+        create(&router, &of_ana, "/api/follow-ups", task).await;
+    }
     let ask = format!("{uri}/ownership-requests");
     create(&router, &of_bia, &ask, json!({ "reason": "Fui eu" })).await;
     let of_colleague = register(&router, &of_caio, "Cliente do Caio", Some("me")).await;
@@ -601,6 +610,8 @@ async fn who_leaves_takes_the_customers_they_brought_and_nothing_else_changes(po
         FROM customers.departure_contacts l JOIN customers.contacts c ON c.id = l.contact_id \
         UNION ALL SELECT 'deal ' || d.property_title || ' ' || l.status || ' ' || l.held_by_proposal \
         FROM customers.departure_deals l JOIN customers.deals d ON d.id = l.deal_id \
+        UNION ALL SELECT 'follow-up ' || f.action \
+        FROM customers.departure_follow_ups l JOIN customers.follow_ups f ON f.id = l.follow_up_id \
         UNION ALL SELECT 'field ' || c.name || ' ' || l.block || ' ' || (l.value IS NOT NULL) \
         FROM customers.departure_fields l JOIN customers.contacts c ON c.id = l.contact_id) rows";
     let expected = [
@@ -612,12 +623,13 @@ async fn who_leaves_takes_the_customers_they_brought_and_nothing_else_changes(po
         "field Cliente retido whatsapp true",
         "field Trocado name true",
         "field Trocado whatsapp false",
+        "follow-up Visitar",
     ];
     assert_eq!(text(&pool, lists).await, expected.join("; "));
     let nobody = "SELECT concat_ws(' ', \
         (SELECT count(*) FROM customers.contacts WHERE assignee_member_id IS NOT NULL AND name <> 'Cliente do Caio'), \
         (SELECT count(*) FROM customers.deal_assignees), \
-        (SELECT count(*) FROM customers.follow_ups WHERE assignee_id IS NOT NULL), \
+        (SELECT count(*) FROM customers.follow_ups WHERE assignee_id IS NOT NULL AND action <> 'Cobrar'), \
         (SELECT count(*) FROM customers.ownership_requests WHERE status = 'open'), \
         (SELECT count(*) FROM customers.owner_notices WHERE previous_value IS NOT NULL))";
     assert_eq!(text(&pool, nobody).await, "0 0 0 0 0");

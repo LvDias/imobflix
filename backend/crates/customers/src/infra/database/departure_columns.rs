@@ -98,6 +98,25 @@ const DECIDED: &[Decided] = &[
         stays: "contact_id departure_id document_id workspace_id",
     },
     Decided {
+        table: "departure_follow_ups",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "departure_id follow_up_id workspace_id",
+    },
+    // The copy itself, on the way.
+    Decided {
+        table: "departure_package_files",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "document_id id package_id sha256 storage_key workspace_id",
+    },
+    Decided {
+        table: "departure_packages",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "arrived_at checked_at contact_id content departure_id erased_at id workspace_id",
+    },
+    Decided {
         table: "departures",
         goes: "",
         goes_on_a_condition: "",

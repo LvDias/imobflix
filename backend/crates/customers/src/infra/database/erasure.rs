@@ -153,19 +153,31 @@ pub async fn erase(
     .into_iter()
     .unzip();
     // A file without a name in a removed deal may be listed for another customer too.
-    sqlx::query(
-        "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND document_id = ANY ($2)",
-    )
-    .bind(workspace_id)
-    .bind(&contact_document_ids)
-    .execute(conn)
-    .await?;
+    delete_from_departures(conn, workspace_id, &contact_document_ids).await?;
     Ok(Erased {
         erasure_request_ids,
         deal_ids: erased_deals,
         contact_document_ids,
         storage_keys,
     })
+}
+
+async fn delete_from_departures(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    document_ids: &[Uuid],
+) -> Result<(), UseCaseError> {
+    for sql in [
+        "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND document_id = ANY ($2)",
+        "DELETE FROM customers.departure_package_files WHERE workspace_id = $1 AND document_id = ANY ($2)",
+    ] {
+        sqlx::query(sql)
+            .bind(workspace_id)
+            .bind(document_ids)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
 }
 
 /// What the other open requests asked for is gone with the customer. Each side hears it once.
@@ -224,6 +236,8 @@ pub async fn erase_contact(
         "UPDATE customers.follow_ups SET action = '', updated_at = $3, \
          deleted_at = CASE WHEN completed_at IS NULL THEN coalesce(deleted_at, $3) ELSE deleted_at END \
          WHERE workspace_id = $1 AND contact_id = $2",
+        "UPDATE customers.departure_packages SET content = NULL, erased_at = $3 \
+         WHERE workspace_id = $1 AND contact_id = $2 AND content IS NOT NULL",
     ] {
         sqlx::query(sql)
             .bind(workspace_id)
@@ -245,6 +259,8 @@ pub async fn erase_contact(
          AND (c.id = $2 OR c.merged_into_id = $2)",
         "DELETE FROM customers.departure_fields WHERE workspace_id = $1 AND contact_id = $2",
         "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND contact_id = $2",
+        "DELETE FROM customers.departure_package_files f USING customers.departure_packages p \
+         WHERE p.workspace_id = $1 AND p.contact_id = $2 AND f.package_id = p.id",
     ] {
         sqlx::query(sql)
             .bind(workspace_id)
@@ -351,13 +367,7 @@ pub async fn erase_file(
     .bind(now)
     .fetch_all(&mut *conn)
     .await?;
-    sqlx::query(
-        "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND document_id = $2",
-    )
-    .bind(workspace_id)
-    .bind(document_id)
-    .execute(conn)
-    .await?;
+    delete_from_departures(conn, workspace_id, &[document_id]).await?;
     let contact_document_ids = storage_keys.iter().map(|_| document_id).collect();
     Ok(Erased {
         contact_document_ids,

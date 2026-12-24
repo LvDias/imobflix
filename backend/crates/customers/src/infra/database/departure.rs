@@ -108,6 +108,7 @@ pub async fn depart(
     insert_contacts(conn, departure, &mine, &going, now).await?;
     insert_fields(conn, departure, &fields).await?;
     insert_files(conn, departure, &files).await?;
+    insert_follow_ups(conn, departure, leaver, &mine).await?;
     let held_until = hold_days.map(|days| today + Duration::days(days));
     let left_deals = insert_deals(conn, departure, &plan, held_until).await?;
 
@@ -350,6 +351,26 @@ async fn insert_files(
     .bind(departure_id)
     .bind(contact_ids)
     .bind(document_ids)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+async fn insert_follow_ups(
+    conn: &mut PgConnection,
+    (workspace_id, departure_id): Departure,
+    leaver: Leaver,
+    mine: &[Uuid],
+) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "INSERT INTO customers.departure_follow_ups (workspace_id, departure_id, follow_up_id) \
+         SELECT $1, $2, id FROM customers.follow_ups WHERE workspace_id = $1 AND assignee_id = $3 \
+         AND contact_id = ANY ($4) AND deleted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(departure_id)
+    .bind(leaver.user_id)
+    .bind(mine)
     .execute(conn)
     .await?;
     Ok(())

@@ -97,6 +97,14 @@ VALUES (id('a', 1), id('x', 1), id('c', 10), id('b', 2)), (id('a', 1), id('x', 1
 INSERT INTO customers.departure_deals (workspace_id, departure_id, deal_id, status, was_seen, held_by_proposal, held_by_documentation, held_until)
 VALUES (id('a', 1), id('x', 1), id('d', 6), 'left', true, false, false, NULL), (id('a', 1), id('x', 1), id('d', 7), 'held', true, true, false, current_date + 90),
        (id('a', 1), id('x', 1), id('d', 8), 'left', true, false, false, NULL);
+INSERT INTO customers.follow_ups (id, workspace_id, contact_id, action, due_on, created_at, updated_at)
+VALUES (id('w', 3), id('a', 1), id('c', 10), 'new', current_date, now(), now());
+INSERT INTO customers.departure_follow_ups (workspace_id, departure_id, follow_up_id)
+VALUES (id('a', 1), id('x', 1), id('w', 2)), (id('a', 1), id('x', 1), id('w', 3));
+INSERT INTO customers.departure_packages (id, workspace_id, departure_id, contact_id, content, checked_at)
+VALUES (id('p', 1), id('a', 1), id('x', 1), id('c', 10), '\x01', now()), (id('p', 2), id('a', 1), id('x', 1), id('c', 12), '\x02', now());
+INSERT INTO customers.departure_package_files (id, workspace_id, package_id, document_id, storage_key, sha256)
+VALUES (id('q', 1), id('a', 1), id('p', 2), id('b', 3), 'package-1', sha256('a'));
 
 DELETE FROM finance.book_access;
 INSERT INTO finance.book_access (workspace_id, book_id, member_id) VALUES (id('a', 1), id('o', 1), id('m', 2));

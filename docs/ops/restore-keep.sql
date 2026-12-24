@@ -38,6 +38,11 @@ DO $$ BEGIN
     IF to_regclass('customers.departures') IS NULL AND EXISTS (SELECT 1 FROM was_customers.departures) THEN
         RAISE EXCEPTION 'someone already left an agency: restore a version that has customers.departures';
     END IF;
+    IF to_regclass('customers.departure_packages') IS NULL AND to_regclass('was_customers.departure_packages') IS NOT NULL THEN
+        IF EXISTS (SELECT 1 FROM was_customers.departure_packages) THEN
+            RAISE EXCEPTION 'customers wait for a broker who left: restore a version that has customers.departure_packages';
+        END IF;
+    END IF;
 END $$;
 
 -- Copies every column of the rows that exist on both sides, except the ones listed.
@@ -256,6 +261,11 @@ DO $$ BEGIN
     IF to_regclass('customers.departures') IS NOT NULL THEN
         UPDATE customers.follow_ups t SET assignee_id = NULL
           FROM was_customers.follow_ups w WHERE w.id = t.id AND w.assignee_id IS NULL;
+        IF to_regclass('customers.departure_packages') IS NOT NULL THEN
+            DELETE FROM customers.departure_package_files;
+            DELETE FROM customers.departure_packages;
+            DELETE FROM customers.departure_follow_ups;
+        END IF;
         DELETE FROM customers.departure_files;
         DELETE FROM customers.departure_fields;
         DELETE FROM customers.departure_deals;
@@ -273,6 +283,10 @@ DO $$ BEGIN
         SELECT w.* FROM was_customers.departure_deals w JOIN customers.deals d ON d.id = w.deal_id;
     END IF;
 END $$;
+CALL pg_temp.replace_rows('customers.departure_follow_ups', 'w.follow_up_id IN (SELECT id FROM customers.follow_ups)');
+-- Whole, also of a customer the backup does not have: the package does not depend on the original.
+CALL pg_temp.replace_rows('customers.departure_packages');
+CALL pg_temp.replace_rows('customers.departure_package_files');
 CALL pg_temp.copy_rows('customers.deal_checklist_items', '{workspace_id,deal_id}', $$w.text = '' OR w.deleted_at IS NOT NULL$$);
 CALL pg_temp.keep_empty('customers.lead_submissions', '{page_url}', 'lead_id');
 DELETE FROM customers.contact_labels t USING customers.contacts c
