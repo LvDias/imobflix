@@ -91,7 +91,12 @@ async fn old_data_stays_as_it_was_and_keeps_working_without_the_old_index(pool: 
 
     migrate(&pool).await.unwrap();
 
-    assert_eq!(rows(&pool).await, before);
+    // A table that did not exist yet comes empty.
+    let mut after = rows(&pool).await;
+    after.retain(|(table, rows)| {
+        !rows.is_empty() || before.iter().any(|(existing, _)| existing == table)
+    });
+    assert_eq!(after, before);
     sqlx::query("DELETE FROM kernel.outbox WHERE id = id('q', 1)")
         .execute(&pool)
         .await

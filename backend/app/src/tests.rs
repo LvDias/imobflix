@@ -2439,7 +2439,10 @@ async fn two_workers_send_one_charge_email_per_person_per_day_without_amounts(po
     let recipients: Vec<&str> = sent.iter().map(|email| email.to.as_str()).collect();
     assert_eq!(recipients, [ana.email, ana.email, other.email]);
     let in_bia = &sent[0].text;
-    assert!(in_bia.contains("da conta Conta da Bia"), "{in_bia}");
+    assert!(
+        in_bia.contains("na conta Conta da Bia. O Imobflix não está cobrando você"),
+        "{in_bia}"
+    );
     assert!(in_bia.contains("- Condomínio: "), "{in_bia}");
     assert!(in_bia.contains(&format!("?conta={}\n", other.workspace_id)));
     for hidden in ["Aluguel", "Internet", &ana.workspace_id.to_string()] {

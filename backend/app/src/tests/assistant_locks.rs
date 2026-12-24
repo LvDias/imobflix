@@ -280,7 +280,7 @@ async fn an_open_route_is_open_only_for_its_method() {
 #[sqlx::test(migrations = false)]
 async fn without_the_route_lock_no_write_outside_finance_accepts_the_chat(pool: PgPool) {
     let scene = Scene::new(&pool).await;
-    refuses_every_write_outside_finance(&pool, &scene.ana).await;
+    refuses_every_write_outside_finance(&pool, &scene.ana, false).await;
 }
 
 // An individual account is refused in the routes of an agency before anybody looks at the channel.
@@ -296,11 +296,11 @@ async fn without_the_route_lock_no_write_accepts_the_chat_in_an_agency(pool: PgP
         .unwrap();
     for person in [ana, bia] {
         person.sign_in(&web).await;
-        refuses_every_write_outside_finance(&pool, &person).await;
+        refuses_every_write_outside_finance(&pool, &person, true).await;
     }
 }
 
-async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person) {
+async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_agency: bool) {
     let with_a_session = without_the_route_lock_as(pool, person).await;
     let id = Uuid::now_v7();
     let bodies = [
@@ -395,6 +395,8 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person) {
         let before = stored(pool).await;
         let (chat, expected) = match ONLY_THE_ROUTE_LOCK.contains(&route.as_str()) {
             true => (&without_a_session, 401),
+            // An agency has no properties, whatever the channel.
+            false if is_agency && path.starts_with("/api/properties") => (&with_a_session, 404),
             false => (&with_a_session, 403),
         };
         let (status, answer) = call(chat, "", &method, &with_ids(&path), body).await;
