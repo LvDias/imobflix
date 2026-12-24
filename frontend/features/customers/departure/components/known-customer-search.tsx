@@ -22,7 +22,7 @@ export function KnownCustomerSearch({ departureId }: { departureId: string }) {
           </strong>
         </>
       }
-      search={(number) => searchKnownCustomers(departureId, number)}
+      search={({ number }) => searchKnownCustomers(departureId, number)}
       textOf={({ name }) => name}
       labelOf={({ name }) => name}
       requestOf={({ contact_id, name }) => ({

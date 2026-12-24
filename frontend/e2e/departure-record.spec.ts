@@ -154,6 +154,7 @@ for (const width of [320, 360, 1280]) {
       test("the agency records what a customer who left asked for", async ({ page }) => {
         await page.goto("/configuracoes/membros/saidas");
         await page.getByLabel("CPF, CNPJ ou WhatsApp inteiro").fill("529.982.247-25");
+        await page.getByLabel("Nome de quem está pedindo").fill("Bia Inventada");
         await page.getByRole("button", { name: "Procurar" }).click();
         await expect(page.getByText(/^Os dados foram para .* em 20\/12\/2026\.$/)).toBeVisible();
         expect(page.url()).not.toContain("529");

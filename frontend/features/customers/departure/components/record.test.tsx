@@ -505,6 +505,7 @@ it("counts the requests of customers in Suas saídas, and says the nearest last 
 
 describe("the search of a customer who left", () => {
   const number = "529.982.247-25";
+  const nobody = /^Não encontramos um cliente que saiu com estes dados\. .* na página da saída dele\.$/;
   const page = <><MemberDeparturesPage /><Toaster /></>;
   const openSearch = () => renderSignedIn(page, admin, "agency");
   const field = () => screen.findByLabelText("CPF, CNPJ ou WhatsApp inteiro");
@@ -559,11 +560,11 @@ describe("the search of a customer who left", () => {
     expect(await screen.findByText("Digite o número inteiro.")).toBeInTheDocument();
     expect(sent).toEqual([]);
     await search();
-    expect(await screen.findByText("Nenhum cliente que saiu tem este número.")).toBeInTheDocument();
+    expect(await screen.findByText(nobody)).toBeInTheDocument();
     refuse = () =>
       HttpResponse.json({ error: { code: "validation", field: "number", message: "Digite o número inteiro." } }, { status: 422 });
     await userEvent.type(await field(), "0");
-    expect(screen.queryByText("Nenhum cliente que saiu tem este número.")).not.toBeInTheDocument();
+    expect(screen.queryByText(nobody)).not.toBeInTheDocument();
     await press("Procurar");
     expect(await screen.findByText("Digite o número inteiro.")).toBeInTheDocument();
     expect(await field()).toHaveFocus();
@@ -571,7 +572,7 @@ describe("the search of a customer who left", () => {
 
   it.each([
     ["Corrigir dados", "O que corrigir", "Pode enviar de novo com as mesmas palavras: o pedido não se repete."],
-    ["Apagar dados", "Senha atual", "Procure o número de novo: se o cliente não aparecer, o pedido foi registrado."],
+    ["Apagar dados", "Senha atual", "Procure de novo com os mesmos dados: se o cliente não aparecer, o pedido foi registrado."],
   ])("says how to go on when the answer is lost (%s)", async (kind, label, advice) => {
     openSearch();
     await search();
@@ -585,13 +586,54 @@ describe("the search of a customer who left", () => {
     expect(await sheet.findByText(`Não deu para confirmar se o pedido foi registrado. ${advice}`)).toBeInTheDocument();
   });
 
-  it("does not leave the number in the still copy of the page", async () => {
+  it("asks for the name when the number may be a WhatsApp, and warns before erasing", async () => {
+    const message = "Digite também o nome da pessoa, ou procure pelo CPF ou CNPJ inteiro.";
+    refuse = () => HttpResponse.json({ error: { code: "validation", field: "name", message } }, { status: 422 });
+    openSearch();
+    await search("(11) 91234-5678");
+    const name = screen.getByLabelText("Nome de quem está pedindo");
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(name).toHaveFocus();
+    refuse = undefined;
+    await userEvent.type(name, "Bia Inventada");
+    await press("Procurar");
+    await press(/^Registrar pedido/);
+    expect(sent.at(-1)).toEqual({ path: "search", body: { number: "(11) 91234-5678", name: "Bia Inventada" } });
+    const sheet = within(await screen.findByRole("dialog", { name: "Registrar pedido" }));
+    const warning = /^Este WhatsApp pode ser de mais de uma pessoa\. Antes de apagar, confirme com quem pediu o nome completo e o corretor que atendia\.$/;
+    await userEvent.click(sheet.getByRole("radio", { name: "Corrigir dados" }));
+    expect(sheet.queryByText(warning)).not.toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("radio", { name: "Apagar dados" }));
+    expect(sheet.getByText(warning)).toBeInTheDocument();
+    await userEvent.type(sheet.getByLabelText("Senha atual"), "certa");
+    await userEvent.click(sheet.getByRole("button", { name: "Registrar pedido" }));
+    await waitFor(() => expect(name).toHaveValue(""));
+    expect(await field()).toHaveValue("");
+  });
+
+  it.each([
+    ["a CPF alone", "529.982.247-25", "", 0],
+    ["a CPF that is not a phone, with a name", "111.444.777-35", "Bia", 0],
+    ["a CPF that may be a phone, with a name", "529.982.247-25", "Bia", 1],
+  ])("warns about the WhatsApp only when it may be one (%s)", async (_, typed, name, warnings) => {
+    openSearch();
+    await userEvent.type(await field(), typed);
+    if (name) await userEvent.type(screen.getByLabelText("Nome de quem está pedindo"), name);
+    await press("Procurar");
+    await press(/^Registrar pedido/);
+    const sheet = within(await screen.findByRole("dialog", { name: "Registrar pedido" }));
+    await userEvent.click(sheet.getByRole("radio", { name: "Apagar dados" }));
+    expect(sheet.queryAllByText(/^Este WhatsApp pode ser/)).toHaveLength(warnings);
+  });
+
+  it("does not leave the number nor the name in the still copy of the page", async () => {
     openSearch();
     await userEvent.type(await field(), number);
+    await userEvent.type(screen.getByLabelText("Nome de quem está pedindo"), "Bia Inventada");
     const { copies } = freezePage();
     expect(copies.some((copy) => copy.querySelector("[data-not-kept]"))).toBe(true);
     for (const copy of copies) {
-      expect(copy.outerHTML).not.toContain("529");
+      expect(copy.outerHTML).not.toMatch(/529|Bia Inventada/);
       for (const input of copy.querySelectorAll("input")) expect(input.value).toBe("");
     }
     expect(await field()).toHaveValue(number);

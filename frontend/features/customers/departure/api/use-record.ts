@@ -12,6 +12,7 @@ export type FoundCustomer = Schemas["FoundCustomerDto"];
 export type CustomerRequest = Schemas["CustomerRequestDto"];
 
 export type BrokerRequest = Schemas["BrokerRequestDto"];
+export type SearchedCustomer = { number: string; name: string };
 export type NewCustomerRequest = Schemas["RecordCustomerRequestBody"];
 
 export const departuresPerPage = 20;
@@ -74,8 +75,8 @@ export function useMemberDeparture(id: string, enabled: boolean) {
 }
 
 // Never a query: the number would stay in its key, in the cache.
-export const searchDepartedCustomers = async (number: string) =>
-  (await whole(api.POST("/api/member-departures/search", { body: { number } }))).data;
+export const searchDepartedCustomers = async ({ number, name }: SearchedCustomer) =>
+  (await whole(api.POST("/api/member-departures/search", { body: { number, name: name || undefined } }))).data;
 
 export const recordCustomerRequest = (
   { departure_id: id, contact_id }: FoundCustomer,
