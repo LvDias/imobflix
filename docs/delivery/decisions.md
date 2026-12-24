@@ -17,7 +17,7 @@ Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:*
 Taken by the developer of the task; reversible:
 
 - **`PROPERTIES_ENABLED` is off for any value other than `true`,** and never stops the API from starting. Off, or in an agency, every route answers 404.
-- **`POST /properties` takes an `action_id`:** a double click answers the first property and takes no code.
+- **`POST /properties` takes an `action_id`:** a double click answers the first property and takes no code. If that property was removed meanwhile, the answer is 404.
 - **A price sent when registering is also a line of the price history,** so who set each price is always known.
 - **A text equal to the automatic title is not a manual title.** It keeps following the fields.
 - **Restoring checks neither the version nor a possible duplicate.** The property comes back with the status it had.

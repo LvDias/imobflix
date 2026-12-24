@@ -11,6 +11,13 @@ fn code_number(text: &str) -> Option<i32> {
 }
 
 fn checked(filter: PropertyFilter) -> Result<PropertyFilter, UseCaseError> {
+    let filter = PropertyFilter {
+        text: text::line("text", filter.text, text::TITLE)?,
+        state: text::state(filter.state)?,
+        city: text::line("city", filter.city, text::SHORT)?,
+        district: text::line("district", filter.district, text::SHORT)?,
+        ..filter
+    };
     let by_price = filter.price_from.is_some()
         || filter.price_to.is_some()
         || matches!(
@@ -58,10 +65,8 @@ fn checked(filter: PropertyFilter) -> Result<PropertyFilter, UseCaseError> {
             return Err(UseCaseError::validation(field, message));
         }
     }
-    let text = text::line("text", filter.text, text::TITLE)?;
     Ok(PropertyFilter {
-        code_number: text.as_deref().and_then(code_number),
-        text,
+        code_number: filter.text.as_deref().and_then(code_number),
         ..filter
     })
 }
@@ -220,6 +225,33 @@ mod tests {
             });
             let field = refused.err().and_then(|error| error.body().error.field);
             assert_eq!(field.as_deref(), expected);
+        }
+    }
+
+    #[test]
+    fn a_place_is_cleaned_before_it_reaches_the_database() {
+        let text = |value: &str| Some(value.to_string());
+        let place = |state: &str, city: &str, district: &str| {
+            let filter = PropertyFilter {
+                state: text(state),
+                city: text(city),
+                district: text(district),
+                ..filter()
+            };
+            let place = checked(filter).map(|kept| [kept.state, kept.city, kept.district]);
+            place.map_err(|error| error.body().error.field.unwrap())
+        };
+        assert_eq!(
+            place(" go ", " Goiânia ", " "),
+            Ok([text("GO"), text("Goiânia"), None])
+        );
+        assert_eq!(place("", " ", ""), Ok([None, None, None]));
+        for (state, city, district, field) in [
+            ("XX", "", "", "state"),
+            ("GO", "a\0", "", "city"),
+            ("GO", "Goiânia", "a\0", "district"),
+        ] {
+            assert_eq!(place(state, city, district), Err(field.to_string()));
         }
     }
 }

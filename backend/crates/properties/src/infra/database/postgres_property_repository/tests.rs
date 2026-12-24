@@ -349,6 +349,74 @@ async fn a_dropped_price_and_a_status_are_kept_in_the_history(pool: PgPool) {
     assert_eq!(newest[0].event, status);
 }
 
+async fn by_two<T, F>(list: impl Fn(PageRequest) -> F) -> Vec<T>
+where
+    F: Future<Output = Result<(Vec<T>, u64), UseCaseError>>,
+{
+    let mut all = Vec::new();
+    for number in 1.. {
+        let page = PageRequest::new(Some(number), Some(2)).unwrap();
+        let (rows, total) = list(page).await.unwrap();
+        if rows.is_empty() {
+            assert_eq!(all.len() as u64, total);
+            break;
+        }
+        all.extend(rows);
+    }
+    all
+}
+
+#[sqlx::test(migrations = false)]
+async fn pages_neither_repeat_nor_skip_lines_of_the_same_instant(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let (repository, workspace_id) = (&scene.repository, scene.workspace_id());
+    let created = scene.register(full()).await;
+    let id = created.record().id;
+    let repriced = PropertyData {
+        sale_price_cents: Some(80_000_000),
+        rent_cents: Some(240_000),
+        ..full()
+    };
+    scene.update(&created, repriced).await;
+    let price = |line: &PriceChange| (line.kind, line.from_cents, line.to_cents);
+    let (sale, rent) = (PriceKind::Sale, PriceKind::Rent);
+    let expected = [
+        (rent, Some(250_000), Some(240_000)),
+        (sale, Some(90_000_000), Some(80_000_000)),
+        (rent, None, Some(250_000)),
+        (sale, None, Some(90_000_000)),
+    ];
+    let prices = by_two(|page| repository.list_price_changes(workspace_id, id, page)).await;
+    let prices: Vec<_> = prices.iter().map(|line| price(&line.price)).collect();
+    assert_eq!(prices, expected);
+
+    let history = by_two(|page| repository.list_history(workspace_id, id, page)).await;
+    let kinds: Vec<_> = history
+        .iter()
+        .map(|line| match &line.event {
+            HistoryEvent::PriceChanged(line) => Some(price(line)),
+            _ => None,
+        })
+        .collect();
+    let [last_rent, last_sale, first_rent, first_sale] = expected.map(Some);
+    assert_eq!(
+        kinds,
+        [last_rent, last_sale, None, first_rent, first_sale, None]
+    );
+
+    for _ in 0..4 {
+        let property = scene.register(flat()).await;
+        scene.touch(HistoryKind::Removed, &property).await;
+    }
+    sqlx::query("UPDATE properties.properties SET deleted_at = now() WHERE deleted_at IS NOT NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let removed = by_two(|page| repository.list_removed(workspace_id, None, page)).await;
+    let codes: Vec<_> = removed.iter().map(|row| row.code.as_str()).collect();
+    assert_eq!(codes, ["IM-0005", "IM-0004", "IM-0003", "IM-0002"]);
+}
+
 #[sqlx::test(migrations = false)]
 async fn the_list_filters_and_sorts_with_empty_values_last(pool: PgPool) {
     let scene = Scene::new(&pool).await;
@@ -409,6 +477,8 @@ async fn the_list_filters_and_sorts_with_empty_values_last(pool: PgPool) {
         (sorted(PropertySort::AreaDesc, None), vec![4, 3, 1, 2]),
         (by_text("ARACA", None), vec![1]),
         (by_text("im-000", None), vec![4, 3, 2, 1]),
+        (by_text("im", None), vec![]),
+        (by_text("-", None), vec![]),
         (by_text("im-3", Some(3)), vec![3]),
         (by_text("50%", None), vec![]),
         (in_city("goiania", text("Setor Bueno")), vec![3, 2, 1]),

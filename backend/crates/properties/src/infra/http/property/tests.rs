@@ -162,6 +162,13 @@ async fn a_property_is_registered_completed_repriced_sold_removed_and_restored(p
     };
     assert_eq!(listed("").await, 0);
     assert_eq!(listed("status=all").await, 1);
+    for (query, total) in [
+        ("status=all&state=go&city=goiania&district=setor%20bueno", 1),
+        ("status=all&state=&city=&district=", 1),
+        ("status=all&state=sp", 0),
+    ] {
+        assert_eq!(listed(query).await, total, "{query}");
+    }
     assert_eq!(
         listed("status=sold&purpose=rent&text=im-1&sort=price_asc").await,
         1
@@ -211,6 +218,53 @@ async fn a_property_is_registered_completed_repriced_sold_removed_and_restored(p
         places["data"],
         json!([{ "state": "GO", "city": "Goiânia", "districts": ["Setor Bueno"] }])
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn every_field_comes_back_as_it_was_sent(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    let ana = api.person(Uuid::now_v7(), "Ana Inventada", &[READ, WRITE, MANAGE]);
+    let house = json!({
+        "purpose": "sale_and_rent", "category": "penthouse", "state": "GO", "city": "Goiânia",
+        "district": "Setor Bueno", "title": "Título inventado", "sale_price_cents": 90_000_000,
+        "accepts_financing": true, "accepts_exchange": false, "rent_cents": 250_000,
+        "guarantees": ["deposit"], "available_from": "2027-01-10",
+        "condominium_fee_cents": 48_000, "property_tax_cents": 120_000,
+        "property_tax_period": "yearly", "private_area": "82.5", "total_area": "120.25",
+        "bedrooms": 4, "suites": 1, "bathrooms": 3, "parking_spaces": 2, "floor": 12,
+        "built_in": 2015, "furnished": false, "condominium_name": "Condomínio Inventado",
+        "zip_code": "74000000", "street": "Rua Inventada", "number": "10",
+        "complement": "Fundos", "block": "B", "unit": "1201",
+        "reference_points": ["Parque", "Escola"], "description": "Texto",
+        "private_notes": "Nota",
+    });
+    let office = json!({
+        "purpose": "rent", "category": "office", "state": "SP", "city": "Campinas",
+        "district": "Centro", "title": "Outro título", "rent_cents": 310_000,
+        "guarantees": ["investment_fund_shares"], "available_from": "2027-02-11",
+        "condominium_fee_cents": 51_000, "property_tax_cents": 9_000,
+        "property_tax_period": "monthly", "private_area": "41", "total_area": "52.5",
+        "bathrooms": 1, "parking_spaces": 5, "rooms": 6, "floors": 2, "floor": 7,
+        "built_in": 1998, "furnished": true, "private_bathroom": true,
+        "condominium_name": "Outro condomínio", "zip_code": "13000000",
+        "street": "Outra rua", "number": "20", "complement": "Frente", "block": "C",
+        "unit": "702", "reference_points": ["Praça"], "description": "Outro texto",
+        "private_notes": "Outra nota",
+    });
+    let same = |answer: &Value, sent: &Value| {
+        for (field, value) in sent.as_object().unwrap() {
+            assert_eq!(&answer["data"][field], value, "{field}");
+        }
+    };
+    let action = json!({ "action_id": Uuid::now_v7() });
+    let created = with(house.clone(), action);
+    let created = api.ok(&ana, "POST", "/properties", created).await;
+    same(&created, &house);
+    let uri = uri_of(&created);
+    let change = json!({ "version": 1, "accepts_loss": true });
+    api.ok(&ana, "PATCH", &uri, with(office.clone(), change))
+        .await;
+    same(&api.ok(&ana, "GET", &uri, Value::Null).await, &office);
 }
 
 #[sqlx::test(migrations = false)]
@@ -316,6 +370,9 @@ async fn a_wrong_field_is_refused_on_it(pool: PgPool) {
         ("purpose=sale&price_from=2&price_to=1", "price_to"),
         ("bedrooms_from=6", "bedrooms_from"),
         ("city=Goiania", "state"),
+        ("state=XX", "state"),
+        ("state=GO&city=%00", "city"),
+        ("state=GO&city=Goiania&district=%00", "district"),
         ("status=nope", "status"),
         ("per_page=101", "per_page"),
     ] {
