@@ -1,4 +1,4 @@
-import { legalVersion } from "../lib/legal";
+import { marketingConsentVersion } from "../lib/legal";
 import { countMail, emailCode, takeMail, whatsAppCode } from "./stack";
 import { button, call, expect, get, newPerson, signIn, signUpOwner, test } from "./test";
 
@@ -91,7 +91,7 @@ test("the marketing consent starts refused, and is given and withdrawn at any ti
   await page.reload();
   await expect(consent).toBeChecked();
   await expect(page.getByText(/^Autorizado em /)).toBeVisible();
-  expect(await get(context, "/marketing-consent")).toMatchObject({ granted: true, version: legalVersion.number });
+  expect(await get(context, "/marketing-consent")).toMatchObject({ granted: true, version: marketingConsentVersion });
 
   await consent.click();
   await expect(page.getByText("Autorização retirada.")).toBeVisible();

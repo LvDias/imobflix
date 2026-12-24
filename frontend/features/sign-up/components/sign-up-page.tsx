@@ -20,7 +20,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
-import { legalVersion, marketingConsentText } from "@/lib/legal";
+import { legalVersion, marketingConsentText, marketingConsentVersion } from "@/lib/legal";
 import { replaceDocument, useCurrentUser } from "@/lib/session";
 import { useCreateSignUp, useCurrentSignUp, useTermsInForce } from "../api/use-sign-up";
 import { FreshOnReturn } from "./fresh-on-return";
@@ -125,7 +125,7 @@ function SignUpForm({ creation }: { creation: ReturnType<typeof useCreateSignUp>
       await mutateAsync({
         ...values,
         terms_version: inForce,
-        marketing_consent_version: legalVersion.number,
+        marketing_consent_version: marketingConsentVersion,
       });
     } catch (failure) {
       const detail = failure instanceof ApiError ? failure.detail : undefined;

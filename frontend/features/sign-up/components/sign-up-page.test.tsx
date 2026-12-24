@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { legalVersion } from "@/lib/legal";
+import { legalVersion, marketingConsentVersion } from "@/lib/legal";
 import { replaceDocument } from "@/lib/session";
 import { server } from "@/test/server";
 import { saveSignUpDraft } from "./sign-up-draft";
@@ -119,7 +119,7 @@ describe("SignUpPage", () => {
         terms: true,
         terms_version: legalVersion.number,
         marketing_consent: false,
-        marketing_consent_version: legalVersion.number,
+        marketing_consent_version: marketingConsentVersion,
       },
     ]);
   });
