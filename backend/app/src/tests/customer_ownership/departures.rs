@@ -2404,7 +2404,10 @@ async fn nothing_of_a_held_customer_is_removed_emptied_or_handed_over(pool: PgPo
     ];
     let bia_id = member_of(&pool, &people[1]).await;
     let held = closing_questions::complete(&router, &of_bia, "52998224725").await;
-    let agencys = register(&router, &of_ana, "Cliente da imobiliária", Some("agency")).await;
+    let another_number = json!({
+        "name": "Cliente da imobiliária", "whatsapp": "62987654322", "ownership": "agency",
+    });
+    let agencys = create(&router, &of_ana, "/api/contacts", another_number).await;
     let uri = format!("/api/contacts/{agencys}");
     let give = with_version(&router, &of_ana, &uri, json!({ "assignee_id": bia_id })).await;
     let (status, answer) = call(&router, &of_ana, "PUT", &format!("{uri}/assignee"), give).await;
