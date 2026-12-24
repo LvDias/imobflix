@@ -12,9 +12,14 @@ const mailUrl = `http://localhost:${process.env.MAILPIT_UI_PORT ?? port + 5}/api
 const docker = (...args: string[]) =>
   execFileSync("docker", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
 
-/** Every test signs people up from the same IP, so the daily limits start over before each one. */
+/**
+ * Every test signs people up from the same IP, so the daily limits start over before each one.
+ * Not the ones of files: they are of a person and of an account, and another test would start them over halfway.
+ */
 export const resetLimits = () =>
-  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-qc", "TRUNCATE auth.rate_limits");
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-qc",
+    // The whole table at once: row by row it could cross with a request that holds the row of the IP.
+    "BEGIN; LOCK TABLE auth.rate_limits IN EXCLUSIVE MODE; DELETE FROM auth.rate_limits WHERE scope NOT LIKE 'app.file_uploads%'; COMMIT");
 
 /** Leaves the parts of a purchase as they were saved before each one had its own invoice: the date alone says it. */
 export const forgetInvoicesOf = (entryIds: string[]) =>

@@ -17,6 +17,7 @@ use utoipa::{OpenApi, ToSchema};
 use crate::channel_routes;
 use crate::deals::CustomersDealDirectory;
 use crate::finance_members::AuthFinanceMembers;
+use crate::uploads::{self, UploadLimits};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -32,8 +33,15 @@ use crate::finance_members::AuthFinanceMembers;
 )]
 pub struct ApiDoc;
 
-pub fn router(pool: PgPool, auth: AuthContext, customers: CustomersContext) -> Router {
-    let api = closed_api(pool, &auth, customers);
+pub fn router(
+    pool: PgPool,
+    auth: AuthContext,
+    customers: CustomersContext,
+    upload_limits: UploadLimits,
+) -> Router {
+    let api = routes(pool, &auth, customers);
+    let api = uploads::limit(api, upload_limits, auth.rate_limiter());
+    let api = channel_routes::close(api, channel_routes::OPEN);
     Router::new()
         .nest("/api", auth::protect(api, &auth))
         .fallback(async || UseCaseError::NotFound("route"))
@@ -41,6 +49,7 @@ pub fn router(pool: PgPool, auth: AuthContext, customers: CustomersContext) -> R
         .layer(middleware::map_response(no_store))
 }
 
+#[cfg(test)]
 pub fn closed_api(pool: PgPool, auth: &AuthContext, customers: CustomersContext) -> Router {
     channel_routes::close(routes(pool, auth, customers), channel_routes::OPEN)
 }

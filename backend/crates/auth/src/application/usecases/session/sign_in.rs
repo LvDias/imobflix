@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use shared_kernel::{UseCaseError, clock};
-use uuid::Uuid;
 
 use crate::application::limits::AuthLimits;
 use crate::application::ports::PasswordHasher;
@@ -24,7 +23,7 @@ pub struct SignInResponse {
 
 pub enum SignInOutcome {
     SignedIn(StartedSession),
-    VerificationRequired { user_id: Uuid },
+    VerificationRequired { user: User },
     SecondStepRequired { user: User },
 }
 
@@ -86,7 +85,7 @@ impl SignInUseCase {
 
         if !user.is_phone_verified() {
             return Ok(SignInResponse {
-                data: SignInOutcome::VerificationRequired { user_id: user.id() },
+                data: SignInOutcome::VerificationRequired { user },
             });
         }
         let two_factor = self
@@ -111,6 +110,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use async_trait::async_trait;
+    use uuid::Uuid;
 
     use super::*;
     use crate::application::repositories::fakes::{

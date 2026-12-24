@@ -8,6 +8,8 @@ use serde::Serialize;
 use time::Duration;
 use utoipa::ToSchema;
 
+const UNSTORABLE_TEXT: [&str; 2] = ["22021", "22P05"];
+
 #[derive(Debug, thiserror::Error)]
 pub enum UseCaseError {
     #[error("validation failed on {field:?}: {message}")]
@@ -223,6 +225,13 @@ impl UseCaseError {
 
 impl From<sqlx::Error> for UseCaseError {
     fn from(error: sqlx::Error) -> Self {
+        let code = error.as_database_error().and_then(|error| error.code());
+        if code.is_some_and(|code| UNSTORABLE_TEXT.contains(&code.as_ref())) {
+            return UseCaseError::Validation {
+                field: None,
+                message: "Este texto tem caracteres inválidos.".into(),
+            };
+        }
         UseCaseError::Internal(error.to_string())
     }
 }
@@ -267,6 +276,20 @@ impl IntoResponse for UseCaseError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[sqlx::test(migrations = false)]
+    async fn a_null_character_in_any_text_is_invalid_data(pool: sqlx::PgPool) {
+        let text = sqlx::query("SELECT $1::text").bind("Ana\0");
+        let json = sqlx::query("SELECT $1::jsonb").bind(serde_json::json!({ "name": "Ana\0" }));
+        for refused in [text.execute(&pool).await, json.execute(&pool).await] {
+            let error = UseCaseError::from(refused.unwrap_err());
+            assert_eq!(error.status(), StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(error.body().error.code, "validation_error");
+        }
+        let broken = sqlx::query("SELECT 1 / 0").execute(&pool).await;
+        let error = UseCaseError::from(broken.unwrap_err());
+        assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    }
 
     #[test]
     fn every_variant_maps_to_its_status_code_and_pt_br_message() {
