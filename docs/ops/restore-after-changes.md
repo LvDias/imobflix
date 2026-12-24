@@ -206,6 +206,8 @@ END $$;
 SQL
 ```
 
+**Before step 7, leave `DEPARTURE_WAIT_TERM_ENABLED` off, with a newer backup or with none,** even if it was on. An individual account created after the backup is lost, and the API would erase the documents of customers who wait for somebody who had already created it. Turn it on again only after the customers erased since the backup are erased again.
+
 If step 6 fails here, do not put `imobflix_before` back as the instructions there say: it is a backup, not the current database. If it ended with `ERROR`, nothing was applied, because it is one transaction: fix the cause and run step 6 again. If the connection was cut and you saw no `ERROR`, you cannot know, and it may still be writing: wait until the query of step 5 shows no connection to `imobflix`, put it aside as `imobflix_failed_<day>_<time>`, restore `old.dump` again and only then run step 6. If it fails again, keep the site closed and ask for help.
 
 **With none**, only if Luan decides to open. Restore `old.dump` with the last command above, cancel the open requests to erase a person and empty the chat with the command above, and run this before the deploy. It ends every session, cancels links and invitations, makes every password useless and locks every e-mail, so that a password reset never goes to an old address:

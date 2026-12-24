@@ -234,6 +234,10 @@ mod tests {
 
     #[async_trait]
     impl WaitingMailer for Mailer {
+        async fn tell_who_left(&self, _: Uuid, _: Uuid, _: i64) -> Result<(), UseCaseError> {
+            unreachable!("it goes out with the departure")
+        }
+
         async fn send(&self, email: &WaitingEmail) -> Result<(), UseCaseError> {
             refuse(*self.refuses.lock().unwrap() != Refuses::Nobody)?;
             self.sent.lock().unwrap().push(email.clone());
@@ -353,7 +357,7 @@ mod tests {
     ) {
         shared_kernel::migrate(&pool).await.unwrap();
         let fixture = fixture(&pool).await;
-        assert_eq!(fixture.run(0..=90).await, (vec![0, 60, 83, 89], None));
+        assert_eq!(fixture.run(0..=90).await, (vec![60, 83, 89], None));
         let (blocks, waits, listed, files) = erased(&pool, fixture.contact_id).await;
         assert_eq!((blocks, files), (None, 1));
         assert_eq!([waits, listed], ["document name", "document name"]);
@@ -410,7 +414,8 @@ mod tests {
         assert_eq!(fixture.run(0..=91).await.1, None);
         let (blocks, _, _, files) = erased(&pool, fixture.contact_id).await;
         assert_eq!((blocks.unwrap(), files), (vec!["document".into()], 0));
-        assert_eq!(fixture.run(92..=170).await.1, Some(151));
+        let of_bia = fixture.run(92..=170).await;
+        assert_eq!(of_bia, (vec![120, 143, 149], Some(151)));
         let files: i64 =
             sqlx::query_scalar("SELECT count(*) FROM customers.departure_package_files")
                 .fetch_one(&pool)

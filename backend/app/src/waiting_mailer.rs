@@ -14,15 +14,48 @@ pub struct EmailWaitingMailer {
     pub alert_email: Option<String>,
 }
 
+const SUBJECT: &str = "Clientes esperam por você no Imobflix";
+
+fn who_waits(customers: i64) -> String {
+    match customers {
+        1 => "1 cliente que você trouxe espera".into(),
+        many => format!("{many} clientes que você trouxe esperam"),
+    }
+}
+
+impl EmailWaitingMailer {
+    async fn address_of(&self, user_id: Uuid) -> Result<String, UseCaseError> {
+        sqlx::query_scalar("SELECT email FROM auth.users WHERE id = $1 AND deleted_at IS NULL")
+            .bind(user_id)
+            .fetch_optional(&self.pool)
+            .await?
+            .ok_or(UseCaseError::NotFound("user"))
+    }
+}
+
 #[async_trait]
 impl WaitingMailer for EmailWaitingMailer {
+    async fn tell_who_left(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+        customers: i64,
+    ) -> Result<(), UseCaseError> {
+        let message = EmailMessage {
+            id,
+            to: self.address_of(user_id).await?,
+            subject: SUBJECT.into(),
+            text: format!(
+                "Você saiu de uma imobiliária, e {} por você no Imobflix.\n\n\
+                 Para receber, crie a sua conta individual. É grátis:\n{}/criar-conta\n",
+                who_waits(customers),
+                self.web_url
+            ),
+        };
+        self.email_gateway.send(&message).await
+    }
+
     async fn send(&self, email: &WaitingEmail) -> Result<(), UseCaseError> {
-        let to: String =
-            sqlx::query_scalar("SELECT email FROM auth.users WHERE id = $1 AND deleted_at IS NULL")
-                .bind(email.user_id)
-                .fetch_optional(&self.pool)
-                .await?
-                .ok_or(UseCaseError::NotFound("user"))?;
         let day = email.last_day;
         let day = format!(
             "{:02}/{:02}/{}",
@@ -30,14 +63,11 @@ impl WaitingMailer for EmailWaitingMailer {
             u8::from(day.month()),
             day.year()
         );
-        let waiting = match email.customers {
-            1 => "1 cliente que você trouxe espera".to_string(),
-            many => format!("{many} clientes que você trouxe esperam"),
-        };
+        let waiting = who_waits(email.customers as i64);
         let message = EmailMessage {
             id: email.id,
-            to,
-            subject: "Clientes esperam por você no Imobflix".into(),
+            to: self.address_of(email.user_id).await?,
+            subject: SUBJECT.into(),
             text: format!(
                 "Você saiu de uma imobiliária, e {waiting} por você no Imobflix.\n\n\
                  CPF ou CNPJ, RG, endereço, data de nascimento, estado civil, profissão e arquivos \

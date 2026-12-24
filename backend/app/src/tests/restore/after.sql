@@ -107,6 +107,7 @@ INSERT INTO customers.departure_package_files (id, workspace_id, package_id, doc
 VALUES (id('q', 1), id('a', 1), id('p', 2), id('b', 3), '\x03', 'package-1', sha256('a'));
 INSERT INTO customers.departure_package_fields (workspace_id, package_id, block, value) VALUES (id('a', 1), id('p', 2), 'name', '\x04');
 INSERT INTO customers.departure_package_deals (workspace_id, departure_id, deal_id, content) VALUES (id('a', 1), id('x', 1), id('d', 8), '\x05');
+UPDATE customers.departures SET told_at = now() WHERE id = id('x', 1);
 UPDATE customers.departure_packages SET told_days = 7, warned_on = current_date, documents_erased_on = current_date, erased_blocks = '{document,files}'
  WHERE id = id('p', 1);
 INSERT INTO customers.departure_wait_emails (id, user_id, day, attempts, next_attempt_at, sent_at)

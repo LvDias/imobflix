@@ -9,6 +9,7 @@ use crate::application::usecases::contact_document::clean_up::CleanUpContactDocu
 use crate::application::usecases::departure::arrive::ArriveUseCase;
 use crate::application::usecases::departure::clean_up::CleanUpPackagesUseCase;
 use crate::application::usecases::departure::copy::CopyDeparturesUseCase;
+use crate::application::usecases::departure::tell::TellWhoLeftUseCase;
 use crate::application::usecases::departure::wait::WaitForAccountsUseCase;
 use crate::application::usecases::erasure::send_emails::SendErasureEmailsUseCase;
 use crate::application::usecases::erasure::settle::SettleErasuresUseCase;
@@ -17,8 +18,9 @@ use crate::application::usecases::privacy::erase_kept_values::EraseKeptValuesUse
 use crate::context::CustomersContext;
 use crate::infra::database::{
     PostgresArrivalRepository, PostgresContactDocumentRepository,
-    PostgresDeparturePackageRepository, PostgresErasureRequestRepository,
-    PostgresOwnerNoticeRepository, PostgresPrivacyRepository, PostgresWaitingTermRepository,
+    PostgresDepartureNoticeRepository, PostgresDeparturePackageRepository,
+    PostgresErasureRequestRepository, PostgresOwnerNoticeRepository, PostgresPrivacyRepository,
+    PostgresWaitingTermRepository,
 };
 
 const EMAIL_INTERVAL: Duration = Duration::from_secs(300);
@@ -66,7 +68,7 @@ pub fn erasures(context: &CustomersContext) -> SettleErasuresUseCase {
     }
 }
 
-/// Nothing starts these four: nobody leaves an agency yet.
+/// Nothing starts these five: nobody leaves an agency yet.
 pub fn departure_copies(context: &CustomersContext) -> CopyDeparturesUseCase {
     CopyDeparturesUseCase {
         packages: packages(context),
@@ -82,6 +84,18 @@ pub fn departure_arrivals(context: &CustomersContext) -> ArriveUseCase {
         )),
         members: context.members.clone(),
         storage: context.storage.clone(),
+    }
+}
+
+/// Starts with the route of the departure.
+pub fn departure_notices(
+    context: &CustomersContext,
+    mailer: Arc<dyn WaitingMailer>,
+) -> TellWhoLeftUseCase {
+    TellWhoLeftUseCase {
+        departures: Arc::new(PostgresDepartureNoticeRepository::new(context.pool.clone())),
+        members: context.members.clone(),
+        mailer,
     }
 }
 

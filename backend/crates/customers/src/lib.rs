@@ -17,7 +17,8 @@ pub use infra::database::{
 pub use infra::http::{ApiDoc, router};
 pub use infra::jobs::{
     apply_erasures, clean_up, departure_arrivals, departure_copies, departure_leftovers,
-    departure_waits, erasure_emails, erasures, owner_notice_emails, send_owner_notices,
+    departure_notices, departure_waits, erasure_emails, erasures, owner_notice_emails,
+    send_owner_notices,
 };
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {

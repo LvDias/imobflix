@@ -4,7 +4,8 @@ use time::{Date, Duration};
 /// these numbers.
 const DAYS_WAITING: i64 = 90;
 const DAYS_OF_WARNING: i64 = 7;
-const NOTICES: [i64; 4] = [1, DAYS_OF_WARNING, 30, DAYS_WAITING];
+/// Before the end. The one of the departure goes out with it.
+const NOTICES: [i64; 3] = [1, DAYS_OF_WARNING, 30];
 /// For who the e-mail never reaches: day 120.
 const DAYS_PAST_THE_END: i64 = 30;
 const DAYS_REFUSED: i64 = 3;
@@ -92,7 +93,7 @@ mod tests {
     }
 
     #[test]
-    fn the_notices_come_at_the_departure_and_30_7_and_1_days_before_the_end() {
+    fn the_notices_come_30_7_and_1_days_before_the_end() {
         let mut term = waiting();
         let mut told = Vec::new();
         for number in 0..=95 {
@@ -104,7 +105,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(told, [(0, 90), (60, 30), (83, 7), (89, 1)]);
+        assert_eq!(told, [(60, 30), (83, 7), (89, 1)]);
         assert_eq!(term.last_day(day(89)), date!(2027 - 01 - 18));
         assert!(!term.is_over(day(90)));
         assert!(term.is_over(day(91)));

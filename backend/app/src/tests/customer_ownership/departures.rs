@@ -2039,3 +2039,64 @@ async fn who_waits_without_an_account_is_told_without_names_and_keeps_all_after_
     assert!(mailer.send(&waiting).await.is_err(), "nobody has this id");
     assert!(mailer.alert(1).await.is_err(), "there is no address");
 }
+
+#[sqlx::test(migrations = false)]
+async fn who_left_is_told_of_every_customer_who_waits_and_again_when_a_held_one_leaves(
+    pool: PgPool,
+) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (agency_id, [_, bia, _]) = agency(&pool).await;
+    let of_bia = bia.sign_in(&router).await;
+    let bia_id = member_of(&pool, &bia).await;
+    let first = register(&router, &of_bia, "Cliente Inventada", Some("me")).await;
+    register(&router, &of_bia, "Outro Inventado", Some("me")).await;
+    let mine = preview(&router, &of_bia, "").await;
+    leave(&app, agency_id, &bia, bia_id, version(&mine))
+        .await
+        .unwrap();
+    // Neither has a document. One was still held in the agency.
+    let left = "UPDATE customers.departure_contacts SET left_at = $2 WHERE contact_id = $1";
+    let held = sqlx::query(left)
+        .bind(first)
+        .bind(None::<time::OffsetDateTime>);
+    held.execute(&pool).await.unwrap();
+
+    let emails = Arc::new(InMemoryEmailGateway::default());
+    let auth = auth_context(app.clone(), emails.clone(), Arc::default());
+    let mailer = EmailWaitingMailer {
+        pool: app.clone(),
+        email_gateway: emails.clone(),
+        web_url: "https://imobflix.example".into(),
+        alert_email: None,
+    };
+    let notices = customers::departure_notices(&customers_context(&app, &auth), Arc::new(mailer));
+    let now = clock::now();
+    emails.refuse(true);
+    notices.handle(now).await.unwrap();
+    emails.refuse(false);
+    notices.handle(now).await.unwrap();
+    assert_eq!(emails.sent().len(), 0, "not time to try again");
+    let later = now + Duration::from_secs(3600);
+    let (one, other) = tokio::join!(notices.handle(later), notices.handle(later));
+    one.unwrap();
+    other.unwrap();
+    let sent = emails.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].to, bia.email);
+    assert_eq!(
+        sent[0].text,
+        "Você saiu de uma imobiliária, e 1 cliente que você trouxe espera por você no Imobflix.\n\n\
+         Para receber, crie a sua conta individual. É grátis:\nhttps://imobflix.example/criar-conta\n"
+    );
+
+    let released = later + Duration::from_secs(24 * 3600);
+    let release = sqlx::query(left).bind(first).bind(released);
+    release.execute(&pool).await.unwrap();
+    for _ in 0..2 {
+        notices.handle(released).await.unwrap();
+    }
+    let sent = emails.sent();
+    assert_eq!(sent.len(), 2);
+    assert!(sent[1].text.contains("2 clientes que você trouxe esperam"));
+}

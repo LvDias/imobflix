@@ -58,6 +58,7 @@ SELECT what FROM (VALUES
 ('the documents erased at the end of the wait stay erased, and who was told is not told again',
     (SELECT warned_on IS NOT NULL AND documents_erased_on IS NOT NULL AND erased_blocks = '{document,files}' AND told_days = 7
        FROM customers.departure_packages WHERE id = id('p', 1))
-    AND (SELECT count(*) FROM customers.departure_wait_emails WHERE sent_at IS NOT NULL) = 1),
+    AND (SELECT count(*) FROM customers.departure_wait_emails WHERE sent_at IS NOT NULL) = 1
+    AND (SELECT told_at IS NOT NULL FROM customers.departures WHERE id = id('x', 1))),
 ('nothing sent goes out again', (SELECT bool_and(processed_at IS NOT NULL) FROM kernel.outbox) AND (SELECT bool_and(sent_at IS NOT NULL) FROM finance.charge_emails))
 ) checks (what, ok) WHERE ok IS NOT TRUE;

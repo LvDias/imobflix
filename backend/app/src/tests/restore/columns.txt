@@ -49,7 +49,7 @@ customers.departure_package_fields: block changed_on package_id value workspace_
 customers.departure_package_files: details document_id id package_id sha256 storage_key workspace_id
 customers.departure_packages: arrived_at checked_at contact_id content departure_id documents_erased_on erased_at erased_blocks id refused_since told_days warned_on workspace_id
 customers.departure_wait_emails: attempts day id next_attempt_at provider_worked sent_at user_id
-customers.departures: ended_by_member_id hold_days id left_at member_id user_id workspace_id
+customers.departures: ended_by_member_id hold_days id left_at member_id next_tell_at tell_attempts told_at user_id workspace_id
 customers.erasure_closings: closed_by_member_id closing_id confirmed_at confirmed_by_member_id deal_id recorded_at request_id workspace_id
 customers.erasure_request_emails: attempts contact_id day id member_id next_attempt_at sent_at workspace_id
 customers.erasure_requests: attach_until attached_at attached_by_member_id attachment_key attachment_sha256 block broker_member_id cancelled_by_member_id closed_at closing_refused_at closing_refused_by_member_id contact_id contest_reason contest_until contested_at contested_by_member_id created_at document_id id question_since question_told_on reason requested_by_member_id requested_by_user_id retained_until status target term_told_at workspace_id

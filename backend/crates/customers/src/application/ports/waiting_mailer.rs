@@ -14,6 +14,13 @@ pub struct WaitingEmail {
 
 #[async_trait]
 pub trait WaitingMailer: Send + Sync {
+    /// On the day of the departure. It never speaks of a term.
+    async fn tell_who_left(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+        customers: i64,
+    ) -> Result<(), UseCaseError>;
     /// The address is read now, not at the departure.
     async fn send(&self, email: &WaitingEmail) -> Result<(), UseCaseError>;
     /// Tells the operation how many people were not reached today.

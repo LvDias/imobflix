@@ -165,7 +165,8 @@ With a row there, keep the new indexes or restore the backup made before the dep
 `usecases/departure::WaitForAccountsUseCase` tells the person and, at the end, erases the documents of the package. The numbers are in `enterprise/entities/waiting_term.rs`. Nothing starts it: `DEPARTURE_WAIT_TERM_ENABLED` is refused while the erasure of the originals (criterion 74) does not exist.
 
 - **90 days for each customer,** in days of São Paulo, from the day they left the agency. On day 90 they arrive whole; the documents go on day 91.
-- **Notices** at the departure and 30, 7 and 1 days before, one e-mail a day for each person, with the nearest date and how many customers have it. One with another date is told on another day. No name of a customer or of the agency.
+- **The e-mail of the departure** goes out with it, on every departure, and has no switch and no term (`TellWhoLeftUseCase`). It counts every customer who waits, also without documents. Who was held and leaves later makes it go out again, with the new count. When the term is turned on, this e-mail must also say the date.
+- **Notices of the term** 30, 7 and 1 days before, one e-mail a day for each person, with the nearest date and how many customers have it. One with another date is told on another day. No name of a customer or of the agency.
 - **At least 7 days from the warning,** also for who already waited when this is turned on: the date in the e-mail is then 7 days ahead, not the past one.
 - **When the warning is refused,** the operation gets an e-mail (`ALERT_EMAIL`), the first time and on every day of the warning. The documents go at most on day 120, after 3 days of trying. A day counts only when that alert went out: it proves that the provider was working. Without it the limit moves one day.
 - **It never runs for who owns an individual account,** also when the arrival keeps failing. That is read again with the package locked.

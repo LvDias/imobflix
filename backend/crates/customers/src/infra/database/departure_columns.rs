@@ -144,7 +144,7 @@ const DECIDED: &[Decided] = &[
         table: "departures",
         goes: "",
         goes_on_a_condition: "",
-        stays: "ended_by_member_id hold_days id left_at member_id user_id workspace_id",
+        stays: "ended_by_member_id hold_days id left_at member_id next_tell_at tell_attempts told_at user_id workspace_id",
     },
     // What the agency answered about its own 5 years, and who answered.
     Decided {
