@@ -137,6 +137,24 @@ it("sends the account of the page in reads and writes", async () => {
   ]);
 });
 
+it("repeats a write after renewing the session with the same account and body", async () => {
+  const { write } = await openPage();
+  const calls: unknown[] = [];
+  server.use(
+    http.post("*/api/sessions/refresh", () => {
+      calls.push("refresh");
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.patch("*/api/contacts/:id", async ({ request }) => {
+      calls.push([request.headers.get("X-Workspace-Id"), await request.json()]);
+      return calls.length === 1 ? new HttpResponse(null, { status: 401 }) : HttpResponse.json({ data: {} });
+    }),
+  );
+  expect((await write()).response.status).toBe(200);
+  expect(calls).toEqual([["conta-a", { version: 1 }], "refresh", ["conta-a", { version: 1 }]]);
+  expect(replaceDocument).not.toHaveBeenCalled();
+});
+
 it("stops the page when the account changed, and keeps the typed text to be copied", async () => {
   const { read, write, client } = await openPage();
   current = at("conta-b");

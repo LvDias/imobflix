@@ -50,14 +50,21 @@ Asked by the Maestro; the values were chosen by the developer of the task, and a
 **Assumed by the Maestro; Luan may revisit:**
 
 - **T4 goes out in two deliveries.** T4a (the rule, the deadline, the acceptances and the new index) keeps `members_user_key`. T4b drops it, and is merged only after Luan says that `main` was published and which commit is in production.
+- **Both conditions of Luan are met** (2026-12-23, relayed by the Maestro): he published `9bbec372`, whose backend is the one of `158c66e7`, the version of the live switch tests; and he said yes to a person taking part in more than one account, already with agencies turned off.
 - **The new index is `(user_id, workspace_id)`,** not the reverse: the rule is the same, and every request looks up the memberships of a person.
 - **Each acceptance is a row of `auth.rule_acceptances`,** never changed or erased. Accepting a new deadline keeps the proof of the one before.
 - **A new deadline also holds for invitations already sent** and not yet accepted. If it changed after the person opened the page, the acceptance is refused and the page shows the new number.
+- **A person sends at most 40 invitation e-mails a day, across all their accounts,** besides the 20 of each account. With several accounts, the limit per account alone would let one person send hundreds from our domain.
 
 **For whoever writes the legal texts, before agencies are turned on:** the whole text of version 1, whether ticking the box is enough, and what to keep as proof. [confirmar]
 
 Taken by the developer of the task; reversible:
 
+- **The 10 accounts of criterion 78 count agencies only,** closed ones included. The individual account is limited to one by itself.
+- **One 500 without a known cause, accepted by the Maestro.** On 2026-12-23, running the suites of the previous version (`90dc4de`) on the database without `members_user_key`, the test `what_the_broker_brought_is_not_merged_emptied_or_left_by_others` got a 500 once, when registering a customer. The reason was not recorded.
+  - Discarded: a defect that repeats (10 runs alone and 4 whole runs of `auth` and `app` without it); a dependence on the index (no query names it or uses it in `ON CONFLICT`); a pause of the tests under load (a run frozen for 70 seconds passed).
+  - Not proved: a connection cut by the test environment, seen once in another test.
+  - What decides is the live swap with the real image: any 500 in the log of the API stops T4b. Since then a failing test prints the reason of its internal errors.
 - **An agency without a deadline takes nobody in** until the owner sets one. The API never assumes 90.
 - **Any member of an agency reads its rule;** only the owner changes the deadline.
 
@@ -846,3 +853,8 @@ Accepted recommendations worth naming: no birth date in the broker profile; spec
 - A removed card stays selectable in the debt that already uses it, because the API accepts it.
 - The table of card debts starts at 1280 px, and the two columns of Patrimônio too: with the menu open, neither fits at 1024 px.
 - The balance of a debt cannot be zero, so its help says "Quitou? Exclua a dívida."
+
+### Several accounts screens (T4b). Assumed by Maestro; Luan may revisit
+
+- After creating an account or accepting an invitation, the buttons are "Abrir a conta" and "Ficar na conta atual", not "Ir para {conta}": a name may have 80 characters. The names of both accounts are right above, and describe the buttons to screen readers.
+- "Criar imobiliária" and "Criar conta individual" are only in the list of accounts, not in "Escolha uma conta".
