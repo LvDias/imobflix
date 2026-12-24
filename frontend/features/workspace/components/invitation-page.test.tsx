@@ -342,6 +342,44 @@ describe("InvitationPage", () => {
       ]);
     });
 
+    it.each([
+      ["already accepted", () => fail(409)],
+      ["no longer valid", () => fail(404)],
+      ["to another e-mail", () => invitation({ ...other, viewer: "other_email" })],
+    ])("never says that the one asked about was accepted when the other is %s", async (_, kept) => {
+      server.use(
+        agency(),
+        accept(() => {
+          server.use(http.get(url, kept));
+          return fail(409, null, "Erro", "invitation_changed");
+        }),
+      );
+      renderPage(<InvitationPage />);
+      await userEvent.click(await box());
+      await click("Aceitar convite");
+      expect(await screen.findByRole("heading", { level: 1, name: "Nada foi aceito" })).toHaveFocus();
+      expect(
+        screen.getByText(
+          "Você abriu outro convite neste navegador. Para aceitar o da conta Corretora Exemplo, abra o link dele de novo.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/já aceitou|não vale mais|outro e-mail/)).not.toBeInTheDocument();
+      await click("Ir para o Início");
+      expect(replaceDocument).toHaveBeenCalledWith("/");
+    });
+
+    it("keeps the invitation of another e-mail when refusing the one the page shows", async () => {
+      const dismissed = vi.fn(() => new HttpResponse(null, { status: 204 }));
+      server.use(agency(), http.delete(url, dismissed));
+      renderPage(<InvitationPage />);
+      await box();
+      server.use(http.get(url, () => invitation({ ...other, viewer: "other_email" })));
+      await click("Agora não");
+      expect(await screen.findByRole("heading", { level: 1, name: "Nada foi recusado" })).toBeInTheDocument();
+      expect(screen.getByText(/Para recusar o da conta Corretora Exemplo, abra o link dele de novo\./)).toBeInTheDocument();
+      expect(dismissed).not.toHaveBeenCalled();
+    });
+
     it("does not refuse the invitation of another tab, only what the page shows", async () => {
       const dismissed = vi.fn(() => new HttpResponse(null, { status: 204 }));
       server.use(agency(), http.delete(url, dismissed));
