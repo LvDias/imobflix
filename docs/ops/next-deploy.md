@@ -14,7 +14,7 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 
 | Subject | What to do |
 |---|---|
-| Variables | None to add, none renamed. Leave `AGENCY_CREATION_ENABLED` out, so that agencies stay off, and `PERSON_EVENT_RETENTION_DAYS` too, so that nothing is erased (`deploy.md`, section 3) |
+| Variables | None to add, none renamed. Leave `AGENCY_CREATION_ENABLED` out, so that agencies stay off, and `PERSON_EVENT_RETENTION_DAYS` too, so that nothing is erased (`deploy.md`, section 2) |
 | Service names | Already `imobflix-<name>` in the branch of #42 |
 | Migrations | Customers, finance, the active account in the sessions, the kind of each account (the existing ones become individual), the record of each person and the rule of an agency, with its deadline and who accepted it. They only add. `imobflix-migrate` applies them alone |
 | Volumes | The same four |
