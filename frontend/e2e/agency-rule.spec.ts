@@ -47,15 +47,18 @@ const shot = (page: Page, name: string, fullPage = true) =>
   process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage }) : undefined;
 
 async function invite(page: Page) {
-  const api = { rule: { text_version: 1, hold_days: 90 }, sent: [] as unknown[] };
+  const api = { id: "0193e0a0-0000-7000-8000-0000000000e1", name: agency, rule: { text_version: 1, hold_days: 90 }, sent: [] as unknown[] };
   await page.route("**/api/me", (route) => route.fulfill({ json: { data: { ...owner, workspace: null, workspaces: [] } } }));
   await page.route("**/api/opened-invitation", (route) =>
     route.fulfill({
-      json: { data: { workspace_name: agency, workspace_kind: "agency", role: "broker", viewer: "recipient", rule: api.rule } },
+      json: { data: { id: api.id, workspace_name: api.name, workspace_kind: "agency", role: "broker", viewer: "recipient", rule: api.rule } },
     }),
   );
   await page.route("**/api/opened-invitation/accept", (route) => {
-    const { rule } = route.request().postDataJSON();
+    const { invitation_id, rule } = route.request().postDataJSON();
+    if (invitation_id !== api.id) {
+      return route.fulfill({ status: 409, json: { error: { code: "invitation_changed", field: null, message: "Outro convite." } } });
+    }
     api.sent.push(rule);
     return rule.hold_days === api.rule.hold_days
       ? route.fulfill({ json: { data: { id: "conta", name: agency, role: "admin" } } })
@@ -81,6 +84,23 @@ for (const width of [360, 1280]) {
         await expect(page.getByText("Marque a caixa para aceitar o convite.")).toBeVisible();
         await expectAccessible(page, width);
         await shot(page, `convite-${at}`);
+      });
+
+      test("another invitation opened meanwhile is shown, and nothing is accepted", async ({ page }) => {
+        const api = await invite(page);
+        await page.goto("/convite");
+        await box(page).check();
+        api.id = "0193e0a0-0000-7000-8000-0000000000e2";
+        api.name = "I".repeat(80);
+        await button(page, "Aceitar convite").click();
+        const notice = page.getByRole("alert").filter({ hasText: "Nada foi aceito." });
+        await expect(notice).toBeVisible();
+        await expect(notice).toBeInViewport({ ratio: 1 });
+        await expect(notice).toContainText(api.name);
+        await expect(box(page)).not.toBeChecked();
+        expect(api.sent).toEqual([]);
+        await expectAccessible(page, width);
+        await shot(page, `outro-convite-${at}`, false);
       });
 
       test("the deadline of the owner has no axe violations", async ({ page }) => {
