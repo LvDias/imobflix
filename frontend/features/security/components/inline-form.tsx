@@ -1,9 +1,10 @@
 import { FormAlert } from "@/components/shared/form-alert";
 import { Button } from "@/components/ui/button";
+import { focusOnPage } from "./use-form-focus";
 
 export const buttonClass = "h-11 w-full md:h-9 md:w-auto";
 
-const focusFirstInput = (form: HTMLFormElement | null) => form?.querySelector("input")?.focus();
+const focusFirstInput = (form: HTMLFormElement | null) => focusOnPage(form?.querySelector("input"));
 
 export function InlineForm({
   alert,

@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { CodeField } from "@/components/shared/code-field";
-import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { failureText } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { PasswordField } from "@/components/shared/password-field";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import { useStartTwoFactor, type TwoFactorSetup as Setup, type useConfirmTwoFact
 import { CopyButton } from "@/components/shared/copy-button";
 import { codeSchema, currentPasswordSchema, refusedField } from "./fields";
 import { buttonClass, InlineForm } from "./inline-form";
+import { focusOnPage, isUnderDialog } from "./use-form-focus";
 
 export function TwoFactorSetup({
   confirm,
@@ -85,7 +86,7 @@ function PasswordStep({
       onStarted(await mutateAsync(current_password));
     } catch (failure) {
       const refused = refusedField(failure);
-      if (refused) setError("current_password", { message: refused.message }, { shouldFocus: true });
+      if (refused) setError("current_password", { message: refused.message }, { shouldFocus: !isUnderDialog() });
       if (failure instanceof ApiError && failure.status === 409 && (await isOnNow())) onAlreadyOn();
     }
   });
@@ -119,7 +120,7 @@ function KeyStep({ setup, onContinue, onCancel }: { setup: Setup; onContinue: ()
   const [showQr, setShowQr] = useState(false);
   return (
     <div className="space-y-4">
-      <h3 ref={focusOnMount} tabIndex={-1} className="font-semibold">
+      <h3 ref={focusOnPage} tabIndex={-1} className="font-semibold">
         Etapa 2 de 4: adicione ao aplicativo
       </h3>
       <p className="text-sm">Use um aplicativo autenticador, como o Google Authenticator.</p>
@@ -188,7 +189,7 @@ function CodeStep({
       if (!(failure instanceof Error)) return;
       if (refusedField(failure)) {
         setError("code", { message: "Código incorreto. Confira também se o horário do celular está certo." });
-        setFocus("code", { shouldSelect: true });
+        if (!isUnderDialog()) setFocus("code", { shouldSelect: true });
         return;
       }
       const status = failure instanceof ApiError ? failure.status : 0;
@@ -209,7 +210,7 @@ function CodeStep({
       onSubmit={submit}
       onCancel={onCancel}
     >
-      <h3 ref={focusOnMount} tabIndex={-1} className="font-semibold">
+      <h3 ref={focusOnPage} tabIndex={-1} className="font-semibold">
         Etapa 3 de 4: confirme o código
       </h3>
       <FormField label="Código do aplicativo" error={formState.errors.code?.message}>

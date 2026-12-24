@@ -364,3 +364,123 @@ test("the copy of the own data is saved as a file, and nothing of it stays in th
   await expect(button(page, "Baixar meus dados")).toBeFocused();
   await expect(page).toHaveURL("/configuracoes/seguranca");
 });
+
+type Answer = {
+  path: string;
+  landing: string;
+  width: number;
+  refusal?: (route: Route) => unknown;
+  holdsReads?: boolean;
+};
+
+/** Opens the chat while the answer of `path` is on its way, and lets it arrive. */
+async function answerUnderTheChat(
+  { page, context }: { page: Page; context: BrowserContext },
+  { path, landing, refusal, width, holdsReads = false }: Answer,
+  send: () => Promise<void>,
+) {
+  await mockSecurity(context);
+  await withConversations(context);
+  let arrive = () => {};
+  const arrived = new Promise<void>((resolve) => (arrive = resolve));
+  await openPage(page, width);
+  await context.route(path, async (route) => {
+    if (route.request().method() === "GET" && !holdsReads) return route.fallback();
+    await arrived;
+    return refusal ? refusal(route) : route.fallback();
+  });
+  await send();
+  // Nothing is touched inside the chat: only then its own focus trap is not armed yet.
+  const entry = button(page, "Ajuda com IA").filter({ visible: true });
+  await entry.click();
+  const focused = page.getByRole("dialog", { name: "Ajuda com IA" }).locator(":focus");
+  await expect(focused).toHaveCount(1);
+  arrive();
+  await expect(page.getByText(landing)).toBeVisible();
+  await expect(focused).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(entry).toBeFocused();
+  await expect(page.getByText(landing)).toBeVisible();
+}
+
+const wrongPassword = (route: Route) =>
+  refuse(route, 422, "validation_error", "current_password", "Senha incorreta.");
+const wrongCode = (route: Route) => refuse(route, 422, "code_invalid", "code");
+const wrongCodeText = "Código incorreto. Confira também se o horário do celular está certo.";
+
+for (const width of [360, 1280]) {
+  for (const { answer, path, landing, refusal } of [
+    { answer: "the key", path: "**/api/two-factor", landing: "Etapa 2 de 4: adicione ao aplicativo" },
+    { answer: "a wrong password", path: "**/api/two-factor", landing: "Senha incorreta.", refusal: wrongPassword },
+    {
+      answer: "the recovery codes",
+      path: "**/api/two-factor/confirm",
+      landing: "Etapa 4 de 4: guarde os códigos de recuperação",
+    },
+    { answer: "a wrong code", path: "**/api/two-factor/confirm", landing: wrongCodeText, refusal: wrongCode },
+    {
+      answer: "an expired setup",
+      path: "**/api/two-factor/confirm",
+      landing: "Esta ativação não vale mais. Comece de novo.",
+      refusal: (route: Route) => refuse(route, 409, "conflict"),
+    },
+  ]) {
+    test(`${answer} arriving under the open chat leaves the focus in it at ${width}px`, async ({ page, context }) => {
+      await answerUnderTheChat({ page, context }, { path, landing, refusal, width }, async () => {
+        await button(page, "Ativar").click();
+        await page.getByLabel("Senha atual").fill("senha");
+        await page.keyboard.press("Enter");
+        if (!path.endsWith("/confirm")) return;
+        await button(page, "Continuar").click();
+        await page.getByLabel("Código do aplicativo").fill("123456");
+        await page.keyboard.press("Enter");
+      });
+    });
+  }
+
+  for (const { form, path, fields } of [
+    { form: "Alterar senha", path: "**/api/password", fields: { "Nova senha": "Senha-Inventada-9" } },
+    { form: "Alterar e-mail", path: "**/api/contact-changes/email", fields: { "Novo e-mail": "nova@exemplo.com" } },
+    { form: "Alterar celular", path: "**/api/contact-changes/phone", fields: { "Novo celular com DDD": "62900000009" } },
+    { form: "Baixar meus dados", path: "**/api/me/data-copy", fields: {} },
+  ]) {
+    test(`${form}: a wrong password under the open chat leaves the focus in it at ${width}px`, async ({ page, context }) => {
+      const answer = { path, landing: "Senha incorreta.", refusal: wrongPassword, width };
+      await answerUnderTheChat({ page, context }, answer, async () => {
+        await button(page, form).click();
+        for (const [label, value] of Object.entries(fields)) await page.getByLabel(label).fill(value);
+        await page.getByLabel("Senha atual").fill("senha");
+        await page.keyboard.press("Enter");
+      });
+    });
+  }
+
+  for (const [form, address, code] of [
+    ["Alterar e-mail", "Novo e-mail", "Código do e-mail"],
+    ["Alterar celular", "Novo celular com DDD", "Código do celular"],
+  ] as const) {
+    test(`${form}: a wrong code under the open chat leaves the focus in it at ${width}px`, async ({ page, context }) => {
+      const answer = { path: "**/api/contact-changes/*/confirm", landing: "Código incorreto.", width };
+      const refusal = (route: Route) => refuse(route, 422, "code_invalid", "code", "Código incorreto.");
+      await answerUnderTheChat({ page, context }, { ...answer, refusal }, async () => {
+        await button(page, form).click();
+        await page.getByLabel(address).fill(form === "Alterar e-mail" ? "nova@exemplo.com" : "62900000009");
+        await page.getByLabel("Senha atual").fill("senha");
+        await page.keyboard.press("Enter");
+        await page.getByLabel(code).fill("123456");
+        await page.keyboard.press("Enter");
+      });
+    });
+  }
+
+  test(`the own data failing to open under the open chat leaves the focus in it at ${width}px`, async ({ page, context }) => {
+    const answer = {
+      path: "**/api/me/data-copy",
+      landing: "Não foi possível abrir o pedido do arquivo.",
+      refusal: (route: Route) => refuse(route, 500),
+      holdsReads: true,
+      width,
+    };
+    await answerUnderTheChat({ page, context }, answer, () => button(page, "Baixar meus dados").click());
+  });
+}
