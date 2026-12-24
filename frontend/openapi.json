@@ -2087,6 +2087,16 @@
         "operationId": "listOwnershipReviews",
         "parameters": [
           {
+            "name": "owner_id",
+            "in": "query",
+            "description": "Id of the member who brought the contacts.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -5082,6 +5092,232 @@
           },
           "422": {
             "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/departure-preview": {
+      "get": {
+        "tags": [
+          "departure"
+        ],
+        "operationId": "previewDeparture",
+        "parameters": [
+          {
+            "name": "member_id",
+            "in": "query",
+            "description": "Of someone else, for owner and admin. Without it, who asks.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What would go, wait and stay if this person left the agency today. Changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeparturePreviewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an agency, about the owner, or about someone else without being owner or admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not an active member of this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/departure-preview/customers": {
+      "get": {
+        "tags": [
+          "departure"
+        ],
+        "operationId": "listDepartureCustomers",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "goes",
+                "stays"
+              ]
+            }
+          },
+          {
+            "name": "text",
+            "in": "query",
+            "description": "Part of the name.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "By name, only about who asks. The held ones are in the preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepartureCustomerListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an agency, or the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/departure-preview/customers/{id}": {
+      "get": {
+        "tags": [
+          "departure"
+        ],
+        "operationId": "getDepartureCustomer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What of this customer goes and what stays: names of fields and files, never a value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepartureCustomerResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an agency, or the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a customer that who asks brought",
             "content": {
               "application/json": {
                 "schema": {
@@ -21545,6 +21781,50 @@
           }
         }
       },
+      "ContestReasonDto": {
+        "type": "string",
+        "enum": [
+          "lost",
+          "left_documentation"
+        ]
+      },
+      "ContestableDealDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason",
+          "happened_on"
+        ],
+        "properties": {
+          "contact": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DepartureContactDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "happened_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "property_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ContestReasonDto"
+          }
+        }
+      },
       "ConversationDetailDto": {
         "allOf": [
           {
@@ -22551,6 +22831,294 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "DepartureAmountDto": {
+        "type": "object",
+        "required": [
+          "customers",
+          "deals"
+        ],
+        "properties": {
+          "customers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "deals": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "DepartureClosedDealDto": {
+        "type": "object",
+        "required": [
+          "closed_on"
+        ],
+        "properties": {
+          "closed_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "property_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "DepartureContactDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "DepartureCustomerDetailDto": {
+        "type": "object",
+        "description": "has_mixed_deal: a deal the reader opens also has someone who is not their customer",
+        "required": [
+          "goes",
+          "stays",
+          "has_mixed_deal"
+        ],
+        "properties": {
+          "goes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoingItemDto"
+            }
+          },
+          "has_mixed_deal": {
+            "type": "boolean"
+          },
+          "stays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StayingItemDto"
+            }
+          }
+        }
+      },
+      "DepartureCustomerDto": {
+        "type": "object",
+        "description": "closed_deals stay in the agency, and the person keeps these two facts",
+        "required": [
+          "id",
+          "name",
+          "deals",
+          "closed_deals"
+        ],
+        "properties": {
+          "closed_deals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DepartureClosedDealDto"
+            }
+          },
+          "deals": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "DepartureCustomerListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DepartureCustomerDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "DepartureCustomerResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DepartureCustomerDetailDto"
+          }
+        }
+      },
+      "DepartureDocumentDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DocumentKindDto"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "DepartureMemberDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "DeparturePreviewDto": {
+        "type": "object",
+        "description": "version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone",
+        "required": [
+          "version",
+          "goes",
+          "held",
+          "stays",
+          "attended_by_colleagues",
+          "removed_customers",
+          "held_deals",
+          "contestable_deals"
+        ],
+        "properties": {
+          "attended_by_colleagues": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "contestable_deals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContestableDealDto"
+            }
+          },
+          "documents_kept_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "goes": {
+            "$ref": "#/components/schemas/DepartureAmountDto"
+          },
+          "held": {
+            "$ref": "#/components/schemas/DepartureAmountDto"
+          },
+          "held_deals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeldDealDto"
+            }
+          },
+          "held_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "hold_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "member": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DepartureMemberDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ownership_reviews": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DepartureReviewsDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "removed_customers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "stays": {
+            "$ref": "#/components/schemas/DepartureAmountDto"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "DeparturePreviewResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DeparturePreviewDto"
+          }
+        }
+      },
+      "DepartureReviewsDto": {
+        "type": "object",
+        "required": [
+          "total",
+          "repeated"
+        ],
+        "properties": {
+          "repeated": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -24362,6 +24930,45 @@
           "yearly"
         ]
       },
+      "GoingItemDto": {
+        "type": "object",
+        "description": "Either field or document. changed_on: the day the agency changed it. is_my_value: false when the value of today goes instead of the one this person recorded",
+        "required": [
+          "is_my_value"
+        ],
+        "properties": {
+          "changed_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "document": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DepartureDocumentDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "field": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DataBlockDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_my_value": {
+            "type": "boolean"
+          }
+        }
+      },
       "HealthResponse": {
         "type": "object",
         "required": [
@@ -24372,6 +24979,102 @@
             "type": "string"
           }
         }
+      },
+      "HeldDealDto": {
+        "type": "object",
+        "description": "contact and property_title are null when the reader cannot see them. other_deals leave the agency now too, and arrive with the customer",
+        "required": [
+          "id",
+          "customer_is_mine",
+          "reasons",
+          "other_deals"
+        ],
+        "properties": {
+          "contact": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DepartureContactDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "customer_is_mine": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "other_deals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OtherDealDto"
+            }
+          },
+          "property_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeldReasonDto"
+            }
+          }
+        }
+      },
+      "HeldReasonDto": {
+        "type": "object",
+        "description": "ended_on and ended_as are null while the reason still holds",
+        "required": [
+          "reason",
+          "recorded_on"
+        ],
+        "properties": {
+          "ended_as": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HoldEndDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ended_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/HoldReasonDto"
+          },
+          "recorded_on": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "HoldEndDto": {
+        "type": "string",
+        "enum": [
+          "withdrawn",
+          "lost",
+          "removed"
+        ]
+      },
+      "HoldReasonDto": {
+        "type": "string",
+        "enum": [
+          "proposal",
+          "documentation"
+        ]
       },
       "IdentificationBody": {
         "type": "object",
@@ -25969,6 +26672,24 @@
           "carried",
           "zero"
         ]
+      },
+      "OtherDealDto": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "property_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "OwnWorkspaceDto": {
         "type": "object",
@@ -29429,6 +30150,47 @@
           },
           "situation": {
             "$ref": "#/components/schemas/LineSituationDto"
+          }
+        }
+      },
+      "StayReasonDto": {
+        "type": "string",
+        "enum": [
+          "recorded_by_the_agency",
+          "closed_deal",
+          "contract",
+          "names_someone_else"
+        ]
+      },
+      "StayingItemDto": {
+        "type": "object",
+        "description": "Either field or document",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "document": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DepartureDocumentDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "field": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DataBlockDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/StayReasonDto"
           }
         }
       },

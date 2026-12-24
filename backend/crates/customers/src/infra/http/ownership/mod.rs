@@ -195,7 +195,7 @@ async fn list_ownership_reviews(
 ) -> Result<Json<OwnershipReviewListResponse>, UseCaseError> {
     let Query(query) = query?;
     let page = PageRequest::new(query.page, query.per_page)?;
-    let response = state.list.handle(&actor, page).await?;
+    let response = state.list.handle(&actor, query.owner_id, page).await?;
     Ok(Json(OwnershipReviewListResponse::new(
         response.data,
         response.meta,

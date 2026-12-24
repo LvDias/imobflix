@@ -806,6 +806,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/departure-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["previewDeparture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/departure-preview/customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDepartureCustomers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/departure-preview/customers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getDepartureCustomer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/erasure-requests": {
         parameters: {
             query?: never;
@@ -3749,6 +3797,17 @@ export interface components {
             is_attached: boolean;
             reason: string;
         };
+        /** @enum {string} */
+        ContestReasonDto: "lost" | "left_documentation";
+        ContestableDealDto: {
+            contact?: components["schemas"]["DepartureContactDto"] | null;
+            /** Format: date */
+            happened_on: string;
+            /** Format: uuid */
+            id: string;
+            property_title?: string | null;
+            reason: components["schemas"]["ContestReasonDto"];
+        };
         ConversationDetailDto: components["schemas"]["ConversationDto"] & {
             messages: components["schemas"]["ConversationMessageDto"][];
         };
@@ -3999,6 +4058,80 @@ export interface components {
             /** Format: uuid */
             id: string;
             payoff?: components["schemas"]["PayoffDto"] | null;
+        };
+        DepartureAmountDto: {
+            customers: number;
+            deals: number;
+        };
+        DepartureClosedDealDto: {
+            /** Format: date */
+            closed_on: string;
+            property_title?: string | null;
+        };
+        DepartureContactDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        /** @description has_mixed_deal: a deal the reader opens also has someone who is not their customer */
+        DepartureCustomerDetailDto: {
+            goes: components["schemas"]["GoingItemDto"][];
+            has_mixed_deal: boolean;
+            stays: components["schemas"]["StayingItemDto"][];
+        };
+        /** @description closed_deals stay in the agency, and the person keeps these two facts */
+        DepartureCustomerDto: {
+            closed_deals: components["schemas"]["DepartureClosedDealDto"][];
+            deals: number;
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        DepartureCustomerListResponse: {
+            data: components["schemas"]["DepartureCustomerDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        DepartureCustomerResponse: {
+            data: components["schemas"]["DepartureCustomerDetailDto"];
+        };
+        DepartureDocumentDto: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["DocumentKindDto"];
+            name: string;
+        };
+        DepartureMemberDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        /** @description version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone */
+        DeparturePreviewDto: {
+            attended_by_colleagues: number;
+            contestable_deals: components["schemas"]["ContestableDealDto"][];
+            /** Format: date */
+            documents_kept_until?: string | null;
+            goes: components["schemas"]["DepartureAmountDto"];
+            held: components["schemas"]["DepartureAmountDto"];
+            held_deals: components["schemas"]["HeldDealDto"][];
+            /** Format: date */
+            held_until?: string | null;
+            /** Format: int64 */
+            hold_days?: number | null;
+            member?: components["schemas"]["DepartureMemberDto"] | null;
+            ownership_reviews?: components["schemas"]["DepartureReviewsDto"] | null;
+            removed_customers: number;
+            stays: components["schemas"]["DepartureAmountDto"];
+            version: string;
+        };
+        DeparturePreviewResponse: {
+            data: components["schemas"]["DeparturePreviewDto"];
+        };
+        DepartureReviewsDto: {
+            /** Format: int64 */
+            repeated: number;
+            /** Format: int64 */
+            total: number;
         };
         /** @enum {string} */
         DirectionDto: "in" | "out";
@@ -4470,9 +4603,40 @@ export interface components {
         };
         /** @enum {string} */
         FrequencyDto: "once" | "monthly" | "yearly";
+        /** @description Either field or document. changed_on: the day the agency changed it. is_my_value: false when the value of today goes instead of the one this person recorded */
+        GoingItemDto: {
+            /** Format: date */
+            changed_on?: string | null;
+            document?: components["schemas"]["DepartureDocumentDto"] | null;
+            field?: components["schemas"]["DataBlockDto"] | null;
+            is_my_value: boolean;
+        };
         HealthResponse: {
             status: string;
         };
+        /** @description contact and property_title are null when the reader cannot see them. other_deals leave the agency now too, and arrive with the customer */
+        HeldDealDto: {
+            contact?: components["schemas"]["DepartureContactDto"] | null;
+            customer_is_mine: boolean;
+            /** Format: uuid */
+            id: string;
+            other_deals: components["schemas"]["OtherDealDto"][];
+            property_title?: string | null;
+            reasons: components["schemas"]["HeldReasonDto"][];
+        };
+        /** @description ended_on and ended_as are null while the reason still holds */
+        HeldReasonDto: {
+            ended_as?: components["schemas"]["HoldEndDto"] | null;
+            /** Format: date */
+            ended_on?: string | null;
+            reason: components["schemas"]["HoldReasonDto"];
+            /** Format: date */
+            recorded_on: string;
+        };
+        /** @enum {string} */
+        HoldEndDto: "withdrawn" | "lost" | "removed";
+        /** @enum {string} */
+        HoldReasonDto: "proposal" | "documentation";
         IdentificationBody: {
             document?: components["schemas"]["TypedValueBody"] | null;
             full_name?: string | null;
@@ -4932,6 +5096,11 @@ export interface components {
         };
         /** @enum {string} */
         OpeningSourceDto: "typed" | "carried" | "zero";
+        OtherDealDto: {
+            /** Format: uuid */
+            id: string;
+            property_title?: string | null;
+        };
         OwnWorkspaceDto: {
             /** Format: uuid */
             id: string;
@@ -5848,6 +6017,14 @@ export interface components {
             reason?: string | null;
             similar?: components["schemas"]["SimilarEntryDto"] | null;
             situation: components["schemas"]["LineSituationDto"];
+        };
+        /** @enum {string} */
+        StayReasonDto: "recorded_by_the_agency" | "closed_deal" | "contract" | "names_someone_else";
+        /** @description Either field or document */
+        StayingItemDto: {
+            document?: components["schemas"]["DepartureDocumentDto"] | null;
+            field?: components["schemas"]["DataBlockDto"] | null;
+            reason: components["schemas"]["StayReasonDto"];
         };
         StepDto: {
             /** @example not_started */
@@ -7961,6 +8138,8 @@ export interface operations {
     listOwnershipReviews: {
         parameters: {
             query?: {
+                /** @description Id of the member who brought the contacts. */
+                owner_id?: string;
                 page?: number;
                 per_page?: number;
             };
@@ -10184,6 +10363,167 @@ export interface operations {
             };
             /** @description Invalid query */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    previewDeparture: {
+        parameters: {
+            query?: {
+                /** @description Of someone else, for owner and admin. Without it, who asks. */
+                member_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What would go, wait and stay if this person left the agency today. Changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeparturePreviewResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an agency, about the owner, or about someone else without being owner or admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an active member of this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listDepartureCustomers: {
+        parameters: {
+            query: {
+                group: "goes" | "stays";
+                /** @description Part of the name. */
+                text?: string;
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description By name, only about who asks. The held ones are in the preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartureCustomerListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an agency, or the owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getDepartureCustomer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What of this customer goes and what stays: names of fields and files, never a value */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartureCustomerResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an agency, or the owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a customer that who asks brought */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
