@@ -33388,7 +33388,6 @@
           {
             "type": "object",
             "required": [
-              "reason",
               "kind"
             ],
             "properties": {
@@ -33399,7 +33398,14 @@
                 ]
               },
               "reason": {
-                "$ref": "#/components/schemas/LossReasonDto"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/LossReasonDto"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "text": {
                 "type": [

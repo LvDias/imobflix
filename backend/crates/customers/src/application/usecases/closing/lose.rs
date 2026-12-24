@@ -99,7 +99,7 @@ impl LoseDealUseCase {
             before: &before,
             after: &after,
             change: HistoryChange::DealLost {
-                reason: request.reason,
+                reason: Some(request.reason),
                 text,
             },
             checked_contacts: Vec::new(),

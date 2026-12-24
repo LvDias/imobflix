@@ -173,7 +173,7 @@ impl<'a> From<&'a ActivityContent> for Columns<'a> {
             HistoryChange::DealLost { reason, text } => Self {
                 kind: "deal_lost",
                 body: text.as_deref(),
-                details: Some(Details::Reason {
+                details: reason.map(|reason| Details::Reason {
                     reason: reason.as_str().into(),
                 }),
                 ..base
@@ -365,8 +365,12 @@ fn content(row: &ActivityRow) -> Option<ActivityContent> {
             sale_value_cents: row.amount_cents?,
         },
         ("deal_lost", Some(Details::Reason { reason })) => HistoryChange::DealLost {
-            reason: LossReason::parse(reason)?,
+            reason: Some(LossReason::parse(reason)?),
             text: row.body.clone(),
+        },
+        ("deal_lost", None) => HistoryChange::DealLost {
+            reason: None,
+            text: None,
         },
         ("deal_reopened", None) => HistoryChange::DealReopened {
             reason: row.body.clone(),
@@ -527,8 +531,12 @@ mod tests {
                 sale_value_cents: 35_000_000,
             },
             HistoryChange::DealLost {
-                reason: LossReason::Other,
+                reason: Some(LossReason::Other),
                 text: Some("Mudou de cidade".into()),
+            },
+            HistoryChange::DealLost {
+                reason: None,
+                text: None,
             },
             HistoryChange::DealReopened {
                 reason: Some("Voltou".into()),

@@ -103,7 +103,7 @@ mod tests {
             amount_cents: Some(1),
         };
         let lost = history(HistoryChange::DealLost {
-            reason: LossReason::Other,
+            reason: Some(LossReason::Other),
             text: Some("segredo".into()),
         });
         for (by_the_broker, left_out, record, loss) in [

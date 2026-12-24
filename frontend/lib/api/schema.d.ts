@@ -6683,7 +6683,7 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "deal_lost";
-            reason: components["schemas"]["LossReasonDto"];
+            reason?: components["schemas"]["LossReasonDto"] | null;
             text?: string | null;
         } | {
             /** @enum {string} */

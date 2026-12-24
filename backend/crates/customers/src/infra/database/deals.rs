@@ -804,7 +804,7 @@ mod tests {
             })
             .unwrap();
         let outcome = HistoryChange::DealLost {
-            reason: LossReason::Price,
+            reason: Some(LossReason::Price),
             text: None,
         };
 

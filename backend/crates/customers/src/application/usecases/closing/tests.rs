@@ -372,7 +372,7 @@ async fn losing_needs_a_reason_and_only_the_other_one_has_a_text() {
         assert_eq!(
             deals.outcomes(),
             [HistoryChange::DealLost {
-                reason,
+                reason: Some(reason),
                 text: text.map(String::from)
             }]
         );
