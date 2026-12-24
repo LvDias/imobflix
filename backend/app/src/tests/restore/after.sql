@@ -139,6 +139,10 @@ SELECT id('c', n + 20), id('a', 2), 'person', 'Cliente', '', '{}', current_date,
        CASE WHEN n = 4 THEN now() END, CASE WHEN n > 3 THEN now() END, CASE n WHEN 6 THEN id('c', 24) WHEN 7 THEN id('c', 23) END FROM generate_series(3, 7) n;
 INSERT INTO customers.arrivals (workspace_id, contact_id, package_id, arrived_at, changes, missing_files, files_may_name_others)
 SELECT id('a', 2), id('c', n + 20), id('p', n), now(), '{}', '{}', false FROM generate_series(3, 7) n;
+-- One who arrives again had asked to be erased, long ago.
+INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contact_id, kind, customer_name, recorded_by_member_id,
+    recorded_by_user_id, created_at, answer_until, told_at, next_tell_at)
+VALUES (id('r', 3), id('a', 1), id('x', 1), id('c', 9), 'erasure', '\x08', id('m', 1), id('u', 1), now() - interval '30 days', current_date - 20, now(), now());
 INSERT INTO customers.departure_package_deals (workspace_id, departure_id, deal_id, content, arrived_as)
 VALUES (id('a', 1), id('x', 1), id('d', 6), NULL, gen_random_uuid()), (id('a', 1), id('x', 1), id('d', 7), '\x06', gen_random_uuid());
 

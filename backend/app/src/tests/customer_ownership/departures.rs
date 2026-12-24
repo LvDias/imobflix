@@ -3376,7 +3376,7 @@ async fn two_people_do_not_overwrite_the_commission_of_each_other(pool: PgPool) 
         let second = settling.record(sale, other, &shown);
         let (first, second) = one_behind_the_other(&pool, first, second).await;
         assert_eq!((first.0, second.0), (204, 409), "{} {}", first.1, second.1);
-        let message = "Outra pessoa mudou esta comissão. Confira antes de salvar.";
+        let message = "Esta comissão mudou. Confira antes de salvar.";
         assert_eq!(second.1["error"]["message"], message);
         let newest = read().await;
         assert_eq!(newest["value"]["amount_cents"], cents);

@@ -50,8 +50,10 @@ SELECT what FROM (VALUES
     (SELECT array_agg(deal_id) FROM customers.departure_commissions WHERE answer = 'accepted' AND percentage = 2.5) = ARRAY[id('d', 8)]
     AND (SELECT array_agg(reason) FROM customers.departure_contests) = ARRAY['new']),
 ('what a customer asked for stays asked and answered, also one the backup does not have',
-    (SELECT array_agg(contact_id::text || coalesce(answer, ' waits') ORDER BY id) FROM customers.departure_requests)
-    = ARRAY[id('c', 10) || 'contested', id('c', 12) || ' waits']),
+    (SELECT array_agg(contact_id::text || coalesce(answer, ' waits') ORDER BY created_at, id) FROM customers.departure_requests)
+    = ARRAY[id('c', 9) || ' waits', id('c', 10) || 'contested', id('c', 12) || ' waits']),
+('who arrives again and asked to be erased has the whole term again, and the broker is told again',
+    (SELECT answer_until = current_date + 10 AND num_nonnulls(told_at, next_tell_at) = 0 FROM customers.departure_requests WHERE id = id('r', 3))),
 ('what waits for the broker is whole, also of a customer the backup does not have',
     (SELECT array_agg(content ORDER BY content) FROM customers.departure_packages WHERE content IS NOT NULL) = ARRAY['\x01', '\x02']::bytea[]
     AND (SELECT array_agg(storage_key) FROM customers.departure_package_files) = ARRAY['package-1']

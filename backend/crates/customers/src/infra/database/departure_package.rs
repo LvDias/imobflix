@@ -708,6 +708,32 @@ mod tests {
         assert_eq!((after.0, after.1), (0, 0));
     }
 
+    /// The agency keeps its copy of Ana for 5 years, and Bia is copied after the package of Ana was erased.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn nothing_that_may_be_of_who_was_erased_goes_with_another_customer(pool: PgPool) {
+        let left = left(&pool).await;
+        left.copy(&pool, &left.ana).await;
+        sqlx::query("DELETE FROM customers.departure_package_files")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(left.goes_with_bia(&pool).await, (1, true));
+
+        let mut tx = pool.begin().await.unwrap();
+        request::hold(&mut tx, left.of(&left.ana)).await.unwrap();
+        request::erase_what_waits(&mut tx, left.of(&left.ana), clock::now())
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(left.goes_with_bia(&pool).await, (0, false));
+        let kept: bool =
+            sqlx::query_scalar("SELECT bool_and(anonymized_at IS NULL) FROM customers.contacts")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(kept);
+    }
+
     #[sqlx::test(migrations = "./migrations")]
     async fn a_file_without_a_name_goes_only_while_everyone_of_the_deal_goes(pool: PgPool) {
         let left = left(&pool).await;

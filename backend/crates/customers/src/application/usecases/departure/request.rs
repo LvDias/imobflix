@@ -20,6 +20,12 @@ const SEARCHES_PER_PERSON: Limit = Limit {
     window: Duration::HOUR,
 };
 
+const REQUESTS_PER_PERSON: Limit = Limit {
+    scope: "customers.departed_requests_per_user",
+    max: 30,
+    window: Duration::DAY,
+};
+
 pub struct FoundCustomer {
     pub departure_id: Uuid,
     pub contact_id: Uuid,
@@ -122,6 +128,10 @@ impl CustomerRequestUseCase {
         request: RecordCustomerRequest,
     ) -> Result<(), UseCaseError> {
         authorize(actor)?;
+        let person = actor.user_id().to_string();
+        self.limits
+            .reserve(&[(REQUESTS_PER_PERSON, &person)])
+            .await?;
         let note = match request.kind {
             CustomerRequestKind::Correction => {
                 let note = text::paragraph("note", request.note, MAX_TEXT)?;
@@ -156,7 +166,8 @@ impl CustomerRequestUseCase {
         user_id: Uuid,
         departure_id: Uuid,
     ) -> Result<Vec<CustomerRequest>, UseCaseError> {
-        let requests = self.requests.list(user_id, departure_id).await?;
+        let today = clock::business_date(clock::now());
+        let requests = self.requests.list(user_id, departure_id, today).await?;
         requests.ok_or(UseCaseError::NotFound("departure"))
     }
 

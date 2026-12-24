@@ -313,12 +313,18 @@ DO $$ BEGIN
         UPDATE customers.arrivals a SET missing_files = '{}'
           FROM customers.contacts c WHERE c.id = a.contact_id AND c.anonymized_at IS NOT NULL;
         IF to_regclass('was_customers.arrivals') IS NOT NULL THEN
+            WITH again AS (
             DELETE FROM customers.departure_packages p WHERE p.arrived_at IS NOT NULL
                AND NOT EXISTS (SELECT 1 FROM customers.arrivals a WHERE a.package_id = p.id)
                AND NOT EXISTS (
                 SELECT 1 FROM was_customers.arrivals w JOIN was_customers.contacts c ON c.id = w.contact_id
                   JOIN was_customers.contacts kept ON kept.id = coalesce(c.merged_into_id, c.id)
-                 WHERE w.package_id = p.id AND (kept.anonymized_at IS NOT NULL OR kept.deleted_at IS NOT NULL));
+                 WHERE w.package_id = p.id AND (kept.anonymized_at IS NOT NULL OR kept.deleted_at IS NOT NULL))
+            RETURNING p.departure_id, p.contact_id)
+            -- They had read that there was no term: until the new arrival there is one, and it starts now.
+            UPDATE customers.departure_requests r SET answer_until = current_date + 10, told_at = NULL, next_tell_at = NULL
+              FROM again WHERE r.departure_id = again.departure_id AND r.contact_id = again.contact_id
+               AND r.kind = 'erasure' AND r.answer IS NULL;
         END IF;
         DELETE FROM customers.departure_package_deals k WHERE k.content IS NULL
            AND NOT EXISTS (SELECT 1 FROM customers.deals d WHERE d.id = k.arrived_as);

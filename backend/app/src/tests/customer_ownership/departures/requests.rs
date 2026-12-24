@@ -1,5 +1,6 @@
 use super::*;
 
+const ALERTS: &str = "operacao@imobflix.example";
 const CPFS: [&str; 2] = ["52998224725", "11144477735"];
 
 /// Who left the agency, each with one customer found by the number at the same place of `CPFS`.
@@ -97,7 +98,7 @@ impl Asked {
             pool: self.app.clone(),
             email_gateway: self.emails.clone(),
             web_url: "https://imobflix.example".into(),
-            alert_email: None,
+            alert_email: Some(ALERTS.into()),
         };
         let requests = customers::departure_requests(&self.context, Arc::new(mailer));
         let now = clock::now() + time::Duration::days(days);
@@ -220,6 +221,7 @@ async fn the_agency_reads_the_same_of_who_arrived_and_of_who_waits(pool: PgPool)
     let done = json!({ "answer": "done", "current_password": PASSWORD });
     let (status, answer) = asked.answer(bia, done.clone()).await;
     assert_eq!(status, 409, "{answer}");
+    asked.settle(0).await;
     asked.settle(11).await;
     assert_eq!(asked.read(bia).await["answer"], Value::Null);
     assert_eq!(asked.read(caio).await["answer"], "expired");
@@ -276,6 +278,7 @@ async fn a_closed_deal_keeps_only_the_copy_of_the_agency(pool: PgPool) {
     let (_, found) = asked.search(&asked.of_ana, CPFS[0]).await;
     assert_eq!(found, json!({ "data": [] }));
     assert_eq!(asked.copies().await, "agency true, waits 1");
+    asked.settle(0).await;
     asked.settle(11).await;
     assert_eq!(asked.copies().await, "agency true, waits 0");
     asked.settle(366 * 6).await;
@@ -309,6 +312,7 @@ async fn who_left_answers_once_and_a_contest_keeps_what_waits(pool: PgPool) {
     let (status, answer) = asked.answer(bia, done.clone()).await;
     assert_eq!(status, 409, "{answer}");
     assert_eq!(asked.read(bia).await["contest_reason"], "Ainda atendo");
+    asked.settle(0).await;
     asked.settle(11).await;
     let kept = "SELECT string_agg(e.user_id::text, ' ') FROM customers.departure_packages p \
                 JOIN customers.departures e ON e.id = p.departure_id WHERE p.content IS NOT NULL";
@@ -316,7 +320,7 @@ async fn who_left_answers_once_and_a_contest_keeps_what_waits(pool: PgPool) {
 
     sqlx::query(
         "UPDATE customers.departure_requests SET answer = NULL, answered_at = NULL, contest_reason = NULL, \
-         customer_name = other.customer_name, answer_until = current_date - 2 \
+         customer_name = other.customer_name, answer_until = current_date - 2, told_at = now() - interval '10 days' \
          FROM (SELECT '\\x01'::bytea AS customer_name) other WHERE answer = 'contested'",
     )
     .execute(&asked.pool)
@@ -367,13 +371,27 @@ async fn a_correction_is_told_without_a_term_and_changes_nothing(pool: PgPool) {
             json!({ "kind": "correction", "note": "O telefone" }),
             204,
         ),
+        (
+            &asked.of_ana,
+            json!({ "kind": "correction", "note": "O e-mail" }),
+            204,
+        ),
+        (
+            &asked.of_ana,
+            json!({ "kind": "correction", "note": "O telefone" }),
+            204,
+        ),
     ] {
         let (status, answer) = call(&asked.router, session, "POST", &uri, body).await;
         assert_eq!(status, expected, "{answer}");
     }
     assert_eq!(asked.found(CPFS[0]).await, uri, "still found");
     let read = asked.read(bia).await;
-    assert_eq!(read["note"], "O telefone");
+    assert_eq!(read["note"], "O telefone\nO e-mail");
+    // The agency reads the audit: the same id again would tell that the first has no answer yet.
+    let ids = "SELECT count(DISTINCT substring(payload::text from \
+               'customer_request_id.*?([0-9a-f]{8}-[0-9a-f-]{27})'))::text FROM kernel.outbox";
+    assert_eq!(text(&asked.pool, ids).await, "3");
     assert_eq!(read["answer_until"], Value::Null);
     let theirs = asked.departure_of(bia).await;
     let of_ana = ana.sign_in(&asked.router).await;
@@ -404,6 +422,7 @@ async fn an_arrival_and_the_end_of_a_request_wait_for_each_other(pool: PgPool) {
     for number in CPFS {
         asked.ask_to_erase(number).await;
     }
+    asked.settle(0).await;
     asked.open_account(bia).await;
     one_behind_the_other(&asked.pool, asked.arrive(), asked.settle(11)).await;
     let arrived = asked.read(bia).await;
@@ -416,4 +435,140 @@ async fn an_arrival_and_the_end_of_a_request_wait_for_each_other(pool: PgPool) {
         "SELECT c.name FROM customers.arrivals a JOIN customers.contacts c ON c.id = a.contact_id";
     assert_eq!(text(&asked.pool, name).await, "Cliente Inventada");
     assert_eq!(asked.read(caio).await["answer"], "expired");
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_term_waits_for_the_email_until_the_fifteenth_day(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    asked.copy().await;
+    asked.ask_to_erase(CPFS[0]).await;
+    let unreachable = "UPDATE auth.users SET deleted_at = now() WHERE id = $1";
+    sqlx::query(unreachable)
+        .bind(asked.people[1].user_id)
+        .execute(&asked.pool)
+        .await
+        .unwrap();
+    asked.settle(2).await;
+    assert!(asked.emails.sent().is_empty());
+    asked.settle(4).await;
+    let sent = asked.emails.sent();
+    let [alert] = &sent[..] else {
+        panic!("{} e-mails", sent.len());
+    };
+    assert_eq!(alert.to, ALERTS);
+    asked.settle(15).await;
+    assert_eq!(asked.copies().await, "agency false, waits 1");
+    asked.settle(16).await;
+    assert_eq!(asked.copies().await, "agency false, waits 0");
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_was_told_late_has_three_days_and_the_last_one_counts(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let bia = &asked.people[1];
+    asked.copy().await;
+    asked.ask_to_erase(CPFS[0]).await;
+    asked.settle(9).await;
+    let last_day = clock::business_date(clock::now()) + time::Duration::days(12);
+    let shown = asked.read(bia).await["answer_until"].clone();
+    assert_eq!(shown, last_day.to_string());
+    let [year, month, day] = shown
+        .as_str()
+        .unwrap()
+        .split('-')
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap();
+    let told = &asked.emails.sent()[0].text;
+    assert!(told.contains(&format!("{day}/{month}/{year}")), "{told}");
+    asked.settle(12).await;
+    assert_eq!(asked.copies().await, "agency false, waits 1");
+
+    sqlx::query("UPDATE customers.departure_requests SET answer_until = $1, told_at = now() - interval '10 days'")
+        .bind(clock::business_date(clock::now()))
+        .execute(&asked.pool)
+        .await
+        .unwrap();
+    let contest = json!({ "answer": "contested", "reason": "Ainda atendo" });
+    let (status, answer) = asked.answer(bia, contest).await;
+    assert_eq!(status, 204, "{answer}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_arrived_is_contested_or_erased_there_and_the_request_ends(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let bia = &asked.people[1];
+    asked.copy().await;
+    let uri = asked.found(CPFS[0]).await;
+    let correction = json!({ "kind": "correction", "note": "O telefone" });
+    let (status, answer) = call(&asked.router, &asked.of_ana, "POST", &uri, correction).await;
+    assert_eq!(status, 204, "{answer}");
+    asked.ask_to_erase(CPFS[0]).await;
+    sqlx::query("UPDATE customers.departure_requests SET created_at = now() - interval '1 day' WHERE kind = 'erasure'")
+        .execute(&asked.pool)
+        .await
+        .unwrap();
+    let list = asked.departure_of(bia).await;
+    let of_bia = bia.sign_in(&asked.router).await;
+    let (_, listed) = get_as(&asked.router, &of_bia, &list).await;
+    let erasure = &listed["data"][0];
+    assert_eq!(erasure["kind"], "erasure", "the one with a term first");
+
+    asked.open_account(bia).await;
+    asked.arrive().await;
+    let of_bia = bia.sign_in(&asked.router).await;
+    let answers = format!("{list}/{}/answer", erasure["id"].as_str().unwrap());
+    let contest = json!({ "answer": "contested", "reason": "Ainda atendo" });
+    let (status, answer) = call(&asked.router, &of_bia, "POST", &answers, contest).await;
+    assert_eq!(status, 204, "{answer}");
+
+    let there: Uuid = sqlx::query_scalar("SELECT contact_id FROM customers.arrivals")
+        .fetch_one(&asked.pool)
+        .await
+        .unwrap();
+    let anonymize = format!("/api/contacts/{there}/anonymize");
+    let name = json!({ "name": "Cliente Inventada" });
+    let (status, answer) = call(&asked.router, &of_bia, "POST", &anonymize, name).await;
+    assert_eq!(status, 204, "{answer}");
+    let ended = "SELECT string_agg(concat_ws(' ', kind, answer, num_nonnulls(customer_name, note, contest_reason)), \
+                 ', ' ORDER BY kind) FROM customers.departure_requests";
+    assert_eq!(
+        text(&asked.pool, ended).await,
+        "correction done 0, erasure contested 0"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_is_arriving_is_not_erased_by_an_answer(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let bia = &asked.people[1];
+    asked.copy().await;
+    asked.ask_to_erase(CPFS[0]).await;
+    asked.open_account(bia).await;
+    let id = asked.read(bia).await["id"].as_str().unwrap().to_owned();
+    let uri = format!("{}/{id}/answer", asked.departure_of(bia).await);
+    let of_bia = bia.sign_in(&asked.router).await;
+    let done = json!({ "answer": "done", "current_password": PASSWORD });
+    let erase = call(&asked.router, &of_bia, "POST", &uri, done);
+    let (_, (status, answer)) = one_behind_the_other(&asked.pool, asked.arrive(), erase).await;
+    assert_eq!(status, 409, "{answer}");
+    let name =
+        "SELECT c.name FROM customers.arrivals a JOIN customers.contacts c ON c.id = a.contact_id";
+    assert_eq!(text(&asked.pool, name).await, "Cliente Inventada");
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_was_erased_before_the_copy_is_not_copied_and_never_arrives(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let bia = &asked.people[1];
+    asked.ask_to_erase(CPFS[0]).await;
+    let done = json!({ "answer": "done", "current_password": PASSWORD });
+    let (status, answer) = asked.answer(bia, done).await;
+    assert_eq!(status, 204, "{answer}");
+    asked.copy().await;
+    asked.open_account(bia).await;
+    asked.arrive().await;
+    let copied = "SELECT format('%s %s %s', (SELECT count(*) FROM customers.departure_packages WHERE content IS NOT NULL), \
+                  (SELECT count(*) FROM customers.departure_package_fields), (SELECT count(*) FROM customers.arrivals))";
+    assert_eq!(text(&asked.pool, copied).await, "0 0 0");
 }

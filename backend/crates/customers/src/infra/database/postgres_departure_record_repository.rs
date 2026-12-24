@@ -487,9 +487,7 @@ impl DepartureRecordRepository for PostgresDepartureRecordRepository {
             return Err(refused("Esta comissão já foi aceita e não muda mais."));
         }
         if newest != replaces {
-            return Err(refused(
-                "Outra pessoa mudou esta comissão. Confira antes de salvar.",
-            ));
+            return Err(refused("Esta comissão mudou. Confira antes de salvar."));
         }
         let (cents, percentage) = columns(value);
         sqlx::query(

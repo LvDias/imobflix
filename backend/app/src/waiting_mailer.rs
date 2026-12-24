@@ -116,4 +116,21 @@ impl WaitingMailer for EmailWaitingMailer {
         };
         self.email_gateway.send(&message).await
     }
+
+    async fn alert_of_requests(&self, day: Date) -> Result<(), UseCaseError> {
+        let to = self.alert_email.clone().ok_or_else(|| {
+            UseCaseError::ExternalService("there is no address for alerts".into())
+        })?;
+        let message = EmailMessage {
+            id: Uuid::from_u128(day.to_julian_day().unsigned_abs().into()),
+            to,
+            subject: "Imobflix: aviso de pedido de cliente não foi enviado".into(),
+            text: "Há pedidos de clientes para corrigir ou apagar dados, e o corretor que saiu da \
+                   imobiliária está sem aviso há 3 dias ou mais.\n\n\
+                   Um pedido para apagar vale mesmo sem o aviso, depois do 15º dia. Procure \
+                   \"was not told of a request\" nos registros da API para ver qual é e o motivo.\n"
+                .into(),
+        };
+        self.email_gateway.send(&message).await
+    }
 }

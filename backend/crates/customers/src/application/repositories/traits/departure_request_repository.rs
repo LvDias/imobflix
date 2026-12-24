@@ -127,7 +127,8 @@ pub trait DepartureRequestRepository: Send + Sync {
         number: &SearchedNumber,
     ) -> Result<Vec<DepartedCustomer>, UseCaseError>;
 
-    /// Answers the files of the agency to delete. The caller tells nobody whether there was any.
+    /// A correction joins the one still open. Answers the files of the agency to delete. The caller
+    /// tells nobody whether there was any.
     async fn record(
         &self,
         actor: &Actor,
@@ -140,6 +141,7 @@ pub trait DepartureRequestRepository: Send + Sync {
         &self,
         user_id: Uuid,
         departure_id: Uuid,
+        today: Date,
     ) -> Result<Option<Vec<CustomerRequest>>, UseCaseError>;
 
     async fn kind_of(
@@ -148,7 +150,7 @@ pub trait DepartureRequestRepository: Send + Sync {
         key: CustomerRequestKey,
     ) -> Result<Option<CustomerRequestKind>, UseCaseError>;
 
-    /// Once. A customer who arrived is answered in the account they are in.
+    /// Once. A customer who arrived is only erased in the account they are in.
     async fn answer(
         &self,
         user_id: Uuid,
@@ -157,7 +159,10 @@ pub trait DepartureRequestRepository: Send + Sync {
         now: OffsetDateTime,
     ) -> Result<(), UseCaseError>;
 
-    async fn untold(&self) -> Result<Vec<UntoldRequest>, UseCaseError>;
+    async fn untold(&self, today: Date) -> Result<Vec<UntoldRequest>, UseCaseError>;
+
+    /// Whether an open request recorded until `since` still has no e-mail.
+    async fn is_someone_unreached(&self, since: OffsetDateTime) -> Result<bool, UseCaseError>;
 
     /// False: another run took it, or it is not time to try again.
     async fn claim(&self, request_id: Uuid, now: OffsetDateTime) -> Result<bool, UseCaseError>;
