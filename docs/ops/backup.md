@@ -28,6 +28,15 @@ Then encrypt both files before they leave the server, because they hold personal
 
 Stop the API: `docker stop <api container>`.
 
+**The proof of who accepted the terms after the backup is lost with the rest** (`auth.terms_acceptances`). Save it from the current database before restoring:
+
+```
+umask 077
+docker exec <postgres container> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix -c "COPY (SELECT a.user_id, u.email, a.version, a.accepted_at FROM auth.terms_acceptances a JOIN auth.users u ON u.id = a.user_id ORDER BY a.accepted_at) TO STDOUT WITH (FORMAT csv, HEADER)" > terms-acceptances-<date>.csv
+```
+
+It holds personal data: encrypt it and keep it with the backups. If the table does not exist, the version in use is from before it and there is nothing to save. After the restore, whoever accepted a version later than the backup is asked again, and the new acceptance has the new date: the file is the only proof of the first one.
+
 Database, which is dropped and created again from the dump:
 
 ```

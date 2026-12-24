@@ -16,6 +16,7 @@ Taken by the developer of the task; reversible:
 - **Withdrawing the marketing consent stays open; granting it does not.**
 - **A version that only tells is marked in the configuration** (`1.1@2027-06-01:notice`). Its notice shows from its date until the person dismisses it, on any device, and only while there is nothing to accept. Dismissing accepts nothing and is kept apart from the acceptances. It has no e-mail.
 - **The e-mail goes only for a version that asks for acceptance and has not started,** once to each person with a confirmed e-mail and phone who did not accept it or a later one. One a second, and a refused one is tried again every hour until the date. A version configured on or after its date sends none.
+- **Going back to a backup keeps the acceptances.** Until `restore-after-changes.md` and `restore-keep.sql` are in this branch, `backup.md` saves them in a file. When they meet, the script also copies `auth.terms_acceptances`, `auth.terms_notices` and `auth.terms_emails`, right after `auth.rule_acceptances` and only if the restored version has the tables; the three enter `restore/columns.txt` and the table of the guide.
 
 ## 2026-12-23 — Properties and the captor
 

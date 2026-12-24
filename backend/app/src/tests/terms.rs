@@ -11,6 +11,10 @@ const ANNOUNCED: &str = "1.0@2999-01-01";
 const WEBHOOK_KEY: &str = "0123456789abcdef0123456789abcdef";
 
 fn auth_asking_for(pool: &PgPool, versions: &str) -> AuthContext {
+    auth_sending(pool, versions, Arc::new(InMemoryEmailGateway::default()))
+}
+
+fn auth_sending(pool: &PgPool, versions: &str, emails: Arc<InMemoryEmailGateway>) -> AuthContext {
     AuthContext::new(
         pool.clone(),
         AuthConfig {
@@ -18,7 +22,7 @@ fn auth_asking_for(pool: &PgPool, versions: &str) -> AuthContext {
             evolution_webhook_key: Some(WEBHOOK_KEY.into()),
             ..auth_config()
         },
-        Arc::new(InMemoryEmailGateway::default()),
+        emails,
         Arc::new(InMemoryWhatsAppGateway::default()),
         Arc::new(InMemoryStorage::default()),
     )
@@ -194,6 +198,36 @@ async fn an_announced_version_can_be_accepted_early_and_stops_nobody(pool: PgPoo
     );
     let (_, me) = get_as(&router, &session, "/api/me").await;
     assert!(me["data"].get("pending_terms").is_none());
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_api_role_sends_the_email_of_an_announced_version_and_records_it(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let ana = Person::ana(&pool).await;
+    let emails = Arc::new(InMemoryEmailGateway::default());
+    let context = auth_sending(&app, ANNOUNCED, emails.clone());
+
+    let job = tokio::spawn(auth::announce_terms(context));
+    let mut told = Vec::new();
+    for _ in 0..500 {
+        told = sqlx::query_scalar::<_, Uuid>(
+            "SELECT user_id FROM auth.terms_emails WHERE sent_at IS NOT NULL",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        if !told.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    job.abort();
+
+    assert_eq!(told, [ana.user_id]);
+    let sent = emails.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].to, ana.email);
+    app.close().await;
 }
 
 #[sqlx::test(migrations = false)]
