@@ -49,9 +49,7 @@ pub fn router(
     assistant: Option<AssistantConfig>,
     upload_limits: UploadLimits,
 ) -> Router {
-    let api = routes(pool, &auth, customers, assistant);
-    let api = uploads::limit(api, upload_limits, auth.rate_limiter());
-    let api = channel_routes::close(api, channel_routes::OPEN);
+    let api = closed_api(pool, &auth, customers, assistant, upload_limits);
     Router::new()
         .nest("/api", auth::protect(terms_routes::close(api), &auth))
         .fallback(async || UseCaseError::NotFound("route"))
@@ -59,17 +57,16 @@ pub fn router(
         .layer(middleware::map_response(no_store))
 }
 
-#[cfg(test)]
 pub fn closed_api(
     pool: PgPool,
     auth: &AuthContext,
     customers: CustomersContext,
     assistant: Option<AssistantConfig>,
+    upload_limits: UploadLimits,
 ) -> Router {
-    channel_routes::close(
-        routes(pool, auth, customers, assistant),
-        channel_routes::OPEN,
-    )
+    let api = routes(pool, auth, customers, assistant);
+    let api = uploads::limit(api, upload_limits, auth.rate_limiter());
+    channel_routes::close(api, channel_routes::OPEN)
 }
 
 #[cfg(test)]

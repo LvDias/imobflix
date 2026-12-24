@@ -217,6 +217,7 @@ async fn every_route_is_closed_to_a_channel_that_is_not_the_web(pool: PgPool) {
     for channel in [Channel::Assistant, Channel::Mcp, Channel::Extension] {
         let permissions = all.map(str::to_string).to_vec();
         let actor = Actor::new(ana.user_id, ana.workspace_id, permissions, channel);
+        // `auth::protect` refuses first in `router`; the lock is proved in what it wraps.
         for (router, open) in [
             (&router, &[][..]),
             (&assistant_reading::api(&pool), channel_routes::OPEN),
