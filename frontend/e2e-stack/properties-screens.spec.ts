@@ -67,8 +67,8 @@ test("a property goes from the registration with only what is required to sold, 
     await button(page, "Preço").click();
     await sheet("Editar Preços").getByLabel("Preço de venda").fill("650000");
     await save("Editar Preços");
-    // Only the owner is left.
     await expect(button(page, "Falta 1 dado")).toBeVisible();
+    await expect(section("Falta preencher").getByRole("listitem")).toHaveText(["Proprietário"]);
     await expect(button(page, "Ver histórico de preços")).toHaveCount(0);
   });
 
