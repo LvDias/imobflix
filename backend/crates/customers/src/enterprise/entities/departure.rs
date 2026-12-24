@@ -31,12 +31,6 @@ impl ContestReason {
             Self::LeftDocumentation => "left_documentation",
         }
     }
-
-    pub fn parse(value: &str) -> Option<Self> {
-        [Self::Lost, Self::LeftDocumentation]
-            .into_iter()
-            .find(|reason| reason.as_str() == value)
-    }
 }
 
 /// A hold fact of who leaves. The facts of anyone else say nothing about this departure.
