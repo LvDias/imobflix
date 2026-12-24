@@ -1,0 +1,152 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { ExternalLink } from "lucide-react";
+import { useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import { AddressFields } from "@/components/shared/address-fields";
+import { focusOnMount } from "@/components/shared/failure-text";
+import { FormField } from "@/components/shared/form-field";
+import { Value, Values } from "@/components/shared/values";
+import { formatZipCode } from "@/components/shared/zip-code";
+import { FieldLegend, FieldSet } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { findMatches, usePropertyWrites, type PropertyMatch } from "../../shared/api/use-properties";
+import { usePlaceSuggestions } from "../../shared/components/place-suggestions";
+import { hasField } from "../../shared/fields";
+import {
+  locationSchema,
+  pointFields,
+  toAddress,
+  toLocation,
+  toLocationChange,
+  type LocationValues,
+} from "../schemas/location";
+import { EditableSection, type SectionProps } from "./editable-section";
+import { PropertyForm, type PropertyFormProps } from "./property-form";
+
+export function LocationSection(props: SectionProps) {
+  const { property } = props;
+  const { reference_points: points, zip_code } = property;
+  return (
+    <EditableSection {...props} Form={LocationForm}>
+      <p className="text-sm text-muted-foreground">
+        O endereço exato só aparece para quem tem acesso aos imóveis desta conta.
+      </p>
+      <Values>
+        <Value label="CEP">{zip_code && formatZipCode(zip_code)}</Value>
+        <Value label="Rua">{property.street}</Value>
+        <Value label="Número">{property.number}</Value>
+        <Value label="Complemento">{property.complement}</Value>
+        <Value label="Bloco">{property.block}</Value>
+        <Value label="Unidade">{property.unit}</Value>
+        <Value label="Bairro">{property.district}</Value>
+        <Value label="Cidade">
+          {property.city}, {property.state}
+        </Value>
+        {hasField(property.category, "condominium_name") && (
+          <Value label="Condomínio">{property.condominium_name}</Value>
+        )}
+        <Value label="Pontos de referência" wide>
+          {points.length > 0 && (
+            <ul>
+              {points.map((point, index) => (
+                <li key={index}>{point}</li>
+              ))}
+            </ul>
+          )}
+        </Value>
+      </Values>
+    </EditableSection>
+  );
+}
+
+function LocationForm(props: PropertyFormProps) {
+  const { property } = props;
+  const { update } = usePropertyWrites();
+  const [asked, setAsked] = useState<{ address: string; matches: PropertyMatch[] }>();
+  const form = useForm<LocationValues>({ resolver: zodResolver(locationSchema), defaultValues: toLocation(property) });
+  const { control, formState, register } = form;
+  const [state, city] = useWatch({ control, name: ["state", "city"] });
+  const { suggestions, lists } = usePlaceSuggestions(state, city);
+  const [zip_code, number, complement, block, unit] = useWatch({
+    control,
+    name: ["zip_code", "number", "complement", "block", "unit"],
+  });
+  const current = JSON.stringify(toAddress({ zip_code, number, complement, block, unit }));
+  // Changing the address takes the question away, and the next save asks again.
+  const matches = asked?.address === current ? asked.matches : [];
+
+  async function isReady(values: LocationValues) {
+    const address = toAddress(values);
+    const key = JSON.stringify(address);
+    if (asked?.address === key || !address.zip_code || !address.number) return true;
+    const found = await findMatches(address, property.id);
+    setAsked({ address: key, matches: found });
+    return found.length === 0;
+  }
+
+  const field = (name: keyof LocationValues, label: string, help?: string) => (
+    <FormField key={name} label={label} help={help} error={formState.errors[name]?.message}>
+      {(aria) => <Input {...aria} {...register(name)} autoComplete="off" />}
+    </FormField>
+  );
+
+  return (
+    <PropertyForm
+      {...props}
+      form={form}
+      fieldNames={{ reference_points: pointFields[0] }}
+      isReady={isReady}
+      save={(values) => update(property, toLocationChange(values, property.category))}
+      saveLabel={matches.length > 0 ? "Salvar mesmo assim" : undefined}
+      notice={matches.length > 0 && <SameAddress matches={matches} />}
+    >
+      <AddressFields fields={["zip_code", "street", "number", "complement"]} />
+      {field("block", "Bloco")}
+      {field("unit", "Unidade")}
+      <AddressFields fields={["district", "city", "state"]} suggestions={suggestions} />
+      {lists}
+      {hasField(property.category, "condominium_name") && field("condominium_name", "Condomínio")}
+      <FieldSet className="gap-4">
+        <FieldLegend variant="label" className="mb-0">
+          Pontos de referência
+        </FieldLegend>
+        {pointFields.map((name, index) =>
+          field(name, `Ponto ${index + 1}`, index === 0 ? "Exemplo: a 200 m do parque" : undefined),
+        )}
+      </FieldSet>
+    </PropertyForm>
+  );
+}
+
+function SameAddress({ matches }: { matches: PropertyMatch[] }) {
+  return (
+    <div
+      ref={focusOnMount}
+      tabIndex={-1}
+      role="group"
+      aria-label="Este imóvel já está cadastrado?"
+      className="space-y-2 rounded-lg border p-4 text-sm"
+    >
+      <p className="font-semibold">Este imóvel já está cadastrado?</p>
+      <ul className="space-y-2">
+        {matches.map(({ id, code, title }) => (
+          <li key={id} className="wrap-anywhere">
+            <a
+              href={`/imoveis/${id}`}
+              target="_blank"
+              rel="noopener"
+              aria-label={`${code}, ${title} (abre em nova aba)`}
+              className="inline-flex min-h-6 items-center gap-1 text-primary underline"
+            >
+              {code}, {title}
+              <ExternalLink className="size-3.5 shrink-0" aria-hidden />
+            </a>
+            . Mesmo endereço.
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

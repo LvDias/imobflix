@@ -1,0 +1,523 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
+import { server } from "@/test/server";
+import type { Property } from "../../shared/api/use-properties";
+import { broker, flat, list, refuse, renderSignedIn, servePlaces } from "../../shared/test-support";
+import { PropertyPage, type ExtraSection } from "./property-page";
+
+const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, back: vi.fn() }) }));
+
+let saved: Property;
+let sent: { method: string; path: string; body: Record<string, unknown> }[];
+
+const at = `*/api/properties/${flat.id}`;
+const others = (name: string) => screen.queryByRole("heading", { level: 2, name });
+
+function open(property: Partial<Property> = {}, permissions = broker, extra?: ExtraSection[]) {
+  saved = { ...flat, ...property };
+  return renderSignedIn(
+    <>
+      <PropertyPage id={flat.id} extra={extra} />
+      <Toaster />
+    </>,
+    permissions,
+  );
+}
+
+const section = (name: string) => screen.findByRole("region", { name });
+
+async function edit(name: string) {
+  await userEvent.click(within(await section(name)).getByRole("button", { name: `Editar ${name}` }));
+  return screen.findByRole("dialog", { name: `Editar ${name}` });
+}
+const save = (dialog: HTMLElement, name = "Salvar") => userEvent.click(within(dialog).getByRole("button", { name }));
+
+async function retype(field: HTMLElement, text: string) {
+  await userEvent.clear(field);
+  if (text) await userEvent.type(field, text);
+}
+
+afterEach(() => {
+  toast.dismiss();
+});
+
+beforeEach(() => {
+  replace.mockReset();
+  sent = [];
+  servePlaces();
+  server.use(
+    http.get(at, () => HttpResponse.json({ data: saved })),
+    http.get(`${at}/history`, () => list([{ kind: "registered", changed_at: flat.created_at, changed_by: { name: "Ana Exemplo" } }])),
+    http.patch(at, async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>;
+      sent.push({ method: "PATCH", path: "", body });
+      const change = Object.fromEntries(Object.entries(body).filter(([name]) => name !== "accepts_loss"));
+      saved = { ...saved, ...change, title: flat.title, version: saved.version + 1 } as Property;
+      return HttpResponse.json({ data: saved });
+    }),
+    http.put(`${at}/status`, async ({ request }) => {
+      const body = (await request.json()) as { status: Property["status"] };
+      sent.push({ method: "PUT", path: "status", body });
+      saved = { ...saved, status: body.status, version: saved.version + 1 };
+      return HttpResponse.json({ data: saved });
+    }),
+    http.post("*/api/properties/matches", async ({ request }) => {
+      sent.push({ method: "POST", path: "matches", body: (await request.json()) as Record<string, unknown> });
+      return HttpResponse.json({ data: [] });
+    }),
+  );
+});
+
+describe("record", () => {
+  it("shows every section of this part, and nothing of the next ones", async () => {
+    open();
+    expect(await screen.findByRole("heading", { level: 1, name: flat.title })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual([
+      "Finalidade e título",
+      "Preços",
+      "Características",
+      "Localização",
+      "Descrição",
+      "Anotações internas",
+      "Histórico",
+      "Remover imóvel",
+    ]);
+    expect(screen.getByText("Venda · Apartamento · Setor Bueno, Goiânia")).toBeInTheDocument();
+    expect(within(await section("Características")).getByText("Térreo")).toBeInTheDocument();
+    expect(within(await section("Localização")).getByText("74000-000")).toBeInTheDocument();
+    expect(screen.queryByText(/negócio|proprietário|matrícula|em breve/i)).not.toBeInTheDocument();
+  });
+
+  it("only reads without property:write", async () => {
+    open({ missing: ["price"], can_manage: false, private_notes: undefined }, ["property:read"]);
+    await section("Preços");
+    expect(screen.queryByRole("button", { name: /Editar|Mudar situação|Remover/ })).not.toBeInTheDocument();
+    for (const hidden of ["Anotações internas", "Falta preencher", "Remover imóvel"]) expect(others(hidden)).toBeNull();
+  });
+
+  it("says that it is gone, or offers to try again", async () => {
+    server.use(http.get(at, () => refuse(404)));
+    const { unmount } = open();
+    expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este imóvel" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver imóveis" })).toHaveAttribute("href", "/imoveis");
+    unmount();
+    server.use(http.get(at, () => refuse(400)));
+    open();
+    expect(await screen.findByText("Não foi possível carregar este imóvel.")).toBeInTheDocument();
+    server.use(http.get(at, () => HttpResponse.json({ data: saved })));
+    await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(await section("Preços")).toBeInTheDocument();
+  });
+
+  it("takes the sections that the page gives, in their places and by permission", async () => {
+    const Content = ({ id, title, property }: React.ComponentProps<ExtraSection["Content"]>) => (
+      <section aria-labelledby={id}>
+        <h2 id={id}>{title}</h2>
+        {property.code}
+      </section>
+    );
+    open({}, [...broker, "customer:read"], [
+      { id: "a", title: "Ao lado", place: "side", permission: "customer:read", Content },
+      { id: "b", title: "Depois", place: { after: "location" }, Content },
+      { id: "c", title: "Restrita", place: { after: "location" }, permission: "customer:document", Content },
+    ]);
+    await section("Ao lado");
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+    expect(titles[0]).toBe("Ao lado");
+    expect(titles.slice(titles.indexOf("Localização"), titles.indexOf("Descrição"))).toEqual(["Localização", "Depois"]);
+    const jumps = within(screen.getByLabelText("Ir para")).getAllByRole("option").map((option) => option.textContent);
+    expect(jumps.slice(1)).toEqual(titles);
+  });
+});
+
+describe("what is missing", () => {
+  it("opens each section at the field", async () => {
+    open({ missing: ["price", "area", "address", "description"], sale_price_cents: null, private_area: null, zip_code: null, description: null });
+    const toggle = await screen.findByRole("button", { name: "Faltam 4 dados" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(toggle);
+    expect(screen.getByText("Nada disso impede usar o imóvel.")).toBeVisible();
+    for (const [button, title, field] of [
+      ["Preço", "Editar Preços", "Preço de venda"],
+      ["Área", "Editar Características", "Área privativa (m²)"],
+      ["CEP e número", "Editar Localização", "CEP"],
+      ["Descrição", "Editar Descrição", "Descrição"],
+    ]) {
+      const opener = screen.getByRole("button", { name: button });
+      await userEvent.click(opener);
+      const dialog = await screen.findByRole("dialog", { name: title });
+      expect(within(dialog).getByLabelText(field)).toHaveFocus();
+      await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+      await waitFor(() => expect(opener).toHaveFocus());
+    }
+  });
+
+  it("counts one, and lands on the section when nothing is missing any more", async () => {
+    open({ missing: ["description"], description: null });
+    server.use(
+      http.patch(at, async ({ request }) => {
+        sent.push({ method: "PATCH", path: "", body: (await request.json()) as Record<string, unknown> });
+        saved = { ...saved, description: "Sol da manhã.", missing: [] };
+        return HttpResponse.json({ data: saved });
+      }),
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Falta 1 dado" }));
+    await userEvent.click(screen.getByRole("button", { name: "Descrição" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText("Descrição"), " Sol da manhã. ");
+    await save(dialog);
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Descrição" })).toHaveFocus());
+    expect(sent[0].body).toEqual({ description: "Sol da manhã.", version: 3 });
+    expect(others("Falta preencher")).toBeNull();
+  });
+});
+
+describe("situation", () => {
+  it("offers what fits the purpose and saves the new one", async () => {
+    open();
+    const button = await screen.findByRole("button", { name: "Mudar situação" });
+    await userEvent.click(button);
+    const dialog = await screen.findByRole("dialog", { name: "Mudar situação" });
+    expect(within(dialog).getAllByRole("radio").map((radio) => (radio as HTMLButtonElement).labels[0]?.textContent)).toEqual([
+      "Disponível (situação atual)",
+      "Reservado",
+      "Vendido",
+      "Fora do mercado",
+    ]);
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Vendido" }));
+    await save(dialog);
+    expect(await screen.findByText("Situação alterada para Vendido.")).toBeInTheDocument();
+    expect(sent).toEqual([{ method: "PUT", path: "status", body: { status: "sold", version: 3 } }]);
+    await waitFor(() => expect(button).toHaveFocus());
+  });
+
+  it("sends nothing when it does not change, and never offers Vendido for a rent", async () => {
+    open({ purpose: "rent" });
+    await userEvent.click(await screen.findByRole("button", { name: "Mudar situação" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByRole("radio", { name: "Vendido" })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("radio", { name: "Alugado" })).toBeInTheDocument();
+    await save(dialog);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sent).toEqual([]);
+  });
+});
+
+describe("purpose, category and title", () => {
+  it("lists what leaves, only what is filled, and confirms it", async () => {
+    open({ purpose: "sale_and_rent", rent_cents: 250_000, available_from: "2027-01-10" });
+    const dialog = await edit("Finalidade e título");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Lote");
+    expect(
+      within(dialog).getByText(
+        "Ao salvar, estes dados saem: área privativa, quartos, suítes, banheiros, vagas, andar, ano de construção e mobiliado.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Título")).toHaveValue("Lote, Setor Bueno");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Studio");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Venda" }));
+    expect(within(dialog).getByText("Ao salvar, estes dados saem: o aluguel e a data de disponibilidade.")).toBeInTheDocument();
+    await save(dialog);
+    expect(await screen.findByText("Dados salvos.")).toBeInTheDocument();
+    expect(sent[0].body).toEqual({ purpose: "sale", category: "studio", title: null, accepts_loss: true, version: 3 });
+  });
+
+  it("drops the area of the land when its unit changes", async () => {
+    open({ category: "lot", private_area: null, bedrooms: null, suites: null, bathrooms: null, parking_spaces: null, floor: null, built_in: null, furnished: null, total_area: "450" });
+    const dialog = await edit("Finalidade e título");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Chácara");
+    expect(within(dialog).getByText("Ao salvar, estes dados saem: área do terreno.")).toBeInTheDocument();
+    await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Terreno");
+    expect(within(dialog).queryByText(/estes dados saem/)).not.toBeInTheDocument();
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body).not.toHaveProperty("accepts_loss");
+  });
+
+  it("asks again when the API finds a loss that the screen did not know", async () => {
+    const message = "Ao salvar, estes dados saem: salas.";
+    server.use(
+      http.patch(at, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        sent.push({ method: "PATCH", path: "", body });
+        return body.accepts_loss ? HttpResponse.json({ data: saved }) : refuse(422, message, "accepts_loss");
+      }),
+    );
+    open();
+    const dialog = await edit("Finalidade e título");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Loft");
+    await save(dialog);
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent(message);
+    expect(alert.parentElement).toHaveFocus();
+    await save(dialog, "Salvar mesmo assim");
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1].body.accepts_loss).toBe(true);
+  });
+
+  it("shows a refusal of the purpose in its field", async () => {
+    const message = "Mude a situação do imóvel antes de trocar a finalidade.";
+    server.use(http.patch(at, () => refuse(422, message, "purpose")));
+    open({ status: "sold" });
+    const dialog = await edit("Finalidade e título");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Locação" }));
+    await save(dialog);
+    expect(await within(dialog).findByText(message)).toBeInTheDocument();
+  });
+
+  it("keeps a title written by hand, until the person goes back to the automatic one", async () => {
+    open({ title: "Vista para o parque", title_is_manual: true });
+    let dialog = await edit("Finalidade e título");
+    const title = within(dialog).getByLabelText("Título");
+    expect(title).toHaveAccessibleDescription(
+      "Você escreveu este título. Ele não muda com os dados. Não escreva nome, telefone nem o número do imóvel.",
+    );
+    await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Loft");
+    expect(title).toHaveValue("Vista para o parque");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Voltar ao título automático" }));
+    expect(title).toHaveValue("Loft de 3 quartos, Setor Bueno");
+    expect(title).toHaveFocus();
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body.title).toBeNull();
+    dialog = await edit("Finalidade e título");
+    await userEvent.type(within(dialog).getByLabelText("Título"), "!");
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(String(sent[1].body.title)).toMatch(/!$/);
+  });
+});
+
+describe("prices", () => {
+  it("sends only what the purpose has, and zero is a value for the charges", async () => {
+    open();
+    const dialog = await edit("Preços");
+    expect(within(dialog).queryByLabelText("Aluguel por mês")).not.toBeInTheDocument();
+    await retype(within(dialog).getByLabelText("Preço de venda"), "630000");
+    await retype(within(dialog).getByLabelText("Condomínio por mês"), "0");
+    await retype(within(dialog).getByLabelText("IPTU"), "");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Aceita permuta"), "Não");
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body).toEqual({
+      version: 3,
+      sale_price_cents: 63_000_000,
+      accepts_financing: true,
+      accepts_exchange: false,
+      condominium_fee_cents: 0,
+      property_tax_cents: null,
+      property_tax_period: null,
+    });
+  });
+
+  it("asks for the period of the tax, and keeps the guarantees", async () => {
+    open({ purpose: "rent", rent_cents: 250_000, property_tax_cents: null, property_tax_period: null, guarantees: ["deposit"] });
+    const dialog = await edit("Preços");
+    await userEvent.type(within(dialog).getByLabelText("IPTU"), "100");
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: "Fiador" }));
+    await save(dialog);
+    expect(await within(dialog).findByText("Informe o valor do IPTU e se ele é por mês ou por ano.")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Por ano" }));
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body).toMatchObject({ guarantees: ["deposit", "guarantor"], property_tax_cents: 10_000, property_tax_period: "yearly", available_from: null });
+  });
+
+  it("offers the versions of others instead of writing over them", async () => {
+    server.use(http.patch(at, () => refuse(409, "Conflito", null, "conflict")));
+    open();
+    const dialog = await edit("Preços");
+    await retype(within(dialog).getByLabelText("Preço de venda"), "1");
+    saved = { ...saved, sale_price_cents: 70_000_000, version: 4 };
+    await save(dialog);
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Recarregar" }));
+    await waitFor(() => expect(within(dialog).getByLabelText("Preço de venda")).toHaveValue("700.000,00"));
+  });
+
+  it("reads the history of the prices by pages", async () => {
+    const change = (day: number, from: number | null, to: number | null) => ({
+      kind: "sale",
+      from_cents: from,
+      to_cents: to,
+      changed_at: `2026-12-${day}T17:05:00Z`,
+      changed_by: day === 21 ? null : { name: "Ana Exemplo" },
+    });
+    server.use(
+      http.get(`${at}/price-changes`, ({ request }) =>
+        new URL(request.url).searchParams.get("page") === "2"
+          ? HttpResponse.json({ data: [change(20, null, 65_000_000)], meta: { page: 2, per_page: 2, total: 3 } })
+          : HttpResponse.json({
+              data: [change(23, 65_000_000, 63_000_000), change(21, 63_000_000, null)],
+              meta: { page: 1, per_page: 2, total: 3 },
+            }),
+      ),
+    );
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Ver histórico de preços" }));
+    const dialog = await screen.findByRole("dialog", { name: "Histórico de preços" });
+    const rows = await within(dialog).findAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("de R$ 650.000,00 → para R$ 630.000,00VendaAna Exemplo, 23/12/2026 14:05");
+    expect(rows[1]).toHaveTextContent("Preço retiradoVendaPessoa que saiu da conta");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Carregar mais" }));
+    expect(await within(dialog).findByText(/Preço informado:/)).toBeInTheDocument();
+    expect(within(dialog).getAllByRole("listitem")).toHaveLength(3);
+  });
+
+  it("has no history before the first change", async () => {
+    open({ has_price_history: false });
+    await section("Preços");
+    expect(screen.queryByRole("button", { name: "Ver histórico de preços" })).not.toBeInTheDocument();
+  });
+});
+
+describe("features, location and texts", () => {
+  it("shows the title that follows the bedrooms, and clears an emptied field", async () => {
+    open();
+    const dialog = await edit("Características");
+    await retype(within(dialog).getByLabelText("Quartos"), "2");
+    expect(within(dialog).getByText("Título: Apartamento de 2 quartos, Setor Bueno")).toBeInTheDocument();
+    await retype(within(dialog).getByLabelText("Ano de construção"), "");
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body).toMatchObject({ bedrooms: 2, built_in: null, private_area: "82.5", total_area: "95", floor: 0, furnished: false });
+    expect(sent[0].body).not.toHaveProperty("rooms");
+  });
+
+  it("asks about a possible duplicate, and again when the address changes", async () => {
+    const match = { id: "outro", code: "IM-0031", title: "Casa, Setor Bueno", district: "Setor Bueno", reason: "address" };
+    server.use(
+      http.post("*/api/properties/matches", async ({ request }) => {
+        sent.push({ method: "POST", path: "matches", body: (await request.json()) as Record<string, unknown> });
+        return HttpResponse.json({ data: [match] });
+      }),
+    );
+    open();
+    const dialog = await edit("Localização");
+    await save(dialog);
+    const question = await within(dialog).findByRole("group", { name: "Este imóvel já está cadastrado?" });
+    expect(question).toHaveFocus();
+    expect(question).toHaveTextContent("Mesmo endereço.");
+    expect(within(question).getByRole("link", { name: "IM-0031, Casa, Setor Bueno (abre em nova aba)" })).toHaveAttribute("href", "/imoveis/outro");
+    expect(sent).toEqual([
+      {
+        method: "POST",
+        path: "matches",
+        body: { zip_code: "74000-000", number: "10", complement: null, block: "B", unit: "302", except_id: flat.id },
+      },
+    ]);
+    await userEvent.type(within(dialog).getByLabelText("Unidade"), "1");
+    expect(question).not.toBeInTheDocument();
+    await save(dialog);
+    await within(dialog).findByRole("group", { name: "Este imóvel já está cadastrado?" });
+    await save(dialog, "Salvar mesmo assim");
+    await waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent[2]).toMatchObject({ method: "PATCH", body: { unit: "3021", reference_points: ["A 200 m do parque"], zip_code: "74000-000" } });
+  });
+
+  it("does not ask without a number, and has no condominium for a house", async () => {
+    open({ category: "house", number: null, condominium_name: null });
+    const dialog = await edit("Localização");
+    expect(within(dialog).queryByLabelText("Condomínio")).not.toBeInTheDocument();
+    await retype(within(dialog).getByLabelText("CEP"), "7400");
+    await save(dialog);
+    expect(await within(dialog).findByText("CEP inválido. Informe os 8 números.")).toBeInTheDocument();
+    await retype(within(dialog).getByLabelText("CEP"), "74000000");
+    await userEvent.type(within(dialog).getByLabelText("Ponto 2"), "Perto da praça");
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ method: "PATCH", body: { reference_points: ["A 200 m do parque", "Perto da praça"] } });
+    expect(sent[0].body).not.toHaveProperty("condominium_name");
+  });
+
+  it("warns about a price in the description without blocking", async () => {
+    open();
+    const dialog = await edit("Descrição");
+    const text = within(dialog).getByLabelText("Descrição");
+    await retype(text, "Por R$ 650 mil");
+    expect(within(dialog).getByText("A descrição cita um preço. Se o preço mudar, ela fica desatualizada.")).toBeInTheDocument();
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(1));
+  });
+
+  it("clears the notes, and limits their size", async () => {
+    open();
+    const dialog = await edit("Anotações internas");
+    const text = within(dialog).getByLabelText("Anotações internas");
+    await userEvent.clear(text);
+    await userEvent.click(text);
+    await userEvent.paste("a".repeat(2001));
+    await save(dialog);
+    expect(await within(dialog).findByText("Use no máximo 2.000 caracteres.")).toBeInTheDocument();
+    await userEvent.clear(text);
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body).toEqual({ private_notes: null, version: 3 });
+  });
+});
+
+describe("history", () => {
+  it("tells what changed, without the address", async () => {
+    const by = { changed_by: { name: "Ana Exemplo" } };
+    server.use(
+      http.get(`${at}/history`, () =>
+        list([
+          { kind: "status_changed", changed_at: "2026-12-23T17:05:00Z", from_status: "available", to_status: "sold", ...by },
+          { kind: "price_changed", changed_at: "2026-12-22T17:05:00Z", price: { kind: "rent", from_cents: 1, to_cents: 2 }, ...by },
+          { kind: "updated", changed_at: "2026-12-21T17:05:00Z", sections: ["location", "private_notes"], changed_by: null },
+          { kind: "registered", changed_at: "2026-12-20T17:05:00Z", ...by },
+        ]),
+      ),
+    );
+    open();
+    const rows = await within(await section("Histórico")).findAllByRole("listitem");
+    expect(rows.map((row) => row.firstChild?.textContent)).toEqual([
+      "Situação alterada de Disponível para Vendido",
+      "Locação: de R$ 0,01 → para R$ 0,02",
+      "Localização alterada. Anotações internas alteradas",
+      "Imóvel cadastrado",
+    ]);
+    expect(rows[2]).toHaveTextContent("Pessoa que saiu da conta, 21/12/2026 14:05");
+  });
+
+  it("fails alone", async () => {
+    server.use(http.get(`${at}/history`, () => refuse(400)));
+    open();
+    expect(await screen.findByText("Não foi possível carregar o histórico.")).toBeInTheDocument();
+    expect(await section("Preços")).toBeInTheDocument();
+  });
+});
+
+describe("removing", () => {
+  const confirm = async () => {
+    await userEvent.click(await screen.findByRole("button", { name: "Remover imóvel" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Remover IM-0042?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Remover imóvel" }));
+  };
+
+  it("goes back to the list", async () => {
+    server.use(
+      http.delete(at, ({ request }) => {
+        sent.push({ method: "DELETE", path: new URL(request.url).search, body: {} });
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    open();
+    await confirm();
+    expect(await screen.findByText("Imóvel removido.")).toBeInTheDocument();
+    expect(sent).toEqual([{ method: "DELETE", path: "?version=3", body: {} }]);
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/imoveis");
+  });
+
+  it("stays when somebody else changed the property", async () => {
+    server.use(http.delete(at, () => refuse(409, "Conflito", null, "conflict")));
+    open();
+    await confirm();
+    expect(await screen.findByText("Sua alteração não foi salva, porque estes dados mudaram em outro lugar.")).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  });
+});
