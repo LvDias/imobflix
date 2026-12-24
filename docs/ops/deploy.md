@@ -57,7 +57,7 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `PHONE_CODE_DAILY_CEILING_CENTS`, `PHONE_CODE_PRICE_MILLS` | leave out: at most 2000 cents a day in codes by WhatsApp, at 35 thousandths of a real each (`gateways.md`) |
 | `RUST_LOG` | leave out: `info` |
 | `RESEND_API_KEY`, `EMAIL_FROM` | see `gateways.md` |
-| `ALERT_EMAIL` | who receives the spending alert |
+| `ALERT_EMAIL` | who receives the spending alert, and the one that a broker who left was not told of a request of a customer. Required before the departure is on: without it the alert is only in the log |
 | `NEXT_PUBLIC_SUPPORT_EMAIL` | support address shown on screen; read when the image is built |
 | `WHATSAPP_GATEWAY` | `cloud_api` or `baileys` |
 | `EVOLUTION_GLOBAL_API_KEY`, `EVOLUTION_META_WEBHOOK_TOKEN`, `EVOLUTION_WEBHOOK_KEY` | three different secrets |

@@ -17,7 +17,7 @@ use crate::enterprise::entities::DataBlock;
 
 /// [to confirm: LGPD, art. 18, § 6]
 const DAYS_TO_ANSWER: i64 = 10;
-/// Who left has at least this long after the e-mail.
+/// Who left has at least this long after the e-mail, unless the fifteenth day comes first.
 const DAYS_AFTER_TELLING: i64 = 3;
 /// How much longer the term gets while the e-mail does not go out: the customer never waits past the
 /// fifteenth day [to confirm: LGPD, art. 18].
@@ -76,6 +76,23 @@ async fn name_for_the_broker(
     };
     let kept = data_facts::decrypted(encryption, departed.contact_id, DataBlock::Name, &kept)?;
     Ok(short_name(kept.as_str().unwrap_or(current)))
+}
+
+/// Who arrived was already anonymized in the individual account, so nothing is left to erase there.
+async fn is_erased_there(
+    conn: &mut PgConnection,
+    departed: Departed,
+) -> Result<bool, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM customers.departure_packages p \
+         JOIN customers.arrivals a ON a.package_id = p.id JOIN customers.contacts there ON there.id = a.contact_id \
+         WHERE p.workspace_id = $1 AND p.departure_id = $2 AND p.contact_id = $3 AND there.anonymized_at IS NOT NULL)",
+    )
+    .bind(departed.workspace_id)
+    .bind(departed.departure_id)
+    .bind(departed.contact_id)
+    .fetch_one(conn)
+    .await?)
 }
 
 /// The answer ends the words: the name and what to correct are not needed any more.
@@ -244,11 +261,9 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         sqlx::query(
             "INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contact_id, kind, \
              customer_name, note, recorded_by_member_id, recorded_by_user_id, created_at, answer_until) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) \
-             ON CONFLICT (departure_id, contact_id) WHERE kind = 'correction' AND answer IS NULL \
-             DO UPDATE SET note = CASE WHEN strpos(departure_requests.note, EXCLUDED.note) > 0 \
-             THEN departure_requests.note \
-             ELSE right(concat_ws(chr(10), departure_requests.note, EXCLUDED.note), 2000) END",
+             SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11 \
+             WHERE NOT EXISTS (SELECT FROM customers.departure_requests same WHERE same.departure_id = $3 \
+             AND same.contact_id = $4 AND same.answer IS NULL AND same.note = $7)",
         )
         .bind(id)
         .bind(departed.workspace_id)
@@ -263,8 +278,8 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         .bind(clock::business_date(now) + Duration::days(DAYS_TO_ANSWER))
         .execute(&mut *tx)
         .await?;
-        // A new id also when it joined an open correction: the agency reads the audit, and the same id
-        // twice would tell that the broker did not answer yet.
+        // A new id also when the same words were still open: the agency reads the audit, and the same
+        // id twice would tell that the broker did not answer yet.
         let audit = customer_request_recorded(actor, departed.contact_id, id, new.kind)?;
         outbox::publish(&mut tx, &audit).await?;
         let storage_keys = match new.kind {
@@ -377,7 +392,9 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
             return Err(refused("Este pedido já foi respondido."));
         }
         let (answer, reason) = match &reply {
-            CustomerRequestReply::Done if is_erasure && has_arrived => {
+            CustomerRequestReply::Done
+                if is_erasure && has_arrived && !is_erased_there(&mut tx, departed).await? =>
+            {
                 return Err(refused(
                     "Este cliente já está na sua conta. Responda a ele e, se for o caso, anonimize no cadastro.",
                 ));
@@ -414,7 +431,7 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
              FROM customers.departure_requests r JOIN customers.departures e ON e.id = r.departure_id \
              LEFT JOIN customers.departure_packages p ON p.departure_id = r.departure_id AND p.contact_id = r.contact_id \
              WHERE r.told_at IS NULL AND r.answer IS NULL AND r.customer_name IS NOT NULL) u \
-             ORDER BY u.created_at, u.id",
+             WHERE u.answer_until IS NULL OR u.answer_until >= $1 ORDER BY u.created_at, u.id",
             last_day("$1")
         )))
         .bind(today)
@@ -437,7 +454,11 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         let claimed = sqlx::query(
             "UPDATE customers.departure_requests SET tell_attempts = tell_attempts + 1, next_tell_at = $2 + \
              least(interval '5 minutes' * power(2, least(tell_attempts, 6)), interval '4 hours') \
-             WHERE id = $1 AND told_at IS NULL AND (next_tell_at IS NULL OR next_tell_at <= $2)",
+             WHERE id = $1 AND told_at IS NULL AND (next_tell_at IS NULL OR next_tell_at <= $2) \
+             AND NOT (kind = 'correction' AND EXISTS (SELECT FROM customers.departure_requests told \
+             WHERE told.departure_id = departure_requests.departure_id \
+             AND told.contact_id = departure_requests.contact_id AND told.kind = 'correction' \
+             AND told.told_at > $2 - interval '1 day'))",
         )
         .bind(request_id)
         .bind(now)
@@ -447,11 +468,16 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
     }
 
     async fn told(&self, request_id: Uuid, now: OffsetDateTime) -> Result<(), UseCaseError> {
-        sqlx::query("UPDATE customers.departure_requests SET told_at = $2 WHERE id = $1")
-            .bind(request_id)
-            .bind(now)
-            .execute(&self.pool)
-            .await?;
+        sqlx::query(
+            "UPDATE customers.departure_requests r SET told_at = $2 FROM customers.departure_requests one \
+             WHERE one.id = $1 AND (r.id = one.id OR (one.kind = 'correction' AND r.kind = one.kind \
+             AND r.departure_id = one.departure_id AND r.contact_id = one.contact_id \
+             AND r.told_at IS NULL AND r.created_at <= $2))",
+        )
+        .bind(request_id)
+        .bind(now)
+        .execute(&self.pool)
+        .await?;
         Ok(())
     }
 

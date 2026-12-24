@@ -121,8 +121,11 @@ impl WaitingMailer for EmailWaitingMailer {
         let to = self.alert_email.clone().ok_or_else(|| {
             UseCaseError::ExternalService("there is no address for alerts".into())
         })?;
+        // The provider sends an id only once, and another alert may also have one id for each day.
+        let mut id = *b"departed-ask\0\0\0\0";
+        id[12..].copy_from_slice(&day.to_julian_day().to_be_bytes());
         let message = EmailMessage {
-            id: Uuid::from_u128(day.to_julian_day().unsigned_abs().into()),
+            id: Uuid::from_bytes(id),
             to,
             subject: "Imobflix: aviso de pedido de cliente não foi enviado".into(),
             text: "Há pedidos de clientes para corrigir ou apagar dados, e o corretor que saiu da \
