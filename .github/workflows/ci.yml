@@ -2,36 +2,22 @@ name: CI
 
 on:
   pull_request:
+  # Fills the Rust cache: a pull request reads the one of main, never the one of another pull request.
+  push:
+    branches: [main]
+    paths: ["backend/**", ".github/workflows/ci.yml"]
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  backend:
+  backend-checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    services:
-      postgres:
-        image: postgres:18.7
-        command: -c max_connections=300
-        env:
-          POSTGRES_USER: imobflix
-          POSTGRES_PASSWORD: imobflix-ci
-          POSTGRES_DB: imobflix
-        ports:
-          - 5432:5432
-        options: >-
-          --init
-          --health-cmd "pg_isready -h 127.0.0.1 -U imobflix"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 20
-    env:
-      DATABASE_URL: postgres://imobflix:imobflix-ci@127.0.0.1:5432/imobflix
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: backend
@@ -46,16 +32,84 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: backend
+          shared-key: backend-checks
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: cargo test --locked --workspace
-      - name: OpenAPI is up to date
-        run: |
-          cargo run --locked -q -p app -- openapi > ../frontend/openapi.json
-          git diff --exit-code ../frontend/openapi.json
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           manifest-path: backend/Cargo.toml
+
+  backend-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: app
+            packages: -p app
+          - part: business
+            packages: -p customers -p finance
+          # Everything not named above, so a new crate is never left out.
+          - part: rest
+            packages: --workspace --exclude app --exclude customers --exclude finance
+    services:
+      postgres:
+        image: postgres:18.7
+        # The data is thrown away, and each test creates a database: no need to wait for the disk.
+        command: -c max_connections=300 -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+        env:
+          POSTGRES_USER: imobflix
+          POSTGRES_PASSWORD: imobflix-ci
+          POSTGRES_DB: imobflix
+        ports:
+          - 5432:5432
+        options: >-
+          --init
+          --health-cmd "pg_isready -h 127.0.0.1 -U imobflix"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://imobflix:imobflix-ci@127.0.0.1:5432/imobflix
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.97.1 --profile minimal
+          rustup default 1.97.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: backend
+          shared-key: backend-${{ matrix.part }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo test --locked ${{ matrix.packages }}
+      - name: OpenAPI is up to date
+        if: matrix.part == 'app'
+        run: |
+          cargo run --locked -q -p app -- openapi > ../frontend/openapi.json
+          git diff --exit-code ../frontend/openapi.json
+
+  # The merge waits for this name. always(): a skipped job would count as green.
+  backend:
+    if: always()
+    needs: [backend-checks, backend-tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every part of the backend passed
+        run: test "$CHECKS $TESTS" = "success success"
+        env:
+          CHECKS: ${{ needs.backend-checks.result }}
+          TESTS: ${{ needs.backend-tests.result }}
 
   frontend-checks:
     runs-on: ubuntu-24.04

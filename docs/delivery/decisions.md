@@ -317,6 +317,12 @@ Taken by the developer of the task; all reversible.
 
 - **`make e2e-stack` runs on GitHub on push to `main`, nightly and on demand, never on PRs.** Maestro. It adds to "CI on GitHub Actions, pull requests only" (2026-12-21). It is not a required check. It uses no secret, only the public development values of `.env.example`.
 
+## 2026-12-23 — Backend job in parallel parts in CI
+
+- **`backend` is now the result of `backend-checks` (format, clippy, cargo-deny) and three `backend-tests` parts:** `app`, `customers` with `finance`, and every other crate. Maestro. The single job took 7 to 10 minutes. A new crate falls into the last part by itself.
+- **The CI also runs on push to `main` when the backend changes,** which replaces "pull requests only" (2026-12-21): the repository is public, so the minutes are free. Only `main` saves the Rust cache. Before, each pull request saved its own 520 MB, which no other could read, and its first run compiled everything.
+- **The Postgres of the CI does not wait for the disk** (`fsync=off`), because its data is thrown away. Never copy this to another environment.
+
 ## 2026-12-23 — Simulated E2E in three parts in CI
 
 - **The simulated E2E runs in three parallel parts on PRs, each with its own build.** Maestro. One job reached its 20-minute limit with every test green. The build takes about 30 s, less trouble than handing it over between jobs. Lint, types, unit tests and audit are in `frontend-checks`.
