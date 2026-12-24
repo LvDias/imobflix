@@ -9,6 +9,7 @@ use crate::application::usecases::contact_document::clean_up::CleanUpContactDocu
 use crate::application::usecases::departure::arrive::ArriveUseCase;
 use crate::application::usecases::departure::clean_up::CleanUpPackagesUseCase;
 use crate::application::usecases::departure::copy::CopyDeparturesUseCase;
+use crate::application::usecases::departure::expire::ExpireHoldsUseCase;
 use crate::application::usecases::departure::tell::TellWhoLeftUseCase;
 use crate::application::usecases::departure::wait::WaitForAccountsUseCase;
 use crate::application::usecases::erasure::send_emails::SendErasureEmailsUseCase;
@@ -19,8 +20,8 @@ use crate::context::CustomersContext;
 use crate::infra::database::{
     PostgresArrivalRepository, PostgresContactDocumentRepository,
     PostgresDepartureNoticeRepository, PostgresDeparturePackageRepository,
-    PostgresErasureRequestRepository, PostgresOwnerNoticeRepository, PostgresPrivacyRepository,
-    PostgresWaitingTermRepository,
+    PostgresErasureRequestRepository, PostgresHoldRepository, PostgresOwnerNoticeRepository,
+    PostgresPrivacyRepository, PostgresWaitingTermRepository,
 };
 
 const EMAIL_INTERVAL: Duration = Duration::from_secs(300);
@@ -68,7 +69,7 @@ pub fn erasures(context: &CustomersContext) -> SettleErasuresUseCase {
     }
 }
 
-/// Nothing starts this one and the next three: nobody leaves an agency yet.
+/// Nothing starts this one and the next four: nobody leaves an agency yet.
 pub fn departure_copies(context: &CustomersContext) -> CopyDeparturesUseCase {
     CopyDeparturesUseCase {
         packages: packages(context),
@@ -84,6 +85,13 @@ pub fn departure_arrivals(context: &CustomersContext) -> ArriveUseCase {
         )),
         members: context.members.clone(),
         storage: context.storage.clone(),
+    }
+}
+
+/// Starts with the route of the departure.
+pub fn departure_holds(context: &CustomersContext) -> ExpireHoldsUseCase {
+    ExpireHoldsUseCase {
+        holds: Arc::new(PostgresHoldRepository::new(context.pool.clone())),
     }
 }
 

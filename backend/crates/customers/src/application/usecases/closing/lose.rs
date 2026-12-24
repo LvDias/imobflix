@@ -96,6 +96,7 @@ impl LoseDealUseCase {
             &after,
         )?];
         let outcome = DealOutcome {
+            actor,
             before: &before,
             after: &after,
             change: HistoryChange::DealLost {

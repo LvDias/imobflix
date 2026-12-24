@@ -89,7 +89,7 @@ const DECIDED: &[Decided] = &[
         table: "departure_deals",
         goes: "",
         goes_on_a_condition: "",
-        stays: "deal_id departure_id held_by_documentation held_by_proposal held_until status was_seen workspace_id",
+        stays: "deal_id departure_id ended_as ended_at follows_the_broker held_by_documentation held_by_proposal held_until status was_seen workspace_id",
     },
     Decided {
         table: "departure_fields",

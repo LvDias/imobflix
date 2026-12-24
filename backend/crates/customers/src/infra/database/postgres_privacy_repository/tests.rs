@@ -78,7 +78,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "departure_deals",
-        "deal_id departure_id held_by_documentation held_by_proposal held_until status was_seen workspace_id",
+        "deal_id departure_id ended_as ended_at follows_the_broker held_by_documentation held_by_proposal held_until status was_seen workspace_id",
     ),
     (
         "departure_fields",

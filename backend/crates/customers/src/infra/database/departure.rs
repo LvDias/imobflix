@@ -400,8 +400,8 @@ async fn insert_deals(
         let is_held_by = |reason| facts.iter().any(|fact| fact.reason == reason);
         sqlx::query(
             "INSERT INTO customers.departure_deals (workspace_id, departure_id, deal_id, status, \
-             was_seen, held_by_proposal, held_by_documentation, held_until) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+             was_seen, held_by_proposal, held_by_documentation, held_until, follows_the_broker) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
         )
         .bind(workspace_id)
         .bind(departure_id)
@@ -411,6 +411,7 @@ async fn insert_deals(
         .bind(is_held_by(HoldReason::Proposal))
         .bind(is_held_by(HoldReason::Documentation))
         .bind(held_until.filter(|_| status == "held"))
+        .bind(deal.at_departure.is_main_customer_of_the_broker)
         .execute(&mut *conn)
         .await?;
     }

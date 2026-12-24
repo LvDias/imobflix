@@ -155,6 +155,7 @@ impl CloseDealUseCase {
         let people = self.members.list(workspace_id).await?.into();
         let audit = |change| erasure_request_event(actor, "deal_closed", change);
         let outcome = DealOutcome {
+            actor,
             before,
             after: &after,
             change: HistoryChange::DealClosed { sale_value_cents },

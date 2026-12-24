@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, UseCaseError};
+use shared_kernel::{Actor, OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
 use super::ErasureRequestAudit;
@@ -16,6 +16,7 @@ pub struct NewCard {
 }
 
 pub struct DealOutcome<'a> {
+    pub actor: &'a Actor,
     pub before: &'a Deal,
     pub after: &'a Deal,
     pub change: HistoryChange,

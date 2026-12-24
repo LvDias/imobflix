@@ -194,6 +194,16 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - The lists have limits (100 deals held, 100 to contest, 100 held customers with 20 other deals each, 20 closed deals per customer) and come with the total. The other deals of a held customer come once per customer, never once per held deal.
 - The owner has no departure (403). Owner and admin see the summary of someone else, not the customers one by one.
 
+## The end of a hold
+
+`infra/database/departure_hold.rs`, turned off: nobody leaves an agency yet, and nothing starts the routine.
+
+- A hold ends when the deal is closed or lost, or the day after `held_until` (`ExpireHoldsUseCase`). Moving the deal, or changing the proposal, ends nothing. After the last day the deal no longer closes, even if the routine has not run.
+- Closed in time, the deal stays, also when it is reopened later. Lost or expired, it leaves if it followed the broker at the departure (`follows_the_broker`), and stays if it is of the agency.
+- A customer leaves when no other deal of the same departure holds them, in the same transaction. `left_at` is the time of that moment.
+- **Locks:** customers, then the stage, the deal and `departure_deals`, as in every write of a deal. That is what gives a closing and the end of the term at the same instant one result.
+- What each deal became is in `status` (`left`, `closed`, `stayed`), and why in `ended_as`.
+
 ## A customer who left, in the deals that stay
 
 - **WhatsApp:** nobody sees it. **Name:** only in a closed deal, to who sees every customer; elsewhere a neutral text, and the search does not find it. The same goes for their files, their leads and what they wrote in the form of the site. The rule is `scope::names_who_left`.

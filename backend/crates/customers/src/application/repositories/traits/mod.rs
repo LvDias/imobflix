@@ -10,6 +10,7 @@ mod departure_package_repository;
 mod departure_repository;
 mod erasure_request_repository;
 mod follow_up_repository;
+mod hold_repository;
 mod label_repository;
 mod lead_form_repository;
 mod lead_repository;
@@ -48,6 +49,7 @@ pub use erasure_request_repository::{
 pub use follow_up_repository::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
 };
+pub use hold_repository::{HeldDeal, HoldRepository};
 pub use label_repository::{AssignmentAudit, LabelRepository, LabelTarget, LabelUsage};
 pub use lead_form_repository::{LeadFormRepository, ListedLeadForm};
 pub use lead_repository::LeadRepository;

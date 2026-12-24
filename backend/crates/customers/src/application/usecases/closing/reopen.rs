@@ -85,6 +85,7 @@ impl ReopenDealUseCase {
         ];
         let audit = |change| erasure_request_event(actor, "deal_reopened", change);
         let outcome = DealOutcome {
+            actor,
             before: &before,
             after: &after,
             change: HistoryChange::DealReopened {

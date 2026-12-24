@@ -273,7 +273,7 @@ DO $$ BEGIN
         DELETE FROM customers.departure_deals;
         DELETE FROM customers.departure_contacts;
         DELETE FROM customers.departures;
-        INSERT INTO customers.departures SELECT * FROM was_customers.departures;
+        CALL pg_temp.replace_rows('customers.departures');
         INSERT INTO customers.departure_contacts
         SELECT w.* FROM was_customers.departure_contacts w JOIN customers.contacts c ON c.id = w.contact_id;
         INSERT INTO customers.departure_fields
@@ -281,8 +281,7 @@ DO $$ BEGIN
         INSERT INTO customers.departure_files
         SELECT w.* FROM was_customers.departure_files w JOIN customers.contacts c ON c.id = w.contact_id
           JOIN customers.contact_documents d ON d.id = w.document_id;
-        INSERT INTO customers.departure_deals
-        SELECT w.* FROM was_customers.departure_deals w JOIN customers.deals d ON d.id = w.deal_id;
+        CALL pg_temp.replace_rows('customers.departure_deals', 'w.deal_id IN (SELECT id FROM customers.deals)');
     END IF;
 END $$;
 CALL pg_temp.replace_rows('customers.departure_follow_ups', 'w.follow_up_id IN (SELECT id FROM customers.follow_ups)');

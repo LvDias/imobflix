@@ -97,6 +97,7 @@ VALUES (id('a', 1), id('x', 1), id('c', 10), id('b', 2)), (id('a', 1), id('x', 1
 INSERT INTO customers.departure_deals (workspace_id, departure_id, deal_id, status, was_seen, held_by_proposal, held_by_documentation, held_until)
 VALUES (id('a', 1), id('x', 1), id('d', 6), 'left', true, false, false, NULL), (id('a', 1), id('x', 1), id('d', 7), 'held', true, true, false, current_date + 90),
        (id('a', 1), id('x', 1), id('d', 8), 'left', true, false, false, NULL);
+UPDATE customers.departure_deals SET follows_the_broker = true WHERE deal_id = id('d', 7);
 INSERT INTO customers.follow_ups (id, workspace_id, contact_id, action, due_on, created_at, updated_at)
 VALUES (id('w', 3), id('a', 1), id('c', 10), 'new', current_date, now(), now());
 INSERT INTO customers.departure_follow_ups (workspace_id, departure_id, follow_up_id)
