@@ -212,6 +212,7 @@ describe("Timeline", () => {
       [{ kind: "deal_closed" }, "Negócio fechado"],
       [{ kind: "deal_lost", reason: "price" }, "Negócio perdido: Preço"],
       [{ kind: "deal_lost", reason: "other", text: "Mudou de cidade" }, "Negócio perdido: Mudou de cidade"],
+      [{ kind: "deal_lost", reason: null }, "Negócio perdido"],
       [{ kind: "deal_reopened", reason: "Valor errado" }, "Negócio reaberto: Valor errado"],
       [{ kind: "ownership_requested", to: "agency" }, "Pedido para passar o cliente para a imobiliária"],
       [
