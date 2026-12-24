@@ -77,7 +77,7 @@ The chat acts as the signed-in person, in the channel `assistant`. Three locks, 
 
 ## Conversations
 
-- A conversation belongs to the membership, not to the login. Somebody else's answers 404, also to the owner. While the chat is off, each person still lists, reads and erases their own.
+- A conversation belongs to the membership, not to the login. Somebody else's answers 404, also to the owner. While the chat is off, or before the person accepts a new text, each person still lists, reads and erases their own: only asking needs the acceptance.
 - `conversation_records` keeps the ids of customers, deals and books. Link them **before** the result of a tool goes to Anthropic, and only the ids of calls that worked and that the person sees at that moment.
 - Each call of a tool leaves an audit record (`Consultation`): person, account, channel, tool, result and the ids asked for or answered, never the question, the answer nor what was read. `link` stores it in the same transaction, also when the call failed: then the ids asked for go only to the audit, with no record to link, or when the conversation was erased meanwhile. The ones of finance have `FINANCE_ENTITY_PREFIX`, so an administrator does not see them.
 - The status is computed at each read, never stored, so a merge, a removal or an anonymization writes nothing here. The most closed record decides: `unavailable` (the person no longer sees it: erase only) wins over `read_only` (anonymized, or a personal book turned off: read and erase, never continue). `read_only_reason` says which, and anonymized wins.

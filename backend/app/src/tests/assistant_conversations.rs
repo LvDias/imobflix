@@ -181,6 +181,34 @@ async fn a_conversation_opens_only_for_who_wrote_it_and_is_erased_for_good(pool:
 }
 
 #[sqlx::test(migrations = false)]
+async fn reading_and_erasing_their_own_needs_no_acceptance_of_the_text(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let web = router(pool.clone());
+    let (_, [owner, broker, _]) = agency(&pool).await;
+    let desk = Desk::new(&pool);
+    let [owner_session, session] = [owner.sign_in(&web).await, broker.sign_in(&web).await];
+    let id = desk.start(writer(&pool, &broker).await, &[]).await;
+    let on = json!({ "enabled": true, "text_version": 1 });
+    let (status, _) = call(&web, &owner_session, "PUT", "/api/assistant", on).await;
+    assert_eq!(status, 200);
+    for expected in ["on", "new_text"] {
+        let (_, state) = get_as(&web, &session, "/api/assistant").await;
+        assert_eq!(state["data"]["status"], expected);
+        assert_eq!(state["data"]["accepted"], false);
+        assert_eq!(read(&web, &session, id).await, (json!("open"), 1));
+        // The owner accepted a text that is not the current one.
+        sqlx::query("UPDATE assistant.account_choices SET text_version = 2")
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let uri = format!("{URI}/{id}");
+    let (status, _) = call(&web, &session, "DELETE", &uri, json!({})).await;
+    assert_eq!(status, 204);
+    assert_eq!(desk.rows().await, [0, 0, 0]);
+}
+
+#[sqlx::test(migrations = false)]
 async fn losing_the_customer_closes_it_and_an_anonymization_never_opens_it_again(pool: PgPool) {
     migrate(&pool).await.unwrap();
     let web = router(pool.clone());
