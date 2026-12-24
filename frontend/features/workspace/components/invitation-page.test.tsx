@@ -170,6 +170,17 @@ describe("InvitationPage", () => {
     expect(replaceDocument).not.toHaveBeenCalled();
   });
 
+  it("says so to who opens the link of an invitation they have already accepted", async () => {
+    server.use(http.post(url, () => fail(409, null, "Erro", "conflict")));
+    window.history.replaceState(null, "", "/convite#token=usado");
+    renderPage(<InvitationPage />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Você já aceitou este convite" })).toBeInTheDocument();
+    expect(screen.getByText("Você já participa da conta, e ela aparece na sua lista.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ir para o Início" }));
+    expect(replaceDocument).toHaveBeenCalledWith("/");
+  });
+
   it("goes on as a first account when the person is read again after joining", async () => {
     let joined = false;
     const account = { id: "conta", name: "Corretora Exemplo", kind: "individual", role: "assistant" } as const;
