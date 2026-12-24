@@ -536,7 +536,8 @@ test.describe("getElementById asks whether the form is still here", () => {
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
         const button = notice.getByText("Abrir ficha", { exact: true });
         for (const part of [notice, button, notice.getByText("Fechar", { exact: true })]) {
-          await expect(part).toBeInViewport({ ratio: 1 });
+          // Not 1: WebKit rounds a whole button to 0.9998.
+          await expect(part).toBeInViewport({ ratio: 0.999 });
         }
         expect(await notice.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
         await button.click();

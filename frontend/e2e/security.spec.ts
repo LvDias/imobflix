@@ -510,3 +510,73 @@ for (const width of [360, 1280]) {
     });
   });
 }
+
+const refusedForms: Record<string, { path: string; isOn?: boolean; fields: Record<string, string>; submit: string }> = {
+  "Alterar senha": {
+    path: "**/api/password",
+    fields: { "Senha atual": "senha", "Nova senha": "Senha-Inventada-9" },
+    submit: "Alterar senha",
+  },
+  "Alterar e-mail": {
+    path: "**/api/contact-changes/email",
+    fields: { "Novo e-mail": "nova@exemplo.com", "Senha atual": "senha" },
+    submit: "Enviar código",
+  },
+  "Alterar celular": {
+    path: "**/api/contact-changes/phone",
+    fields: { "Novo celular com DDD": "62900000009", "Senha atual": "senha" },
+    submit: "Enviar código",
+  },
+  Ativar: { path: "**/api/two-factor", fields: { "Senha atual": "senha" }, submit: "Continuar" },
+  Desativar: {
+    path: "**/api/two-factor",
+    isOn: true,
+    fields: { "Senha atual": "senha", "Código do aplicativo": "123456" },
+    submit: "Desativar verificação",
+  },
+  "Baixar meus dados": { path: "**/api/me/data-copy", fields: { "Senha atual": "senha" }, submit: "Baixar arquivo" },
+};
+
+for (const width of [360, 1280]) {
+  for (const [form, { path, isOn = false, fields, submit }] of Object.entries(refusedForms)) {
+    test(`${form}: each refusal comes into view with the focus, in one step, at ${width}px`, async ({ page, context }) => {
+      const api = await mockSecurity(context);
+      api.twoFactor = { enabled: isOn, recovery_codes_left: 5 };
+      await context.route(path, (route) => (route.request().method() === "GET" ? route.fallback() : refuse(route, 500)));
+      await openPage(page, width);
+      await page.setViewportSize({ width, height: 640 });
+      await button(page, form).click();
+      for (const [label, value] of Object.entries(fields)) await page.getByLabel(label).fill(value);
+      const jumps = await page.evaluateHandle(() => {
+        const texts: string[] = [];
+        document.addEventListener("focusin", ({ target }) => texts.push((target as HTMLElement).textContent ?? ""));
+        return texts;
+      });
+      for (const turn of [1, 2]) {
+        await button(page, submit).focus();
+        await jumps.evaluate((texts) => (texts.length = 0));
+        await page.keyboard.press("Enter");
+        const focused = page.locator(":focus");
+        await expect(focused.getByRole("alert"), `refusal ${turn}`).toBeVisible();
+        await expect(focused).toBeInViewport({ ratio: 1 });
+        expect(await jumps.jsonValue()).toEqual([await focused.textContent()]);
+      }
+    });
+  }
+}
+
+for (const width of [360, 1280]) {
+  test(`a refusal of the form under the open chat leaves the focus in it at ${width}px`, async ({ page, context }) => {
+    const answer = {
+      path: "**/api/me/data-copy",
+      landing: "Não foi possível preparar o arquivo. Tente de novo.",
+      refusal: (route: Route) => refuse(route, 500),
+      width,
+    };
+    await answerUnderTheChat({ page, context }, answer, async () => {
+      await button(page, "Baixar meus dados").click();
+      await page.getByLabel("Senha atual").fill("senha");
+      await page.keyboard.press("Enter");
+    });
+  });
+}
