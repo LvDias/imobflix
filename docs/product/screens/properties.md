@@ -56,7 +56,7 @@ The tab title is "Imóvel · {brand}", never the address or the owner. The addre
 | "Finalidade" | `finalidade` | "Todas", "Venda", "Locação". A property of both appears in either |
 | "Situação" | `situacao` | "No mercado" (default: Disponível and Reservado), then the five, "Todas" |
 | "Categoria" | `categoria` | the 17, in `optgroup`: "Residencial", "Comercial", "Terreno", "Rural" |
-| "Cidade", "Bairro" | `cidade`, `bairro` | selects with what the account has (†). "Bairro" waits for the city: "Escolha a cidade antes." |
+| "Cidade", "Bairro" | `cidade`, `bairro` | selects with what the account has (†). The city carries its state, as "Goiânia-GO": two states can have a city with the same name. "Bairro" waits for the city: "Escolha a cidade antes." |
 | "Preço de", "até" | `de`, `ate` | `MoneyField`. With "Venda", the sale price; with "Locação", the rent without the other charges. With "Todas", off: "Escolha Venda ou Locação para filtrar por preço." |
 | "Quartos" | `quartos` | "Qualquer", "1 ou mais" … "5 ou mais" |
 
@@ -114,6 +114,7 @@ Under the button, `text-sm`: "Só finalidade, categoria, estado, cidade e bairro
 | "Aceita financiamento", "Aceita permuta" | for sale, every category | | | | |
 
 - Numbers: `inputmode="numeric"`, 0 allowed, "Use um número inteiro." Areas above zero, m² up to 2 decimals and hectares up to 4, "Informe a área, como 82,5." Suites above bedrooms: "As suítes não podem passar do número de quartos." Year: "Informe o ano com 4 números."
+- In the record, "Aceita financiamento" and "Aceita permuta" are in "Preços", and the name of the condominium is in "Localização": the sections of the contract, which the history also uses.
 - "Mobiliado", "Aceita…", "Banheiro privativo": `NativeSelect` with "Não informado", "Sim", "Não". A checkbox would turn "I do not know" into "no".
 
 ## 3. Record (`/imoveis/{id}`)
@@ -138,8 +139,8 @@ As "Falta para fechar": collapsed, "Faltam 4 dados" (`ListTodo`, `aria-expanded`
 | Section | Fields and texts |
 |---|---|
 | **"Finalidade e título"** | purpose, category, title. "Título": help "Escrito pelo sistema a partir dos dados. Você pode mudar." Also "Não escreva nome, telefone nem o número do imóvel." Changed by hand: "Você escreveu este título. Ele não muda com os dados." and "Voltar ao título automático" |
-| **"Preços"** | "Preço de venda"; "Aluguel por mês"; for both purposes, "Condomínio por mês" and "IPTU" with radios "Por mês" / "Por ano"; for rent, "Garantias aceitas" (checkboxes: "Caução", "Fiador", "Seguro-fiança", "Cessão de quotas de fundo de investimento", "Título de capitalização" **[confirmar]**), "Disponível a partir de". Below, "Ver histórico de preços" when it changed at least once |
-| **"Características"** | the table of section 2 |
+| **"Preços"** | "Preço de venda"; "Aluguel por mês"; for both purposes, "Condomínio por mês" and "IPTU" with radios "Por mês" / "Por ano"; for rent, "Garantias aceitas" (checkboxes: "Caução", "Fiador", "Seguro-fiança", "Cessão de quotas de fundo de investimento", "Título de capitalização" **[confirmar]**), "Disponível a partir de"; for sale, "Aceita financiamento" and "Aceita permuta". Below, "Ver histórico de preços" when it changed at least once |
+| **"Características"** | the table of section 2, without the name of the condominium, "Aceita financiamento" and "Aceita permuta" |
 | **"Localização"** | CEP, rua, número, complemento, "Bloco", "Unidade", bairro, cidade, UF, condomínio, "Pontos de referência" (three inputs, "Exemplo: a 200 m do parque"). Under the title: "O endereço exato só aparece para quem tem acesso aos imóveis desta conta." |
 | **"Matrícula"** (P1b, only with `customer:document`) | `SensitiveField`, as the CPF: masked, "Mostrar", "Alterar", "Cada consulta fica registrada na auditoria." Without the permission the section is not rendered, and "Falta preencher" does not mention it |
 | **"Descrição"** | plain text with line breaks, up to 5.000. Help: "Não escreva nome, telefone nem o número do imóvel." With "R$" followed by a number: "A descrição cita um preço. Se o preço mudar, ela fica desatualizada." In `text-sm` with `TriangleAlert`, polite, never blocks |
@@ -151,7 +152,7 @@ As "Falta para fechar": collapsed, "Faltam 4 dados" (`ListTodo`, `aria-expanded`
 
 **Price history:** `Sheet`, `<ol>` newest first: "R$ 650.000,00 → R$ 630.000,00", "Venda", author, "23/12/2026 14:05". First value: "Preço informado: R$ 650.000,00". Emptied: "Preço retirado". 20 per page, "Carregar mais".
 
-**"Histórico"** (last section): situation, prices, owners added and taken out, creation, removal and restoration, with author and date; "Carregar mais". Not the address nor the registry number: only "Localização alterada".
+**"Histórico"** (last section): situation, prices, owners added and taken out, creation, removal and restoration, with author and date; "Carregar mais". Not the address nor the registry number: only "Localização alterada". A change without an author, here and in the prices, says "Autor não disponível".
 
 ### Possible duplicate
 
@@ -178,6 +179,8 @@ Last, with `can_manage` (titular, admin or who registered it): "Remover imóvel"
 ## 4. "Imóveis removidos" (`/imoveis/removidos`)
 
 "← Imóveis"; "Eles saíram da lista, mas continuam guardados." Rows: title (plain), code, neighborhood, "Removido em {data} por {nome}", "Restaurar" (`outline`, name with the code). No dialog: nothing is lost. The row leaves, focus on the next, toast "Imóvel restaurado." with "Abrir". The titular and admins see all; the others, the ones they registered. Empty: "Nenhum imóvel removido", "Se você remover um imóvel, ele aparece aqui."
+
+Without a name, the row says "por pessoa que saiu da conta": today it is only missing when who removed the property left the account. If the request for erasure ever empties `removed_by`, this text stops being true and becomes "Autor não disponível", as in the history.
 
 ## 5. In the deal
 
