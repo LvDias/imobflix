@@ -259,18 +259,34 @@ pub async fn erase_contact(
          AND (c.id = $2 OR c.merged_into_id = $2)",
         "DELETE FROM customers.departure_fields WHERE workspace_id = $1 AND contact_id = $2",
         "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND contact_id = $2",
+        &unnamed_files("departure_files"),
+        &unnamed_files("departure_package_files"),
         "DELETE FROM customers.departure_package_fields f USING customers.departure_packages p \
          WHERE p.workspace_id = $1 AND p.contact_id = $2 AND f.package_id = p.id",
         "DELETE FROM customers.departure_package_files f USING customers.departure_packages p \
          WHERE p.workspace_id = $1 AND p.contact_id = $2 AND f.package_id = p.id",
     ] {
-        sqlx::query(sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql.to_string()))
             .bind(workspace_id)
             .bind(id)
             .execute(&mut *conn)
             .await?;
     }
     Ok(())
+}
+
+/// Takes out of a list of a departure what may be of this person, in a deal they are or were in,
+/// also when the file is going with somebody else.
+fn unnamed_files(list: &str) -> String {
+    format!(
+        "DELETE FROM customers.{list} l USING customers.contact_documents t \
+         WHERE l.workspace_id = $1 AND t.workspace_id = $1 AND t.id = l.document_id AND t.contact_id IS NULL \
+         AND t.deal_id IN ( \
+         SELECT p.deal_id FROM customers.deal_parties p WHERE p.workspace_id = $1 AND p.contact_id = $2 \
+         UNION ALL SELECT gone.deal_id FROM customers.activities gone JOIN customers.contacts c \
+         ON c.workspace_id = $1 AND c.id = gone.contact_id AND (c.id = $2 OR c.merged_into_id = $2) \
+         WHERE gone.workspace_id = $1 AND gone.kind = 'party_removed')"
+    )
 }
 
 async fn erase_deals(
