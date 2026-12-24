@@ -212,11 +212,12 @@ test("keeps the focused person visible at 320x256, with the longest name", async
     await page.keyboard.press("ArrowDown");
     const radio = sheet.getByRole("radio", { name });
     await expect(radio).toBeFocused();
-    const visible = await radio.evaluate((node) => {
-      const { left, top, width, height } = node.getBoundingClientRect();
-      return node.contains(document.elementFromPoint(left + width / 2, top + height / 2));
-    });
-    expect(visible).toBe(true);
+    const isVisible = () =>
+      radio.evaluate((node) => {
+        const { left, top, width, height } = node.getBoundingClientRect();
+        return node.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+      });
+    await expect.poll(isVisible).toBe(true);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });

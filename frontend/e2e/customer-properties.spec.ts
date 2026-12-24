@@ -280,6 +280,7 @@ for (const width of [320, 360, 768, 1024, 1280]) {
       await expectAccessible(page, width);
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "Descartar" }).press("Enter");
+      await expect(page.getByRole("button", { name: "Adicionar proprietário" })).toBeFocused();
       await page.getByRole("button", { name: /^Alterar/ }).press("Enter");
       const editing = page.getByRole("dialog", { name: "Editar Matrícula" });
       await editing.getByLabel("Número da matrícula").fill("12.345");

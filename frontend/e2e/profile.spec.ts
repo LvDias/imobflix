@@ -137,7 +137,7 @@ test("unsaved changes hold every way out until the person decides", async ({ pag
   const stay = page.getByRole("button", { name: "Continuar editando" });
 
   const clients = page.getByRole("link", { name: "Clientes", exact: true });
-  await clients.click();
+  await clients.press("Enter");
   await expect(stay).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
