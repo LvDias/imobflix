@@ -63,6 +63,7 @@ pub fn router(context: &CustomersContext) -> Router {
             requests: requests.clone(),
             passwords: context.passwords.clone(),
             storage: context.storage.clone(),
+            members: context.members.clone(),
         }),
         answer_closing: Arc::new(AnswerClosingUseCase {
             answers: Arc::new(PostgresClosingAnswerRepository::new(

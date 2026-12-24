@@ -19618,6 +19618,17 @@
             ],
             "format": "date"
           },
+          "erasure_request_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The erasure_request_ids of the deal that the page warned about. A request left out is asked about instead of held."
+          },
           "fee": {
             "oneOf": [
               {
@@ -21438,7 +21449,7 @@
           "is_late",
           "created_at",
           "updated_at",
-          "closing_keeps_data"
+          "erasure_request_ids"
         ],
         "properties": {
           "assignees": {
@@ -21453,10 +21464,6 @@
               "null"
             ],
             "format": "date"
-          },
-          "closing_keeps_data": {
-            "type": "boolean",
-            "description": "There is an open request to erase a customer of this deal, and closing it keeps the data for 5 years. Say so before the reader closes it."
           },
           "contract_url": {
             "type": [
@@ -21494,6 +21501,14 @@
               "null"
             ],
             "format": "date"
+          },
+          "erasure_request_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The open requests to erase a customer of this deal that closing it holds for 5 years. Not empty: warn before the reader closes it, and send the ids back in the closing."
           },
           "external_reference": {
             "type": [
@@ -22176,6 +22191,7 @@
           "closing_id",
           "deal_id",
           "closed_on",
+          "keeps_until",
           "closed_by_id",
           "recorded_at",
           "is_confirmed"
@@ -22199,6 +22215,11 @@
           },
           "is_confirmed": {
             "type": "boolean"
+          },
+          "keeps_until": {
+            "type": "string",
+            "format": "date",
+            "description": "Confirmed, it keeps the data until this day."
           },
           "property_title": {
             "type": [

@@ -22,6 +22,7 @@ pub struct NewErasureRequest<'a> {
     pub target: ErasureTarget,
     pub reason: &'a str,
     pub attachment: Option<ErasureAttachment>,
+    pub people: &'a AccountPeople,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

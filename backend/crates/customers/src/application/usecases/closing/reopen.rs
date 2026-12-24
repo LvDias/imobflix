@@ -94,6 +94,7 @@ impl ReopenDealUseCase {
             events: &events,
             requests: Some(RequestsToErase {
                 people: AccountPeople::default(),
+                shown: Vec::new(),
                 audit: &audit,
             }),
         };

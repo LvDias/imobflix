@@ -53,8 +53,15 @@ VALUES (id('q', 1), id('a', 1), id('c', 5), id('m', 3), NULL, 'broker', id('m', 
 INSERT INTO customers.erasure_requests (id, workspace_id, contact_id, target, broker_member_id, requested_by_member_id, requested_by_user_id, reason, status, created_at, contest_until, contested_at, contested_by_member_id, contest_reason, attach_until, attachment_key, attachment_sha256, attached_at, attached_by_member_id, closed_at)
 VALUES (id('er', 1), id('a', 1), id('c', 5), 'contact', id('m', 3), id('m', 1), id('u', 1), 'asked', 'open', now(), current_date, now(), id('m', 3), 'no', current_date + 10, NULL, NULL, NULL, NULL, NULL),
        (id('er', 2), id('a', 1), id('c', 5), 'contact', id('m', 3), id('m', 1), id('u', 1), 'asked', 'applied', now(), current_date, NULL, NULL, NULL, NULL, 'erasure-requests/a.pdf', decode(repeat('07', 32), 'hex'), now(), id('m', 1), now());
+INSERT INTO customers.erasure_requests (id, workspace_id, contact_id, target, block, broker_member_id, requested_by_member_id, requested_by_user_id, reason, status, created_at, contest_until)
+VALUES (id('er', 3), id('a', 1), id('c', 5), 'block', 'rg', id('m', 3), id('m', 1), id('u', 1), 'asked', 'open', now(), current_date);
 INSERT INTO customers.erasure_closings (workspace_id, request_id, deal_id, closing_id, closed_by_member_id, recorded_at, confirmed_at, confirmed_by_member_id)
-VALUES (id('a', 1), id('er', 1), id('d', 2), id('cl', 1), id('m', 1), now(), now(), id('m', 1));
+VALUES (id('a', 1), id('er', 1), id('d', 4), id('cl', 4), id('m', 3), now(), NULL, NULL),
+       (id('a', 1), id('er', 3), id('d', 3), id('cl', 3), id('m', 3), now(), NULL, NULL);
+-- Request 1 asks about a deal closed after the backup. Request 3 asked about one reopened since.
+UPDATE customers.deals SET closing_id = id('cl', 4), closed_on = current_date WHERE id = id('d', 4);
+UPDATE customers.deals SET closing_id = NULL, closed_on = NULL WHERE id = id('d', 3);
+UPDATE customers.erasure_requests SET question_since = now(), question_told_on = current_date, retained_until = current_date WHERE id = id('er', 1);
 INSERT INTO customers.erasure_request_emails (id, workspace_id, contact_id, member_id, day, next_attempt_at, sent_at)
 VALUES (id('ee', 1), id('a', 1), id('c', 5), id('m', 3), current_date, now(), now());
 INSERT INTO customers.owner_notices (id, workspace_id, member_id, contact_id, deal_id, kind, actor_member_id, fields, previous_value, occurred_at)

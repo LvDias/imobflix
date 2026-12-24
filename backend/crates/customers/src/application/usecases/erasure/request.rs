@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::{MAX_REASON, authorize_manager, store};
 use crate::application::audit::erasure_request_event;
-use crate::application::ports::PasswordCheck;
+use crate::application::ports::{MemberDirectory, PasswordCheck};
 use crate::application::repositories::traits::{
     ErasureRequestRepository, NewErasureRequest, OpenErasure,
 };
@@ -36,6 +36,7 @@ pub struct RequestErasureUseCase {
     pub requests: Arc<dyn ErasureRequestRepository>,
     pub passwords: Arc<dyn PasswordCheck>,
     pub storage: Arc<dyn Storage>,
+    pub members: Arc<dyn MemberDirectory>,
 }
 
 fn retained(closed_on: Date) -> RequestErasureResponse {
@@ -81,12 +82,14 @@ impl RequestErasureUseCase {
             None => None,
         };
         let audit = |change| erasure_request_event(actor, ErasureStatus::Open.as_str(), change);
+        let people = self.members.list(actor.workspace_id()).await?.into();
         let new = NewErasureRequest {
             author_id: actor.user_id(),
             contact_id: request.contact_id,
             target: request.target,
             reason: &reason,
             attachment,
+            people: &people,
         };
         let opened = self
             .requests

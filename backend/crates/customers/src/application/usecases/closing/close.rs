@@ -24,6 +24,7 @@ pub struct CloseDealRequest {
     pub sale_value_cents: Option<i64>,
     pub fee: Option<Fee>,
     pub closed_on: Option<Date>,
+    pub erasure_request_ids: Vec<Uuid>,
 }
 
 pub enum ClosingAttempt {
@@ -164,6 +165,7 @@ impl CloseDealUseCase {
             events: &events,
             requests: Some(RequestsToErase {
                 people,
+                shown: request.erasure_request_ids,
                 audit: &audit,
             }),
         };

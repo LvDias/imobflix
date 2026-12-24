@@ -438,21 +438,21 @@ impl DealQuery for PostgresDealQuery {
         .await?;
         let leads = leads::list_by_deal(&mut conn, workspace_id, id).await?;
         let manager = scope.agency_member().filter(|who| who.is_manager);
-        let closing_keeps_data = match manager {
+        let erasure_request_ids: Vec<Uuid> = match manager {
             Some(who) if deal.data().ending.is_none() => {
                 sqlx::query_scalar(
-                    "SELECT EXISTS (SELECT FROM customers.erasure_requests r \
+                    "SELECT r.id FROM customers.erasure_requests r \
                      JOIN customers.deal_parties p ON p.workspace_id = r.workspace_id \
                      AND p.contact_id = r.contact_id WHERE r.workspace_id = $1 AND p.deal_id = $2 \
-                     AND r.status = 'open' AND r.closing_refused_at IS NULL AND r.broker_member_id <> $3)",
+                     AND r.status = 'open' AND r.closing_refused_at IS NULL AND r.broker_member_id <> $3 ORDER BY r.id",
                 )
                 .bind(workspace_id)
                 .bind(id)
                 .bind(who.id)
-                .fetch_one(&mut *conn)
+                .fetch_all(&mut *conn)
                 .await?
             }
-            _ => false,
+            _ => Vec::new(),
         };
         Ok(Some(DealDetail {
             deal,
@@ -460,7 +460,7 @@ impl DealQuery for PostgresDealQuery {
             parties,
             leads,
             created_at,
-            closing_keeps_data,
+            erasure_request_ids,
         }))
     }
 }

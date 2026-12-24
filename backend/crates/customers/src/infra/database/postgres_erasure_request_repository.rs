@@ -8,8 +8,8 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::contacts::STILL_STORED;
-use super::erasure::{erase, erase_block, erase_file, last_closing, lock_deals};
-use super::erasure_closings::last_confirmed;
+use super::erasure::{Closings, erase, erase_block, erase_file, last_closing, lock_deals};
+use super::erasure_closings::{self, last_confirmed};
 use super::owner_notices::tell_member;
 use super::ownership_requests::{Cancelled, cancel_open};
 use super::scope::sees_contact;
@@ -435,7 +435,14 @@ async fn may_open(
         return refuse(NOT_NEEDED);
     }
     let deal_ids = lock_deals(conn, workspace_id, contact_id).await?;
-    let closed_on = last_closing(conn, workspace_id, contact_id, &deal_ids, None).await?;
+    let closed_on = last_closing(
+        conn,
+        workspace_id,
+        contact_id,
+        &deal_ids,
+        Closings::BeforeANewRequest,
+    )
+    .await?;
     if let Some(closed_on) = closed_on
         && clock::business_date(now) < retention::may_erase_from(closed_on)
     {
@@ -497,6 +504,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
             target,
             reason,
             attachment,
+            people,
         } = request;
         let workspace_id = scope.workspace_id();
         let mut tx = self.pool.begin().await?;
@@ -548,6 +556,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         )
         .await?;
         reserve_email(&mut tx, workspace_id, contact_id, broker, now).await?;
+        erasure_closings::carry(&mut tx, workspace_id, (id, contact_id), people, now).await?;
         let change = ErasureChange {
             request_id: id,
             contact_id,
@@ -939,7 +948,10 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
                 return Ok(None);
             }
             deal_ids = lock_deals(&mut tx, workspace_id, contact_id).await?;
-            let asked = Some((id, row.created_at));
+            let asked = Closings::Before {
+                request_id: id,
+                asked_at: row.created_at,
+            };
             let before = last_closing(&mut tx, workspace_id, contact_id, &deal_ids, asked).await?;
             let closed_on = before.max(last_confirmed(&mut tx, id).await?);
             if let Some(from) = closed_on.map(retention::may_erase_from)

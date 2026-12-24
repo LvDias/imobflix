@@ -76,12 +76,14 @@ impl Scene {
         attachment: Option<ErasureAttachment>,
         now: OffsetDateTime,
     ) -> Result<Uuid, String> {
+        let people = AccountPeople::default();
         let request = NewErasureRequest {
             author_id: who.user_id(),
             contact_id: self.contact_id,
             target,
             reason: "A pessoa pediu por escrito.",
             attachment,
+            people: &people,
         };
         let audit = |change| erasure_request_event(who, "open", change);
         match self
@@ -722,6 +724,7 @@ async fn a_document_that_is_refused_never_reaches_the_bucket(pool: PgPool) {
         requests: Arc::new(PostgresErasureRequestRepository::new(scene.pool.clone())),
         passwords: Arc::new(FakePasswordCheck),
         storage: storage.clone(),
+        members: Arc::new(InMemoryMemberDirectory::default()),
     };
     for (contact_id, status) in [(scene.contact_id, 409), (Uuid::now_v7(), 404)] {
         let request = RequestErasureRequest {

@@ -9,6 +9,7 @@ use crate::application::repositories::traits::ListedClosing;
 use crate::application::usecases::erasure::list::ErasureView;
 use crate::application::usecases::erasure::request::ErasureAttempt;
 use crate::enterprise::entities::{DataBlock, ErasureTarget};
+use crate::enterprise::value_objects::retention;
 use crate::infra::http::options::{DataBlockDto, DocumentKindDto, ErasureStatusDto, iso_date};
 
 #[derive(ToSchema)]
@@ -222,6 +223,10 @@ struct ErasureClosingDto {
     #[serde(serialize_with = "iso_date::serialize")]
     #[schema(value_type = String, format = Date)]
     closed_on: Date,
+    /// Confirmed, it keeps the data until this day.
+    #[serde(serialize_with = "iso_date::serialize")]
+    #[schema(value_type = String, format = Date)]
+    keeps_until: Date,
     closed_by_id: Uuid,
     #[serde(with = "time::serde::rfc3339")]
     recorded_at: OffsetDateTime,
@@ -235,6 +240,7 @@ impl From<ListedClosing> for ErasureClosingDto {
             deal_id: closing.deal_id,
             property_title: closing.property_title,
             closed_on: closing.closed_on,
+            keeps_until: retention::may_erase_from(closing.closed_on),
             closed_by_id: closing.closed_by,
             recorded_at: closing.recorded_at,
             is_confirmed: closing.is_confirmed,

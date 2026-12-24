@@ -35,36 +35,65 @@ pub async fn lock_deals(
     .await?)
 }
 
+pub enum Closings {
+    Every,
+    /// For a new request: not the ones recorded while another was open and that nobody confirmed.
+    BeforeANewRequest,
+    /// For a request already open. `erasure_closings` has the ones it asks about.
+    Before {
+        request_id: Uuid,
+        asked_at: OffsetDateTime,
+    },
+}
+
+/// Some closing without a confirmation says nothing. None at all is from before any request.
+fn counts(is_same: &str) -> String {
+    format!(
+        "($6 OR (SELECT NOT coalesce(bool_or(h.request_id = $4), false) \
+         AND coalesce(bool_or(h.confirmed_at IS NOT NULL), true) FROM customers.erasure_closings h \
+         JOIN customers.erasure_requests r ON r.id = h.request_id \
+         WHERE r.workspace_id = $1 AND r.contact_id = $3 AND {is_same}))"
+    )
+}
+
 /// The day the last deal of this person closed, also of deals they were taken out of afterwards.
-/// With a request, only what was recorded before it: `erasure_closings` has the others.
 pub async fn last_closing(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     id: Uuid,
     deal_ids: &[Uuid],
-    request: Option<(Uuid, OffsetDateTime)>,
+    which: Closings,
 ) -> Result<Option<Date>, UseCaseError> {
-    let (request_id, asked_at) = request.unzip();
-    Ok(sqlx::query_scalar(
+    let (request_id, asked_at) = match which {
+        Closings::Before {
+            request_id,
+            asked_at,
+        } => (Some(request_id), Some(asked_at)),
+        Closings::Every | Closings::BeforeANewRequest => (None, None),
+    };
+    let of_deal = counts("h.closing_id = d.closing_id");
+    let of_record = counts("h.deal_id = a.deal_id AND h.recorded_at = a.occurred_at");
+    let of_past = counts("h.deal_id = closed.deal_id AND h.recorded_at = closed.occurred_at");
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT max(day) FROM ( \
-             SELECT coalesce(CASE WHEN NOT EXISTS (SELECT FROM customers.erasure_closings h \
-             WHERE h.request_id = $4 AND h.closing_id = d.closing_id) THEN d.closed_on END, (SELECT max(a.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date \
+             SELECT coalesce(CASE WHEN {of_deal} THEN d.closed_on END, (SELECT max(a.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date \
              FROM customers.activities a WHERE a.workspace_id = d.workspace_id AND a.deal_id = d.id \
-             AND a.kind = 'deal_closed' AND ($5::timestamptz IS NULL OR a.occurred_at <= $5))) AS day \
+             AND a.kind = 'deal_closed' AND ($5::timestamptz IS NULL OR a.occurred_at <= $5) AND {of_record})) AS day \
              FROM customers.deals d WHERE d.workspace_id = $1 AND d.id = ANY ($2) \
              UNION ALL \
              SELECT (closed.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date FROM customers.activities gone \
              JOIN customers.activities closed ON closed.workspace_id = gone.workspace_id \
              AND closed.deal_id = gone.deal_id AND closed.kind = 'deal_closed' \
              AND closed.occurred_at <= gone.occurred_at \
-             AND ($5 IS NULL OR closed.occurred_at <= $5) \
-             WHERE gone.workspace_id = $1 AND gone.contact_id = $3 AND gone.kind = 'party_removed') AS closings",
-        )
+             AND ($5 IS NULL OR closed.occurred_at <= $5) AND {of_past} \
+             WHERE gone.workspace_id = $1 AND gone.contact_id = $3 AND gone.kind = 'party_removed') AS closings"
+        )))
         .bind(workspace_id)
         .bind(deal_ids)
         .bind(id)
         .bind(request_id)
         .bind(asked_at)
+        .bind(matches!(which, Closings::Every))
         .fetch_one(conn)
         .await?)
 }

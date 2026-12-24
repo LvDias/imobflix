@@ -3315,6 +3315,8 @@ export interface components {
         CloseDealBody: {
             /** Format: date */
             closed_on?: string | null;
+            /** @description The erasure_request_ids of the deal that the page warned about. A request left out is asked about instead of held. */
+            erasure_request_ids?: string[] | null;
             fee?: components["schemas"]["FeeBody"] | null;
             property_title?: string | null;
             /** Format: int64 */
@@ -3769,8 +3771,6 @@ export interface components {
             assignees: components["schemas"]["AssigneeDto"][];
             /** Format: date */
             closed_on?: string | null;
-            /** @description There is an open request to erase a customer of this deal, and closing it keeps the data for 5 years. Say so before the reader closes it. */
-            closing_keeps_data: boolean;
             contract_url?: string | null;
             /** Format: date-time */
             created_at: string;
@@ -3783,6 +3783,8 @@ export interface components {
             development?: string | null;
             /** Format: date */
             due_on?: string | null;
+            /** @description The open requests to erase a customer of this deal that closing it holds for 5 years. Not empty: warn before the reader closes it, and send the ids back in the closing. */
+            erasure_request_ids: string[];
             external_reference?: string | null;
             fee?: components["schemas"]["FeeDto"] | null;
             floor_plan?: string | null;
@@ -3973,6 +3975,11 @@ export interface components {
             /** Format: uuid */
             deal_id: string;
             is_confirmed: boolean;
+            /**
+             * Format: date
+             * @description Confirmed, it keeps the data until this day.
+             */
+            keeps_until: string;
             property_title?: string | null;
             /** Format: date-time */
             recorded_at: string;

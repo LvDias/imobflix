@@ -19,11 +19,22 @@ async fn sale_of(router: &Router, session: &str, contact: Uuid) -> Uuid {
     create(router, session, "/api/deals", sale).await
 }
 
-/// The date typed is before the request: only when it was recorded counts.
+async fn shown_in(router: &Router, session: &str, sale: Uuid) -> Value {
+    let (_, deal) = get_as(router, session, &format!("/api/deals/{sale}")).await;
+    deal["data"]["erasure_request_ids"].clone()
+}
+
 async fn close(router: &Router, session: &str, sale: Uuid) {
+    let shown = shown_in(router, session, sale).await;
+    close_showing(router, session, sale, shown).await;
+}
+
+/// The date typed is before the request: only when it was recorded counts.
+async fn close_showing(router: &Router, session: &str, sale: Uuid, shown: Value) {
     let body = json!({
         "property_title": "Casa Inventada", "sale_value_cents": 35_000_000,
         "fee": { "amount_cents": 910_000 }, "closed_on": "2026-01-10",
+        "erasure_request_ids": shown,
     });
     on_deal(router, session, sale, "close", body).await;
 }
@@ -88,12 +99,8 @@ async fn a_deal_closed_after_the_request_waits_for_an_answer_and_silence_erases_
     let contact = complete(&router, &of_bia, "52998224725").await;
     let sale = sale_of(&router, &of_bia, contact).await;
     let request = ask(&router, &of_ana, contact).await;
-    let warned = async |session: &str| {
-        let (_, deal) = get_as(&router, session, &format!("/api/deals/{sale}")).await;
-        deal["data"]["closing_keeps_data"].clone()
-    };
-    assert_eq!(warned(&of_ana).await, json!(true));
-    assert_eq!(warned(&of_bia).await, json!(false));
+    assert_eq!(shown_in(&router, &of_ana, sale).await, json!([request]));
+    assert_eq!(shown_in(&router, &of_bia, sale).await, json!([]));
 
     close(&router, &of_bia, sale).await;
     let seen = read(&router, &of_ana).await;
@@ -137,7 +144,7 @@ async fn a_deal_closed_after_the_request_waits_for_an_answer_and_silence_erases_
     assert!(!is_erased(&pool, contact).await, "the days to contest run");
 
     reopen(&router, &of_bia, sale).await;
-    assert_eq!(warned(&of_ana).await, json!(false));
+    assert_eq!(shown_in(&router, &of_ana, sale).await, json!([]));
     close(&router, &of_ana, sale).await;
     let seen = read(&router, &of_ana).await;
     assert_eq!(seen["waits_for_answer"], json!(false));
@@ -241,4 +248,189 @@ async fn the_last_person_who_can_answer_keeps_the_role_until_the_answer(pool: Pg
         read(&router, &of_ana).await["nobody_can_answer"],
         json!(true)
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_closing_nobody_confirmed_does_not_keep_the_data_from_a_later_request(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    for (number, is_reopened, is_confirmed) in [
+        ("52998224725", true, false),
+        ("15350946056", false, false),
+        ("11144477735", false, true),
+    ] {
+        let contact = complete(&router, &of_bia, number).await;
+        let sale = sale_of(&router, &of_bia, contact).await;
+        let request = ask(&router, &of_ana, contact).await;
+        let contest = json!({ "reason": "Ela não pediu", "is_attached": false });
+        let uri = format!("/api/erasure-requests/{request}");
+        let (status, _) = call(&router, &of_bia, "POST", &format!("{uri}/contest"), contest).await;
+        assert_eq!(status, 204);
+        close(&router, &of_bia, sale).await;
+        if is_reopened {
+            reopen(&router, &of_bia, sale).await;
+        }
+        if is_confirmed {
+            let ids = unanswered(&read(&router, &of_ana).await);
+            let yes = json!({ "keeps_data": true, "closing_ids": ids });
+            assert_eq!(answer(&router, &of_ana, request, yes).await.0, 204);
+            let cancel = format!("{uri}/cancel");
+            let (status, _) = call(&router, &of_ana, "POST", &cancel, Value::Null).await;
+            assert_eq!(status, 204);
+        } else {
+            days_later(&app, 11).await;
+            days_later(&app, 11).await;
+            assert_eq!(read(&router, &of_ana).await["status"], "fallen");
+        }
+
+        let fields: [(&str, &[u8]); 3] = [
+            ("reason", b"A pessoa pediu"),
+            ("current_password", PASSWORD.as_bytes()),
+            ("file", b"%PDF-1.7 pedido"),
+        ];
+        let (status, answered) = ask_to_erase(&router, &of_ana, contact, &fields).await;
+        if is_confirmed {
+            assert_eq!(status, 200, "{answered}");
+            continue;
+        }
+        assert_eq!(status, 201, "{answered}");
+        let seen = read(&router, &of_ana).await;
+        assert_eq!(seen["waits_for_answer"], json!(!is_reopened));
+        assert_eq!(unanswered(&seen).len(), usize::from(!is_reopened));
+        days_later(&app, 6).await;
+        assert_eq!(is_erased(&pool, contact).await, is_reopened);
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn closing_confirms_only_the_requests_the_page_showed(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let [of_ana, of_bia, of_caio] = [
+        ana.sign_in(&router).await,
+        bia.sign_in(&router).await,
+        caio.sign_in(&router).await,
+    ];
+    let contact = complete(&router, &of_bia, "52998224725").await;
+    let sale = sale_of(&router, &of_bia, contact).await;
+    let request = ask(&router, &of_ana, contact).await;
+    for shown in [json!([]), Value::Null] {
+        close_showing(&router, &of_ana, sale, shown).await;
+        let ids = unanswered(&read(&router, &of_ana).await);
+        assert_eq!(ids.len(), 1);
+        let yes = json!({ "keeps_data": true, "closing_ids": ids });
+        assert_eq!(answer(&router, &of_ana, request, yes).await.0, 204);
+        reopen(&router, &of_ana, sale).await;
+    }
+    let told_herself: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM customers.owner_notices WHERE kind = 'erasure_question' \
+         AND member_id = $1 AND actor_member_id IS NULL",
+    )
+    .bind(member_of(&pool, &ana).await)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(told_herself, 2);
+
+    let uri = format!("/api/deals/{sale}");
+    let people = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
+    let share = with_version(&router, &of_bia, &uri, json!({ "assignee_ids": people })).await;
+    let (status, answered) = call(&router, &of_bia, "PATCH", &uri, share).await;
+    assert_eq!(status, 200, "{answered}");
+    assert_eq!(shown_in(&router, &of_caio, sale).await, json!([]));
+    for session in [&of_bia, &of_caio] {
+        close_showing(&router, session, sale, json!([request])).await;
+        assert_eq!(unanswered(&read(&router, &of_ana).await).len(), 1);
+        reopen(&router, &of_ana, sale).await;
+    }
+
+    let shown = shown_in(&router, &of_ana, sale).await;
+    let fields: [(&str, &[u8]); 3] = [
+        ("reason", b"Um item"),
+        ("current_password", PASSWORD.as_bytes()),
+        ("block", b"rg"),
+    ];
+    let (status, answered) = ask_to_erase(&router, &of_ana, contact, &fields).await;
+    assert_eq!(status, 201, "{answered}");
+    close_showing(&router, &of_ana, sale, shown).await;
+    let (_, listed) = get_as(&router, &of_ana, "/api/erasure-requests").await;
+    let waits = [0, 1].map(|row| listed["data"][row]["waits_for_answer"].clone());
+    assert_eq!(waits, [json!(true), json!(false)]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_yes_never_confirms_a_deal_closed_at_the_same_moment(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let contact = complete(&router, &of_bia, "52998224725").await;
+    let [first, second] = [
+        sale_of(&router, &of_bia, contact).await,
+        sale_of(&router, &of_bia, contact).await,
+    ];
+    let request = ask(&router, &of_ana, contact).await;
+    close(&router, &of_bia, first).await;
+    let ids = unanswered(&read(&router, &of_ana).await);
+    let yes = json!({ "keeps_data": true, "closing_ids": ids });
+
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM customers.contacts WHERE id = $1 FOR UPDATE")
+        .bind(contact)
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let answering = async {
+        wait_for_a_lock(&pool).await;
+        answer(&router, &of_ana, request, yes).await
+    };
+    let release = async {
+        wait_for_locks(&pool, 2).await;
+        held.commit().await.unwrap();
+    };
+    let ((), answered, ()) = tokio::join!(close(&router, &of_bia, second), answering, release);
+    let code = &answered.1["error"]["code"];
+    assert_eq!((answered.0, code), (409, &json!("conflict")));
+    assert_eq!(unanswered(&read(&router, &of_ana).await).len(), 2);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_last_person_who_can_answer_is_never_demoted_before_the_answer(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [ana, _, caio]) = agency(&pool).await;
+    let of_ana = ana.sign_in(&router).await;
+    let caio_uri = format!("/api/members/{}", member_of(&pool, &caio).await);
+    let role = async |role: &str| {
+        let body = json!({ "role": role });
+        call(&router, &of_ana, "PATCH", &caio_uri, body).await.0
+    };
+    assert_eq!(role("admin").await, 200);
+    let of_caio = caio.sign_in(&router).await;
+    let contact = complete(&router, &of_ana, "52998224725").await;
+    let sale = sale_of(&router, &of_ana, contact).await;
+    let request = ask(&router, &of_caio, contact).await;
+    close(&router, &of_ana, sale).await;
+    let ids = unanswered(&read(&router, &of_caio).await);
+    let yes = json!({ "keeps_data": true, "closing_ids": ids });
+
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM auth.members FOR UPDATE")
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let release = async {
+        wait_for_locks(&pool, 2).await;
+        held.commit().await.unwrap();
+    };
+    let (answered, demoted, ()) = tokio::join!(
+        answer(&router, &of_caio, request, yes),
+        role("broker"),
+        release
+    );
+    assert_eq!(answered.0, 204, "{}", answered.1);
+    assert!([200, 409].contains(&demoted), "{demoted}");
 }

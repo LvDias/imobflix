@@ -176,11 +176,23 @@ impl DealRepository for PostgresDealRepository {
         for event in events {
             outbox::publish(&mut tx, event).await?;
         }
-        if let Some(RequestsToErase { people, audit }) = requests {
+        if let Some(RequestsToErase {
+            people,
+            shown,
+            audit,
+        }) = requests
+        {
             let ids = match (after.closing(), before.closing()) {
                 (Some(closing), _) => {
                     let closed = (after.id(), closing);
-                    erasure_closings::record(&mut tx, scope, closed, &people, clock::now()).await?
+                    erasure_closings::record(
+                        &mut tx,
+                        scope,
+                        closed,
+                        (&people, &shown),
+                        clock::now(),
+                    )
+                    .await?
                 }
                 (None, Some(ended)) => {
                     erasure_closings::end(&mut tx, before.workspace_id(), ended.id).await?

@@ -28,6 +28,8 @@ pub struct DealOutcome<'a> {
 /// Reopening ends it.
 pub struct RequestsToErase<'a> {
     pub people: AccountPeople,
+    /// The requests whoever closes read about. Only these are confirmed by the closing itself.
+    pub shown: Vec<Uuid>,
     pub audit: ErasureRequestAudit<'a>,
 }
 

@@ -143,7 +143,7 @@ pub struct DealDetail {
     pub leads: Vec<Lead>,
     pub created_at: OffsetDateTime,
     /// Closing it, the reader confirms that the data of somebody asked to be erased stays.
-    pub closing_keeps_data: bool,
+    pub erasure_request_ids: Vec<Uuid>,
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]

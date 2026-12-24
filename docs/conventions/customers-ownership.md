@@ -104,9 +104,11 @@ Removing the customer, or a deal whose main customer they brought, is 409 `refus
 
 Criterion 36. "After" is when the closing was recorded (`erasure_closings`), never the date typed. The closing counts while the deal still has the same `closing_id`, so reopening ends it.
 
-- **Closed by an owner or admin who is not the broker of the request**, it is born confirmed: the 5 years count. `closing_keeps_data` of the deal says so before they close it.
+- **Closed by an owner or admin who is not the broker of the request**, it is born confirmed, but only for the requests the page warned about: the deal has `erasure_request_ids` and the closing sends them back. A request left out is asked about, also to whoever closed. From a colleague or the broker the field is ignored.
 - **Closed by anybody else**, the request gets one open question (`question_since`). Nothing is erased for lack of an answer. Who asked and everybody who can answer are told at once and every 5 days (`DAYS_BETWEEN_REMINDERS`); from the 15th day it `is_late`, which changes nothing else.
 - **Yes** confirms only the closings shown: another one meanwhile gives 409 `conflict`. **No** covers the ones not confirmed and every later one, whoever closes it, and can still become a yes. It never undoes a closing already confirmed, and never hurries the days to contest.
+- A closing nobody confirmed does not count for a later request either (`Closings::BeforeANewRequest`): if the deal is still closed, the new request asks again; if it was reopened, it is as if it never closed.
+- **Known limits:** who closes is owner or admin as the request to the API began, so one demoted at that instant still confirms. A closing at the instant the last person who can answer leaves may open a question nobody can answer; nothing is erased, and the page says to invite another admin.
 - Only this question waits forever. A broker who does not contest does not stop the erasure, and a contested request without the document still falls.
 - **Who answers is checked in the transaction** (`AccountManagers`), and the last person who can answer an open question is neither demoted nor removed (409, `ManagerGuard` in `auth`). Both are implemented in `app`, because the modules do not know each other.
 - The contacts of the deal are locked before the deal, as `settle` does.
