@@ -118,6 +118,7 @@ export function MissingToClose({
   }
 
   function saved({ id: contactId, name }: Person) {
+    typed.current.delete(contactId);
     setCompleted((ids) => [...ids, contactId]);
     const stillMissing = readMissing()?.contacts.some(({ contact_id }) => contact_id === contactId);
     setMessage(stillMissing ? `Dados de ${name} salvos.` : `${name}: dados completos.`);
@@ -132,11 +133,11 @@ export function MissingToClose({
   }
 
   async function changeParties(next: Parties, { id: contactId, name }: Person) {
-    if (changing.current) return;
+    if (changing.current) return false;
     changing.current = true;
     const changed = await onParties(next);
     changing.current = false;
-    if (!changed) return;
+    if (!changed) return false;
     setAdding(false);
     setMessage(`${name} agora participa do negócio.`);
     moveFocus(() => {
@@ -144,6 +145,7 @@ export function MissingToClose({
       if (block) block.focus();
       else goOn();
     });
+    return true;
   }
 
   const currentParties = () => parties.map(({ contact_id, role }) => ({ contact_id, role }));
@@ -241,14 +243,15 @@ export function MissingToClose({
                 onTyping={onTypingIn}
                 onTyped={onTypedIn}
                 takeTyped={() => typed.current.delete(contact_id)}
-                onReplace={(other) =>
-                  changeParties(
+                onReplace={async (other) => {
+                  const changed = await changeParties(
                     currentParties().map((party) =>
                       party.contact_id === contact_id ? { ...party, contact_id: other.id } : party,
                     ),
                     other,
-                  )
-                }
+                  );
+                  if (changed) typed.current.delete(contact_id);
+                }}
               />
             );
           })}

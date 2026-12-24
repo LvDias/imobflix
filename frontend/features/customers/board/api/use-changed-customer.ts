@@ -27,11 +27,12 @@ export function useChangedCustomer(card: DealCard | undefined, close: () => void
   const left = useRef<{ card: DealCard; at: number }>(undefined);
 
   const leave = useEffectEvent(() => {
-    if (left.current?.card.id !== card?.id) left.current = undefined;
+    if (left.current?.card !== card) left.current = undefined;
     if (card) left.current ??= { card, at: Date.now() };
   });
 
-  const isStillOpen = useEffectEvent((id: string) => card?.id === id);
+  // Opened again, the sheet has another card.
+  const isStillOpen = useEffectEvent((before: DealCard) => card === before);
   const end = useEffectEvent((say: (isTextLost: boolean) => void) => {
     const isTextLost = openSheet(undefined)?.isTyped ?? false;
     close();
@@ -39,7 +40,7 @@ export function useChangedCustomer(card: DealCard | undefined, close: () => void
   });
 
   const compare = useEffectEvent(({ card: before, at }: { card: DealCard; at: number }, now: Customer | undefined) => {
-    if (!now || !isStillOpen(before.id) || changedHereSince(before.id, at)) return;
+    if (!now || !isStillOpen(before) || changedHereSince(before.id, at)) return;
     const wasAnonymized = isAnonymized(now) && !isAnonymized(before.customer);
     if (now.contact_id === before.customer.contact_id && !wasAnonymized) return;
     end((isTextLost) => sayParticipantChanged(before.id, isTextLost));
@@ -48,18 +49,26 @@ export function useChangedCustomer(card: DealCard | undefined, close: () => void
   const check = useEffectEvent(async (data: unknown) => {
     const before = left.current;
     if (!before) return;
-    left.current = undefined;
+    // Until something is known of the customer, each reading is compared; whichever tells it first decides.
+    const decide = () => {
+      if (left.current !== before) return false;
+      left.current = undefined;
+      return true;
+    };
     const { id } = before.card;
-    if (!isStillOpen(id)) return;
     const found = cardIn(data, id);
-    if (found) return compare(before, found.customer);
+    if (found) {
+      decide();
+      return compare(before, found.customer);
+    }
+    if (!isStillOpen(before.card)) return void decide();
     // Out of this reading it may be only on another page, or out of the filters.
     try {
       const queryKey = ["customers", "deal", id];
       const { parties } = await queryClient.fetchQuery({ queryKey, queryFn: ({ signal }) => readDeal(id, signal) });
-      compare(before, parties.find(({ is_main }) => is_main) ?? parties[0]);
+      if (decide()) compare(before, parties.find(({ is_main }) => is_main) ?? parties[0]);
     } catch (error) {
-      if (!refusalOf(error) || !isStillOpen(id)) return;
+      if (!refusalOf(error) || !decide() || !isStillOpen(before.card)) return;
       end((isTextLost) => {
         const notice = `Este negócio não está mais disponível.${isTextLost ? " O que você digitou não foi salvo." : ""}`;
         toast.warning(notice, lastingNotice);

@@ -630,6 +630,71 @@ test.describe("the page left behind", () => {
     });
   }
 
+  test("list: the deal could not be read, and the next reading of the list brings another customer", async ({ page }) => {
+    await serve(page);
+    let readings = 0;
+    await page.route("**/api/deals?*", (route) => {
+      if (!readings) return route.fallback();
+      const data = readings++ > 1 ? [{ ...openDeal, customer: caio, checklist: { done: 0, total: 0 } }] : [];
+      return route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length } } });
+    });
+    await page.route(`**/api/deals/${id}`, (route) =>
+      route.fulfill({ status: 500, json: { error: { code: "internal", message: "x", field: null } } }),
+    );
+    await open(page, "/negocios?ver=lista", 1280);
+    await sendTo(page, "Perdido");
+    await sheet(page).getByRole("radio", { name: "Outro" }).click();
+    await sheet(page).getByLabel("Conte o que aconteceu").fill("Texto digitado");
+    await goTo(page, "/configuracoes/perfil");
+    readings = 1;
+    const read = page.waitForResponse((response) => response.url().endsWith(`/api/deals/${id}`));
+    await page.goBack();
+    await read;
+    await page.waitForTimeout(300);
+    await expect(sheet(page)).toHaveCount(1);
+    await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    await expect(changed(page, { losesText: true })).toHaveCount(1);
+    await expect(sheet(page)).toHaveCount(0);
+  });
+
+  for (const how of ["saved", "changed for another person"]) {
+    test(`closing: data of who buys that was ${how} is not said to be lost when the deal is refused`, async ({ page }) => {
+      await serve(page, { missing: { deal: ["fee"], contacts: [{ ...bia, fields: ["document"] }] } });
+      const davi = { ...caio, contact_id: uuid("b3"), name: "Davi Teste" };
+      let isRefused = false;
+      let isReplaced = false;
+      const parties = [{ ...davi, role: "buyer", whatsapp: null, is_main: true }];
+      await page.route(`**/api/deals/${id}`, (route) => {
+        if (isRefused) return route.fulfill({ status: 403, json: { error: { code: "forbidden", message: "x", field: null } } });
+        if (route.request().method() === "PATCH") isReplaced = true;
+        if (!isReplaced) return route.fallback();
+        return route.fulfill({ json: { data: { ...openDeal, version: 2, parties, missing: { deal: ["fee"], contacts: [] } } } });
+      });
+      if (how !== "saved") {
+        await page.route(`**/api/contacts/${bia.contact_id}`, (route) =>
+          route.request().method() === "PATCH"
+            ? route.fulfill({ status: 422, json: { error: { code: "invalid", message: "Já existe.", field: "document" } } })
+            : route.fallback(),
+        );
+        await page.route("**/api/contacts/searches", (route) =>
+          route.fulfill({ json: { data: [{ id: davi.contact_id, name: davi.name }], meta: { page: 1, per_page: 1, total: 1 } } }),
+        );
+      }
+      await open(page, "/negocios", 1280);
+      await sendTo(page, "Fechado");
+      const buyer = sheet(page).getByRole("form", { name: `Dados de ${bia.name}` });
+      await buyer.getByLabel("CPF").fill("529.982.247-25");
+      await buyer.getByRole("button", { name: /^Salvar/ }).click();
+      if (how !== "saved") await sheet(page).getByRole("button", { name: `Usar ${davi.name} neste negócio` }).click();
+      await expect(buyer).toHaveCount(0);
+      await goTo(page, "/configuracoes/perfil");
+      isRefused = true;
+      await page.goBack();
+      await expect(sheet(page).getByText("Este negócio não está mais disponível.")).toBeVisible();
+      await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(0);
+    });
+  }
+
   test("deal: the sheet stays when nobody left", async ({ page }) => {
     await serve(page);
     let isChanged = false;
