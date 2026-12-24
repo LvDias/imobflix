@@ -16,7 +16,7 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 |---|---|
 | Variables | None to add, none renamed. Leave `AGENCY_CREATION_ENABLED` out, so that agencies stay off, and `PERSON_EVENT_RETENTION_DAYS` too, so that nothing is erased (`deploy.md`, section 3) |
 | Service names | Already `imobflix-<name>` in the branch of #42 |
-| Migrations | Customers, finance, the active account in the sessions, the kind of each account (the existing ones become individual) and the record of each person. They only add. `imobflix-migrate` applies them alone |
+| Migrations | Customers, finance, the active account in the sessions, the kind of each account (the existing ones become individual), the record of each person and the rule of an agency, with its deadline and who accepted it. They only add. `imobflix-migrate` applies them alone |
 | Volumes | The same four |
 | Jobs | Inside the API, nothing to schedule: cleanups, and the charge reminder e-mails, which go out through Resend |
 | Site forms | `POST /api/public/lead-forms/<key>/leads` is public, on the same domain. CORS is answered by the API, only to the sites listed in each form: do not add CORS in EasyPanel |
@@ -71,3 +71,11 @@ Starting from zero **deletes everything**: database, files and the WhatsApp inst
 6. Restore one backup on another machine ("Test a backup", in `backup.md`). **Put real data in only after it passes and the whole checklist is done.**
 
 From then on, every update starts with a backup.
+
+## 3. The version that lets a person be in several accounts
+
+The migration `20261224120000_several_accounts` drops the index that kept each person in one account. From the first person in two accounts on, going back needs `restore-after-changes.md`.
+
+- **Never as the first update of an environment that has real data from before the active account.** The version on the air must already have the active account, the screen that switches it and the rule of an agency: `imobflix-migrate` applied `20261223200000_agency_rule`, whose index takes over from the one that goes away. Write down which commit is on the air before starting.
+- Back up right before, and check the date of the file.
+- If `imobflix-migrate` stops with `lock timeout`, the table was busy: that migration changed nothing, but the ones before it stay applied. Deploy the same version again. If it brought more than one migration, the previous version may already refuse the database.
