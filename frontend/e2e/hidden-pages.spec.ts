@@ -663,31 +663,95 @@ test.describe("the sheets are outside the pages, in the order they were opened",
 
 test.describe("a record that the API does not give any more on the way back", () => {
   const editing = (page: Page) => page.getByRole("dialog").filter({ visible: true });
-  for (const typed of [true, false]) {
-    test(`customer: nothing of it stays, ${typed ? "and the text that was lost is said" : "and the text of another page is not taken for its own"}`, async ({ page }) => {
-      let isRefused = false;
-      await serve(page, {
-        special: (path) =>
-          isRefused && path === `contacts/${uuid("b1")}`
-            ? { status: 403, json: { error: { code: "forbidden", field: null, message: "x" } } }
-            : undefined,
-      });
+  const lost = (page: Page) => page.getByText("O que você digitou não foi salvo.");
+  const refusals = {
+    403: { code: "forbidden", heading: "Acesso não permitido" },
+    404: { code: "not_found", heading: "Não encontramos este cliente" },
+  };
+  async function serveRefusing(page: Page, path: string, status: 403 | 404) {
+    let isRefused = false;
+    const json = { error: { code: refusals[status].code, field: null, message: "x" } };
+    await serve(page, { special: (asked) => (isRefused && asked === path ? { status, json } : undefined) });
+    return () => (isRefused = true);
+  }
+  async function edit(page: Page, name: string, text?: string) {
+    await toContact(page, name);
+    await page.getByRole("button", { name: "Editar Contato" }).filter({ visible: true }).click();
+    if (text) await editing(page).getByLabel("Nome").fill(text);
+    await page.goBack();
+    await expect(title(page, "Clientes")).toBeVisible();
+  }
+
+  for (const [status, typedIn] of [[403, "Bia Teste"], [403, "Leo Teste"], [404, "Leo Teste"], [403, undefined]] as const) {
+    test(`customer ${status}: nothing of it stays, and each page says only its own loss, with text in ${typedIn ?? "none"}`, async ({ page }) => {
+      const refuse = await serveRefusing(page, `contacts/${uuid("b1")}`, status);
+      const { heading } = refusals[status];
       await page.goto("/clientes");
-      for (const name of typed ? ["Bia Teste"] : ["Leo Teste", "Bia Teste"]) {
-        await toContact(page, name);
-        await page.getByRole("button", { name: "Editar Contato" }).filter({ visible: true }).click();
-        if (typed || name === "Leo Teste") await editing(page).getByLabel("Nome").fill("Outro Nome");
-        await page.goBack();
-        await expect(title(page, "Clientes")).toBeVisible();
-      }
-      isRefused = true;
+      for (const name of ["Leo Teste", "Bia Teste"]) await edit(page, name, name === typedIn ? "Outro Nome" : undefined);
+      refuse();
       await page.goForward();
-      await expect(title(page, "Acesso não permitido")).toBeVisible();
+      await expect(title(page, heading)).toBeFocused();
       await expect(editing(page)).toHaveCount(0);
       await expect(page.getByText("Bia Teste").filter({ visible: true })).toHaveCount(0);
       await expect(page).not.toHaveTitle(/Bia/);
-      await expect(title(page, "Acesso não permitido")).toBeFocused();
-      await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(typed ? 1 : 0);
+      await expect(lost(page)).toHaveCount(typedIn === "Bia Teste" ? 1 : 0);
+      if (typedIn === "Bia Teste") return;
+      await page.getByRole("link", { name: "Ver clientes" }).click();
+      await toContact(page, "Leo Teste");
+      await expect(page.locator("#contato").filter({ visible: true })).toHaveCount(1);
+      await expect(lost(page)).toHaveCount(typedIn ? 1 : 0);
     });
   }
+
+  test("customer: a page without text does not answer for the text of the one that comes after it", async ({ page }) => {
+    const refuse = await serveRefusing(page, `contacts/${uuid("b2")}`, 403);
+    await page.goto("/clientes");
+    await edit(page, "Leo Teste", "Outro Nome");
+    await page.goForward();
+    await expect(editing(page)).toHaveCount(1);
+    await page.evaluate((to) => {
+      (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push(to);
+    }, `/clientes/${uuid("b1")}`);
+    await expect(title(page, "Bia Teste")).toBeVisible();
+    refuse();
+    await page.goBack();
+    await expect(title(page, "Acesso não permitido")).toBeFocused();
+    await expect(lost(page)).toHaveCount(1);
+    await page.goForward();
+    await expect(page.locator("#contato").filter({ visible: true })).toHaveCount(1);
+    await expect(title(page, "Bia Teste")).toBeVisible();
+    await expect(lost(page)).toHaveCount(1);
+  });
+
+  test("deal at 320px: the name, the actions and the sheet go, the loss is said once and the focus goes to the title", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    let isRefused = false;
+    const lossStages = [...stages, { id: uuid("f4"), kind: "lost" as const, name: "Perdido" }];
+    await serve(page, {
+      reader: ana,
+      special: (path) => {
+        if (path === "stages") return { json: { data: lossStages } };
+        if (!isRefused || path !== `deals/${uuid("d1")}`) return;
+        return { status: 403, json: { error: { code: "forbidden", field: null, message: "x" } } };
+      },
+    });
+    await page.goto("/negocios");
+    await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).click();
+    await page.getByRole("button", { name: "Mover para" }).click();
+    await editing(page).getByRole("radio", { name: "Perdido" }).click();
+    await editing(page).getByRole("button", { name: "Mover", exact: true }).click();
+    await editing(page).getByRole("radio", { name: "Outro" }).click();
+    await editing(page).getByLabel("Conte o que aconteceu").fill("Desistiu da mudança");
+    await page.goBack();
+    await expect(title(page, "Negócios")).toBeVisible();
+    isRefused = true;
+    await page.goForward();
+    await expect(title(page, "Acesso não permitido")).toBeFocused();
+    await expect(editing(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Mover para" })).toHaveCount(0);
+    await expect(page.getByText("Bia Teste").filter({ visible: true })).toHaveCount(0);
+    await expect(page).not.toHaveTitle(/Bia/);
+    await expect(lost(page)).toHaveCount(1);
+    await expect(page.getByRole("link", { name: "Ver negócios" })).toBeVisible();
+  });
 });

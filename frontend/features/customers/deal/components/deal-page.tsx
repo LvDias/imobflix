@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { BackLink } from "@/components/shared/back-link";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
+import { SheetPage } from "@/components/shared/form-sheet";
 import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { shownTitle } from "@/components/shared/shown-element";
@@ -63,7 +64,7 @@ export function DealPage({
   const askFirst: AskFirst = useRef(null);
   const refusal = refusalOf(query.error);
   const deal = refusal ? undefined : query.data;
-  useErasedRecord(dealKey(id), Boolean(deal), Boolean(refusal));
+  useErasedRecord(dealKey(id), Boolean(deal), refusal);
   const refusedTitle = refusal === "gone" ? "Não encontramos este negócio" : pageForbidden.title;
   const customer = deal && mainPartyOf(deal)?.name;
   const stage = stages.data?.find(({ id }) => id === deal?.stage_id);
@@ -74,66 +75,68 @@ export function DealPage({
   }
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={refusal ? refusedTitle : (customer ?? "Negócio")}
-        description={
-          refusal
-            ? refusal === "gone"
-              ? "Ele pode ter sido removido."
-              : "Você não tem permissão para ver este negócio."
-            : deal && (deal.property_title || "Imóvel não informado")
-        }
-        before={<BackLink href={dealsPath}>Negócios</BackLink>}
-        details={deal && <DealDetails deal={deal} stage={stage} />}
-        actions={
-          deal &&
-          stage &&
-          stages.data && (
-            <DealActions
-              deal={deal}
-              customer={customer ?? ""}
-              stage={stage}
-              stages={stages.data}
-              EndingSheet={EndingSheet}
-              askFirst={askFirst}
-            />
-          )
-        }
-      />
-      {refusal && (
-        <Button asChild className="h-11 md:h-9">
-          <Link href={dealsPath}>Ver negócios</Link>
-        </Button>
-      )}
-      {!deal && !refusal && query.isError && (
-        <ErrorState
-          description="Não foi possível carregar este negócio."
-          retrying={query.isFetching}
-          onRetry={retry}
+    <SheetPage value={id}>
+      <div className="space-y-6">
+        <PageHeader
+          title={refusal ? refusedTitle : (customer ?? "Negócio")}
+          description={
+            refusal
+              ? refusal === "gone"
+                ? "Ele pode ter sido removido."
+                : "Você não tem permissão para ver este negócio."
+              : deal && (deal.property_title || "Imóvel não informado")
+          }
+          before={<BackLink href={dealsPath}>Negócios</BackLink>}
+          details={deal && <DealDetails deal={deal} stage={stage} />}
+          actions={
+            deal &&
+            stage &&
+            stages.data && (
+              <DealActions
+                deal={deal}
+                customer={customer ?? ""}
+                stage={stage}
+                stages={stages.data}
+                EndingSheet={EndingSheet}
+                askFirst={askFirst}
+              />
+            )
+          }
         />
-      )}
-      {deal && query.isRefetchError && (
-        <LoadFailure retrying={query.isFetching} onRetry={retry}>
-          Não foi possível atualizar.
-        </LoadFailure>
-      )}
-      {deal && stages.isLoadingError && (
-        <LoadFailure
-          retrying={stages.isFetching}
-          onRetry={() => {
-            focusTitle();
-            void stages.refetch();
-          }}
-        >
-          Não foi possível carregar as etapas.
-        </LoadFailure>
-      )}
-      {!deal && query.isPending && <LoadingRows rows={8} />}
-      {deal && (
-        <OpenDeal deal={deal} stages={stages.data} MergeSheet={MergeSheet} property={property} askFirst={askFirst} />
-      )}
-    </div>
+        {refusal && (
+          <Button asChild className="h-11 md:h-9">
+            <Link href={dealsPath}>Ver negócios</Link>
+          </Button>
+        )}
+        {!deal && !refusal && query.isError && (
+          <ErrorState
+            description="Não foi possível carregar este negócio."
+            retrying={query.isFetching}
+            onRetry={retry}
+          />
+        )}
+        {deal && query.isRefetchError && (
+          <LoadFailure retrying={query.isFetching} onRetry={retry}>
+            Não foi possível atualizar.
+          </LoadFailure>
+        )}
+        {deal && stages.isLoadingError && (
+          <LoadFailure
+            retrying={stages.isFetching}
+            onRetry={() => {
+              focusTitle();
+              void stages.refetch();
+            }}
+          >
+            Não foi possível carregar as etapas.
+          </LoadFailure>
+        )}
+        {!deal && query.isPending && <LoadingRows rows={8} />}
+        {deal && (
+          <OpenDeal deal={deal} stages={stages.data} MergeSheet={MergeSheet} property={property} askFirst={askFirst} />
+        )}
+      </div>
+    </SheetPage>
   );
 }
 

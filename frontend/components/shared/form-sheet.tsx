@@ -20,6 +20,8 @@ import { changeNotSaved } from "./messages";
 import { SubmitButton } from "./submit-button";
 import { TermsChanged } from "./terms-watch";
 
+// Next keeps the pages left behind in the document, with their sheets: this tells of which page a sheet is.
+export const SheetPage = createContext<string | undefined>(undefined);
 const DirtyRef = createContext<React.RefObject<boolean>>({ current: false });
 const SheetState = createContext({ open: true, asking: false, title: "" });
 
@@ -182,6 +184,7 @@ export function FormSheetFooter({
   describedBy?: string;
   children?: React.ReactNode;
 }) {
+  const page = useContext(SheetPage);
   const dirtyRef = useContext(DirtyRef);
   useLayoutEffect(() => {
     dirtyRef.current = dirty;
@@ -193,6 +196,8 @@ export function FormSheetFooter({
     <>
       <TermsChanged dirty={dirty} />
       <div
+        data-slot="form-sheet-footer"
+        data-page={page}
         data-dirty={dirty || undefined}
         className="sticky -bottom-6 in-data-account-changed:static -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4"
       >

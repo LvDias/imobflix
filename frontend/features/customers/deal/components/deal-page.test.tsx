@@ -11,6 +11,7 @@ import type { MergeSheetType } from "@/features/customers/shared/components/priv
 import { drawFramesEarly, member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
+import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
 import type { EndingRequest } from "./deal-actions";
 import { DealPage } from "./deal-page";
@@ -36,7 +37,9 @@ const open = (
 ) =>
   renderSignedIn(
     <NuqsTestingAdapter hasMemory searchParams={search}>
-      <DealPage id={openDeal.id} EndingSheet={EndingSheet} />
+      <PageLeftBehind>
+        <DealPage id={openDeal.id} EndingSheet={EndingSheet} />
+      </PageLeftBehind>
       <Toaster />
     </NuqsTestingAdapter>,
     permissions,
@@ -267,7 +270,7 @@ describe("the open card", () => {
     server.use(http.get("*/api/deals/:id", () => refuse(422), { once: true }));
     open();
     expect(await screen.findByText("Não foi possível carregar este negócio.")).toBeInTheDocument();
-    server.use(http.get("*/api/deals/:id", () => refuse(404)));
+    server.use(http.get("*/api/deals/:id", () => refuse(404, "not_found")));
     await press("Tentar novamente");
     expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este negócio" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ver negócios" })).toHaveAttribute("href", "/negocios");
@@ -1324,5 +1327,74 @@ describe("a record the API does not give any more", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(within(screen.getByRole("dialog")).getByLabelText(/^Título do imóvel/)).toHaveDisplayValue(/ de Tal$/);
     expect(screen.queryByText("Acesso não permitido")).not.toBeInTheDocument();
+  });
+
+  const readOnceMore = async (client: Awaited<ReturnType<typeof readAgain>>, answer: () => Response) => {
+    server.use(http.get("*/api/deals/:id", answer));
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal", openDeal.id] }));
+  };
+
+  it.each([
+    ["403, then a failure", 403, "forbidden", () => refuse(500, "internal")],
+    ["403, then new terms", 403, "forbidden", () => refuse(403, "terms_outdated")],
+    ["404, then no network", 404, "not_found", () => HttpResponse.error()],
+  ] as const)("does not bring it back after the refusal (%s)", async (_, status, code, next) => {
+    const client = await readAgain(status, code);
+    await waitFor(() => expect(client.getQueryData(["customers", "deal", openDeal.id])).toBeUndefined());
+    await readOnceMore(client, next);
+    expect(await screen.findByText("Não foi possível carregar este negócio.")).toBeInTheDocument();
+    expect(document.documentElement).not.toHaveTextContent(bia.name);
+    expect(document.title).not.toContain(bia.name);
+    expect(client.getQueryData(["customers", "deal", openDeal.id])).toBeUndefined();
+  });
+
+  it("shows it again when the API gives it again", async () => {
+    const client = await readAgain(403, "forbidden");
+    await screen.findByRole("heading", { level: 1, name: "Acesso não permitido" });
+    await readOnceMore(client, () => HttpResponse.json({ data: deal }));
+    expect(await screen.findByRole("heading", { level: 1, name: bia.name })).toBeInTheDocument();
+  });
+
+  it("keeps the page and the text on a failure, and on a refusal that the API did not write", async () => {
+    const client = await readAgain(500, "internal");
+    await readOnceMore(client, () => HttpResponse.json({}, { status: 403 }));
+    await readOnceMore(client, () => HttpResponse.json({}, { status: 404 }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(client.getQueryData(elsewhere)).toBeDefined();
+    expect(screen.queryByText(unsaved)).not.toBeInTheDocument();
+  });
+
+  it("forgets the other pages once for each refusal", async () => {
+    const client = await readAgain(403, "forbidden");
+    await screen.findByRole("heading", { level: 1, name: "Acesso não permitido" });
+    client.setQueryData(elsewhere, { name: "Leo Teste" });
+    await readOnceMore(client, () => refuse(403, "forbidden"));
+    await hidePage(true);
+    await hidePage(false);
+    expect(client.getQueryData(elsewhere)).toBeDefined();
+  });
+
+  it("only reads the lists again when the link is old", async () => {
+    server.use(http.get("*/api/deals/:id", async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return refuse(404, "not_found");
+    }));
+    const { client } = open();
+    client.setQueryData(elsewhere, { name: "Leo Teste" });
+    expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este negócio" })).toBeInTheDocument();
+    await waitFor(() => expect(client.getQueryState(elsewhere)?.isInvalidated).toBe(true));
+    expect(client.getQueryData(elsewhere)).toBeDefined();
+  });
+
+  it("does not take the draft of the assistant for text of the page", async () => {
+    const draft = document.createElement("form");
+    draft.setAttribute("data-dirty", "true");
+    document.body.append(draft);
+    onTestFinished(() => draft.remove());
+    await readAgain(403, "forbidden", false);
+    await screen.findByRole("heading", { level: 1, name: "Acesso não permitido" });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByText(unsaved)).not.toBeInTheDocument();
   });
 });

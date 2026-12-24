@@ -3,13 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { File as NodeFile } from "node:buffer";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
 import type { PrivacyActionsType } from "@/features/customers/shared/components/privacy-slots";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
+import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
 import { ContactPage } from "./contact-page";
 import { bia, launch, list, refuse, serveRecord, summary, vip } from "./test-support";
@@ -27,7 +28,9 @@ const PrivacyActions: PrivacyActionsType = ({ mergeWith }) => <p>Privacidade {me
 const open = (permissions = broker) =>
   renderSignedIn(
     <>
-      <ContactPage id={bia.id} PrivacyActions={PrivacyActions} />
+      <PageLeftBehind>
+        <ContactPage id={bia.id} PrivacyActions={PrivacyActions} />
+      </PageLeftBehind>
       <Toaster />
     </>,
     permissions,
@@ -203,7 +206,7 @@ describe("data", () => {
     server.use(http.get("*/api/contacts/:id", () => refuse(422), { once: true }));
     open();
     expect(await screen.findByText("Não foi possível carregar este cliente.")).toBeInTheDocument();
-    server.use(http.get("*/api/contacts/:id", () => refuse(404)));
+    server.use(http.get("*/api/contacts/:id", () => refuse(404, "Erro", null, "not_found")));
     await press("Tentar novamente");
     expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este cliente" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ver clientes" })).toHaveAttribute("href", "/clientes");
@@ -686,5 +689,74 @@ describe("a record the API does not give any more", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(within(screen.getByRole("dialog")).getByLabelText("Nome")).toHaveDisplayValue(/ de Tal$/);
     expect(screen.queryByText("Acesso não permitido")).not.toBeInTheDocument();
+  });
+
+  const readOnceMore = async (client: Awaited<ReturnType<typeof readAgain>>, answer: () => Response) => {
+    server.use(http.get("*/api/contacts/:id", answer));
+    await act(() => client.refetchQueries({ queryKey: ["customers", "contact", bia.id] }));
+  };
+
+  it.each([
+    ["403, then a failure", 403, "forbidden", () => refuse(500, "Recusado", null, "internal")],
+    ["403, then new terms", 403, "forbidden", () => refuse(403, "Recusado", null, "terms_outdated")],
+    ["404, then no network", 404, "not_found", () => HttpResponse.error()],
+  ] as const)("does not bring it back after the refusal (%s)", async (_, status, code, next) => {
+    const client = await readAgain(status, code);
+    await waitFor(() => expect(client.getQueryData(["customers", "contact", bia.id])).toBeUndefined());
+    await readOnceMore(client, next);
+    expect(await screen.findByText("Não foi possível carregar este cliente.")).toBeInTheDocument();
+    expect(document.documentElement).not.toHaveTextContent(bia.name);
+    expect(document.title).not.toContain(bia.name);
+    expect(client.getQueryData(["customers", "contact", bia.id])).toBeUndefined();
+  });
+
+  it("shows it again when the API gives it again", async () => {
+    const client = await readAgain(403, "forbidden");
+    await screen.findByRole("heading", { level: 1, name: "Acesso não permitido" });
+    await readOnceMore(client, () => HttpResponse.json({ data: contact }));
+    expect(await screen.findByRole("heading", { level: 1, name: bia.name })).toBeInTheDocument();
+  });
+
+  it("keeps the page and the text on a failure, and on a refusal that the API did not write", async () => {
+    const client = await readAgain(500, "internal");
+    await readOnceMore(client, () => HttpResponse.json({}, { status: 403 }));
+    await readOnceMore(client, () => HttpResponse.json({}, { status: 404 }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(client.getQueryData(elsewhere)).toBeDefined();
+    expect(screen.queryByText(unsaved)).not.toBeInTheDocument();
+  });
+
+  it("forgets the other pages once for each refusal", async () => {
+    const client = await readAgain(403, "forbidden");
+    await screen.findByRole("heading", { level: 1, name: "Acesso não permitido" });
+    client.setQueryData(elsewhere, { name: "Leo Teste" });
+    await readOnceMore(client, () => refuse(403, "Recusado", null, "forbidden"));
+    await hidePage(true);
+    await hidePage(false);
+    expect(client.getQueryData(elsewhere)).toBeDefined();
+  });
+
+  it("only reads the lists again when the link is old", async () => {
+    server.use(http.get("*/api/contacts/:id", async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return refuse(404, "Recusado", null, "not_found");
+    }));
+    const { client } = open();
+    client.setQueryData(elsewhere, { name: "Leo Teste" });
+    expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este cliente" })).toBeInTheDocument();
+    await waitFor(() => expect(client.getQueryState(elsewhere)?.isInvalidated).toBe(true));
+    expect(client.getQueryData(elsewhere)).toBeDefined();
+  });
+
+  it("does not take the draft of the assistant for text of the page", async () => {
+    const draft = document.createElement("form");
+    draft.setAttribute("data-dirty", "true");
+    document.body.append(draft);
+    onTestFinished(() => draft.remove());
+    await readAgain(403, "forbidden", false);
+    await screen.findByRole("heading", { level: 1, name: "Acesso não permitido" });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByText(unsaved)).not.toBeInTheDocument();
   });
 });

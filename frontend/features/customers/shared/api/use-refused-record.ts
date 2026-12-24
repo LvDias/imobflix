@@ -1,31 +1,44 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import { toast } from "sonner";
-import { isTermsOutdated } from "@/components/shared/failure-text";
 import { lastingNotice } from "@/components/shared/lasting-notice";
-import { shownElement, shownTitle } from "@/components/shared/shown-element";
+import { shownTitle } from "@/components/shared/shown-element";
 import { useUnsavedText } from "@/components/shared/use-unsaved-text";
 import { ApiError } from "@/lib/api/client";
 
 // The API does not give this record to this person any more, so the page may not keep showing what it read before.
-// New terms are only a question: after the answer the same page goes on.
+// New terms are only a question: after the answer the same page goes on. Without the code of the API, somebody else on the
+// way answered, and that says nothing about the record.
 export function refusalOf(error: unknown) {
-  if (!(error instanceof ApiError) || isTermsOutdated(error)) return;
-  if (error.status === 404) return "gone";
-  if (error.status === 403) return "forbidden";
+  if (!(error instanceof ApiError)) return;
+  if (error.status === 404 && error.detail?.code === "not_found") return "gone";
+  if (error.status === 403 && error.detail?.code === "forbidden") return "forbidden";
 }
 
-// For the page of a record: `isErased` when it stops showing it. The readings of the pages left behind go too.
-export function useErasedRecord(queryKey: string[], isShown: boolean, isErased: boolean) {
+// For the page of a record, which stops showing it when it is `erased`. The readings of the pages left behind go too, once,
+// and each of those pages says on the way back that it lost what was typed. Its sheets say of which page they are
+// (SheetPage), by the id of the record.
+export function useErasedRecord(
+  queryKey: string[],
+  isShown: boolean,
+  erased: ReturnType<typeof refusalOf> | "anonymized",
+) {
   const queryClient = useQueryClient();
   const hasUnsavedText = useUnsavedText();
+  const wasEverShown = useRef(false);
   const wasShown = useRef(false);
+  const isCleaned = useRef(false);
   const losesText = useRef(false);
   const [, area, id] = queryKey;
 
   const lookForText = useEffectEvent(() => {
-    losesText.current = shownElement("[data-dirty]") !== null || hasUnsavedText();
+    // Only of the sheets of this page: not the draft of the assistant, nor a sheet of the page that comes after it.
+    const sheet = `[data-slot=form-sheet-footer][data-page="${id}"][data-dirty]`;
+    losesText.current = document.querySelector(sheet) !== null || hasUnsavedText();
   });
+
+  // A page left behind may come back without its record: what it held is asked before it is hidden.
+  useLayoutEffect(() => () => lookForText(), []);
 
   // The answer is heard before the page draws it, while the sheets are still there.
   useEffect(
@@ -36,15 +49,38 @@ export function useErasedRecord(queryKey: string[], isShown: boolean, isErased: 
     [area, id, queryClient],
   );
 
+  const forgetReadings = useEffectEvent((why: NonNullable<typeof erased>) => {
+    if (why !== "anonymized") {
+      // A failure after the refusal would show the last good reading again.
+      const query = queryClient.getQueryCache().find({ queryKey });
+      if (query?.state.data !== undefined) query.setState({ data: undefined, dataUpdatedAt: 0 });
+    }
+    if (isCleaned.current) return;
+    isCleaned.current = true;
+    if (why === "gone" && !wasEverShown.current) {
+      // An old link: nothing of the record was on this page, and the lists may still name it.
+      void queryClient.invalidateQueries({
+        queryKey: ["customers"],
+        predicate: ({ queryKey: key }) => key[1] !== area || key[2] !== id,
+      });
+    } else queryClient.removeQueries({ queryKey: ["customers"], type: "inactive" });
+  });
+
   useEffect(() => {
-    if (isShown) wasShown.current = true;
-    if (!isErased) return;
-    queryClient.removeQueries({ queryKey: ["customers"], type: "inactive" });
+    if (isShown) {
+      wasEverShown.current = true;
+      wasShown.current = true;
+      isCleaned.current = false;
+      return;
+    }
+    const losesNow = wasShown.current && losesText.current;
+    if (erased) forgetReadings(erased);
     if (!wasShown.current) return;
     wasShown.current = false;
-    if (losesText.current) toast.warning("O que você digitou não foi salvo.", lastingNotice);
+    if (losesNow) toast.warning("O que você digitou não foi salvo.", lastingNotice);
+    if (!erased) return;
     // After the sheets that closed say where they leave the focus.
     const timer = setTimeout(() => shownTitle()?.focus());
     return () => clearTimeout(timer);
-  }, [isErased, isShown, queryClient]);
+  }, [erased, isShown]);
 }

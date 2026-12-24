@@ -6,8 +6,8 @@ export function PageLeftBehind({ children }: { children: React.ReactNode }) {
   const [hidden, setHidden] = useState(false);
   return (
     <>
-      <button onClick={() => setHidden(true)}>Sair da página</button>
-      <button onClick={() => setHidden(false)}>Voltar à página</button>
+      <button aria-hidden onClick={() => setHidden(true)}>Sair da página</button>
+      <button aria-hidden onClick={() => setHidden(false)}>Voltar à página</button>
       <Activity mode={hidden ? "hidden" : "visible"}>{children}</Activity>
     </>
   );

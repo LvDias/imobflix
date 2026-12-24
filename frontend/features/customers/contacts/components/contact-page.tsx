@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
+import { SheetPage } from "@/components/shared/form-sheet";
 import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { shownTitle } from "@/components/shared/shown-element";
@@ -46,46 +47,48 @@ export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions
   const refusal = refusalOf(query.error);
   const anonymizedOn = (!refusal && query.data?.anonymized_on) || undefined;
   const contact = refusal || anonymizedOn ? undefined : query.data;
-  useErasedRecord(contactKey(id), Boolean(contact), Boolean(refusal || anonymizedOn));
+  useErasedRecord(contactKey(id), Boolean(contact), refusal ?? (anonymizedOn ? "anonymized" : undefined));
   const refusedTitle = refusal === "gone" ? "Não encontramos este cliente" : pageForbidden.title;
   const whereItWent = inAgency
     ? "Ele pode ter sido removido, unido a outro cadastro ou passado para outra pessoa."
     : "Ele pode ter sido removido ou unido a outro cadastro.";
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={refusal ? refusedTitle : (query.data?.name ?? "Cliente")}
-        description={
-          refusal
-            ? refusal === "gone"
-              ? whereItWent
-              : "Você não tem permissão para ver este cliente."
-            : anonymizedOn && `Os dados foram apagados a pedido, em ${formatDay(anonymizedOn)}.`
-        }
-        before={<BackLink href="/clientes">Clientes</BackLink>}
-        details={contact && <ContactTags profiles={contact.profiles} labels={contact.labels} />}
-        actions={contact && <Actions contact={contact} />}
-      />
-      {refusal && (
-        <Button asChild className="h-11 md:h-9">
-          <Link href="/clientes">Ver clientes</Link>
-        </Button>
-      )}
-      {!query.data && !refusal && query.isError && (
-        <ErrorState
-          description="Não foi possível carregar este cliente."
-          retrying={query.isFetching}
-          onRetry={() => {
-            shownTitle()?.focus();
-            void query.refetch();
-          }}
+    <SheetPage value={id}>
+      <div className="space-y-6">
+        <PageHeader
+          title={refusal ? refusedTitle : (query.data?.name ?? "Cliente")}
+          description={
+            refusal
+              ? refusal === "gone"
+                ? whereItWent
+                : "Você não tem permissão para ver este cliente."
+              : anonymizedOn && `Os dados foram apagados a pedido, em ${formatDay(anonymizedOn)}.`
+          }
+          before={<BackLink href="/clientes">Clientes</BackLink>}
+          details={contact && <ContactTags profiles={contact.profiles} labels={contact.labels} />}
+          actions={contact && <Actions contact={contact} />}
         />
-      )}
-      {query.isPending && <LoadingRows rows={8} />}
-      {anonymizedOn && <DealsBlock id="negocios" title="Negócios" contactId={id} readOnly />}
-      {contact && <Record contact={contact} PrivacyActions={PrivacyActions} />}
-    </div>
+        {refusal && (
+          <Button asChild className="h-11 md:h-9">
+            <Link href="/clientes">Ver clientes</Link>
+          </Button>
+        )}
+        {!query.data && !refusal && query.isError && (
+          <ErrorState
+            description="Não foi possível carregar este cliente."
+            retrying={query.isFetching}
+            onRetry={() => {
+              shownTitle()?.focus();
+              void query.refetch();
+            }}
+          />
+        )}
+        {query.isPending && <LoadingRows rows={8} />}
+        {anonymizedOn && <DealsBlock id="negocios" title="Negócios" contactId={id} readOnly />}
+        {contact && <Record contact={contact} PrivacyActions={PrivacyActions} />}
+      </div>
+    </SheetPage>
   );
 }
 
