@@ -259,6 +259,8 @@ pub async fn erase_contact(
          AND (c.id = $2 OR c.merged_into_id = $2)",
         "DELETE FROM customers.departure_fields WHERE workspace_id = $1 AND contact_id = $2",
         "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND contact_id = $2",
+        "DELETE FROM customers.departure_package_fields f USING customers.departure_packages p \
+         WHERE p.workspace_id = $1 AND p.contact_id = $2 AND f.package_id = p.id",
         "DELETE FROM customers.departure_package_files f USING customers.departure_packages p \
          WHERE p.workspace_id = $1 AND p.contact_id = $2 AND f.package_id = p.id",
     ] {
@@ -294,6 +296,13 @@ async fn erase_deals(
             .execute(&mut *conn)
             .await?;
     }
+    sqlx::query(
+        "DELETE FROM customers.departure_package_deals WHERE workspace_id = $1 AND deal_id = ANY ($2)",
+    )
+    .bind(workspace_id)
+    .bind(ids)
+    .execute(&mut *conn)
+    .await?;
     hold_facts::end_all(conn, workspace_id, ids, None, now).await
 }
 
@@ -340,15 +349,19 @@ pub async fn erase_block(
     .bind(block.as_str())
     .execute(&mut *conn)
     .await?;
-    sqlx::query(
+    for sql in [
         "DELETE FROM customers.departure_fields \
          WHERE workspace_id = $1 AND contact_id = $2 AND block = $3",
-    )
-    .bind(workspace_id)
-    .bind(id)
-    .bind(block.as_str())
-    .execute(conn)
-    .await?;
+        "DELETE FROM customers.departure_package_fields f USING customers.departure_packages p \
+         WHERE p.workspace_id = $1 AND p.contact_id = $2 AND f.package_id = p.id AND f.block = $3",
+    ] {
+        sqlx::query(sql)
+            .bind(workspace_id)
+            .bind(id)
+            .bind(block.as_str())
+            .execute(&mut *conn)
+            .await?;
+    }
     Ok(())
 }
 

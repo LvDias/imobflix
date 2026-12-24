@@ -103,8 +103,10 @@ INSERT INTO customers.departure_follow_ups (workspace_id, departure_id, follow_u
 VALUES (id('a', 1), id('x', 1), id('w', 2)), (id('a', 1), id('x', 1), id('w', 3));
 INSERT INTO customers.departure_packages (id, workspace_id, departure_id, contact_id, content, checked_at)
 VALUES (id('p', 1), id('a', 1), id('x', 1), id('c', 10), '\x01', now()), (id('p', 2), id('a', 1), id('x', 1), id('c', 12), '\x02', now());
-INSERT INTO customers.departure_package_files (id, workspace_id, package_id, document_id, storage_key, sha256)
-VALUES (id('q', 1), id('a', 1), id('p', 2), id('b', 3), 'package-1', sha256('a'));
+INSERT INTO customers.departure_package_files (id, workspace_id, package_id, document_id, details, storage_key, sha256)
+VALUES (id('q', 1), id('a', 1), id('p', 2), id('b', 3), '\x03', 'package-1', sha256('a'));
+INSERT INTO customers.departure_package_fields (workspace_id, package_id, block, value) VALUES (id('a', 1), id('p', 2), 'name', '\x04');
+INSERT INTO customers.departure_package_deals (workspace_id, departure_id, deal_id, content) VALUES (id('a', 1), id('x', 1), id('d', 8), '\x05');
 
 DELETE FROM finance.book_access;
 INSERT INTO finance.book_access (workspace_id, book_id, member_id) VALUES (id('a', 1), id('o', 1), id('m', 2));

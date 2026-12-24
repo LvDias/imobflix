@@ -51,7 +51,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `departure_fields` | same | of a held customer, the value, in `kept_values`, when it is neither the current one nor already there; never the list, nor a word about a departure [to confirm: LGPD, art. 18, II] | deleted; a request about one item deletes only that line |
 | `departure_files` | same | no | deleted, also the lines of other customers that point to an erased file |
 | `departure_follow_ups` | nothing | no | stay: ids |
-| `departure_packages`, `departure_package_files` | nothing: who left is not merged | no [to confirm: LGPD, art. 18, II] | the content and the lines of the files erased, with `erased_at`. Nothing writes a package yet: erasing one item, or the name of a file, inside the content, and the objects in the bucket, comes with the code that writes it |
+| `departure_packages`, `departure_package_fields`, `departure_package_files`, `departure_package_deals` | nothing: who left is not merged | no [to confirm: LGPD, art. 18, II] | the content erased, with `erased_at`; the lines of the values, of the files and of the deals of this customer alone deleted. A request about one item or file deletes only its line. The objects in the bucket leave with the cleanup of the departures, up to 18 hours later |
 | `stages`, `labels`, `deal_labels`, `deal_assignees` | no | stage name | no data of the person |
 
 Rows already removed are treated too. Outside `customers`, the outbox and the audit only ever had masked values, and keep them.

@@ -263,6 +263,8 @@ DO $$ BEGIN
           FROM was_customers.follow_ups w WHERE w.id = t.id AND w.assignee_id IS NULL;
         IF to_regclass('customers.departure_packages') IS NOT NULL THEN
             DELETE FROM customers.departure_package_files;
+            DELETE FROM customers.departure_package_fields;
+            DELETE FROM customers.departure_package_deals;
             DELETE FROM customers.departure_packages;
             DELETE FROM customers.departure_follow_ups;
         END IF;
@@ -287,6 +289,8 @@ CALL pg_temp.replace_rows('customers.departure_follow_ups', 'w.follow_up_id IN (
 -- Whole, also of a customer the backup does not have: the package does not depend on the original.
 CALL pg_temp.replace_rows('customers.departure_packages');
 CALL pg_temp.replace_rows('customers.departure_package_files');
+CALL pg_temp.replace_rows('customers.departure_package_fields');
+CALL pg_temp.replace_rows('customers.departure_package_deals');
 CALL pg_temp.copy_rows('customers.deal_checklist_items', '{workspace_id,deal_id}', $$w.text = '' OR w.deleted_at IS NOT NULL$$);
 CALL pg_temp.keep_empty('customers.lead_submissions', '{page_url}', 'lead_id');
 DELETE FROM customers.contact_labels t USING customers.contacts c

@@ -34,14 +34,40 @@ CREATE TABLE customers.departure_packages (
 CREATE INDEX departure_packages_contact_idx ON customers.departure_packages (workspace_id, contact_id);
 CREATE INDEX departure_packages_waiting_idx ON customers.departure_packages (checked_at, id) WHERE content IS NOT NULL;
 
--- The name and the type of each file are in the content.
+-- What may be erased alone has a row of its own.
+CREATE TABLE customers.departure_package_fields (
+    workspace_id UUID NOT NULL,
+    package_id UUID NOT NULL REFERENCES customers.departure_packages (id),
+    block TEXT NOT NULL CHECK (block IN
+        ('name', 'whatsapp', 'email', 'document', 'rg', 'address', 'birth_date', 'marital_status', 'profession')),
+    -- The day the agency changed what the broker had recorded.
+    changed_on DATE,
+    value BYTEA NOT NULL,
+    PRIMARY KEY (package_id, block)
+);
+
+-- One for the departure, whoever of its customers arrives first.
+CREATE TABLE customers.departure_package_deals (
+    workspace_id UUID NOT NULL,
+    departure_id UUID NOT NULL,
+    deal_id UUID NOT NULL,
+    content BYTEA NOT NULL,
+    PRIMARY KEY (departure_id, deal_id),
+    FOREIGN KEY (workspace_id, departure_id) REFERENCES customers.departures (workspace_id, id)
+);
+CREATE INDEX departure_package_deals_deal_idx ON customers.departure_package_deals (workspace_id, deal_id);
+
 CREATE TABLE customers.departure_package_files (
     id UUID PRIMARY KEY,
     workspace_id UUID NOT NULL,
     package_id UUID NOT NULL REFERENCES customers.departure_packages (id),
     document_id UUID NOT NULL,
-    storage_key TEXT NOT NULL UNIQUE,
-    sha256 BYTEA NOT NULL CHECK (octet_length(sha256) = 32),
-    UNIQUE (package_id, document_id)
+    -- Encrypted: the name, the kind and the type.
+    details BYTEA NOT NULL,
+    -- Null: the file no longer existed at the origin.
+    storage_key TEXT UNIQUE,
+    sha256 BYTEA CHECK (octet_length(sha256) = 32),
+    UNIQUE (package_id, document_id),
+    CONSTRAINT departure_package_files_copy_is_checked CHECK ((storage_key IS NULL) = (sha256 IS NULL))
 );
 CREATE INDEX departure_package_files_document_idx ON customers.departure_package_files (workspace_id, document_id);

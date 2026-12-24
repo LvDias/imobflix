@@ -105,10 +105,22 @@ const DECIDED: &[Decided] = &[
     },
     // The copy itself, on the way.
     Decided {
+        table: "departure_package_deals",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "content deal_id departure_id workspace_id",
+    },
+    Decided {
+        table: "departure_package_fields",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "block changed_on package_id value workspace_id",
+    },
+    Decided {
         table: "departure_package_files",
         goes: "",
         goes_on_a_condition: "",
-        stays: "document_id id package_id sha256 storage_key workspace_id",
+        stays: "details document_id id package_id sha256 storage_key workspace_id",
     },
     Decided {
         table: "departure_packages",

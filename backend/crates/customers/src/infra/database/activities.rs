@@ -7,7 +7,8 @@ use uuid::Uuid;
 
 use super::stored;
 use crate::enterprise::entities::{
-    Activity, ActivityContent, ActivityData, ActivityTarget, HistoryChange, RequestStatus,
+    Activity, ActivityContent, ActivityData, ActivityTarget, EntryFate, HistoryChange,
+    RequestStatus,
 };
 use crate::enterprise::value_objects::{LossReason, Ownership, PartyRole, RecordKind, StageKind};
 
@@ -241,6 +242,46 @@ impl<'a> From<&'a ActivityContent> for Columns<'a> {
                 ..base
             },
         }
+    }
+}
+
+/// An entry of the history as it goes with a broker who leaves.
+#[derive(Serialize, Deserialize)]
+pub struct PackagedEntry {
+    kind: String,
+    occurred_at: OffsetDateTime,
+    is_by_the_broker: bool,
+    contact_id: Option<Uuid>,
+    body: Option<String>,
+    amount_cents: Option<i64>,
+    details: Option<Details>,
+}
+
+impl PackagedEntry {
+    /// Of an entry that does not stay.
+    pub fn new(data: &ActivityData, fate: EntryFate, is_by_the_broker: bool) -> Self {
+        let columns = Columns::from(&data.content);
+        let is_whole = fate != EntryFate::OnlyKindAndDate;
+        Self {
+            kind: columns.kind.into(),
+            occurred_at: data.occurred_at,
+            is_by_the_broker,
+            contact_id: columns.contact_id,
+            body: columns
+                .body
+                .filter(|_| fate == EntryFate::Goes)
+                .map(str::to_string),
+            amount_cents: columns.amount_cents.filter(|_| is_whole),
+            details: columns.details.filter(|_| is_whole),
+        }
+    }
+
+    pub fn is_loss(&self) -> bool {
+        self.kind == "deal_lost"
+    }
+
+    pub fn has_details(&self) -> bool {
+        self.details.is_some()
     }
 }
 

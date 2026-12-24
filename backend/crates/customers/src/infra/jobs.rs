@@ -6,14 +6,16 @@ use tokio::time::sleep;
 
 use crate::application::ports::OwnerNoticeMailer;
 use crate::application::usecases::contact_document::clean_up::CleanUpContactDocumentsUseCase;
+use crate::application::usecases::departure::clean_up::CleanUpPackagesUseCase;
+use crate::application::usecases::departure::copy::CopyDeparturesUseCase;
 use crate::application::usecases::erasure::send_emails::SendErasureEmailsUseCase;
 use crate::application::usecases::erasure::settle::SettleErasuresUseCase;
 use crate::application::usecases::owner_notice::send_emails::SendOwnerNoticeEmailsUseCase;
 use crate::application::usecases::privacy::erase_kept_values::EraseKeptValuesUseCase;
 use crate::context::CustomersContext;
 use crate::infra::database::{
-    PostgresContactDocumentRepository, PostgresErasureRequestRepository,
-    PostgresOwnerNoticeRepository, PostgresPrivacyRepository,
+    PostgresContactDocumentRepository, PostgresDeparturePackageRepository,
+    PostgresErasureRequestRepository, PostgresOwnerNoticeRepository, PostgresPrivacyRepository,
 };
 
 const EMAIL_INTERVAL: Duration = Duration::from_secs(300);
@@ -59,6 +61,28 @@ pub fn erasures(context: &CustomersContext) -> SettleErasuresUseCase {
         members: context.members.clone(),
         storage: context.storage.clone(),
     }
+}
+
+/// Nothing starts these two: nobody leaves an agency yet.
+pub fn departure_copies(context: &CustomersContext) -> CopyDeparturesUseCase {
+    CopyDeparturesUseCase {
+        packages: packages(context),
+        storage: context.storage.clone(),
+    }
+}
+
+pub fn departure_leftovers(context: &CustomersContext) -> CleanUpPackagesUseCase {
+    CleanUpPackagesUseCase {
+        packages: packages(context),
+        storage: context.storage.clone(),
+    }
+}
+
+fn packages(context: &CustomersContext) -> Arc<PostgresDeparturePackageRepository> {
+    Arc::new(PostgresDeparturePackageRepository::new(
+        context.pool.clone(),
+        context.encryption.clone(),
+    ))
 }
 
 pub async fn apply_erasures(context: CustomersContext) {

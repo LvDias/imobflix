@@ -1522,3 +1522,192 @@ async fn who_leaves_has_their_pending_invitations_cancelled_and_nobody_elses(poo
     .unwrap();
     assert_eq!(joined, [eva.user_id]);
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_package_has_only_what_the_broker_may_take(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let bia_id = member_of(&pool, &bia).await;
+    let goes = register(&router, &of_bia, "Cliente que vai", Some("me")).await;
+    let erased = register(&router, &of_bia, "Cliente apagado", Some("me")).await;
+    let agencys = register(&router, &of_ana, "Cliente da imobiliária", Some("agency")).await;
+    let uri = format!("/api/contacts/{goes}");
+    for (session, change) in [
+        (&of_bia, json!({ "profession": "Profissao-Bia" })),
+        (&of_ana, json!({ "notes": "Observacao-Ana" })),
+    ] {
+        let change = with_version(&router, session, &uri, change).await;
+        let (status, answer) = call(&router, session, "PATCH", &uri, change).await;
+        assert_eq!(status, 200, "{answer}");
+    }
+    let sale = async |title: &str| {
+        let body = json!({ "contact_id": goes, "property_title": title });
+        create(&router, &of_bia, "/api/deals", body).await
+    };
+    let [lost_by_ana, lost_by_bia, shared] = [
+        sale("Casa-Um").await,
+        sale("Casa-Dois").await,
+        sale("Casa-Mista").await,
+    ];
+    sqlx::query(
+        "INSERT INTO customers.deal_parties (workspace_id, deal_id, contact_id, role, position) \
+         VALUES ($1, $2, $3, 'seller', 1)",
+    )
+    .bind(workspace_id)
+    .bind(shared)
+    .bind(agencys)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (session, deal, text) in [
+        (&of_bia, lost_by_ana, "Nota-Bia"),
+        (&of_ana, lost_by_ana, "Nota-Ana"),
+        (&of_bia, shared, "Nota-Mista"),
+    ] {
+        let note = json!({
+            "deal_id": deal, "kind": "note", "occurred_at": "2026-12-20T12:00:00Z", "text": text,
+        });
+        create(&router, session, "/api/activities", note).await;
+    }
+    for (session, deal, reason, text) in [
+        (&of_ana, lost_by_ana, "credit_denied", "Motivo-Ana"),
+        (&of_bia, lost_by_bia, "gave_up", "Motivo-Bia"),
+    ] {
+        let lose = json!({ "reason": reason, "text": text });
+        on_deal(&router, session, deal, "lose", lose).await;
+    }
+
+    let auth = auth_context(app.clone(), Arc::default(), Arc::default());
+    let context = customers_context(&app, &auth);
+    let storage = context.storage.clone();
+    let documents = [("rg.pdf", bia_id), ("sumiu.pdf", bia_id)];
+    for (name, sender) in documents {
+        sqlx::query(
+            "INSERT INTO customers.contact_documents (id, workspace_id, contact_id, kind, file_name, \
+             storage_key, content_type, size_bytes, sender_member_id, created_at, updated_at) \
+             VALUES ($1, $2, $3, 'identity', $4, 'contact-documents/' || $4, 'application/pdf', 2, $5, now(), now())",
+        )
+        .bind(Uuid::now_v7())
+        .bind(workspace_id)
+        .bind(goes)
+        .bind(name)
+        .bind(sender)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let origin = "contact-documents/rg.pdf";
+    let kept = storage.put(workspace_id, origin, b"rg".to_vec(), "application/pdf");
+    kept.await.unwrap();
+
+    let mine = preview(&router, &of_bia, "").await;
+    leave(&app, workspace_id, &bia, bia_id, version(&mine))
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE customers.contacts SET anonymized_at = now(), deleted_at = now() WHERE id = $1",
+    )
+    .bind(erased)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let copies = customers::departure_copies(&context);
+    for _ in 0..2 {
+        copies.handle(clock::now()).await.unwrap();
+    }
+
+    let encryption = Encryption::from_hex(&"01".repeat(32)).unwrap();
+    let packages: Vec<(Uuid, Uuid, Uuid, Vec<u8>)> = sqlx::query_as(
+        "SELECT id, contact_id, departure_id, content FROM customers.departure_packages",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let [(package, contact, departure, content)] = &packages[..] else {
+        panic!("{} packages", packages.len());
+    };
+    assert_eq!(*contact, goes);
+    let context_of = format!("customers.departure_package:{package}");
+    let mut whole = encryption.decrypt(&context_of, content).unwrap();
+    let fields: Vec<(String, Vec<u8>)> = sqlx::query_as(
+        "SELECT block, value FROM customers.departure_package_fields ORDER BY block",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let blocks: Vec<&str> = fields.iter().map(|(block, _)| block.as_str()).collect();
+    assert_eq!(blocks, ["name", "profession", "whatsapp"]);
+    for (block, value) in &fields {
+        let context_of = format!("{context_of}:{block}");
+        whole += &encryption.decrypt(&context_of, value).unwrap();
+    }
+    let deals: Vec<(Uuid, Vec<u8>)> =
+        sqlx::query_as("SELECT deal_id, content FROM customers.departure_package_deals")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(deals.len(), 3);
+    for (deal, content) in &deals {
+        let context_of = format!("customers.departure_package_deal:{departure}:{deal}");
+        whole += &encryption.decrypt(&context_of, content).unwrap();
+    }
+    for goes in [
+        "Cliente que vai",
+        "Profissao-Bia",
+        "Casa-Um",
+        "Casa-Mista",
+        "Nota-Bia",
+        "gave_up",
+        "Motivo-Bia",
+    ] {
+        assert!(whole.contains(goes), "{goes}: {whole}");
+    }
+    let [ana_id, agencys] = [ana.user_id, agencys].map(|id| id.to_string());
+    for stays in [
+        "Observacao-Ana",
+        "Nota-Ana",
+        "Nota-Mista",
+        "credit_denied",
+        "Motivo-Ana",
+        "Cliente apagado",
+        "Cliente da imobiliária",
+        &ana_id,
+        &agencys,
+    ] {
+        assert!(!whole.contains(stays), "{stays}: {whole}");
+    }
+
+    let files: Vec<(Uuid, Vec<u8>, Option<String>)> =
+        sqlx::query_as("SELECT id, details, storage_key FROM customers.departure_package_files")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let mut copied = Vec::new();
+    for (id, details, key) in files {
+        let context_of = format!("customers.departure_package_file:{id}");
+        let details = encryption.decrypt(&context_of, &details).unwrap();
+        let details: Value = serde_json::from_str(&details).unwrap();
+        copied.push((details["file_name"].as_str().unwrap().to_string(), key));
+    }
+    copied.sort();
+    assert_eq!(copied[1], ("sumiu.pdf".into(), None));
+    let in_use = copied[0].1.clone().unwrap();
+    assert_eq!(copied[0].0, "rg.pdf");
+
+    let unused = format!("departure-packages/{}.pdf", Uuid::now_v7());
+    let left = storage.put(*departure, &unused, b"x".to_vec(), "application/pdf");
+    left.await.unwrap();
+    let leftovers = customers::departure_leftovers(&context);
+    let hours = time::Duration::hours;
+    for (after, expected) in [(hours(11), true), (hours(13), false)] {
+        leftovers.handle(clock::now() + after).await.unwrap();
+        let read = storage.read(*departure, &unused).await.unwrap();
+        assert_eq!(read.is_some(), expected);
+    }
+    let read = storage.read(*departure, &in_use).await.unwrap();
+    assert_eq!(read, Some(b"rg".to_vec()));
+    let read = storage.read(workspace_id, origin).await.unwrap();
+    assert_eq!(read, Some(b"rg".to_vec()));
+}

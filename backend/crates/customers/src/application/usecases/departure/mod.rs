@@ -1,3 +1,5 @@
+pub mod clean_up;
+pub mod copy;
 pub mod customer;
 pub mod customers;
 pub mod preview;
@@ -15,6 +17,8 @@ use crate::application::repositories::traits::{
 };
 use crate::application::scope::READ_ALL_PERMISSION;
 use crate::enterprise::entities::DealFate;
+
+const PACKAGE_FOLDER: &str = "departure-packages";
 
 /// Without `member_id`, or with their own, who asks. The owner never leaves.
 async fn who_leaves(

@@ -6,8 +6,6 @@ mod contact_document;
 mod data_block;
 mod deal;
 mod departure;
-// The code that writes the package will use it.
-#[cfg(test)]
 mod departure_history;
 mod erasure_request;
 mod follow_up;
@@ -29,6 +27,7 @@ pub use departure::{
     BlockAtDeparture, BlockFate, DealAtDeparture, DealFate, DealOfFile, FileAtDeparture, HoldFact,
     HoldReason, StayReason, still_counts,
 };
+pub use departure_history::{EntryAtDeparture, EntryFate};
 pub use erasure_request::{
     ErasureStatus, ErasureStep, ErasureTarget, ErasureTerms, answered_after_leaving_until,
     is_question_late, reminds_questions_told_until,

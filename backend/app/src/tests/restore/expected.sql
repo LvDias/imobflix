@@ -47,7 +47,9 @@ SELECT what FROM (VALUES
     AND (SELECT array_agg(follow_up_id) FROM customers.departure_follow_ups) = ARRAY[id('w', 2)]),
 ('what waits for the broker is whole, also of a customer the backup does not have',
     (SELECT array_agg(content ORDER BY content) FROM customers.departure_packages) = ARRAY['\x01', '\x02']::bytea[]
-    AND (SELECT array_agg(storage_key) FROM customers.departure_package_files) = ARRAY['package-1']),
+    AND (SELECT array_agg(storage_key) FROM customers.departure_package_files) = ARRAY['package-1']
+    AND (SELECT array_agg(value) FROM customers.departure_package_fields) = ARRAY['\x04']::bytea[]
+    AND (SELECT array_agg(content) FROM customers.departure_package_deals) = ARRAY['\x05']::bytea[]),
 ('nobody is in charge of what they had to do', (SELECT assignee_id IS NULL FROM customers.follow_ups WHERE id = id('w', 2)) AND (SELECT assignee_id IS NOT NULL FROM customers.follow_ups WHERE id = id('w', 1))),
 ('nothing sent goes out again', (SELECT bool_and(processed_at IS NOT NULL) FROM kernel.outbox) AND (SELECT bool_and(sent_at IS NOT NULL) FROM finance.charge_emails))
 ) checks (what, ok) WHERE ok IS NOT TRUE;

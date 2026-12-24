@@ -283,7 +283,8 @@ async fn a_version_without_departures_is_refused_only_after_someone_left(pool: P
     run(&pool, include_str!("restore/backup.sql")).await;
     let keep = KEEP.replace("imobflix_before", &current);
     let (name, restored) = restored_database(&pool).await;
-    let tables = "DROP TABLE customers.departure_package_files, customers.departure_packages, \
+    let tables = "DROP TABLE customers.departure_package_files, customers.departure_package_fields, \
+                  customers.departure_package_deals, customers.departure_packages, \
                   customers.departure_follow_ups, customers.departure_files, customers.departure_fields, \
                   customers.departure_deals, customers.departure_contacts, customers.departures";
     run(&restored, tables).await;

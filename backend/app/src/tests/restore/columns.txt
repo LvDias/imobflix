@@ -43,7 +43,9 @@ customers.departure_deals: deal_id departure_id held_by_documentation held_by_pr
 customers.departure_fields: block changed_on contact_id departure_id value workspace_id
 customers.departure_files: contact_id departure_id document_id workspace_id
 customers.departure_follow_ups: departure_id follow_up_id workspace_id
-customers.departure_package_files: document_id id package_id sha256 storage_key workspace_id
+customers.departure_package_deals: content deal_id departure_id workspace_id
+customers.departure_package_fields: block changed_on package_id value workspace_id
+customers.departure_package_files: details document_id id package_id sha256 storage_key workspace_id
 customers.departure_packages: arrived_at checked_at contact_id content departure_id erased_at id workspace_id
 customers.departures: ended_by_member_id hold_days id left_at member_id user_id workspace_id
 customers.erasure_closings: closed_by_member_id closing_id confirmed_at confirmed_by_member_id deal_id recorded_at request_id workspace_id

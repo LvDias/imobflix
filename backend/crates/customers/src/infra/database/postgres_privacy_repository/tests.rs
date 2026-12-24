@@ -89,8 +89,16 @@ const TREATED: &[(&str, &str)] = &[
         "departure_id follow_up_id workspace_id",
     ),
     (
+        "departure_package_deals",
+        "content deal_id departure_id workspace_id",
+    ),
+    (
+        "departure_package_fields",
+        "block changed_on package_id value workspace_id",
+    ),
+    (
         "departure_package_files",
-        "document_id id package_id sha256 storage_key workspace_id",
+        "details document_id id package_id sha256 storage_key workspace_id",
     ),
     (
         "departure_packages",
@@ -1151,9 +1159,13 @@ async fn an_erased_file_leaves_the_list_of_every_customer_who_left(pool: PgPool)
          WHERE $2::uuid IS NOT NULL",
         "INSERT INTO customers.departure_packages (id, workspace_id, departure_id, contact_id, content, checked_at) \
          SELECT contact_id, $1, $3, contact_id, '\\x01', now() FROM customers.departure_contacts WHERE $2::uuid IS NOT NULL",
-        "INSERT INTO customers.departure_package_files (id, workspace_id, package_id, document_id, storage_key, sha256) \
-         SELECT p.id, $1, p.id, f.id, p.id::text, sha256('a') \
+        "INSERT INTO customers.departure_package_files (id, workspace_id, package_id, document_id, details, storage_key, sha256) \
+         SELECT p.id, $1, p.id, f.id, '\\x01', p.id::text, sha256('a') \
          FROM customers.departure_packages p, customers.contact_documents f WHERE $2::uuid <> $3::uuid",
+        "INSERT INTO customers.departure_package_fields (workspace_id, package_id, block, value) \
+         SELECT $1, id, 'name', '\\x01' FROM customers.departure_packages WHERE $2::uuid <> $3::uuid",
+        "INSERT INTO customers.departure_package_deals (workspace_id, departure_id, deal_id, content) \
+         SELECT $1, $3, $3, '\\x01' WHERE $2::uuid IS NOT NULL",
     ] {
         run(&pool, sql, ids).await;
     }
@@ -1178,6 +1190,11 @@ async fn an_erased_file_leaves_the_list_of_every_customer_who_left(pool: PgPool)
     assert_eq!(count(&pool, erased, ana.id()).await, 1);
     let files = "SELECT count(*) FROM customers.departure_package_files WHERE workspace_id = $1";
     assert_eq!(count(&pool, files, workspace_id).await, 0);
+    let values = "SELECT count(*) FROM customers.departure_package_fields WHERE package_id = $1";
+    assert_eq!(count(&pool, values, ana.id()).await, 0);
+    assert_eq!(count(&pool, values, bia.id()).await, 1);
+    let deals = "SELECT count(*) FROM customers.departure_package_deals WHERE deal_id = $1";
+    assert_eq!(count(&pool, deals, gone.id()).await, 0);
 }
 
 #[sqlx::test(migrations = "./migrations")]
