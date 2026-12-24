@@ -115,13 +115,13 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const { control, formState, getValues, register, reset, setError, setFocus, setValue } = form;
   const { dirtyFields, errors, isDirty, isSubmitting } = formState;
   const isSending = isSubmitting || isFinished;
-  const { changes, forget, say } = useLeavingChanges(loaded && leavingKey(held?.hold), isSending);
+  const { forget, say, shown: leavingChanges } = useLeavingChanges(loaded && leavingKey(held?.hold), isSending);
 
   const startFrom = useCallback(
-    (deal: Deal) => {
+    (deal: Deal, keepErrors = false) => {
       version.current = deal.version;
       const { saved, shown } = withTyped(deal, getValues(), dirtyFields);
-      reset(saved);
+      reset(saved, { keepErrors });
       for (const name of Object.keys(saved) as (keyof ClosingValues)[]) {
         if (shown[name] !== saved[name]) setValue(name, shown[name], { shouldDirty: true });
       }
@@ -132,12 +132,11 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
     if (loaded && version.current === undefined) startFrom(loaded);
   }, [loaded, startFrom]);
 
-  const { isFresh, change } = useReadOnReturn(loaded, query.dataUpdatedAt, (now, before) => {
-    // What is being sent says by itself what came of it.
-    if (isSending || version.current === undefined) return;
+  const { isFresh, change } = useReadOnReturn(loaded, query.dataUpdatedAt, isSending, (now, before, isAfterSending) => {
+    if (version.current === undefined) return;
     if (hasEnded(now)) return void onReload();
     const hasNewVersion = now.version !== version.current;
-    if (hasNewVersion) startFrom(now);
+    if (hasNewVersion) startFrom(now, isAfterSending);
     // When what leaves changed too, its own warning takes the focus.
     const takesFocus = leavingKey(withoutTheDeal(now)?.hold) === leavingKey(withoutTheDeal(before)?.hold);
     if (hasNewVersion) return { text: changedUnderTyping, takesFocus };
@@ -356,7 +355,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
           Não foi possível ver o que sai da imobiliária.
         </LoadFailure>
       )}
-      <LeavingWarning id={`${formId}-leaving`} changes={changes}>
+      <LeavingWarning id={`${formId}-leaving`} shown={leavingChanges}>
         {leaving && (
           <>
             O negócio fechado fica na imobiliária.{" "}

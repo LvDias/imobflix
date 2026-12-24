@@ -56,10 +56,8 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const { control, formState, register } = form;
   const { errors, isDirty, isSubmitting } = formState;
   const isSending = isSubmitting || isFinished;
-  const { changes, forget, say } = useLeavingChanges(loaded && leavingKey(hold), isSending);
-  const { isFresh, change } = useReadOnReturn(loaded, query.dataUpdatedAt, (now, before) => {
-    // What is being sent says by itself what came of it.
-    if (isSending) return;
+  const { forget, say, shown } = useLeavingChanges(loaded && leavingKey(hold), isSending);
+  const { isFresh, change } = useReadOnReturn(loaded, query.dataUpdatedAt, isSending, (now, before) => {
     if (hasEnded(now)) return void onReload();
     if (now.version === before.version) return;
     // When what leaves changed too, its own warning takes the focus.
@@ -143,7 +141,7 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
           Não foi possível ver o que sai da imobiliária.
         </LoadFailure>
       )}
-      <LeavingWarning id={warningId} changes={changes}>
+      <LeavingWarning id={warningId} shown={shown}>
         {leaving && (
           <>
             <strong className="font-semibold">Ao marcar como perdido, {leaving.what}</strong> {leaving.rest}

@@ -1,6 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { focusOnMount } from "@/components/shared/failure-text";
-import { FormAlert } from "@/components/shared/form-alert";
+import { FormAlert, QuietAlert } from "@/components/shared/form-alert";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import type { ChangeOnReturn } from "../api/use-read-on-return";
 import { useIsWaitingForNetwork, WithoutNetwork } from "@/features/customers/shared/components/refresh-notice";
@@ -28,10 +28,14 @@ export const changedOnReturn = `${hasChanged} Confira antes de continuar.`;
 export const changedUnderTyping = `${hasChanged} O que você digitou continua aqui; os outros campos mostram os valores novos. Confira antes de continuar.`;
 
 export function ChangedOnReturn({ change }: { change: ChangeOnReturn | undefined }) {
-  if (!change) return null;
   return (
-    <div ref={change.takesFocus ? focusOnMount : undefined} tabIndex={-1}>
-      <FormAlert>{change.text}</FormAlert>
-    </div>
+    <>
+      <QuietAlert>{!change?.takesFocus && change?.text}</QuietAlert>
+      {change?.takesFocus && (
+        <div ref={focusOnMount} tabIndex={-1}>
+          <FormAlert>{change.text}</FormAlert>
+        </div>
+      )}
+    </>
   );
 }

@@ -991,6 +991,75 @@ test.describe("the page left behind", () => {
       });
     }
 
+    for (const ending of ["close", "lose"] as const) {
+      for (const [what, reading] of [
+        ["who leaves changed", { hold: { ...hold, leaving_contact_ids: [bia.contact_id, caio.contact_id] as string[] } }],
+        ["another version arrived", { version: 7, property_title: "Casa de outro título" }],
+        ["somebody ended the deal", { version: 7, closed_on: "2026-12-24", stage_id: closed }],
+      ] as const) {
+        test(`${ending}: ${what} while it was sent, and the sending failed`, async ({ page }) => {
+          const { send, state } = await openSheet(page, ending, [reading]);
+          const answer = Promise.withResolvers<void>();
+          const sent: { version: number }[] = [];
+          await page.route(`**/api/deals/*/${ending}`, async (route) => {
+            sent.push(route.request().postDataJSON());
+            if (sent.length === 1) await answer.promise;
+            return route.fulfill({ status: 500, json: { error: { code: "internal", message: "x", field: null } } });
+          });
+          await send.click();
+          await expect.poll(() => sent.length).toBe(1);
+          await leaveAndComeBack(page, state);
+          await expect.poll(() => state.reads).toBeGreaterThan(0);
+          await page.waitForTimeout(500);
+          const notice = what === "who leaves changed" ? sheet(page).getByText("O que sai da imobiliária mudou.") : changedNotice(page);
+          await expect(notice).toHaveCount(0);
+          answer.resolve();
+          if (what === "somebody ended the deal") {
+            await expect(page.getByText("alterado por outra pessoa. A página já mostra a versão atual. O que você digitou não foi salvo.")).toHaveCount(1);
+            await expect(sheet(page)).toHaveCount(0);
+            return;
+          }
+          const failure = sheet(page).locator("[data-slot=save-failure]");
+          await expect(notice).toBeVisible();
+          await page.waitForTimeout(300);
+          await expect(failure).toBeFocused();
+          // Read after the failure, and not over it.
+          await expect(sheet(page).getByRole("alert")).toHaveCount(1);
+          await expect(sheet(page).getByRole("status").filter({ hasText: /mudou/ })).toHaveCount(1);
+          await send.click();
+          await expect.poll(() => sent.length).toBe(2);
+          expect(sent[1]?.version).toBe(what === "another version arrived" ? 7 : 1);
+        });
+      }
+    }
+
+    for (const isSaved of [true, false]) {
+      test(`close: the page of the deal answers 404 while it is sent, and the sending ${isSaved ? "works" : "fails"}`, async ({ page }) => {
+        const { send } = await openSheet(page, "close", [{}]);
+        const answer = Promise.withResolvers<void>();
+        await page.route("**/api/deals/*/close", async (route) => {
+          await answer.promise;
+          if (!isSaved) return route.fulfill({ status: 500, json: { error: { code: "internal", message: "x", field: null } } });
+          return route.fulfill({ json: { data: { id, version: 2, stage_id: closed } } });
+        });
+        await send.click();
+        await goTo(page, "/configuracoes/perfil");
+        await page.route(`**/api/deals/${id}`, (route) =>
+          route.fulfill({ status: 404, json: { error: { code: "not_found", message: "x", field: null } } }),
+        );
+        await page.goBack();
+        await expect(page.getByRole("heading", { name: "Não encontramos este negócio" })).toBeVisible();
+        await expect(sheet(page)).toHaveCount(0);
+        await expect(page.getByText(bia.name)).toHaveCount(0);
+        // The sending says by itself what came of it.
+        await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(0);
+        answer.resolve();
+        if (isSaved) await expect(page.getByText(/^Negócio fechado\./)).toBeVisible();
+        else await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
+        await expect(sheet(page)).toHaveCount(0);
+      });
+    }
+
     for (const from of ["the deal", "the board"] as const) {
       for (const what of ["who left", "the refusal"] as const) {
         for (const isSaved of [true, false]) {
