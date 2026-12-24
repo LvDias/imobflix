@@ -1,5 +1,5 @@
 import { register, type Failure, type Member } from "./agency";
-import { endAttachTermToday, startRoutines, webUrl } from "./stack";
+import { endAttachTermToday, serviceLogs, startRoutines, webUrl } from "./stack";
 import { call, expect, get, shownAccount, type Schemas } from "./test";
 
 export type Erasure = Schemas["ErasureDto"];
@@ -49,8 +49,8 @@ export const noticesOf = ({ context }: Member) => get<Schemas["OwnerNoticeDto"][
 
 /**
  * What the API does every hour, to the end. The routine takes whole customers before items, and each by `contest_until`.
- * The one made here is an item with the latest: when Davi is warned about it, every other was already looked at, also the
- * ones that had to wait.
+ * The one made here is an item with the latest: when Davi is warned about it, the routine is done with every other that
+ * was due, and none may have failed, because a failed one is only logged.
  */
 export async function runRoutines({ davi, caio }: { davi: Member; caio: Member }) {
   const { id: last } = await register(caio, "Última da fila", { rg: "7654321" });
@@ -61,4 +61,5 @@ export async function runRoutines({ davi, caio }: { davi: Member; caio: Member }
   const isWarned = async () =>
     (await noticesOf(davi)).some(({ kind, about }) => kind === "erasure_term_ending" && about?.contact_id === last);
   await expect.poll(isWarned, { message: "the routine ran to the end", timeout: 60_000 }).toBe(true);
+  expect(serviceLogs("api-routines")).not.toMatch(/erasure requests? (was|were) not applied/);
 }

@@ -12,9 +12,10 @@ import {
   tryToAsk,
   writtenRequest,
 } from "./erasure";
-import { databaseDump, moveTerm, newCpf, takeMail, webUrl } from "./stack";
+import { databaseDump, moveTerm, moveTerms, newCpf, takeMail, webUrl } from "./stack";
 import {
   address,
+  auditRecords,
   button,
   call,
   expect,
@@ -59,6 +60,18 @@ const toldTo = async (member: Member) =>
     .map(({ kind }) => kind)
     .filter((kind) => kind.startsWith("erasure_"))
     .toReversed();
+
+/** What waits for the reader, as Início and the tab of the page of requests count it. */
+async function expectWaiting({ context }: Member, total: number) {
+  const { body } = await call<Schemas["ErasureListResponse"]>(context, "GET", "/erasure-requests?answerable=true");
+  expect(body.meta.total).toBe(total);
+  const page = await context.newPage();
+  await page.goto("/", { waitUntil: "networkidle" });
+  await expect(region(page, `Pedidos para apagar dados (${total})`)).toHaveCount(total ? 1 : 0);
+  await page.goto("/clientes/apagamentos", { waitUntil: "networkidle" });
+  await expect(page.getByRole("link", { name: total ? `Apagar dados (${total})` : "Apagar dados", exact: true })).toBeVisible();
+  await page.close();
+}
 
 const notice = (page: Page, item: string) =>
   page.getByRole("note").filter({ has: page.getByRole("heading", { name: `Pedido para apagar ${item}`, exact: true }) });
@@ -142,8 +155,8 @@ test("nobody contests: nothing is erased before the term, and after it the perso
     const stored = await addressOf(ana, `/contact-documents/${file}`);
     expect(await inStorage(ana, stored)).toBe(200);
     moveTerm(id, "contest_until", "yesterday");
-    // The routine did not run yet, and the term is over all the same.
-    expect(message(await contest(bruno, id))).toEqual([409, "O prazo para contestar terminou."]);
+    // Late even before the routine. The message is another if one that a parallel test started got here first.
+    expect((await contest(bruno, id)).status).toBe(409);
     await runRoutines(people);
 
     expect(await erasure(ana, id)).toMatchObject({ status: "applied", contact_name: null, reason: null, closed_by_id: null });
@@ -185,6 +198,8 @@ test("contested without the document, it warns, falls after the last day and the
   const { attach_until } = await erasure(ana, id);
   await expect(notice(page, wholeCustomer)).toContainText(`até o fim do dia ${formatDay(attach_until!)}. Se não anexar, nada é apagado.`);
   expect(message(await contest(bruno, id))).toEqual([409, "Você já contestou este pedido."]);
+  // The broker goes on working with the customer meanwhile.
+  await send(bruno.context, "PATCH", `/contacts/${bia.id}`, { version: bia.version, notes: "Visita no sábado" });
   const whole = await read(ana, bia.id);
 
   // Past the days to contest, a contested one only waits for the document.
@@ -200,10 +215,7 @@ test("contested without the document, it warns, falls after the last day and the
   expect(await toldTo(bruno)).toEqual(["erasure_requested"]);
 
   moveTerm(id, "attach_until", "yesterday");
-  expect(message(await attach(ana, id, { file: writtenRequest, current_password: ana.password }))).toEqual([
-    409,
-    "O prazo para anexar o documento terminou.",
-  ]);
+  expect((await attach(ana, id, { file: writtenRequest, current_password: ana.password })).status).toBe(409);
   await runRoutines(people);
   expect(await erasure(ana, id)).toMatchObject({ status: "fallen", can_attach: false, can_cancel: false, closed_by_id: null });
   expect(await read(ana, bia.id)).toEqual(whole);
@@ -225,7 +237,11 @@ test("contested with the document, it is erased only after the days to contest, 
   const { ana, davi, bruno, caio } = people;
   const bia = await register(bruno, "Bia Inventada");
   const id = await ask(ana, bia.id);
+  await expectWaiting(bruno, 1);
+  await expectWaiting(ana, 0);
   expect((await contest(bruno, id)).status).toBe(204);
+  await expectWaiting(bruno, 0);
+  await expectWaiting(ana, 1);
 
   await test.step("the document takes no password while the days to contest run", async () => {
     await page.goto(`/clientes/${bia.id}`);
@@ -238,12 +254,16 @@ test("contested with the document, it is erased only after the days to contest, 
     await expect(page.getByText("Pedido escrito anexado.")).toBeVisible();
     await expect(notice(page, wholeCustomer).getByRole("button", { name: /^Abrir pedido escrito/ })).toBeVisible();
   });
+  await expectWaiting(ana, 0);
   expect(message(await attach(davi, id))).toEqual([409, "Este pedido já tem o documento."]);
 
   const path = `/erasure-requests/${id}/attachment`;
   await test.step("owner and admin open it; the broker only knows that it is there", async () => {
     for (const member of [ana, davi]) expect(await inStorage(member, await addressOf(member, path)), member.name).toBe(200);
     for (const member of [bruno, caio]) expect((await call(member.context, "POST", `${path}/reveals`)).status, member.name).toBe(403);
+    const openings = async () =>
+      (await auditRecords(context)).filter(({ action, changes }) => action === "revealed" && JSON.stringify(changes).includes(id)).length;
+    await expect.poll(openings).toBe(2);
     expect(await erasure(bruno, id)).toMatchObject({ attached_by_id: ana.id, can_open_document: false, can_cancel: false, can_attach: false });
     const theirs = await bruno.context.newPage();
     await theirs.goto(`/clientes/${bia.id}`);
@@ -274,6 +294,14 @@ test("a document sent after the days to contest takes the password, because it e
   const bia = await register(bruno, "Bia Inventada");
   const id = await ask(ana, bia.id);
   expect((await contest(bruno, id)).status).toBe(204);
+
+  // The sheet is open when the term ends: it learns from the refusal, and keeps the file.
+  await page.goto(`/clientes/${bia.id}`);
+  await notice(page, wholeCustomer).getByRole("button", { name: "Anexar pedido escrito" }).click();
+  const sheet = page.getByRole("dialog", { name: "Anexar pedido escrito" });
+  await sheet.locator("input[type=file]").setInputFiles(writtenRequest);
+  await expect(sheet.getByText(writtenRequest.name)).toBeVisible();
+  await expect(sheet.getByLabel("Senha atual", { exact: true })).toHaveCount(0);
   moveTerm(id, "contest_until", "yesterday");
 
   for (const current_password of ["", "Senha-errada-1!"]) {
@@ -281,11 +309,10 @@ test("a document sent after the days to contest takes the password, because it e
   }
   expect((await erasure(ana, id)).attached_at).toBeNull();
 
-  await page.goto(`/clientes/${bia.id}`);
-  await notice(page, wholeCustomer).getByRole("button", { name: "Anexar pedido escrito" }).click();
-  const sheet = page.getByRole("dialog", { name: "Anexar pedido escrito" });
+  await sheet.getByRole("button", { name: "Anexar", exact: true }).click();
+  await expect(sheet.getByLabel("Senha atual", { exact: true })).toHaveAttribute("aria-invalid", "true");
   await expect(sheet.getByText("Ao anexar, os dados são apagados em seguida. Não dá para desfazer.")).toBeVisible();
-  await sheet.locator("input[type=file]").setInputFiles(writtenRequest);
+  await expect(sheet.getByText(writtenRequest.name)).toBeVisible();
   await sheet.getByLabel("Senha atual", { exact: true }).fill(ana.password);
   await sheet.getByRole("button", { name: "Anexar", exact: true }).click();
   await expect(page.getByText("Pedido escrito anexado.")).toBeVisible();
@@ -343,19 +370,32 @@ test("contesting over a document that has just arrived is refused, and cancellin
   expect(await toldTo(bruno)).toEqual(["erasure_requested", "erasure_attached", "erasure_cancelled"]);
 });
 
-test("one item goes alone, and the rest of the customer stays", async ({ context, newContext }) => {
+test("one item goes alone, and the rest of the customer stays", async ({ page, context, newContext }) => {
   const people = await team(context, newContext);
   const { ana, bruno } = people;
   const bia = await register(bruno, "Bia Inventada", { rg: "1234567", profession: "Arquiteta", ...address });
   const [gone, kept] = [await upload(bruno, bia.id, "renda.pdf"), await upload(bruno, bia.id, "contrato.pdf")];
-  const requests = [await ask(ana, bia.id, { block: "rg" }), await ask(ana, bia.id, { document_id: gone })];
+  await page.goto(`/clientes/${bia.id}`);
+  await button(page, "Editar Sobre a pessoa").click();
+  const editing = page.getByRole("dialog", { name: "Editar Sobre a pessoa" });
+  await editing.getByLabel("Profissão (opcional)").fill("");
+  await editing.getByRole("button", { name: "Salvar" }).click();
+  await editing.getByRole("button", { name: "Pedir para apagar profissão" }).click();
+  const asking = page.getByRole("dialog", { name: "Pedir para apagar dados" });
+  await asking.getByLabel("Motivo").fill("Ela pediu só isto");
+  await asking.getByLabel("Senha atual", { exact: true }).fill(ana.password);
+  await asking.getByRole("button", { name: "Enviar pedido" }).click();
+  await expect(notice(page, "profissão")).toBeVisible();
+  const [{ id: ofBlock, block }] = await erasuresOf(ana);
+  expect(block).toBe("profession");
+  const requests = [ofBlock, await ask(ana, bia.id, { document_id: gone })];
   expect(refusal(await tryToAsk(ana, bia.id, { block: "rg", document_id: gone }))).toEqual([422, "validation_error", "target"]);
-  for (const id of requests) moveTerm(id, "contest_until", "yesterday");
   const urls = [await addressOf(ana, `/contact-documents/${gone}`), await addressOf(ana, `/contact-documents/${kept}`)];
+  for (const id of requests) moveTerm(id, "contest_until", "yesterday");
   await runRoutines(people);
 
   for (const id of requests) expect(await erasure(ana, id)).toMatchObject({ status: "applied", contact_name: bia.name });
-  expect(await read(ana, bia.id)).toMatchObject({ name: bia.name, rg: null, profession: "Arquiteta", street: address.street });
+  expect(await read(ana, bia.id)).toMatchObject({ name: bia.name, rg: "1234567", profession: null, street: address.street });
   expect([await inStorage(ana, urls[0]), await inStorage(ana, urls[1])]).toEqual([404, 200]);
   const files = await get<Schemas["ContactDocumentDto"][]>(context, `/contact-documents?contact_id=${bia.id}`);
   expect(files.map(({ id }) => id)).toEqual([kept]);
@@ -372,8 +412,7 @@ for (const [when, itemTerm] of [
     const item = await ask(ana, bia.id, { block: "rg" });
     expect((await contest(bruno, item)).status).toBe(204);
     const whole = await ask(davi, bia.id);
-    moveTerm(item, "attach_until", itemTerm);
-    moveTerm(whole, "contest_until", "yesterday");
+    moveTerms([item, "attach_until", itemTerm], [whole, "contest_until", "yesterday"]);
     await runRoutines(people);
 
     expect((await erasure(ana, whole)).status).toBe("applied");
@@ -476,6 +515,14 @@ test("a closed deal keeps the data, asked before or after it", async ({ context,
   const page = await context.newPage();
   await page.goto("/clientes/apagamentos");
   await expect(page.getByText(`Eles só podem ser apagados a partir de ${formatDay(item.body.data.allowed_on!)}.`)).toBeVisible();
+
+  // One that only waits for the law does not stop the broker from removing the customer.
+  const [stage] = await get<Schemas["StageDto"][]>(bruno.context, "/stages");
+  const { version: closed } = await get<Schemas["DealDto"]>(bruno.context, `/deals/${deal}`);
+  await send(bruno.context, "POST", `/deals/${deal}/reopen`, { version: closed, reason: "De novo", stage_id: stage.id });
+  await send(bruno.context, "DELETE", `/deals/${deal}`);
+  await send(bruno.context, "DELETE", `/contacts/${bia.id}`);
+  expect(await erasure(ana, request)).toMatchObject({ status: "open", retained_until: item.body.data.allowed_on });
 });
 
 test("in an individual account nothing changes: it is erased at once, and there is nothing to ask", async ({ page, context }) => {
