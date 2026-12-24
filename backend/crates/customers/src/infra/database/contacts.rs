@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use shared_kernel::{Document, DocumentType, Encryption, UseCaseError, clock};
 use sqlx::postgres::PgArguments;
 use sqlx::query::Query;
