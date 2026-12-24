@@ -449,6 +449,14 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
                     // This one reaches the same, and the routine applies it.
                     let (workspace_id, contact_id) = (departed.workspace_id, departed.contact_id);
                     end_erasure_passed_on(&mut tx, workspace_id, contact_id, "done", now).await?;
+                    sqlx::query(
+                        "UPDATE customers.broker_requests SET refuse_reason = NULL \
+                         WHERE workspace_id = $1 AND contact_id = $2 AND refuse_reason IS NOT NULL",
+                    )
+                    .bind(workspace_id)
+                    .bind(contact_id)
+                    .execute(&mut *tx)
+                    .await?;
                 }
                 erase_copy(
                     &mut tx,

@@ -456,6 +456,15 @@ async fn a_no_after_the_term_changes_nothing_and_its_reason_goes_after_90_days(p
     assert_eq!(asked.property().await, WHOLE);
 }
 
+#[sqlx::test(migrations = false)]
+async fn a_request_by_the_document_erases_the_reason_of_a_no_at_once(pool: PgPool) {
+    let asked = unanswered_after_the_term(pool).await;
+    let no = json!({ "answer": "refused", "reason": "Pessoa errada" });
+    assert_eq!(asked.decides(no).await, SENT);
+    asked.ask_to_erase(CPFS[0]).await;
+    assert_eq!(asked.kept_of_the_request().await, "refused signed");
+}
+
 /// And who left reads the same all along.
 #[sqlx::test(migrations = false)]
 async fn taken_out_by_hand_the_request_ends_and_who_left_never_knows(pool: PgPool) {

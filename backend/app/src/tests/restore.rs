@@ -678,6 +678,21 @@ async fn lost_requests(pool: &PgPool, restored: &PgPool, label: &str) -> Vec<Uui
     again
 }
 
+/// Of the ones in the bucket of the agency, in the plain restore.
+async fn puts_back_the_files_of(pool: &PgPool, numbers: &[i32]) {
+    let files = command_between("SELECT DISTINCT d.workspace_id || '/'", "\n   SQL");
+    let files = run(pool, files).await;
+    let mut files: Vec<String> = files.iter().map(|row| row.get(0)).collect();
+    files.sort();
+    let expected: Vec<String> =
+        sqlx::query_scalar("SELECT id('a', 1) || '/key-' || n FROM unnest($1) n ORDER BY n")
+            .bind(numbers)
+            .fetch_all(pool)
+            .await
+            .unwrap();
+    assert_eq!(files, expected);
+}
+
 const PASSED_ON: &str = "INSERT INTO customers.broker_requests (id, workspace_id, departure_id, contact_id, kind, \
      customer_name, created_at, told_on, answer, answered_at) \
      SELECT id('br', r.id), id('a', 1), id('x', 1), id('c', r.n), 'erasure', \
@@ -685,7 +700,8 @@ const PASSED_ON: &str = "INSERT INTO customers.broker_requests (id, workspace_id
      CASE WHEN r.answer IS NOT NULL THEN now() END FROM (VALUES";
 
 /// 32 has an open request and 37 a refused and an open one, all in the backup. After it, 39 asked and nobody
-/// answered, 33 had a yes, 34 a yes and another request, and the one of 40 ended with the term.
+/// answered, 33 had a yes, 34 a yes and another request, and the one of 40 ended with the term. 1 and 2 had a yes
+/// that still waits, and the backup has the request of 2 without it.
 #[sqlx::test(migrations = false)]
 async fn only_a_request_passed_on_that_ended_in_an_erasure_hides_a_customer(pool: PgPool) {
     let (name, restored) = left_by_the_term(&pool).await;
@@ -694,8 +710,10 @@ async fn only_a_request_passed_on_that_ended_in_an_erasure_hides_a_customer(pool
     );
     run(&pool, &kept).await;
     run(&restored, &kept).await;
-    let after =
-        "(14, 39, NULL), (15, 33, 'done'), (16, 34, 'done'), (17, 34, NULL), (18, 40, 'expired')";
+    let unanswered = format!("{PASSED_ON} (20, 2, NULL)) r (id, n, answer)");
+    run(&restored, &unanswered).await;
+    let after = "(14, 39, NULL), (15, 33, 'done'), (16, 34, 'done'), (17, 34, NULL), (18, 40, 'expired'), \
+         (19, 1, 'done'), (20, 2, 'done')";
     run(&pool, &format!("{PASSED_ON} {after}) r (id, n, answer)")).await;
 
     let hide = command_between("-c \"SELECT format('UPDATE customers.contacts", "\" \\");
@@ -705,13 +723,14 @@ async fn only_a_request_passed_on_that_ended_in_an_erasure_hides_a_customer(pool
         hidden.extend(shown.iter().map(|row| row.get::<Uuid, _>("id")));
     }
     let [kept, gone] = [
-        customers(&pool, &[32, 36, 37, 39]).await,
+        customers(&pool, &[1, 2, 32, 36, 37, 39]).await,
         customers(&pool, &[33, 34, 40]).await,
     ];
     assert!(kept.iter().all(|id| !hidden.contains(id)), "{hidden:?}");
     assert!(gone.iter().all(|id| hidden.contains(id)), "{hidden:?}");
+    puts_back_the_files_of(&pool, &[32, 36, 37, 39]).await;
     let lost = lost_requests(&pool, &restored, "passed on after").await;
-    assert_eq!(lost, customers(&pool, &[34, 36, 36, 39]).await);
+    assert_eq!(lost, customers(&pool, &[1, 2, 34, 36, 36, 39]).await);
     let open: Vec<Uuid> = sqlx::query_scalar(
         "SELECT r.contact_id FROM customers.broker_requests r JOIN customers.contacts c ON c.id = r.contact_id \
          WHERE r.answer IS NULL AND c.deleted_at IS NULL ORDER BY 1",
@@ -719,7 +738,7 @@ async fn only_a_request_passed_on_that_ended_in_an_erasure_hides_a_customer(pool
     .fetch_all(&restored)
     .await
     .unwrap();
-    assert_eq!(open, customers(&pool, &[32, 37]).await);
+    assert_eq!(open, customers(&pool, &[2, 32, 37]).await);
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
@@ -762,17 +781,7 @@ async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_ba
     let again = lost_requests(&pool, &restored, "passed on after").await;
     assert_eq!(again, customers(&pool, &[36, 36]).await, "to pass on again");
 
-    let files = command_between("SELECT DISTINCT d.workspace_id || '/'", "\n   SQL");
-    let files = run(&pool, files).await;
-    let mut files: Vec<String> = files.iter().map(|row| row.get(0)).collect();
-    files.sort();
-    let expected: Vec<String> = sqlx::query_scalar(
-        "SELECT id('a', 1) || '/key-' || n FROM unnest(ARRAY[32, 33, 34, 37, 39, 40]) n",
-    )
-    .fetch_all(&pool)
-    .await
-    .unwrap();
-    assert_eq!(files, expected);
+    puts_back_the_files_of(&pool, &[32, 33, 34, 36, 37, 39, 40]).await;
 
     let lists = keep_from(&pool, &restored).await;
     let mut listed: Vec<(String, Uuid)> = Vec::new();
