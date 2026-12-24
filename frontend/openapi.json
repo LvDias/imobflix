@@ -4960,6 +4960,100 @@
         }
       }
     },
+    "/api/erasure-requests/{id}/closing-answer": {
+      "post": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "answerErasureClosing",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerClosingBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Answered. A no never erases before the days to contest end"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not owner or admin any more, the broker of the request, or not an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: the deals are not the ones the page showed. refused, with the message to show: nothing to answer, already a no, or no longer open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field current_password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many wrong passwords",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/erasure-requests/{id}/contest": {
       "post": {
         "tags": [
@@ -17736,6 +17830,34 @@
           }
         }
       },
+      "AnswerClosingBody": {
+        "type": "object",
+        "required": [
+          "keeps_data",
+          "closing_ids"
+        ],
+        "properties": {
+          "closing_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The closing_id of every deal that the page showed with is_confirmed false. 409 conflict when they changed."
+          },
+          "current_password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only when keeps_data is false."
+          },
+          "keeps_data": {
+            "type": "boolean",
+            "description": "true: the closed deals keep the data for 5 years. false: they do not, also the ones closed later, and the request goes on."
+          }
+        }
+      },
       "AssetDto": {
         "type": "object",
         "description": "value is in cents",
@@ -21315,7 +21437,8 @@
           "possible_duplicate",
           "is_late",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "closing_keeps_data"
         ],
         "properties": {
           "assignees": {
@@ -21330,6 +21453,10 @@
               "null"
             ],
             "format": "date"
+          },
+          "closing_keeps_data": {
+            "type": "boolean",
+            "description": "There is an open request to erase a customer of this deal, and closing it keeps the data for 5 years. Say so before the reader closes it."
           },
           "contract_url": {
             "type": [
@@ -22042,6 +22169,49 @@
           }
         }
       },
+      "ErasureClosingDto": {
+        "type": "object",
+        "description": "A deal closed after the request, and not reopened. recorded_at is when it was closed here; closed_on, the date typed",
+        "required": [
+          "closing_id",
+          "deal_id",
+          "closed_on",
+          "closed_by_id",
+          "recorded_at",
+          "is_confirmed"
+        ],
+        "properties": {
+          "closed_by_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "closed_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "closing_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_confirmed": {
+            "type": "boolean"
+          },
+          "property_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ErasureDocumentDto": {
         "type": "object",
         "required": [
@@ -22066,7 +22236,7 @@
       },
       "ErasureDto": {
         "type": "object",
-        "description": "The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a deal closed meanwhile keeps the data, and the request waits for that day",
+        "description": "The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal keeps the data, and the request waits for that day. closings, waiting_since, is_late, refused_at and refused_by_id are only for who can answer",
         "required": [
           "id",
           "contact_id",
@@ -22080,7 +22250,12 @@
           "can_attach",
           "attach_needs_password",
           "can_cancel",
-          "can_open_document"
+          "can_open_document",
+          "waits_for_answer",
+          "is_late",
+          "nobody_can_answer",
+          "can_answer_closing",
+          "closings"
         ],
         "properties": {
           "attach_needs_password": {
@@ -22122,6 +22297,9 @@
             "type": "string",
             "format": "uuid"
           },
+          "can_answer_closing": {
+            "type": "boolean"
+          },
           "can_attach": {
             "type": "boolean"
           },
@@ -22147,6 +22325,12 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "closings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ErasureClosingDto"
+            }
           },
           "contact_id": {
             "type": "string",
@@ -22204,11 +22388,34 @@
             "type": "boolean",
             "description": "The customer has no page anymore: show the name without a link."
           },
+          "is_late": {
+            "type": "boolean",
+            "description": "15 days or more without an answer."
+          },
+          "nobody_can_answer": {
+            "type": "boolean",
+            "description": "Nobody of the account can answer: another admin has to be invited."
+          },
           "reason": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "refused_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The no, which also covers what is closed later. It can still become a yes."
+          },
+          "refused_by_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "requested_by_id": {
             "type": "string",
@@ -22223,6 +22430,17 @@
           },
           "status": {
             "$ref": "#/components/schemas/ErasureStatusDto"
+          },
+          "waiting_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "waits_for_answer": {
+            "type": "boolean",
+            "description": "A deal was closed after the request, and nothing is erased before an owner or admin says whether it keeps the data."
           }
         }
       },
@@ -24992,7 +25210,9 @@
           "erasure_cancelled",
           "erasure_applied",
           "erasure_fallen",
-          "erasure_term_ending"
+          "erasure_term_ending",
+          "erasure_question",
+          "erasure_retained"
         ]
       },
       "OwnerNoticeListResponse": {

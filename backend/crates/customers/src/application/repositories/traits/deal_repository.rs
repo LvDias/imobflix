@@ -2,6 +2,8 @@ use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
+use super::ErasureRequestAudit;
+use crate::application::ports::AccountPeople;
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, Deal, HistoryChange, Lead};
 use crate::enterprise::value_objects::{Origin, Placement};
@@ -19,6 +21,14 @@ pub struct DealOutcome<'a> {
     pub change: HistoryChange,
     pub checked_contacts: Vec<(Uuid, i64)>,
     pub events: &'a [OutboxEvent],
+    pub requests: Option<RequestsToErase<'a>>,
+}
+
+/// Closing holds the open requests to erase the people of the deal, or asks about them.
+/// Reopening ends it.
+pub struct RequestsToErase<'a> {
+    pub people: AccountPeople,
+    pub audit: ErasureRequestAudit<'a>,
 }
 
 #[async_trait]

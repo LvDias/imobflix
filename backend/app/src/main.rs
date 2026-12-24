@@ -29,7 +29,7 @@ use crate::charge_mailer::EmailChargeMailer;
 use crate::config::Config;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
-use crate::members::AuthMemberDirectory;
+use crate::members::{AuthMemberDirectory, ManagersOfAccount};
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::passwords::AuthPasswords;
 use crate::storage::PublicUrlStorage;
@@ -92,11 +92,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
         config.gateways.email,
         config.gateways.whatsapp,
         storage.clone(),
-    );
+    )
+    .with_manager_guard(Arc::new(ManagersOfAccount));
     let customers = CustomersContext {
         pool: pool.clone(),
         encryption,
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),
+        managers: Arc::new(ManagersOfAccount),
         limits: Arc::new(AuthLimiter(auth.rate_limiter())),
         passwords: Arc::new(AuthPasswords(auth.clone())),
         deal_stopped_after_days: 7,

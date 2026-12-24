@@ -5,8 +5,11 @@ use shared_kernel::outbox::DEAL_REOPENED;
 use shared_kernel::{Actor, AuditAction, OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
-use crate::application::audit::deal_event;
-use crate::application::repositories::traits::{DealOutcome, DealRepository, StageRepository};
+use crate::application::audit::{deal_event, erasure_request_event};
+use crate::application::ports::AccountPeople;
+use crate::application::repositories::traits::{
+    DealOutcome, DealRepository, RequestsToErase, StageRepository,
+};
 use crate::enterprise::entities::{Deal, DealData, HistoryChange};
 use crate::enterprise::value_objects::text::{self, LONG};
 
@@ -80,6 +83,7 @@ impl ReopenDealUseCase {
             OutboxEvent::new(workspace_id, DEAL_REOPENED, payload),
             deal_event(actor, AuditAction::Updated, Some(&before), &after)?,
         ];
+        let audit = |change| erasure_request_event(actor, "deal_reopened", change);
         let outcome = DealOutcome {
             before: &before,
             after: &after,
@@ -88,6 +92,10 @@ impl ReopenDealUseCase {
             },
             checked_contacts: Vec::new(),
             events: &events,
+            requests: Some(RequestsToErase {
+                people: AccountPeople::default(),
+                audit: &audit,
+            }),
         };
         self.deal_repository
             .conclude(actor.into(), outcome, actor.user_id())

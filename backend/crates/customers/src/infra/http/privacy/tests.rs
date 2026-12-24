@@ -22,6 +22,7 @@ const MANAGER: &[&str] = &[
 async fn app(pool: &PgPool, storage: Arc<InMemoryStorage>) -> Router {
     shared_kernel::migrate(pool).await.unwrap();
     crate::infra::http::router(&CustomersContext {
+        managers: Arc::new(crate::infra::database::TheseManagers::default()),
         pool: pool.clone(),
         encryption: encryption(),
         members: Arc::new(InMemoryMemberDirectory::default()),

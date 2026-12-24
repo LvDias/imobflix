@@ -55,7 +55,8 @@ async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
     if !has_t5_tables {
         let tables = "DROP TABLE customers.hold_facts, customers.ownership_requests, \
                       customers.owner_notices, customers.owner_notice_emails, \
-                      customers.erasure_requests, customers.erasure_request_emails";
+                      customers.erasure_closings, customers.erasure_requests, \
+                      customers.erasure_request_emails";
         run(&restored, tables).await;
     }
     run(&restored, include_str!("restore/backup.sql")).await;
@@ -87,6 +88,7 @@ async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
         let erasures: Vec<(String, bool, i64)> = sqlx::query_as(
             "SELECT status, contest_reason IS NOT NULL, \
              (SELECT count(*) FROM customers.erasure_request_emails) \
+             * (SELECT count(*) FROM customers.erasure_closings) \
              FROM customers.erasure_requests ORDER BY status",
         )
         .fetch_all(&restored)

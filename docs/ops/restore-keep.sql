@@ -162,9 +162,13 @@ END $$;
 -- Requests of a person to be erased, with their terms: an answer given after the backup stays given.
 DO $$ BEGIN
     IF to_regclass('customers.erasure_requests') IS NOT NULL THEN
+        DELETE FROM customers.erasure_closings;
         DELETE FROM customers.erasure_requests;
         INSERT INTO customers.erasure_requests
         SELECT w.* FROM was_customers.erasure_requests w JOIN customers.contacts c ON c.id = w.contact_id;
+        INSERT INTO customers.erasure_closings
+        SELECT w.* FROM was_customers.erasure_closings w JOIN customers.erasure_requests r ON r.id = w.request_id
+          JOIN customers.deals d ON d.id = w.deal_id;
         DELETE FROM customers.erasure_request_emails;
         INSERT INTO customers.erasure_request_emails SELECT * FROM was_customers.erasure_request_emails;
     END IF;

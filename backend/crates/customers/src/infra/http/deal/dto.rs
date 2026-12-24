@@ -350,6 +350,8 @@ pub struct DealDto {
     created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     updated_at: OffsetDateTime,
+    /// There is an open request to erase a customer of this deal, and closing it keeps the data for 5 years. Say so before the reader closes it.
+    closing_keeps_data: bool,
 }
 
 impl From<DealView> for DealDto {
@@ -402,6 +404,7 @@ impl From<DealView> for DealDto {
             external_reference: data.external_reference,
             created_at: detail.created_at,
             updated_at: card.card.updated_at,
+            closing_keeps_data: detail.closing_keeps_data,
         }
     }
 }

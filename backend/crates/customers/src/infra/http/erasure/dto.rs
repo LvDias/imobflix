@@ -5,6 +5,7 @@ use time::{Date, OffsetDateTime};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::application::repositories::traits::ListedClosing;
 use crate::application::usecases::erasure::list::ErasureView;
 use crate::application::usecases::erasure::request::ErasureAttempt;
 use crate::enterprise::entities::{DataBlock, ErasureTarget};
@@ -88,6 +89,16 @@ pub struct ContestErasureBody {
     pub is_attached: bool,
 }
 
+#[derive(Deserialize, ToSchema)]
+pub struct AnswerClosingBody {
+    /// true: the closed deals keep the data for 5 years. false: they do not, also the ones closed later, and the request goes on.
+    pub keeps_data: bool,
+    /// The closing_id of every deal that the page showed with is_confirmed false. 409 conflict when they changed.
+    pub closing_ids: Vec<Uuid>,
+    /// Only when keeps_data is false.
+    pub current_password: Option<String>,
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct RequestErasureResponseDto {
     data: ErasureAttemptDto,
@@ -143,7 +154,7 @@ pub struct ErasureListResponse {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a deal closed meanwhile keeps the data, and the request waits for that day"
+    description = "The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal keeps the data, and the request waits for that day. closings, waiting_since, is_late, refused_at and refused_by_id are only for who can answer"
 )]
 struct ErasureDto {
     id: Uuid,
@@ -184,6 +195,51 @@ struct ErasureDto {
     attach_needs_password: bool,
     can_cancel: bool,
     can_open_document: bool,
+    /// A deal was closed after the request, and nothing is erased before an owner or admin says whether it keeps the data.
+    waits_for_answer: bool,
+    #[serde(with = "time::serde::rfc3339::option")]
+    waiting_since: Option<OffsetDateTime>,
+    /// 15 days or more without an answer.
+    is_late: bool,
+    /// Nobody of the account can answer: another admin has to be invited.
+    nobody_can_answer: bool,
+    can_answer_closing: bool,
+    /// The no, which also covers what is closed later. It can still become a yes.
+    #[serde(with = "time::serde::rfc3339::option")]
+    refused_at: Option<OffsetDateTime>,
+    refused_by_id: Option<Uuid>,
+    closings: Vec<ErasureClosingDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "A deal closed after the request, and not reopened. recorded_at is when it was closed here; closed_on, the date typed"
+)]
+struct ErasureClosingDto {
+    closing_id: Uuid,
+    deal_id: Uuid,
+    property_title: Option<String>,
+    #[serde(serialize_with = "iso_date::serialize")]
+    #[schema(value_type = String, format = Date)]
+    closed_on: Date,
+    closed_by_id: Uuid,
+    #[serde(with = "time::serde::rfc3339")]
+    recorded_at: OffsetDateTime,
+    is_confirmed: bool,
+}
+
+impl From<ListedClosing> for ErasureClosingDto {
+    fn from(closing: ListedClosing) -> Self {
+        Self {
+            closing_id: closing.closing_id,
+            deal_id: closing.deal_id,
+            property_title: closing.property_title,
+            closed_on: closing.closed_on,
+            closed_by_id: closing.closed_by,
+            recorded_at: closing.recorded_at,
+            is_confirmed: closing.is_confirmed,
+        }
+    }
 }
 
 impl ErasureListResponse {
@@ -224,6 +280,14 @@ impl ErasureListResponse {
                     attach_needs_password: view.attaching_takes_the_password,
                     can_cancel: view.can_cancel,
                     can_open_document: view.can_open_document,
+                    waits_for_answer: view.waits_for_answer,
+                    waiting_since: listed.question_since,
+                    is_late: view.is_late,
+                    nobody_can_answer: view.nobody_can_answer,
+                    can_answer_closing: view.can_answer_closing,
+                    refused_at: listed.refused_at,
+                    refused_by_id: listed.refused_by,
+                    closings: listed.closings.into_iter().map(Into::into).collect(),
                 }
             })
             .collect();

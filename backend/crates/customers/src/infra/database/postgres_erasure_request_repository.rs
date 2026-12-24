@@ -9,20 +9,21 @@ use uuid::Uuid;
 
 use super::contacts::STILL_STORED;
 use super::erasure::{erase, erase_block, erase_file, last_closing, lock_deals};
+use super::erasure_closings::last_confirmed;
 use super::owner_notices::tell_member;
 use super::ownership_requests::{Cancelled, cancel_open};
 use super::scope::sees_contact;
 use super::stored;
-use crate::application::ports::{ErasureEmail, OwnerNoticeEmail};
+use crate::application::ports::{AccountPeople, ErasureEmail, OwnerNoticeEmail};
 use crate::application::repositories::traits::{
-    Erased, ErasureAnswer, ErasureChange, ErasureRequestAudit, ErasureRequestFilter,
-    ErasureRequestRepository, ExportedErasureRequest, ListedErasure, NewErasureRequest,
-    OpenErasure, SettledAudit, SettledErasure,
+    DueErasure, Erased, ErasureAnswer, ErasureChange, ErasureRequestAudit, ErasureRequestFilter,
+    ErasureRequestRepository, ExportedErasureRequest, ListedClosing, ListedErasure,
+    NewErasureRequest, OpenErasure, SettledAudit, SettledErasure,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
     AgencyMember, DataBlock, ErasureStatus, ErasureStep, ErasureTarget, ErasureTerms,
-    OwnerNoticeKind,
+    OwnerNoticeKind, reminds_questions_told_until,
 };
 use crate::enterprise::value_objects::{DocumentKind, retention};
 
@@ -36,7 +37,7 @@ const ALREADY_CONTESTED: &str = "Você já contestou este pedido.";
 const ALREADY_ATTACHED: &str = "Este pedido já tem o documento.";
 const TOO_LATE_TO_ATTACH: &str = "O prazo para anexar o documento terminou.";
 
-fn refuse<T>(message: &str) -> Result<T, UseCaseError> {
+pub(super) fn refuse<T>(message: &str) -> Result<T, UseCaseError> {
     Err(UseCaseError::Refused(message.into()))
 }
 
@@ -51,8 +52,8 @@ impl PostgresErasureRequestRepository {
 }
 
 #[derive(sqlx::FromRow)]
-struct RequestRow {
-    contact_id: Uuid,
+pub(super) struct RequestRow {
+    pub(super) contact_id: Uuid,
     target: String,
     block: Option<String>,
     document_id: Option<Uuid>,
@@ -64,6 +65,9 @@ struct RequestRow {
     is_attached: bool,
     requested_by_user_id: Uuid,
     is_told: bool,
+    created_at: OffsetDateTime,
+    question_told_on: Option<Date>,
+    pub(super) is_refused: bool,
 }
 
 fn target(
@@ -119,7 +123,7 @@ pub async fn list_of(
 }
 
 impl RequestRow {
-    fn target(&self) -> Result<ErasureTarget, UseCaseError> {
+    pub(super) fn target(&self) -> Result<ErasureTarget, UseCaseError> {
         target(&self.target, self.block.as_deref(), self.document_id)
     }
 
@@ -140,7 +144,8 @@ async fn lock_request(
     Ok(sqlx::query_as(
         "SELECT contact_id, target, block, document_id, broker_member_id, requested_by_member_id, \
          status, contest_until, attach_until, attachment_key IS NOT NULL AS is_attached, \
-         requested_by_user_id, term_told_at IS NOT NULL AS is_told \
+         requested_by_user_id, term_told_at IS NOT NULL AS is_told, \
+         created_at, question_told_on, closing_refused_at IS NOT NULL AS is_refused \
          FROM customers.erasure_requests WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(workspace_id)
@@ -178,8 +183,59 @@ struct ShownRow {
     attached_at: Option<OffsetDateTime>,
     attached_by_member_id: Option<Uuid>,
     retained_until: Option<Date>,
+    question_since: Option<OffsetDateTime>,
+    closing_refused_at: Option<OffsetDateTime>,
+    closing_refused_by_member_id: Option<Uuid>,
     closed_at: Option<OffsetDateTime>,
     cancelled_by_member_id: Option<Uuid>,
+}
+
+#[derive(sqlx::FromRow)]
+struct ClosingRow {
+    request_id: Uuid,
+    closing_id: Uuid,
+    deal_id: Uuid,
+    property_title: Option<String>,
+    closed_on: Date,
+    closed_by_member_id: Uuid,
+    recorded_at: OffsetDateTime,
+    is_confirmed: bool,
+}
+
+impl From<ClosingRow> for ListedClosing {
+    fn from(row: ClosingRow) -> Self {
+        Self {
+            closing_id: row.closing_id,
+            deal_id: row.deal_id,
+            property_title: row.property_title,
+            closed_on: row.closed_on,
+            closed_by: row.closed_by_member_id,
+            recorded_at: row.recorded_at,
+            is_confirmed: row.is_confirmed,
+        }
+    }
+}
+
+pub async fn changes_of(
+    conn: &mut PgConnection,
+    ids: &[Uuid],
+) -> Result<Vec<ErasureChange>, UseCaseError> {
+    let rows: Vec<(Uuid, Uuid, String, Option<String>, Option<Uuid>)> = sqlx::query_as(
+        "SELECT id, contact_id, target, block, document_id FROM customers.erasure_requests \
+         WHERE id = ANY ($1) ORDER BY id",
+    )
+    .bind(ids)
+    .fetch_all(conn)
+    .await?;
+    rows.into_iter()
+        .map(|(request_id, contact_id, kind, block, document_id)| {
+            Ok(ErasureChange {
+                request_id,
+                contact_id,
+                target: target(&kind, block.as_deref(), document_id)?,
+            })
+        })
+        .collect()
 }
 
 impl TryFrom<ListedRow> for ListedErasure {
@@ -211,6 +267,10 @@ impl TryFrom<ListedRow> for ListedErasure {
             attached_at: shown.attached_at,
             attached_by: shown.attached_by_member_id,
             retained_until: shown.retained_until,
+            question_since: shown.question_since,
+            refused_at: shown.closing_refused_at,
+            refused_by: shown.closing_refused_by_member_id,
+            closings: Vec::new(),
             closed_at: shown.closed_at,
             closed_by: shown.cancelled_by_member_id.filter(|_| sees),
             document_kind: row
@@ -282,7 +342,7 @@ async fn reserve_email(
     Ok(())
 }
 
-async fn lock_to_answer(
+pub(super) async fn lock_to_answer(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     id: Uuid,
@@ -375,7 +435,7 @@ async fn may_open(
         return refuse(NOT_NEEDED);
     }
     let deal_ids = lock_deals(conn, workspace_id, contact_id).await?;
-    let closed_on = last_closing(conn, workspace_id, contact_id, &deal_ids).await?;
+    let closed_on = last_closing(conn, workspace_id, contact_id, &deal_ids, None).await?;
     if let Some(closed_on) = closed_on
         && clock::business_date(now) < retention::may_erase_from(closed_on)
     {
@@ -412,7 +472,7 @@ async fn may_open(
     Ok(MayOpen::Yes { broker })
 }
 
-fn member_of(scope: Scope) -> Result<AgencyMember, UseCaseError> {
+pub(super) fn member_of(scope: Scope) -> Result<AgencyMember, UseCaseError> {
     scope.agency_member().ok_or(UseCaseError::Forbidden)
 }
 
@@ -634,8 +694,8 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
              AND ($3::text IS NULL OR r.status = $3) AND ($4::uuid IS NULL OR r.contact_id = $4) \
              AND (NOT $5 OR (r.status = 'open' AND CASE \
                  WHEN r.broker_member_id = $6 THEN r.contested_at IS NULL AND r.contest_until >= $7 \
-                 ELSE $2 IS NULL AND r.contested_at IS NOT NULL AND r.attached_at IS NULL \
-                     AND r.attach_until >= $7 END))";
+                 ELSE $2 IS NULL AND (r.question_since IS NOT NULL OR (r.contested_at IS NOT NULL \
+                     AND r.attached_at IS NULL AND r.attach_until >= $7)) END))";
         let who = member_of(scope)?;
         let today = clock::business_date(now);
         let status = filter.status.map(ErasureStatus::as_str);
@@ -670,10 +730,29 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         .bind(page.offset())
         .fetch_all(&mut *conn)
         .await?;
-        let listed = rows
+        let mut listed: Vec<ListedErasure> = rows
             .into_iter()
             .map(ListedErasure::try_from)
             .collect::<Result<_, _>>()?;
+        let open = |erasure: &&ListedErasure| erasure.status == ErasureStatus::Open;
+        let open: Vec<Uuid> = listed.iter().filter(open).map(|row| row.id).collect();
+        let closings: Vec<ClosingRow> = sqlx::query_as(
+            "SELECT h.request_id, h.closing_id, h.deal_id, d.property_title, d.closed_on, \
+             h.closed_by_member_id, h.recorded_at, h.confirmed_at IS NOT NULL AS is_confirmed \
+             FROM customers.erasure_closings h JOIN customers.deals d \
+             ON d.workspace_id = h.workspace_id AND d.id = h.deal_id AND d.closing_id = h.closing_id \
+             WHERE h.workspace_id = $1 AND h.request_id = ANY ($2) ORDER BY h.recorded_at, h.closing_id",
+        )
+        .bind(scope.workspace_id())
+        .bind(open)
+        .fetch_all(&mut *conn)
+        .await?;
+        for closing in closings {
+            let of_request = |erasure: &&mut ListedErasure| erasure.id == closing.request_id;
+            if let Some(erasure) = listed.iter_mut().find(of_request) {
+                erasure.closings.push(closing.into());
+            }
+        }
         Ok((listed, total as u64))
     }
 
@@ -772,21 +851,28 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
     }
 
     /// Whole customers first: erasing one ends its other requests, which would fall in the same run.
-    async fn list_due(&self, now: OffsetDateTime) -> Result<Vec<Uuid>, UseCaseError> {
-        Ok(sqlx::query_scalar(
-            "SELECT id FROM customers.erasure_requests WHERE status = 'open' AND ( \
+    async fn list_due(&self, now: OffsetDateTime) -> Result<Vec<DueErasure>, UseCaseError> {
+        let due: Vec<(Uuid, Uuid)> = sqlx::query_as(
+            "SELECT id, workspace_id FROM customers.erasure_requests WHERE status = 'open' AND ( \
              (contest_until < $1 AND (retained_until IS NULL OR retained_until <= $1)) \
-             OR (attach_until IS NOT NULL AND attached_at IS NULL AND term_told_at IS NULL)) \
+             OR (attach_until IS NOT NULL AND attached_at IS NULL AND term_told_at IS NULL) \
+             OR question_told_on <= $2) \
              ORDER BY target <> 'contact', contest_until, id",
         )
         .bind(clock::business_date(now))
+        .bind(reminds_questions_told_until(now))
         .fetch_all(&self.pool)
-        .await?)
+        .await?;
+        let due = due.into_iter();
+        Ok(due
+            .map(|(id, workspace_id)| DueErasure { id, workspace_id })
+            .collect())
     }
 
     async fn settle(
         &self,
         id: Uuid,
+        people: &AccountPeople,
         now: OffsetDateTime,
         audit: SettledAudit<'_>,
     ) -> Result<Option<SettledErasure>, UseCaseError> {
@@ -802,6 +888,24 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         .await?;
         let row = lock_request(&mut tx, workspace_id, id).await?;
         if row.status != ErasureStatus::Open.as_str() {
+            return Ok(None);
+        }
+        let until = reminds_questions_told_until(now);
+        if row.question_told_on.is_some_and(|told| told <= until) {
+            sqlx::query(
+                "UPDATE customers.erasure_requests SET question_told_on = $3 \
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace_id)
+            .bind(id)
+            .bind(clock::business_date(now))
+            .execute(&mut *tx)
+            .await?;
+            let about = (OwnerNoticeKind::ErasureQuestion, None);
+            for member_id in people.who_answers(row.broker_member_id, row.requested_by_member_id) {
+                tell_member(&mut tx, workspace_id, contact_id, member_id, about, now).await?;
+            }
+            tx.commit().await?;
             return Ok(None);
         }
         let (terms, target) = (row.terms(), row.target()?);
@@ -830,8 +934,14 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         let is_erasing = status == ErasureStatus::Applied && !is_anonymized;
         let mut deal_ids = Vec::new();
         if is_erasing {
+            // Nothing is erased while nobody said whether the closing keeps the data.
+            if row.question_told_on.is_some() {
+                return Ok(None);
+            }
             deal_ids = lock_deals(&mut tx, workspace_id, contact_id).await?;
-            let closed_on = last_closing(&mut tx, workspace_id, contact_id, &deal_ids).await?;
+            let asked = Some((id, row.created_at));
+            let before = last_closing(&mut tx, workspace_id, contact_id, &deal_ids, asked).await?;
+            let closed_on = before.max(last_confirmed(&mut tx, id).await?);
             if let Some(from) = closed_on.map(retention::may_erase_from)
                 && clock::business_date(now) < from
             {
@@ -844,6 +954,11 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
                 .bind(from)
                 .execute(&mut *tx)
                 .await?;
+                let about = (OwnerNoticeKind::ErasureRetained, None);
+                let asked_by = row.requested_by_member_id;
+                for member_id in people.who_follows(row.broker_member_id, asked_by) {
+                    tell_member(&mut tx, workspace_id, contact_id, member_id, about, now).await?;
+                }
                 tx.commit().await?;
                 return Ok(None);
             }

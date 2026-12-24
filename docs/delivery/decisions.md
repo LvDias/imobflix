@@ -39,7 +39,7 @@ Requests to erase a customer (T5c), **taken by the developer; the Maestro and Lu
 - **5 days to contest and 10 to attach are provisional,** two constants in one file, until the legal review and Luan confirm **[confirmar]**.
 - **Nothing is erased before the days to contest end,** even with the written request already attached or the request already contested. Otherwise contesting early would hurry the erasure.
 - **The request keeps the broker of the moment it was made.** If the origin changes, the terms stay with that person.
-- **A deal closed meanwhile makes the request wait** for the 5 years, instead of falling.
+- **A deal closed after the request** keeps the data only with a yes of an owner or admin who is not the broker of the request (36). Assumed by the Maestro; Luan may revisit. **Taken by the developer:** a no does not undo a closing that an owner or admin already confirmed, because an erasure has no way back; only reopening the deal does.
 - **The 5 years of a closed deal also hold one item or one file,** as they hold the whole customer. Decided by the Maestro, until the legal review answers **[confirmar]**.
 - **A request that was contested and then cancelled counts as one that fell:** the next one about that customer needs the written request.
 - **A cancelled request drops its document.** Only an open or applied one keeps it. For how long to keep the one of an applied request depends on the legal review **[confirmar]**.

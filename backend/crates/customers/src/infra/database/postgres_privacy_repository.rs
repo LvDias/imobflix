@@ -559,7 +559,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             return Err(UseCaseError::Refused(NEEDS_A_REQUEST.into()));
         }
         let deal_ids = lock_deals(&mut tx, workspace_id, id).await?;
-        let closed_on = last_closing(&mut tx, workspace_id, id, &deal_ids).await?;
+        let closed_on = last_closing(&mut tx, workspace_id, id, &deal_ids, None).await?;
         if let Some(closed_on) = closed_on
             && clock::business_date(now) < retention::may_erase_from(closed_on)
         {

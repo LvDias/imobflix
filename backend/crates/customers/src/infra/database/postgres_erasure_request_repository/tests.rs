@@ -7,13 +7,13 @@ use super::super::erasure::refuse_open_erasure;
 use super::super::{PostgresContactRepository, contacts};
 use super::*;
 use crate::application::audit::{erasure_document_opened, erasure_request_event, erasure_settled};
-use crate::application::ports::fakes::{FakePasswordCheck, PASSWORD};
+use crate::application::ports::fakes::{FakePasswordCheck, InMemoryMemberDirectory, PASSWORD};
 use crate::application::repositories::traits::{ContactRepository, ErasureAttachment};
 use crate::application::usecases::erasure::answer::{
     AnswerErasureRequest, AnswerErasureUseCase, ErasureReply,
 };
 use crate::application::usecases::erasure::request::{
-    RequestErasureRequest, RequestErasureUseCase,
+    ErasureAttempt, RequestErasureRequest, RequestErasureUseCase,
 };
 use crate::application::usecases::erasure::settle::SettleErasuresUseCase;
 use crate::enterprise::entities::Contact;
@@ -123,6 +123,11 @@ impl Scene {
         .await
         .unwrap();
         id
+    }
+
+    async fn due(&self, now: OffsetDateTime) -> Vec<Uuid> {
+        let due = self.repository.list_due(now).await.unwrap();
+        due.into_iter().map(|due| due.id).collect()
     }
 
     async fn count(&self, sql: &'static str) -> i64 {
@@ -310,7 +315,8 @@ async fn a_customer_of_the_agency_needs_no_request(pool: PgPool) {
 
 impl Scene {
     async fn settle(&self, id: Uuid, now: OffsetDateTime) -> Option<SettledErasure> {
-        let settled = self.repository.settle(id, now, &erasure_settled);
+        let people = AccountPeople::default();
+        let settled = self.repository.settle(id, &people, now, &erasure_settled);
         settled.await.unwrap()
     }
 
@@ -343,14 +349,14 @@ async fn uncontested_it_is_erased_once_after_the_term_even_if_removed(pool: PgPo
     let id = scene.open(&scene.ana, whole, None, now).await.unwrap();
     let due = Scene::after_contest(now);
     let last = due - Duration::DAY;
-    assert!(scene.repository.list_due(last).await.unwrap().is_empty());
+    assert!(scene.due(last).await.is_empty());
     assert_eq!(scene.settle(id, last).await, None);
     assert_eq!(scene.count(ERASED).await, 0);
 
     scene
         .run("UPDATE customers.contacts SET deleted_at = now()")
         .await;
-    assert_eq!(scene.repository.list_due(due).await.unwrap(), [id]);
+    assert_eq!(scene.due(due).await, [id]);
     let [one, other] = [scene.settle(id, due), scene.settle(id, due)];
     let (one, other) = tokio::join!(one, other);
     let settled = one.xor(other).expect("only one of the two erases");
@@ -365,7 +371,7 @@ async fn uncontested_it_is_erased_once_after_the_term_even_if_removed(pool: PgPo
     let told = "SELECT count(*) FROM customers.owner_notices \
          WHERE kind = 'erasure_applied' AND actor_member_id IS NULL";
     assert_eq!(scene.count(told).await, 2);
-    assert!(scene.repository.list_due(due).await.unwrap().is_empty());
+    assert!(scene.due(due).await.is_empty());
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -466,7 +472,7 @@ async fn a_deal_closed_meanwhile_keeps_the_data_until_the_law_allows(pool: PgPoo
 
     assert_eq!(scene.settle(id, due).await, None);
     assert_eq!(scene.count(ERASED).await, 0);
-    assert!(scene.repository.list_due(due).await.unwrap().is_empty());
+    assert!(scene.due(due).await.is_empty());
     let written = "SELECT (SELECT count(*) FROM customers.erasure_requests) \
          + (SELECT count(*) FROM customers.owner_notices) \
          + (SELECT count(*) FROM customers.erasure_request_emails)";
@@ -495,7 +501,7 @@ async fn a_deal_closed_meanwhile_keeps_the_data_until_the_law_allows(pool: PgPoo
         .unwrap();
     let from = retention::may_erase_from(closed_on);
     let allowed = now + (from - closed_on);
-    assert_eq!(scene.repository.list_due(allowed).await.unwrap(), [id]);
+    assert_eq!(scene.due(allowed).await, [id]);
     let settled = scene.settle(id, allowed).await.unwrap();
     assert_eq!(settled.status, ErasureStatus::Applied);
     assert_eq!(scene.count(ERASED).await, 1);
@@ -614,7 +620,7 @@ async fn erasing_the_customer_ends_every_other_request(pool: PgPool) {
          WHERE reason IS NOT NULL OR contest_reason IS NOT NULL OR attachment_key IS NOT NULL";
     assert_eq!(scene.count(text).await, 0);
     let after = due + Duration::days(30);
-    assert!(scene.repository.list_due(after).await.unwrap().is_empty());
+    assert!(scene.due(after).await.is_empty());
     let fell = "SELECT count(*) FROM customers.owner_notices WHERE kind = 'erasure_fallen'";
     assert_eq!(scene.count(fell).await, 0);
 }
@@ -636,6 +642,7 @@ async fn one_file_leaves_the_record_and_the_bucket_and_the_others_stay(pool: PgP
     let id = scene.open(ana, target, None, now).await.unwrap();
     let routine = SettleErasuresUseCase {
         requests: Arc::new(PostgresErasureRequestRepository::new(scene.pool.clone())),
+        members: Arc::new(InMemoryMemberDirectory::default()),
         storage: storage.clone(),
     };
     routine.handle(now).await.unwrap();
@@ -681,6 +688,7 @@ async fn a_request_that_fails_does_not_hold_the_others(pool: PgPool) {
         .unwrap();
     let routine = SettleErasuresUseCase {
         requests: Arc::new(PostgresErasureRequestRepository::new(scene.pool.clone())),
+        members: Arc::new(InMemoryMemberDirectory::default()),
         storage: Arc::new(InMemoryStorage::default()),
     };
     routine.handle(Scene::after_contest(now)).await.unwrap();
@@ -727,6 +735,26 @@ async fn a_document_that_is_refused_never_reaches_the_bucket(pool: PgPool) {
         let refused = use_case.handle(ana, request).await.err().unwrap();
         assert_eq!(refused.status().as_u16(), status);
     }
+    let everything = Scope::everything_in(ana.workspace_id());
+    let mut conn = scene.pool.acquire().await.unwrap();
+    let contact = contacts::find(&mut conn, &encryption(), everything, scene.contact_id)
+        .await
+        .unwrap()
+        .unwrap();
+    insert_deal(&scene.pool, &[&contact]).await;
+    scene
+        .run("UPDATE customers.deals SET closed_on = current_date, closing_id = id")
+        .await;
+    let request = RequestErasureRequest {
+        contact_id: scene.contact_id,
+        target: whole,
+        reason: "A pessoa pediu por escrito.".into(),
+        current_password: PASSWORD.into(),
+        ip_subject: String::new(),
+        file: Some(b"%PDF-1.4".to_vec()),
+    };
+    let kept = use_case.handle(ana, request).await.unwrap().data;
+    assert!(matches!(kept, ErasureAttempt::Retained { .. }));
     let stored = storage.list(ana.workspace_id(), "erasure-requests").await;
     assert!(stored.unwrap().is_empty());
 }
@@ -753,6 +781,7 @@ impl Scene {
     async fn run_routine(&self, now: OffsetDateTime) {
         let routine = SettleErasuresUseCase {
             requests: Arc::new(PostgresErasureRequestRepository::new(self.pool.clone())),
+            members: Arc::new(InMemoryMemberDirectory::default()),
             storage: Arc::new(InMemoryStorage::default()),
         };
         routine.handle(now).await.unwrap();

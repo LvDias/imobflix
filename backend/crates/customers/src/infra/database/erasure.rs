@@ -36,28 +36,35 @@ pub async fn lock_deals(
 }
 
 /// The day the last deal of this person closed, also of deals they were taken out of afterwards.
+/// With a request, only what was recorded before it: `erasure_closings` has the others.
 pub async fn last_closing(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     id: Uuid,
     deal_ids: &[Uuid],
+    request: Option<(Uuid, OffsetDateTime)>,
 ) -> Result<Option<Date>, UseCaseError> {
+    let (request_id, asked_at) = request.unzip();
     Ok(sqlx::query_scalar(
             "SELECT max(day) FROM ( \
-             SELECT coalesce(d.closed_on, (SELECT max(a.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date \
+             SELECT coalesce(CASE WHEN NOT EXISTS (SELECT FROM customers.erasure_closings h \
+             WHERE h.request_id = $4 AND h.closing_id = d.closing_id) THEN d.closed_on END, (SELECT max(a.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date \
              FROM customers.activities a WHERE a.workspace_id = d.workspace_id AND a.deal_id = d.id \
-             AND a.kind = 'deal_closed')) AS day \
+             AND a.kind = 'deal_closed' AND ($5::timestamptz IS NULL OR a.occurred_at <= $5))) AS day \
              FROM customers.deals d WHERE d.workspace_id = $1 AND d.id = ANY ($2) \
              UNION ALL \
              SELECT (closed.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date FROM customers.activities gone \
              JOIN customers.activities closed ON closed.workspace_id = gone.workspace_id \
              AND closed.deal_id = gone.deal_id AND closed.kind = 'deal_closed' \
              AND closed.occurred_at <= gone.occurred_at \
+             AND ($5 IS NULL OR closed.occurred_at <= $5) \
              WHERE gone.workspace_id = $1 AND gone.contact_id = $3 AND gone.kind = 'party_removed') AS closings",
         )
         .bind(workspace_id)
         .bind(deal_ids)
         .bind(id)
+        .bind(request_id)
+        .bind(asked_at)
         .fetch_one(conn)
         .await?)
 }
@@ -291,7 +298,7 @@ pub async fn refuse_open_erasure(
     let is_open: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT FROM customers.erasure_requests \
          WHERE workspace_id = $1 AND contact_id = ANY ($2) AND status = 'open' \
-         AND ($3 OR retained_until IS NULL))",
+         AND ($3 OR (retained_until IS NULL AND question_since IS NULL)))",
     )
     .bind(workspace_id)
     .bind(contact_ids)

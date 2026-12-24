@@ -790,6 +790,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/erasure-requests/{id}/closing-answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["answerErasureClosing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/erasure-requests/{id}/contest": {
         parameters: {
             query?: never;
@@ -2807,6 +2823,14 @@ export interface components {
             field?: string | null;
             message: string;
         };
+        AnswerClosingBody: {
+            /** @description The closing_id of every deal that the page showed with is_confirmed false. 409 conflict when they changed. */
+            closing_ids: string[];
+            /** @description Only when keeps_data is false. */
+            current_password?: string | null;
+            /** @description true: the closed deals keep the data for 5 years. false: they do not, also the ones closed later, and the request goes on. */
+            keeps_data: boolean;
+        };
         /** @description value is in cents */
         AssetDto: {
             external_reference?: string | null;
@@ -3745,6 +3769,8 @@ export interface components {
             assignees: components["schemas"]["AssigneeDto"][];
             /** Format: date */
             closed_on?: string | null;
+            /** @description There is an open request to erase a customer of this deal, and closing it keeps the data for 5 years. Say so before the reader closes it. */
+            closing_keeps_data: boolean;
             contract_url?: string | null;
             /** Format: date-time */
             created_at: string;
@@ -3936,13 +3962,28 @@ export interface components {
             /** Format: uuid */
             id?: string | null;
         };
+        /** @description A deal closed after the request, and not reopened. recorded_at is when it was closed here; closed_on, the date typed */
+        ErasureClosingDto: {
+            /** Format: uuid */
+            closed_by_id: string;
+            /** Format: date */
+            closed_on: string;
+            /** Format: uuid */
+            closing_id: string;
+            /** Format: uuid */
+            deal_id: string;
+            is_confirmed: boolean;
+            property_title?: string | null;
+            /** Format: date-time */
+            recorded_at: string;
+        };
         ErasureDocumentDto: {
             url: string;
         };
         ErasureDocumentResponse: {
             data: components["schemas"]["ErasureDocumentDto"];
         };
-        /** @description The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a deal closed meanwhile keeps the data, and the request waits for that day */
+        /** @description The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal keeps the data, and the request waits for that day. closings, waiting_since, is_late, refused_at and refused_by_id are only for who can answer */
         ErasureDto: {
             /** @description Attaching now erases soon after, so it takes current_password. */
             attach_needs_password: boolean;
@@ -3955,6 +3996,7 @@ export interface components {
             block?: components["schemas"]["DataBlockDto"] | null;
             /** Format: uuid */
             broker_id: string;
+            can_answer_closing: boolean;
             can_attach: boolean;
             can_cancel: boolean;
             can_contest: boolean;
@@ -3963,6 +4005,7 @@ export interface components {
             closed_at?: string | null;
             /** Format: uuid */
             closed_by_id?: string | null;
+            closings: components["schemas"]["ErasureClosingDto"][];
             /** Format: uuid */
             contact_id: string;
             contact_name?: string | null;
@@ -3980,12 +4023,27 @@ export interface components {
             id: string;
             /** @description The customer has no page anymore: show the name without a link. */
             is_contact_removed: boolean;
+            /** @description 15 days or more without an answer. */
+            is_late: boolean;
+            /** @description Nobody of the account can answer: another admin has to be invited. */
+            nobody_can_answer: boolean;
             reason?: string | null;
+            /**
+             * Format: date-time
+             * @description The no, which also covers what is closed later. It can still become a yes.
+             */
+            refused_at?: string | null;
+            /** Format: uuid */
+            refused_by_id?: string | null;
             /** Format: uuid */
             requested_by_id: string;
             /** Format: date */
             retained_until?: string | null;
             status: components["schemas"]["ErasureStatusDto"];
+            /** Format: date-time */
+            waiting_since?: string | null;
+            /** @description A deal was closed after the request, and nothing is erased before an owner or admin says whether it keeps the data. */
+            waits_for_answer: boolean;
         };
         ErasureListResponse: {
             data: components["schemas"]["ErasureDto"][];
@@ -4718,7 +4776,7 @@ export interface components {
             occurred_at: string;
         };
         /** @enum {string} */
-        OwnerNoticeKindDto: "contact_edited" | "contact_merged" | "contact_assigned" | "contact_exported" | "deal_edited" | "deal_moved" | "deal_closed" | "deal_lost" | "deal_reopened" | "request_opened" | "request_accepted" | "request_refused" | "request_cancelled" | "erasure_requested" | "erasure_contested" | "erasure_attached" | "erasure_cancelled" | "erasure_applied" | "erasure_fallen" | "erasure_term_ending";
+        OwnerNoticeKindDto: "contact_edited" | "contact_merged" | "contact_assigned" | "contact_exported" | "deal_edited" | "deal_moved" | "deal_closed" | "deal_lost" | "deal_reopened" | "request_opened" | "request_accepted" | "request_refused" | "request_cancelled" | "erasure_requested" | "erasure_contested" | "erasure_attached" | "erasure_cancelled" | "erasure_applied" | "erasure_fallen" | "erasure_term_ending" | "erasure_question" | "erasure_retained";
         OwnerNoticeListResponse: {
             data: components["schemas"]["OwnerNoticeDto"][];
             meta: components["schemas"]["PageMeta"];
@@ -9795,6 +9853,84 @@ export interface operations {
             };
             /** @description refused: no longer open */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    answerErasureClosing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerClosingBody"];
+            };
+        };
+        responses: {
+            /** @description Answered. A no never erases before the days to contest end */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not owner or admin any more, the broker of the request, or not an agency */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the deals are not the ones the page showed. refused, with the message to show: nothing to answer, already a no, or no longer open */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field current_password */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many wrong passwords */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

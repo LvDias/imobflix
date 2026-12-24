@@ -13,13 +13,16 @@ use utoipa::OpenApi;
 use uuid::Uuid;
 
 use self::dto::{
-    AttachErasureBody, ContestErasureBody, ErasureDocumentResponse, ErasureForm,
+    AnswerClosingBody, AttachErasureBody, ContestErasureBody, ErasureDocumentResponse, ErasureForm,
     ErasureListResponse, ListErasuresQuery, RequestErasureBody, RequestErasureResponseDto,
 };
 use super::contact::contact_id;
 use crate::application::repositories::traits::ErasureRequestFilter;
 use crate::application::usecases::erasure::answer::{
     AnswerErasureRequest, AnswerErasureUseCase, ErasureReply,
+};
+use crate::application::usecases::erasure::answer_closing::{
+    AnswerClosingRequest, AnswerClosingUseCase,
 };
 use crate::application::usecases::erasure::list::ListErasuresUseCase;
 use crate::application::usecases::erasure::open_document::OpenErasureDocumentUseCase;
@@ -28,7 +31,7 @@ use crate::application::usecases::erasure::request::{
 };
 use crate::context::CustomersContext;
 use crate::enterprise::value_objects::{MAX_FILE_BYTES, UploadedFile};
-use crate::infra::database::PostgresErasureRequestRepository;
+use crate::infra::database::{PostgresClosingAnswerRepository, PostgresErasureRequestRepository};
 
 const MAX_TEXT_BYTES: usize = 16 * 1024;
 
@@ -39,6 +42,7 @@ const MAX_TEXT_BYTES: usize = 16 * 1024;
     request_erasure,
     contest_erasure,
     attach_erasure,
+    answer_erasure_closing,
     cancel_erasure
 ))]
 pub struct ApiDoc;
@@ -47,6 +51,7 @@ pub struct ApiDoc;
 struct ErasureState {
     request: Arc<RequestErasureUseCase>,
     answer: Arc<AnswerErasureUseCase>,
+    answer_closing: Arc<AnswerClosingUseCase>,
     list: Arc<ListErasuresUseCase>,
     open_document: Arc<OpenErasureDocumentUseCase>,
 }
@@ -59,8 +64,16 @@ pub fn router(context: &CustomersContext) -> Router {
             passwords: context.passwords.clone(),
             storage: context.storage.clone(),
         }),
+        answer_closing: Arc::new(AnswerClosingUseCase {
+            answers: Arc::new(PostgresClosingAnswerRepository::new(
+                context.pool.clone(),
+                context.managers.clone(),
+            )),
+            passwords: context.passwords.clone(),
+        }),
         list: Arc::new(ListErasuresUseCase {
             requests: requests.clone(),
+            members: context.members.clone(),
         }),
         open_document: Arc::new(OpenErasureDocumentUseCase {
             requests: requests.clone(),
@@ -87,6 +100,10 @@ pub fn router(context: &CustomersContext) -> Router {
         .route(
             "/erasure-requests/{id}/attachment",
             post(attach_erasure).layer(DefaultBodyLimit::max(MAX_FILE_BYTES + MAX_TEXT_BYTES)),
+        )
+        .route(
+            "/erasure-requests/{id}/closing-answer",
+            post(answer_erasure_closing),
         )
         .route("/erasure-requests/{id}/cancel", post(cancel_erasure))
         .with_state(state)
@@ -237,6 +254,43 @@ async fn attach_erasure(
         ip_subject: client_ip.limit_subject(),
     };
     answer(state, actor, id, reply).await
+}
+
+#[utoipa::path(
+    post,
+    path = "/erasure-requests/{id}/closing-answer",
+    tag = "contact",
+    operation_id = "answerErasureClosing",
+    params(("id" = Uuid, Path)),
+    request_body = AnswerClosingBody,
+    responses(
+        (status = 204, description = "Answered. A no never erases before the days to contest end"),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Not owner or admin any more, the broker of the request, or not an agency", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace", body = ErrorBody),
+        (status = 409, description = "conflict: the deals are not the ones the page showed. refused, with the message to show: nothing to answer, already a no, or no longer open", body = ErrorBody),
+        (status = 422, description = "Field current_password", body = ErrorBody),
+        (status = 429, description = "Too many wrong passwords", body = ErrorBody),
+    )
+)]
+async fn answer_erasure_closing(
+    State(state): State<ErasureState>,
+    actor: Actor,
+    client_ip: ClientIp,
+    id: Result<Path<Uuid>, PathRejection>,
+    body: Result<Json<AnswerClosingBody>, JsonRejection>,
+) -> Result<StatusCode, UseCaseError> {
+    let id = request_id(id)?;
+    let Json(body) = body?;
+    let request = AnswerClosingRequest {
+        id,
+        keeps: body.keeps_data,
+        closing_ids: body.closing_ids,
+        current_password: body.current_password.unwrap_or_default(),
+        ip_subject: client_ip.limit_subject(),
+    };
+    state.answer_closing.handle(&actor, request).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(

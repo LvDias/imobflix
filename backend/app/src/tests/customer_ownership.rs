@@ -1,3 +1,4 @@
+mod closing_questions;
 mod erasure_requests;
 mod owner_notices;
 mod ownership_requests;
@@ -250,6 +251,12 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
             "/api/erasure-requests/{id}/attachment/reveals",
             at("/api/erasure-requests/{id}/attachment/reveals", erasure),
             none.clone(),
+        ),
+        (
+            "POST",
+            "/api/erasure-requests/{id}/closing-answer",
+            at("/api/erasure-requests/{id}/closing-answer", erasure),
+            json!({ "keeps_data": true, "closing_ids": [] }),
         ),
         (
             "POST",
@@ -686,7 +693,12 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
             (200, "GET") => answer.1["data"] == json!([]),
             (403, _) => {
                 let ends = ["/anonymize", "/exports", "/assignee", "/ownership-review"];
-                let manager_only = ["/erasure-requests", "/attachment", "/reveals"];
+                let manager_only = [
+                    "/erasure-requests",
+                    "/attachment",
+                    "/reveals",
+                    "/closing-answer",
+                ];
                 ends.iter()
                     .chain(&manager_only)
                     .any(|end| route.ends_with(end))
