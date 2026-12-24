@@ -23,7 +23,8 @@ const TO_REVIEW: &str = "FROM customers.contacts c LEFT JOIN LATERAL ( \
      AND o.deleted_at IS NULL AND o.transferred_at IS NULL AND o.created_at < c.created_at \
      AND (o.whatsapp = c.whatsapp OR o.document = c.document) ORDER BY o.created_at, o.id LIMIT 1 \
      ) older ON true \
-     WHERE c.workspace_id = $1 AND c.ownership = 'broker' AND c.deleted_at IS NULL AND c.transferred_at IS NULL \
+     WHERE c.workspace_id = $1 AND ($2::uuid IS NULL OR c.owner_member_id = $2) \
+     AND c.ownership = 'broker' AND c.deleted_at IS NULL AND c.transferred_at IS NULL \
      AND (c.ownership_reviewed_at IS NULL OR (older.id IS NOT NULL AND NOT c.ownership_reviewed_as_repeated))";
 
 pub struct PostgresOwnershipRepository {
@@ -135,20 +136,23 @@ impl OwnershipRepository for PostgresOwnershipRepository {
     async fn list_reviews(
         &self,
         scope: Scope,
+        owner_member_id: Option<Uuid>,
         page: PageRequest,
     ) -> Result<(Vec<OwnershipReview>, u64), UseCaseError> {
         let mut conn = self.pool.acquire().await?;
         let total: i64 =
             sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {TO_REVIEW}")))
                 .bind(scope.workspace_id())
+                .bind(owner_member_id)
                 .fetch_one(&mut *conn)
                 .await?;
         let rows: Vec<(Uuid, String, Uuid, OffsetDateTime, Option<Uuid>)> =
             sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT c.id, c.name, c.owner_member_id, c.created_at, older.id {TO_REVIEW} \
-                 ORDER BY c.created_at DESC, c.id DESC LIMIT $2 OFFSET $3"
+                 ORDER BY c.created_at DESC, c.id DESC LIMIT $3 OFFSET $4"
             )))
             .bind(scope.workspace_id())
+            .bind(owner_member_id)
             .bind(page.limit())
             .bind(page.offset())
             .fetch_all(conn.as_mut())

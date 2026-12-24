@@ -56,4 +56,6 @@ fn stored<T>(column: &str, value: Option<T>) -> Result<T, UseCaseError> {
 }
 
 #[cfg(test)]
+mod departure_columns;
+#[cfg(test)]
 mod ownership_tests;
