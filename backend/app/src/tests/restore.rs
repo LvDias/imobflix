@@ -658,6 +658,72 @@ async fn left_by_the_term(pool: &PgPool) -> (String, PgPool) {
     (name, restored)
 }
 
+async fn customers(pool: &PgPool, numbers: &[i32]) -> Vec<Uuid> {
+    sqlx::query_scalar("SELECT id('c', n) FROM unnest($1) n ORDER BY 1")
+        .bind(numbers)
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+/// What step 4 of the plain restore shows with this label: requests that only the version in use has.
+async fn lost_requests(pool: &PgPool, restored: &PgPool, label: &str) -> Vec<Uuid> {
+    let lost = command_between(&format!("SELECT format('SELECT ''{label}"), "\" \\");
+    let mut again: Vec<Uuid> = Vec::new();
+    for line in run(pool, lost).await {
+        let shown = run(restored, &line.get::<String, _>(0)).await;
+        again.extend(shown.iter().map(|row| row.get::<Uuid, _>("contact_id")));
+    }
+    again.sort();
+    again
+}
+
+const PASSED_ON: &str = "INSERT INTO customers.broker_requests (id, workspace_id, departure_id, contact_id, kind, \
+     customer_name, created_at, told_on, answer, answered_at) \
+     SELECT id('br', r.id), id('a', 1), id('x', 1), id('c', r.n), 'erasure', \
+     CASE WHEN r.answer IS NULL THEN '\\x06'::bytea END, now(), current_date, r.answer, \
+     CASE WHEN r.answer IS NOT NULL THEN now() END FROM (VALUES";
+
+/// 32 has an open request and 37 a refused and an open one, all in the backup. After it, 39 asked and nobody
+/// answered, 33 had a yes, 34 a yes and another request, and the one of 40 ended with the term.
+#[sqlx::test(migrations = false)]
+async fn only_a_request_passed_on_that_ended_in_an_erasure_hides_a_customer(pool: PgPool) {
+    let (name, restored) = left_by_the_term(&pool).await;
+    let kept = format!(
+        "{PASSED_ON} (11, 32, NULL), (12, 37, 'refused'), (13, 37, NULL)) r (id, n, answer)"
+    );
+    run(&pool, &kept).await;
+    run(&restored, &kept).await;
+    let after =
+        "(14, 39, NULL), (15, 33, 'done'), (16, 34, 'done'), (17, 34, NULL), (18, 40, 'expired')";
+    run(&pool, &format!("{PASSED_ON} {after}) r (id, n, answer)")).await;
+
+    let hide = command_between("-c \"SELECT format('UPDATE customers.contacts", "\" \\");
+    let mut hidden: Vec<Uuid> = Vec::new();
+    for line in run(&pool, hide.trim_start_matches("-c \"")).await {
+        let shown = run(&restored, &line.get::<String, _>(0)).await;
+        hidden.extend(shown.iter().map(|row| row.get::<Uuid, _>("id")));
+    }
+    let [kept, gone] = [
+        customers(&pool, &[32, 36, 37, 39]).await,
+        customers(&pool, &[33, 34, 40]).await,
+    ];
+    assert!(kept.iter().all(|id| !hidden.contains(id)), "{hidden:?}");
+    assert!(gone.iter().all(|id| hidden.contains(id)), "{hidden:?}");
+    let lost = lost_requests(&pool, &restored, "passed on after").await;
+    assert_eq!(lost, customers(&pool, &[34, 36, 36, 39]).await);
+    let open: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT r.contact_id FROM customers.broker_requests r JOIN customers.contacts c ON c.id = r.contact_id \
+         WHERE r.answer IS NULL AND c.deleted_at IS NULL ORDER BY 1",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    assert_eq!(open, customers(&pool, &[32, 37]).await);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
 async fn keep_from(pool: &PgPool, restored: &PgPool) -> Vec<sqlx::postgres::PgRow> {
     let current: String = sqlx::query_scalar("SELECT current_database()")
         .fetch_one(pool)
@@ -679,7 +745,7 @@ async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_ba
     let hidden = run(&pool, hide.trim_start_matches("-c \"")).await;
     let hidden: Vec<String> = hidden.iter().map(|row| row.get(0)).collect();
     let asked: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id('c', n) FROM unnest(ARRAY[31, 35, 36, 38, 41, 42, 43, 44, 54]) n",
+        "SELECT id('c', n) FROM unnest(ARRAY[31, 35, 38, 41, 42, 43, 44, 54]) n",
     )
     .fetch_all(&pool)
     .await
@@ -691,17 +757,10 @@ async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_ba
             "{hidden:?}"
         );
     }
-    let lost = command_between("SELECT format('SELECT ''asked after", "\" \\");
-    let mut again: Vec<Uuid> = Vec::new();
-    for line in run(&pool, lost).await {
-        let shown = run(&restored, &line.get::<String, _>(0)).await;
-        again.extend(shown.iter().map(|row| row.get::<Uuid, _>("contact_id")));
-    }
-    let of_35: Uuid = sqlx::query_scalar("SELECT id('c', 35)")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(again, [of_35], "the request to record again");
+    let again = lost_requests(&pool, &restored, "asked after").await;
+    assert_eq!(again, customers(&pool, &[35]).await, "to record again");
+    let again = lost_requests(&pool, &restored, "passed on after").await;
+    assert_eq!(again, customers(&pool, &[36, 36]).await, "to pass on again");
 
     let files = command_between("SELECT DISTINCT d.workspace_id || '/'", "\n   SQL");
     let files = run(&pool, files).await;
@@ -725,6 +784,13 @@ async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_ba
             listed.push((lost, row.get("id")));
         }
     }
+    let open: Vec<Vec<u8>> = sqlx::query_scalar(
+        "SELECT customer_name FROM customers.broker_requests WHERE answer IS NULL",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    assert_eq!(open, [vec![6]], "what was passed on is still open");
     listed.sort();
     let mut expected = Vec::new();
     for (lost, sql) in [
