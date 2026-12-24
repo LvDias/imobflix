@@ -6,6 +6,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::stored;
+use crate::application::attempt::Attempt;
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityData, ActivityTarget, EntryFate, HistoryChange,
     RequestStatus,
@@ -431,12 +432,23 @@ fn content(row: &ActivityRow) -> Option<ActivityContent> {
 }
 
 pub async fn insert(conn: &mut PgConnection, activity: &Activity) -> Result<(), UseCaseError> {
+    insert_once(conn, activity, None).await?;
+    Ok(())
+}
+
+/// False when the attempt already registered one, and then nothing is written.
+pub async fn insert_once(
+    conn: &mut PgConnection,
+    activity: &Activity,
+    attempt: Option<Attempt>,
+) -> Result<bool, UseCaseError> {
     let data = activity.data();
     let columns = Columns::from(&data.content);
-    sqlx::query(
+    let inserted = sqlx::query(
         "INSERT INTO customers.activities (id, workspace_id, contact_id, deal_id, author_id, kind, body, \
-         amount_cents, details, occurred_at, version, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), now())",
+         amount_cents, details, occurred_at, version, action_id, action_user_id, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now(), now()) \
+         ON CONFLICT (workspace_id, action_id) DO NOTHING",
     )
     .bind(activity.id())
     .bind(activity.workspace_id())
@@ -449,9 +461,11 @@ pub async fn insert(conn: &mut PgConnection, activity: &Activity) -> Result<(), 
     .bind(columns.details.map(Json))
     .bind(data.occurred_at)
     .bind(activity.version())
+    .bind(attempt.map(|attempt| attempt.action_id))
+    .bind(attempt.map(|attempt| attempt.user_id))
     .execute(conn)
     .await?;
-    Ok(())
+    Ok(inserted.rows_affected() == 1)
 }
 
 /// Only the broker is named as author: the others are not of this account.

@@ -55,6 +55,32 @@ describe("ActivitySheet", () => {
     expect(onSave.mock.calls[1][0]).toMatchObject({ kind: "visit", amount_cents: null });
   });
 
+  it("repeats the code when the same content is sent again after a lost answer, and only then", async () => {
+    const onSave = vi.fn<SaveActivity>().mockRejectedValue(new TypeError("Failed to fetch"));
+    await start(onSave);
+    const send = async (times: number) => {
+      await save();
+      await waitFor(() => expect(onSave).toHaveBeenCalledTimes(times));
+      await screen.findByRole("button", { name: "Salvar" });
+    };
+    await send(1);
+    await send(2);
+    await userEvent.type(screen.getByLabelText("Detalhes (opcional)"), "Ligou de volta");
+    await send(3);
+    onSave.mockResolvedValue(undefined);
+    await save();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    // A new form is another record, even with the same words.
+    await userEvent.click(screen.getByRole("button", { name: "Registrar contato" }));
+    await save();
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(5));
+    const codes = onSave.mock.calls.map(([, code]) => code);
+    expect(codes[1]).toBe(codes[0]);
+    expect(codes[2]).not.toBe(codes[0]);
+    expect(codes[3]).toBe(codes[2]);
+    expect(codes.slice(0, 4)).not.toContain(codes[4]);
+  });
+
   it("refuses the future, a half-typed time and an empty note", async () => {
     const onSave = vi.fn<SaveActivity>();
     await start(onSave);

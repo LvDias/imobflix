@@ -6635,8 +6635,10 @@ export interface components {
             last_digits?: string | null;
             name: string;
         };
-        /** @description Exactly one of contact_id and deal_id. A comment on the card is a note on the deal */
+        /** @description Exactly one of contact_id and deal_id. A comment on the card is a note on the deal. action_id is made by the client once per form and repeated until an answer arrives: a repetition by the same person answers the first record, whatever the other fields, and 404 when it was removed meanwhile. The code of somebody else of the workspace is 404. Without it, every request registers another one */
         RegisterActivityBody: {
+            /** Format: uuid */
+            action_id?: string | null;
             /** Format: int64 */
             amount_cents?: number | null;
             /** Format: uuid */
@@ -8030,7 +8032,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Registered, with the caller as author */
+            /** @description Registered, now or by an earlier request with the same action_id, with the caller as author */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -8050,6 +8052,15 @@ export interface operations {
             };
             /** @description No permission or no workspace yet */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The record of this action_id was removed, came from somebody else, or is about a contact or deal the person no longer sees */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

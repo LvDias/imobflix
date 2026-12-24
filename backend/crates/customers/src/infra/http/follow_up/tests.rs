@@ -19,7 +19,9 @@ use crate::context::CustomersContext;
 use crate::enterprise::entities::{Activity, ActivityContent, ActivityData, ActivityTarget};
 use crate::enterprise::value_objects::RecordKind;
 use crate::infra::database::PostgresFollowUpRepository;
-use crate::test_support::{actor, encryption, insert_contact, insert_deal};
+use crate::test_support::{
+    actor, both_past_the_first_reading, encryption, insert_contact, insert_deal,
+};
 
 const BROKER: &[&str] = &["customer:read", "customer:write"];
 const OWNER: &[&str] = &["customer:read", "customer:write", "customer:manage"];
@@ -284,32 +286,12 @@ async fn the_same_action_at_the_same_time_registers_one_follow_up(pool: PgPool) 
             "assignee_id": me.id,
             "contact_id": ana.id(),
         });
-        // Holds the outbox, the last write of a registration: both requests get past the first reading.
-        let mut holder = pool.begin().await.unwrap();
-        sqlx::query("LOCK TABLE kernel.outbox IN SHARE MODE")
-            .execute(&mut *holder)
-            .await
-            .unwrap();
-        let release = async {
-            let waiting = "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() \
-                 AND wait_event_type = 'Lock'";
-            for _ in 0..500 {
-                let blocked: i64 = sqlx::query_scalar(waiting).fetch_one(&pool).await.unwrap();
-                if blocked == 2 {
-                    break;
-                }
-                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-            }
-            let blocked: i64 = sqlx::query_scalar(waiting).fetch_one(&pool).await.unwrap();
-            holder.rollback().await.unwrap();
-            blocked
-        };
-        let (one, other, blocked) = tokio::join!(
+        let (one, other) = both_past_the_first_reading(
+            &pool,
             send(&app, &broker, "POST", "/follow-ups", body.clone()),
             send(&app, &broker, "POST", "/follow-ups", body.clone()),
-            release,
-        );
-        assert_eq!(blocked, 2);
+        )
+        .await;
         assert_eq!(one.0, 201, "{}", one.1);
         assert_eq!(one, other);
         assert_eq!(stored(&pool).await, (round, round));

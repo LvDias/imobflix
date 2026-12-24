@@ -272,3 +272,37 @@ impl OwnedProperties for NoProperties {
         Ok(ErasedProperties::default())
     }
 }
+
+/// Holds the outbox, the last write of a registration, until both requests wait: neither saw what the other registers.
+pub async fn both_past_the_first_reading<T>(
+    pool: &PgPool,
+    one: impl Future<Output = T>,
+    other: impl Future<Output = T>,
+) -> (T, T) {
+    let mut holder = pool.begin().await.unwrap();
+    sqlx::query("LOCK TABLE kernel.outbox IN SHARE MODE")
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+    let release = async {
+        let mut blocked: i64 = 0;
+        for _ in 0..500 {
+            blocked = sqlx::query_scalar(
+                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() \
+                 AND wait_event_type = 'Lock'",
+            )
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            if blocked == 2 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        holder.rollback().await.unwrap();
+        blocked
+    };
+    let (one, other, blocked) = tokio::join!(one, other, release);
+    assert_eq!(blocked, 2);
+    (one, other)
+}
