@@ -108,5 +108,8 @@ export function renderSignedIn(ui: React.ReactNode, permissions = broker) {
     workspaces: [{ id: "conta", name: "Conta Exemplo", role: "broker", kind: "individual" }],
   });
   client.setQueryDefaults(currentUserKey, { staleTime: Infinity });
-  return { ...render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>), client };
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  return { ...render(ui, { wrapper }), client };
 }

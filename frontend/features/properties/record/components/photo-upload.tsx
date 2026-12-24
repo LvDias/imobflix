@@ -1,9 +1,13 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { FieldProblem } from "@/components/shared/field-problem";
+import { LeaveDialog, useLeaveGuard } from "@/components/shared/leave-dialog";
 import { Button } from "@/components/ui/button";
 import { maxPhotos, photoTypes, usePhotoUploads, type Upload } from "../api/use-photo-uploads";
+
+const notSent = (count: number) => (count === 1 ? "1 foto não foi enviada" : `${count} fotos não foram enviadas`);
 
 // `savedCount` is undefined while the photos load.
 export function PhotoUpload({ propertyId, savedCount }: { propertyId: string; savedCount: number | undefined }) {
@@ -11,16 +15,25 @@ export function PhotoUpload({ propertyId, savedCount }: { propertyId: string; sa
   const buttonRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [left, setLeft] = useState(0);
-  const [status, setStatus] = useState("");
-  const { add, cancel, dismiss, retry, uploads } = usePhotoUploads(propertyId);
+  const [exit, setExit] = useState<string>();
+  const router = useRouter();
+  const { add, cancel, dismiss, outcome, retry, uploads } = usePhotoUploads(propertyId);
   const sending = uploads.filter(({ state }) => state !== "failed");
   const room = maxPhotos - (savedCount ?? maxPhotos) - sending.length;
   const full = room <= 0;
+  const failed = uploads.length - sending.length;
+  const canTryAgain = uploads.filter(({ isFinal, state }) => state === "failed" && !isFinal);
+  useLeaveGuard(sending.length > 0, setExit);
+  if (exit !== undefined && sending.length === 0) setExit(undefined);
+
+  let status = "";
+  if (sending.length > 0) status = `Enviando. ${sending.length === 1 ? "Falta 1 foto" : `Faltam ${sending.length} fotos`}.`;
+  else if (outcome === "cancelled") status = "Envio cancelado. As fotos que já chegaram ficam.";
+  else if (outcome === "finished") status = `Envio terminado.${failed > 0 ? ` ${notSent(failed)}.` : ""}`;
 
   function choose(files: File[]) {
     if (files.length === 0) return;
     setLeft(Math.max(0, files.length - room));
-    setStatus("");
     add(files.slice(0, room));
   }
 
@@ -58,10 +71,21 @@ export function PhotoUpload({ propertyId, savedCount }: { propertyId: string; sa
             onClick={() => {
               buttonRef.current?.focus();
               cancel();
-              setStatus("Envio cancelado. As fotos que já chegaram ficam.");
             }}
           >
             Cancelar envio
+          </Button>
+        )}
+        {canTryAgain.length > 1 && !full && (
+          <Button
+            variant="outline"
+            className="h-11 md:h-9"
+            onClick={() => {
+              buttonRef.current?.focus();
+              retry(canTryAgain.slice(0, room));
+            }}
+          >
+            Tentar todas de novo
           </Button>
         )}
       </div>
@@ -74,11 +98,11 @@ export function PhotoUpload({ propertyId, savedCount }: { propertyId: string; sa
       )}
       {left > 0 && (
         <FieldProblem>
-          {`Cabem ${maxPhotos} fotos por imóvel. ${left === 1 ? "1 foto não foi enviada" : `${left} fotos não foram enviadas`}.`}
+          {`Cabem ${maxPhotos} fotos por imóvel. ${notSent(left)}.`}
         </FieldProblem>
       )}
       <p role="status" className="text-sm empty:sr-only">
-        {sending.length > 0 ? `Enviando. ${sending.length === 1 ? "Falta 1 foto" : `Faltam ${sending.length} fotos`}.` : status}
+        {status}
       </p>
       {uploads.length > 0 && (
         <ul aria-label="Fotos em envio" className="divide-y rounded-md border px-3">
@@ -89,7 +113,7 @@ export function PhotoUpload({ propertyId, savedCount }: { propertyId: string; sa
               canRetry={!full}
               onRetry={() => {
                 buttonRef.current?.focus();
-                retry(upload);
+                retry([upload]);
               }}
               onDismiss={() => {
                 buttonRef.current?.focus();
@@ -99,6 +123,19 @@ export function PhotoUpload({ propertyId, savedCount }: { propertyId: string; sa
           ))}
         </ul>
       )}
+      <LeaveDialog
+        open={exit !== undefined}
+        onStay={() => setExit(undefined)}
+        onLeave={() => {
+          setExit(undefined);
+          if (exit) router.push(exit);
+        }}
+        fallbackFocus={buttonRef}
+        title="Parar o envio das fotos?"
+        description="As fotos que ainda não chegaram não serão enviadas."
+        leaveLabel="Sair"
+        stayLabel="Continuar enviando"
+      />
     </div>
   );
 }

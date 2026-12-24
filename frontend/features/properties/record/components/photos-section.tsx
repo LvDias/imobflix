@@ -7,10 +7,11 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { FieldProblem } from "@/components/shared/field-problem";
-import { rowAfter, useAfterRedraw, useRemovalLanding } from "@/components/shared/focus-next";
+import { focusNext, rowAfter, useAfterRedraw, useRemovalLanding } from "@/components/shared/focus-next";
 import { FormField } from "@/components/shared/form-field";
 import { RecordBlock } from "@/components/shared/record-block";
 import { RecordSection } from "@/components/shared/record-section";
+import { shownElement } from "@/components/shared/shown-element";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,7 +43,16 @@ export function PhotosSection({ property, ...section }: { id: string; title: str
   const [moved, setMoved] = useState("");
   const photos = query.data?.data ?? [];
 
-  async function move(id: string, to: number) {
+  function land(id: string, label: string) {
+    const row = shownElement(`[id="${id}"]`);
+    if (!row) {
+      if (document.activeElement === document.body) headingRef.current?.focus();
+      return;
+    }
+    focusNext(row, row.querySelector<HTMLElement>(`[data-move="${label}"][aria-disabled="false"]`) ?? row);
+  }
+
+  async function move(id: string, label: string, to: number) {
     if (!query.data || moving) return;
     const ids = photos.map((photo) => photo.id).filter((other) => other !== id);
     ids.splice(to, 0, id);
@@ -51,12 +61,12 @@ export function PhotosSection({ property, ...section }: { id: string; title: str
     try {
       await reorder(query.data.meta.version, ids);
       setMoved(`Foto movida para a posição ${to + 1} de ${ids.length}.`);
-      afterRedraw(() => document.getElementById(id)?.focus());
     } catch (error) {
       const changed = error instanceof ApiError && (error.detail?.code === "conflict" || error.status === 422);
       toast.error(changed ? orderChanged : photoFailure(error));
     } finally {
       setMoving(false);
+      afterRedraw(() => land(id, label));
     }
   }
 
@@ -80,7 +90,7 @@ export function PhotosSection({ property, ...section }: { id: string; title: str
                   moving={moving}
                   editor={editorOf(photo.id)}
                   headingRef={headingRef}
-                  onMove={(to) => void move(photo.id, to)}
+                  onMove={(label, to) => void move(photo.id, label, to)}
                 />
               ))}
             </ul>
@@ -113,7 +123,7 @@ function PhotoCard({
   moving: boolean;
   editor: Editor;
   headingRef: React.RefObject<HTMLElement | null>;
-  onMove: (to: number) => void;
+  onMove: (label: string, to: number) => void;
 }) {
   const { caption, id, is_cover, status } = photo;
   const rowRef = useRef<HTMLLIElement>(null);
@@ -147,8 +157,9 @@ function PhotoCard({
         className="h-11 aria-disabled:opacity-50 md:h-9"
         aria-label={`${label} foto ${position}`}
         aria-disabled={off}
+        data-move={label}
         onClick={() => {
-          if (!off) onMove(to);
+          if (!off) onMove(label, to);
         }}
       >
         {label}

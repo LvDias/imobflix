@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { failureText } from "@/components/shared/failure-text";
 import { ApiError } from "@/lib/api/client";
 import { usePhotoWrites, type PhotoKeys } from "./use-photos";
@@ -22,6 +22,8 @@ function fileProblem({ name, size, type }: File) {
   if (size > maxBytes) return "A foto passa de 20 MB.";
 }
 
+const leftThePage = "O envio parou porque você saiu da página.";
+
 export function photoFailure(error: unknown) {
   if (error instanceof ApiError && error.detail?.code.startsWith("photo_")) return error.detail.message;
   return failureText(error instanceof Error ? error : new Error());
@@ -38,16 +40,27 @@ const isRefused = (error: unknown) =>
 export function usePhotoUploads(propertyId: string) {
   const { reload, send } = usePhotoWrites(propertyId);
   const [uploads, setUploads] = useState<Upload[]>([]);
+  const [outcome, setOutcome] = useState<"finished" | "cancelled">();
   const queue = useRef<Upload[]>([]);
   const running = useRef<AbortController>(null);
 
-  useEffect(
-    () => () => {
+  const left = useRef(false);
+  const readAgain = useEffectEvent(() => void reload());
+
+  // Next keeps the page left behind with its state, and runs the effects again when the person comes back.
+  useEffect(() => {
+    if (left.current) readAgain();
+    left.current = false;
+    return () => {
+      if (!running.current) return;
+      left.current = true;
       queue.current = [];
-      running.current?.abort();
-    },
-    [],
-  );
+      running.current.abort();
+      setUploads((all) =>
+        all.map((upload) => (upload.state === "failed" ? upload : { ...upload, state: "failed", problem: leftThePage })),
+      );
+    };
+  }, []);
 
   const change = (action_id: string, part: Partial<Upload>) =>
     setUploads((all) => all.map((upload) => (upload.action_id === action_id ? { ...upload, ...part } : upload)));
@@ -77,16 +90,19 @@ export function usePhotoUploads(propertyId: string) {
       } finally {
         running.current = null;
       }
+      setOutcome((last) => (controller.signal.aborted ? last : queue.current.length === 0 ? "finished" : undefined));
     }
   }
 
   function enqueue(added: Upload[]) {
     queue.current.push(...added);
+    setOutcome(queue.current.length > 0 || running.current ? undefined : "finished");
     void run();
   }
 
   return {
     uploads,
+    outcome,
     add(files: File[]) {
       const batch_id = crypto.randomUUID();
       const added = files.map((file, index): Upload => {
@@ -97,18 +113,19 @@ export function usePhotoUploads(propertyId: string) {
       setUploads((all) => [...all, ...added]);
       enqueue(added.filter(({ problem }) => !problem));
     },
-    retry(upload: Upload) {
-      change(upload.action_id, { state: "waiting", problem: undefined });
-      enqueue([upload]);
+    retry(again: Upload[]) {
+      for (const { action_id } of again) change(action_id, { state: "waiting", problem: undefined });
+      enqueue(again);
     },
     dismiss(action_id: string) {
       queue.current = queue.current.filter((upload) => upload.action_id !== action_id);
       drop(action_id);
     },
     cancel() {
-      const left = queue.current.splice(0).map((upload) => upload.action_id);
+      const waiting = queue.current.splice(0).map((upload) => upload.action_id);
       running.current?.abort();
-      setUploads((all) => all.filter(({ action_id, state }) => state === "failed" && !left.includes(action_id)));
+      setUploads((all) => all.filter(({ action_id, state }) => state === "failed" && !waiting.includes(action_id)));
+      setOutcome("cancelled");
       void reload();
     },
   };

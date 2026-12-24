@@ -159,8 +159,9 @@ As "Falta para fechar": collapsed, "Faltam 4 dados" (`ListTodo`, `aria-expanded`
 The first section. Not designed before the build: the choices below are of the build, for review.
 
 - For who has `property:write`: "Adicionar fotos" (several at once), "Evite fotos com pessoas, placas de carro ou documentos.", and "JPG, PNG ou WebP, até 20 MB cada. Até 40 fotos por imóvel. A primeira é a capa." More than fit: the first ones go, and the page says how many did not.
-- One photo is sent at a time, each with its progress, its problem and "Tentar novamente". One that fails does not stop the others, except when they would fail for the same reason: no space, limit of sending, session. "Cancelar envio" keeps what arrived.
-- Each photo: "Capa" on the first that is ready, "Preparando…" or "Não foi possível preparar esta foto.", the caption, "Antes", "Depois", "Para o início", "Legenda", "Remover" ("Ela será apagada de vez. Não é possível restaurar."). The order is changed by buttons, never only by dragging.
+- One photo is sent at a time, each with its progress, its problem and "Tentar novamente". One that fails does not stop the others, except when they would fail for the same reason: no space, limit of sending, session. "Tentar todas de novo", with two or more, sends them in the order chosen. "Cancelar envio" keeps what arrived. At the end: "Envio terminado.", and "2 fotos não foram enviadas." when some failed.
+- Leaving while it sends asks "Parar o envio das fotos?", also when closing the tab. Whoever comes back finds what did not finish with "O envio parou porque você saiu da página." and "Tentar novamente".
+- Each photo: "Capa" on the first that is ready, "Preparando…" or "Não foi possível preparar esta foto.", the caption, "Antes", "Depois", "Para o início", "Legenda", "Remover" ("Ela será apagada de vez. Não é possível restaurar."). The order is changed by buttons, never only by dragging. The focus stays on the button used, and goes to the photo when that button is off or gone, or to "Fotos" when the photo is gone.
 - An order changed elsewhere: "As fotos deste imóvel mudaram em outro lugar. Confira a ordem e tente de novo.", with the new order on the screen.
 - Who only reads sees the photos and the captions. Empty: "Nenhuma foto."
 

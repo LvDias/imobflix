@@ -12,6 +12,7 @@ export type PhotoKeys = { action_id: string; batch_id: string; place: number };
 const preparingInterval = 3_000;
 // The addresses last 10 minutes.
 const addressLasts = 8 * 60_000;
+const shortestWait = 30_000;
 
 // A new signature would download again a photo that is already on the screen.
 function keepAddresses(next: Omit<Album, "signedAt">, last: Album | undefined): Album {
@@ -39,8 +40,11 @@ export function usePhotos(propertyId: string) {
       if (!data) throw new ApiError(response, error);
       return keepAddresses(data, queryClient.getQueryData<Album>(queryKey));
     },
-    refetchInterval: ({ state }) =>
-      state.data?.data.some(({ status }) => status === "preparing") ? preparingInterval : addressLasts,
+    refetchInterval: ({ state: { data } }) => {
+      if (data?.data.some(({ status }) => status === "preparing")) return preparingInterval;
+      const oldest = Math.min(Date.now(), ...Object.values(data?.signedAt ?? {}));
+      return Math.max(oldest + addressLasts - Date.now(), shortestWait);
+    },
   });
 }
 

@@ -29,7 +29,7 @@ One component per section, in `record/components`. `property-page.tsx` lists the
 
   With `missing: { label, before }` it also has an item in "Falta preencher", which the API does not know: the section calls `onMissing(id, solve)` while something is missing, where `solve` leads to it, and `onMissing(id, null)` when it is not. It says nothing while it loads or after a failure.
 - **A section of properties itself** (photos, for example) enters `sections` and `main` in `property-page.tsx`.
-- **The addresses of the photos** are signed and change in every answer. `use-photos.ts` keeps the ones on the screen for 8 minutes, so that the browser does not download the same picture again. They go in a plain `img`: `next/image` would keep a copy after the photo is removed.
+- **The addresses of the photos** are signed and change in every answer. `use-photos.ts` keeps the ones on the screen for 8 minutes, so that the browser does not download the same picture again, and asks again when the oldest one gets there. They go in a plain `img`: `next/image` would keep a copy after the photo is removed. Accepted limit: the signed route sets no `Cache-Control`, so the browser may keep the picture on disk after the person signs out.
 - **What changed the property outside a section** (owners, photos) invalidates `["properties", "record", id]`: the record, "Falta preencher" and the history come again.
 
 ## A property whose owner was anonymized
