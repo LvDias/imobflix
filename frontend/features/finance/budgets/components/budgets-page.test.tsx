@@ -372,7 +372,8 @@ describe("reserve", () => {
     const card = await reserveCard();
     expect(card).toHaveTextContent(text);
     expect(card).toHaveTextContent("R$ 0,00");
-    expect(card).toHaveTextContent("Nada guardado em investimentos de baixo risco hoje.");
+    expect(card).toHaveTextContent("Nada guardado em investimentos de baixo risco hoje. Lance um para ele contar na reserva.");
+    expect(within(card).getByRole("link", { name: "Lance um" }).getAttribute("href")).toMatch(/^\/financeiro\/lancamentos\?livro=.+&novo=1$/);
     expect(card).not.toHaveTextContent("Gasto médio usado");
   });
 
