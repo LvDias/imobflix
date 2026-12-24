@@ -54,6 +54,14 @@ test("API answers are locked down and never cached", async ({ request }) => {
   expect((await request.post("/api/webhooks/evolution", { data: {} })).status()).toBe(404);
 });
 
+test("a page only takes reads, and a form sent before its page was ready opens the same page", async ({ request }) => {
+  const form = await request.post("/entrar?x=1", { form: { email: "ana@example.com" }, maxRedirects: 0 });
+  expect([form.status(), form.headers().location]).toEqual([303, "?x=1"]);
+  expectCommonHeaders(form);
+  expect((await request.put("/entrar", { data: "x" })).status()).toBe(405);
+  expect((await request.post("/api/sign-in", { data: {}, maxRedirects: 0 })).status()).toBe(403);
+});
+
 test("a write from another site is refused and changes nothing", async ({ context, request }) => {
   await signUpOwner(context, "Ana");
   const forged: Record<string, string>[] = [{}, { Origin: "https://exemplo.invalid" }, { "Sec-Fetch-Site": "cross-site" }];
