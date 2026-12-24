@@ -157,6 +157,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         pair: [&Contact; 2],
     ) -> Result<(), UseCaseError> {
         let mut conn = self.pool.acquire().await?;
+        refuse_held(&mut conn, scope, &pair.map(Contact::id)).await?;
         data_facts::owner_of_pair(&mut conn, scope, pair).await?;
         Ok(())
     }
@@ -179,9 +180,6 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         let (workspace_id, kept_id, removed_id) =
             (before.workspace_id(), before.id(), removed.id());
         let now = clock::now();
-        let mut conn = self.pool.acquire().await?;
-        refuse_held(&mut conn, scope, &[kept_id, removed_id]).await?;
-        drop(conn);
         // Read again under the locks: a change of either raises the version, checked below.
         let receivers: Vec<Uuid> = sqlx::query_scalar(
             "SELECT member_id FROM customers.contacts, \

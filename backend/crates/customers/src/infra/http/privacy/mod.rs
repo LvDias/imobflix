@@ -116,7 +116,7 @@ fn merge_request(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No customer:manage, no customer:document or no workspace yet; in an agency, a broker compares only what they brought", body = ErrorBody),
         (status = 404, description = "One of them is not in this workspace", body = ErrorBody),
-        (status = 409, description = "One of them changed meanwhile: read both again; or refused, in an agency, for the same origins that refuse the merge", body = ErrorBody),
+        (status = 409, description = "One of them changed meanwhile: read both again; or refused, in an agency, for the same origins that refuse the merge, or because one of them is in a held deal", body = ErrorBody),
         (status = 422, description = "Field other_id: it is the same record", body = ErrorBody),
     )
 )]

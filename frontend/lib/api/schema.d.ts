@@ -9688,7 +9688,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description One of them changed meanwhile: read both again; or refused, in an agency, for the same origins that refuse the merge */
+            /** @description One of them changed meanwhile: read both again; or refused, in an agency, for the same origins that refuse the merge, or because one of them is in a held deal */
             409: {
                 headers: {
                     [name: string]: unknown;

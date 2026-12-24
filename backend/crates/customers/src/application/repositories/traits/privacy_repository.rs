@@ -147,7 +147,8 @@ pub struct RemovedContact {
 pub trait PrivacyRepository: Send + Sync {
     async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<Contact>, UseCaseError>;
 
-    /// Before telling anything about the two: who may not merge them learns nothing.
+    /// Before telling anything about the two: who may not merge them learns nothing. One in a held
+    /// deal is refused first, whatever the origins.
     async fn refuse_other_origins(
         &self,
         scope: Scope,

@@ -8,7 +8,7 @@ All need `customer:manage` (owner and admin) and the web channel. In an agency, 
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /contacts/{id}/merge-comparison` | the same as the merge; also needs `customer:document` | `different`: `document`, `rg` or none. What both have and is not equal, never a number nor its ending. In an agency, refused by origin like the merge, before comparing |
+| `POST /contacts/{id}/merge-comparison` | the same as the merge; also needs `customer:document` | `different`: `document`, `rg` or none. What both have and is not equal, never a number nor its ending. In an agency, refused like the merge, first when one is in a held deal and then by origin, before comparing |
 | `POST /contacts/{id}/merge` | `version`, `other_id`, `other_version` | `{ id, version }` of the one that stays (`{id}`) |
 | `POST /contacts/{id}/exports` | none; also needs `customer:document` | everything kept about the person, as JSON; the browser saves the file |
 | `GET /contacts/{id}/anonymize` | none | `deals_with_other_people` (`id`, `property_title`, `is_removed`), to show before confirming |
