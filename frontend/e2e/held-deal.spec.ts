@@ -391,6 +391,16 @@ for (const width of [360, 1280]) {
     });
   }
 
+  test(`a description typed while the deal is released does not hold the page at ${width}px`, async ({ page, context }) => {
+    await serveLeaving(context, { delay: 2_500 });
+    const { questions, before } = await visit(page, dealPath, width);
+    await end(page, "release");
+    await describe(page);
+    await expect.soft(page.getByText(/^Negócio liberado\..*Confira antes de repetir\.$/)).toBeVisible();
+    expect.soft(questions).toEqual([]);
+    await expectForgotten(page, before);
+  });
+
   test(`losing from the board forgets the customer at ${width}px`, async ({ page, context }) => {
     await serveLeaving(context);
     const { questions, before } = await visit(page, "/negocios", width);
