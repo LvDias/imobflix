@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { formatDateTime } from "@/components/shared/date-time";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { failureText } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { PasswordField } from "@/components/shared/password-field";
 import { SupportContact } from "@/components/shared/support-contact";
@@ -82,7 +82,7 @@ function OwnData({ conversationsLink, onClose }: FormProps) {
   const twoFactor = useTwoFactor();
   if (copy.data?.available_at) {
     return (
-      <div ref={focusOnMount} tabIndex={-1} className="space-y-4">
+      <div ref={focusOnPage} tabIndex={-1} className="space-y-4">
         <p className="text-sm">
           <strong>Disponível a partir de {formatDateTime(copy.data.available_at)}.</strong> Sua senha, e-mail ou celular
           mudou há pouco, e esperamos um dia para proteger os seus dados.
@@ -100,7 +100,7 @@ function OwnData({ conversationsLink, onClose }: FormProps) {
   }
   if (copy.isFetching || twoFactor.isFetching) {
     return (
-      <div ref={focusOnMount} tabIndex={-1} aria-busy="true" className="space-y-3">
+      <div ref={focusOnPage} tabIndex={-1} aria-busy="true" className="space-y-3">
         <span className="sr-only">Carregando…</span>
         <Skeleton className="h-16 w-full" />
         <Skeleton className="h-11 w-full" />

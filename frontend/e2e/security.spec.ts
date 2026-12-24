@@ -483,4 +483,30 @@ for (const width of [360, 1280]) {
     };
     await answerUnderTheChat({ page, context }, answer, () => button(page, "Baixar meus dados").click());
   });
+
+  test(`the wait of 24 hours replacing the sent form under the open chat leaves the focus in it at ${width}px`, async ({
+    page,
+    context,
+  }) => {
+    let isOnHold = false;
+    const answer = {
+      path: "**/api/me/data-copy",
+      landing: "Disponível a partir de 25/12/2026 14:05.",
+      refusal: (route: Route) => {
+        isOnHold = true;
+        return refuse(route, 429, "data_copy_on_hold");
+      },
+      width,
+    };
+    await answerUnderTheChat({ page, context }, answer, async () => {
+      await context.route("**/api/me/data-copy", (route) =>
+        route.request().method() === "GET" && isOnHold
+          ? route.fulfill({ json: { data: { available_at: "2026-12-25T17:05:00Z" } } })
+          : route.fallback(),
+      );
+      await button(page, "Baixar meus dados").click();
+      await page.getByLabel("Senha atual").fill("senha");
+      await page.keyboard.press("Enter");
+    });
+  });
 }
