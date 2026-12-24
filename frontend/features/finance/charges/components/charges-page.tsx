@@ -20,7 +20,7 @@ export function ChargesPage() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   return (
     <FinancePage
-      title="Avisos"
+      title="Cobranças"
       description="Cobranças que se repetem e quando pagar cada uma."
       actions={<NewChargeButton showFrom={sheet.showFrom} />}
       skeleton={<ChargesSkeleton />}

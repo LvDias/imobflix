@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Delayed } from "@/components/shared/delayed";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
+import { retryAdvice } from "@/components/shared/failure-text";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { SettingsBackLink } from "@/components/shared/settings-back-link";
@@ -113,7 +114,7 @@ function QueryError({ error, retrying, onRetry }: { error: Error; retrying: bool
       />
     );
   }
-  return <ErrorState description="Verifique sua conexão e tente novamente." onRetry={onRetry} retrying={retrying} />;
+  return <ErrorState description={retryAdvice(error)} onRetry={onRetry} retrying={retrying} />;
 }
 
 function AuditSkeleton() {

@@ -8,7 +8,7 @@ import { newAccounts, newAccountsFor, type AccountKind } from "@/components/shar
 import { DocumentField } from "@/components/shared/document-field";
 import { documentLabels, invalidDocument, isValidDocument } from "@/components/shared/document-number";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, retryAdvice } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { PageHeader } from "@/components/shared/page-header";
@@ -25,7 +25,6 @@ import type { components } from "@/lib/api/schema";
 import { replaceDocument, signInPath, signOut, useCurrentUser } from "@/lib/session";
 import { useCreateWorkspace } from "../api/use-create-workspace";
 import { AccountReady } from "./account-ready";
-import { profilePath } from "./profile-path";
 
 const name = z
   .string()
@@ -115,7 +114,7 @@ export function CreateWorkspacePage({ kind }: { kind?: AccountKind }) {
       />
       {error && !signedOut && !user ? (
         <ErrorState
-          description="Verifique sua conexão e tente novamente."
+          description={retryAdvice(error)}
           onRetry={() => void refetch()}
           retrying={isFetching}
         />
@@ -237,7 +236,7 @@ function WorkspaceForm({
       return;
     }
     if (fixedKind) onCreated(created);
-    else replaceDocument(profilePath, "Conta criada. Agora complete seu perfil.");
+    else replaceDocument("/", "Conta criada.");
   });
 
   return (

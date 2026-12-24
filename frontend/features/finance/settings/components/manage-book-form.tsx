@@ -50,7 +50,7 @@ function Fields({ book, members, headingRef, onClose }: Props & { members: Finan
       removal={{
         label: "Excluir livro",
         title: `Excluir ${opened.name}?`,
-        description: "O livro sai da lista para todos.",
+        description: "O livro sai da lista para todos, e não dá para desfazer. Só um livro vazio pode ser excluído.",
         confirmLabel: "Excluir livro",
         done: "Livro excluído.",
         run: async () => {

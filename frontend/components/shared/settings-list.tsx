@@ -31,8 +31,8 @@ export function SettingsRow({ label, href, icon: Icon, description }: SettingsIt
 
 function profileDescription(missingItems: number) {
   if (missingItems === 0) return "Seus dados profissionais.";
-  if (missingItems === 1) return "Falta 1 item para publicar imóveis.";
-  return `Faltam ${missingItems} itens para publicar imóveis.`;
+  if (missingItems === 1) return "Falta 1 item no seu perfil.";
+  return `Faltam ${missingItems} itens no seu perfil.`;
 }
 
 export function SettingsList({

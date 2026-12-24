@@ -61,7 +61,7 @@ Button "Reabrir negócio". Toast "Negócio reaberto.". The reason enters the his
 
 ## States
 
-- **Loading** (checking what is missing): skeleton of section 2; the fields above already work, and "Fechar negócio" waits. **Error:** "Não foi possível verificar o que falta." + "Tentar de novo".
+- **Loading** (checking what is missing): skeleton of section 2; the fields above already work, and "Fechar negócio" waits. **Error:** "Não foi possível verificar o que falta." + "Tentar novamente".
 - **Network failure on confirm:** form alert with the shared text; the sheet stays. Trying again is safe.
 - Empty: not applicable.
 

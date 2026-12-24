@@ -70,8 +70,8 @@ describe("HomeBlock", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível carregar.");
     expect(await screen.findByText("Bia")).toBeInTheDocument();
     fails = false;
-    await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
-    expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
     expect(await screen.findByText("Carregando…")).toBeInTheDocument();
     answer();
     expect(await screen.findByText("Ligar")).toBeInTheDocument();

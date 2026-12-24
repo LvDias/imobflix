@@ -124,7 +124,7 @@ describe("ResetPage", () => {
 
   it.each([
     ["429", () => fail(429, null, "Erro", { "Retry-After": "60" }), "Muitas tentativas. Tente de novo em 1 minuto."],
-    ["5xx", () => fail(500), "Não foi possível concluir. Verifique sua conexão e tente de novo."],
+    ["5xx", () => fail(500), "Não foi possível concluir. O problema é nosso, não da sua conexão. Tente de novo em alguns minutos."],
     ["network failure", () => HttpResponse.error(), "Não foi possível concluir. Verifique sua conexão e tente de novo."],
   ])("on a %s says why and keeps the password", async (_name, answer, text) => {
     mockResets(answer);

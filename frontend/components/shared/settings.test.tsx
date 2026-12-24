@@ -47,9 +47,9 @@ describe("SettingsList", () => {
     const { rerender } = render(<SettingsList permissions={[]} />);
     expect(screen.getByText("Seus dados profissionais.")).toBeInTheDocument();
     rerender(<SettingsList permissions={[]} missingProfileItems={1} />);
-    expect(screen.getByText("Falta 1 item para publicar imóveis.")).toBeInTheDocument();
+    expect(screen.getByText("Falta 1 item no seu perfil.")).toBeInTheDocument();
     rerender(<SettingsList permissions={[]} missingProfileItems={3} />);
-    expect(screen.getByText("Faltam 3 itens para publicar imóveis.")).toBeInTheDocument();
+    expect(screen.getByText("Faltam 3 itens no seu perfil.")).toBeInTheDocument();
   });
 });
 

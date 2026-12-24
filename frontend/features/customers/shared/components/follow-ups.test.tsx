@@ -161,6 +161,47 @@ describe("follow-ups", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Novo follow-up" })).toHaveFocus());
   });
 
+  it("leads to registering a customer that the search does not find, without losing the form", async () => {
+    let people: Awaited<ReturnType<FollowUpSource["searchContacts"]>> = [];
+    const again = heldRequest();
+    const searchContacts = vi.fn(async () => {
+      if (searchContacts.mock.calls.length > 1) await again.held;
+      return people;
+    });
+    renderSignedIn(<Example change={{ searchContacts }} />, ["customer:read", "customer:write"]);
+    await press("Novo follow-up");
+    await userEvent.type(await screen.findByRole("searchbox", { name: "Buscar cliente" }), "bia");
+    const link = await screen.findByRole("link", { name: "Cadastre em Clientes antes. (abre em nova aba)" });
+    expect(link).toHaveAttribute("href", "/clientes?novo=1");
+    expect(link).toHaveAttribute("target", "_blank");
+    people = [{ ...bia, profiles: [] }];
+    act(() => link.focus());
+    // Back from the other tab: the link stays while the search is read again.
+    act(() => void document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+    await waitFor(() => expect(searchContacts).toHaveBeenCalledTimes(2));
+    expect(link).toHaveFocus();
+    again.release();
+    expect(await screen.findByRole("button", { name: /Bia Inventada/ })).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Buscar cliente" })).toHaveFocus();
+  });
+
+  it("does not say that there is no deal while they load, and saving waits for them", async () => {
+    const { held, release } = heldRequest();
+    const create = vi.fn(async () => {});
+    renderSignedIn(<Example change={{ create, openDeals: () => held.then(() => []) }} fixed={{ contact: bia }} />);
+    await press("Novo follow-up");
+    expect(await screen.findByRole("option", { name: "Carregando…" })).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: "Ana Exemplo (você)" })).toBeChecked();
+    await userEvent.type(screen.getByLabelText("O que fazer?"), "Marcar visita");
+    await press("Amanhã");
+    await press("Salvar");
+    expect(await screen.findByRole("button", { name: "Salvando…" })).toBeInTheDocument();
+    expect(create).not.toHaveBeenCalled();
+    release();
+    await closed();
+    expect(create).toHaveBeenCalledOnce();
+  });
+
   describe("saved before the members arrive", () => {
     const self = member("membro-ana", "Ana Exemplo", true);
     const caio = member("membro-caio", "Caio Teste");
@@ -206,7 +247,7 @@ describe("follow-ups", () => {
       await press("Salvar");
       release();
       expect(await screen.findByText("Escolha o responsável.")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
       expect(screen.getByLabelText("O que fazer?")).toHaveValue("Marcar visita");
       expect(create).not.toHaveBeenCalled();
     });
