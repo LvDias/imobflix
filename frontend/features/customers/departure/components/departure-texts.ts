@@ -1,0 +1,50 @@
+import { formatDay } from "@/features/customers/shared/components/dates";
+import type { Amounts, HeldDeal } from "../api/use-departure";
+
+export const dealName = (title: string | null | undefined) => title || "Negócio sem imóvel definido";
+export const unseenDeal = "Negócio que você não acompanha mais";
+export const unseenCustomer = "Cliente que você não atende mais";
+// Always there, with the same words: it must not tell whether there is anything else. Only in the sheet of a customer.
+export const mayBeMore = "Pode haver outros dados que você não via. Eles também ficam na imobiliária.";
+
+export function customersText(count: number) {
+  if (count === 0) return "Nenhum cliente";
+  return `${count} ${count === 1 ? "cliente" : "clientes"}`;
+}
+
+export const dealsText = (count: number) => `${count} ${count === 1 ? "negócio" : "negócios"}`;
+
+export function amountsText({ customers, deals }: Amounts) {
+  if (customers === 0 && deals === 0) return customersText(0);
+  if (deals === 0) return customersText(customers);
+  if (customers === 0) return dealsText(deals);
+  return `${customersText(customers)} e ${dealsText(deals)}`;
+}
+
+// What the broker reads about themselves. "que você vê" is always written, so it tells nothing about other deals.
+export const seenDealsText = (count: number) =>
+  `${count === 0 ? "Nenhum negócio" : dealsText(count)} que você vê`;
+
+export const firstOnesText = (shown: number, total: number) =>
+  total > shown ? `Mostrando ${shown} de ${total}.` : undefined;
+
+const recorded = {
+  proposal: "registrou uma proposta",
+  documentation: "pôs o negócio em Documentação",
+};
+const ending = {
+  proposal: "a retirou",
+  documentation: "o tirou de lá",
+};
+
+// `who`: "Você", or the name of the person who is being removed.
+export function reasonText({ reason, recorded_on, ended_on, ended_as }: HeldDeal["reasons"][number], who: string) {
+  if (!ended_on) return `${who} ${recorded[reason]} em ${formatDay(recorded_on)}.`;
+  const how =
+    ended_as === "lost"
+      ? "marcou o negócio como perdido"
+      : ended_as === "removed"
+        ? "removeu o negócio"
+        : ending[reason];
+  return `${who} ${recorded[reason]} e ${how} em ${formatDay(ended_on)}, há menos de 30 dias.`;
+}

@@ -6,9 +6,12 @@ use shared_kernel::{Actor, AuditAction, OutboxEvent, UseCaseError, clock};
 use time::Date;
 use uuid::Uuid;
 
-use crate::application::audit::deal_event;
+use crate::application::audit::{deal_event, erasure_request_event};
+use crate::application::ports::MemberDirectory;
 use crate::application::queries::{DealQuery, MissingToClose};
-use crate::application::repositories::traits::{DealOutcome, DealRepository, StageRepository};
+use crate::application::repositories::traits::{
+    DealOutcome, DealRepository, RequestsToErase, StageRepository,
+};
 use crate::enterprise::entities::{Closing, Deal, DealData, DealEnding, HistoryChange, Property};
 use crate::enterprise::value_objects::{Fee, MissingDealField, StageKind};
 
@@ -21,6 +24,7 @@ pub struct CloseDealRequest {
     pub sale_value_cents: Option<i64>,
     pub fee: Option<Fee>,
     pub closed_on: Option<Date>,
+    pub erasure_request_ids: Vec<Uuid>,
 }
 
 pub enum ClosingAttempt {
@@ -36,6 +40,7 @@ pub struct CloseDealUseCase {
     stage_repository: Arc<dyn StageRepository>,
     deal_repository: Arc<dyn DealRepository>,
     deal_query: Arc<dyn DealQuery>,
+    members: Arc<dyn MemberDirectory>,
 }
 
 impl CloseDealUseCase {
@@ -43,11 +48,13 @@ impl CloseDealUseCase {
         stage_repository: Arc<dyn StageRepository>,
         deal_repository: Arc<dyn DealRepository>,
         deal_query: Arc<dyn DealQuery>,
+        members: Arc<dyn MemberDirectory>,
     ) -> Self {
         Self {
             stage_repository,
             deal_repository,
             deal_query,
+            members,
         }
     }
 
@@ -145,6 +152,8 @@ impl CloseDealUseCase {
             OutboxEvent::new(workspace_id, DEAL_CLOSED, payload),
             deal_event(actor, AuditAction::Updated, Some(before), &after)?,
         ];
+        let people = self.members.list(workspace_id).await?.into();
+        let audit = |change| erasure_request_event(actor, "deal_closed", change);
         let outcome = DealOutcome {
             before,
             after: &after,
@@ -154,6 +163,11 @@ impl CloseDealUseCase {
                 .map(|detail| (detail.party.contact_id, detail.version))
                 .collect(),
             events: &events,
+            requests: Some(RequestsToErase {
+                people,
+                shown: request.erasure_request_ids,
+                audit: &audit,
+            }),
         };
         self.deal_repository
             .conclude(actor.into(), outcome, actor.user_id())

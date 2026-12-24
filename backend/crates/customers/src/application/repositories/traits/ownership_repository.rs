@@ -49,6 +49,7 @@ pub trait OwnershipRepository: Send + Sync {
     async fn list_reviews(
         &self,
         scope: Scope,
+        owner_member_id: Option<Uuid>,
         page: PageRequest,
     ) -> Result<(Vec<OwnershipReview>, u64), UseCaseError>;
 

@@ -213,6 +213,17 @@ describe("Timeline", () => {
       [{ kind: "deal_lost", reason: "price" }, "Negócio perdido: Preço"],
       [{ kind: "deal_lost", reason: "other", text: "Mudou de cidade" }, "Negócio perdido: Mudou de cidade"],
       [{ kind: "deal_reopened", reason: "Valor errado" }, "Negócio reaberto: Valor errado"],
+      [{ kind: "ownership_requested", to: "agency" }, "Pedido para passar o cliente para a imobiliária"],
+      [
+        { kind: "ownership_answered", to: "broker", status: "refused" },
+        "Pedido para passar o cliente para o responsável: recusado",
+      ],
+      [{ kind: "contact_edited", fields: ["whatsapp", "novo_campo", "document"] }, "Cadastro alterado: WhatsApp, CPF ou CNPJ"],
+      [{ kind: "contact_edited", fields: ["novo_campo"] }, "Cadastro alterado"],
+      [{ kind: "contact_merged" }, "Outro cadastro unido a este"],
+      [{ kind: "contact_assigned" }, "Responsável pelo cliente alterado"],
+      [{ kind: "deal_edited", fields: ["due_on", "fee"] }, "Negócio alterado: prazo, honorários"],
+      [{ kind: "deal_edited", fields: [] }, "Negócio alterado"],
     ];
     for (const [change, text] of changes) expect(historyText(change)).toBe(text);
   });

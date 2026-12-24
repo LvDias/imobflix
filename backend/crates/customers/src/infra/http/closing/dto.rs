@@ -23,6 +23,8 @@ pub struct CloseDealBody {
     fee: Option<FeeBody>,
     #[serde(default, with = "iso_date::option")]
     closed_on: Option<Date>,
+    /// The erasure_request_ids of the deal that the page warned about. A request left out is asked about instead of held.
+    erasure_request_ids: Option<Vec<Uuid>>,
 }
 
 impl CloseDealBody {
@@ -34,6 +36,7 @@ impl CloseDealBody {
             sale_value_cents: self.sale_value_cents,
             fee: self.fee.map(TryInto::try_into).transpose()?,
             closed_on: self.closed_on,
+            erasure_request_ids: self.erasure_request_ids.unwrap_or_default(),
         })
     }
 }

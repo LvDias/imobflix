@@ -1,0 +1,171 @@
+use std::sync::{Arc, Mutex, PoisonError};
+
+use auth::{RateLimit, RateLimiter};
+use axum::extract::{MatchedPath, Request, State};
+use axum::middleware::{self, Next};
+use axum::response::Response;
+use axum::{RequestExt, Router};
+use shared_kernel::{Actor, UseCaseError, clock};
+use time::Duration;
+use uuid::Uuid;
+
+pub const FILE_ROUTES: [(&str, &str, Option<&str>); 5] = [
+    ("POST", "/api/contact-documents", Some("customer:document")),
+    (
+        "POST",
+        "/api/contacts/{id}/erasure-requests",
+        Some("customer:manage"),
+    ),
+    (
+        "POST",
+        "/api/erasure-requests/{id}/attachment",
+        Some("customer:manage"),
+    ),
+    ("PUT", "/api/profile/photo", None),
+    ("PUT", "/api/profile/creci-card", None),
+];
+const RETRY_WHEN_BUSY: Duration = Duration::seconds(30);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UploadLimits {
+    pub per_person_per_day: usize,
+    pub per_account_per_day: usize,
+    pub at_once: usize,
+    pub at_once_per_account: usize,
+    pub at_once_per_person: usize,
+    pub seconds: usize,
+}
+
+impl Default for UploadLimits {
+    fn default() -> Self {
+        Self {
+            per_person_per_day: 200,
+            per_account_per_day: 1_000,
+            at_once: 10,
+            at_once_per_account: 3,
+            at_once_per_person: 2,
+            seconds: 120,
+        }
+    }
+}
+
+struct Uploads {
+    limits: UploadLimits,
+    limiter: Arc<RateLimiter>,
+    in_progress: Mutex<Vec<Sender>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Sender {
+    user_id: Uuid,
+    workspace_id: Uuid,
+}
+
+struct Slot {
+    uploads: Arc<Uploads>,
+    sender: Sender,
+}
+
+impl Slot {
+    fn take(uploads: &Arc<Uploads>, sender: Sender) -> Result<Self, UseCaseError> {
+        let limits = uploads.limits;
+        let mut in_progress = uploads
+            .in_progress
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let count = |same: fn(&Sender, &Sender) -> bool| {
+            let sending = in_progress.iter().filter(|other| same(other, &sender));
+            sending.count()
+        };
+        if in_progress.len() >= limits.at_once
+            || count(|a, b| a.workspace_id == b.workspace_id) >= limits.at_once_per_account
+            || count(|a, b| a.user_id == b.user_id) >= limits.at_once_per_person
+        {
+            return Err(UseCaseError::RateLimited {
+                retry_after: RETRY_WHEN_BUSY,
+            });
+        }
+        in_progress.push(sender);
+        Ok(Self {
+            uploads: uploads.clone(),
+            sender,
+        })
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        let mut in_progress = self
+            .uploads
+            .in_progress
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(position) = in_progress.iter().position(|other| *other == self.sender) {
+            in_progress.swap_remove(position);
+        }
+    }
+}
+
+pub fn limit(api: Router, limits: UploadLimits, limiter: Arc<RateLimiter>) -> Router {
+    let uploads = Arc::new(Uploads {
+        limits,
+        limiter,
+        in_progress: Mutex::default(),
+    });
+    api.layer(middleware::from_fn_with_state(uploads, before_the_body))
+}
+
+async fn before_the_body(
+    State(uploads): State<Arc<Uploads>>,
+    mut request: Request,
+    next: Next,
+) -> Result<Response, UseCaseError> {
+    let Some(permission) = file_route(&request) else {
+        return Ok(next.run(request).await);
+    };
+    let actor = request.extract_parts::<Actor>().await?;
+    if let Some(permission) = permission {
+        actor.require(permission)?;
+    }
+    let sender = Sender {
+        user_id: actor.user_id(),
+        workspace_id: actor.workspace_id(),
+    };
+    let _slot = Slot::take(&uploads, sender)?;
+    let per_person = RateLimit::daily(
+        "app.file_uploads_per_user",
+        uploads.limits.per_person_per_day,
+    );
+    let per_account = RateLimit::daily(
+        "app.file_uploads_per_workspace",
+        uploads.limits.per_account_per_day,
+    );
+    let _ = uploads
+        .limiter
+        .reserve(
+            &[
+                (per_person, &actor.user_id().to_string()),
+                (per_account, &actor.workspace_id().to_string()),
+            ],
+            clock::now(),
+        )
+        .await?;
+    let deadline = std::time::Duration::from_secs(uploads.limits.seconds as u64);
+    tokio::time::timeout(deadline, next.run(request))
+        .await
+        .map_err(|_| {
+            UseCaseError::validation(
+                "file",
+                "O envio demorou demais. Tente de novo com uma internet melhor ou um arquivo menor.",
+            )
+        })
+}
+
+fn file_route(request: &Request) -> Option<Option<&'static str>> {
+    let path = request.extensions().get::<MatchedPath>()?.as_str();
+    let method = request.method().as_str();
+    FILE_ROUTES
+        .iter()
+        .find(|route| (route.0, route.1) == (method, path))
+        .map(|route| route.2)
+}

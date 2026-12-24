@@ -564,10 +564,6 @@ async fn every_route_needs_a_session_a_workspace_and_the_same_origin(pool: PgPoo
 async fn the_document_comes_from_the_individual_account_whichever_is_active(pool: PgPool) {
     let (ana, _) = ana_and_bia(&pool).await;
     let expected = ana.get().await["private"]["document"].clone();
-    sqlx::query("DROP INDEX auth.members_user_key")
-        .execute(&pool)
-        .await
-        .unwrap();
     let second = insert_agency(&pool, "11222333000181").await;
     sqlx::query("UPDATE auth.workspaces SET created_at = '2020-01-01' WHERE id = $1")
         .bind(second)

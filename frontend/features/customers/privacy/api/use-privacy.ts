@@ -64,14 +64,6 @@ export function useRemovedContacts(text: string, page: number, enabled: boolean)
   });
 }
 
-export function useAnonymizationPreview(id: string) {
-  return useQuery({
-    queryKey: ["customers", "anonymization-preview", id],
-    queryFn: ({ signal }) => answer(api.GET("/api/contacts/{id}/anonymize", { params: { path: { id } }, signal })),
-    gcTime: 0,
-  });
-}
-
 export async function anonymizeContact(id: string, name: string): Promise<{ retention?: Retention }> {
   const { error, response } = await api.POST("/api/contacts/{id}/anonymize", {
     params: { path: { id } },

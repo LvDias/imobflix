@@ -7,7 +7,8 @@ import { useForm } from "react-hook-form";
 import { FormField } from "@/components/shared/form-field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { useFiles } from "@/features/customers/shared/api/use-files";
+import { useFiles, type CustomerFile } from "@/features/customers/shared/api/use-files";
+import { AskErasureProvider } from "@/features/customers/shared/components/ask-erasure";
 import { DocumentUpload } from "@/features/customers/shared/components/document-upload";
 import { FileList } from "@/features/customers/shared/components/file-list";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
@@ -23,42 +24,46 @@ export function FilesSection({ deal, ...section }: { id: string; title: string; 
   const [chosen, setChosen] = useState("");
   const { query, uploadTo, reload, remove } = useFiles({ deal_id: deal.id });
   const owner = deal.parties.find(({ contact_id }) => contact_id === chosen)?.contact_id;
+  const nameOf = (file: CustomerFile) => deal.parties.find(({ contact_id }) => contact_id === file.contact_id)?.name;
   return (
-    <RecordSection {...section} headingRef={headingRef}>
-      <Contract deal={deal} headingRef={headingRef} />
-      <RecordBlock query={query} headingRef={headingRef}>
-        {(files) => (
-          <>
-            <FileList
-              files={files}
-              headingRef={headingRef}
-              onRemove={remove}
-              onGone={reload}
-              details={(file) => {
-                const name = deal.parties.find(({ contact_id }) => contact_id === file.contact_id)?.name;
-                return name && <p className="text-muted-foreground wrap-anywhere">De {name}</p>;
-              }}
-            />
-            <div className="border-t pt-4">
-              <DocumentUpload savedCount={files.length} upload={uploadTo({ deal_id: deal.id, contact_id: owner })}>
-                <FormField label="De quem é?">
-                  {(control) => (
-                    <NativeSelect {...control} value={owner ?? ""} onChange={(event) => setChosen(event.target.value)}>
-                      <NativeSelectOption value="">Do negócio</NativeSelectOption>
-                      {deal.parties.map(({ contact_id, name }) => (
-                        <NativeSelectOption key={contact_id} value={contact_id}>
-                          {name}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                  )}
-                </FormField>
-              </DocumentUpload>
-            </div>
-          </>
-        )}
-      </RecordBlock>
-    </RecordSection>
+    <AskErasureProvider headingRef={headingRef}>
+      <RecordSection {...section} headingRef={headingRef}>
+        <Contract deal={deal} headingRef={headingRef} />
+        <RecordBlock query={query} headingRef={headingRef}>
+          {(files) => (
+            <>
+              <FileList
+                files={files}
+                headingRef={headingRef}
+                onRemove={remove}
+                onGone={reload}
+                nameOf={nameOf}
+                details={(file) => {
+                  const name = nameOf(file);
+                  return name && <p className="text-muted-foreground wrap-anywhere">De {name}</p>;
+                }}
+              />
+              <div className="border-t pt-4">
+                <DocumentUpload savedCount={files.length} upload={uploadTo({ deal_id: deal.id, contact_id: owner })}>
+                  <FormField label="De quem é?">
+                    {(control) => (
+                      <NativeSelect {...control} value={owner ?? ""} onChange={(event) => setChosen(event.target.value)}>
+                        <NativeSelectOption value="">Do negócio</NativeSelectOption>
+                        {deal.parties.map(({ contact_id, name }) => (
+                          <NativeSelectOption key={contact_id} value={contact_id}>
+                            {name}
+                          </NativeSelectOption>
+                        ))}
+                      </NativeSelect>
+                    )}
+                  </FormField>
+                </DocumentUpload>
+              </div>
+            </>
+          )}
+        </RecordBlock>
+      </RecordSection>
+    </AskErasureProvider>
   );
 }
 

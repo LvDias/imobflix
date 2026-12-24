@@ -15,7 +15,9 @@ use uuid::Uuid;
 use crate::application::book_access::BookAccess;
 use crate::application::entry_batch::EntryBatch;
 use crate::application::entry_details::EntryDetails;
-use crate::application::repositories::traits::{EntryListRepository, EntryRepository};
+use crate::application::repositories::traits::{
+    EntryListRepository, EntryRepository, InvoiceRepository,
+};
 use crate::enterprise::entities::Entry;
 use crate::enterprise::value_objects::{Amount, EntryStatus, Frequency, PaymentMethod};
 
@@ -38,6 +40,7 @@ pub struct EntryDesk {
     book_access: BookAccess,
     entry_repository: Arc<dyn EntryRepository>,
     entry_list_repository: Arc<dyn EntryListRepository>,
+    invoice_repository: Arc<dyn InvoiceRepository>,
 }
 
 impl EntryDesk {
@@ -45,11 +48,13 @@ impl EntryDesk {
         book_access: BookAccess,
         entry_repository: Arc<dyn EntryRepository>,
         entry_list_repository: Arc<dyn EntryListRepository>,
+        invoice_repository: Arc<dyn InvoiceRepository>,
     ) -> Self {
         Self {
             book_access,
             entry_repository,
             entry_list_repository,
+            invoice_repository,
         }
     }
 
@@ -76,11 +81,6 @@ impl EntryDesk {
         Ok(entry)
     }
 
-    async fn visible_books(&self, actor: &Actor) -> Result<Vec<Uuid>, UseCaseError> {
-        let books = self.book_access.list(actor).await?;
-        Ok(books.iter().map(|book| book.id()).collect())
-    }
-
     async fn hidden_transfers(
         &self,
         actor: &Actor,
@@ -90,10 +90,11 @@ impl EntryDesk {
             .iter()
             .filter_map(|entry| entry.data().transfer_id)
             .collect();
-        if transfer_ids.is_empty() {
+        let Some(entry) = entries.first().filter(|_| !transfer_ids.is_empty()) else {
             return Ok(HashSet::new());
-        }
-        let visible_books = self.visible_books(actor).await?;
+        };
+        let visible_books = self.book_access.transfer_sides(actor, entry.book_id());
+        let visible_books = visible_books.await?;
         let hidden = self
             .entry_list_repository
             .transfers_with_hidden_side(actor.workspace_id(), &visible_books, &transfer_ids)
