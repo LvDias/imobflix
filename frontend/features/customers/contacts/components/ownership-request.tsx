@@ -14,6 +14,7 @@ import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { shownElement } from "@/components/shared/shown-element";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -129,7 +130,7 @@ export function OwnershipRequestPart({
             contact={contact}
             origin={origin}
             onSaved={() => {
-              asking.landOn(() => document.getElementById(noticeId));
+              asking.landOn(() => shownElement(`#${noticeId}`));
               onSaved();
             }}
           />
@@ -177,7 +178,7 @@ function RequestNotice({
   // A question closed by itself leaves the focus on the alert that says why.
   const returnRef = {
     get current() {
-      return document.getElementById(requestAlertId) ?? headingRef.current;
+      return shownElement(`#${requestAlertId}`) ?? headingRef.current;
     },
   };
 

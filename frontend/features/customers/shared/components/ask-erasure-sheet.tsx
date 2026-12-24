@@ -10,9 +10,11 @@ import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheet, FormSheetFooter, isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
+import { lastingNotice } from "@/components/shared/lasting-notice";
 import { requiredField } from "@/components/shared/messages";
 import { PasswordField } from "@/components/shared/password-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { shownElement } from "@/components/shared/shown-element";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { SheetClose } from "@/components/ui/sheet";
@@ -181,14 +183,13 @@ function AskForm({
         { reason, password: current_password, target: item?.target, file: file ?? undefined },
         setProgress,
       );
-      const isHere = document.getElementById(id);
       if (retained) {
-        if (isHere) onRetained(retained);
-        else toast.info("Nada foi pedido: um negócio fechado guarda estes dados.");
+        if (shownElement(`#${id}`)) onRetained(retained);
+        else toast.error("Nada foi pedido: um negócio fechado guarda estes dados.", lastingNotice);
         return;
       }
       toast.success("Pedido enviado. Nada foi apagado ainda.");
-      if (isHere && requestId) onDone(requestId);
+      if (requestId && document.getElementById(id)) onDone(requestId);
     } catch (error) {
       if (saidLate(error) || !(error instanceof Error)) return;
       form.setValue("current_password", "");

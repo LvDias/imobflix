@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
+import { shownElement } from "@/components/shared/shown-element";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { rowAfter } from "@/components/shared/focus-next";
@@ -100,7 +101,7 @@ export function PartiesSection({
             onRegistered={setRegistered}
             onAdded={(contactId) => {
               setRegistered(null);
-              adding.landOn(() => document.getElementById(rowId(contactId)));
+              adding.landOn(() => shownElement(`#${rowId(contactId)}`));
             }}
           />
         )}
