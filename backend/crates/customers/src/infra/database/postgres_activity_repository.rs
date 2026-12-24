@@ -97,12 +97,12 @@ impl ActivityRepository for PostgresActivityRepository {
         let is_named = names_who_left("d.closed_on IS NOT NULL", scope);
         // What the person wrote in the form of the site is theirs, as the name is.
         let columns = COLUMNS.replace(
-            "body",
+            " body,",
             &format!(
-                "CASE WHEN kind = 'site_form' AND EXISTS (SELECT 1 FROM customers.contacts c \
+                " CASE WHEN kind = 'site_form' AND EXISTS (SELECT 1 FROM customers.contacts c \
                  LEFT JOIN customers.deals d ON d.workspace_id = t.workspace_id AND d.id = t.deal_id \
                  WHERE c.workspace_id = t.workspace_id AND c.id = t.contact_id \
-                 AND c.transferred_at IS NOT NULL AND NOT {is_named}) THEN NULL ELSE body END AS body"
+                 AND c.transferred_at IS NOT NULL AND NOT {is_named}) THEN NULL ELSE body END AS body,"
             ),
         );
         let matching = format!(
