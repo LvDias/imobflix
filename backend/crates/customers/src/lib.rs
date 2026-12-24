@@ -9,9 +9,12 @@ pub use application::ports::{
     WaitingEmail, WaitingMailer,
 };
 pub use application::repositories::traits::{
-    ErasedProperties, Exported, ExportedProperty, OwnedProperty,
+    ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, ExportedPropertyDocument,
+    ExportedPropertyPhoto, KeptPropertyFile, KeptPropertyPhotos, OwnedProperty, PropertiesPreview,
+    PropertyAuthorizations,
 };
 pub use application::usecases::contact::reveal::REVEALS_PER_PERSON;
+pub use application::usecases::contact_document::reveal::OPENINGS_PER_PERSON;
 pub use application::usecases::owner_notice::send_emails::SendOwnerNoticeEmailsUseCase;
 pub use context::CustomersContext;
 pub use enterprise::value_objects::PropertyUse;

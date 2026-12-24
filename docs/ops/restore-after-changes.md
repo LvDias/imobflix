@@ -140,7 +140,7 @@ What the script copies from the current database:
 | Customers, deals, comments, follow-ups, checklist items and files that were removed or erased | stay removed |
 | Customer or deal data that was emptied | stays empty |
 | Chat with Claude: on or off in each account, personal books, acceptances, conversations and spend | only as they are now: nothing of it comes from the backup, so an erased conversation stays erased. A conversation of a membership that was lost does not come. A version from before `assistant` has no place for them: they are only in the copy of step 4 |
-| Properties | the removed ones stay removed, the ones emptied with an anonymized owner stay empty and closed to changes, address and notes that were emptied stay empty, a code already used is never given again, and the owners of each property are as they are now. What a merge made after the backup had moved goes back to who owned it in the backup, because the merge is undone. One that was only edited goes back to the data, price and status of the backup, as a deal does. A version from before `properties` has no place for them: they are only in the copy of step 4, and the codes start over. A version from before the source "Captação" has no place for it: step 6 ends with `ERROR` and applies nothing if a removed customer has it. The same for a removed property whose history has a change of owner or of registry number |
+| Properties | the removed ones stay removed, the ones emptied with an anonymized owner stay empty and closed to changes, address and notes that were emptied stay empty, a code already used is never given again, and the owners of each property are as they are now. What a merge made after the backup had moved goes back to who owned it in the backup, because the merge is undone. When the backup does not say who, and the customer that was kept is lost, it goes to every customer merged into it, and so does an authorization: somebody may then be shown as an owner, or as who gave an authorization, without having been, and the list below says where. One that was only edited goes back to the data, price and status of the backup, as a deal does. A version from before `properties` has no place for them: they are only in the copy of step 4, and the codes start over. A version from before the source "Captação" has no place for it: step 6 ends with `ERROR` and applies nothing if a removed customer has it. The same for a removed property whose history has a change of owner or of registry number |
 | Photos of properties | as they are now, with their order and captions, while their property exists. An erased one stays erased |
 | Audit, the person's record, queued events and e-mails | kept; nothing already sent goes out again |
 
@@ -161,8 +161,33 @@ It ends with a list of what needs a person:
 | deal left without anyone | the person in it was removed: remove the deal or add the right person |
 | deal closed after the backup | it is open again, or with its closing of before: close it again with the date in the copy. Until then nothing holds the data of who took part in it, and in a version from before `customers.closing_owners`, nor of who owned the property: anonymize none of them |
 | customer kept as an owner because a merge was undone | nobody can tell which of the two merged customers owned the property of the closed deal, so neither can be anonymized for 5 years. Do the merge again if they are the same person. If only one was the owner, the copy of step 4 does not say which: ask the account, and ask for help to take the other one out of `customers.closing_owners` |
+| authorization left without who gave it | that customer was registered after the backup, and is lost. The authorization and its file stay, and no erasure of a customer will reach them: register the owner again and add them in "Corrigir". That is refused when another authorization took its place, or when the property lost the data of its owner: use the command below this table |
+| property to check who owns it, authorization to check who gave it | a merge was undone and the backup does not say which of the customers it was, so one or more of them are linked. **Before anonymizing any of them,** do the merge again between them, or correct the owners and who authorized: anonymizing one does not empty the property nor erase the signed file while another one still counts |
 | property left without an owner | its owner was registered after the backup, and is lost. The property may still have their address: register the owner again and add them to it, or empty the address and remove the property |
 | `written request to erase a person, check that the file is there` | the file is in the bucket, which the backup of the database does not bring. Open it in the request. If it is gone, ask the agency for it again. If the list of requests below says that the request is `lost`, there is nothing to open: the agency asks again |
+
+**An authorization that "Corrigir" refuses:** ask the account. If another one took its place, the signed file can still be replaced by a copy without the data of who was lost. If the property lost the data of its owner, nothing changes in it.
+
+It can also be erased, with its history. The person who gave it still exists: only their record was lost. Run it only when the account asks for it in writing, after the account has opened the signed file and kept a copy if it needs the proof.
+
+The file opens in the page of the property. If the property was removed, restore it first. One that lost the data of its owner cannot be restored: take the file out by hand, before anything is erased. The first command shows its `<path>`, its size in bytes and its name, with a `|` between them. The last one saves it, and shows the size of the copy:
+
+```
+docker exec <postgres container> psql -U imobflix -d imobflix -Atc "SELECT workspace_id || '/' || storage_key, size_bytes, file_name FROM properties.authorizations WHERE id = '<id>'"
+umask 077
+rm -f signed-authorization
+docker exec <rustfs container> sh -c 'encode() { jq -rn --arg value "$1" "\$value | @uri"; }; RC_CONFIG_DIR=/tmp RC_HOST_r="http://$(encode "$RUSTFS_ACCESS_KEY"):$(encode "$RUSTFS_SECRET_KEY")@localhost:9000" rc cat "r/imobflix-private/$1"' sh '<path>' > signed-authorization && wc -c signed-authorization || rm -f signed-authorization
+```
+
+**With an error, or if the two sizes are not the same, there is no good copy:** check the `<path>` and do it again. Nothing is erased before the copy is right.
+
+The copy holds personal data. Do not open it on the server: take it to your computer, check there that it opens, and hand it over only to the owner or an administrator of the account (the `workspace_id` that begins the `<path>`), by a way that only they can read. Then delete it from the server and from every computer it went to. The system does not record this, so write down, outside the repository, who asked for it, who took it out, the day and the `id` of the authorization, without any name or content.
+
+Then erase, with the site up. It does nothing if somebody who gave it is still registered. The API erases the signed file by itself in up to two hours, and it cannot be undone:
+
+```
+docker exec <postgres container> psql -U imobflix -d imobflix -v ON_ERROR_STOP=1 --single-transaction -c "DELETE FROM properties.authorization_events e WHERE e.authorization_id = '<id>' AND NOT EXISTS (SELECT 1 FROM properties.authorization_signers s WHERE s.authorization_id = e.authorization_id); DELETE FROM properties.authorizations a WHERE a.id = '<id>' AND NOT EXISTS (SELECT 1 FROM properties.authorization_signers s WHERE s.authorization_id = a.id)"
+```
 
 Then a list of requests: every one to erase data of a customer, and the ones to change who brought a customer that were lost. It has no name, document or reason, only the account, the `id` of the customer, who asked (the `id` in `auth.members`) and when.
 
@@ -173,7 +198,7 @@ Then a list of requests: every one to erase data of a customer, and the ones to 
 | `lost`, `status` applied | nothing more to ask: what was erased stays erased. Check it in the customer |
 | `lost`, any other `status` | it had ended: tell the account only if it asks |
 
-**Not brought back and not on the list:** customers, deals, properties, files and finance entries created after the backup, finance entries edited or removed, new profile photos and CRECI cards. A deal, comment, follow-up, checklist item or lead that was edited goes back to the old text and stage, and a property to the old data, price and status. Merges made after the backup are undone: do the merge again before anonymizing either of the two customers, because the notices with an old WhatsApp or e-mail stayed with the one that was kept.
+**Not brought back and not on the list:** customers, deals, properties, files and finance entries created after the backup, finance entries edited or removed, new profile photos and CRECI cards. A deal, comment, follow-up, checklist item or lead that was edited goes back to the old text and stage, and a property to the old data, price and status. Merges made after the backup are undone: do the merge again before anonymizing either of the two customers, because the notices with an old WhatsApp or e-mail stayed with the one that was kept. When the one that was kept is lost, do it between the ones that came back. Until then, whoever became an owner of a property or gave an authorization after the backup may have come back without it, and anonymizing them reaches neither the property nor the signed file.
 
 ## 7. Open again
 

@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{
     AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, Erased, ErasureAudit, MergeResult,
-    OwnedProperty, PrivacyRepository, RemovedContact, SamePerson, SharedDeal,
+    OwnedProperty, PrivacyRepository, PropertiesPreview, RemovedContact, SamePerson, SharedDeal,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::Contact;
@@ -103,6 +103,7 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
             files_of_removed_deals: 0,
             properties: Vec::new(),
             closings_as_owner: Vec::new(),
+            property_authorizations: Vec::new(),
         })
     }
 
@@ -143,6 +144,15 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
         Ok(Vec::new())
     }
 
+    async fn preview_in_properties(
+        &self,
+        scope: Scope,
+        id: Uuid,
+    ) -> Result<PropertiesPreview, UseCaseError> {
+        self.require(scope.workspace_id(), id)?;
+        Ok(PropertiesPreview::default())
+    }
+
     async fn list_shared_deals(
         &self,
         scope: Scope,
@@ -181,6 +191,7 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
         scope: Scope,
         id: Uuid,
         typed_name: &str,
+        shown_authorization_ids: &[Uuid],
         _now: OffsetDateTime,
         audit: ErasureAudit<'_>,
     ) -> Result<AnonymizeResult, UseCaseError> {
@@ -192,6 +203,7 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
         if contact.data().name.to_lowercase() != typed_name.to_lowercase() {
             return Ok(AnonymizeResult::OtherName);
         }
+        self.erased.require_shown(shown_authorization_ids)?;
         self.events.lock().unwrap().push(audit(&self.erased)?);
         self.contacts
             .lock()

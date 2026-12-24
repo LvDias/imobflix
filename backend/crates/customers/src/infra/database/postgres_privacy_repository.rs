@@ -28,7 +28,7 @@ use super::{
 use crate::application::repositories::traits::{
     AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, ErasureAudit, Exported,
     ExportedActivity, ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, OwnedProperty,
-    PrivacyRepository, RemovedContact, SamePerson, SharedDeal,
+    PrivacyRepository, PropertiesPreview, RemovedContact, SamePerson, SharedDeal,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactDocument, HistoryChange, OwnerNoticeKind};
@@ -443,6 +443,10 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             .await?,
             closings_as_owner: closing_owners::list(&mut tx, workspace_id, id).await?,
             properties: self.properties.export(&mut tx, workspace_id, id).await?,
+            property_authorizations: self
+                .properties
+                .export_authorizations(&mut tx, workspace_id, id)
+                .await?,
             kept_values: data_facts::list_kept(&mut tx, &self.encryption, &contact).await?,
             contact,
             merged_contacts,
@@ -583,6 +587,20 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         owned.await
     }
 
+    async fn preview_in_properties(
+        &self,
+        scope: Scope,
+        id: Uuid,
+    ) -> Result<PropertiesPreview, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        contacts::find_even_removed(&mut conn, &self.encryption, scope, id)
+            .await?
+            .ok_or(UseCaseError::NotFound("contact"))?;
+        let workspace_id = scope.workspace_id();
+        let kept = self.properties.preview(&mut conn, workspace_id, id);
+        kept.await
+    }
+
     async fn list_shared_deals(
         &self,
         scope: Scope,
@@ -686,6 +704,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         scope: Scope,
         id: Uuid,
         typed_name: &str,
+        shown_authorization_ids: &[Uuid],
         now: OffsetDateTime,
         audit: ErasureAudit<'_>,
     ) -> Result<AnonymizeResult, UseCaseError> {
@@ -737,6 +756,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             now,
         )
         .await?;
+        erased.require_shown(shown_authorization_ids)?;
         let audit = audit(&erased)?;
         let audit =
             ownership_requests::cancel_open(&mut tx, scope, id, Cancelled::Any, audit).await?;

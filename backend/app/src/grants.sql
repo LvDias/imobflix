@@ -145,5 +145,10 @@ GRANT SELECT, INSERT ON
     properties.price_changes,
     properties.history
     TO imobflix_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON properties.photos TO imobflix_app;
-GRANT SELECT, INSERT, DELETE ON properties.owners TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON properties.photos, properties.authorizations TO imobflix_app;
+GRANT SELECT, INSERT, DELETE ON
+    properties.owners,
+    properties.documents,
+    properties.authorization_signers,
+    properties.authorization_events
+    TO imobflix_app;

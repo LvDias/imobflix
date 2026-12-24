@@ -308,7 +308,8 @@ async fn every_column_was_looked_at_by_the_export_of_an_owner(pool: PgPool) {
 }
 
 /// They have ids, dates, prices, status and names of sections, never a text of a person. The
-/// photos, with their captions, are erased with the property.
+/// photos, with their captions, and the files are erased with the property, and an authorization with
+/// the last person who gave it.
 #[sqlx::test(migrations = false)]
 async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool) {
     migrated(&pool).await;
@@ -324,7 +325,11 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
     assert_eq!(
         tables,
         [
+            "authorization_events: authorization_id fields id kind member_id occurred_at workspace_id",
+            "authorization_signers: authorization_id contact_id workspace_id",
+            "authorizations: action_id anonymized_signers content_type created_at ended_on ends_on exclusive_until fee_cents fee_percentage file_name given_to id is_exclusive property_id purpose registered_by_member_id sent_at size_bytes starts_on storage_key version workspace_id",
             "code_counters: last_number workspace_id",
+            "documents: content_type created_at file_name id kind property_id sent_by_member_id size_bytes storage_key workspace_id",
             "history: changed_at changed_by_member_id from_status id kind property_id sections to_status workspace_id",
             "owners: contact_id linked_at linked_by_member_id property_id workspace_id",
             "photos: action_id attempts batch_id batch_place caption content_type created_at file_id id next_attempt_at position property_id sent_by_member_id sha256 size_bytes status updated_at version_heights version_widths versions_bytes workspace_id",
@@ -332,4 +337,91 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
         ],
         "decide what the anonymization does with it"
     );
+}
+
+const GIVEN: [&str; 11] = [
+    "ended_on",
+    "ends_on",
+    "exclusive_until",
+    "fee_cents",
+    "fee_percentage",
+    "given_to",
+    "is_exclusive",
+    "property_id",
+    "purpose",
+    "sent_at",
+    "starts_on",
+];
+const NOT_GIVEN: [(&str, &str); 11] = [
+    ("action_id", INTERNAL),
+    ("anonymized_signers", "it says that there was another owner"),
+    ("content_type", "of the file, which is only counted"),
+    ("created_at", INTERNAL),
+    ("file_name", "it may have the name of another owner"),
+    ("id", INTERNAL),
+    ("registered_by_member_id", TEAM),
+    ("size_bytes", "of the file, which is only counted"),
+    ("storage_key", INTERNAL),
+    ("version", INTERNAL),
+    ("workspace_id", INTERNAL),
+];
+
+#[sqlx::test(migrations = false)]
+async fn every_column_of_an_authorization_was_looked_at_by_the_export(pool: PgPool) {
+    migrated(&pool).await;
+    let mut conn = pool.acquire().await.unwrap();
+    let conn = &mut *conn;
+    let (account, ana, bia) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    let property_id = insert(conn, account, 1).await;
+    sqlx::query(
+        "WITH given AS (INSERT INTO properties.authorizations (id, workspace_id, property_id, \
+         action_id, purpose, given_to, is_exclusive, starts_on, registered_by_member_id, \
+         created_at) VALUES ($1, $2, $1, $1, 'sale', 'Corretora', false, '2026-01-01', $1, now())) \
+         SELECT 1",
+    )
+    .bind(property_id)
+    .bind(account)
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    for contact_id in [ana, bia] {
+        sqlx::query("INSERT INTO properties.authorization_signers VALUES ($1, $2, $3)")
+            .bind(account)
+            .bind(property_id)
+            .bind(contact_id)
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+    }
+    let mut columns: Vec<String> = sqlx::query_scalar(
+        "SELECT jsonb_object_keys(to_jsonb(a)) FROM properties.authorizations a",
+    )
+    .fetch_all(&mut *conn)
+    .await
+    .unwrap();
+    columns.sort_unstable();
+    let kept_out = NOT_GIVEN.map(|(column, _)| column);
+    let mut decided = [&GIVEN[..], &kept_out].concat();
+    decided.sort_unstable();
+    assert_eq!(columns, decided, "decide whether the export has it");
+
+    let given = export_given(conn, account, ana).await.unwrap();
+    let given = format!("{:?}", given[0]);
+    let has = |column: &str| {
+        let field = if column == "property_id" {
+            "property_code"
+        } else {
+            column
+        };
+        given.contains(&format!(" {field}: "))
+    };
+    for column in GIVEN {
+        assert!(has(column), "{column}");
+    }
+    for (column, reason) in NOT_GIVEN {
+        assert!(!has(column), "{column}: {reason}");
+    }
+    assert!(!given.contains(&bia.to_string()));
+    let elsewhere = export_given(conn, Uuid::now_v7(), ana).await.unwrap();
+    assert!(elsewhere.is_empty());
 }

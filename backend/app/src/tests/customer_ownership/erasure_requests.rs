@@ -2,7 +2,7 @@ use super::*;
 
 const PDF: &[u8] = b"%PDF-1.7 pedido inventado";
 
-async fn send_bytes(
+pub(in crate::tests) async fn send_bytes(
     router: &Router,
     session: &str,
     uri: &str,

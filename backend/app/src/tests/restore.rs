@@ -54,6 +54,15 @@ fn close_what_nobody_can_check() -> &'static str {
     command_of(GUIDE)
 }
 
+/// The command of the guide that erases an authorization left without who gave it.
+pub(super) fn erase_authorization(id: &str) -> String {
+    let start = GUIDE
+        .find("DELETE FROM properties.authorization_events")
+        .unwrap();
+    let end = start + GUIDE[start..].find('"').unwrap();
+    GUIDE[start..end].replace("<id>", id)
+}
+
 fn command_of(guide: &str) -> &str {
     let start = guide.find("DO $$ BEGIN").unwrap();
     let end = start + guide[start..].find("\nSQL").unwrap();
@@ -203,7 +212,12 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
     let only_in_the_copy = "INSERT INTO assistant.spend_warnings VALUES ('2025-11-01', now())";
     run(&restored, only_in_the_copy).await;
 
-    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+    let lists = run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+    let signerless = lists.iter().filter(|row| {
+        row.try_get::<String, _>("lost")
+            .is_ok_and(|lost| lost == "authorization left without who gave it")
+    });
+    assert_eq!(signerless.count(), 1);
 
     // Conversation 4 is of a membership that was lost.
     let chat = async |database: &PgPool| -> Vec<String> {
@@ -264,6 +278,51 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
     .await
     .unwrap();
     assert_eq!(photos, [(true, 1, Some("new".into())), (true, 2, None)]);
+    let documents: Vec<String> =
+        sqlx::query_scalar("SELECT storage_key FROM properties.documents ORDER BY storage_key")
+            .fetch_all(&restored)
+            .await
+            .unwrap();
+    assert_eq!(documents, ["property-documents/2", "property-documents/3"]);
+    let authorizations: Vec<String> = sqlx::query_scalar(
+        "SELECT concat_ws(' ', given_to, version, coalesce(storage_key, '-'), nullif(file_name, 'new'), \
+         (SELECT count(*) FROM properties.authorization_signers s WHERE s.authorization_id = a.id), \
+         (SELECT count(*) FROM properties.authorization_events e WHERE e.authorization_id = a.id)) \
+         FROM properties.authorizations a WHERE given_to <> 'merged' ORDER BY starts_on",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    assert_eq!(
+        authorizations,
+        [
+            "new 2 property-authorizations/2 1 2",
+            "new 1 - 0 1",
+            "emptied 2 property-authorizations/5.pdf Autorização assinada.pdf 1 0",
+        ]
+    );
+    // The merge of 7 into 6 is undone, and each one gave what they had given at the backup.
+    let signers: Vec<String> = sqlx::query_scalar(
+        "SELECT concat(CASE authorization_id WHEN id('iz', 6) THEN 6 ELSE 7 END, ' by ', \
+         CASE contact_id WHEN id('c', 6) THEN 6 WHEN id('c', 7) THEN 7 END) AS line \
+         FROM properties.authorization_signers \
+         WHERE authorization_id IN (id('iz', 6), id('iz', 7)) ORDER BY line",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    assert_eq!(signers, ["6 by 7", "7 by 6", "7 by 7"]);
+    // The one that no screen reaches.
+    let id: Uuid = sqlx::query_scalar("SELECT id('iz', 3)")
+        .fetch_one(&restored)
+        .await
+        .unwrap();
+    run(&restored, &erase_authorization(&id.to_string())).await;
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM properties.authorizations")
+        .fetch_one(&restored)
+        .await
+        .unwrap();
+    assert_eq!(left, 4);
     let version: i64 = sqlx::query_scalar(
         "SELECT photos_version FROM properties.properties WHERE id = id('i', 2)",
     )

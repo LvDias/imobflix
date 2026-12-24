@@ -39,6 +39,7 @@ pub enum MergeResult {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ErasedProperties {
     pub ids: Vec<Uuid>,
+    pub authorization_ids: Vec<Uuid>,
     /// For the caller to delete after the commit.
     pub storage_keys: Vec<String>,
 }
@@ -47,11 +48,26 @@ pub struct ErasedProperties {
 pub struct Erased {
     /// The ones that nobody else owned.
     pub property_ids: Vec<Uuid>,
+    /// The ones that nobody else gave.
+    pub authorization_ids: Vec<Uuid>,
     pub deal_ids: Vec<Uuid>,
     pub contact_document_ids: Vec<Uuid>,
     pub storage_keys: Vec<String>,
     /// The other open requests about the customer, which ended with it.
     pub erasure_request_ids: Vec<Uuid>,
+}
+
+impl Erased {
+    /// Who asked did not see that one more authorization goes, and it does not come back.
+    pub fn require_shown(&self, authorization_ids: &[Uuid]) -> Result<(), UseCaseError> {
+        let mut erased = self.authorization_ids.iter();
+        if erased.all(|id| authorization_ids.contains(id)) {
+            return Ok(());
+        }
+        Err(UseCaseError::Conflict(
+            "authorizations changed since the preview".into(),
+        ))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,6 +92,75 @@ pub struct OwnedProperty {
     pub title: String,
     pub is_removed: bool,
     pub has_other_owners: bool,
+}
+
+/// Of a property, and still stored after the person is anonymized, because it is of others too.
+pub struct KeptPropertyFile {
+    pub property_id: Uuid,
+    pub code: String,
+    pub is_removed: bool,
+    /// As `properties` names it.
+    pub kind: String,
+    /// Of the document, or of the authorization.
+    pub id: Uuid,
+    pub file_name: String,
+}
+
+/// The photos that stay in a property.
+pub struct KeptPropertyPhotos {
+    pub property_id: Uuid,
+    pub code: String,
+    pub is_removed: bool,
+    pub count: i64,
+}
+
+/// The authorizations of a property that the person gave.
+pub struct PropertyAuthorizations {
+    pub property_id: Uuid,
+    pub code: String,
+    pub is_removed: bool,
+    pub ids: Vec<Uuid>,
+    pub signed_files: i64,
+}
+
+/// What anonymizing a person does in the properties they own or authorized.
+#[derive(Default)]
+pub struct PropertiesPreview {
+    /// To be reviewed by hand, as the photos.
+    pub kept_files: Vec<KeptPropertyFile>,
+    pub kept_photos: Vec<KeptPropertyPhotos>,
+    /// Given with somebody else.
+    pub kept_authorizations: Vec<PropertyAuthorizations>,
+    /// Given only by the person, also for a property they do not own.
+    pub erased_authorizations: Vec<PropertyAuthorizations>,
+}
+
+/// Without the content.
+pub struct ExportedPropertyPhoto {
+    pub caption: Option<String>,
+    pub sent_at: OffsetDateTime,
+}
+
+/// Without the content and the name, which may be of another owner.
+pub struct ExportedPropertyDocument {
+    /// As `properties` names it.
+    pub kind: String,
+    pub sent_at: OffsetDateTime,
+}
+
+/// The options come as `properties` stores them.
+pub struct ExportedAuthorization {
+    pub property_code: String,
+    pub purpose: String,
+    pub given_to: String,
+    pub is_exclusive: bool,
+    pub exclusive_until: Option<Date>,
+    pub starts_on: Date,
+    pub ends_on: Option<Date>,
+    pub ended_on: Option<Date>,
+    pub fee_cents: Option<i64>,
+    pub fee_percentage: Option<String>,
+    pub file_sent_at: Option<OffsetDateTime>,
 }
 
 /// The options come as `properties` stores them.
@@ -105,6 +190,8 @@ pub struct ExportedProperty {
     pub property_tax_period: Option<String>,
     pub description: Option<String>,
     pub private_notes: Option<String>,
+    pub photos: Vec<ExportedPropertyPhoto>,
+    pub documents: Vec<ExportedPropertyDocument>,
 }
 
 pub struct SharedDeal {
@@ -190,6 +277,8 @@ pub struct ContactExport {
     pub properties: Vec<Exported<ExportedProperty>>,
     /// The days a deal closed about a property that was theirs.
     pub closings_as_owner: Vec<Date>,
+    /// Also of properties that the person does not own any more.
+    pub property_authorizations: Vec<Exported<ExportedAuthorization>>,
 }
 
 pub struct RemovedContact {
@@ -251,6 +340,12 @@ pub trait PrivacyRepository: Send + Sync {
         id: Uuid,
     ) -> Result<Vec<OwnedProperty>, UseCaseError>;
 
+    async fn preview_in_properties(
+        &self,
+        scope: Scope,
+        id: Uuid,
+    ) -> Result<PropertiesPreview, UseCaseError>;
+
     async fn list_shared_deals(
         &self,
         scope: Scope,
@@ -274,11 +369,13 @@ pub trait PrivacyRepository: Send + Sync {
         now: OffsetDateTime,
     ) -> Result<Vec<ArrivedFrom>, UseCaseError>;
 
+    /// `Conflict`, with nothing changed, when it would erase an authorization that was not shown.
     async fn anonymize(
         &self,
         scope: Scope,
         id: Uuid,
         typed_name: &str,
+        shown_authorization_ids: &[Uuid],
         now: OffsetDateTime,
         audit: ErasureAudit<'_>,
     ) -> Result<AnonymizeResult, UseCaseError>;

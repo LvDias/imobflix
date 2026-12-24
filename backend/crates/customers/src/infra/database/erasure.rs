@@ -251,6 +251,7 @@ pub async fn erase(
     storage_keys.extend(erased_properties.storage_keys);
     Ok(Erased {
         property_ids: erased_properties.ids,
+        authorization_ids: erased_properties.authorization_ids,
         erasure_request_ids,
         deal_ids: erased_deals,
         contact_document_ids,

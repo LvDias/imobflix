@@ -8,7 +8,8 @@ use uuid::Uuid;
 
 use crate::application::ports::{Member, RegisteredProperty};
 use crate::application::repositories::traits::{
-    ErasedProperties, Exported, ExportedProperty, OwnedProperty,
+    ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, OwnedProperty,
+    PropertiesPreview,
 };
 use crate::application::scope::{READ_ALL_PERMISSION, Scope};
 use crate::enterprise::entities::{
@@ -240,6 +241,24 @@ impl OwnedProperties for NoProperties {
         _: Uuid,
         _: Uuid,
     ) -> Result<Vec<OwnedProperty>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    async fn preview(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: Uuid,
+    ) -> Result<PropertiesPreview, UseCaseError> {
+        Ok(PropertiesPreview::default())
+    }
+
+    async fn export_authorizations(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: Uuid,
+    ) -> Result<Vec<Exported<ExportedAuthorization>>, UseCaseError> {
         Ok(Vec::new())
     }
 

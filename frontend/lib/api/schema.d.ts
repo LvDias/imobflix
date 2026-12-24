@@ -2951,6 +2951,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/authorization-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyAuthorizationNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/matches": {
         parameters: {
             query?: never;
@@ -3045,6 +3061,166 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["updateProperty"];
+        trace?: never;
+    };
+    "/api/properties/{id}/authorizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyAuthorizations"];
+        put?: never;
+        post: operations["registerPropertyAuthorization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/authorizations/situation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPropertyAuthorizationSituation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/authorizations/{authorization_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["correctPropertyAuthorization"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/authorizations/{authorization_id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyAuthorizationChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/authorizations/{authorization_id}/ending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["endPropertyAuthorization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/authorizations/{authorization_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sendPropertyAuthorizationFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/authorizations/{authorization_id}/file/reveals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revealPropertyAuthorizationFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyDocuments"];
+        put?: never;
+        post: operations["registerPropertyDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/documents/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removePropertyDocument"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/documents/{document_id}/reveals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revealPropertyDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/properties/{id}/history": {
@@ -3643,6 +3819,14 @@ export interface components {
              */
             contest_until?: string | null;
             deals_with_other_people: components["schemas"]["SharedDealDto"][];
+            /** @description The authorizations that only the person gave, by property, also of the ones they do not own any more. They are erased, with the signed files. */
+            erased_property_authorizations: components["schemas"]["ErasedPropertyAuthorizationsDto"][];
+            /** @description The authorizations that the person gave with somebody else, by property. They stay, without the person. Never one of erased_property_authorizations. */
+            kept_property_authorizations: components["schemas"]["PropertyAuthorizationCountDto"][];
+            /** @description Every file that stays, of their properties and of the ones they gave an authorization for. They have to be reviewed by hand. An authorization that nobody else gave is erased with its file. */
+            kept_property_files: components["schemas"]["KeptPropertyFileDto"][];
+            /** @description How many photos stay in each of the same properties. Only the ones that have any. */
+            kept_property_photos: components["schemas"]["KeptPropertyPhotosDto"][];
             /** @description What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand. */
             properties: components["schemas"]["OwnedPropertyDto"][];
             /** @description Other records with the same CPF or CNPJ, at most 20. They are not erased together. */
@@ -3653,6 +3837,8 @@ export interface components {
         };
         /** @description The name of the contact, typed to confirm. Case, accents and repeated spaces do not matter */
         AnonymizeContactBody: {
+            /** @description The ids of every line of erased_property_authorizations, as the preview showed them. Without it, a customer with any authorization to erase answers 409 conflict. */
+            erased_authorization_ids?: string[];
             name: string;
         };
         /** @description closed_on, allowed_on and as_owner come only with the code retention_period; every other 409 has the usual shape */
@@ -4596,6 +4782,7 @@ export interface components {
             ownership_requests?: components["schemas"]["ExportedOwnershipRequestDto"][];
             previous_contacts?: components["schemas"]["ExportedPreviousContactDto"][];
             properties?: components["schemas"]["ExportedDto_ExportedPropertyDto"][];
+            property_authorizations?: components["schemas"]["ExportedDto_ExportedAuthorizationDto"][];
         };
         ContactExportResponse: {
             data: components["schemas"]["ContactExportDto"];
@@ -4759,6 +4946,11 @@ export interface components {
         };
         /** @enum {string} */
         ConversationStatusDto: "open" | "read_only" | "unavailable";
+        CorrectPropertyAuthorizationBody: {
+            terms: components["schemas"]["PropertyAuthorizationTerms"];
+            /** Format: int64 */
+            version: number;
+        };
         /** @description Either contact_id, for someone already registered, or name and whatsapp, which register a new contact. property_id copies title, use, type and price of a registered property; property_title and value_cents, when sent, win over the copy */
         CreateDealBody: {
             /** Format: uuid */
@@ -5172,6 +5364,12 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        EndPropertyAuthorizationBody: {
+            /** Format: date */
+            last_day: string;
+            /** Format: int64 */
+            version: number;
+        };
         EntriesResponse: {
             data: components["schemas"]["EntryDto"][];
         };
@@ -5270,6 +5468,18 @@ export interface components {
             redemption: number;
             /** Format: int64 */
             withdrawal: number;
+        };
+        /** @description signed_files: how many of them have the signed file. ids: what anonymizeContact takes back in erased_authorization_ids */
+        ErasedPropertyAuthorizationsDto: {
+            /** @example IM-0042 */
+            code: string;
+            count: number;
+            ids: string[];
+            is_removed: boolean;
+            /** Format: uuid */
+            property_id: string;
+            /** Format: int64 */
+            signed_files: number;
         };
         /** @description id when it was asked; the two dates when a closed deal keeps the data */
         ErasureAttemptDto: {
@@ -5452,6 +5662,28 @@ export interface components {
         } & {
             is_removed: boolean;
         };
+        ExportedDto_ExportedAuthorizationDto: {
+            /** Format: date */
+            ended_on?: string | null;
+            /** Format: date */
+            ends_on?: string | null;
+            /** Format: date */
+            exclusive_until?: string | null;
+            /** Format: int64 */
+            fee_cents?: number | null;
+            fee_percentage?: string | null;
+            /** Format: date-time */
+            file_sent_at?: string | null;
+            given_to: string;
+            is_exclusive: boolean;
+            /** @example IM-0042 */
+            property_code: string;
+            purpose: string;
+            /** Format: date */
+            starts_on: string;
+        } & {
+            is_removed: boolean;
+        };
         ExportedDto_ExportedChecklistItemDto: {
             done: boolean;
             text: string;
@@ -5508,9 +5740,13 @@ export interface components {
             condominium_name?: string | null;
             description?: string | null;
             district: string;
+            /** @description Without the name of the file, which may have the one of another owner. */
+            documents: components["schemas"]["ExportedPropertyDocumentDto"][];
             /** Format: date-time */
             linked_at: string;
             number?: string | null;
+            /** @description Only what they are. The images are seen in the property. */
+            photos: components["schemas"]["ExportedPropertyPhotoDto"][];
             private_notes?: string | null;
             /** Format: int64 */
             property_tax_cents?: number | null;
@@ -5598,6 +5834,17 @@ export interface components {
             /** Format: date-time */
             replaced_at: string;
             whatsapp?: string | null;
+        };
+        /** @description kind is registry_record, property_tax, floor_plan or other */
+        ExportedPropertyDocumentDto: {
+            kind: string;
+            /** Format: date-time */
+            sent_at: string;
+        };
+        ExportedPropertyPhotoDto: {
+            caption?: string | null;
+            /** Format: date-time */
+            sent_at: string;
         };
         /** @description Only the one that was typed; percentage is a text such as 2.6 */
         FeeBody: {
@@ -5813,6 +6060,27 @@ export interface components {
         };
         JoinedWorkspaceResponse: {
             data: components["schemas"]["JoinedWorkspaceDto"];
+        };
+        /** @description kind is registry_record, property_tax, floor_plan, other or authorization, which is the signed file. id is the one of the document or of the authorization. is_removed: the property was, and the file only opens after it is restored */
+        KeptPropertyFileDto: {
+            /** @example IM-0042 */
+            code: string;
+            file_name: string;
+            /** Format: uuid */
+            id: string;
+            is_removed: boolean;
+            kind: string;
+            /** Format: uuid */
+            property_id: string;
+        };
+        KeptPropertyPhotosDto: {
+            /** @example IM-0042 */
+            code: string;
+            /** Format: int64 */
+            count: number;
+            is_removed: boolean;
+            /** Format: uuid */
+            property_id: string;
         };
         /** @description A value that another person of the agency changed and is still kept */
         KeptValueDto: {
@@ -6579,8 +6847,153 @@ export interface components {
         PropertyAuthorDto: {
             name: string;
         };
+        /** @description fields only with corrected, and never with their values. changed_by is null when the person left the account */
+        PropertyAuthorizationChangeDto: {
+            /** Format: date-time */
+            changed_at: string;
+            changed_by?: components["schemas"]["PropertyAuthorDto"] | null;
+            fields: components["schemas"]["PropertyAuthorizationFieldDto"][];
+            kind: components["schemas"]["PropertyAuthorizationEventKindDto"];
+        };
+        PropertyAuthorizationChangeListResponse: {
+            data: components["schemas"]["PropertyAuthorizationChangeDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /** @description signed_files: how many of them have the signed file */
+        PropertyAuthorizationCountDto: {
+            /** @example IM-0042 */
+            code: string;
+            count: number;
+            is_removed: boolean;
+            /** Format: uuid */
+            property_id: string;
+            /** Format: int64 */
+            signed_files: number;
+        };
+        /** @description ends_on is null when it has no end, and ended_on is the last day when it was ended by hand. removed_signers: how many of the people who gave it were anonymized. is_changeable: false once another one took its place, when only the signed file can still be sent or replaced, which standing only says while it would still be in force */
+        PropertyAuthorizationDto: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date */
+            ended_on?: string | null;
+            /** Format: date */
+            ends_on?: string | null;
+            /** Format: date */
+            exclusive_until?: string | null;
+            /** Format: int64 */
+            fee_cents?: number | null;
+            fee_percentage?: string | null;
+            file?: components["schemas"]["PropertyAuthorizationFileDto"] | null;
+            given_to: string;
+            /** Format: uuid */
+            id: string;
+            is_changeable: boolean;
+            is_exclusive: boolean;
+            purpose: components["schemas"]["PropertyPurposeDto"];
+            /** Format: int32 */
+            removed_signers: number;
+            signers: components["schemas"]["PropertyAuthorizationSignerDto"][];
+            standing: components["schemas"]["PropertyAuthorizationStandingDto"];
+            /** Format: date */
+            starts_on: string;
+            /** Format: int64 */
+            version: number;
+        };
+        /** @enum {string} */
+        PropertyAuthorizationEventKindDto: "registered" | "corrected" | "file_sent" | "file_replaced" | "ended";
+        /** @enum {string} */
+        PropertyAuthorizationFieldDto: "signers" | "given_to" | "purpose" | "exclusivity" | "start" | "end" | "fee";
+        PropertyAuthorizationFileDto: {
+            content_type: string;
+            file_name: string;
+            /** Format: date-time */
+            sent_at: string;
+            /** Format: int64 */
+            size_bytes: number;
+        };
+        PropertyAuthorizationListResponse: {
+            data: components["schemas"]["PropertyAuthorizationDto"][];
+        };
+        /** @description purposes: what the authorization that ends counts for. is_urgent: in the last 7 days, and after ends_on, which is still in force */
+        PropertyAuthorizationNoticeDto: {
+            /** @example IM-0042 */
+            code: string;
+            /** Format: date */
+            ends_on: string;
+            has_ended: boolean;
+            is_urgent: boolean;
+            /** Format: uuid */
+            property_id: string;
+            purposes: components["schemas"]["PropertyPriceKindDto"][];
+            title: string;
+        };
+        PropertyAuthorizationNoticeListResponse: {
+            data: components["schemas"]["PropertyAuthorizationNoticeDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        PropertyAuthorizationResponse: {
+            data: components["schemas"]["PropertyAuthorizationDto"];
+        };
+        /** @description is_removed: the customer was taken out of the list of customers, and their page does not open */
+        PropertyAuthorizationSignerDto: {
+            /** Format: uuid */
+            contact_id: string;
+            is_removed: boolean;
+            name: string;
+        };
+        /** @description One for each purpose of the property. Without a standing there is no authorization. last_day is null when it has no end */
+        PropertyAuthorizationSituationDto: {
+            /** Format: date */
+            last_day?: string | null;
+            purpose: components["schemas"]["PropertyPriceKindDto"];
+            standing?: components["schemas"]["PropertyAuthorizationStandingDto"] | null;
+            /** Format: date */
+            starts_on?: string | null;
+        };
+        PropertyAuthorizationSituationResponse: {
+            data: components["schemas"]["PropertyAuthorizationSituationDto"][];
+        };
+        /** @enum {string} */
+        PropertyAuthorizationStandingDto: "scheduled" | "in_force" | "expiring" | "expired" | "ended" | "replaced";
+        /** @description signer_ids: from 1 to 10 owners of the property. One of ends_on and has_no_end has to be chosen. exclusive_until only when is_exclusive. At most one of fee_cents and fee_percentage */
+        PropertyAuthorizationTerms: {
+            /** Format: date */
+            ends_on?: string | null;
+            /** Format: date */
+            exclusive_until?: string | null;
+            /** Format: int64 */
+            fee_cents?: number | null;
+            /** @example 2.6 */
+            fee_percentage?: string | null;
+            given_to: string;
+            has_no_end?: boolean;
+            is_exclusive: boolean;
+            purpose: components["schemas"]["PropertyPurposeDto"];
+            signer_ids: string[];
+            /** Format: date */
+            starts_on: string;
+        };
         /** @enum {string} */
         PropertyCategoryDto: "apartment" | "studio" | "flat" | "loft" | "penthouse" | "house" | "townhouse" | "condominium_house" | "office" | "store" | "floor_slab" | "commercial_point" | "lot" | "land" | "smallholding" | "country_place" | "farm";
+        PropertyDocumentDto: {
+            content_type: string;
+            /** Format: date-time */
+            created_at: string;
+            file_name: string;
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["PropertyDocumentKindDto"];
+            /** Format: int64 */
+            size_bytes: number;
+        };
+        /** @enum {string} */
+        PropertyDocumentKindDto: "registry_record" | "property_tax" | "floor_plan" | "other";
+        PropertyDocumentListResponse: {
+            data: components["schemas"]["PropertyDocumentDto"][];
+        };
+        PropertyDocumentResponse: {
+            data: components["schemas"]["PropertyDocumentDto"];
+        };
         /** @description Areas are decimal text with a dot; total_area is in total_area_unit. automatic_title is what the title would be without title_is_manual. monthly_total_cents is the rent with the condominium fee and a month of the property tax. private_notes comes only to who may change the property. can_manage says whether the person may remove it. has_price_history says whether a price changed after it was informed. With anonymized_at the data left with the owner: the property takes no change but the removal, and missing is empty */
         PropertyDto: {
             accepts_exchange?: boolean | null;
@@ -6654,6 +7067,12 @@ export interface components {
             /** Format: int64 */
             version: number;
             zip_code?: string | null;
+        };
+        PropertyFileLinkDto: {
+            url: string;
+        };
+        PropertyFileLinkResponse: {
+            data: components["schemas"]["PropertyFileLinkDto"];
         };
         /** @enum {string} */
         PropertyGuaranteeDto: "deposit" | "guarantor" | "rent_insurance" | "capitalization_bond" | "investment_fund_shares";
@@ -7127,6 +7546,12 @@ export interface components {
             receiver: components["schemas"]["CompanyCategoryBody"];
             sender?: components["schemas"]["NewTransferSideBody"] | null;
             status: components["schemas"]["EntryStatusDto"];
+        };
+        /** @description terms is JSON. file is the signed authorization, which may come later: PDF, JPG, PNG or WebP up to 20 MB */
+        RegisterPropertyAuthorizationForm: {
+            /** Format: binary */
+            file?: string | null;
+            terms: components["schemas"]["PropertyAuthorizationTerms"];
         };
         /** @description Only action_id, purpose, category, state, city and district are required. action_id is made once per form: a repetition answers the first property. A field that the category or the purpose does not have is refused */
         RegisterPropertyBody: {
@@ -10557,7 +10982,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed */
+            /** @description retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed. conflict: it would erase an authorization that is not in erased_authorization_ids, and nothing changed; read the preview again */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -22544,6 +22969,11 @@ export interface operations {
                 bedrooms_from?: number;
                 /** @description Leaves out, also from the total, the ones emptied with an anonymized owner, which no deal can take. */
                 without_anonymized?: boolean;
+                /**
+                 * @description expiring: from 30 days before the end, and after it. missing: also when it was ended by hand.
+                 *     With purpose, only what counts for it.
+                 */
+                authorization?: "in_force" | "expiring" | "missing";
                 sort?: "updated" | "price_asc" | "price_desc" | "area_asc" | "area_desc";
             };
             header?: never;
@@ -22649,6 +23079,65 @@ export interface operations {
                 };
             };
             /** @description Invalid field, or one that the category or the purpose does not have */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyAuthorizationNotices: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description For Início: what ended, or ends in up to 30 days, of available and reserved properties, the first to end first. Not the ones without an end, replaced or ended by hand */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAuthorizationNoticeListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid page */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -23124,6 +23613,828 @@ export interface operations {
             };
             /** @description Invalid field; on accepts_loss, the change drops data; on purpose, the status has to change first */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyAuthorizations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every one, the last to start first; not paginated, because a property has at most 100 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAuthorizationListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerPropertyAuthorization: {
+        parameters: {
+            query: {
+                /** @description Repeating it gives the authorization already registered. */
+                action_id: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RegisterPropertyAuthorizationForm"];
+            };
+        };
+        responses: {
+            /** @description Saved, with the file when it came. It takes the place of the current one of the same purpose from its start */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAuthorizationResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: the property was removed, lost the data of its owner, or already has 100 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field signer_ids (also when the property has no owner), given_to, purpose, exclusive_until, starts_on, ends_on, fee, file or file_name. Nothing was saved */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many files today or at the same time, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPropertyAuthorizationSituation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All that who only reads properties may know of the authorizations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAuthorizationSituationResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    correctPropertyAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                authorization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectPropertyAuthorizationBody"];
+            };
+        };
+        responses: {
+            /** @description Corrected. The history keeps the names of the fields */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAuthorizationResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: changed after the page was read. refused, with the message to show: another one took its place, or the property is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The fields of the registration. Who already gave it may stay after leaving the property */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyAuthorizationChanges: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                authorization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAuthorizationChangeListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid page */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    endPropertyAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                authorization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndPropertyAuthorizationBody"];
+            };
+        };
+        responses: {
+            /** @description Ended after last_day, which is still in force. The file stays */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAuthorizationResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: changed after the page was read. refused, with the message to show: it has not started, another one took its place, or the property is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field last_day: before the start or after the end */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sendPropertyAuthorizationFile: {
+        parameters: {
+            query: {
+                version: number;
+                /** @description Whether the person confirmed that the current file is erased. */
+                replaces_file?: boolean;
+            };
+            header: {
+                /** @description Name of the file, percent-encoded (encodeURIComponent). It is a header because addresses reach logs */
+                "X-File-Name": string;
+            };
+            path: {
+                id: string;
+                authorization_id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Raw bytes of a PDF, JPG, PNG or WebP up to 20 MB */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Saved. The one before it was erased */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAuthorizationResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: changed after the page was read. refused, with the message to show: the property is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field replaces_file: there is one already, and nobody confirmed. Field file: wrong type or too large. Field file_name: missing or too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many files today or at the same time, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    revealPropertyAuthorizationFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                authorization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed URL valid for 2 minutes; writes an audit record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyFileLinkResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace or without a file, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 60 openings in an hour, counted with the ones of customers' files, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyDocuments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every file of the property, newest first; not paginated, because it has at most 50. The signed file of an authorization is in the authorization */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyDocumentListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerPropertyDocument: {
+        parameters: {
+            query: {
+                kind: components["schemas"]["PropertyDocumentKindDto"];
+            };
+            header: {
+                /** @description Name of the file, percent-encoded (encodeURIComponent). It is a header because addresses reach logs */
+                "X-File-Name": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Raw bytes of a PDF, JPG, PNG or WebP up to 20 MB */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Saved */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyDocumentResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: the property was removed, or lost the data of its owner */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field file: wrong type, too large or already 50 files. Field file_name: missing or too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many files today or at the same time, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removePropertyDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Erased. There is no restore */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    revealPropertyDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed URL valid for 2 minutes; writes an audit record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyFileLinkResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 60 openings in an hour, counted with the ones of customers' files, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

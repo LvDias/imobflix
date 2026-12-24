@@ -81,10 +81,11 @@ pub use ownership_request_repository::{
 };
 pub use privacy_repository::{
     AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, Erased, ErasedProperties,
-    ErasureAudit, Exported, ExportedActivity, ExportedDeal, ExportedErasureRequest,
-    ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact, ExportedProperty,
-    KeptValue, MergeResult, OwnedProperty, PrivacyRepository, RemovedContact, SamePerson,
-    SharedDeal,
+    ErasureAudit, Exported, ExportedActivity, ExportedAuthorization, ExportedDeal,
+    ExportedErasureRequest, ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact,
+    ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto, KeptPropertyFile,
+    KeptPropertyPhotos, KeptValue, MergeResult, OwnedProperty, PrivacyRepository,
+    PropertiesPreview, PropertyAuthorizations, RemovedContact, SamePerson, SharedDeal,
 };
 pub use site_lead_repository::{
     Arrival, ContactConsent, SiteLead, SiteLeadRepository, SiteSubmission,

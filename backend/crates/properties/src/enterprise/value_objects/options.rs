@@ -81,6 +81,28 @@ options!(Section {
     RegistryNumber = "registry_number",
 });
 
+options!(DocumentKind {
+    RegistryRecord = "registry_record",
+    PropertyTax = "property_tax",
+    FloorPlan = "floor_plan",
+    Other = "other",
+});
+options!(AuthorizationField {
+    Signers = "signers",
+    GivenTo = "given_to",
+    Purpose = "purpose",
+    Exclusivity = "exclusivity",
+    Start = "start",
+    End = "end",
+    Fee = "fee",
+});
+options!(AuthorizationEventKind {
+    Registered = "registered",
+    Corrected = "corrected",
+    FileSent = "file_sent",
+    FileReplaced = "file_replaced",
+    Ended = "ended",
+});
 options!(PhotoStatus { Preparing = "preparing", Ready = "ready", Failed = "failed" });
 
 impl Purpose {
@@ -90,6 +112,13 @@ impl Purpose {
 
     pub fn has_rent(self) -> bool {
         self != Self::Sale
+    }
+
+    pub fn has(self, kind: PriceKind) -> bool {
+        match kind {
+            PriceKind::Sale => self.has_sale(),
+            PriceKind::Rent => self.has_rent(),
+        }
     }
 }
 

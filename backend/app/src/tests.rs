@@ -55,6 +55,8 @@ mod own_data;
 mod person_record;
 mod photo_space;
 mod properties;
+mod property_authorizations;
+mod property_files;
 mod property_owners;
 mod restore;
 mod restore_owners;

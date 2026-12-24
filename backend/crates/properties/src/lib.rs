@@ -10,14 +10,16 @@ pub use application::ports::{
 pub use context::PropertiesContext;
 pub use enterprise::value_objects::BuildingUse;
 pub use infra::database::ownership::{
-    ErasedProperties, OwnedProperty, OwnedPropertyData, erase_owner, export_owned, list_owned,
+    AllAuthorizationsGiven, AuthorizationsGiven, ErasedProperties, GivenAuthorization, KeptFile,
+    KeptPhotos, OwnedDocument, OwnedPhoto, OwnedProperty, OwnedPropertyData, count_given,
+    count_kept_photos, erase_owner, export_given, export_owned, list_kept_files, list_owned,
     move_owner, owns_any,
 };
 pub use infra::database::{
     DealCopy, OwnerLock, deal_copy, hold_property, hold_property_owners, property_owners,
 };
 pub use infra::http::{ApiDoc, router};
-pub use infra::jobs::{clean_up_photos, prepare_photos, watch_photo_space};
+pub use infra::jobs::{clean_up_documents, clean_up_photos, prepare_photos, watch_photo_space};
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     let mut migrator = sqlx::migrate!("./migrations");

@@ -597,11 +597,31 @@ async fn still_preparing(pool: &PgPool) -> bool {
 }
 
 /// Anonymizes the owner when the file of a photo arrives: after the first check and before the photo is recorded.
-struct AnonymizesMeanwhile {
-    storage: Arc<dyn Storage>,
-    router: Router,
-    session: String,
-    contact_id: String,
+pub(super) struct AnonymizesMeanwhile {
+    pub storage: Arc<dyn Storage>,
+    pub router: Router,
+    pub session: String,
+    pub contact_id: String,
+}
+
+pub(super) async fn shown_to_go(router: &Router, session: &str, id: &str) -> Value {
+    let uri = format!("/api/contacts/{id}/anonymize");
+    let (status, preview) = get_as(router, session, &uri).await;
+    assert_eq!(status, 200, "{preview}");
+    let lines = preview["data"]["erased_property_authorizations"].as_array();
+    let ids = lines.unwrap().iter().flat_map(|line| {
+        let ids = line["ids"].as_array().unwrap();
+        ids.clone()
+    });
+    ids.collect()
+}
+
+/// As the screen does: what the preview says now is what may go.
+pub(super) async fn anonymize(router: &Router, session: &str, id: &str, name: &str) -> u16 {
+    let shown = shown_to_go(router, session, id).await;
+    let uri = format!("/api/contacts/{id}/anonymize");
+    let body = json!({ "name": name, "erased_authorization_ids": shown });
+    call(router, session, "POST", &uri, body).await.0
 }
 
 #[async_trait]
@@ -615,10 +635,9 @@ impl Storage for AnonymizesMeanwhile {
     ) -> Result<(), UseCaseError> {
         let stored = self.storage.put(workspace_id, key, bytes, content_type);
         stored.await?;
-        let uri = format!("/api/contacts/{}/anonymize", self.contact_id);
-        let name = json!({ "name": "Rui Inventado" });
-        let done = call(&self.router, &self.session, "POST", &uri, name).await;
-        assert_eq!(done.0, 204, "{}", done.1);
+        let (id, name) = (self.contact_id.to_string(), "Rui Inventado");
+        let done = anonymize(&self.router, &self.session, &id, name).await;
+        assert_eq!(done, 204);
         Ok(())
     }
     async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Option<Vec<u8>>, UseCaseError> {
