@@ -4,6 +4,8 @@ Only for the rehearsal of every open pull request (`cloud/rehearsal-all`). Each 
 
 The order is the one of the rehearsal: 121, 116, 120, 123, 128, 132, 133, 114, 130, 125, 127, 136, 150, 138, 122, 134, 146, 151, 154, 147, 142, 141, 145, 149, 131, 144, 137, 148, 140, 135, 139, 153, 152, 155, 156. If the order changes, the fix goes to whichever of the pair enters last.
 
+#125 closes without entering: its text is in #130 and its screens are in #138, which has a later version of them.
+
 ## Commits after the merges
 
 | Commit | Pair | File | What | Apply in |
@@ -34,6 +36,6 @@ The order is the one of the rehearsal: 121, 116, 120, 123, 128, 132, 133, 114, 1
 |---|---|---|---|---|
 | `16b3ff7c`, `797ad277` | #139, #140 | `backend/app/src/tests/busy_tables.rs` | each branch creates the file, with the same `gives_up_on`. Take the version of `797ad277`, which has the three tests | #139 |
 | `16b3ff7c`, `797ad277` | #140 and #139, #120 | `backend/app/src/tests.rs` | keep every `mod` line, `busy_tables` after the ones of the chat | #140, #139 |
-| `01a6702e` | #156, #122 | `backend/app/src/tests/restore.rs` | keep `restored_database` and `check_requests`: take the version of `01a6702e`, without what is of #140 if it has not entered | #156 |
-| `01a6702e` | #134, #122 | `backend/app/src/tests/restore.rs` | no conflict, but the test fails: #134 has a request to erase one field, so `check_requests` also expects `("erase rg", result, "open", "no", admin)`, the first of the ones to erase | #134 |
-| `15b18c9f` | #125, #133, #135, #137, #140 | `docs/ops/next-deploy.md`, row "Variables" | one sentence with the variables of all, and `deploy.md`, section 2. Take the row of `15b18c9f` | each one, with only the variables already there |
+| `01a6702e` | #156, #122 | `backend/app/src/tests/restore.rs` | keep `restored_database` and `check_requests`: take the version of `01a6702e`, without what is of #140 if it has not entered. Done in `cloud/stack-156` | #156 |
+| `01a6702e` | #134, #122 | `backend/app/src/tests/restore.rs` | no conflict, but the test fails: #134 has a request to erase one field, so `check_requests` also expects `("erase rg", result, "open", "no", admin)`, the first of the ones to erase. Done in `cloud/stack-134` | #134 |
+| `15b18c9f` | #130, #133, #135, #137, #140 | `docs/ops/next-deploy.md`, row "Variables" | one sentence with the variables of all, and `deploy.md`, section 2. Take the row of `15b18c9f` | each one, with only the variables already there |
