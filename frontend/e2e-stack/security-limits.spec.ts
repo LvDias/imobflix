@@ -9,6 +9,7 @@ import {
   heading,
   joinAccount,
   newPerson,
+  newPhone,
   type Schemas,
   send,
   shownAccount,
@@ -62,7 +63,7 @@ for (const { how, isAgency, act } of [
     const daviId = await memberNamed(context, davi.name);
 
     // The second address of Davi waits with the invitation already on the screen.
-    const second = await invite(admin, "Segundo Davi", "admin");
+    const second = await invite(admin, "Segundo", "admin");
     const broker = await invite(admin, "Bruno", "broker");
     const ofOwner = await invite(context, "Carla", "broker");
     const [guest, late, carla] = [await newContext(), await newContext(), await newContext()];
@@ -154,7 +155,7 @@ test("who sends too many files is stopped, and nobody else is", async ({ page, c
   await joinAccount(context, helper, "Davi", "admin");
   await signUpOwner(other, "Outra");
   const register = async (from: BrowserContext, name: string) =>
-    (await send<Schemas["ContactDto"]>(from, "POST", "/contacts", { name })).id;
+    (await send<Schemas["ContactDto"]>(from, "POST", "/contacts", { name, whatsapp: newPhone() })).id;
   const filesOf = async (id: string) => (await get<unknown[]>(context, `/contact-documents?contact_id=${id}`)).length;
 
   const id = await register(context, "Cliente com arquivos");
