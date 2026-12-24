@@ -150,8 +150,10 @@ function AskSteps(props: AskProps & { openingId: string }) {
     setChanges(0);
   });
   useLayoutEffect(() => () => leave(), []);
-  // What is erased of a single item is what the sheet already says: only the term may change.
-  const shownOf = ({ contest_until, ...erased }: Preview) => JSON.stringify(props.item ? contest_until : [contest_until, erased]);
+  // What is erased of a single item is what the sheet already says: only the term may change. The sheet shows neither
+  // the other records of the same person nor from where the customer came.
+  const shownOf = ({ contest_until, ...erased }: Preview) =>
+    JSON.stringify(props.item ? contest_until : [contest_until, { ...erased, same_person: undefined, arrived_from: undefined }]);
   if (refusal) {
     if (seen) setSeen(undefined);
   } else if (preview.data && isFresh && preview.data !== seen) {

@@ -1432,6 +1432,37 @@ describe("other tabs", () => {
       );
     });
 
+    it.each([
+      ["what was typed in a sheet", <div key="sheet" data-dirty />, undefined, { warning: "O que você digitou não foi salvo." }],
+      [
+        "it with the notice on the screen",
+        <div key="sheet" data-dirty />,
+        "Caio não faz mais parte da imobiliária.",
+        { warning: "Caio não faz mais parte da imobiliária. O que você digitou não foi salvo." },
+      ],
+      ["that nobody knows what was being sent", <div key="sheet" data-dirty data-pending />, undefined, lost],
+      ["nothing of a sheet that is closing", <div key="sheet" data-state="closed"><div data-dirty /></div>, undefined, undefined],
+    ])("on leaving the page after somebody left the agency, says %s", async (_, sheet, notice, says) => {
+      const page = (mode: "visible" | "hidden", text: string) => (
+        <>
+          <ErasureWatch>
+            <Activity mode={mode}>{sheet}</Activity>
+            <p>{text}</p>
+          </ErasureWatch>
+          <Toaster />
+        </>
+      );
+      const { rerender } = renderSignedIn(page("visible", "Esta página"), owner);
+      act(() => forgetHere(departed, notice));
+      if (notice) await screen.findByText(notice);
+      const before = route.path;
+      onTestFinished(() => void (route.path = before));
+      route.path = "/clientes";
+      rerender(page("hidden", "Outra página"));
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", says));
+      expect(screen.queryByText("Outra página")).not.toBeInTheDocument();
+    });
+
     it("reads again and keeps the text when somebody left the agency, and reloads on leaving the page", async () => {
       const page = (text: string) => <ErasureWatch><Typed /><p>{text}</p></ErasureWatch>;
       const { client, rerender } = renderSignedIn(page("Esta página"), owner);

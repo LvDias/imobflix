@@ -41,13 +41,14 @@ export function replaceWithoutAsking(path: string, notice: ErasureNotice | undef
   replaceDocument(path, lostText ? sayingTextIsLost(notice) : notice);
 }
 
+const mayBeLost = "O que você estava digitando ou enviando pode não ter sido salvo. Confira antes de repetir.";
+
 // It stays until it is closed, whatever the notice was.
-function sayingTextIsLost(notice: ErasureNotice | undefined): ErasureNotice {
+export function sayingTextIsLost(notice: ErasureNotice | undefined, lost = mayBeLost): ErasureNotice {
   const done = typeof notice === "string" ? notice : notice && ("warning" in notice ? notice.warning : notice.text);
   const codes = document.documentElement.hasAttribute(showsRecoveryCodes)
     ? "Os códigos de recuperação saíram da tela. Se você não os guardou, desative e ative de novo para gerar outros."
     : undefined;
-  const lost = "O que você estava digitando ou enviando pode não ter sido salvo. Confira antes de repetir.";
   return { warning: [done, lost, codes].filter(Boolean).join(" ") };
 }
 

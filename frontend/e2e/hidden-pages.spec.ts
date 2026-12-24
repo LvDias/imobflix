@@ -1034,6 +1034,32 @@ test.describe("what was typed is there after more minutes than the cache keeps",
   }
 });
 
+for (const width of [320, 1280]) {
+  test(`a sheet left open behind, and somebody left the agency from another tab: the next page says that the text is gone, at ${width}px`, async ({ page, context }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await serve(page, {});
+    await page.goto("/clientes");
+    await toContact(page, "Leo Teste");
+    await page.getByRole("button", { name: "Editar Contato", exact: true }).filter({ visible: true }).click();
+    await page.getByRole("dialog").getByLabel("Nome", { exact: true }).fill("Texto digitado antes de sair");
+    await page.goBack();
+    await expect(title(page, "Clientes")).toBeVisible();
+    const lost = page.locator("[data-sonner-toast]").filter({ hasText: "O que você digitou não foi salvo." });
+    const other = await context.newPage();
+    await serve(other, {});
+    await other.goto("/clientes");
+    await other.evaluate(() => new BroadcastChannel("customer-erasure").postMessage({ id: "", reason: "departed" }));
+    await page.bringToFront();
+    await page.waitForTimeout(500);
+    await expect(lost).toHaveCount(0);
+    await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+    await expect(title(page, "Bia Teste")).toBeVisible();
+    await expect(lost).toHaveCount(1);
+    await expect(lost).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+}
+
 test.describe("what confirms something that cannot be undone is not kept", () => {
   const sheetOf = (page: Page) => page.getByRole("dialog").filter({ visible: true });
   const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first().click();

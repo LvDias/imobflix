@@ -284,3 +284,24 @@ it.each([
   await act(async () => {});
   expect(screen.queryAllByText("Mudou o prazo ou o que será apagado. Confira antes de enviar.")).toHaveLength(notices);
 });
+
+it.each([
+  ["other records of the same person", { same_person: [{ id: "outra", name: "Bia I." }], arrived_from: [{ departure_id: "saida", contact_id: "la" }] }, 0],
+  ["a deal with other people", { deals_with_other_people: [] }, 1],
+])("of the whole customer, says that something changed only when the sheet shows it: %s", async (_, change, notices) => {
+  open();
+  await press("Pedir para apagar");
+  await fill();
+  let reads = 0;
+  const before = { contest_until: contestUntil, deals_with_other_people: [{ id: "negocio", property_title: "Casa Exemplo", is_removed: true }], properties: [], ...kept, arrived_from: [] };
+  server.use(
+    http.get("*/api/contacts/:id/anonymize", () => {
+      reads += 1;
+      return HttpResponse.json({ data: { ...before, ...change } });
+    }),
+  );
+  act(() => void window.dispatchEvent(new Event("visibilitychange")));
+  await waitFor(() => expect(reads).toBe(1));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(screen.queryAllByText("Mudou o prazo ou o que será apagado. Confira antes de enviar.")).toHaveLength(notices);
+});
