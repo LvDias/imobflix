@@ -1,6 +1,6 @@
 use super::*;
 
-fn body() -> Value {
+pub(super) fn body() -> Value {
     json!({ "action_id": Uuid::now_v7(), "purpose": "sale", "category": "apartment",
         "state": "GO", "city": "Goiânia", "district": "Setor Bueno", "sale_price_cents": 100 })
 }

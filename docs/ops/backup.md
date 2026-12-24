@@ -144,6 +144,7 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    docker exec <postgres container> psql -U imobflix -d imobflix -v ON_ERROR_STOP=1 -c "UPDATE auth.sessions SET ended_at = now() WHERE ended_at IS NULL" -c "UPDATE auth.invitations SET deleted_at = now() WHERE accepted_at IS NULL AND deleted_at IS NULL"
    ```
 
+   **Still with the site closed, empty the chat:** run the command of "Empty the chat", below. After step 7 it is too late: whoever opens the site would already see conversations that were erased.
 6. Files, **only if they were lost too**: otherwise this would bring back the ones of erased customers.
 
    ```
@@ -161,6 +162,26 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    ```
    docker exec <postgres container> psql -U imobflix -d postgres -c 'DROP DATABASE imobflix_before'
    ```
+
+### Empty the chat
+
+**Before step 7, never after.** The copy brings back conversations that people erased, and the chat turned on in accounts that had turned it off. This empties the conversations, turns the chat off in every account and does nothing in a version without the chat:
+
+```
+docker exec -i <postgres container> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'
+DO $$ BEGIN
+    IF to_regclass('assistant.conversations') IS NOT NULL THEN
+        DELETE FROM assistant.conversations;
+        INSERT INTO assistant.account_choices (id, workspace_id, member_id, enabled, text_version, chosen_at)
+        SELECT gen_random_uuid(), workspace_id, member_id, false, text_version, now()
+          FROM (SELECT DISTINCT ON (workspace_id) * FROM assistant.account_choices
+                 ORDER BY workspace_id, chosen_at DESC, id DESC) latest WHERE enabled;
+    END IF;
+END $$;
+SQL
+```
+
+It must answer `DO`. With an `ERROR`, nothing was applied: do not open the site, ask for help. Then follow "The chat with Claude after a restore", also before step 7. Each owner turns the chat on again in Configurações.
 
 ## How long to keep the copies
 

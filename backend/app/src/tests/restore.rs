@@ -6,6 +6,7 @@ use super::*;
 
 const KEEP: &str = include_str!("../../../../docs/ops/restore-keep.sql");
 const GUIDE: &str = include_str!("../../../../docs/ops/restore-after-changes.md");
+const BACKUP: &str = include_str!("../../../../docs/ops/backup.md");
 const COLUMNS: &str = "SELECT table_schema || '.' || table_name || ': ' \
      || string_agg(column_name, ' ' ORDER BY column_name COLLATE \"C\") \
      FROM information_schema.columns \
@@ -212,6 +213,66 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
     assert_eq!(last_code, 5);
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_property_registered_after_going_back_never_takes_a_code_already_used(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let ana = Person::ana(&pool).await;
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    // The backup has the account and no property yet.
+    for table in ["auth.users", "auth.workspaces", "auth.members"] {
+        let row: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT to_jsonb(t)::text FROM {table} t"
+        )))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO {table} SELECT * FROM jsonb_populate_record(NULL::{table}, $1::jsonb)"
+        )))
+        .bind(row)
+        .execute(&restored)
+        .await
+        .unwrap();
+    }
+    let register = async |database: &PgPool| {
+        let router = router(database.clone());
+        let session = ana.sign_in(&router).await;
+        let body = super::properties::body();
+        let (status, answer) = call(&router, &session, "POST", "/api/properties", body).await;
+        assert_eq!(status, 201, "{answer}");
+    };
+    register(&pool).await;
+    register(&pool).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+    register(&restored).await;
+
+    let codes: Vec<i32> = sqlx::query_scalar("SELECT code_number FROM properties.properties")
+        .fetch_all(&restored)
+        .await
+        .unwrap();
+    assert_eq!(codes, [3]);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name} WITH (FORCE)")).await;
+}
+
+#[test]
+fn both_guides_empty_the_chat_with_the_same_command() {
+    let command = |guide: &'static str| -> &'static str {
+        let start = guide
+            .find("IF to_regclass('assistant.conversations')")
+            .unwrap();
+        let end = start + guide[start..].find("END $$;").unwrap();
+        &guide[start..end]
+    };
+    assert_eq!(command(GUIDE), command(BACKUP));
 }
 
 #[sqlx::test(migrations = false)]
