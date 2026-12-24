@@ -14,7 +14,7 @@ import { ana, bia, member, refusal, renderSignedIn, serveMembers } from "./test-
 const late: FollowUp = {
   id: "ligar",
   action: "Ligar para confirmar a visita",
-  due_on: businessDate(-1),
+  due_on: "2026-12-21",
   contact: { id: "bia", name: "Bia Inventada" },
   deal: { id: "negocio", property_title: "Apartamento Exemplo" },
   assignee: { id: "membro-caio", name: "Caio Teste" },
@@ -22,7 +22,7 @@ const late: FollowUp = {
 const next: FollowUp = {
   id: "enviar",
   action: "Enviar a planta",
-  due_on: businessDate(1),
+  due_on: "2026-12-23",
   due_time: "14:00:00",
   contact: { id: "bia", name: "Bia Inventada" },
   assignee: ana,
@@ -80,8 +80,10 @@ const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBe
 
 describe("follow-ups", () => {
   beforeEach(() => {
+    vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
     serveMembers();
     vi.stubGlobal("requestAnimationFrame", (callback: () => void) => setTimeout(callback));
+    return () => vi.useRealTimers();
   });
 
   it("shows when it is late, whose it is, and links the customer and the deal", async () => {

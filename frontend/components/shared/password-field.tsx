@@ -30,6 +30,7 @@ export function PasswordField({
       <div className="relative">
         <Input
           {...props}
+          data-password
           type={visible ? "text" : "password"}
           value={value}
           autoCapitalize="none"

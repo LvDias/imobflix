@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Payoff, Simulation } from "./api/debts";
-import { cardDebtSchema, extraSchema, loanSchema } from "./schemas/debts";
+import { cardDebtSchema, dueDaysFrom, extraSchema, loanSchema } from "./schemas/debts";
 import { currentPlanText, monthsText, shownRate, simulationText } from "./texts";
 
 const payoff = (months: number, interest: number): Payoff => ({ months, interest, year: 2028, month: 2 });
@@ -17,10 +17,35 @@ const loan = {
   total_installments: "48",
   paid_installments: "12",
   next_due_on: "2027-01-10",
+  due_day: "",
   monthly_rate: "",
 };
 const problems = (result: { error?: { issues: { message: string }[] } }) =>
   result.error?.issues.map(({ message }) => message);
+
+describe("the day of every month", () => {
+  it.each([
+    ["2027-02-28", ["28", "29", "30", "31"]],
+    ["2028-02-29", ["29", "30", "31"]],
+    ["2027-04-30", ["30", "31"]],
+    ["2028-02-28", []],
+    ["2027-04-29", []],
+    ["2027-01-31", []],
+    ["0002-02-28", []],
+    ["incomplete", []],
+    ["", []],
+  ])("may be, for %s, one of %o", (date, days) => {
+    expect(dueDaysFrom(date)).toEqual(days);
+  });
+
+  it("is required and sent only when the date leaves a doubt", () => {
+    const february = { ...loan, next_due_on: "2027-02-28" };
+    expect(problems(loanSchema.safeParse(february))).toEqual(["Escolha o dia do vencimento."]);
+    expect(problems(loanSchema.safeParse({ ...february, due_day: "10" }))).toEqual(["Escolha o dia do vencimento."]);
+    expect(loanSchema.parse({ ...february, due_day: "31" }).due_day).toBe(31);
+    expect(loanSchema.parse({ ...loan, due_day: "31" })).not.toHaveProperty("due_day");
+  });
+});
 
 describe("the rate", () => {
   it("takes a comma or a dot and up to 4 places, from 0 to 100", () => {

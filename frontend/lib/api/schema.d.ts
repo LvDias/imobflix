@@ -2593,6 +2593,8 @@ export interface components {
             text_version: number;
         };
         AcceptInvitationBody: {
+            /** Format: uuid */
+            invitation_id?: string | null;
             rule?: components["schemas"]["RuleAnswerBody"] | null;
         };
         /** @description workspace_name is the name of the agency when the rule was accepted, not the current one */
@@ -4245,8 +4247,10 @@ export interface components {
         LegalBasisDto: "consent" | "pre_contract" | "legitimate_interest";
         /** @enum {string} */
         LineSituationDto: "new" | "already_imported" | "similar" | "error";
-        /** @description Amounts in cents. outstanding is the present value of the remaining installments at monthly_rate (percentage points, as text), or their sum without a rate. next_due_on has no meaning once remaining_installments is 0 */
+        /** @description Amounts in cents. outstanding is the present value of the remaining installments at monthly_rate (percentage points, as text), or their sum without a rate. next_due_on has no meaning once remaining_installments is 0. due_day is the day of every month, which a shorter month brings forward to its last day */
         LoanDto: {
+            /** Format: int32 */
+            due_day: number;
             external_reference?: string | null;
             /** Format: uuid */
             id: string;
@@ -4268,7 +4272,10 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description due_day is the day of every month, asked when next_due_on is the last day of a month shorter than 31 days. Left out, it is the day of next_due_on, or the one already saved when that date does not change */
         LoanFields: {
+            /** Format: int64 */
+            due_day?: number | null;
             /** Format: int64 */
             installment: number;
             /** @example 1.2 */
@@ -4455,6 +4462,8 @@ export interface components {
         };
         /** @description rule comes only in an agency that has a deadline: what the caller has to accept before joining */
         OpenedInvitationDto: {
+            /** Format: uuid */
+            id: string;
             role: components["schemas"]["RoleDto"];
             rule?: components["schemas"]["RuleTermsDto"] | null;
             viewer: components["schemas"]["InvitationViewerDto"];
@@ -7052,6 +7061,15 @@ export interface operations {
             };
             /** @description Field file: wrong type, too large or already 50 files. Field deal_id: the contact is not in the deal */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many files today or at the same time, with Retry-After */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12098,7 +12116,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Something chosen was removed meanwhile */
+            /** @description Something chosen was removed meanwhile, or the card changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -16371,6 +16389,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description conflict: the caller joined this account with it in the last minutes */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     openInvitation: {
@@ -16397,6 +16424,15 @@ export interface operations {
             };
             /** @description Expired, used, cancelled or invalid link */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the caller already joined this account with this link; anyone else gets the 404 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16431,7 +16467,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description Needed only in an agency, with what the invitation showed */
+        /** @description What the page shows. Always send invitation_id: without it, or without rule, no agency can be joined */
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["AcceptInvitationBody"] | null;
@@ -16474,7 +16510,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The caller already has a workspace, or the agency has no deadline yet (refused) */
+            /** @description invitation_changed: another invitation was opened in this browser since the page was read; nobody joined, read it again. conflict: the caller already belongs to this account. refused: the agency has no deadline yet */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -16483,7 +16519,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Rule of the agency not accepted (accepted), or changed since it was shown (text_version, hold_days): nobody joined, read the invitation again */
+            /** @description page_outdated: an agency without invitation_id. Rule of the agency not accepted (accepted), or changed since it was shown (text_version, hold_days): nobody joined, read the invitation again */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -16918,6 +16954,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description Too many files today or at the same time, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Storage unavailable */
             502: {
                 headers: {
@@ -17079,6 +17124,15 @@ export interface operations {
             };
             /** @description Wrong type or too large */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many files today or at the same time, with Retry-After */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18621,7 +18675,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The caller is already a member of a workspace, whatever the document */
+            /** @description conflict: the caller already owns an individual account. refused: the caller reached the number of agencies a person may own. Both whatever the document */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18639,7 +18693,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Too many refused documents today */
+            /** @description Too many agencies created or too many refused documents today */
             429: {
                 headers: {
                     [name: string]: unknown;

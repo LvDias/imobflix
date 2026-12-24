@@ -6,7 +6,7 @@ import { AgencyRuleText, formatDays, ruleTextVersion } from "./agency-rule-text"
 export const ruleChangedText = "A regra mudou. Leia de novo antes de aceitar.";
 
 // The answer carries what this page drew, never what the API asks for: that is what the person read.
-export function useRuleConsent(terms: RuleTerms | null | undefined) {
+export function useRuleConsent(terms: RuleTerms | null | undefined, invitationId?: string) {
   const shown = terms ? `${terms.text_version}/${terms.hold_days}` : "";
   // A tick holds only for the terms it was given to: they may change on the screen when the person comes back to it.
   const [seen, setSeen] = useState(shown);
@@ -14,6 +14,13 @@ export function useRuleConsent(terms: RuleTerms | null | undefined) {
   const changed = seen !== shown;
   const ticked = marked && !changed;
   const [missing, setMissing] = useState(false);
+  const [givenTo, setGivenTo] = useState(invitationId);
+  if (givenTo !== invitationId) {
+    setGivenTo(invitationId);
+    setSeen(shown);
+    setMarked(false);
+    setMissing(false);
+  }
   const boxRef = useRef<HTMLButtonElement>(null);
   const readable = !terms || terms.text_version === ruleTextVersion;
   return {

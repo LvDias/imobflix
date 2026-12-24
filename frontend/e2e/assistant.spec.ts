@@ -6,7 +6,16 @@ import { expect, owner, test } from "./test";
 type Assistant = components["schemas"]["AssistantDto"];
 
 const path = "/configuracoes/ajuda-com-ia";
-const off: Assistant = { status: "off", text_version: 1, accepted: false, can_manage: true };
+const off: Assistant = {
+  status: "off",
+  text_version: 1,
+  accepted: false,
+  can_manage: true,
+  has_conversations: false,
+  enabled_at: null,
+  enabled_by_name: null,
+  personal_books: null,
+};
 
 async function serve(page: Page, given: Partial<Assistant> = {}) {
   const api = { assistant: { ...off, ...given }, sent: [] as unknown[] };

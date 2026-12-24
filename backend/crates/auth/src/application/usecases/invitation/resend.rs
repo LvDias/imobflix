@@ -31,6 +31,7 @@ pub struct ResendInvitationUseCase {
     pub secrets: Arc<dyn Secrets>,
     pub rate_limiter: Arc<RateLimiter>,
     pub emails_per_workspace: RateLimit,
+    pub emails_per_user: RateLimit,
     pub web_url: String,
 }
 
@@ -65,7 +66,10 @@ impl ResendInvitationUseCase {
         let reservation = self
             .rate_limiter
             .reserve(
-                &[(self.emails_per_workspace, &workspace_id.to_string())],
+                &[
+                    (self.emails_per_workspace, &workspace_id.to_string()),
+                    (self.emails_per_user, &actor.user_id().to_string()),
+                ],
                 now,
             )
             .await?;

@@ -23,7 +23,16 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const off: Assistant = { status: "off", text_version: 1, accepted: false, can_manage: true };
+const off: Assistant = {
+  status: "off",
+  text_version: 1,
+  accepted: false,
+  can_manage: true,
+  has_conversations: false,
+  enabled_at: null,
+  enabled_by_name: null,
+  personal_books: null,
+};
 const accounts = [{ id: "conta", name: "Conta Exemplo", kind: "individual", role: "owner" }];
 let workspaces: typeof accounts;
 let assistant: Assistant | null;
