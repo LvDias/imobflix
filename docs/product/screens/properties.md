@@ -68,8 +68,8 @@ The tab title is "Imóvel · {brand}", never the address or the owner. The addre
 
 | Width | Layout |
 |---|---|
-| **< lg** | `<ul>` of cards, whole card a target, one link: situation and code on the first line, title (`font-semibold`, 2 lines), "{bairro}, {cidade}", price, features. No room is kept for a photo before P2 |
-| **≥ lg** | `Table`: "Imóvel" (title as link, code under it), "Bairro" (city under it), "Preço" (right), "Características", "Situação" |
+| **< lg** | `<ul>` of cards, whole card a target, one link: situation and code on the first line, title (`font-semibold`, 2 lines), "{bairro}, {cidade}", price, features. The cover, when there is one, above the title |
+| **≥ lg** | `Table`: "Imóvel" (the cover, when there is one; title as link, code under it), "Bairro" (city under it), "Preço" (right), "Características", "Situação" |
 
 20 per page, shared pagination. Below the list, also in the empty states: "Imóveis removidos" (section 4), for who can restore something.
 
@@ -152,6 +152,16 @@ As "Falta para fechar": collapsed, "Faltam 4 dados" (`ListTodo`, `aria-expanded`
 **Price history:** `Sheet`, `<ol>` newest first: "R$ 650.000,00 → R$ 630.000,00", "Venda", author, "23/12/2026 14:05". First value: "Preço informado: R$ 650.000,00". Emptied: "Preço retirado". 20 per page, "Carregar mais".
 
 **"Histórico"** (last section): situation, prices, owners added and taken out, creation, removal and restoration, with author and date; "Carregar mais". Not the address nor the registry number: only "Localização alterada".
+
+### "Fotos" (P2a)
+
+The first section. Not designed before the build: the choices below are of the build, for review.
+
+- For who has `property:write`: "Adicionar fotos" (several at once), "Evite fotos com pessoas, placas de carro ou documentos.", and "JPG, PNG ou WebP, até 20 MB cada. Até 40 fotos por imóvel. A primeira é a capa." More than fit: the first ones go, and the page says how many did not.
+- One photo is sent at a time, each with its progress, its problem and "Tentar novamente". One that fails does not stop the others, except when they would fail for the same reason: no space, limit of sending, session. "Cancelar envio" keeps what arrived.
+- Each photo: "Capa" on the first that is ready, "Preparando…" or "Não foi possível preparar esta foto.", the caption, "Antes", "Depois", "Para o início", "Legenda", "Remover" ("Ela será apagada de vez. Não é possível restaurar."). The order is changed by buttons, never only by dragging.
+- An order changed elsewhere: "As fotos deste imóvel mudaram em outro lugar. Confira a ordem e tente de novo.", with the new order on the screen.
+- Who only reads sees the photos and the captions. Empty: "Nenhuma foto."
 
 ### Possible duplicate
 

@@ -70,6 +70,16 @@ const record: Schemas["PropertyDto"] = {
   has_price_history: true,
   created_at: "2026-12-01T15:00:00Z",
 };
+const picture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#7aa"/></svg>')}`;
+const photo = (n: number, status: "ready" | "failed" | "preparing", caption: string | null = null) => ({
+  id: `0193e0a0-0000-7000-8000-00000000f00${n}`,
+  status,
+  caption,
+  is_cover: n === 2,
+  created_at: "2026-12-20T15:00:00Z",
+  versions: status === "ready" ? [{ width: 640, height: 480, url: picture }] : [],
+});
+const photos = [photo(1, "failed"), photo(2, "ready", "Sala com varanda e vista para o parque"), photo(3, "preparing"), photo(4, "ready")];
 const by = { changed_by: { name: "Ana Exemplo" } };
 const priceChange = { kind: "sale", from_cents: 65_000_000, to_cents: 63_000_000 };
 
@@ -99,6 +109,7 @@ async function serve(page: Page, more: { list?: Summary[]; enabled?: boolean } =
   );
   const answers: Record<string, unknown> = {
     "": { data: record },
+    "/photos": { data: photos, meta: { version: 3 } },
     "/history": {
       data: [
         { kind: "price_changed", price: priceChange, changed_at: "2026-12-20T15:00:00Z", ...by },

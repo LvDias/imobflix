@@ -26,13 +26,18 @@ export function PropertyList({ properties }: { properties: PropertySummary[] }) 
             {properties.map((property) => (
               <TableRow key={property.id}>
                 <TableCell className="min-w-48 whitespace-normal">
-                  <Link
-                    href={`/imoveis/${property.id}`}
-                    className="line-clamp-2 text-primary underline wrap-anywhere"
-                  >
-                    {property.title}
-                  </Link>
-                  <p className="text-muted-foreground tabular-nums">{property.code}</p>
+                  <div className="flex items-start gap-3">
+                    <Cover property={property} />
+                    <div className="min-w-0">
+                      <Link
+                        href={`/imoveis/${property.id}`}
+                        className="line-clamp-2 text-primary underline wrap-anywhere"
+                      >
+                        {property.title}
+                      </Link>
+                      <p className="text-muted-foreground tabular-nums">{property.code}</p>
+                    </div>
+                  </div>
                 </TableCell>
                 <TableCell className="min-w-32 whitespace-normal wrap-anywhere">
                   <p className="line-clamp-2">{property.district}</p>
@@ -56,6 +61,7 @@ export function PropertyList({ properties }: { properties: PropertySummary[] }) 
           return (
             <li key={property.id}>
               <Card className="relative gap-2 p-4">
+                <Cover property={property} />
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <StatusBadge status={statuses[property.status]} />
                   <span className="text-muted-foreground tabular-nums">{property.code}</span>
@@ -78,4 +84,13 @@ export function PropertyList({ properties }: { properties: PropertySummary[] }) 
       </ul>
     </>
   );
+}
+
+// The title beside it already says which property it is.
+function Cover({ property: { cover } }: { property: PropertySummary }) {
+  const smallest = cover?.versions[0];
+  if (!smallest) return null;
+  // The browser asks the storage directly: the image cache of Next would keep a copy.
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={smallest.url} alt="" loading="lazy" className="h-15 w-20 shrink-0 rounded-md object-cover" />;
 }

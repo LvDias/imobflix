@@ -52,6 +52,7 @@ beforeEach(() => {
   servePlaces();
   server.use(
     http.get(at, () => HttpResponse.json({ data: saved })),
+    http.get(`${at}/photos`, () => HttpResponse.json({ data: [], meta: { version: 1 } })),
     http.get(`${at}/history`, () => list([{ kind: "registered", changed_at: flat.created_at, changed_by: { name: "Ana Exemplo" } }])),
     http.patch(at, async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>;
@@ -78,6 +79,7 @@ describe("record", () => {
     open();
     expect(await screen.findByRole("heading", { level: 1, name: flat.title })).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual([
+      "Fotos",
       "Finalidade e título",
       "Preços",
       "Características",

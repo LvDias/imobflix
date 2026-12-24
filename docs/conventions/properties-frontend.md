@@ -26,6 +26,7 @@ One component per section, in `record/components`. `property-page.tsx` lists the
 
   `Content` is a client component. It gets `{ id, title, property }`, where `property` is `components["schemas"]["PropertyDto"]`, and draws its own `RecordSection` with that `id`, which "Ir para" uses. With a section in `place: "side"` the page gets its second column from `lg` on. Without `permission` of the reader the section is neither drawn nor listed.
 - **A section of properties itself** (photos, for example) enters `sections` and `main` in `property-page.tsx`.
+- **The addresses of the photos** are signed and change in every answer. `use-photos.ts` keeps the ones on the screen for 8 minutes, so that the browser does not download the same picture again. They go in a plain `img`: `next/image` would keep a copy after the photo is removed.
 - **What changed the property outside a section** (owners, photos) invalidates `["properties", "record", id]`: the record, "Falta preencher" and the history come again.
 
 ## Rules
