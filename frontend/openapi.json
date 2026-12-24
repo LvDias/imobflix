@@ -22466,7 +22466,7 @@
       },
       "LoanDto": {
         "type": "object",
-        "description": "Amounts in cents. outstanding is the present value of the remaining installments at monthly_rate (percentage points, as text), or their sum without a rate. next_due_on has no meaning once remaining_installments is 0",
+        "description": "Amounts in cents. outstanding is the present value of the remaining installments at monthly_rate (percentage points, as text), or their sum without a rate. next_due_on has no meaning once remaining_installments is 0. due_day is the day of every month, which a shorter month brings forward to its last day",
         "required": [
           "id",
           "version",
@@ -22476,9 +22476,15 @@
           "paid_installments",
           "remaining_installments",
           "next_due_on",
+          "due_day",
           "outstanding"
         ],
         "properties": {
+          "due_day": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
           "external_reference": {
             "type": [
               "string",
@@ -22534,6 +22540,7 @@
       },
       "LoanFields": {
         "type": "object",
+        "description": "due_day is the day of every month, asked when next_due_on is the last day of a month shorter than 31 days. Left out, it is the day of next_due_on, or the one already saved when that date does not change",
         "required": [
           "name",
           "installment",
@@ -22543,6 +22550,15 @@
           "monthly_rate"
         ],
         "properties": {
+          "due_day": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "maximum": 31,
+            "minimum": 1
+          },
           "installment": {
             "type": "integer",
             "format": "int64",

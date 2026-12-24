@@ -4104,8 +4104,10 @@ export interface components {
         LegalBasisDto: "consent" | "pre_contract" | "legitimate_interest";
         /** @enum {string} */
         LineSituationDto: "new" | "already_imported" | "similar" | "error";
-        /** @description Amounts in cents. outstanding is the present value of the remaining installments at monthly_rate (percentage points, as text), or their sum without a rate. next_due_on has no meaning once remaining_installments is 0 */
+        /** @description Amounts in cents. outstanding is the present value of the remaining installments at monthly_rate (percentage points, as text), or their sum without a rate. next_due_on has no meaning once remaining_installments is 0. due_day is the day of every month, which a shorter month brings forward to its last day */
         LoanDto: {
+            /** Format: int32 */
+            due_day: number;
             external_reference?: string | null;
             /** Format: uuid */
             id: string;
@@ -4127,7 +4129,10 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description due_day is the day of every month, asked when next_due_on is the last day of a month shorter than 31 days. Left out, it is the day of next_due_on, or the one already saved when that date does not change */
         LoanFields: {
+            /** Format: int64 */
+            due_day?: number | null;
             /** Format: int64 */
             installment: number;
             /** @example 1.2 */
