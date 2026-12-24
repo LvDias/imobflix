@@ -77,7 +77,7 @@ async fn wait_for_locks(pool: &PgPool, expected: i64) {
     panic!("fewer than {expected} waited for a lock");
 }
 
-async fn member_of(pool: &PgPool, person: &Person) -> Uuid {
+pub(super) async fn member_of(pool: &PgPool, person: &Person) -> Uuid {
     sqlx::query_scalar("SELECT id FROM auth.members WHERE user_id = $1")
         .bind(person.user_id)
         .fetch_one(pool)

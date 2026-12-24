@@ -1,9 +1,10 @@
 import { z } from "zod";
+import { isValidDate } from "@/components/shared/business-date";
 import { requiredField } from "@/components/shared/messages";
 import { parseMoney } from "@/components/shared/money";
 import type { components } from "@/lib/api/schema";
 import { amountSchema, choiceSchema, dateSchema, nameSchema, textSchema } from "../../shared/schemas/fields";
-import type { CardDebtFields } from "../api/debts";
+import type { CardDebtFields, LoanFields } from "../api/debts";
 import type { AssetFields } from "../api/net-worth";
 
 const maxInstallments = 600;
@@ -43,6 +44,14 @@ export const extraSchema = z.object({
     .pipe(amountSchema.nullable()),
 });
 
+// The last day of a short month may stand for a later day of the others: 28/02 may be day 28, 29, 30 or 31.
+export function dueDaysFrom(date: string) {
+  if (!isValidDate(date)) return [];
+  const [year, month, day] = date.split("-").map(Number);
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return day === last ? [28, 29, 30, 31].filter((dueDay) => last < 31 && dueDay >= day).map(String) : [];
+}
+
 export const loanSchema = z
   .object({
     name: nameSchema,
@@ -50,12 +59,21 @@ export const loanSchema = z
     total_installments: countSchema(1, "Informe de 1 a 600 parcelas."),
     paid_installments: countSchema(0, "Informe um número de 0 a 600."),
     next_due_on: dateSchema,
+    due_day: z.string(),
     monthly_rate: rateSchema.transform((rate) => withDot(rate) || null),
   })
   .refine(({ paid_installments, total_installments }) => !(total_installments >= 1) || paid_installments <= total_installments, {
     path: ["paid_installments"],
     message: "Não pode passar do total de parcelas.",
-  });
+  })
+  .refine(({ next_due_on, due_day }) => !dueDaysFrom(next_due_on).length || dueDaysFrom(next_due_on).includes(due_day), {
+    path: ["due_day"],
+    message: "Escolha o dia do vencimento.",
+  })
+  .transform(
+    ({ due_day, ...fields }): LoanFields =>
+      dueDaysFrom(fields.next_due_on).length ? { ...fields, due_day: Number(due_day) } : fields,
+  );
 
 export const loanPaymentSchema = z.object({ amount: amountSchema, date: dateSchema, category: choiceSchema<string>() });
 

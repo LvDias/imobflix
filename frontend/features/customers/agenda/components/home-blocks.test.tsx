@@ -21,6 +21,7 @@ let contacts: { id: string }[];
 
 describe("Início", () => {
   beforeEach(() => {
+    vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
     vi.stubGlobal("requestAnimationFrame", (callback: () => void) => setTimeout(callback));
     contacts = [{ id: "bia" }];
     serveMembers([member(ana, "Ana Exemplo", true)]);
@@ -35,6 +36,7 @@ describe("Início", () => {
         return pageOf(request, Array.from({ length: 7 }, (_, index) => stoppedDeal(String(index), 20 - index)));
       }),
     );
+    return () => vi.useRealTimers();
   });
 
   it("shows each block with its number and link", async () => {

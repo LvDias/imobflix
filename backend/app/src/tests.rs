@@ -29,9 +29,14 @@ use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
+use crate::uploads::UploadLimits;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
+mod assistant_chat;
+mod assistant_conversations;
 mod assistant_locks;
+mod assistant_reading;
+mod assistant_settings;
 mod commissions;
 mod customer_labels;
 mod customer_ownership;
@@ -40,6 +45,7 @@ mod old_data;
 mod person_record;
 mod restore;
 mod site_forms;
+mod uploads;
 
 const PASSWORD: &str = "senhalonga1!";
 const SHOWN_WORKSPACE: &str = "x-workspace-id";
@@ -172,6 +178,20 @@ fn bare_router(
     email_gateway: Arc<InMemoryEmailGateway>,
     whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
 ) -> Router {
+    limited_router(
+        pool,
+        email_gateway,
+        whatsapp_gateway,
+        UploadLimits::default(),
+    )
+}
+
+fn limited_router(
+    pool: PgPool,
+    email_gateway: Arc<InMemoryEmailGateway>,
+    whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
+    upload_limits: UploadLimits,
+) -> Router {
     // A failing test prints the reason behind each 500, which the answer hides.
     let _ = tracing_subscriber::fmt()
         .with_max_level(tracing::Level::ERROR)
@@ -179,7 +199,7 @@ fn bare_router(
         .try_init();
     let auth = auth_context(pool.clone(), email_gateway, whatsapp_gateway);
     let customers = customers_context(&pool, &auth);
-    http::router(pool, auth, customers)
+    http::router(pool, auth, customers, assistant_on(), upload_limits)
 }
 
 fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
@@ -194,6 +214,16 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         storage: Arc::new(InMemoryStorage::default()),
         site_form_limits: SiteFormLimits::default(),
     }
+}
+
+fn assistant_on() -> Option<assistant::AssistantConfig> {
+    Some(assistant::AssistantConfig {
+        workspaces: assistant::Workspaces::All,
+        ceilings: assistant::Ceilings {
+            everyone: 50_000_000,
+            account: 5_000_000,
+        },
+    })
 }
 
 fn auth_context(
@@ -1396,6 +1426,17 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "UPDATE finance.book_access SET member_id = book_id",
         "UPDATE kernel.outbox SET payload = '{}'",
         "UPDATE billing.plans SET monthly_price_cents = 0",
+        "UPDATE assistant.account_choices SET enabled = true",
+        "DELETE FROM assistant.person_acceptances",
+        "UPDATE assistant.personal_book_choices SET enabled = true",
+        "DELETE FROM assistant.personal_book_choices",
+        "UPDATE assistant.messages SET body = 'x'",
+        "UPDATE assistant.conversations SET member_id = id",
+        "UPDATE assistant.conversation_records SET record_id = conversation_id",
+        "DELETE FROM assistant.conversation_records",
+        "UPDATE assistant.model_calls SET reserved_micros = 1",
+        "UPDATE assistant.model_calls SET business_day = now()",
+        "DELETE FROM assistant.model_calls",
         "SELECT * FROM auth._sqlx_migrations",
         "ALTER TABLE audit.records ADD COLUMN x INT",
         "ALTER TABLE audit.records DISABLE TRIGGER ALL",
@@ -1409,6 +1450,8 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         let code = error.as_database_error().and_then(|error| error.code());
         assert_eq!(code.as_deref(), Some("42501"), "{statement}: {error}");
     }
+    let forget = "UPDATE assistant.model_calls SET user_id = NULL WHERE user_id IS NOT NULL";
+    sqlx::raw_sql(forget).execute(&app).await.unwrap();
     app.close().await;
 }
 

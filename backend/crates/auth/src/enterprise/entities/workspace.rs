@@ -6,6 +6,10 @@ use uuid::Uuid;
 use crate::enterprise::value_objects::{Document, HoldDays, WorkspaceKind};
 
 const MAX_NAME_LENGTH: usize = 80;
+const SITE_ENDINGS: [&str; 24] = [
+    "com", "br", "net", "org", "app", "io", "dev", "site", "online", "shop", "store", "info",
+    "link", "xyz", "club", "co", "me", "ly", "top", "vip", "click", "live", "page", "icu",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Workspace {
@@ -37,8 +41,11 @@ impl Workspace {
             return refuse("O nome tem um caractere que não pode ser usado.");
         }
         let lower = name.to_lowercase();
-        if ["://", "www.", "@"].iter().any(|part| lower.contains(part)) {
-            return refuse("O nome não pode ter links nem e-mails.");
+        let has_link = ["://", "www.", "@"].iter().any(|part| lower.contains(part));
+        if has_link || has_site_address(&lower) {
+            return refuse(
+                "O nome não pode ter endereço de site nem e-mail. Tire partes como www, .com ou @.",
+            );
         }
         Ok(Self {
             id: Uuid::now_v7(),
@@ -93,6 +100,20 @@ impl Workspace {
     }
 }
 
+fn has_site_address(name: &str) -> bool {
+    let name = name.replace(['。', '．', '｡'], ".").replace('／', "/");
+    name.match_indices('.').any(|(dot, _)| {
+        let after = &name[dot + 1..];
+        let end = after
+            .find(|character: char| !character.is_alphanumeric())
+            .unwrap_or(after.len());
+        let (ending, rest) = after.split_at(end);
+        let is_address =
+            SITE_ENDINGS.contains(&ending) || ending.chars().count() > 1 && rest.starts_with('/');
+        is_address && name[..dot].ends_with(char::is_alphanumeric)
+    })
+}
+
 fn is_unprintable(character: char) -> bool {
     character.general_category_group() == GeneralCategoryGroup::Other
         || matches!(
@@ -119,6 +140,18 @@ mod tests {
         assert_eq!(new("  Ana Imóveis ").unwrap().name(), "Ana Imóveis");
         assert!(new(&"á".repeat(80)).is_ok());
         for name in [
+            "Ana Imóveis S/A",
+            "J.R. Imóveis",
+            "Imóveis Ana S.A.",
+            "Dra. Ana",
+            "Dr.Ana",
+            "J.Silva Imóveis",
+            "Ana.Compra e Venda",
+            "Ana 2.0",
+        ] {
+            assert_eq!(new(name).unwrap().name(), name);
+        }
+        for name in [
             "",
             "  ",
             &"a".repeat(81),
@@ -129,6 +162,12 @@ mod tests {
             "Atualize em HTTPS://golpe.example",
             "Acesse WWW.golpe.example",
             "ana@example.com",
+            "golpe.com",
+            "Prêmio bit.ly",
+            "golpe.vip",
+            "Prêmio em Golpe.COM.BR!",
+            "Prêmio: golpe.example/x",
+            "Prêmio golpe。com",
         ] {
             let error = new(name).unwrap_err().body().error;
             assert_eq!(error.field.as_deref(), Some("name"), "{name:?}");

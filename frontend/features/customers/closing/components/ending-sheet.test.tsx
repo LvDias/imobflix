@@ -102,6 +102,7 @@ async function fill(label: string, text: string) {
 const confirm = async () => userEvent.click(await screen.findByRole("button", { name: "Fechar negócio" }));
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
   onClose = vi.fn();
   deal = ready;
   contacts = [contact("bia", bia.name)];
@@ -142,6 +143,7 @@ beforeEach(() => {
       return answers.end?.() ?? HttpResponse.json({ data: { id: deal.id, version: 9, stage_id: "x" } });
     }),
   );
+  return () => vi.useRealTimers();
 });
 
 describe("closing", () => {

@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, UseCaseError};
+use shared_kernel::{Actor, UseCaseError};
 use uuid::Uuid;
 
+use super::cancellation;
 use crate::application::repositories::traits::InvitationRepository;
 use crate::enterprise::entities::Invitation;
 
@@ -38,16 +39,7 @@ impl RemoveInvitationUseCase {
             .await?
             .ok_or(UseCaseError::NotFound("invitation"))?;
 
-        let event = AuditEntry::new(
-            actor,
-            AuditAction::Deleted,
-            "invitation",
-            invitation.id(),
-            AuditChanges::new()
-                .masked("email", invitation.email().address())
-                .value("role", invitation.role().as_str()),
-        )
-        .into_event(actor.workspace_id())?;
+        let event = cancellation(actor, &invitation)?;
         if !self
             .invitation_repository
             .remove(&invitation, &event)
