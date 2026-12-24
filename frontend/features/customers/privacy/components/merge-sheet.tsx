@@ -9,6 +9,7 @@ import { FormAlert } from "@/components/shared/form-alert";
 import { FormSheet, FormSheetFooter } from "@/components/shared/form-sheet";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
 import { RadioField } from "@/components/shared/radio-field";
+import { shownElement } from "@/components/shared/shown-element";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,6 +25,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { searchContacts } from "@/features/customers/shared/api/contacts";
 import { useAllMembers } from "@/features/customers/shared/api/use-members";
 import { useIsInAgency, whoLosesAccess } from "@/features/customers/shared/api/use-ownership";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
@@ -158,6 +160,7 @@ function ResultStep({
   onBack: () => void;
   busyRef: React.RefObject<boolean>;
 }) {
+  const { canRead: readsProperties } = usePropertyAccess();
   const queryClient = useQueryClient();
   const query = useComparison(contactId, otherId);
   const [current, other] = query.data?.compared ?? [];
@@ -197,7 +200,7 @@ function ResultStep({
     return (
       <div className="space-y-6">
         <StepTitle id="origens-diferentes">Estes cadastros têm origens diferentes e não podem ser unidos.</StepTitle>
-        <MemberNamesFailure focusTitle={() => document.getElementById("origens-diferentes")?.focus()} />
+        <MemberNamesFailure focusTitle={() => shownElement("#origens-diferentes")?.focus()} />
         <div className="space-y-2 text-sm wrap-anywhere">
           {[current, other].map(({ contact: { id, name, origin } }) => (
             <p key={id}>
@@ -295,7 +298,7 @@ function ResultStep({
               <Verdict {...choice} /> será descartado.
             </p>
             <Result rows={mergeRows(choice.kept.contact, choice.discarded.contact, query.data?.different)} />
-            <p>Negócios, linha do tempo, follow-ups, arquivos e etiquetas dos dois ficam juntos.</p>
+            <p>Negócios, {readsProperties && "imóveis, "}linha do tempo, follow-ups, arquivos e etiquetas dos dois ficam juntos.</p>
             {lost && (
               <p className="wrap-anywhere">
                 <strong className="font-semibold">{lost.who}</strong> {lost.keeps}

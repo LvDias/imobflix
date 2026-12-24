@@ -56,6 +56,7 @@ export function ContactSearch({
   onPick,
   onCreate,
   participantIds = [],
+  participantText = "Já participa",
   whenNobody,
   error,
   ref,
@@ -64,6 +65,7 @@ export function ContactSearch({
   onPick: (contact: FoundContact) => void;
   onCreate?: (typed: TypedPerson) => void;
   participantIds?: string[];
+  participantText?: string;
   whenNobody?: React.ReactNode;
   error?: string;
   ref?: React.Ref<HTMLInputElement>;
@@ -136,7 +138,7 @@ export function ContactSearch({
             <li key={contact.id}>
               <ContactRow
                 contact={contact}
-                participant={participantIds.includes(contact.id)}
+                participant={participantIds.includes(contact.id) ? participantText : undefined}
                 onPick={() => onPick(contact)}
               />
             </li>
@@ -164,11 +166,11 @@ function ContactRow({
   onPick,
 }: {
   contact: FoundContact;
-  participant: boolean;
+  participant?: string;
   onPick: () => void;
 }) {
   const profile = profiles[0] && profileLabels[profiles[0]];
-  const details = [formatInternationalPhone(whatsapp), participant ? "Já participa" : profile].filter(Boolean);
+  const details = [formatInternationalPhone(whatsapp), participant ?? profile].filter(Boolean);
   const content = (
     <>
       <span className="font-semibold wrap-anywhere">{name}</span>{" "}

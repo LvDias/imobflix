@@ -2,6 +2,7 @@ use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, UseCaseError, 
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+use super::postgres_invitation_repository::cancel_invitations_of;
 use super::postgres_member_repository::{ManagerGuard, is_manager};
 use super::workspace_kind;
 use crate::enterprise::entities::{Member, MemberData};
@@ -81,5 +82,6 @@ pub async fn end_membership(
     let changes = AuditChanges::new().value("role", leaver.role().as_str());
     let event = AuditEntry::new(actor, AuditAction::Deleted, "member", member_id, changes)
         .into_event(workspace_id)?;
-    outbox::publish(conn, &event).await
+    outbox::publish(conn, &event).await?;
+    cancel_invitations_of(conn, leaver, actor).await
 }

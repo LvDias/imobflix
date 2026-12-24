@@ -1,0 +1,66 @@
+use time::{Duration, OffsetDateTime};
+
+use super::{MarketingConsent, PersonEvent, Session, TermsAcceptance};
+use crate::enterprise::value_objects::{ContactChannel, Document, Role, WorkspaceKind};
+
+/// How long the address before a change still hears about a copy of the data.
+pub const PREVIOUS_EMAIL_LIFETIME: Duration = Duration::days(7);
+
+/// The wait, without two steps, after the password was recovered or the e-mail or phone changed.
+pub const DATA_COPY_WAIT: Duration = Duration::DAY;
+
+pub struct OwnRegistration {
+    pub name: String,
+    pub email: String,
+    pub email_verified_at: Option<OffsetDateTime>,
+    pub phone: String,
+    pub phone_verified_at: Option<OffsetDateTime>,
+    pub created_at: OffsetDateTime,
+    pub marketing_consent: Option<MarketingConsent>,
+    pub marketing_revoked_at: Option<OffsetDateTime>,
+}
+
+pub struct OwnAccount {
+    pub name: String,
+    pub kind: WorkspaceKind,
+    pub role: Role,
+    pub finance_granted: bool,
+    pub joined_at: OffsetDateTime,
+    /// Only of an individual account that the person owns.
+    pub holder_document: Option<Document>,
+}
+
+pub struct LeftAccount {
+    pub name: String,
+    pub joined_at: OffsetDateTime,
+    pub left_at: OffsetDateTime,
+}
+
+pub struct OwnRuleAcceptance {
+    pub agency_name: String,
+    pub text_version: i16,
+    pub hold_days: i16,
+    pub accepted_at: OffsetDateTime,
+}
+
+pub struct OwnContactChange {
+    pub channel: ContactChannel,
+    pub address: String,
+    pub created_at: OffsetDateTime,
+}
+
+pub struct OwnSession {
+    pub session: Session,
+    pub started_at: OffsetDateTime,
+}
+
+pub struct OwnData {
+    pub registration: OwnRegistration,
+    pub accounts: Vec<OwnAccount>,
+    pub left_accounts: Vec<LeftAccount>,
+    pub terms_acceptances: Vec<TermsAcceptance>,
+    pub rule_acceptances: Vec<OwnRuleAcceptance>,
+    pub contact_changes: Vec<OwnContactChange>,
+    pub sessions: Vec<OwnSession>,
+    pub events: Vec<PersonEvent>,
+}

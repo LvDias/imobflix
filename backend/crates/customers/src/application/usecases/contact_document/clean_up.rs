@@ -9,7 +9,7 @@ use crate::application::repositories::traits::ContactDocumentRepository;
 use crate::application::usecases::erasure;
 use crate::enterprise::entities::ContactDocument;
 
-const UNUSED_FILE_RETENTION: Duration = Duration::hours(12);
+pub const UNUSED_FILE_RETENTION: Duration = Duration::hours(12);
 
 pub struct CleanUpContactDocumentsUseCase {
     contact_document_repository: Arc<dyn ContactDocumentRepository>,

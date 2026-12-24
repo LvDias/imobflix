@@ -11,6 +11,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { holdBrowser } from "./hold-browser";
 
 export function useLeaveGuard(dirty: boolean, onLeave: (path: string) => void) {
   const leave = useEffectEvent(onLeave);
@@ -24,12 +25,11 @@ export function useLeaveGuard(dirty: boolean, onLeave: (path: string) => void) {
       event.preventDefault();
       leave(link.pathname + link.search);
     };
-    const holdUnload = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("click", holdLink, true);
-    window.addEventListener("beforeunload", holdUnload);
+    const release = holdBrowser();
     return () => {
       window.removeEventListener("click", holdLink, true);
-      window.removeEventListener("beforeunload", holdUnload);
+      release();
     };
   }, [dirty]);
 }
@@ -39,6 +39,7 @@ export function LeaveDialog({
   onStay,
   onLeave,
   fallbackFocus,
+  returnFocus,
   title,
   description,
   leaveLabel,
@@ -48,6 +49,8 @@ export function LeaveDialog({
   onStay: () => void;
   onLeave: () => void;
   fallbackFocus: React.RefObject<HTMLElement | null>;
+  // Where staying leads, when it is not where the person came from.
+  returnFocus?: React.RefObject<HTMLElement | null>;
   title: string;
   description: string;
   leaveLabel: string;
@@ -60,7 +63,7 @@ export function LeaveDialog({
       <AlertDialogContent
         onOpenAutoFocus={() => {
           leaving.current = false;
-          cameFrom.current = document.activeElement;
+          cameFrom.current = returnFocus?.current ?? document.activeElement;
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();

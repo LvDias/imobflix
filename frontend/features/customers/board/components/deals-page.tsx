@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { FormSheet } from "@/components/shared/form-sheet";
 import { PageHeader } from "@/components/shared/page-header";
+import { shownElement } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
 import { placeDeal } from "@/features/customers/shared/api/place-deal";
 import { useStages, type Stage } from "@/features/customers/shared/api/use-stages";
@@ -27,7 +28,7 @@ import { useDealAddress } from "./use-deal-address";
 export type EndingRequest = { ending: Ending; deal: DealCard; stage: Stage; onClose: () => void };
 
 // "Tentar novamente" leaves the sheet while it loads.
-const focusSheetTitle = () => document.querySelector<HTMLElement>("[data-slot=sheet-title]")?.focus();
+const focusSheetTitle = () => shownElement("[data-slot=sheet-title]")?.focus();
 
 export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<EndingRequest> }) {
   const deals = useDealAddress();

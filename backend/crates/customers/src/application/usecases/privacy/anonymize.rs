@@ -18,7 +18,11 @@ pub struct AnonymizeContactRequest {
 #[derive(Debug, PartialEq, Eq)]
 pub enum AnonymizeAttempt {
     Anonymized,
-    Retained { closed_on: Date, allowed_on: Date },
+    Retained {
+        closed_on: Date,
+        allowed_on: Date,
+        as_owner: bool,
+    },
 }
 
 pub struct AnonymizeContactResponse {
@@ -61,8 +65,12 @@ impl AnonymizeContactUseCase {
             AnonymizeResult::OtherName => {
                 return Err(UseCaseError::validation("name", "O nome não confere."));
             }
-            AnonymizeResult::Retained { closed_on } => AnonymizeAttempt::Retained {
+            AnonymizeResult::Retained {
                 closed_on,
+                as_owner,
+            } => AnonymizeAttempt::Retained {
+                closed_on,
+                as_owner,
                 allowed_on: retention::may_erase_from(closed_on),
             },
             AnonymizeResult::Anonymized(erased) => {
@@ -111,6 +119,7 @@ mod tests {
         let document = Uuid::now_v7();
         let mut repository = InMemoryPrivacyRepository::default();
         repository.erased = Erased {
+            property_ids: Vec::new(),
             erasure_request_ids: Vec::new(),
             deal_ids: Vec::new(),
             contact_document_ids: vec![document],
@@ -163,7 +172,10 @@ mod tests {
         let contact = Contact::new(workspace_id, full_contact_data(), clock::now()).unwrap();
         let closed_on = date!(2026 - 12 - 22);
         let mut repository = InMemoryPrivacyRepository::default();
-        repository.refuses_erasure = Some(AnonymizeResult::Retained { closed_on });
+        repository.refuses_erasure = Some(AnonymizeResult::Retained {
+            closed_on,
+            as_owner: true,
+        });
         let storage = storage(workspace_id).await;
         let use_case =
             AnonymizeContactUseCase::new(Arc::new(repository.with(&contact)), storage.clone());
@@ -179,6 +191,7 @@ mod tests {
             refused.unwrap().data,
             AnonymizeAttempt::Retained {
                 closed_on,
+                as_owner: true,
                 allowed_on: date!(2031 - 12 - 22),
             }
         );

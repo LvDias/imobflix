@@ -14,10 +14,11 @@ import {
 } from "@/components/ui/sheet";
 import { ApiError } from "@/lib/api/client";
 import { useMediaQuery } from "@/lib/use-media-query";
-import { failureText } from "./failure-text";
+import { failureText, isTermsOutdated } from "./failure-text";
 import { LeaveDialog } from "./leave-dialog";
 import { changeNotSaved } from "./messages";
 import { SubmitButton } from "./submit-button";
+import { TermsChanged } from "./terms-watch";
 
 const DirtyRef = createContext<React.RefObject<boolean>>({ current: false });
 const SheetState = createContext({ open: true, asking: false, title: "" });
@@ -28,13 +29,14 @@ export function useLeavingSheet() {
   return asking || !open;
 }
 
-function lateText(error: Error) {
+export function lateText(error: Error) {
   const stale = error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
   return stale ? changeNotSaved : failureText(error);
 }
 
 // The request may have been done: the answer was lost.
-export const isUnconfirmed = (error: Error) => !(error instanceof ApiError) || error.status >= 500;
+export const isUnconfirmed = (error: Error) =>
+  !isTermsOutdated(error) && (!(error instanceof ApiError) || error.status >= 500);
 
 // Says in a notice that a request failed when its sheet was discarded while sending. False while the form can still show it.
 // `unconfirmed` takes the place of the failure when repeating the request blindly would be wrong.
@@ -47,8 +49,8 @@ export function useLateFailure(unconfirmed?: string) {
       closed.current = true;
     };
   }, [open]);
-  return (error: unknown) => {
-    if (closed.current && error instanceof Error && unconfirmed && isUnconfirmed(error)) toast.error(unconfirmed);
+  return (error: unknown, unconfirmedNow = unconfirmed) => {
+    if (closed.current && error instanceof Error && unconfirmedNow && isUnconfirmed(error)) toast.error(unconfirmedNow);
     else if (closed.current && error instanceof Error) {
       toast.error(lateText(error), { description: `O envio de “${title}” falhou depois que você fechou.` });
     }
@@ -165,18 +167,21 @@ export function FormSheetFooter({
     };
   }, [dirty, dirtyRef]);
   return (
-    <div
-      data-dirty={dirty || undefined}
-      className="sticky -bottom-6 in-data-account-changed:static -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4"
-    >
-      <SubmitButton form={form} destructive={destructive} pending={pending} pendingLabel={pendingLabel} describedBy={describedBy}>
-        {children}
-      </SubmitButton>
-      <SheetClose asChild>
-        <Button variant="outline" type="button" className="h-11 w-full">
-          {cancelLabel}
-        </Button>
-      </SheetClose>
-    </div>
+    <>
+      <TermsChanged dirty={dirty} />
+      <div
+        data-dirty={dirty || undefined}
+        className="sticky -bottom-6 in-data-account-changed:static -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4"
+      >
+        <SubmitButton form={form} destructive={destructive} pending={pending} pendingLabel={pendingLabel} describedBy={describedBy}>
+          {children}
+        </SubmitButton>
+        <SheetClose asChild>
+          <Button variant="outline" type="button" className="h-11 w-full">
+            {cancelLabel}
+          </Button>
+        </SheetClose>
+      </div>
+    </>
   );
 }

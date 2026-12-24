@@ -124,7 +124,7 @@ async function serve(context: BrowserContext, { retained = false, limited = fals
         { id: deal.id, property_title: deal.property_title, is_removed: false },
         { id: "removido", property_title: "Casa Exemplo Removida", is_removed: true },
       ];
-      return route.fulfill({ json: { data: { deals_with_other_people } } });
+      return route.fulfill({ json: { data: { deals_with_other_people, properties: [] } } });
     }
     if (action === "anonymize") {
       if (retained) return refuse(409, { code: "retention_period", closed_on: "2026-12-22", allowed_on: "2031-12-22" });
@@ -339,6 +339,63 @@ test("nothing of an anonymized person is left in this tab, in another or behind 
     JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state, location.href]),
   );
   expect(stored).not.toContain("Bia");
+});
+
+async function describeIn(tab: Page) {
+  await open(tab, `/negocios/${deal.id}`, 1280);
+  const description = tab.getByRole("region", { name: "Descrição" });
+  await description.getByRole("button", { name: "Adicionar" }).click();
+  await description.getByRole("textbox").click();
+  await tab.keyboard.type("Texto que ainda não foi salvo");
+  const questions: string[] = [];
+  tab.on("dialog", (dialog) => {
+    questions.push(dialog.type());
+    void dialog.dismiss();
+  });
+  return { questions, text: description.getByRole("textbox") };
+}
+
+test("an erasure takes the place of a description being written in another tab, without a question", async ({ page, context }) => {
+  await serve(context);
+  let isErased = false;
+  await context.route(/\/api\/deals(\/[^/]+)?(\?.*)?$/, (route) => {
+    if (!isErased) return route.fallback();
+    const data = { ...deal, parties: [{ ...deal.parties[0], name: "Pessoa removida", whatsapp: null }] };
+    const isList = new URL(route.request().url()).pathname.endsWith("/deals");
+    return route.fulfill({ json: isList ? { data: [data], meta: { page: 1, per_page: 20, total: 1 } } : { data } });
+  });
+  const tab = await context.newPage();
+  const { questions } = await describeIn(tab);
+  await page.bringToFront();
+  await open(page, record, 1280);
+  await start(page, "Anonimizar");
+  await page.getByRole("dialog").getByRole("textbox").fill(longName);
+  isErased = true;
+  await page.getByRole("dialog").getByRole("textbox").press("Enter");
+  await expect(page.getByText("Dados apagados.")).toBeVisible();
+  await expect(tab.getByText("O que você estava digitando ou enviando pode não ter sido salvo. Confira antes de repetir.")).toBeVisible();
+  await expect(tab.getByRole("heading", { level: 1, name: "Pessoa removida" })).toBeVisible();
+  await expectForgotten(tab);
+  expect(questions).toEqual([]);
+});
+
+test("a merge keeps a description being written in another tab, which still asks before it goes", async ({ page, context }) => {
+  await serve(context);
+  const tab = await context.newPage();
+  const { questions, text } = await describeIn(tab);
+  const loadedAt = await tab.evaluate(() => performance.timeOrigin);
+  await page.bringToFront();
+  await open(page, record, 1280);
+  const dialog = await toResult(page);
+  await dialog.getByRole("button", { name: "Unir cadastros" }).press("Enter");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Unir cadastros" }).press("Enter");
+  await expect(page.getByText("Cadastros unidos.")).toBeVisible();
+  await expect(text).toHaveValue("Texto que ainda não foi salvo");
+  expect(questions).toEqual([]);
+  await tab.evaluate(() => setTimeout(() => window.location.reload()));
+  await expect.poll(() => questions).toEqual(["beforeunload"]);
+  await expect(text).toHaveValue("Texto que ainda não foi salvo");
+  expect(await tab.evaluate(() => performance.timeOrigin)).toBe(loadedAt);
 });
 
 async function expectForgotten(tab: Page) {

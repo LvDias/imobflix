@@ -22,7 +22,7 @@ Only for the version that lets a person belong to more than one account:
 docker exec <postgres> psql -U imobflix -d imobflix -c "SELECT count(*) FROM (SELECT user_id FROM auth.members WHERE deleted_at IS NULL GROUP BY user_id HAVING count(*) > 1) t"
 ```
 
-**This shortcut is only for an update whose one new migration was `20261224120000_several_accounts.sql`.** If the update brought any other migration, go on as with more than zero: `imobflix-migrate` of the previous code refuses the database (`VersionMissing`), and even with every file kept, the previous API answers 500 in the history of a customer in which the new version wrote what it does not know, and never applies the requests to erase a person.
+**This shortcut is only for an update whose one new migration was `20261224120000_several_accounts.sql`.** If the update brought any other migration, go on as with more than zero: `imobflix-migrate` of the previous code refuses the database (`VersionMissing`), and even with every file kept, the previous API answers 500 in the history of a customer in which the new version wrote what it does not know, and never applies the requests to erase a person. It also answers 500 in "Atividade de segurança" of whoever already has "Cópia dos seus dados baixada" (`data_downloaded`).
 
 **Zero, and no other migration: no restore.** With the site still closed, deploy the **previous code**, keeping the migration file of this version (`20261224120000_several_accounts.sql`) and adding one that creates `members_user_key` again. Without that file, `imobflix-migrate` refuses the database. Never deploy the new code with the index back: a second invitation would end in an error 500. Nothing is lost. Stop here.
 
@@ -51,7 +51,15 @@ Only the database. **Do not restore the files**: that would bring back the files
 
 The backup must come from a version that already has `auth.person_events` and `auth.rule_acceptances`. With an older one, step 6 fails and applies nothing.
 
-Copy the backup to the same folder as `old.dump` and check, in `Archive created at`, that it is the day you want and not today's copy:
+Get the copy made before the deploy, by its ID in `./backup.sh snapshots`, and leave it in the folder of step 4 as `old.dump`. `latest` is only right if no backup ran since:
+
+```
+cd /opt/imobflix-backup
+./backup.sh restore <id> --target /work/restored
+cp restored/imobflix.dump <folder of step 4>/old.dump
+```
+
+Go back to the folder of step 4 and check, in `Archive created at`, that it is the day you want and not today's copy:
 
 ```
 docker exec -i <postgres> pg_restore -l < old.dump | head -5
@@ -116,16 +124,22 @@ What the script copies from the current database:
 | Links and codes in progress, sessions | cancelled; everyone signs in again |
 | Roles, who left, invitations, deadline and rules accepted | as they are now |
 | Versions of the terms: accepted, notices seen, e-mails | as they are now, and no e-mail already sent goes out again. A version from before `auth.terms_acceptances` has no place for them: the proof is only in the copy of step 4 |
+| Copies of the own data in the record of the person, and the previous e-mails that hear about them | as they are now. A version from before `auth.previous_emails` has no place for them, and they are lost |
 | Finance access | what was taken away stays away; what was given after the backup does not come |
 | Forms: key, on or off, and every consent text | as they are now. A version from before `notice` in `customers.lead_form_consents` has no place for the notice and the policy shown with each text, and they are lost |
 | Document of a customer, who brought and who attends each one, who attends each deal | as they are now |
 | What holds each deal at a departure | as it is now. A version from before `customers.hold_facts` has no place for it, and it is lost |
+| Who owned the property of a deal when it closed | as it is now, so their data is still kept for 5 years. When a merge that is undone took in the owner, both customers are kept, and are on the list. A deal created after the backup is lost, and this with it. A version from before `customers.closing_owners` has no place for it: it is only in the copy of step 4, and nothing there stops the owner from being anonymized |
 | Requests to change who brought a customer | as they are now, answered or open. A version from before `customers.ownership_requests` has no place for them, and they are lost |
 | Requests to erase data of a person | as they are now, with their terms and answers. A version from before `customers.erasure_requests` has no place for them, and they are lost |
 | Notices to who brought a customer, and the e-mails about them | as they are now, and no e-mail of a day already sent goes out again. A version from before `customers.owner_notices` has no place for them, and they are lost |
 | Who left an agency, what goes with them, and the customers and deals that left | as they are now. A version from before `customers.departures` has no place for them: if someone already left, step 6 ends with `ERROR` and applies nothing |
+| Customers who arrived in the individual account of a broker after the backup | they arrive again when the routine runs, with what the broker had recorded in the agency and without what was edited after the arrival. Who was erased or removed there does not come back. **Three limits:** a deal emptied because its only customer was erased comes back whole with the next of its customers, without the erased one but with comments that may name them: read it and erase what does; what the broker emptied or erased only in part after the arrival, such as an RG or a file, comes back and must be erased again, and what they had marked as told and checked is asked again; and once the original left the agency, 30 days after the departure, who arrived after the backup does not come back |
 | Customers, deals, comments, follow-ups, checklist items and files that were removed or erased | stay removed |
 | Customer or deal data that was emptied | stays empty |
+| Chat with Claude: on or off in each account, personal books, acceptances, conversations and spend | only as they are now: nothing of it comes from the backup, so an erased conversation stays erased. A conversation of a membership that was lost does not come. A version from before `assistant` has no place for them: they are only in the copy of step 4 |
+| Properties | the removed ones stay removed, the ones emptied with an anonymized owner stay empty and closed to changes, address and notes that were emptied stay empty, a code already used is never given again, and the owners of each property are as they are now. What a merge made after the backup had moved goes back to who owned it in the backup, because the merge is undone. One that was only edited goes back to the data, price and status of the backup, as a deal does. A version from before `properties` has no place for them: they are only in the copy of step 4, and the codes start over. A version from before the source "Captação" has no place for it: step 6 ends with `ERROR` and applies nothing if a removed customer has it. The same for a removed property whose history has a change of owner or of registry number |
+| Photos of properties | as they are now, with their order and captions, while their property exists. An erased one stays erased |
 | Audit, the person's record, queued events and e-mails | kept; nothing already sent goes out again |
 
 It ends with a list of what needs a person:
@@ -139,7 +153,11 @@ It ends with a list of what needs a person:
 | customer edited after the backup | a corrected value went back to the old one: check it in the copy |
 | customer of a membership that was lost | only owner and admin see it: choose who attends it |
 | person taken out of a deal after the backup | they are back in that deal, and who attends it sees their name again: take them out |
+| held deal closed after the backup | it is open again and its customer already left: check it against the copy of step 4 and record the closing by hand |
 | deal left without anyone | the person in it was removed: remove the deal or add the right person |
+| deal closed after the backup | it is open again, or with its closing of before: close it again with the date in the copy. Until then nothing holds the data of who took part in it, and in a version from before `customers.closing_owners`, nor of who owned the property: anonymize none of them |
+| customer kept as an owner because a merge was undone | nobody can tell which of the two merged customers owned the property of the closed deal, so neither can be anonymized for 5 years. Do the merge again if they are the same person. If only one was the owner, the copy of step 4 does not say which: ask the account, and ask for help to take the other one out of `customers.closing_owners` |
+| property left without an owner | its owner was registered after the backup, and is lost. The property may still have their address: register the owner again and add them to it, or empty the address and remove the property |
 | `written request to erase a person, check that the file is there` | the file is in the bucket, which the backup of the database does not bring. Open it in the request. If it is gone, ask the agency for it again. If the list of requests below says that the request is `lost`, there is nothing to open: the agency asks again |
 
 Then a list of requests: every one to erase data of a customer, and the ones to change who brought a customer that were lost. It has no name, document or reason, only the account, the `id` of the customer, who asked (the `id` in `auth.members`) and when.
@@ -151,14 +169,14 @@ Then a list of requests: every one to erase data of a customer, and the ones to 
 | `lost`, `status` applied | nothing more to ask: what was erased stays erased. Check it in the customer |
 | `lost`, any other `status` | it had ended: tell the account only if it asks |
 
-**Not brought back and not on the list:** customers, deals, files and finance entries created after the backup, finance entries edited or removed, new profile photos and CRECI cards. A deal, comment, follow-up, checklist item or lead that was edited goes back to the old text and stage. Merges made after the backup are undone: do the merge again before anonymizing either of the two customers, because the notices with an old WhatsApp or e-mail stayed with the one that was kept.
+**Not brought back and not on the list:** customers, deals, properties, files and finance entries created after the backup, finance entries edited or removed, new profile photos and CRECI cards. A deal, comment, follow-up, checklist item or lead that was edited goes back to the old text and stage, and a property to the old data, price and status. Merges made after the backup are undone: do the merge again before anonymizing either of the two customers, because the notices with an old WhatsApp or e-mail stayed with the one that was kept.
 
 ## 7. Open again
 
-1. If the chat with Claude is on, keep it off first: "The chat with Claude after a restore", in `backup.md`. Its key only goes back after the Anthropic Console was read. Then deploy the previous version. It starts the site.
+1. If the chat with Claude is on, keep it off first: "The chat with Claude after a restore", in `backup.md`. Its key only goes back after the Anthropic Console was read. Then, in EasyPanel, choose as the Git ref the commit that was on the air before the deploy (`next-deploy.md` has you write it down) and press **Deploy**. It starts the site.
 2. Do the checks of `deploy.md`, section 4.
 3. Work through the list, and tell the people affected what was lost.
-4. On the day written down, and never before the site was checked, Luan deletes by hand the folder of step 4, with every dump in it, and every database put aside. List the databases: the site uses `imobflix`, which stays. For each of the others (`imobflix_before`, `imobflix_failed_…`, `imobflix_broken`), `docker exec <postgres> psql -U imobflix -d postgres -c 'DROP DATABASE <name>'`.
+4. On the day written down, and never before the site was checked, Luan deletes by hand the folder of step 4, with every dump in it, the open copy (`rm -r /opt/imobflix-backup/restored`), which also has the files, and every database put aside. List the databases: the site uses `imobflix`, which stays. For each of the others (`imobflix_before`, `imobflix_failed_…`, `imobflix_broken`), `docker exec <postgres> psql -U imobflix -d postgres -c 'DROP DATABASE <name>'`.
 
 ## When the current database cannot be read
 
@@ -182,7 +200,7 @@ docker exec -i <postgres> pg_restore -U imobflix -d postgres --create --exit-on-
 
 Then follow from step 6. What happened after the newest backup is lost.
 
-**After step 6 and before step 7, cancel every open request to erase a person.** The answers given after the newest backup are lost, and without this the API would erase a customer whose broker had contested. Whoever asked asks again, and the broker gets the whole term again. A request that had been contested counts as contested and cancelled, so the new one about that customer takes the written request of the person from the start:
+**After step 6 and before step 7, cancel every open request to erase a person.** The answers given after the newest backup are lost, and without this the API would erase a customer whose broker had contested. Whoever asked asks again, and the broker gets the whole term again. A request that had been contested counts as contested and cancelled, so the new one about that customer takes the written request of the person from the start. The same command empties the conversations of the chat, because one erased since would come back, and turns the chat off in every account until its owner turns it on again:
 
 ```
 docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'
@@ -192,13 +210,22 @@ DO $$ BEGIN
                attachment_key = NULL, attachment_sha256 = NULL, attached_at = NULL,
                attached_by_member_id = NULL WHERE status = 'open';
     END IF;
+    IF to_regclass('assistant.conversations') IS NOT NULL THEN
+        DELETE FROM assistant.conversations;
+        INSERT INTO assistant.account_choices (id, workspace_id, member_id, enabled, text_version, chosen_at)
+        SELECT gen_random_uuid(), workspace_id, member_id, false, text_version, now()
+          FROM (SELECT DISTINCT ON (workspace_id) * FROM assistant.account_choices
+                 ORDER BY workspace_id, chosen_at DESC, id DESC) latest WHERE enabled;
+    END IF;
 END $$;
 SQL
 ```
 
+**Before step 7, leave `DEPARTURE_PACKAGES_ENABLED` and `DEPARTURE_WAIT_TERM_ENABLED` off, with a newer backup or with none,** even if they were on. With the first, the API would deliver customers who were erased after the backup, or deliver again the ones already received. With the second, an individual account created after the backup is lost, and the API would erase the documents of customers who wait for somebody who had already created it. Turn them on again only after the customers erased since the backup are erased again and the ones who still wait were checked with their brokers.
+
 If step 6 fails here, do not put `imobflix_before` back as the instructions there say: it is a backup, not the current database. If it ended with `ERROR`, nothing was applied, because it is one transaction: fix the cause and run step 6 again. If the connection was cut and you saw no `ERROR`, you cannot know, and it may still be writing: wait until the query of step 5 shows no connection to `imobflix`, put it aside as `imobflix_failed_<day>_<time>`, restore `old.dump` again and only then run step 6. If it fails again, keep the site closed and ask for help.
 
-**With none**, only if Luan decides to open. Restore `old.dump` with the last command above, cancel the open requests to erase a person with the command above, and run this before the deploy. It ends every session, cancels links and invitations, makes every password useless and locks every e-mail, so that a password reset never goes to an old address:
+**With none**, only if Luan decides to open. Restore `old.dump` with the last command above, cancel the open requests to erase a person and empty the chat with the command above, and run this before the deploy. It ends every session, cancels links and invitations, makes every password useless and locks every e-mail, so that a password reset never goes to an old address:
 
 ```
 docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'
@@ -220,7 +247,8 @@ SQL
 Before giving anyone access back, ask the owner of each account [confirm with legal]:
 
 - who is still on the team, with which role and finance access: whoever left is back in this database. End those memberships first;
-- which customers were erased on request since the backup, to erase them again.
+- which customers were erased on request since the backup, to erase them again;
+- which customers and properties were removed since the backup, because they are visible again. The codes of properties given after it will be given again, to other ones.
 
 Then, for each person: confirm who they are by a way that does not come from this database, as in `two-factor-reset.md`, step 1. Only then write their confirmed e-mail back in `email` and, in lower case, in `email_normalized`; they choose a new password at `/recuperar-senha`. Do not take off the verification of an e-mail instead of locking it: someone else could sign up over the account.
 

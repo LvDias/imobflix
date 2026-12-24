@@ -69,7 +69,7 @@ async function serve(context: BrowserContext, start: { active?: string | null; m
     }
     if (path === "profile") return route.fulfill({ json: { data: newProfile } });
     if (path === "finance/books") return route.fallback();
-    const data = path === "contacts" ? [contact] : [];
+    const data = path === "contacts" && !new URL(route.request().url()).searchParams.has("arrival") ? [contact] : [];
     return route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length }, books: [] } });
   });
   return session;

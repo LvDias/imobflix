@@ -5,14 +5,16 @@ use time::Date;
 use uuid::Uuid;
 
 use super::assigned_users;
+use super::property_link::property_to_link;
 use crate::application::audit::deal_event;
-use crate::application::ports::MemberDirectory;
-use crate::application::repositories::traits::DealRepository;
+use crate::application::ports::{MemberDirectory, PropertyDirectory};
+use crate::application::repositories::traits::{DealEdit, DealRepository, PropertyCopied};
 use crate::enterprise::entities::{Deal, DealData, DealParty, Property};
 use crate::enterprise::value_objects::{Fee, PropertyUse};
 
 #[derive(Default)]
 pub struct DealChanges {
+    pub property_id: Option<Option<Uuid>>,
     pub property_title: Option<Option<String>>,
     pub development: Option<Option<String>>,
     pub floor_plan: Option<Option<String>>,
@@ -40,16 +42,19 @@ pub struct UpdateDealResponse {
 pub struct UpdateDealUseCase {
     deal_repository: Arc<dyn DealRepository>,
     members: Arc<dyn MemberDirectory>,
+    properties: Arc<dyn PropertyDirectory>,
 }
 
 impl UpdateDealUseCase {
     pub fn new(
         deal_repository: Arc<dyn DealRepository>,
         members: Arc<dyn MemberDirectory>,
+        properties: Arc<dyn PropertyDirectory>,
     ) -> Self {
         Self {
             deal_repository,
             members,
+            properties,
         }
     }
 
@@ -84,9 +89,27 @@ impl UpdateDealUseCase {
             }
             None => None,
         };
-        let old = before.data().clone();
+        let mut old = before.data().clone();
+        let mut linked = None;
+        match changes.property_id {
+            Some(Some(id)) if old.property.id != Some(id) => {
+                let property = property_to_link(self.properties.as_ref(), actor, id).await?;
+                linked = Some(PropertyCopied::from(&property));
+                old.property = Property {
+                    id: Some(id),
+                    title: Some(property.title),
+                    property_use: property.property_use,
+                    property_type: Some(property.property_type),
+                    ..old.property
+                };
+                old.value_cents = old.value_cents.or(property.sale_price_cents);
+            }
+            Some(None) => old.property.id = None,
+            _ => {}
+        }
         let after = before.updated(DealData {
             property: Property {
+                id: old.property.id,
                 title: changes.property_title.unwrap_or(old.property.title),
                 development: changes.development.unwrap_or(old.property.development),
                 floor_plan: changes.floor_plan.unwrap_or(old.property.floor_plan),
@@ -120,11 +143,14 @@ impl UpdateDealUseCase {
         self.deal_repository
             .update(
                 actor.into(),
-                &receivers,
-                &before,
-                &after,
+                DealEdit {
+                    receivers: &receivers,
+                    before: &before,
+                    after: &after,
+                    property: linked,
+                    event: &event,
+                },
                 actor.user_id(),
-                &event,
             )
             .await?;
 
@@ -137,9 +163,10 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::application::ports::fakes::InMemoryMemberDirectory;
+    use crate::application::ports::RegisteredProperty;
+    use crate::application::ports::fakes::{InMemoryMemberDirectory, InMemoryPropertyDirectory};
     use crate::application::repositories::fakes::InMemoryDealRepository;
-    use crate::test_support::{actor, buyer, deal_with, member};
+    use crate::test_support::{actor, buyer, deal_with, member, registered_property};
 
     #[tokio::test]
     async fn omitted_fields_stay_null_clears_and_free_text_stays_out_of_the_audit() {
@@ -151,6 +178,7 @@ mod tests {
         let use_case = UpdateDealUseCase::new(
             deals.clone(),
             Arc::new(InMemoryMemberDirectory::default().with(workspace_id, ana.clone())),
+            Arc::new(InMemoryPropertyDirectory::default()),
         );
         let writer = actor(workspace_id, &["customer:write"]);
         let update = async |version, changes| {
@@ -210,6 +238,7 @@ mod tests {
         let use_case = UpdateDealUseCase::new(
             deals.clone(),
             Arc::new(InMemoryMemberDirectory::default().with(workspace_id, left.clone())),
+            Arc::new(InMemoryPropertyDirectory::default()),
         );
         let update = async |actor: &Actor, version, changes| {
             let request = UpdateDealRequest {
@@ -258,6 +287,143 @@ mod tests {
             (403, None)
         );
         assert!(deals.deals() == [deal.clone()]);
+        assert!(deals.events().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_link_copies_title_use_and_type_and_the_price_only_into_an_empty_value() {
+        let workspace_id = Uuid::now_v7();
+        let deal = deal_with(workspace_id, Uuid::now_v7(), vec![buyer(Uuid::now_v7())]);
+        let id = deal.id();
+        let flat = registered_property();
+        let lot = RegisteredProperty {
+            title: "Lote, Centro".into(),
+            property_use: None,
+            property_type: "Lote".into(),
+            sale_price_cents: Some(1),
+            ..registered_property()
+        };
+        let deals = Arc::new(InMemoryDealRepository::default().with(deal));
+        let use_case = UpdateDealUseCase::new(
+            deals.clone(),
+            Arc::new(InMemoryMemberDirectory::default()),
+            Arc::new(
+                InMemoryPropertyDirectory::default()
+                    .with(workspace_id, flat.clone())
+                    .with(workspace_id, lot.clone()),
+            ),
+        );
+        let writer = actor(workspace_id, &["customer:write", "property:read"]);
+        let update = async |version, changes| {
+            let request = UpdateDealRequest {
+                id,
+                version,
+                changes,
+            };
+            use_case.handle(&writer, request).await.unwrap().data
+        };
+        let link = |id| DealChanges {
+            property_id: Some(id),
+            ..DealChanges::default()
+        };
+        let copy_of = |property: &RegisteredProperty| Property {
+            id: Some(property.id),
+            title: Some(property.title.clone()),
+            property_use: property.property_use,
+            property_type: Some(property.property_type.clone()),
+            ..Property::default()
+        };
+
+        let linked = update(1, link(Some(flat.id))).await;
+        assert!(linked.data().property == copy_of(&flat));
+        assert_eq!(linked.data().value_cents, Some(35_000_000));
+        assert_eq!(linked.data().parties.len(), 1);
+        let written = DealChanges {
+            property_title: Some(Some("Outro título".into())),
+            ..link(Some(flat.id))
+        };
+        update(2, written).await;
+        let again = update(3, link(Some(flat.id))).await;
+        assert_eq!(again.version(), 3);
+        assert_eq!(again.data().property.title.as_deref(), Some("Outro título"));
+
+        let moved = update(3, link(Some(lot.id))).await;
+        assert!(moved.data().property == copy_of(&lot));
+        assert_eq!(moved.data().value_cents, Some(35_000_000));
+        let alone = update(4, link(None)).await;
+        assert!(
+            alone.data().property
+                == Property {
+                    id: None,
+                    ..copy_of(&lot)
+                }
+        );
+        let changes = &deals.events()[0].payload["changes"];
+        assert_eq!(changes["property_id"], json!(flat.id));
+        assert_eq!(changes["property_title"], json!({ "changed": true }));
+    }
+
+    #[tokio::test]
+    async fn a_property_that_cannot_be_linked_is_422_and_one_nobody_may_see_is_403() {
+        let workspace_id = Uuid::now_v7();
+        let deal = deal_with(workspace_id, Uuid::now_v7(), vec![buyer(Uuid::now_v7())]);
+        let id = deal.id();
+        let removed = RegisteredProperty {
+            is_removed: true,
+            ..registered_property()
+        };
+        let emptied = RegisteredProperty {
+            is_anonymized: true,
+            ..registered_property()
+        };
+        let for_rent = RegisteredProperty {
+            is_for_sale: false,
+            sale_price_cents: None,
+            ..registered_property()
+        };
+        let (mine, foreign) = (registered_property(), registered_property());
+        let directory = InMemoryPropertyDirectory::default()
+            .with(workspace_id, mine.clone())
+            .with(workspace_id, removed.clone())
+            .with(workspace_id, emptied.clone())
+            .with(workspace_id, for_rent.clone())
+            .with(Uuid::now_v7(), foreign.clone());
+        let deals = Arc::new(InMemoryDealRepository::default().with(deal));
+        let use_case = UpdateDealUseCase::new(
+            deals.clone(),
+            Arc::new(InMemoryMemberDirectory::default()),
+            Arc::new(directory),
+        );
+        let writer = actor(workspace_id, &["customer:write", "property:read"]);
+        let blind = actor(workspace_id, &["customer:write"]);
+        let in_agency = writer.clone().in_agency(Uuid::now_v7());
+        let gone = "Este imóvel não está mais cadastrado.";
+        let rent = "Este imóvel é só para locação. Por enquanto, os negócios são só de venda.";
+        for (who, property_id, status, message) in [
+            (&writer, Uuid::now_v7(), 422, Some(gone)),
+            (&writer, foreign.id, 422, Some(gone)),
+            (&writer, removed.id, 422, Some(gone)),
+            (&writer, emptied.id, 422, Some(gone)),
+            (&writer, for_rent.id, 422, Some(rent)),
+            (&in_agency, mine.id, 422, Some(gone)),
+            (&blind, mine.id, 403, None),
+        ] {
+            let request = UpdateDealRequest {
+                id,
+                version: 1,
+                changes: DealChanges {
+                    property_id: Some(Some(property_id)),
+                    ..DealChanges::default()
+                },
+            };
+            let error = use_case.handle(who, request).await.err().unwrap();
+            assert_eq!(error.status().as_u16(), status);
+            let body = error.body().error;
+            assert_eq!(body.field.as_deref(), message.map(|_| "property_id"));
+            if let Some(message) = message {
+                assert_eq!(body.message, message);
+            }
+        }
         assert!(deals.events().is_empty());
     }
 }

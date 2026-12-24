@@ -1,9 +1,12 @@
+use std::sync::Arc;
+
 use shared_kernel::clock;
 use sqlx::PgPool;
 use time::Duration;
 
 use super::*;
-use crate::application::repositories::traits::{DealRepository, StageRepository};
+use crate::application::ports::fakes::InMemoryPropertyDirectory;
+use crate::application::repositories::traits::{DealEdit, DealRepository, StageRepository};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, Deal, DealData, Property};
 use crate::enterprise::value_objects::LeadSource;
@@ -29,17 +32,24 @@ async fn change(pool: &PgPool, deal: &Deal, data: DealData) -> Deal {
         &after,
     )
     .unwrap();
-    PostgresDealRepository::new(pool.clone(), encryption())
-        .update(
-            Scope::everything_in(deal.workspace_id()),
-            &[],
-            deal,
-            &after,
-            writer.user_id(),
-            &event,
-        )
-        .await
-        .unwrap();
+    PostgresDealRepository::new(
+        pool.clone(),
+        encryption(),
+        Arc::new(InMemoryPropertyDirectory::default()),
+    )
+    .update(
+        Scope::everything_in(deal.workspace_id()),
+        DealEdit {
+            receivers: &[],
+            before: deal,
+            after: &after,
+            property: None,
+            event: &event,
+        },
+        writer.user_id(),
+    )
+    .await
+    .unwrap();
     after
 }
 

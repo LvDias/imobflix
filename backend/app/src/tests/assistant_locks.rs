@@ -9,13 +9,16 @@ use crate::channel_routes;
 
 const READS_SENT_AS_WRITES: [&str; 2] =
     ["POST /api/contacts/matches", "POST /api/contacts/searches"];
-pub(super) const ONLY_THE_ROUTE_LOCK: [&str; 16] = [
+pub(super) const ONLY_THE_ROUTE_LOCK: [&str; 19] = [
     "PUT /api/active-workspace",
     "PUT /api/contact-changes/email",
     "PUT /api/contact-changes/phone",
     "POST /api/contact-changes/{channel}/codes",
     "POST /api/contact-changes/{channel}/confirm",
+    "POST /api/departures/{id}/deals/{deal_id}/commission-answer",
+    "POST /api/departures/{id}/deals/{deal_id}/contest",
     "PUT /api/marketing-consent",
+    "POST /api/me/data-copy",
     "POST /api/me/terms-acceptances",
     "POST /api/me/terms-notices",
     "POST /api/opened-invitation/accept",
@@ -79,7 +82,8 @@ pub(super) fn contexts(pool: &PgPool) -> (AuthContext, CustomersContext) {
 
 fn without_the_route_lock(pool: &PgPool, actor: Actor) -> Router {
     let (auth, customers) = contexts(pool);
-    let api = http::routes_without_the_lock(pool.clone(), &auth, customers, assistant_on());
+    let api =
+        http::routes_without_the_lock(pool.clone(), &auth, customers, assistant_on(), roomy());
     Router::new().nest("/api", api).layer(Extension(actor))
 }
 
@@ -217,6 +221,7 @@ async fn every_route_is_closed_to_a_channel_that_is_not_the_web(pool: PgPool) {
     for channel in [Channel::Assistant, Channel::Mcp, Channel::Extension] {
         let permissions = all.map(str::to_string).to_vec();
         let actor = Actor::new(ana.user_id, ana.workspace_id, permissions, channel);
+        // `auth::protect` refuses first in `router`; the lock is proved in what it wraps.
         for (router, open) in [
             (&router, &[][..]),
             (&assistant_reading::api(&pool), channel_routes::OPEN),
@@ -339,7 +344,10 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             "lead-forms",
             json!({ "consent_text": "Texto", "intent": "buy", "name": "Site", "sites": ["https://example.com"], "version": 1 }),
         ),
-        ("order", json!({ "stage_ids": [id] })),
+        (
+            "order",
+            json!({ "stage_ids": [id], "photo_ids": [id], "version": 1 }),
+        ),
         (
             "contest",
             json!({ "is_attached": false, "reason": "Motivo" }),
@@ -348,6 +356,8 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             "closing-answer",
             json!({ "closing_ids": [id], "keeps_data": true }),
         ),
+        ("commission", json!({ "commission": { "amount_cents": 1 } })),
+        ("contest-answer", json!({ "answer": "refused" })),
         ("seen", json!({ "ids": [id] })),
         (
             "acceptances",
@@ -355,10 +365,12 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
         ),
         ("agency-rule", json!({ "hold_days": 90 })),
         ("labels", json!({ "color": "red", "name": "Vip" })),
+        ("owners", json!({ "contact_ids": [id], "version": 1 })),
         (
             "properties",
             json!({ "action_id": id, "purpose": "sale", "category": "apartment", "state": "GO",
-                "city": "Goiânia", "district": "Centro", "status": "sold", "version": 1 }),
+                "city": "Goiânia", "district": "Centro", "status": "sold", "caption": "Sala",
+                "version": 1 }),
         ),
         (
             "contacts",

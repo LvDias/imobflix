@@ -15,6 +15,7 @@ pub struct AuthLimits {
     pub wrong_second_factors_per_user_per_day: RateLimit,
     pub second_step_notices_per_user: RateLimit,
     pub reveals_per_user: RateLimit,
+    pub data_copies_per_user: RateLimit,
     pub recovery_emails_per_email: RateLimit,
     pub recovery_requests_per_ip: RateLimit,
     pub refused_documents_per_user: RateLimit,
@@ -62,6 +63,7 @@ impl Default for AuthLimits {
                 Duration::HOUR,
             ),
             reveals_per_user: RateLimit::rolling("reveals_per_user", 30, Duration::HOUR),
+            data_copies_per_user: RateLimit::daily("data_copies_per_user", 3),
             recovery_emails_per_email: RateLimit::rolling(
                 "recovery_emails_per_email",
                 3,

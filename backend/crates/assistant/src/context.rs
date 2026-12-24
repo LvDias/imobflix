@@ -55,16 +55,17 @@ impl AssistantContext {
 }
 
 impl AssistantConfig {
-    pub(crate) fn require(config: Option<&Self>, workspace_id: Uuid) -> Result<(), UseCaseError> {
-        let is_open = config.is_some_and(|config| match &config.workspaces {
+    pub(crate) fn require(
+        config: Option<&Self>,
+        workspace_id: Uuid,
+    ) -> Result<&Self, UseCaseError> {
+        let is_open = |config: &&Self| match &config.workspaces {
             Workspaces::All => true,
             Workspaces::Only(listed) => listed.contains(&workspace_id),
-        });
-        if is_open {
-            Ok(())
-        } else {
-            Err(UseCaseError::NotFound("assistant"))
-        }
+        };
+        config
+            .filter(is_open)
+            .ok_or(UseCaseError::NotFound("assistant"))
     }
 }
 

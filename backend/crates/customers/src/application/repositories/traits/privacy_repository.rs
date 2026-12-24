@@ -37,7 +37,16 @@ pub enum MergeResult {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ErasedProperties {
+    pub ids: Vec<Uuid>,
+    /// For the caller to delete after the commit.
+    pub storage_keys: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Erased {
+    /// The ones that nobody else owned.
+    pub property_ids: Vec<Uuid>,
     pub deal_ids: Vec<Uuid>,
     pub contact_document_ids: Vec<Uuid>,
     pub storage_keys: Vec<String>,
@@ -49,12 +58,53 @@ pub struct Erased {
 pub enum AnonymizeResult {
     Anonymized(Erased),
     OtherName,
-    Retained { closed_on: Date },
+    Retained {
+        closed_on: Date,
+        /// They owned the property of that deal.
+        as_owner: bool,
+    },
 }
 
 pub struct Exported<T> {
     pub item: T,
     pub is_removed: bool,
+}
+
+pub struct OwnedProperty {
+    pub id: Uuid,
+    pub code: String,
+    pub title: String,
+    pub is_removed: bool,
+    pub has_other_owners: bool,
+}
+
+/// The options come as `properties` stores them.
+pub struct ExportedProperty {
+    pub code: String,
+    pub linked_at: OffsetDateTime,
+    pub title: String,
+    pub status: String,
+    pub purpose: String,
+    pub category: String,
+    pub state: String,
+    pub city: String,
+    pub district: String,
+    pub zip_code: Option<String>,
+    pub street: Option<String>,
+    pub number: Option<String>,
+    pub complement: Option<String>,
+    pub block: Option<String>,
+    pub unit: Option<String>,
+    pub condominium_name: Option<String>,
+    pub reference_points: Vec<String>,
+    pub registry_number: Option<String>,
+    pub sale_price_cents: Option<i64>,
+    pub rent_cents: Option<i64>,
+    pub condominium_fee_cents: Option<i64>,
+    pub property_tax_cents: Option<i64>,
+    pub property_tax_period: Option<String>,
+    pub description: Option<String>,
+    pub private_notes: Option<String>,
 }
 
 pub struct SharedDeal {
@@ -130,6 +180,9 @@ pub struct ContactExport {
     pub documents: Vec<Exported<ContactDocument>>,
     /// Still stored, but no screen opens them.
     pub files_of_removed_deals: usize,
+    pub properties: Vec<Exported<ExportedProperty>>,
+    /// The days a deal closed about a property that was theirs.
+    pub closings_as_owner: Vec<Date>,
 }
 
 pub struct RemovedContact {
@@ -176,6 +229,13 @@ pub trait PrivacyRepository: Send + Sync {
 
     /// Then erasing takes a request, with time to contest.
     async fn takes_a_request(&self, scope: Scope, id: Uuid) -> Result<bool, UseCaseError>;
+
+    /// The removed ones too.
+    async fn list_owned_properties(
+        &self,
+        scope: Scope,
+        id: Uuid,
+    ) -> Result<Vec<OwnedProperty>, UseCaseError>;
 
     async fn list_shared_deals(
         &self,

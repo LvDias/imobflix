@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 use serde::Deserialize;
-use shared_kernel::{DocumentType, PageRequest, UseCaseError};
+use shared_kernel::{DocumentType, PageRequest, UseCaseError, clock};
 use sqlx::types::Json;
 use sqlx::{PgConnection, PgPool, Postgres, QueryBuilder};
 use time::{Date, OffsetDateTime, Time};
@@ -17,7 +17,7 @@ use crate::application::queries::{
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Address, DealParty, PartyIdentity};
 use crate::enterprise::value_objects::{ContactType, StageKind, WhatsApp};
-use crate::infra::database::{deals, leads};
+use crate::infra::database::{deals, departure_hold, leads};
 
 const LAST_MOVEMENT: &str = "greatest(d.created_at, \
      (SELECT max(a.occurred_at) FROM customers.activities a \
@@ -66,6 +66,7 @@ struct CardRow {
     checklist_done: i64,
     checklist_total: i64,
     possible_duplicate: bool,
+    held_until: Option<Date>,
     last_movement_at: OffsetDateTime,
     updated_at: OffsetDateTime,
 }
@@ -109,6 +110,7 @@ impl TryFrom<CardRow> for DealCard {
             checklist_done: row.checklist_done,
             checklist_total: row.checklist_total,
             possible_duplicate: row.possible_duplicate,
+            held_until: row.held_until,
             last_movement_at: row.last_movement_at,
             updated_at: row.updated_at,
         })
@@ -119,7 +121,7 @@ impl TryFrom<CardRow> for DealCard {
 struct PartyRow {
     has_full_access: bool,
     id: Uuid,
-    has_left: bool,
+    transferred_at: Option<OffsetDateTime>,
     name: String,
     whatsapp: Option<String>,
     version: i64,
@@ -143,6 +145,7 @@ impl PartyRow {
             has_full_access: self.has_full_access,
             name: self.name,
             whatsapp: self.whatsapp.map(WhatsApp::restore),
+            left_on: self.transferred_at.map(clock::business_date),
             version: self.version,
             first_contact_on: self.first_contact_on,
             identity: PartyIdentity {
@@ -254,6 +257,9 @@ fn push_matching(query: &mut QueryBuilder<Postgres>, scope: Scope, filter: &Deal
             .push_bind(contact_id)
             .push(")");
     }
+    if let Some(property_id) = filter.property_id {
+        query.push(" AND d.property_id = ").push_bind(property_id);
+    }
     if let Some(stage_id) = filter.stage_id {
         query.push(" AND d.stage_id = ").push_bind(stage_id);
     }
@@ -289,6 +295,8 @@ async fn cards(
                WHERE a.workspace_id = d.workspace_id AND a.deal_id = d.id ORDER BY a.position) AS assignees, \
          checklist.done AS checklist_done, checklist.total AS checklist_total, \
          d.possible_duplicate AND NOT main.has_left AS possible_duplicate, \
+         (SELECT min(h.held_until) FROM customers.departure_deals h WHERE h.workspace_id = d.workspace_id \
+          AND h.deal_id = d.id AND h.status = 'held') AS held_until, \
          {LAST_MOVEMENT} AS last_movement_at, d.updated_at \
          FROM unnest($2::uuid[]) WITH ORDINALITY AS picked (id, place) \
          JOIN customers.deals d ON d.id = picked.id AND d.workspace_id = $1 AND d.deleted_at IS NULL \
@@ -416,7 +424,7 @@ impl DealQuery for PostgresDealQuery {
         let sees = sees_contact("contacts", 3);
         let name = shown_name("contacts", &is_closed.to_string(), scope);
         let people: Vec<PartyRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT coalesce({sees}, false) AS has_full_access, id, transferred_at IS NOT NULL AS has_left, {name} AS name, \
+            "SELECT coalesce({sees}, false) AS has_full_access, id, transferred_at, {name} AS name, \
              CASE WHEN transferred_at IS NULL THEN whatsapp END AS whatsapp, version, first_contact_on, contact_type, document_type, \
              rg IS NOT NULL AS has_rg, zip_code, street, street_number, complement, district, city, state \
              FROM customers.contacts WHERE workspace_id = $1 AND id = ANY ($2)"
@@ -429,7 +437,7 @@ impl DealQuery for PostgresDealQuery {
         let is_named = is_closed && scope.only_member().is_none();
         let hidden: Vec<Uuid> = people
             .iter()
-            .filter(|row| row.has_left && !is_named)
+            .filter(|row| row.transferred_at.is_some() && !is_named)
             .map(|row| row.id)
             .collect();
         let mut people: HashMap<Uuid, PartyRow> =
@@ -477,6 +485,7 @@ impl DealQuery for PostgresDealQuery {
             leads,
             created_at,
             erasure_request_ids,
+            hold: departure_hold::of_deal(&mut conn, workspace_id, id).await?,
         }))
     }
 }

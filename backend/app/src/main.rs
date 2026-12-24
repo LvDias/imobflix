@@ -1,4 +1,3 @@
-#[cfg(test)]
 mod assistant_chat;
 mod assistant_config;
 mod assistant_members;
@@ -6,6 +5,7 @@ mod assistant_records;
 mod channel_routes;
 mod charge_mailer;
 mod config;
+mod deal_properties;
 mod deals;
 // The route that calls it comes with the page of the departure.
 #[cfg(test)]
@@ -17,18 +17,26 @@ mod healthcheck;
 mod http;
 mod limits;
 mod members;
+mod owned_properties;
 mod owner_notice_mailer;
 mod passwords;
 mod personal_books;
+mod photo_space;
 mod property_members;
+mod property_owners;
+mod shutdown;
+mod spend_mailer;
 mod storage;
 mod terms_routes;
 mod uploads;
+// Nothing starts the notices of who waits yet.
+#[cfg(test)]
+mod waiting_mailer;
 
 use std::error::Error;
-use std::net::SocketAddr;
 use std::sync::Arc;
 
+use assistant::SpendMailer;
 use auth::AuthContext;
 use customers::{CustomersContext, SiteFormLimits};
 use finance::FinanceContext;
@@ -39,11 +47,16 @@ use utoipa::OpenApi;
 
 use crate::charge_mailer::EmailChargeMailer;
 use crate::config::Config;
+use crate::deal_properties::PropertiesOfDeals;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
+use crate::owned_properties::PropertiesOfCustomers;
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::passwords::AuthPasswords;
+use crate::photo_space::EmailSpaceAlert;
+use crate::property_members::properties_context;
+use crate::spend_mailer::EmailSpendMailer;
 use crate::storage::PublicUrlStorage;
 
 #[tokio::main]
@@ -77,9 +90,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .init();
     }
 
-    let assistant = assistant_config::assistant_config(|name| std::env::var(name).ok())
+    let stopping = shutdown::on_signal()?;
+    let chat = assistant_config::chat(|name| std::env::var(name).ok(), stopping.clone())
         .unwrap_or_else(|wrong| {
-            tracing::error!(wrong, "the chat stays off");
+            tracing::error!(%wrong, "the chat stays off");
             None
         });
     let pool = PgPoolOptions::new().connect(&config.database_url).await?;
@@ -103,6 +117,18 @@ async fn main() -> Result<(), Box<dyn Error>> {
         email_gateway: config.gateways.email.clone(),
         web_url: config.auth.web_url.clone(),
     };
+    if let Some(chat) = &chat {
+        let mailer = chat.alert_email.as_ref().map(|to| {
+            Arc::new(EmailSpendMailer {
+                to: to.address().into(),
+                email_gateway: config.gateways.email.clone(),
+            }) as Arc<dyn SpendMailer>
+        });
+        let ceilings = chat.config.ceilings;
+        tokio::spawn(assistant::warn_of_spend(pool.clone(), ceilings, mailer));
+    }
+    let email_gateway = config.gateways.email.clone();
+    let alert_email = config.auth.phone_code_budget.alert_email.clone();
     let auth = AuthContext::new(
         pool.clone(),
         config.auth,
@@ -111,8 +137,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
         storage.clone(),
     )
     .with_manager_guard(Arc::new(ManagersOfAccount));
-    let customers = CustomersContext {
+    let properties = Arc::new(PropertiesOfDeals {
         pool: pool.clone(),
+        is_enabled: auth.properties_enabled(),
+    });
+    let customers = CustomersContext {
+        property_directory: properties.clone(),
+        property_lock: properties,
+        pool: pool.clone(),
+        properties: Arc::new(PropertiesOfCustomers {
+            encryption: encryption.clone(),
+        }),
         encryption,
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),
         managers: Arc::new(ManagersOfAccount),
@@ -138,13 +173,32 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Arc::new(charge_mailer),
     ));
     tokio::spawn(assistant::clean_up(pool.clone()));
-    let router = http::router(pool, auth, customers, assistant, config.upload_limits);
-    axum::serve(
-        listener,
-        router.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .await?;
-    Ok(())
+    let properties =
+        properties_context(pool.clone(), &auth, &customers, config.photo_space.clone());
+    tokio::spawn(properties::clean_up_photos(properties.clone()));
+    if auth.properties_enabled() {
+        let space_alert = EmailSpaceAlert {
+            to: alert_email,
+            email_gateway,
+            rate_limiter: auth.rate_limiter(),
+        };
+        tokio::spawn(properties::watch_photo_space(
+            properties.clone(),
+            Arc::new(space_alert),
+        ));
+        tokio::spawn(properties::prepare_photos(properties));
+    }
+    let router = http::router(
+        pool,
+        auth,
+        customers,
+        chat,
+        config.photo_space,
+        config.upload_limits,
+    );
+    shutdown::serve(listener, router, stopping, shutdown::LIMIT).await?;
+    // Returning would wait, without a limit, for the blocking work of a request that was cut.
+    std::process::exit(0)
 }
 
 async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {

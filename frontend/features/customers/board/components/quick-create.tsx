@@ -16,6 +16,7 @@ import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/c
 import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
 import { toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { TermsChanged } from "@/components/shared/terms-watch";
 import { createDeal } from "../api/use-deals";
 import { personSchema } from "../schemas/deal";
 
@@ -161,6 +162,7 @@ function QuickForm({
           onUse={(match) => void save(match)()}
           onCreateAnyway={() => void save("new")()}
         />
+        <TermsChanged dirty={isDirty} />
         <div className="flex flex-wrap gap-2 *:flex-1">
           <Button type="submit" className="h-11 aria-disabled:opacity-50 md:h-9" aria-disabled={isSubmitting}>
             {isSubmitting ? "Adicionando…" : "Adicionar"}

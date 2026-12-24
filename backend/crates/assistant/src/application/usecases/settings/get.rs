@@ -1,17 +1,19 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, PageRequest, UseCaseError};
+use shared_kernel::{Actor, PageRequest, UseCaseError, clock};
 use time::OffsetDateTime;
 
 use crate::application::members::{AssistantMembers, member_of};
 use crate::application::records::AssistantRecords;
 use crate::application::repositories::traits::{
-    ConversationRepository, SettingsRepository, Writer,
+    ConversationRepository, SettingsRepository, SpendRepository, Writer,
 };
 use crate::context::AssistantConfig;
 use crate::enterprise::entities::{AssistantStatus, TEXT_VERSION};
 
-pub struct GetSettingsRequest;
+pub struct GetSettingsRequest {
+    pub now: OffsetDateTime,
+}
 
 #[derive(Debug, PartialEq)]
 pub struct Enabled {
@@ -25,7 +27,7 @@ pub struct PersonalBooks {
     pub enabled: bool,
 }
 
-/// `enabled` and `personal_books` are only for the owner.
+/// `enabled`, `personal_books` and `used_percent` are only for the owner.
 #[derive(Debug, PartialEq)]
 pub struct Settings {
     pub status: AssistantStatus,
@@ -34,6 +36,7 @@ pub struct Settings {
     pub has_conversations: bool,
     pub enabled: Option<Enabled>,
     pub personal_books: Option<PersonalBooks>,
+    pub used_percent: Option<i32>,
 }
 
 pub struct GetSettingsResponse {
@@ -46,6 +49,7 @@ pub struct GetSettingsUseCase {
     settings_repository: Arc<dyn SettingsRepository>,
     records: Arc<dyn AssistantRecords>,
     conversation_repository: Arc<dyn ConversationRepository>,
+    spend_repository: Arc<dyn SpendRepository>,
 }
 
 impl GetSettingsUseCase {
@@ -55,6 +59,7 @@ impl GetSettingsUseCase {
         settings_repository: Arc<dyn SettingsRepository>,
         records: Arc<dyn AssistantRecords>,
         conversation_repository: Arc<dyn ConversationRepository>,
+        spend_repository: Arc<dyn SpendRepository>,
     ) -> Self {
         Self {
             config,
@@ -62,16 +67,17 @@ impl GetSettingsUseCase {
             settings_repository,
             records,
             conversation_repository,
+            spend_repository,
         }
     }
 
     pub async fn handle(
         &self,
         actor: &Actor,
-        _: GetSettingsRequest,
+        request: GetSettingsRequest,
     ) -> Result<GetSettingsResponse, UseCaseError> {
         let workspace_id = actor.workspace_id();
-        AssistantConfig::require(self.config.as_ref(), workspace_id)?;
+        let config = AssistantConfig::require(self.config.as_ref(), workspace_id)?;
         let member = member_of(self.members.as_ref(), actor).await?;
         let latest = self.settings_repository.latest_choice(workspace_id).await?;
         let accepted = self
@@ -92,6 +98,7 @@ impl GetSettingsUseCase {
             has_conversations: conversations > 0,
             enabled: None,
             personal_books: None,
+            used_percent: None,
         };
         if member.is_owner {
             if let Some(choice) = latest.filter(|_| status == AssistantStatus::On) {
@@ -110,6 +117,9 @@ impl GetSettingsUseCase {
                     .are_personal_books_on(workspace_id, member.id)
                     .await?,
             });
+            let today = clock::business_date(request.now);
+            let spent = self.spend_repository.account_spend(workspace_id, today);
+            settings.used_percent = Some(config.ceilings.percent_of_account(spent.await?));
         }
         Ok(GetSettingsResponse { data: settings })
     }
@@ -120,7 +130,7 @@ mod tests {
     use super::super::scene::Scene;
     use super::*;
     use crate::context::Workspaces;
-    use crate::enterprise::entities::Ceilings;
+    use crate::enterprise::entities::{Ceilings, ModelCall};
 
     #[tokio::test]
     async fn starts_off_and_only_the_owner_manages() {
@@ -138,9 +148,32 @@ mod tests {
                     exists: true,
                     enabled: false,
                 }),
+                used_percent: Some(0),
             }
         );
         assert!(!scene.get(&scene.broker).await.unwrap().can_manage);
+    }
+
+    #[tokio::test]
+    async fn only_the_owner_sees_the_percentage_and_it_is_of_this_account() {
+        let scene = Scene::new();
+        let account = scene.owner.workspace_id();
+        for (workspace_id, spent) in [(account, 250_000), (uuid::Uuid::now_v7(), 700_000)] {
+            let call = ModelCall {
+                id: uuid::Uuid::now_v7(),
+                workspace_id,
+                user_id: scene.owner.user_id(),
+                answer_id: uuid::Uuid::now_v7(),
+                model: "invented-model",
+                reserved: spent,
+                started_at: clock::now(),
+            };
+            scene.spend.calls.lock().unwrap().push((call, None));
+        }
+        let owner = scene.get(&scene.owner).await.unwrap();
+        assert_eq!(owner.used_percent, Some(25));
+        let broker = scene.get(&scene.broker).await.unwrap();
+        assert_eq!(broker.used_percent, None);
     }
 
     #[tokio::test]

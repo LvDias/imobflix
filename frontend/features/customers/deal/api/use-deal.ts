@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { answer } from "@/features/customers/shared/api/answer";
 import { placeDeal, type DealPlace } from "@/features/customers/shared/api/place-deal";
-import { api } from "@/lib/api/client";
+import { confirmsLeaving } from "@/features/customers/shared/components/hold";
+import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
 type Schemas = components["schemas"];
@@ -32,6 +33,15 @@ export function useDealWrites(id: string) {
     return data;
   }
 
+  // The page of a deal that is gone is about to close: reading it again would only say so.
+  function forget() {
+    void queryClient.invalidateQueries({ queryKey, refetchType: "none" });
+    void queryClient.invalidateQueries({
+      queryKey: ["customers"],
+      predicate: ({ queryKey }) => !JSON.stringify(queryKey).includes(id),
+    });
+  }
+
   return {
     update: (version: number, change: DealChange) =>
       saved(answer(api.PATCH("/api/deals/{id}", { params: { path: { id } }, body: { ...change, version } }))),
@@ -42,11 +52,16 @@ export function useDealWrites(id: string) {
     place: (version: number, place: DealPlace) => saved(placeDeal({ id, version }, place)),
     async remove() {
       await answer(api.DELETE("/api/deals/{id}", { params: { path: { id } } }));
-      void queryClient.invalidateQueries({ queryKey, refetchType: "none" });
-      void queryClient.invalidateQueries({
-        queryKey: ["customers"],
-        predicate: ({ queryKey }) => !JSON.stringify(queryKey).includes(id),
-      });
+      forget();
+    },
+    async release({ version, hold }: Deal) {
+      const body = { version, ...confirmsLeaving(hold) };
+      const { error, response } = await api.POST("/api/deals/{id}/release", { params: { path: { id } }, body });
+      if (!response.ok) throw new ApiError(response, error);
+      // The whole page is about to be replaced, with everything it read.
+      if (hold?.customer_leaves) return;
+      if (hold?.deal_leaves) forget();
+      else await saved(Promise.resolve());
     },
     async reload() {
       void queryClient.invalidateQueries({ queryKey: ["customers", "timeline"] });

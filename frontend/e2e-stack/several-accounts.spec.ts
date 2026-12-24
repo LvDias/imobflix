@@ -63,7 +63,8 @@ test("an assistant opens an individual account and stays in the current one unti
   const [page, otherTab] = [await bia.newPage(), await bia.newPage()];
   await otherTab.goto("/clientes");
   await expect(switcher(otherTab)).toHaveAccessibleName(`Conta ativa: ${ana.account}, Conta individual. Ver suas contas`);
-  await expect.poll(async () => (await auditRecords(context)).some(({ entity }) => entity === "member")).toBe(true);
+  const recorded = async () => (await auditRecords(context)).map(({ entity }) => entity);
+  await expect.poll(recorded).toEqual(expect.arrayContaining(["member", "subscription"]));
   const seenByAna = async () => [await get(context, "/members"), await get(context, "/invitations"), await auditRecords(context)];
   const before = await seenByAna();
 
@@ -400,6 +401,9 @@ async function fillAccount(context: BrowserContext, mark: string): Promise<Accou
       }),
     }),
   };
+  if (ids.properties) {
+    await send(context, "PUT", `/properties/${ids.properties}/owners`, { version: 1, contact_ids: [contact] });
+  }
   await send(context, "POST", `/deals/${deal}/checklist`, { text: `Item ${mark}` });
   const book = await createBook(context, `Livro ${mark}`, "business");
   const personal = await createBook(context, `Pessoal ${mark}`, "personal");
@@ -428,7 +432,7 @@ async function fillAccount(context: BrowserContext, mark: string): Promise<Accou
   };
 }
 
-const ofThePerson = /^\/api\/(health|me|marketing-consent|opened-invitation|profile|sessions|sign-ups|terms|two-factor)(\/|$)/;
+const ofThePerson = /^\/api\/(departures|health|me|marketing-consent|opened-invitation|profile|sessions|sign-ups|terms|two-factor)(\/|$)/;
 
 /** Every reading of an account in the contract, with the records of the given one in the address. */
 function readings({ ids, book, personal }: Account) {
@@ -439,7 +443,7 @@ function readings({ ids, book, personal }: Account) {
     if (!("get" in methods) || ofThePerson.test(template)) return [];
     // The entry of the account was not paid with a card, so it has no invoice.
     const known = !template.endsWith("/invoice") && Object.entries(ids).find(([kind]) => template.includes(`/${kind}/{id}`));
-    const path = template.replace("/api", "").replace("{book_id}", book).replace("{id}", known ? known[1] : "{id}");
+    const path = template.replace("/api", "").replace("{book_id}", book).replace("{contact_id}", ids.contacts).replace("{id}", known ? known[1] : "{id}");
     if (path.includes("{")) {
       missing.push(template);
       return [];
@@ -455,6 +459,7 @@ const ofAnAgency = [
   "/api/agency-rule",
   "/api/contacts/ownership-reviews",
   "/api/erasure-requests",
+  "/api/member-departures",
   "/api/owner-notices",
   "/api/ownership-requests",
 ];
@@ -556,6 +561,7 @@ test("nothing of one account shows or changes in another of the same person", as
     "/api/finance/books/{book_id}/loans/{id}/payments",
     "/api/finance/books/{book_id}/statement-imports/{id}",
     "/api/finance/transfers/{id}",
+    "/api/member-departures/{id}",
   ]);
   const before: Record<string, unknown> = {};
 

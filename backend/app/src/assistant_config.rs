@@ -1,9 +1,40 @@
-use assistant::{AssistantConfig, Ceilings, MODEL, Workspaces};
+use std::sync::Arc;
+
+use assistant::{Anthropic, AssistantConfig, Ceilings, MODEL, Workspaces};
+use auth::Email;
 use uuid::Uuid;
+
+use crate::assistant_chat::{Chat, definitions};
+use crate::shutdown::Stopping;
 
 const MICROS: i64 = 1_000_000;
 
-pub fn assistant_config(
+/// What is wrong never says the value of a variable, least of all of the key.
+pub fn chat(
+    read: impl Fn(&str) -> Option<String>,
+    stopping: Stopping,
+) -> Result<Option<Chat>, String> {
+    let Some(config) = assistant_config(&read)? else {
+        return Ok(None);
+    };
+    let key = read("ANTHROPIC_API_KEY").unwrap_or_default();
+    let model = Anthropic::new(key.trim(), definitions())?;
+    let alert_email = match read("ASSISTANT_ALERT_EMAIL").unwrap_or_default().trim() {
+        "" => None,
+        address => Some(
+            Email::parse(address)
+                .map_err(|_| "ASSISTANT_ALERT_EMAIL must be a valid e-mail address")?,
+        ),
+    };
+    Ok(Some(Chat {
+        config,
+        model: Arc::new(model),
+        alert_email,
+        stopping,
+    }))
+}
+
+fn assistant_config(
     read: impl Fn(&str) -> Option<String>,
 ) -> Result<Option<AssistantConfig>, &'static str> {
     let value = |name| {
@@ -49,6 +80,8 @@ fn workspaces(value: &str) -> Option<Workspaces> {
 
 #[cfg(test)]
 mod tests {
+    use tokio::sync::watch;
+
     use super::*;
 
     const ID: &str = "019b0000-0000-7000-8000-000000000001";
@@ -89,6 +122,53 @@ mod tests {
             };
             assert_eq!(config, Some(expected), "{value}");
         }
+    }
+
+    #[test]
+    fn a_key_that_does_not_fit_a_header_is_refused_without_showing_it() {
+        let with_key = |key: &str| {
+            chat(
+                |asked| {
+                    let found = COMPLETE.iter().find(|(name, _)| *name == asked);
+                    found.map(|(name, value)| match *name {
+                        "ANTHROPIC_API_KEY" => key.to_string(),
+                        _ => value.to_string(),
+                    })
+                },
+                watch::channel(false).1,
+            )
+        };
+        assert!(with_key(" invented ").unwrap().is_some());
+        assert!(with_key("").unwrap().is_none());
+        let wrong = with_key("inven\nted").err().unwrap();
+        assert!(!wrong.contains("inven"), "{wrong}");
+    }
+
+    #[test]
+    fn the_address_of_the_alert_may_be_missing_but_not_wrong() {
+        let with_address = |address: Option<&str>| {
+            chat(
+                |asked| {
+                    if asked == "ASSISTANT_ALERT_EMAIL" {
+                        return address.map(str::to_string);
+                    }
+                    let found = COMPLETE.iter().find(|(name, _)| *name == asked);
+                    found.map(|(_, value)| value.to_string())
+                },
+                watch::channel(false).1,
+            )
+        };
+        for (value, expected) in [
+            (None, None),
+            (Some(" "), None),
+            (Some(" alertas@example.com "), Some("alertas@example.com")),
+        ] {
+            let chat = with_address(value).unwrap().unwrap();
+            let address = chat.alert_email.as_ref().map(Email::address);
+            assert_eq!(address, expected);
+        }
+        let wrong = with_address(Some("alertas")).err().unwrap();
+        assert!(wrong.starts_with("ASSISTANT_ALERT_EMAIL"));
     }
 
     #[test]

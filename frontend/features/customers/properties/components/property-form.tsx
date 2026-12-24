@@ -1,0 +1,149 @@
+"use client";
+
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import type { FieldValues, UseFormReturn } from "react-hook-form";
+import { toast } from "sonner";
+import { FormSheet, FormSheetFooter, useLateFailure, useLeavingSheet } from "@/components/shared/form-sheet";
+import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
+
+type Landing = Parameters<SheetControl["landOn"]>[0];
+
+export type PropertyFormProps<Data> = {
+  start: Data;
+  // With `landing`, the focus goes there instead of back to the button that opened the sheet.
+  onSaved: (landing?: Landing) => void;
+  onReload: () => Promise<unknown>;
+};
+
+export function PropertySheet<Data>({
+  title,
+  data,
+  reload,
+  control,
+  children,
+}: {
+  title: string;
+  data: Data;
+  reload: () => Promise<Data | undefined>;
+  control: SheetControl;
+  children: (props: PropertyFormProps<Data>) => React.ReactNode;
+}) {
+  return (
+    <FormSheet title={title} {...control.sheet}>
+      <Snapshot
+        data={data}
+        reload={reload}
+        onSaved={(landing) => {
+          if (landing) control.landOn(landing);
+          control.sheet.onOpenChange(false);
+        }}
+      >
+        {children}
+      </Snapshot>
+    </FormSheet>
+  );
+}
+
+function Snapshot<Data>({
+  data,
+  reload,
+  onSaved,
+  children,
+}: {
+  data: Data;
+  reload: () => Promise<Data | undefined>;
+  onSaved: PropertyFormProps<Data>["onSaved"];
+  children: (props: PropertyFormProps<Data>) => React.ReactNode;
+}) {
+  const id = useId();
+  const [start, setStart] = useState({ data, reloads: 0 });
+
+  async function onReload() {
+    const current = await reload();
+    if (current) setStart(({ reloads }) => ({ data: current, reloads: reloads + 1 }));
+  }
+
+  // A save that ends after the sheet was discarded and opened again must not close the new one.
+  const closeOwn: typeof onSaved = (landing) => {
+    if (document.getElementById(id)) onSaved(landing);
+  };
+
+  return (
+    <div key={start.reloads} id={id}>
+      {children({ start: start.data, onSaved: closeOwn, onReload })}
+    </div>
+  );
+}
+
+export function PropertyForm<Input extends FieldValues, Output>({
+  form,
+  formRef,
+  fieldNames,
+  before,
+  save,
+  unconfirmed,
+  notice,
+  submitLabel,
+  onSaved,
+  onReload,
+  children,
+}: Omit<PropertyFormProps<unknown>, "start"> & {
+  form: UseFormReturn<Input, unknown, Output>;
+  formRef?: React.Ref<HTMLFormElement>;
+  fieldNames?: Record<string, string>;
+  before: (values: Output) => Promise<boolean>;
+  // `isLeaving` says, at any moment, whether the sheet was discarded or is asking about it. False stops without a failure.
+  save: (values: Output, isLeaving: () => boolean) => Promise<unknown>;
+  // What to say when the sheet was discarded and the answer of `save` was lost.
+  unconfirmed?: () => string | undefined;
+  notice: string;
+  submitLabel?: string;
+  children: React.ReactNode;
+}) {
+  const [failure, setFailure] = useState<Error>();
+  const saidLate = useLateFailure();
+  const isLeaving = useLeavingSheet();
+  const leaving = useRef(false);
+  const { isDirty, isSubmitting } = form.formState;
+
+  useLayoutEffect(() => {
+    leaving.current = isLeaving;
+    return () => {
+      leaving.current = true;
+    };
+  }, [isLeaving]);
+
+  async function submit(values: Output) {
+    setFailure(undefined);
+    try {
+      if (!(await before(values))) return;
+      // Nothing was sent yet, and nothing is.
+      if (leaving.current) return;
+      if ((await save(values, () => leaving.current)) === false) return;
+    } catch (error) {
+      if (!saidLate(error, unconfirmed?.()) && !showFieldFailure(form, error, fieldNames) && error instanceof Error) setFailure(error);
+      return;
+    }
+    toast.success(notice);
+    onSaved();
+  }
+
+  return (
+    <form
+      ref={formRef}
+      noValidate
+      className="space-y-6"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!isSubmitting) void form.handleSubmit(submit)();
+      }}
+    >
+      {failure && <SaveFailure error={failure} onReload={onReload} />}
+      {children}
+      <FormSheetFooter dirty={isDirty} pending={isSubmitting}>
+        {submitLabel}
+      </FormSheetFooter>
+    </form>
+  );
+}

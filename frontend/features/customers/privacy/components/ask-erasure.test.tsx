@@ -10,6 +10,7 @@ import { member, renderSignedIn, sendFilesNatively, serveMembers } from "@/featu
 import { server } from "@/test/server";
 import { PrivacyActions } from "./privacy-actions";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/lib/session", async (original) => ({ ...(await original<object>()), replaceDocument: vi.fn() }));
 
 const owner = ["customer:read", "customer:write", "customer:document", "customer:manage"];
@@ -56,7 +57,7 @@ beforeEach(async () => {
     http.get("*/api/erasure-requests", ({ request }) => page(request.url.includes("status=open") ? earlier.filter(({ status }) => status === "open") : earlier)),
     http.get("*/api/contacts/:id/anonymize", () =>
       HttpResponse.json({
-        data: { contest_until: contestUntil, deals_with_other_people: [{ id: "negocio", property_title: "Casa Exemplo", is_removed: true }] },
+        data: { contest_until: contestUntil, deals_with_other_people: [{ id: "negocio", property_title: "Casa Exemplo", is_removed: true }], properties: [] },
       }),
     ),
     http.post("*/api/contacts/:id/erasure-requests", async ({ request }) => {
@@ -206,4 +207,17 @@ it("puts a wrong password on its field, and does not promise what it cannot conf
   await userEvent.type(screen.getByLabelText("Senha atual"), "senha inventada");
   await press("Enviar pedido");
   expect(await screen.findByText(/Não deu para confirmar se o pedido foi enviado/)).toBeInTheDocument();
+});
+
+it("clears only the password when the terms changed, and says so on its field", async () => {
+  answer = () => refuse(403, "Erro", null, "terms_outdated");
+  open();
+  await press("Pedir para apagar");
+  await fill();
+  const reason = (screen.getByLabelText("Motivo") as HTMLTextAreaElement).value;
+  await press("Enviar pedido");
+  expect(await screen.findByText("Nada foi salvo.")).toBeInTheDocument();
+  expect(screen.getByLabelText("Senha atual")).toHaveValue("");
+  expect(screen.getByText("Digite a senha de novo.")).toBeInTheDocument();
+  expect(screen.getByLabelText("Motivo")).toHaveValue(reason);
 });

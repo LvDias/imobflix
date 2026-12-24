@@ -1,9 +1,11 @@
 use aws_lc_rs::aead::{AES_256_GCM, Aad, NONCE_LEN, Nonce, RandomizedNonceKey};
+use aws_lc_rs::hmac;
 
 use crate::UseCaseError;
 
 pub const KEY_LENGTH: usize = 32;
 const KEY_VERSION: u8 = 1;
+const SEARCH_KEY: &[u8] = b"imobflix search hash v1";
 
 #[derive(Clone)]
 pub struct Encryption {
@@ -40,6 +42,17 @@ impl Encryption {
             )
             .map_err(|_| failed())?;
         String::from_utf8(plaintext.to_vec()).map_err(|_| failed())
+    }
+
+    /// Finds an equal value without reading any. The key comes from the encryption key, and is
+    /// another one.
+    pub fn search_hash(&self, context: &str, value: &str) -> Vec<u8> {
+        let key = hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, &self.key), SEARCH_KEY);
+        let mut hash = hmac::Context::with_key(&hmac::Key::new(hmac::HMAC_SHA256, key.as_ref()));
+        for part in [context.as_bytes(), &[0], value.as_bytes()] {
+            hash.update(part);
+        }
+        hash.sign().as_ref().to_vec()
     }
 
     fn key(&self) -> Result<RandomizedNonceKey, UseCaseError> {
@@ -92,6 +105,17 @@ mod tests {
         }
         assert!(encryption.decrypt("totp:user-1", &sealed[1..]).is_err());
         assert!(encryption.decrypt("totp:user-1", &[]).is_err());
+    }
+
+    #[test]
+    fn the_search_hash_is_the_same_only_for_the_same_key_context_and_value() {
+        let hash = encryption("02").search_hash("account-1", "12345");
+        assert_eq!(hash.len(), 32);
+        assert_eq!(hash, encryption("02").search_hash("account-1", "12345"));
+        assert_ne!(hash, encryption("03").search_hash("account-1", "12345"));
+        assert_ne!(hash, encryption("02").search_hash("account-2", "12345"));
+        assert_ne!(hash, encryption("02").search_hash("account-1", "12346"));
+        assert_ne!(hash, encryption("02").search_hash("account-112345", ""));
     }
 
     #[test]

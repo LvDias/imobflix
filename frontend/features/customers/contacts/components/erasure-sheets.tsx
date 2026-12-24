@@ -10,9 +10,11 @@ import { useAfterRedraw } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
-import { requiredField } from "@/components/shared/messages";
+import { isTermsOutdated } from "@/components/shared/failure-text";
+import { passwordAgain, requiredField } from "@/components/shared/messages";
 import { PasswordField } from "@/components/shared/password-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { shownElement } from "@/components/shared/shown-element";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import { useErasureWrites, type ErasureRequest } from "@/features/customers/shared/api/use-erasures";
@@ -47,7 +49,7 @@ export function useErasureSheet() {
     sheet,
     show: open,
     onDone(id: string) {
-      landOn(() => document.getElementById(erasureHeadingId(id)));
+      landOn(() => shownElement(`#${erasureHeadingId(id)}`));
       sheet.onOpenChange(false);
     },
   };
@@ -216,6 +218,7 @@ function AttachForm({ request, onDone }: FormProps) {
     } catch (error) {
       if (saidLate(error)) return;
       form.setValue("current_password", "");
+      if (erasesNow && isTermsOutdated(error)) form.setError("current_password", { message: passwordAgain });
       if (error instanceof ApiError && error.status === 422 && error.detail?.field === "current_password") {
         const { message } = error.detail;
         setPasswordAsked(true);

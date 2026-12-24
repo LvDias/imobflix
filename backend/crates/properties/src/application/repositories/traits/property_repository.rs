@@ -44,6 +44,7 @@ pub struct PropertyFilter {
     pub price_from: Option<i64>,
     pub price_to: Option<i64>,
     pub bedrooms_from: Option<i16>,
+    pub without_anonymized: bool,
     pub sort: PropertySort,
 }
 
@@ -102,7 +103,8 @@ pub enum HistoryEvent {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistoryLine {
     pub event: HistoryEvent,
-    pub changed_by_member_id: Uuid,
+    /// None when it came from the erasure of the owner.
+    pub changed_by_member_id: Option<Uuid>,
     pub changed_at: OffsetDateTime,
 }
 

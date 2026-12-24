@@ -21,11 +21,11 @@ const preparing: Subscription = { ...active, status: "preparing", plan: null };
 const respond = (data: Subscription) => HttpResponse.json({ data });
 const fail = (status: number) => HttpResponse.json({ error: { code: "error", message: "Erro" } }, { status });
 
-function renderPage() {
+function renderPage(assistantPercent?: number | null) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <PlanPage />
+      <PlanPage assistantPercent={assistantPercent} />
     </QueryClientProvider>,
   );
 }
@@ -57,6 +57,17 @@ describe("PlanPage", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(screen.getAllByRole("link")).toHaveLength(1);
     expect(container).not.toHaveTextContent(/R\$|preço|pagamento|assinar|upgrade/i);
+  });
+
+  it.each([
+    [37, "do limite deste mês. Recomeça em 01/01/2027."],
+    [100, "O limite deste mês acabou. Volta em 01/01/2027."],
+  ])("shows %i%% of the month used in the chat, and no money", async (percent, text) => {
+    server.use(http.get(url, () => respond(active)));
+    const { container } = renderPage(percent);
+    expect((await screen.findByText("Ajuda com IA")).parentElement).toHaveTextContent(`Ajuda com IA${percent}%${text}`);
+    expect(screen.queryByText("Ainda não há uso neste mês.")).not.toBeInTheDocument();
+    expect(container).not.toHaveTextContent("R$");
   });
 
   it("shows measured usage in the month the API returns", async () => {

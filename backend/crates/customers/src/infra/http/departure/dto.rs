@@ -4,6 +4,7 @@ use time::Date;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::application::repositories::traits::HoldTakes;
 use crate::application::usecases::departure::customer::{
     DepartureItem, GetDepartureCustomerResponse,
 };
@@ -11,6 +12,7 @@ use crate::application::usecases::departure::customers::ListDepartureCustomersRe
 use crate::application::usecases::departure::preview::{
     Amount, ContestableDeal, DealShown, HeldCustomer, HeldDeal, PreviewDepartureResponse,
 };
+use crate::application::usecases::departure::release::ReleaseHoldRequest;
 use crate::infra::http::options::{
     ContestReasonDto, DataBlockDto, DepartureGroupDto, DocumentKindDto, HoldEndDto, HoldReasonDto,
     StayReasonDto, iso_date,
@@ -386,6 +388,28 @@ impl From<GetDepartureCustomerResponse> for DepartureCustomerResponse {
                 goes,
                 stays,
                 has_mixed_deal: response.has_mixed_deal,
+            },
+        }
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ReleaseDealBody {
+    version: i64,
+    /// hold.customer_leaves of the page. Without it, when a customer does leave, 422 and nothing changes.
+    confirms_customer_leaves: Option<bool>,
+    /// hold.deal_leaves of the page. Without it, when the deal does leave, 422 and nothing changes.
+    confirms_deal_leaves: Option<bool>,
+}
+
+impl ReleaseDealBody {
+    pub fn into_request(self, deal_id: Uuid) -> ReleaseHoldRequest {
+        ReleaseHoldRequest {
+            deal_id,
+            version: self.version,
+            confirmed: HoldTakes {
+                deal: self.confirms_deal_leaves.unwrap_or_default(),
+                customer: self.confirms_customer_leaves.unwrap_or_default(),
             },
         }
     }

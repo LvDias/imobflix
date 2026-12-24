@@ -2,6 +2,7 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use ::properties::{Disk, DiskSpace, PhotoSpace, SpaceAlert, SpaceWarning};
 use auth::{
     AccessTokenKeys, AuthConfig, AuthContext, AuthKeys, AuthLimits, InMemoryEmailGateway,
     InMemoryWhatsAppGateway, PhoneCodeBudget, RateLimit, TermsSchedule,
@@ -24,12 +25,17 @@ use tower::ServiceExt;
 use utoipa::OpenApi;
 use uuid::Uuid;
 
+use crate::assistant_chat::Chat;
 use crate::charge_mailer::EmailChargeMailer;
+use crate::deal_properties::PropertiesOfDeals;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
+use crate::owned_properties::PropertiesOfCustomers;
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
+use crate::photo_space::{EmailSpaceAlert, ServerDisk};
 use crate::uploads::UploadLimits;
+use crate::waiting_mailer::EmailWaitingMailer;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
 mod assistant_chat;
@@ -38,14 +44,20 @@ mod assistant_locks;
 mod assistant_reading;
 mod assistant_settings;
 mod busy_tables;
+mod closing_owners;
 mod commissions;
 mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
+mod deal_properties;
 mod old_data;
+mod own_data;
 mod person_record;
+mod photo_space;
 mod properties;
+mod property_owners;
 mod restore;
+mod restore_owners;
 mod site_forms;
 mod terms;
 mod uploads;
@@ -202,13 +214,49 @@ fn limited_router(
         .try_init();
     let auth = auth_context(pool.clone(), email_gateway, whatsapp_gateway);
     let customers = customers_context(&pool, &auth);
-    http::router(pool, auth, customers, assistant_on(), upload_limits)
+    http::router(
+        pool,
+        auth,
+        customers,
+        assistant_on(),
+        roomy(),
+        upload_limits,
+    )
+}
+
+struct RoomyDisk;
+
+impl Disk for RoomyDisk {
+    fn space(&self) -> Result<DiskSpace, UseCaseError> {
+        Ok(DiskSpace {
+            total_bytes: 100_000_000_000,
+            free_bytes: 50_000_000_000,
+        })
+    }
+}
+
+fn roomy() -> PhotoSpace {
+    PhotoSpace {
+        account_bytes: 1_000_000_000,
+        total_bytes: 1_000_000_000,
+        disk: Arc::new(RoomyDisk),
+    }
 }
 
 fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
-    CustomersContext {
+    let properties = Arc::new(PropertiesOfDeals {
         pool: pool.clone(),
-        encryption: Encryption::from_hex(&"01".repeat(32)).unwrap(),
+        is_enabled: auth.properties_enabled(),
+    });
+    let encryption = Encryption::from_hex(&"01".repeat(32)).unwrap();
+    CustomersContext {
+        property_directory: properties.clone(),
+        property_lock: properties,
+        pool: pool.clone(),
+        properties: Arc::new(PropertiesOfCustomers {
+            encryption: encryption.clone(),
+        }),
+        encryption,
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),
         managers: Arc::new(ManagersOfAccount),
         passwords: Arc::new(crate::passwords::AuthPasswords(auth.clone())),
@@ -219,13 +267,18 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
     }
 }
 
-fn assistant_on() -> Option<assistant::AssistantConfig> {
-    Some(assistant::AssistantConfig {
-        workspaces: assistant::Workspaces::All,
-        ceilings: assistant::Ceilings {
-            everyone: 50_000_000,
-            account: 5_000_000,
+fn assistant_on() -> Option<Chat> {
+    Some(Chat {
+        config: assistant::AssistantConfig {
+            workspaces: assistant::Workspaces::All,
+            ceilings: assistant::Ceilings {
+                everyone: 50_000_000,
+                account: 5_000_000,
+            },
         },
+        model: assistant_chat::two_lines(false),
+        alert_email: None,
+        stopping: tokio::sync::watch::channel(false).1,
     })
 }
 
@@ -400,7 +453,9 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
     }
 }
 
-const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 16] = [
+const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 18] = [
+    "/api/departures",
+    "/api/me/data-copy",
     "/api/terms",
     "/api/me/terms-acceptances",
     "/api/me/terms-notices",
@@ -622,6 +677,15 @@ fn openapi_documents_every_route() {
         "/api/deals/{id}/place",
         "/api/deals/{id}/close",
         "/api/deals/{id}/lose",
+        "/api/deals/{id}/release",
+        "/api/departures",
+        "/api/departures/{id}",
+        "/api/departures/{id}/deals/{deal_id}/commission-answer",
+        "/api/departures/{id}/deals/{deal_id}/contest",
+        "/api/member-departures",
+        "/api/member-departures/{id}",
+        "/api/member-departures/{id}/deals/{deal_id}/commission",
+        "/api/member-departures/{id}/deals/{deal_id}/contest-answer",
         "/api/deals/{id}/reopen",
         "/api/leads/{id}",
         "/api/contacts/{id}/timeline",
@@ -1458,6 +1522,8 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "UPDATE assistant.model_calls SET reserved_micros = 1",
         "UPDATE assistant.model_calls SET business_day = now()",
         "DELETE FROM assistant.model_calls",
+        "UPDATE assistant.spend_warnings SET warned_at = now()",
+        "DELETE FROM assistant.spend_warnings",
         "SELECT * FROM auth._sqlx_migrations",
         "ALTER TABLE audit.records ADD COLUMN x INT",
         "ALTER TABLE audit.records DISABLE TRIGGER ALL",
@@ -1928,7 +1994,7 @@ async fn call(
     let response = router.clone().oneshot(request).await.unwrap();
     let status = response.status().as_u16();
     let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    if bytes.is_empty() {
+    if bytes.is_empty() || bytes.starts_with(b"PK") {
         return (status, Value::Null);
     }
     (status, serde_json::from_slice(&bytes).unwrap())

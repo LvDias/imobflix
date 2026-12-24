@@ -42,6 +42,14 @@ const TREATED: &[(&str, &str)] = &[
         "amount_cents author_id body contact_id created_at deal_id deleted_at details id kind occurred_at updated_at version workspace_id",
     ),
     (
+        "arrivals",
+        "arrived_at changes contact_id documents_erased_on files_may_name_others missing_files package_id repeated_document_of reviewed_at told_at workspace_id",
+    ),
+    (
+        "closing_owners",
+        "closing_id contact_id deal_id recorded_at workspace_id",
+    ),
+    (
         "contact_data_facts",
         "block contact_id kept_value member_id recorded_at replaced_at workspace_id",
     ),
@@ -66,15 +74,23 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "deals",
-        "closed_on closing_id contract_url created_at deleted_at description development due_on external_reference fee_cents fee_percentage floor_plan id loss_reason position possible_duplicate property_title property_type property_use stage_id transferred_at updated_at value_cents version workspace_id",
+        "closed_on closing_id contract_url created_at deleted_at description development due_on external_reference fee_cents fee_percentage floor_plan id loss_reason position possible_duplicate property_id property_title property_type property_use stage_id transferred_at updated_at value_cents version workspace_id",
+    ),
+    (
+        "departure_commissions",
+        "amount_cents answer answered_at deal_id departure_id id percentage recorded_at recorded_by_member_id workspace_id",
     ),
     (
         "departure_contacts",
         "contact_id departure_id left_at workspace_id",
     ),
     (
+        "departure_contests",
+        "amount_cents answer answered_at answered_by_member_id contested_at deal_id departure_id percentage reason workspace_id",
+    ),
+    (
         "departure_deals",
-        "deal_id departure_id held_by_documentation held_by_proposal held_until status was_seen workspace_id",
+        "deal_id departure_id ended_as ended_at follows_the_broker held_by_documentation held_by_proposal held_until status was_seen workspace_id",
     ),
     (
         "departure_fields",
@@ -85,8 +101,36 @@ const TREATED: &[(&str, &str)] = &[
         "contact_id departure_id document_id workspace_id",
     ),
     (
+        "departure_follow_ups",
+        "departure_id follow_up_id workspace_id",
+    ),
+    (
+        "departure_package_deals",
+        "arrived_as content deal_id departure_id workspace_id",
+    ),
+    (
+        "departure_package_fields",
+        "block changed_on package_id value workspace_id",
+    ),
+    (
+        "departure_package_files",
+        "details document_id id package_id sha256 storage_key workspace_id",
+    ),
+    (
+        "departure_packages",
+        "arrived_at checked_at contact_id content departure_id documents_erased_on erased_at erased_blocks id refused_since told_days warned_on workspace_id",
+    ),
+    (
+        "departure_settlements",
+        "contestable_as contestable_on deal_id departure_id property_title takes_commission was_seen workspace_id",
+    ),
+    (
+        "departure_wait_emails",
+        "attempts day id next_attempt_at provider_worked sent_at user_id",
+    ),
+    (
         "departures",
-        "ended_by_member_id hold_days id left_at member_id user_id workspace_id",
+        "ended_by_member_id hold_days id left_at member_id next_tell_at tell_attempts told_at user_id workspace_id",
     ),
     (
         "erasure_closings",
@@ -171,7 +215,11 @@ async fn every_column_was_looked_at_by_the_erasure_the_export_and_the_merge(pool
 
 async fn repository(pool: &PgPool) -> PostgresPrivacyRepository {
     shared_kernel::migrate(pool).await.unwrap();
-    PostgresPrivacyRepository::new(pool.clone(), encryption())
+    PostgresPrivacyRepository::new(
+        pool.clone(),
+        encryption(),
+        crate::test_support::no_properties(),
+    )
 }
 
 fn secret_data(name: &str) -> ContactData {
@@ -251,9 +299,14 @@ async fn fill(pool: &PgPool, contact: &Contact, deal: &Deal) {
 
 async fn dump(pool: &PgPool, workspace_id: Uuid) -> String {
     let mut all = String::new();
-    for (table, _) in TREATED {
+    for (table, columns) in TREATED {
+        let filter = if columns.split(' ').any(|column| column == "workspace_id") {
+            "workspace_id = $1"
+        } else {
+            "$1::uuid IS NOT NULL"
+        };
         let rows: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT string_agg(t::text, ' ') FROM customers.{table} t WHERE workspace_id = $1"
+            "SELECT string_agg(t::text, ' ') FROM customers.{table} t WHERE {filter}"
         )))
         .bind(workspace_id)
         .fetch_one(pool)
@@ -707,7 +760,13 @@ async fn a_closing_holds_the_data_for_five_years_also_through_a_merge(pool: PgPo
     let last_day = datetime!(2031-12-22 02:59 UTC);
     for now in [NOW, last_day] {
         let refused = anonymize(&repository, &kept, now).await.unwrap();
-        assert_eq!(refused, AnonymizeResult::Retained { closed_on });
+        assert_eq!(
+            refused,
+            AnonymizeResult::Retained {
+                closed_on,
+                as_owner: false
+            }
+        );
     }
     assert_eq!(dump(&pool, workspace_id).await, before);
 
@@ -1058,7 +1117,13 @@ async fn a_reopened_deal_still_holds_the_data_from_its_last_closing(pool: PgPool
 
     let closed_on = date!(2026 - 12 - 22);
     let refused = anonymize(&repository, &ana, NOW).await.unwrap();
-    assert_eq!(refused, AnonymizeResult::Retained { closed_on });
+    assert_eq!(
+        refused,
+        AnonymizeResult::Retained {
+            closed_on,
+            as_owner: false
+        }
+    );
     let allowed = datetime!(2031-12-22 03:00 UTC);
     let done = anonymize(&repository, &ana, allowed).await.unwrap();
     assert!(matches!(done, AnonymizeResult::Anonymized(_)));
@@ -1137,6 +1202,15 @@ async fn an_erased_file_leaves_the_list_of_every_customer_who_left(pool: PgPool)
         "INSERT INTO customers.departure_files (workspace_id, departure_id, contact_id, document_id) \
          SELECT $1, $3, c.contact_id, f.id FROM customers.departure_contacts c, customers.contact_documents f \
          WHERE $2::uuid IS NOT NULL",
+        "INSERT INTO customers.departure_packages (id, workspace_id, departure_id, contact_id, content, checked_at) \
+         SELECT contact_id, $1, $3, contact_id, '\\x01', now() FROM customers.departure_contacts WHERE $2::uuid IS NOT NULL",
+        "INSERT INTO customers.departure_package_files (id, workspace_id, package_id, document_id, details, storage_key, sha256) \
+         SELECT p.id, $1, p.id, f.id, '\\x01', p.id::text, sha256('a') \
+         FROM customers.departure_packages p, customers.contact_documents f WHERE $2::uuid <> $3::uuid",
+        "INSERT INTO customers.departure_package_fields (workspace_id, package_id, block, value) \
+         SELECT $1, id, 'name', '\\x01' FROM customers.departure_packages WHERE $2::uuid <> $3::uuid",
+        "INSERT INTO customers.departure_package_deals (workspace_id, departure_id, deal_id, content) \
+         SELECT $1, $3, $3, '\\x01' WHERE $2::uuid IS NOT NULL",
     ] {
         run(&pool, sql, ids).await;
     }
@@ -1149,6 +1223,23 @@ async fn an_erased_file_leaves_the_list_of_every_customer_who_left(pool: PgPool)
     assert_eq!(count(&pool, listed, workspace_id).await, 0);
     let customers = "SELECT count(*) FROM customers.departure_contacts WHERE workspace_id = $1";
     assert_eq!(count(&pool, customers, workspace_id).await, 2);
+    let waiting: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT contact_id FROM customers.departure_packages WHERE content IS NOT NULL",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(waiting, [bia.id()]);
+    let erased = "SELECT count(*) FROM customers.departure_packages WHERE contact_id = $1 AND content IS NULL \
+         AND erased_at IS NOT NULL";
+    assert_eq!(count(&pool, erased, ana.id()).await, 1);
+    let files = "SELECT count(*) FROM customers.departure_package_files WHERE workspace_id = $1";
+    assert_eq!(count(&pool, files, workspace_id).await, 0);
+    let values = "SELECT count(*) FROM customers.departure_package_fields WHERE package_id = $1";
+    assert_eq!(count(&pool, values, ana.id()).await, 0);
+    assert_eq!(count(&pool, values, bia.id()).await, 1);
+    let deals = "SELECT count(*) FROM customers.departure_package_deals WHERE deal_id = $1";
+    assert_eq!(count(&pool, deals, gone.id()).await, 0);
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -1396,4 +1487,33 @@ async fn leaving_a_reopened_deal_does_not_free_the_data_but_leaving_before_the_c
     assert!(matches!(refused, AnonymizeResult::Retained { .. }));
     let done = anonymize(&repository, &caio, clock::now()).await.unwrap();
     assert!(matches!(done, AnonymizeResult::Anonymized(_)));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_merge_takes_the_arrival_and_what_points_to_the_removed_one(pool: PgPool) {
+    let repository = repository(&pool).await;
+    let workspace_id = Uuid::now_v7();
+    let kept = insert_contact(&pool, workspace_id, "Ana I.").await;
+    let removed = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let third = insert_contact(&pool, workspace_id, "Bia Inventada").await;
+    for (arrived, same) in [(&removed, &kept), (&third, &removed)] {
+        let arrival = "INSERT INTO customers.arrivals (workspace_id, contact_id, package_id, arrived_at, \
+             repeated_document_of, changes, missing_files, files_may_name_others) \
+             VALUES ($1, $2, gen_random_uuid(), now(), $3, '{}', '{}', false)";
+        run(&pool, arrival, [workspace_id, arrived.id(), same.id()]).await;
+    }
+
+    merge(&repository, &kept, &removed).await.unwrap();
+
+    let arrivals: Vec<(Uuid, Option<Uuid>)> =
+        sqlx::query_as("SELECT contact_id, repeated_document_of FROM customers.arrivals")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(arrivals.len(), 2);
+    assert!(arrivals.contains(&(kept.id(), None)), "{arrivals:?}");
+    assert!(
+        arrivals.contains(&(third.id(), Some(kept.id()))),
+        "{arrivals:?}"
+    );
 }

@@ -1,8 +1,10 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { toast } from "sonner";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
@@ -10,6 +12,7 @@ import type { RemovedContact } from "../api/use-privacy";
 import { RemovedPage } from "./removed-page";
 
 const { replaceDocument } = vi.hoisted(() => ({ replaceDocument: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/lib/session", async (original) => ({ ...(await original<object>()), replaceDocument }));
 
 const owner = ["customer:read", "customer:write", "customer:document", "customer:manage"];
@@ -52,7 +55,7 @@ beforeEach(() => {
       asked.push(new URL(request.url).search);
       return HttpResponse.json({ data: people, meta: { page: 1, per_page: 20, total: people.length } });
     }),
-    http.get("*/api/contacts/:id/anonymize", () => HttpResponse.json({ data: { deals_with_other_people: [] } })),
+    http.get("*/api/contacts/:id/anonymize", () => HttpResponse.json({ data: { deals_with_other_people: [], properties: [] } })),
     http.post("*/api/contacts/:id/anonymize", () => new HttpResponse(null, { status: 204 })),
   );
 });
@@ -194,6 +197,44 @@ it("starts a new request for each person", async () => {
   fireEvent.click(second);
   expect(await screen.findByLabelText("Motivo")).toHaveValue("");
   expect(screen.queryByText("Nada foi pedido")).not.toBeInTheDocument();
+});
+
+it.each([
+  ["sent", () => HttpResponse.json({ data: { id: "pedido" } }, { status: 201 }), "Pedido enviado. Nada foi apagado ainda."],
+  [
+    "kept by a closed deal",
+    () => HttpResponse.json({ data: { closed_on: "2026-12-22", allowed_on: "2031-12-22" } }),
+    "Nada foi pedido: um negócio fechado guarda estes dados.",
+  ],
+  ["lost", () => HttpResponse.error(), /^Não deu para confirmar se o pedido foi enviado\. Confira em Pedidos para apagar dados/],
+])("offers no record of a removed customer when the answer arrives on another page: %s", async (_, answer, says) => {
+  onTestFinished(() => {
+    toast.dismiss();
+    window.history.replaceState(null, "", "/");
+  });
+  window.history.replaceState(null, "", "/clientes/removidos");
+  people = [{ ...caio, takes_a_request: true }];
+  const { held, release } = heldRequest();
+  server.use(
+    http.get("*/api/erasure-requests", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 20, total: 0 } })),
+    http.post("*/api/contacts/:id/erasure-requests", async () => {
+      await held;
+      return answer();
+    }),
+  );
+  const { unmount } = open();
+  await press(/^Pedir para apagar dados de Caio/);
+  await userEvent.type(await screen.findByLabelText("Motivo"), "Pediu por e-mail");
+  await userEvent.type(screen.getByLabelText("Senha atual"), "senha inventada");
+  await press("Enviar pedido");
+  unmount();
+  window.history.replaceState(null, "", "/clientes/outro");
+  render(<Toaster />);
+  release();
+  expect(await screen.findByText(says)).toBeInTheDocument();
+  expect(screen.getByText(/É de um cliente removido que você abriu antes\.$/)).toBeInTheDocument();
+  expect(screen.queryByText("Abrir ficha")).not.toBeInTheDocument();
+  expect(screen.queryByText(/Caio/)).not.toBeInTheDocument();
 });
 
 it("says that the person was already erased when asking finds nobody", async () => {

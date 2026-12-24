@@ -5,6 +5,7 @@ pub mod invitation;
 pub mod marketing_consent;
 pub mod member;
 pub mod notice;
+pub mod own_data;
 pub mod password;
 pub mod person_event;
 pub mod profile;

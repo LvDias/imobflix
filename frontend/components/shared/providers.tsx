@@ -4,12 +4,12 @@ import { useEffect, useState } from "react";
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { ThemeProvider } from "next-themes";
-import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
 import { ApiError } from "@/lib/api/client";
+import { TermsOutdatedError } from "@/lib/api/send";
 import { currentUserKey, takeArrivalNotice } from "@/lib/session";
 import { useMediaQuery } from "@/lib/use-media-query";
-import { lastingNotice } from "./lasting-notice";
+import { showNotice } from "./lasting-notice";
 import { PersonWatch } from "./person-watch";
 
 export function createQueryClient() {
@@ -23,7 +23,10 @@ export function createQueryClient() {
     queryCache: new QueryCache({ onError: recheckUser }),
     mutationCache: new MutationCache({ onError: recheckUser }),
     defaultOptions: {
-      queries: { retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2 },
+      queries: {
+        retry: (count, error) =>
+          !((error instanceof ApiError && error.status < 500) || error instanceof TermsOutdatedError) && count < 2,
+      },
     },
   });
   return queryClient;
@@ -53,12 +56,7 @@ export function Providers({ children, nonce }: { children: React.ReactNode; nonc
 function ArrivalNotice() {
   useEffect(() => {
     const notice = takeArrivalNotice();
-    if (!notice) return;
-    if (typeof notice === "string") {
-      toast.success(notice);
-      return;
-    }
-    toast.warning(notice.warning, lastingNotice);
+    if (notice) showNotice(notice);
   }, []);
   return null;
 }

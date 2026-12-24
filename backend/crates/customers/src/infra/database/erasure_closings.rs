@@ -8,24 +8,6 @@ use crate::application::ports::AccountPeople;
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Closing, OwnerNoticeKind};
 
-/// Before the deal, as every write about a request does: the contact comes first.
-pub async fn hold_contacts(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    deal_id: Uuid,
-) -> Result<(), UseCaseError> {
-    sqlx::query(
-        "SELECT c.id FROM customers.contacts c WHERE c.workspace_id = $1 \
-         AND EXISTS (SELECT FROM customers.deal_parties p WHERE p.workspace_id = c.workspace_id \
-         AND p.deal_id = $2 AND p.contact_id = c.id) ORDER BY c.id FOR NO KEY UPDATE",
-    )
-    .bind(workspace_id)
-    .bind(deal_id)
-    .execute(conn)
-    .await?;
-    Ok(())
-}
-
 /// The hour is the one of the record in the history, which is how `last_closing` finds both.
 /// The open requests that this closing now holds, or asks about. The caller holds the contacts and
 /// already closed the deal.
@@ -44,7 +26,7 @@ pub async fn record(
          closed_by_member_id, recorded_at, confirmed_at, confirmed_by_member_id) \
          SELECT r.workspace_id, r.id, $2::uuid, $3::uuid, $4::uuid, coalesce((SELECT max(a.occurred_at) \
          FROM customers.activities a WHERE a.workspace_id = r.workspace_id AND a.deal_id = $2 \
-         AND a.kind = 'deal_closed'), $5::timestamptz), \
+         AND a.kind = 'deal_closed' AND a.deleted_at IS NULL), $5::timestamptz), \
          CASE WHEN born.confirmed THEN $5::timestamptz END, CASE WHEN born.confirmed THEN $4::uuid END \
          FROM customers.erasure_requests r CROSS JOIN LATERAL (SELECT $6::boolean AND r.id = ANY ($7) AND r.broker_member_id <> $4::uuid \
          AND r.closing_refused_at IS NULL AS confirmed) AS born \

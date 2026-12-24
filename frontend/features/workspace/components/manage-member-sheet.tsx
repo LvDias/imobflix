@@ -6,7 +6,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import type { AccountKind } from "@/components/shared/account-kind";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, isTermsOutdated } from "@/components/shared/failure-text";
 import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { Button } from "@/components/ui/button";
@@ -91,7 +91,7 @@ function ManageForm({
       toast.error("Esta pessoa já não faz parte da conta.");
       onGone();
       close();
-    } else if (failure instanceof ApiError && failure.status === 403) {
+    } else if (failure instanceof ApiError && failure.status === 403 && !isTermsOutdated(failure)) {
       toast.error(failureText(failure));
       close();
     } else {

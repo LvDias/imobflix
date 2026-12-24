@@ -4,7 +4,7 @@ use time::{Date, OffsetDateTime, Time};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use crate::application::ports::Member;
+use crate::application::ports::{Member, RegisteredProperty};
 use crate::application::queries::{
     CardLabel, DealSort, MissingParty, MissingToClose, NextAction, PartyDetail, SourceFilter,
 };
@@ -117,6 +117,10 @@ pub struct DealCardDto {
     assignees: Vec<AssigneeDto>,
     checklist: ChecklistCountDto,
     possible_duplicate: bool,
+    /// Only while the deal stays because of a broker who left the agency: the last day.
+    #[schema(format = Date)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    held_until: Option<String>,
     is_late: bool,
     #[schema(example = 9)]
     stopped_days: Option<i64>,
@@ -149,6 +153,7 @@ impl From<CardView> for DealCardDto {
                 total: card.checklist_total,
             },
             possible_duplicate: card.possible_duplicate,
+            held_until: card.held_until.map(|date| date.to_string()),
             is_late: view.is_late,
             stopped_days: view.stopped_days,
             updated_at: card.updated_at,
@@ -224,6 +229,10 @@ struct DealPartyDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     access: Option<PartyAccessDto>,
     is_main: bool,
+    /// When this customer left the agency with the broker who brought them. Null for everybody else.
+    #[serde(with = "iso_date::option")]
+    #[schema(value_type = Option<String>, format = Date)]
+    left_on: Option<Date>,
 }
 
 #[derive(Clone, Copy, Serialize, ToSchema)]
@@ -311,13 +320,38 @@ impl From<MissingToClose> for MissingToCloseDto {
 }
 
 #[derive(Serialize, ToSchema)]
+struct LinkedPropertyDto {
+    id: Uuid,
+    #[schema(example = "IM-0042")]
+    code: String,
+    is_removed: bool,
+    /// The property has owners and none of them is in the deal. Closing it like this is allowed, after a warning.
+    lacks_owner_in_deal: bool,
+}
+
+impl LinkedPropertyDto {
+    fn new(property: RegisteredProperty, parties: &[DealParty]) -> Self {
+        Self {
+            lacks_owner_in_deal: !property.owner_ids.is_empty()
+                && !parties
+                    .iter()
+                    .any(|party| property.owner_ids.contains(&party.contact_id)),
+            id: property.id,
+            code: property.code,
+            is_removed: property.is_removed,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
 #[schema(
-    description = "fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost. days_to_close counts from the first contact of the main customer"
+    description = "fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost. days_to_close counts from the first contact of the main customer. linked_property is the registered property this deal took its data from, null when there is none or the reader does not see properties: the data here is a copy, and does not follow it"
 )]
 pub struct DealDto {
     id: Uuid,
     version: i64,
     stage_id: Uuid,
+    linked_property: Option<LinkedPropertyDto>,
     property_title: Option<String>,
     development: Option<String>,
     floor_plan: Option<String>,
@@ -353,6 +387,27 @@ pub struct DealDto {
     updated_at: OffsetDateTime,
     /// The open requests to erase a customer of this deal that closing it holds for 5 years. Not empty: warn before the reader closes it, and send the ids back in the closing.
     erasure_request_ids: Vec<Uuid>,
+    /// Only while the deal stays because of a broker who left the agency.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hold: Option<DealHoldDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct DealHoldDto {
+    /// The last day the deal can close. The day after, it is not held any more.
+    #[serde(with = "iso_date")]
+    until: Date,
+    /// Who left the agency.
+    broker_name: Option<String>,
+    /// Closing it, marking it lost or releasing it takes a customer out of the agency: warn, and send confirms_customer_leaves.
+    customer_leaves: bool,
+    /// The customers of this deal who leave the agency when its hold ends.
+    leaving_contact_ids: Vec<Uuid>,
+    /// Someone who is not in this deal leaves the agency too. Who is not said.
+    leaves_outside_deal: bool,
+    /// Marking it lost, releasing it or the end of the term takes the deal out of the agency, also when the customer
+    /// stays for another held deal: warn, and send confirms_deal_leaves. Closing never does.
+    deal_leaves: bool,
 }
 
 impl From<DealView> for DealDto {
@@ -361,9 +416,11 @@ impl From<DealView> for DealDto {
             detail,
             card,
             missing,
+            linked_property,
             shows_fee,
             shows_contract,
             is_in_agency,
+            hold,
         } = view;
         let days_to_close = detail.days_to_close();
         let (closed_on, loss_reason) = ended(detail.deal.data().ending);
@@ -376,11 +433,14 @@ impl From<DealView> for DealDto {
             whatsapp: detail.whatsapp.map(|value| value.as_e164().to_string()),
             access: is_in_agency.then(|| detail.has_full_access.into()),
             is_main: main == Some(detail.party.contact_id),
+            left_on: detail.left_on,
         };
         Self {
             id: detail.deal.id(),
             version: detail.deal.version(),
             stage_id: data.stage_id,
+            linked_property: linked_property
+                .map(|property| LinkedPropertyDto::new(property, &data.parties)),
             property_title: data.property.title,
             development: data.property.development,
             floor_plan: data.property.floor_plan,
@@ -406,6 +466,14 @@ impl From<DealView> for DealDto {
             created_at: detail.created_at,
             updated_at: card.card.updated_at,
             erasure_request_ids: detail.erasure_request_ids,
+            hold: hold.zip(detail.hold).map(|(shown, hold)| DealHoldDto {
+                until: shown.until,
+                broker_name: shown.broker_name,
+                customer_leaves: hold.customer_leaves,
+                leaving_contact_ids: hold.leaving_contact_ids,
+                leaves_outside_deal: hold.leaves_outside_deal,
+                deal_leaves: hold.deal_leaves,
+            }),
         }
     }
 }
@@ -478,6 +546,7 @@ pub struct ListDealsQuery {
     #[param(max_length = 200)]
     customer: Option<String>,
     pub contact_id: Option<Uuid>,
+    pub property_id: Option<Uuid>,
     pub stage_id: Option<Uuid>,
     pub stopped: Option<bool>,
     #[param(inline)]
@@ -556,7 +625,7 @@ impl From<DealSortDto> for DealSort {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "Either contact_id, for someone already registered, or name and whatsapp, which register a new contact"
+    description = "Either contact_id, for someone already registered, or name and whatsapp, which register a new contact. property_id copies title, use, type and price of a registered property; property_title and value_cents, when sent, win over the copy"
 )]
 pub struct CreateDealBody {
     contact_id: Option<Uuid>,
@@ -567,6 +636,8 @@ pub struct CreateDealBody {
     stage_id: Option<Uuid>,
     intent: Option<LeadIntentDto>,
     source: Option<LeadSourceDto>,
+    #[schema(value_type = Option<Uuid>)]
+    property_id: Option<Uuid>,
     property_title: Option<String>,
     #[schema(minimum = 0)]
     value_cents: Option<i64>,
@@ -595,6 +666,7 @@ impl TryFrom<CreateDealBody> for RegisterDealRequest {
             stage_id: body.stage_id,
             intent: body.intent.map_or(LeadIntent::Buy, Into::into),
             source: body.source.map(Into::into),
+            property_id: body.property_id,
             property_title: body.property_title,
             value_cents: body.value_cents,
         })
@@ -609,10 +681,13 @@ pub struct DealPartyBody {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer"
+    description = "Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer. property_id links a registered property and copies its title, use and type, and its price when the deal has no value; a field sent together wins over the copy. null takes the link away and keeps what was copied"
 )]
 pub struct UpdateDealBody {
     pub version: i64,
+    #[serde(default, deserialize_with = "sent")]
+    #[schema(value_type = Option<Uuid>)]
+    property_id: Option<Option<Uuid>>,
     #[serde(default, deserialize_with = "sent")]
     #[schema(value_type = Option<String>)]
     property_title: Option<Option<String>>,
@@ -660,6 +735,7 @@ impl TryFrom<UpdateDealBody> for DealChanges {
             .map(|fee| fee.map(TryInto::try_into).transpose())
             .transpose()?;
         Ok(Self {
+            property_id: body.property_id,
             property_title: body.property_title,
             development: body.development,
             floor_plan: body.floor_plan,

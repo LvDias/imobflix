@@ -1,15 +1,18 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { useState } from "react";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { pageHasToGo } from "@/components/shared/hold-browser";
+import { useLeaveGuard } from "@/components/shared/leave-dialog";
 import { Toaster } from "@/components/ui/sonner";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
+import { RecoveryCodes } from "@/features/security/components/recovery-codes";
 import { useComparison, type Contact, type DifferentField } from "../api/use-privacy";
 import { ErasureWatch } from "./erasure-watch";
 import { mergeRows } from "./merge-rows";
@@ -56,13 +59,14 @@ let people: Record<string, Contact>;
 let sent: unknown[];
 let different: DifferentField[];
 let preview: components["schemas"]["SharedDealDto"][];
+let owned: components["schemas"]["OwnedPropertyDto"][];
 
 function Actions({ start }: { start?: Person }) {
   const [mergeWith, setMergeWith] = useState(start);
   return <PrivacyActions contact={bia} mergeWith={mergeWith} onMergeClosed={() => setMergeWith(undefined)} />;
 }
 
-const open = (start?: Person, kind?: "individual" | "agency") =>
+const open = (start?: Person, kind?: "individual" | "agency", withProperties = false) =>
   renderSignedIn(
     <>
       <ErasureWatch>
@@ -70,8 +74,9 @@ const open = (start?: Person, kind?: "individual" | "agency") =>
       </ErasureWatch>
       <Toaster />
     </>,
-    owner,
+    withProperties ? [...owner, "property:read"] : owner,
     kind,
+    withProperties,
   );
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 
@@ -81,6 +86,7 @@ function hold() {
   return { held, release: () => release() };
 }
 
+afterEach(() => document.documentElement.removeAttribute(pageHasToGo));
 afterEach(() => {
   toast.dismiss();
 });
@@ -93,6 +99,7 @@ beforeEach(() => {
   sent = [];
   different = [];
   preview = [];
+  owned = [];
   server.use(
     http.get("*/api/me", () => HttpResponse.json({ data: { id: "pessoa-ana", workspace: { id: "conta" } } })),
     http.get("*/api/contacts", () => page([bia, beatriz])),
@@ -108,7 +115,7 @@ beforeEach(() => {
       return HttpResponse.json({ data: { id: params.id, version: 9 } });
     }),
     http.get("*/api/contacts/:id/anonymize", () =>
-      HttpResponse.json({ data: { deals_with_other_people: preview } }),
+      HttpResponse.json({ data: { deals_with_other_people: preview, properties: owned } }),
     ),
     http.post("*/api/contacts/:id/anonymize", async ({ request }) => {
       sent.push(await request.json());
@@ -466,6 +473,14 @@ describe("merging", () => {
     expect(back).toHaveFocus();
   });
 
+  it("says that the properties come together, only where there are properties", async () => {
+    const { unmount } = open(beatriz);
+    expect(await screen.findByText(/^Negócios, linha do tempo, .* ficam juntos\.$/)).toBeInTheDocument();
+    unmount();
+    open(beatriz, "individual", true);
+    expect(await screen.findByText(/^Negócios, imóveis, linha do tempo, .* ficam juntos\.$/)).toBeInTheDocument();
+  });
+
   it("says when one of them is gone", async () => {
     delete people[beatriz.id];
     open(beatriz);
@@ -498,6 +513,17 @@ describe("exporting", () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("says that the properties go along, only where there are properties", async () => {
+    const { unmount } = open();
+    await press("Exportar dados");
+    expect(await screen.findByText(/^O arquivo reúne tudo/)).toBeInTheDocument();
+    expect(screen.queryByText(/imóveis/)).not.toBeInTheDocument();
+    unmount();
+    open(undefined, "individual", true);
+    await press("Exportar dados");
+    expect(await screen.findByText(/^Vão também os imóveis .*, inclusive os removidos, com endereço, matrícula.* As fotos dos imóveis ficam de fora\..*revise antes de entregar\.$/)).toBeInTheDocument();
   });
 
   it("downloads a file without the name, revokes it and keeps nothing in the cache", async () => {
@@ -610,6 +636,33 @@ describe("anonymizing", () => {
     expect(sent).toEqual([{ name: "bia inventada" }]);
   });
 
+  it("says what is erased of the properties that nobody else owns, and what stays", async () => {
+    owned = [
+      { id: "so-dela", code: "IM-0001", title: "Casa Exemplo", is_removed: false, has_other_owners: false },
+      { id: "dos-dois", code: "IM-0002", title: "Lote Exemplo", is_removed: false, has_other_owners: true },
+      { id: "removido", code: "IM-0003", title: "Sala Exemplo", is_removed: true, has_other_owners: true },
+    ];
+    open();
+    await press("Anonimizar");
+    expect(await screen.findByRole("heading", { level: 3, name: "Imóveis desta pessoa" })).toBeInTheDocument();
+    const erased = screen.getByRole("list", { name: /^Nestes imóveis não há outro proprietário/ });
+    expect(within(erased).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["IM-0001, Casa Exemplo"]);
+    expect(within(erased).queryByRole("link")).not.toBeInTheDocument();
+    const kept = screen.getByRole("list", { name: /^Estes imóveis têm outro proprietário e continuam como estão, com as fotos/ });
+    expect(within(kept).getByRole("link")).toHaveAttribute("href", "/imoveis/dos-dois");
+    expect(kept).toHaveTextContent("IM-0003, Sala Exemplo (removido)");
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Sai: endereço, bairro, matrícula.* e fotos/);
+    const copiedTitle = "Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa.";
+    for (const group of [erased, kept]) expect(group.parentElement).toHaveTextContent(copiedTitle);
+  });
+
+  it("does not speak of properties to who has none", async () => {
+    open(undefined, "individual", true);
+    await press("Anonimizar");
+    await screen.findByLabelText(/^Digite Bia/);
+    expect(screen.queryByText(/imóveis/i)).not.toBeInTheDocument();
+  });
+
   it("offers no confirmation while the preview has not come", async () => {
     server.use(http.get("*/api/contacts/:id/anonymize", () => refuse(422), { once: true }));
     open();
@@ -651,6 +704,23 @@ describe("anonymizing", () => {
     expect(screen.queryByLabelText(/^Digite/)).not.toBeInTheDocument();
     await press("Entendi");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("says that who owned the property of a closed deal is kept too", async () => {
+    server.use(
+      http.post("*/api/contacts/:id/anonymize", () =>
+        refuse(409, { code: "retention_period", closed_on: "2026-12-22", allowed_on: "2031-12-22", as_owner: true }),
+      ),
+    );
+    open();
+    await press("Anonimizar");
+    await type();
+    await submit();
+    expect(
+      await screen.findByText(
+        "Esta pessoa era proprietária do imóvel de um negócio fechado em 22/12/2026. Precisamos guardar estes dados até 22/12/2031.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("goes to the export and back to its button", async () => {
@@ -773,10 +843,10 @@ describe("who left while it was being sent", () => {
 describe("other tabs", () => {
   const otherTab = new BroadcastChannel("customer-erasure");
 
-  it("reloads a page that shows the person", async () => {
+  it.each(["anonymized", "delivered"])("reloads a page that shows the person (%s)", async (reason) => {
     open(beatriz);
     await screen.findByRole("region", { name: "Resultado" });
-    otherTab.postMessage({ id: bia.id, reason: "anonymized" });
+    otherTab.postMessage({ id: bia.id, reason });
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
   });
 
@@ -797,6 +867,68 @@ describe("other tabs", () => {
     client.setQueryData(["finance", "commissions", "all", 1], { buyer_name: bia.name });
     otherTab.postMessage({ id: bia.id, reason: "anonymized" });
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
+  });
+
+  describe("with something typed", () => {
+    const asks = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    function Typed() {
+      useLeaveGuard(true, () => {});
+      return null;
+    }
+    const openTyped = (page: React.ReactNode) => {
+      const { client } = renderSignedIn(<ErasureWatch>{page}</ErasureWatch>, owner);
+      client.setQueryData(["customers", "contact", bia.id], bia);
+    };
+    const lost = { warning: "O que você estava digitando ou enviando pode não ter sido salvo. Confira antes de repetir." };
+
+    it.each(["anonymized", "delivered"])("is replaced without asking, and says that the text was lost (%s)", async (reason) => {
+      openTyped(<Typed />);
+      expect(asks()).toBe(true);
+      otherTab.postMessage({ id: bia.id, reason });
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", lost));
+      expect(asks()).toBe(false);
+      // Each customer who leaves comes by itself: the second notice must not lose the sentence.
+      otherTab.postMessage({ id: bia.id, reason });
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledTimes(2));
+      expect(replaceDocument).toHaveBeenLastCalledWith("/", lost);
+    });
+
+    it("says it also of an open sheet", async () => {
+      openTyped(<div data-dirty />);
+      otherTab.postMessage({ id: bia.id, reason: "delivered" });
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", lost));
+    });
+
+    it("still asks after a merge, when nothing has to go", async () => {
+      route.path = `/clientes/${bia.id}`;
+      window.history.replaceState(null, "", route.path);
+      onTestFinished(() => window.history.replaceState(null, "", "/"));
+      openTyped(<Typed />);
+      otherTab.postMessage({ id: bia.id, reason: "merged" });
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(`/clientes/${bia.id}`, undefined));
+      expect(asks()).toBe(true);
+    });
+
+    it.each(["anonymized", "delivered"])("leaves alone a tab that never showed who left (%s)", async (reason) => {
+      openTyped(<Typed />);
+      // One for each customer and one for the deal.
+      for (const id of [beatriz.id, deal.id]) {
+        otherTab.postMessage({ id, reason });
+        await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      }
+      expect(replaceDocument).not.toHaveBeenCalled();
+      expect(asks()).toBe(true);
+    });
+
+    it("says that the recovery codes left the screen", async () => {
+      openTyped(<RecoveryCodes codes={["codigo-de-teste"]} onDone={() => {}} />);
+      otherTab.postMessage({ id: bia.id, reason: "delivered" });
+      await waitFor(() =>
+        expect(replaceDocument).toHaveBeenCalledWith("/", {
+          warning: `${lost.warning} Os códigos de recuperação saíram da tela. Se você não os guardou, desative e ative de novo para gerar outros.`,
+        }),
+      );
+    });
   });
 
   it.each(["party_added", "party_removed", "party_role_changed"])(

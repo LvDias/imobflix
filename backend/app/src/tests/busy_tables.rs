@@ -100,6 +100,14 @@ async fn the_notices_of_the_terms_give_up_on_a_busy_table(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn the_copy_of_the_own_data_gives_up_on_a_busy_table(pool: PgPool) {
+    let version = 20261225130000;
+    let tables = "auth.person_events, auth.notices, auth.users";
+    let created = "previous_emails";
+    gives_up_on(&pool, "auth", auth_migrator(), version, tables, created).await;
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_notice_of_the_site_form_gives_up_on_a_busy_table(pool: PgPool) {
     let migrator = migrator(
         sqlx::migrate!("../crates/customers/migrations"),

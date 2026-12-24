@@ -20,6 +20,12 @@ const AMBIGUOUS: &str = "62999989970";
 async fn app(pool: &PgPool) -> Router {
     shared_kernel::migrate(pool).await.unwrap();
     super::router(&CustomersContext {
+        property_directory: Arc::new(
+            crate::application::ports::fakes::InMemoryPropertyDirectory::default(),
+        ),
+        property_lock: Arc::new(
+            crate::application::ports::fakes::InMemoryPropertyDirectory::default(),
+        ),
         managers: Arc::new(crate::infra::database::TheseManagers::default()),
         pool: pool.clone(),
         encryption: encryption(),
@@ -28,6 +34,7 @@ async fn app(pool: &PgPool) -> Router {
         limits: Arc::new(InMemoryLimits::default()),
         deal_stopped_after_days: 7,
         storage: Arc::new(InMemoryStorage::default()),
+        properties: crate::test_support::no_properties(),
         site_form_limits: Default::default(),
     })
 }

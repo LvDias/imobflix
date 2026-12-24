@@ -64,6 +64,7 @@ pub fn router(context: &CustomersContext) -> Router {
     let privacy = Arc::new(PostgresPrivacyRepository::new(
         context.pool.clone(),
         context.encryption.clone(),
+        context.properties.clone(),
     ));
     Router::new()
         .route("/contacts/removed", get(list_removed_contacts))
@@ -261,8 +262,9 @@ async fn anonymize_contact(
         AnonymizeAttempt::Retained {
             closed_on,
             allowed_on,
+            as_owner,
         } => {
-            let body = AnonymizeContactErrorBody::retained(closed_on, allowed_on);
+            let body = AnonymizeContactErrorBody::retained(closed_on, allowed_on, as_owner);
             (StatusCode::CONFLICT, Json(body)).into_response()
         }
     })

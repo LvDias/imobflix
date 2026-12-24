@@ -5,7 +5,7 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::CleanupRepository;
-use crate::enterprise::entities::{Session, StoredFile};
+use crate::enterprise::entities::{PREVIOUS_EMAIL_LIFETIME, Session, StoredFile};
 
 const RATE_LIMIT_RETENTION: Duration = Duration::days(2);
 const CONTACT_CHANGE_RETENTION: Duration = Duration::DAY;
@@ -22,10 +22,11 @@ impl RunCleanupUseCase {
     pub async fn handle(&self) {
         let now = clock::now();
         let repository = &self.cleanup_repository;
-        let (rate_limits, sessions, contact_changes, person_events, files) = tokio::join!(
+        let (rate_limits, sessions, contact_changes, previous_emails, person_events, files) = tokio::join!(
             repository.delete_rate_limits(now - RATE_LIMIT_RETENTION),
             repository.delete_sessions(Session::idle_cutoff(now)),
             repository.delete_contact_changes(now - CONTACT_CHANGE_RETENTION),
+            repository.delete_previous_emails(now - PREVIOUS_EMAIL_LIFETIME),
             self.delete_person_events(now),
             self.delete_unused_files(now - UNUSED_FILE_RETENTION),
         );
@@ -33,6 +34,7 @@ impl RunCleanupUseCase {
             ("rate_limits", rate_limits),
             ("sessions", sessions),
             ("contact_changes", contact_changes),
+            ("previous_emails", previous_emails),
             ("person_events", person_events),
             ("profile_files", files),
         ] {
@@ -178,6 +180,7 @@ mod tests {
             [
                 ("sessions", 30),
                 ("contact_changes", 1),
+                ("previous_emails", 7),
                 ("person_events", 180)
             ]
         );

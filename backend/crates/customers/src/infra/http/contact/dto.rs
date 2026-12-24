@@ -13,6 +13,7 @@ use crate::application::usecases::contact::ContactChanges;
 use crate::application::usecases::contact::list_matches::ListContactMatchesRequest;
 use crate::application::usecases::contact::reveal::RevealableField;
 use crate::application::usecases::contact::search::IdentityTerm;
+use crate::application::usecases::departure::HoldShown;
 use crate::enterprise::value_objects::{Email, Rg, WhatsApp, birthday};
 use crate::infra::http::options::{
     ChosenOwnershipDto, ContactProfileDto, ContactTypeDto, DataBlockDto, LeadSourceDto,
@@ -106,6 +107,17 @@ struct ContactDto {
     anonymized_on: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     origin: Option<ContactOriginDto>,
+    /// Only from getContact, while a deal of a broker who left the agency holds the customer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hold: Option<ContactHoldDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ContactHoldDto {
+    /// The last day. After it, or before if the deal ends, the customer goes to the broker.
+    #[schema(format = Date)]
+    until: String,
+    broker_name: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -251,8 +263,19 @@ impl From<ContactRecord> for ContactResponse {
                 external_reference: data.external_reference,
                 anonymized_on: record.anonymized_on.map(|date| date.to_string()),
                 origin: record.origin.map(Into::into),
+                hold: None,
             },
         }
+    }
+}
+
+impl ContactResponse {
+    pub fn with_hold(mut self, hold: Option<HoldShown>) -> Self {
+        self.data.hold = hold.map(|hold| ContactHoldDto {
+            until: hold.until.to_string(),
+            broker_name: hold.broker_name,
+        });
+        self
     }
 }
 
@@ -384,6 +407,14 @@ pub struct ListContactsQuery {
     pub profile: Option<ContactProfileDto>,
     pub label_id: Option<Uuid>,
     pub source: Option<LeadSourceDto>,
+    #[param(inline)]
+    pub arrival: Option<ArrivalFilterDto>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ArrivalFilterDto {
+    Pending,
 }
 
 #[derive(Deserialize, IntoParams)]

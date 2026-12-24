@@ -4,13 +4,13 @@ use super::*;
 
 const SITE: &str = "https://www.exemplo.com.br";
 
-struct Answer {
-    status: u16,
+pub(super) struct Answer {
+    pub(super) status: u16,
     headers: HeaderMap,
     body: String,
 }
 
-struct Visit<'a> {
+pub(super) struct Visit<'a> {
     method: &'a str,
     key: &'a str,
     origin: Option<&'a str>,
@@ -20,7 +20,7 @@ struct Visit<'a> {
 }
 
 impl<'a> Visit<'a> {
-    fn new(key: &'a str, body: Value) -> Self {
+    pub(super) fn new(key: &'a str, body: Value) -> Self {
         Self {
             method: "POST",
             key,
@@ -31,7 +31,7 @@ impl<'a> Visit<'a> {
         }
     }
 
-    async fn send(self, router: &Router) -> Answer {
+    pub(super) async fn send(self, router: &Router) -> Answer {
         let mut request = Request::builder()
             .method(self.method)
             .uri(format!("/api/public/lead-forms/{}/leads", self.key))
@@ -54,7 +54,7 @@ impl<'a> Visit<'a> {
     }
 }
 
-fn visitor(whatsapp: &str) -> Value {
+pub(super) fn visitor(whatsapp: &str) -> Value {
     json!({
         "submission_id": Uuid::now_v7(),
         "name": "Visitante Secreto",
@@ -78,7 +78,7 @@ fn with(mut body: Value, field: &str, value: Value) -> Value {
     body
 }
 
-async fn create_form(router: &Router, session: &str) -> Value {
+pub(super) async fn create_form(router: &Router, session: &str) -> Value {
     let body = json!({
         "name": "Contato",
         "intent": "buy",

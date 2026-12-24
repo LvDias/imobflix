@@ -16,8 +16,11 @@ import { savedPercentage, toFeeBody, toFeeValues } from "@/features/customers/sh
 import { useCurrentUser } from "@/lib/session";
 import { useDealWrites, type Deal } from "../api/use-deal";
 import { propertySchema, propertyUseLabels } from "../schemas/deal";
+import type { PropertySlots } from "@/features/customers/shared/components/property-slots";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { DealForm, DealSheet, type DealFormProps } from "./deal-sheet";
 import { EditButton } from "./edit-button";
+import { PropertyLink } from "./property-link";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
 
 export type PropertyField = "property_title" | "value" | "fee";
@@ -48,6 +51,7 @@ export function PropertySection({
   control,
   first,
   headingRef,
+  slots,
   onEdit,
   ...section
 }: {
@@ -57,9 +61,11 @@ export function PropertySection({
   control: SheetControl;
   first: PropertyField | undefined;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
+  slots: PropertySlots | undefined;
   onEdit: (opener: HTMLElement) => void;
 }) {
   const canClose = useCanClose();
+  const { canRead } = usePropertyAccess();
   const { closed_on, days_to_close, fee, property_use, value_cents } = deal;
   return (
     <RecordSection
@@ -67,6 +73,7 @@ export function PropertySection({
       headingRef={headingRef}
       action={!closed_on && <EditButton of={section.title} onClick={(event) => onEdit(event.currentTarget)} />}
     >
+      {slots && canRead && <PropertyLink deal={deal} slots={slots} headingRef={headingRef} />}
       <Values>
         <Value label="Título do imóvel" wide>
           {deal.property_title}

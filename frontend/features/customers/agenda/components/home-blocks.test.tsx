@@ -6,7 +6,7 @@ import { HomePage } from "@/features/home/components/home-page";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import { heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
-import { BirthdaysBlock, ErasuresBlock, FirstCustomer, NoticesBlock, RequestsBlock, StoppedDealsBlock, TodayBlock } from "./home-blocks";
+import { ArrivalsBlock, BirthdaysBlock, ErasuresBlock, FirstCustomer, NoticesBlock, RequestsBlock, StoppedDealsBlock, TodayBlock } from "./home-blocks";
 import { ana, birthday, followUp, pageOf, serveFollowUps, stoppedDeal } from "./test-support";
 
 const permission = "customer:read";
@@ -56,6 +56,35 @@ describe("Início", () => {
       "/agenda?ver=aniversarios",
     );
     expect(screen.queryByText("Comece pelo primeiro cliente")).not.toBeInTheDocument();
+  });
+
+  it("shows who arrived only when there is somebody, and never asks in an agency", async () => {
+    const asked: string[] = [];
+    let total = 0;
+    server.use(
+      http.get("*/api/contacts", ({ request }) => {
+        const query = new URL(request.url).searchParams;
+        if (!query.has("arrival")) return pageOf(request, contacts);
+        asked.push(query.toString());
+        return HttpResponse.json({ data: [], meta: { page: 1, per_page: 1, total } });
+      }),
+    );
+    const home = (kind?: "agency") =>
+      renderSignedIn(<HomePage entries={entries} start={<ArrivalsBlock />} />, [permission], kind);
+    const none = home();
+    await screen.findByRole("region", { name: "Para hoje (2)" });
+    await waitFor(() => expect(asked).toEqual(["arrival=pending&per_page=1"]));
+    expect(screen.queryByText(/Clientes que chegaram/)).not.toBeInTheDocument();
+    none.unmount();
+    total = 12;
+    const some = home();
+    const block = await screen.findByRole("region", { name: "Clientes que chegaram (12)" });
+    expect(block).toHaveTextContent("Avise cada um e confira o cadastro.");
+    expect(within(block).getByRole("link", { name: "Ver clientes" })).toHaveAttribute("href", "/clientes?chegada=pendentes");
+    some.unmount();
+    home("agency");
+    await screen.findByRole("region", { name: "Para hoje (2)" });
+    expect(asked).toHaveLength(2);
   });
 
   it("shows the requests to answer only in an agency, and only when there are some", async () => {

@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowLeft, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { BackLink } from "@/components/shared/back-link";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
@@ -18,6 +19,7 @@ import { useCanSeeDocuments } from "@/features/customers/shared/components/ident
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { MergeSheetType } from "@/features/customers/shared/components/privacy-slots";
+import type { PropertySlots } from "@/features/customers/shared/components/property-slots";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
 import { useDeal, useDealWrites, type Deal } from "../api/use-deal";
@@ -25,7 +27,8 @@ import { dealsPath, useBackToDeals } from "./back-to-deals";
 import { ChecklistSection } from "./checklist-section";
 import { DealActions, type EndingSheetType } from "./deal-actions";
 import { DealDetails } from "./deal-details";
-import { DescriptionSection } from "./description-section";
+import { DealHoldNotice } from "./deal-hold-notice";
+import { DescriptionSection, type AskFirst } from "./description-section";
 import { useFailureReport } from "./failure-report";
 import { DuplicateNotice } from "./duplicate-notice";
 import { FilesSection } from "./files-section";
@@ -45,14 +48,16 @@ export function DealPage({
   id,
   EndingSheet,
   MergeSheet,
+  property,
 }: {
   id: string;
   EndingSheet?: EndingSheetType;
   MergeSheet?: MergeSheetType;
+  property?: PropertySlots;
 }) {
   const query = useDeal(id);
   const stages = useStages();
-  const back = useBackToDeals();
+  const askFirst: AskFirst = useRef(null);
   const gone = query.error instanceof ApiError && query.error.status === 404;
   const deal = gone ? undefined : query.data;
   const customer = deal && mainPartyOf(deal)?.name;
@@ -72,16 +77,7 @@ export function DealPage({
             ? "Ele pode ter sido removido."
             : deal && (deal.property_title || "Imóvel não informado")
         }
-        before={
-          <Link
-            href={dealsPath}
-            onClick={back.onClick}
-            className="inline-flex h-11 items-center gap-1 rounded-md text-sm text-primary underline md:h-auto"
-          >
-            <ArrowLeft className="size-4" aria-hidden />
-            Negócios
-          </Link>
-        }
+        before={<BackLink href={dealsPath}>Negócios</BackLink>}
         details={deal && <DealDetails deal={deal} stage={stage} />}
         actions={
           deal &&
@@ -93,6 +89,7 @@ export function DealPage({
               stage={stage}
               stages={stages.data}
               EndingSheet={EndingSheet}
+              askFirst={askFirst}
             />
           )
         }
@@ -126,7 +123,9 @@ export function DealPage({
         </LoadFailure>
       )}
       {!deal && query.isPending && <LoadingRows rows={8} />}
-      {deal && <OpenDeal deal={deal} stages={stages.data} MergeSheet={MergeSheet} />}
+      {deal && (
+        <OpenDeal deal={deal} stages={stages.data} MergeSheet={MergeSheet} property={property} askFirst={askFirst} />
+      )}
     </div>
   );
 }
@@ -135,10 +134,14 @@ function OpenDeal({
   deal,
   stages,
   MergeSheet,
+  property,
+  askFirst,
 }: {
   deal: Deal;
   stages: Stage[] | undefined;
   MergeSheet?: MergeSheetType;
+  property?: PropertySlots;
+  askFirst: AskFirst;
 }) {
   const source = useFollowUpSource();
   const canSeeDocuments = useCanSeeDocuments();
@@ -185,6 +188,7 @@ function OpenDeal({
           </AlertDescription>
         </Alert>
       )}
+      <DealHoldNotice deal={deal} askFirst={askFirst} />
       {deal.possible_duplicate && main?.whatsapp && (
         <DuplicateNotice dealId={id} customer={{ ...main, whatsapp: main.whatsapp }} MergeSheet={MergeSheet} />
       )}
@@ -212,6 +216,7 @@ function OpenDeal({
             control={propertySheet}
             first={first}
             headingRef={propertyRef}
+            slots={property}
             onEdit={editProperty}
           />
           <PartiesSection {...sections.parties} deal={deal} adding={newParty} headingRef={partiesRef} />
@@ -219,7 +224,7 @@ function OpenDeal({
           {canSeeDocuments && <FilesSection {...sections.files} deal={deal} />}
         </div>
         <div className="min-w-0 space-y-6 lg:col-start-1">
-          <DescriptionSection {...sections.description} deal={deal} />
+          <DescriptionSection {...sections.description} deal={deal} askFirst={askFirst} />
           <ChecklistSection {...sections.checklist} dealId={id} />
           <TimelineSection {...sections.timeline} dealId={id} />
           <RemovalSection {...sections.removal} deal={deal} />

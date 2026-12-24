@@ -1,11 +1,39 @@
-use assistant::{ChatSession, ChatTools, RecordKind, Subject, ToolAnswer, result_of};
+use std::sync::Arc;
+
+use assistant::{
+    AssistantConfig, ChatSession, ChatSessions, ChatTools, Model, RecordKind, Subject, ToolAnswer,
+    result_of,
+};
 use assistant_tools::{call, catalog, hide_numbers};
 use async_trait::async_trait;
-use auth::AuthContext;
+use auth::{AuthContext, Email};
 use axum::Router;
 use serde_json::{Value, json};
 use shared_kernel::{Actor, SignedInUser, UseCaseError};
 use uuid::Uuid;
+
+use crate::shutdown::Stopping;
+
+/// The chat of this server. Without it every route of the chat answers 404.
+#[derive(Clone)]
+pub struct Chat {
+    pub config: AssistantConfig,
+    pub model: Arc<dyn Model>,
+    pub alert_email: Option<Email>,
+    pub stopping: Stopping,
+}
+
+pub struct SignedInSessions(pub AuthContext);
+
+impl ChatSessions for SignedInSessions {
+    fn open(&self, user: SignedInUser, workspace_id: Uuid) -> Box<dyn ChatSession> {
+        Box::new(SignedInSession {
+            auth: self.0.clone(),
+            user,
+            workspace_id,
+        })
+    }
+}
 
 pub struct SignedInSession {
     pub auth: AuthContext,
@@ -22,7 +50,7 @@ impl ChatSession for SignedInSession {
     }
 }
 
-/// `api` is the one of `http::closed_api`, nested in `/api`: only the open routes answer.
+/// `api` is closed by `channel_routes`, nested in `/api`: only the open routes answer.
 pub struct ApiTools {
     pub api: Router,
 }

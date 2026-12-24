@@ -53,6 +53,15 @@ describe("InvitationPage", () => {
     expect(window.location.href).toMatch(/\/convite$/);
   });
 
+  it("says where to accept the new terms when joining is refused for them", async () => {
+    server.use(accept(() => fail(403, null, "Erro", "terms_outdated")));
+    renderPage(<InvitationPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Aceitar convite" }));
+    expect((await screen.findByText("Nada foi salvo.")).closest("[data-terms-refusal]")).toHaveFocus();
+    expect(screen.getByRole("link", { name: /Ver e aceitar/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: title })).toBeInTheDocument();
+  });
+
   it("keeps the token for a retry after a failure", async () => {
     const tokens: unknown[] = [];
     let status = 422;

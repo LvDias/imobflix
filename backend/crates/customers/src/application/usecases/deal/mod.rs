@@ -2,6 +2,7 @@ pub mod board;
 pub mod get;
 pub mod list;
 pub mod place;
+mod property_link;
 pub mod register;
 pub mod remove;
 pub mod update;

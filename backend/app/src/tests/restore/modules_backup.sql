@@ -1,0 +1,31 @@
+-- The chat and the properties at the backup, the same on both sides. Runs after backup.sql. v = conversation, i = property.
+INSERT INTO assistant.account_choices VALUES (id('ac', 1), id('a', 1), id('m', 1), true, 1, '2026-01-01T12:00Z');
+INSERT INTO assistant.person_acceptances VALUES (id('pa', 1), id('a', 1), id('m', 1), 1, '2026-01-01T12:00Z');
+INSERT INTO assistant.personal_book_choices VALUES (id('pb', 1), id('a', 1), id('m', 3), true, '2026-01-01T13:00Z');
+INSERT INTO assistant.conversations
+SELECT id('v', n), id('a', 1), id('m', 3), '2026-01-01T12:00Z', '2026-01-01T12:00Z' FROM generate_series(1, 2) n;
+INSERT INTO assistant.messages (id, workspace_id, conversation_id, author, body, created_at)
+SELECT id('g', n), id('a', 1), id('v', n), 'person', 'old', '2026-01-01T12:00Z' FROM generate_series(1, 2) n;
+INSERT INTO assistant.conversation_records
+SELECT id('a', 1), id('v', n), 'contact', id('c', 5), '2026-01-01T12:00Z' FROM generate_series(1, 2) n;
+INSERT INTO assistant.model_calls (id, workspace_id, user_id, answer_id, model, business_day, reserved_micros, started_at)
+VALUES (id('mc', 1), id('a', 1), id('u', 3), id('an', 1), 'm', '2026-01-01', 100, '2026-01-01T12:00Z');
+INSERT INTO assistant.spend_warnings VALUES ('2025-12-01', '2025-12-30T12:00Z');
+
+-- 1 is removed later, 2 emptied, 3 edited and 4 anonymized.
+INSERT INTO properties.code_counters VALUES (id('a', 1), 4);
+INSERT INTO properties.properties (id, workspace_id, action_id, code_number, registered_by_member_id, purpose, category, status, title, title_is_manual,
+    sale_price_cents, guarantees, state, city, district, street, reference_points, private_notes, version, created_at, updated_at)
+SELECT id('i', n), id('a', 1), id('ia', n), n, id('m', 3), 'sale', 'house', 'available', 'old', true,
+       100, '{}', 'GO', 'Cidade', 'Bairro', 'old', '{}', 'old', 1, now(), now() FROM generate_series(1, 4) n;
+UPDATE properties.properties SET registry_number = 'old', registry_number_hash = 'old';
+INSERT INTO properties.owners SELECT id('a', 1), id('i', n), id('c', 5), id('m', 3), '2026-01-01T12:00Z' FROM generate_series(1, 2) n;
+INSERT INTO properties.price_changes
+SELECT id('ip', n), id('a', 1), id('i', n), 'sale', NULL, 100, id('m', 3), '2026-01-01T12:00Z' FROM generate_series(1, 3) n;
+-- Photo 1 is removed later, and 2 gets a caption.
+INSERT INTO properties.photos (id, workspace_id, property_id, file_id, action_id, sent_by_member_id, batch_id, batch_place, position, status,
+    content_type, sha256, size_bytes, versions_bytes, version_widths, version_heights, attempts, next_attempt_at, created_at, updated_at)
+SELECT id('if', n), id('a', 1), id('i', 2), id('ig', n), id('ij', n), id('m', 3), id('ik', 1), n, n, 'preparing',
+       'image/jpeg', sha256(n::text::bytea), 10, 0, '{}', '{}', 0, now(), now(), now() FROM generate_series(1, 2) n;
+INSERT INTO properties.history
+SELECT id('ih', n), id('a', 1), id('i', n), 'registered', NULL, NULL, '{}', id('m', 3), '2026-01-01T12:00Z' FROM generate_series(1, 3) n;

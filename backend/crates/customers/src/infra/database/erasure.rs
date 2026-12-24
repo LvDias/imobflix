@@ -5,7 +5,10 @@ use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::closing_owners;
+use super::departure_package::finish_deals;
 use super::hold_facts;
+use super::owned_properties::OwnedProperties;
 use super::owner_notices::tell_member;
 use crate::application::repositories::traits::Erased;
 use crate::enterprise::entities::{DataBlock, OwnerNoticeKind};
@@ -71,7 +74,8 @@ fn counts(is_same: &str) -> String {
     )
 }
 
-/// The day the last deal of this person closed, also of deals they were taken out of afterwards.
+/// The day the last deal of this person closed, also of deals they were taken out of afterwards
+/// and of properties they owned at the time.
 pub async fn last_closing(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -89,19 +93,22 @@ pub async fn last_closing(
     let of_deal = counts("h.closing_id = d.closing_id");
     let of_record = counts("h.deal_id = a.deal_id AND h.recorded_at = a.occurred_at");
     let of_past = counts("h.deal_id = closed.deal_id AND h.recorded_at = closed.occurred_at");
+    let of_owner = closing_owners::days_of(3);
     Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT max(day) FROM ( \
              SELECT coalesce(CASE WHEN {of_deal} THEN d.closed_on END, (SELECT max(a.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date \
              FROM customers.activities a WHERE a.workspace_id = d.workspace_id AND a.deal_id = d.id \
-             AND a.kind = 'deal_closed' AND ($5::timestamptz IS NULL OR a.occurred_at <= $5) AND {of_record})) AS day \
+             AND a.kind = 'deal_closed' AND a.deleted_at IS NULL AND ($5::timestamptz IS NULL OR a.occurred_at <= $5) AND {of_record})) AS day \
              FROM customers.deals d WHERE d.workspace_id = $1 AND d.id = ANY ($2) \
              UNION ALL \
              SELECT (closed.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date FROM customers.activities gone \
              JOIN customers.activities closed ON closed.workspace_id = gone.workspace_id \
-             AND closed.deal_id = gone.deal_id AND closed.kind = 'deal_closed' \
+             AND closed.deal_id = gone.deal_id AND closed.kind = 'deal_closed' AND closed.deleted_at IS NULL \
              AND closed.occurred_at <= gone.occurred_at \
              AND ($5 IS NULL OR closed.occurred_at <= $5) AND {of_past} \
-             WHERE gone.workspace_id = $1 AND gone.contact_id = $3 AND gone.kind = 'party_removed') AS closings"
+             WHERE gone.workspace_id = $1 AND gone.contact_id = $3 AND gone.kind = 'party_removed' \
+             AND gone.deleted_at IS NULL \
+             UNION ALL {of_owner}) AS closings"
         )))
         .bind(workspace_id)
         .bind(deal_ids)
@@ -116,6 +123,7 @@ pub async fn last_closing(
 /// The caller holds the contact and every deal of `deal_ids`, and deletes the files from the bucket.
 pub async fn erase(
     conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
     workspace_id: Uuid,
     id: Uuid,
     deal_ids: &[Uuid],
@@ -135,7 +143,7 @@ pub async fn erase(
     let erasure_request_ids = cancel_requests(conn, workspace_id, id, knows_already, now).await?;
     erase_contact(conn, workspace_id, id, now).await?;
     erase_deals(conn, workspace_id, &erased_deals, now).await?;
-    let (contact_document_ids, storage_keys): (Vec<Uuid>, Vec<String>) = sqlx::query_as::<
+    let (contact_document_ids, mut storage_keys): (Vec<Uuid>, Vec<String>) = sqlx::query_as::<
         _,
         (Uuid, String),
     >(
@@ -153,19 +161,34 @@ pub async fn erase(
     .into_iter()
     .unzip();
     // A file without a name in a removed deal may be listed for another customer too.
-    sqlx::query(
-        "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND document_id = ANY ($2)",
-    )
-    .bind(workspace_id)
-    .bind(&contact_document_ids)
-    .execute(conn)
-    .await?;
+    delete_from_departures(conn, workspace_id, &contact_document_ids).await?;
+    let erased_properties = properties.erase_owner(conn, workspace_id, id, now).await?;
+    storage_keys.extend(erased_properties.storage_keys);
     Ok(Erased {
+        property_ids: erased_properties.ids,
         erasure_request_ids,
         deal_ids: erased_deals,
         contact_document_ids,
         storage_keys,
     })
+}
+
+async fn delete_from_departures(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    document_ids: &[Uuid],
+) -> Result<(), UseCaseError> {
+    for sql in [
+        "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND document_id = ANY ($2)",
+        "DELETE FROM customers.departure_package_files WHERE workspace_id = $1 AND document_id = ANY ($2)",
+    ] {
+        sqlx::query(sql)
+            .bind(workspace_id)
+            .bind(document_ids)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
 }
 
 /// What the other open requests asked for is gone with the customer. Each side hears it once.
@@ -224,6 +247,8 @@ pub async fn erase_contact(
         "UPDATE customers.follow_ups SET action = '', updated_at = $3, \
          deleted_at = CASE WHEN completed_at IS NULL THEN coalesce(deleted_at, $3) ELSE deleted_at END \
          WHERE workspace_id = $1 AND contact_id = $2",
+        "UPDATE customers.departure_packages SET content = NULL, erased_at = $3 \
+         WHERE workspace_id = $1 AND contact_id = $2 AND content IS NOT NULL",
     ] {
         sqlx::query(sql)
             .bind(workspace_id)
@@ -238,6 +263,10 @@ pub async fn erase_contact(
         "DELETE FROM customers.contact_labels WHERE workspace_id = $1 AND contact_id = $2",
         "UPDATE customers.ownership_requests SET reason = NULL WHERE workspace_id = $1 AND contact_id = $2",
         "UPDATE customers.owner_notices SET previous_value = NULL WHERE workspace_id = $1 AND contact_id = $2",
+        &format!(
+            "UPDATE customers.departure_contests SET reason = NULL \
+             WHERE workspace_id = $1 AND deal_id IN ({DEALS_OF_PERSON})"
+        ),
         "UPDATE customers.erasure_requests SET reason = NULL, contest_reason = NULL \
          WHERE workspace_id = $1 AND contact_id = $2",
         "DELETE FROM customers.contact_data_facts f USING customers.contacts c \
@@ -245,14 +274,41 @@ pub async fn erase_contact(
          AND (c.id = $2 OR c.merged_into_id = $2)",
         "DELETE FROM customers.departure_fields WHERE workspace_id = $1 AND contact_id = $2",
         "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND contact_id = $2",
+        &unnamed_files("departure_files"),
+        &unnamed_files("departure_package_files"),
+        "DELETE FROM customers.departure_package_fields f USING customers.departure_packages p \
+         WHERE p.workspace_id = $1 AND p.contact_id = $2 AND f.package_id = p.id",
+        "DELETE FROM customers.departure_package_files f USING customers.departure_packages p \
+         WHERE p.workspace_id = $1 AND p.contact_id = $2 AND f.package_id = p.id",
+        "UPDATE customers.arrivals a SET missing_files = '{}' FROM customers.contacts c \
+         WHERE a.workspace_id = $1 AND c.workspace_id = $1 AND c.id = a.contact_id \
+         AND (c.id = $2 OR c.merged_into_id = $2)",
     ] {
-        sqlx::query(sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql.to_string()))
             .bind(workspace_id)
             .bind(id)
             .execute(&mut *conn)
             .await?;
     }
-    Ok(())
+    finish_deals(conn, workspace_id, id).await
+}
+
+/// The deals the person `$2` is or was in, also under a record that was merged into theirs. The history
+/// is never removed, so `deleted_at` only lets the index of the activities be used.
+const DEALS_OF_PERSON: &str = "SELECT p.deal_id FROM customers.deal_parties p \
+     WHERE p.workspace_id = $1 AND p.contact_id = $2 \
+     UNION ALL SELECT gone.deal_id FROM customers.activities gone JOIN customers.contacts c \
+     ON c.workspace_id = $1 AND c.id = gone.contact_id AND (c.id = $2 OR c.merged_into_id = $2) \
+     WHERE gone.workspace_id = $1 AND gone.kind = 'party_removed' AND gone.deleted_at IS NULL";
+
+/// Takes out of a list of a departure what may be of this person, in a deal they are or were in,
+/// also when the file is going with somebody else.
+fn unnamed_files(list: &str) -> String {
+    format!(
+        "DELETE FROM customers.{list} l USING customers.contact_documents t \
+         WHERE l.workspace_id = $1 AND t.workspace_id = $1 AND t.id = l.document_id AND t.contact_id IS NULL \
+         AND t.deal_id IN ({DEALS_OF_PERSON})"
+    )
 }
 
 async fn erase_deals(
@@ -278,6 +334,13 @@ async fn erase_deals(
             .execute(&mut *conn)
             .await?;
     }
+    sqlx::query(
+        "DELETE FROM customers.departure_package_deals WHERE workspace_id = $1 AND deal_id = ANY ($2)",
+    )
+    .bind(workspace_id)
+    .bind(ids)
+    .execute(&mut *conn)
+    .await?;
     hold_facts::end_all(conn, workspace_id, ids, None, now).await
 }
 
@@ -324,15 +387,19 @@ pub async fn erase_block(
     .bind(block.as_str())
     .execute(&mut *conn)
     .await?;
-    sqlx::query(
+    for sql in [
         "DELETE FROM customers.departure_fields \
          WHERE workspace_id = $1 AND contact_id = $2 AND block = $3",
-    )
-    .bind(workspace_id)
-    .bind(id)
-    .bind(block.as_str())
-    .execute(conn)
-    .await?;
+        "DELETE FROM customers.departure_package_fields f USING customers.departure_packages p \
+         WHERE p.workspace_id = $1 AND p.contact_id = $2 AND f.package_id = p.id AND f.block = $3",
+    ] {
+        sqlx::query(sql)
+            .bind(workspace_id)
+            .bind(id)
+            .bind(block.as_str())
+            .execute(&mut *conn)
+            .await?;
+    }
     Ok(())
 }
 
@@ -351,13 +418,7 @@ pub async fn erase_file(
     .bind(now)
     .fetch_all(&mut *conn)
     .await?;
-    sqlx::query(
-        "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND document_id = $2",
-    )
-    .bind(workspace_id)
-    .bind(document_id)
-    .execute(conn)
-    .await?;
+    delete_from_departures(conn, workspace_id, &[document_id]).await?;
     let contact_document_ids = storage_keys.iter().map(|_| document_id).collect();
     Ok(Erased {
         contact_document_ids,

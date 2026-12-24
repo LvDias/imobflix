@@ -63,10 +63,13 @@ No code yet. **Answered by Luan, relayed to the Maestro:**
   - It waits for the e-mail of 7 days before to be accepted by the provider, up to day 120. That limit does not run while the sending fails for everyone. The date is also shown on the departure page and on entering Imobflix.
   - The key only turns on together with the one that erases the original (criterion 74), or the documents would stay hidden in the agency.
   - Turning it on erases nothing at once. The backups keep the documents until they expire.
+  - Assumed by the backend, to be confirmed by the security review: the e-mail counts as failing for this person alone only on a day when the alert to the operation went out, so a provider that is down never costs anybody the documents. For who already waited when it is turned on, the limit is 30 days after the date that the warning would have.
+  - Nothing goes to the audit of the agency, which would tell it who has no account. The record is on the package.
 
 From the security review:
 
 - **Known limit, accepted by the security review** [to confirm with the lawyer]: In a deal that stays, what the team wrote stays as it was: notes, calls, visits and proposals, the text of a follow-up, the description, the checklist, and a file with no customer named. It may mention a customer who left. Nobody can tell which text does, so nothing is hidden. The agency can edit or remove it.
+- **Known limit, accepted by the security review** [to confirm with the lawyer]: a note already copied may still name someone erased afterwards, as in the deal that stays in the agency. The files without a customer named are taken out of the package.
 - **After the departure, a customer the broker had removed is exported only for a registered request of the person concerned,** with the reason, the current password and the written request attached, because nobody is left to contest it. It counts in the limits, is audited, and the broker is told at once. [confirmar] the document (art. 18, § 3). Anonymizing it is direct, within the 5 years of closed deals. With the broker active nothing changes.
 - **Erasing the original depends only on the checked package,** never on the arrival: the date would show who has no account.
 - **During a hold the protections of criterion 36 stay,** although the membership has ended. A new request to change who brought the customer is refused, because nobody in the account can answer it.
@@ -183,6 +186,7 @@ Taken by the developer of the task; reversible:
 - **A version that only tells is marked in the configuration** (`1.1@2027-06-01:notice`). Its notice shows from its date until the person dismisses it, on any device, and only while there is nothing to accept. Dismissing accepts nothing and is kept apart from the acceptances. It has no e-mail.
 - **The e-mail goes only for a version that asks for acceptance and has not started,** once to each person with a confirmed e-mail and phone who did not accept it or a later one. One a second, and a refused one is tried again every hour until the date. A version configured on or after its date sends none.
 - **Going back to a backup keeps the acceptances.** `restore-keep.sql` copies `auth.terms_acceptances`, `auth.terms_notices` and `auth.terms_emails` when the restored version has the tables. `backup.md`, which does not run it, saves the acceptances in a file.
+- **Going back to a backup keeps the chat and the removed properties.** `restore-keep.sql` takes every table of `assistant` from the current database, never from the backup, except the conversations of a membership that was lost, which nobody could erase. A property removed since stays removed, with its history; one that was only edited goes back to the backup, as a deal does. Without the current database, and in the plain restore of `backup.md`, the conversations are emptied and the chat is turned off in every account and every open request to erase a person is cancelled, before the site opens.
 
 ## 2026-12-23 — Notice in the site form (L1)
 
@@ -229,6 +233,38 @@ Taken by the developer of the task; reversible:
 - **A text equal to the automatic title is not a manual title.** It keeps following the fields.
 - **Restoring checks neither the version nor a possible duplicate.** The property comes back with the status it had.
 - **A property without block or unit matches every other at the same postal code, number and complement.** The warning never blocks.
+
+## 2026-12-24 — A registered property in a deal (P1c)
+
+Taken by the developer of the task; reversible:
+
+- **The link goes in the routes the deal already has** (`property_id` in creating and changing it), and the deals of a property are a filter of the list of deals. No route is new.
+- **Linking replaces title, use and type, also when they were typed.** A lot or a rural property leaves the use empty. Development and floor plan stay as they are, because a registered property does not have them yet.
+- **Taking the link away keeps the copied text.** Linking the same property again needs the link to be taken away first.
+- **A property for sale and for rent copies the sale price.**
+- **A property of any status may be linked:** the broker may be recording a deal that already happened. One emptied with an anonymized owner may not.
+- **Who owned a property when a deal linked to it closed is recorded in `customers.closing_owners`,** and never leaves by reopening the deal or by leaving the property. After reopening, the 5 years count from the day the closing was recorded, as for a party of the deal.
+- **Closing takes the customers in one query:** the ones of a held deal, the ones in the deal and the owners of its property, by id, before the deal (`hold_customers` in `departure_hold.rs`). A second query, or holding the owners after the deal, may end in a deadlock.
+- **Mandatory before properties open to agencies (P3)** [Maestro and security-qa]:
+  - The question of a closing recorded while there is a request to erase is only about the parties of the deal. It has to reach the owners of the property too.
+  - The list of owners leaves out who the broker does not see, and the `PUT` with the whole list would take that owner out. The answer has to say that there is another one, without a name, and the server has to refuse to take out who the actor does not see. With a test. The screens need the same answer: with an owner the broker does not see, "O imóvel não tem proprietário informado." would be false.
+
+## 2026-12-24 — Photos of properties (P2a), server side
+
+Taken by the developer of the task; reversible:
+
+- **Limits of a photo:** 20 MB, 50 megapixels, 16,383 pixels on a side and 200 MB of memory. Above that it is refused or fails, and never stops the others. One photo is prepared at a time in the whole API: one of 48 megapixels takes about 2 seconds. Measured in the peak of the whole process: 190 to 240 MB for the usual JPG of 48 megapixels, 285 MB for one of 3050 by 16,383, 470 MB for a progressive one of 48 megapixels, and 570 MB for the worst found, progressive and in CMYK. The limits are set before the file is opened.
+- **A photo narrower than a size gets one version at its own width** and no larger one.
+- **`PROPERTY_PHOTOS_PER_PERSON_PER_HOUR` is 120 and apart from the daily limits of files,** so that photos do not use up the ones of customer files.
+- **`PROPERTY_PHOTOS_TOTAL_GB` is 20 until the disk of the server is measured.** Each photo holds 3 MB for its versions until they are ready, and a failed one keeps them, so that trying again always has room.
+- **The disk is read from `/` of the container,** which is on the same disk as the volumes of Docker. When it cannot be read, sending is refused.
+- **The alert goes to `ALERT_EMAIL`,** checked every hour and sent at most once a day.
+- **A failure of the storage does not count as one of the 3 attempts:** the photo waits as long as it already waited, from 1 minute to 1 hour, so the backup never turns a good photo into a failed one. Without its original in the storage, it fails at once.
+- **Known limit: the photos of a removed property still take space of the account.** To free it, the property is restored and the photos are removed. The message of the space says that they count.
+- **The cleanup runs also with `PROPERTIES_ENABLED` off,** so that a file that did not leave when its photo was erased never stays. Only the preparation and the alert depend on it.
+- **The cleanup runs every hour and spares files less than an hour old,** because the file arrives before its row.
+- **After a restore that keeps the current data, the photos stay as they are now,** not as in the backup: the files are the current ones.
+- **New dependencies:** `webp` (the encoder of ADR 0002), `moxcms` (converts to sRGB; `image` already used it) and `rustix` (reads the free disk, because the standard library does not and `unsafe` is forbidden here).
 
 ## 2026-12-23 — Rule of the agency (T4)
 
@@ -1057,3 +1093,14 @@ Accepted recommendations worth naming: no birth date in the broker profile; spec
 
 - After creating an account or accepting an invitation, the buttons are "Abrir a conta" and "Ficar na conta atual", not "Ir para {conta}": a name may have 80 characters. The names of both accounts are right above, and describe the buttons to screen readers.
 - "Criar imobiliária" and "Criar conta individual" are only in the list of accounts, not in "Escolha uma conta".
+
+## 2026-12-24 — Owners and registry number of a property
+
+Chosen by the developer of P1b; the Maestro may revisit:
+
+- **The customer and the properties they own are written in one transaction** (`docs/adr/0004-owned-properties-transaction.md`, accepted by the Maestro and `security-qa`).
+- **An anonymized property also keeps the state (UF),** which is part of the city. Its title is category and city.
+- **An anonymized property that is removed does not come back:** it is not in "Imóveis removidos" and cannot be restored.
+- **Revealing a registry number counts with revealing CPF and RG:** 30 an hour per person.
+- **The search hash of the registry number has a key of its own, made from the encryption key.** There is no new variable to configure.
+- **Two registry numbers are the same without looking at punctuation, spaces or case.** The registry office is not recorded, so two offices may use the same number: the screen only warns.

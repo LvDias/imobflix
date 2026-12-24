@@ -2,10 +2,11 @@ use serde::{Deserialize, Deserializer, Serialize};
 use time::Date;
 use utoipa::ToSchema;
 
+use crate::application::repositories::traits::{CommissionAnswer, ContestAnswer, HoldState};
 use crate::application::usecases::departure::customers::DepartureGroup;
-use crate::application::usecases::departure::preview::{ContestReason, HoldEnd};
+use crate::application::usecases::departure::preview::HoldEnd;
 use crate::enterprise::entities::{
-    DataBlock, ErasureStatus, HoldReason, OwnerNoticeKind, RequestStatus, StayReason,
+    ContestReason, DataBlock, ErasureStatus, HoldReason, OwnerNoticeKind, RequestStatus, StayReason,
 };
 use crate::enterprise::value_objects::{
     ContactProfile, ContactType, DocumentKind, LabelColor, LeadIntent, LeadSource, LegalBasis,
@@ -67,7 +68,7 @@ option_dtos! {
     LabelColorDto = LabelColor { Gray, Red, Orange, Mustard, Green, Blue, Purple, Pink }
     StageKindDto = StageKind { New, Open, Documentation, Closed, Lost }
     LeadIntentDto = LeadIntent { Buy, Sell }
-    LeadSourceDto = LeadSource { Organic, Ad, Repurchase, Action, AgencyList, Site, Other }
+    LeadSourceDto = LeadSource { Organic, Ad, Repurchase, Action, AgencyList, Capture, Site, Other }
     PartyRoleDto = PartyRole { Buyer, CoBuyer, Seller }
     DocumentKindDto = DocumentKind {
         Identity, Cpf, ProofOfAddress, ProofOfIncome, MaritalStatus, Contract, Other
@@ -81,6 +82,9 @@ option_dtos! {
     HoldReasonDto = HoldReason { Proposal, Documentation }
     HoldEndDto = HoldEnd { Withdrawn, Lost, Removed }
     ContestReasonDto = ContestReason { Lost, LeftDocumentation }
+    HoldStateDto = HoldState { InProgress, Closed, Returned, Ended }
+    CommissionAnswerDto = CommissionAnswer { Accepted, Disagreed }
+    ContestAnswerDto = ContestAnswer { Kept, Accepted, Refused }
     StayReasonDto = StayReason { RecordedByTheAgency, ClosedDeal, Contract, NamesSomeoneElse }
 }
 

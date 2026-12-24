@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use shared_kernel::{Document, Encryption, OutboxEvent, PageRequest, UseCaseError, clock, outbox};
@@ -8,12 +9,13 @@ use uuid::Uuid;
 
 use super::erasure::refuse_open_erasure;
 use super::membership;
+use super::owned_properties::OwnedProperties;
 use super::ownership_requests::{self, Cancelled};
 use super::scope::sees_contact;
 use super::{contacts, data_facts, stored};
 use crate::application::repositories::traits::{
-    BirthdayContact, CONTACT_IN_USE, ContactFilter, ContactMatch, ContactRecord, ContactRepository,
-    ContactSummary, ContactTerm, LabelTag, MATCH_LIMIT,
+    BirthdayContact, CONTACT_IN_USE, CONTACT_OWNS_PROPERTIES, ContactFilter, ContactMatch,
+    ContactRecord, ContactRepository, ContactSummary, ContactTerm, LabelTag, MATCH_LIMIT,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::Contact;
@@ -24,11 +26,16 @@ use crate::enterprise::value_objects::{
 pub struct PostgresContactRepository {
     pool: PgPool,
     encryption: Encryption,
+    properties: Arc<dyn OwnedProperties>,
 }
 
 impl PostgresContactRepository {
-    pub fn new(pool: PgPool, encryption: Encryption) -> Self {
-        Self { pool, encryption }
+    pub fn new(pool: PgPool, encryption: Encryption, properties: Arc<dyn OwnedProperties>) -> Self {
+        Self {
+            pool,
+            encryption,
+            properties,
+        }
     }
 }
 
@@ -99,7 +106,10 @@ fn filtered() -> String {
           AND l.deleted_at IS NULL)) \
      AND ($9::text IS NULL OR c.source = $9 OR EXISTS (SELECT 1 FROM customers.leads d \
           WHERE d.workspace_id = c.workspace_id AND d.contact_id = c.id AND d.source = $9 \
-          AND d.deleted_at IS NULL)) AND {sees}"
+          AND d.deleted_at IS NULL)) \
+     AND (NOT $11 OR EXISTS (SELECT 1 FROM customers.arrivals a \
+          WHERE a.workspace_id = c.workspace_id AND a.contact_id = c.id \
+          AND (a.told_at IS NULL OR a.reviewed_at IS NULL))) AND {sees}"
     )
 }
 
@@ -248,6 +258,10 @@ impl ContactRepository for PostgresContactRepository {
         if in_use {
             return Err(UseCaseError::Refused(CONTACT_IN_USE.into()));
         }
+        let owns_any = self.properties.owns_any(&mut tx, workspace_id, id);
+        if owns_any.await? {
+            return Err(UseCaseError::Refused(CONTACT_OWNS_PROPERTIES.into()));
+        }
         sqlx::query(
             "UPDATE customers.contacts SET deleted_at = now(), updated_at = now(), version = version + 1 \
              WHERE workspace_id = $1 AND id = $2",
@@ -298,11 +312,12 @@ impl ContactRepository for PostgresContactRepository {
                 .bind(filter.label_id)
                 .bind(source)
                 .bind(scope.only_member())
+                .bind(filter.has_pending_arrival)
                 .fetch_one(&mut *conn)
                 .await?;
         let rows: Vec<SummaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT c.id, c.contact_type, c.name, c.whatsapp, c.email, c.profiles, c.first_contact_on \
-             {filtered} ORDER BY c.name_key, c.id LIMIT $11 OFFSET $12"
+             {filtered} ORDER BY c.name_key, c.id LIMIT $12 OFFSET $13"
         )))
         .bind(workspace_id)
         .bind(text)
@@ -314,6 +329,7 @@ impl ContactRepository for PostgresContactRepository {
         .bind(filter.label_id)
         .bind(source)
         .bind(scope.only_member())
+        .bind(filter.has_pending_arrival)
         .bind(page.limit())
         .bind(page.offset())
         .fetch_all(&mut *conn)
@@ -437,7 +453,11 @@ mod tests {
 
     async fn repository(pool: &PgPool) -> PostgresContactRepository {
         shared_kernel::migrate(pool).await.unwrap();
-        PostgresContactRepository::new(pool.clone(), encryption())
+        PostgresContactRepository::new(
+            pool.clone(),
+            encryption(),
+            crate::test_support::no_properties(),
+        )
     }
 
     fn audit(contact: &Contact, action: AuditAction) -> OutboxEvent {
@@ -578,6 +598,7 @@ mod tests {
             profile,
             label_id,
             source,
+            has_pending_arrival: false,
         };
         for (filter, expected) in [
             (by(Some(ContactProfile::Investor), None, None), 1),

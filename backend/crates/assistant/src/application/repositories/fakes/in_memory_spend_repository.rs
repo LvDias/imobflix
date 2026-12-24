@@ -4,6 +4,7 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use shared_kernel::{UseCaseError, clock};
 use time::{Date, OffsetDateTime};
+use uuid::Uuid;
 
 use crate::application::repositories::traits::SpendRepository;
 use crate::enterprise::entities::{Ceilings, ModelCall, Reached, Spent, Usage};
@@ -13,6 +14,7 @@ pub struct InMemorySpendRepository {
     pub calls: Mutex<Vec<(ModelCall, Option<i64>)>>,
     pub fails_to_settle: Mutex<bool>,
     pub logins_kept_from: Mutex<Option<Date>>,
+    pub warnings: Mutex<Vec<Date>>,
 }
 
 impl InMemorySpendRepository {
@@ -73,6 +75,38 @@ impl SpendRepository for InMemorySpendRepository {
         if let Some((_, settled)) = calls.find(|(other, _)| other.id == call.id) {
             settled.get_or_insert(charged);
         }
+        Ok(())
+    }
+
+    async fn account_spend(&self, workspace_id: Uuid, day: Date) -> Result<i64, UseCaseError> {
+        let calls = self.calls.lock().unwrap();
+        let calls = calls.iter().filter(|(call, _)| {
+            let spent_on = clock::business_date(call.started_at);
+            call.workspace_id == workspace_id
+                && (spent_on.year(), spent_on.month()) == (day.year(), day.month())
+        });
+        Ok(calls
+            .map(|(call, charged)| charged.unwrap_or(call.reserved))
+            .sum())
+    }
+
+    async fn total_spend(&self, day: Date) -> Result<i64, UseCaseError> {
+        let calls = self.calls.lock().unwrap();
+        let calls = calls.iter().filter(|(call, _)| {
+            let spent_on = clock::business_date(call.started_at);
+            (spent_on.year(), spent_on.month()) == (day.year(), day.month())
+        });
+        Ok(calls
+            .map(|(call, charged)| charged.unwrap_or(call.reserved))
+            .sum())
+    }
+
+    async fn is_warned(&self, month: Date) -> Result<bool, UseCaseError> {
+        Ok(self.warnings.lock().unwrap().contains(&month))
+    }
+
+    async fn store_warning(&self, month: Date, _: OffsetDateTime) -> Result<(), UseCaseError> {
+        self.warnings.lock().unwrap().push(month);
         Ok(())
     }
 

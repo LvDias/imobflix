@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText, focusOnMount, retryAdvice } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, isTermsOutdated, retryAdvice } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { PageHeader } from "@/components/shared/page-header";
 import { SignOutButton } from "@/components/shared/sign-out";
+import { TermsRefusal } from "@/components/shared/terms-watch";
+import { useNewTermsFirst } from "@/components/shared/use-new-terms-first";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
@@ -35,6 +37,8 @@ export function InvitationPage() {
   const signedOut = user.error instanceof ApiError && user.error.status === 401;
   const invitation = useOpenedInvitation(signedOut ? null : user.data?.id);
   const failed = signedOut || user.data ? invitation : user;
+  // Only after the link was opened: the address of the page loses it.
+  const termsFirst = useNewTermsFirst(!invitation.isPending, true);
   // The invitation asked about gave place to one that cannot be answered here: what the page says is about the first.
   const [undone, setUndone] = useState<{ answer: Answer; account: string }>();
 
@@ -43,6 +47,7 @@ export function InvitationPage() {
     return () => window.removeEventListener("hashchange", reloadOnNewLink);
   }, []);
 
+  if (termsFirst) return null;
   if (undone) {
     return (
       <div key="undone" className="space-y-6">
@@ -209,6 +214,7 @@ function Recipient({ invitation, onChanged, onUndone }: ContentProps) {
           accept.reset();
           return setNotDone("aceito");
         }
+        if (isTermsOutdated(failure)) return;
         if (ruleChanged(failure)) consent.untick();
         if (ruleChanged(failure) || (failure instanceof ApiError && (failure.status === 403 || failure.status === 404))) {
           void onChanged();
@@ -262,7 +268,8 @@ function Recipient({ invitation, onChanged, onUndone }: ContentProps) {
       {invitation.rule && (
         <RuleConsent terms={invitation.rule} missingText="Marque a caixa para aceitar o convite." box={consent.box} />
       )}
-      {error && !ruleChanged(error) && (
+      {isTermsOutdated(error) && <TermsRefusal />}
+      {error && !ruleChanged(error) && !isTermsOutdated(error) && (
         <FormAlert>
           {joined
             ? "Você já participa desta conta. Ela aparece na sua lista de contas."

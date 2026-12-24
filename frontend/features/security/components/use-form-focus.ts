@@ -2,12 +2,20 @@ import { useRef } from "react";
 import { flushSync } from "react-dom";
 import type { Forms } from "./security-page";
 
+// The chat may have been opened over the page while the form was being sent.
+export const isUnderDialog = () => Boolean(document.activeElement?.closest("[role=dialog]"));
+
+export function focusOnPage(element: HTMLElement | null | undefined) {
+  if (!isUnderDialog()) element?.focus();
+}
+
 export function useFormFocus(forms: Forms) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const close = () => {
     flushSync(() => forms.show(null));
-    (triggerRef.current ?? headingRef.current)?.focus();
+    focusOnPage(triggerRef.current ?? headingRef.current);
   };
-  return { triggerRef, headingRef, close };
+  const focusHeading = () => focusOnPage(headingRef.current);
+  return { triggerRef, headingRef, close, focusHeading };
 }

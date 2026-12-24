@@ -1,11 +1,20 @@
+pub mod arrival_card;
+pub mod arrive;
+pub mod clean_up;
+pub mod copy;
 pub mod customer;
 pub mod customers;
+pub mod expire;
 pub mod preview;
+pub mod record;
+pub mod release;
+pub mod tell;
+pub mod wait;
 
 use std::collections::HashSet;
 
 use aws_lc_rs::digest::{SHA256, digest};
-use shared_kernel::{Actor, UseCaseError};
+use shared_kernel::{Actor, Storage, UseCaseError};
 use time::Date;
 use uuid::Uuid;
 
@@ -15,6 +24,46 @@ use crate::application::repositories::traits::{
 };
 use crate::application::scope::READ_ALL_PERMISSION;
 use crate::enterprise::entities::DealFate;
+
+const PACKAGE_FOLDER: &str = "departure-packages";
+
+/// Reads the copy back. The answer is the SHA-256, or nothing when there is no file to copy.
+async fn copy_checked(
+    storage: &dyn Storage,
+    (from, key): (Uuid, &str),
+    (to, new_key): (Uuid, &str),
+    content_type: &str,
+) -> Result<Option<Vec<u8>>, UseCaseError> {
+    let Some(bytes) = storage.read(from, key).await? else {
+        return Ok(None);
+    };
+    let sha256 = digest(&SHA256, &bytes);
+    storage.put(to, new_key, bytes, content_type).await?;
+    let written = storage.read(to, new_key).await?;
+    if written.is_none_or(|bytes| digest(&SHA256, &bytes).as_ref() != sha256.as_ref()) {
+        return Err(UseCaseError::ExternalService(
+            "the copy of a file is not the same".into(),
+        ));
+    }
+    Ok(Some(sha256.as_ref().to_vec()))
+}
+
+/// Shown to who works on what a broker who left still holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HoldShown {
+    pub until: Date,
+    pub broker_name: Option<String>,
+}
+
+impl HoldShown {
+    pub fn new(until: Date, user_id: Uuid, members: &[Member]) -> Self {
+        let broker = members.iter().find(|member| member.user_id == user_id);
+        Self {
+            until,
+            broker_name: broker.map(|member| member.name.clone()),
+        }
+    }
+}
 
 /// Without `member_id`, or with their own, who asks. The owner never leaves.
 async fn who_leaves(

@@ -30,6 +30,7 @@ pub struct DealFilter {
     pub property: Option<String>,
     pub customer: Option<String>,
     pub contact_id: Option<Uuid>,
+    pub property_id: Option<Uuid>,
     pub stage_id: Option<Uuid>,
     pub stopped_since: Option<OffsetDateTime>,
 }
@@ -86,6 +87,8 @@ pub struct DealCard {
     pub checklist_done: i64,
     pub checklist_total: i64,
     pub possible_duplicate: bool,
+    /// The last day of the hold, while a broker who left holds it.
+    pub held_until: Option<Date>,
     pub last_movement_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
 }
@@ -121,6 +124,7 @@ pub struct PartyDetail {
     pub name: String,
     /// None when this customer left with a broker.
     pub whatsapp: Option<WhatsApp>,
+    pub left_on: Option<Date>,
     pub version: i64,
     pub first_contact_on: Date,
     pub identity: PartyIdentity,
@@ -145,6 +149,24 @@ pub struct DealDetail {
     pub created_at: OffsetDateTime,
     /// Closing it, the reader confirms that the data of somebody asked to be erased stays.
     pub erasure_request_ids: Vec<Uuid>,
+    pub hold: Option<DealHold>,
+}
+
+/// The deal stays because of a broker who left the agency.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DealHold {
+    /// The last day.
+    pub until: Date,
+    /// The person who left, who may have come back with another membership.
+    pub user_id: Uuid,
+    /// Ending the hold takes a customer out of the agency: no other deal holds them.
+    pub customer_leaves: bool,
+    /// The ones of this deal among them.
+    pub leaving_contact_ids: Vec<Uuid>,
+    /// Someone who is not in this deal leaves too: they were taken out of it, or of another held one.
+    pub leaves_outside_deal: bool,
+    /// Ending the hold, but for closing the deal, takes the deal out of the agency.
+    pub deal_leaves: bool,
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]

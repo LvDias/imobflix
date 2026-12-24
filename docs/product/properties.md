@@ -1,6 +1,6 @@
 # Properties for sale and for rent, and the captor
 
-**Status, 2026-12-23: P1a is closed and may be built.** P1b and P1c wait for T5 in main. P2 is closed: P2a may be built after P1a, and P2b after P1b. P3 to P8 are not approved to build. `security-qa` accepted P1 and P2 with adjustments that are in the text; the code of each part has its own review. Where a recommendation is needed to build P1, it is assumed by Maestro, Luan may revisit. The **[confirmar]** points wait for the legal review. Track: Full in every delivery (migrations, the owner's personal data, isolation).
+**Status, 2026-12-23: P1a is closed and may be built.** P1b has its server built (`docs/adr/0004-owned-properties-transaction.md`), and P1c waits for T5 in main. P2 is closed: P2a may be built after P1a, and P2b after P1b. P3 to P8 are not approved to build. `security-qa` accepted P1 and P2 with adjustments that are in the text; the code of each part has its own review. Where a recommendation is needed to build P1, it is assumed by Maestro, Luan may revisit. The **[confirmar]** points wait for the legal review. Track: Full in every delivery (migrations, the owner's personal data, isolation).
 
 Goal: a broker or an agency keeps its properties in one place, links them to deals, and whoever captured a property keeps control of it.
 
@@ -127,6 +127,10 @@ Square metres have up to two decimal places, hectares up to four, and no area is
     **The lock:** every write that adds an owner locks the customer first (`FOR SHARE`) and refuses one who is removed, merged or anonymized; the anonymization locks customers, then deals, then properties, in this order, in one transaction. Every edit of a property carries the version, and the anonymization moves it, so an old form cannot write the address back. A test does both at the same time. The erasure at the request of the person concerned (T5) follows the same path.
 21. Merging two customers moves the properties, and the authorizations they gave, to the one that stays, in the same transaction. Removing a customer who owns a property is refused (409), as with deals and files today: take them out of the property first. Anonymizing and exporting work from Clientes removidos too.
 
+    **Known limit:** removing the property, then its owner, and then restoring the property leaves an active property with a removed owner. The screen marks the owner as removed (`is_removed`), and anonymizing that customer still works.
+
+    **History without an author:** a null `changed_by` means that the person left the account or that the owner of the property was erased, and the screen says "Autor não disponível".
+
 ### Status and list
 
 22. **Status:** Disponível, Reservado, Vendido, Alugado, Fora do mercado. Changed by hand, with date and author in the history. Vendido needs a purpose with sale and Alugado one with rent: otherwise 422. [R]
@@ -215,6 +219,12 @@ Both stay behind `PROPERTIES_ENABLED`. Whichever of P1b and P2a comes second mak
 45. The captor is who registered it. Titular or admin may correct the captor of an agency's property, with history. The captor of a broker's own property only changes by the captor. [R]
 46. Changing from one side to the other needs both to accept, with the same mechanism as the customer's origin (T5). [R]
 47. **A property and its owner can have different origins.** A broker's own property only takes owners that the broker brought; otherwise 422, with the way to ask for the change. An agency's property takes owners of either side. [R] A captor who does not see the owner's customer record reads only name and WhatsApp in the property, and only while they are the captor: no e-mail, CPF, RG, personal address or labels, no link, and no id of the customer in the answer of the API, with a test field by field. A change of the customer's origin, or a merge, that would leave a broker's own property with an agency's owner is refused (409). It names the property only to who sees it; to the others: "Esta mudança não pode ser feita agora. Fale com o titular ou um administrador."
+
+**Required before P3 opens:**
+
+- `PUT /api/properties/{id}/owners` (`usecases/owner/set.rs`) replaces the whole list. It has to refuse, or keep, an owner that the person does not see, so that nobody takes one out without knowing.
+- Closing a deal while there is a request to erase asks somebody else to confirm it only about the parties of the deal. The question has to reach the owners of the linked property too, because closing keeps their data for 5 years (`docs/delivery/decisions.md`, P1c).
+- `save` in `postgres_owner_repository.rs` has to take the lock of the membership (ADR 0003), in the order of ADR 0004.
 
 ### Who sees it
 

@@ -27,6 +27,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
     auth.two_factors,
     auth.password_recoveries,
     auth.contact_changes,
+    auth.previous_emails,
     auth.notices
     TO imobflix_app;
 
@@ -63,6 +64,7 @@ GRANT SELECT, INSERT, UPDATE (confirmed_at, confirmed_by_member_id) ON customers
 GRANT SELECT, INSERT, UPDATE (attempts, next_attempt_at, sent_at) ON customers.erasure_request_emails TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON customers.owner_notice_emails TO imobflix_app;
 GRANT SELECT, INSERT, DELETE ON
+    customers.closing_owners,
     customers.deal_parties,
     customers.deal_assignees,
     customers.contact_labels,
@@ -71,7 +73,24 @@ GRANT SELECT, INSERT, DELETE ON
 GRANT SELECT, INSERT, UPDATE, DELETE ON customers.contact_data_facts TO imobflix_app;
 GRANT SELECT, INSERT ON customers.departures, customers.departure_contacts, customers.departure_fields,
     customers.departure_files, customers.departure_deals TO imobflix_app;
+GRANT UPDATE (told_at, tell_attempts, next_tell_at) ON customers.departures TO imobflix_app;
+GRANT UPDATE (left_at) ON customers.departure_contacts TO imobflix_app;
+GRANT UPDATE (status, ended_as, ended_at) ON customers.departure_deals TO imobflix_app;
+GRANT SELECT, INSERT ON customers.departure_settlements, customers.departure_commissions,
+    customers.departure_contests TO imobflix_app;
+GRANT UPDATE (answer, answered_at) ON customers.departure_commissions TO imobflix_app;
+GRANT UPDATE (reason, answer, answered_at, answered_by_member_id) ON customers.departure_contests TO imobflix_app;
 GRANT DELETE ON customers.departure_fields, customers.departure_files TO imobflix_app;
+GRANT SELECT, INSERT ON customers.departure_follow_ups TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (content, arrived_at, erased_at, told_days, refused_since, warned_on,
+    documents_erased_on, erased_blocks) ON customers.departure_packages TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (attempts, next_attempt_at, sent_at, provider_worked)
+    ON customers.departure_wait_emails TO imobflix_app;
+GRANT SELECT, INSERT, DELETE ON customers.departure_package_files, customers.departure_package_fields,
+    customers.departure_package_deals TO imobflix_app;
+GRANT UPDATE (content, arrived_as) ON customers.departure_package_deals TO imobflix_app;
+GRANT UPDATE (package_id) ON customers.departure_package_files TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (contact_id, repeated_document_of, missing_files, told_at, reviewed_at) ON customers.arrivals TO imobflix_app;
 
 GRANT SELECT, INSERT, UPDATE ON
     finance.books,
@@ -108,7 +127,8 @@ GRANT SELECT, INSERT ON
     TO imobflix_app;
 
 GRANT SELECT, INSERT ON assistant.account_choices, assistant.person_acceptances,
-    assistant.personal_book_choices, assistant.messages, assistant.conversation_records TO imobflix_app;
+    assistant.personal_book_choices, assistant.messages, assistant.conversation_records,
+    assistant.spend_warnings TO imobflix_app;
 GRANT UPDATE (read_at) ON assistant.conversation_records TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (last_message_at), DELETE ON assistant.conversations TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (charged_micros, input_tokens, cache_write_tokens, cache_read_tokens,
@@ -121,3 +141,5 @@ GRANT SELECT, INSERT ON
     properties.price_changes,
     properties.history
     TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON properties.photos TO imobflix_app;
+GRANT SELECT, INSERT, DELETE ON properties.owners TO imobflix_app;

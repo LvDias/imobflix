@@ -3,6 +3,7 @@ import { CalendarClock, CircleAlert, Hourglass, ListChecks, Users } from "lucide
 import { formatMoney } from "@/components/shared/money";
 import { dueText, formatDay } from "@/features/customers/shared/components/dates";
 import { lossReasonLabels } from "@/features/customers/shared/components/history-text";
+import { HeldBadge } from "@/features/customers/shared/components/hold";
 import { LabelBadges } from "@/features/customers/shared/components/label-badge";
 import type { DealCard } from "../api/use-deals";
 
@@ -16,11 +17,11 @@ export function highlightBorder({ is_late, stopped_days }: DealCard) {
   return typeof stopped_days === "number" && "border-l-[3px] border-l-warning";
 }
 
-export function Highlights({ deal: { is_late, stopped_days, possible_duplicate } }: { deal: DealCard }) {
+export function Highlights({ deal: { held_until, is_late, stopped_days, possible_duplicate } }: { deal: DealCard }) {
   const stopped = typeof stopped_days === "number";
-  if (!is_late && !stopped && !possible_duplicate) return null;
+  if (!is_late && !stopped && !possible_duplicate && !held_until) return null;
   return (
-    <p className="flex flex-wrap gap-x-3 text-sm font-semibold">
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold">
       {is_late && (
         <span className="inline-flex items-center gap-1 text-destructive">
           <CircleAlert className="size-4" aria-hidden />
@@ -39,6 +40,7 @@ export function Highlights({ deal: { is_late, stopped_days, possible_duplicate }
           Pode ser repetido
         </span>
       )}
+      <HeldBadge until={held_until} />
     </p>
   );
 }

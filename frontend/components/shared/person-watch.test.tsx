@@ -200,3 +200,100 @@ it.each([true, false])(
     expect(writes).toBe(0);
   },
 );
+
+const asking = (active_workspace_id: string | null) =>
+  ({
+    ...ana,
+    workspace: null,
+    pending_terms: {
+      version: "1.0",
+      effective_on: "2027-01-15",
+      outdated: true,
+      active_workspace_id,
+      owns_an_account: true,
+    },
+  }) as typeof current;
+
+it("keeps the page of the same account when new terms have to be accepted", async () => {
+  const { client } = await openPage();
+  await screen.findByText("Ana Exemplo");
+  await userEvent.type(field()!, "texto digitado");
+  current = asking("conta-ana");
+  await client.refetchQueries();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(field()).toHaveValue("texto digitado");
+  expect(replaceDocument).not.toHaveBeenCalled();
+});
+
+it.each([null, "conta-bia"])(
+  "drops the page and what was typed when new terms wait and the active account is %s",
+  async (active) => {
+    const { client } = await openPage();
+    await screen.findByText("Ana Exemplo");
+    await userEvent.type(field()!, "texto digitado");
+    current = asking(active);
+    await client.refetchQueries();
+    await expectDropped();
+    expect(field()).not.toBeInTheDocument();
+  },
+);
+
+it("drops the stopped copy too when its account is lost while new terms wait", async () => {
+  const workspaces = [ana, bia].map(({ workspace }) => ({ id: workspace.id, name: `Conta ${workspace.id}` }));
+  current = { ...ana, workspaces } as typeof current;
+  const { client } = await openPage();
+  await screen.findByText("Ana Exemplo");
+  current = { ...ana, workspace: bia.workspace, workspaces } as typeof current;
+  await client.refetchQueries();
+  expect(await screen.findByText(/A conta ativa mudou em outra aba/)).toBeInTheDocument();
+  expect(field()).toBeInTheDocument();
+  current = asking(null);
+  window.dispatchEvent(new Event("focus"));
+  await expectDropped();
+  expect(field()).not.toBeInTheDocument();
+});
+
+it("keeps a page opened with the terms waiting when another tab accepts them", async () => {
+  current = asking("conta-ana");
+  const { client } = await openPage();
+  await screen.findByText("Ana Exemplo");
+  await userEvent.type(field()!, "texto digitado");
+  current = ana;
+  await client.refetchQueries();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(field()).toHaveValue("texto digitado");
+  expect(replaceDocument).not.toHaveBeenCalled();
+});
+
+it("reads the person again when the terms refuse a write of who has no account", async () => {
+  current = { ...ana, workspace: null };
+  const { api, client } = await openPage();
+  await screen.findByText("Ana Exemplo");
+  server.use(
+    http.delete("*/api/sessions", () => {
+      current = asking(null);
+      return HttpResponse.json({ error: { code: "terms_outdated", message: "Erro", field: null } }, { status: 403 });
+    }),
+  );
+  expect((await api.DELETE("/api/sessions")).response.status).toBe(403);
+  await waitFor(() =>
+    expect(client.getQueryData(["current-user"])).toMatchObject({ pending_terms: { outdated: true } }),
+  );
+  expect(replaceDocument).not.toHaveBeenCalled();
+});
+
+it("changes the password for the active account on a page opened when the terms were already required", async () => {
+  const changed = vi.fn();
+  server.use(
+    http.put("*/api/password", ({ request }) => {
+      changed(request.headers.get("X-Workspace-Id"));
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  current = asking("conta-ana");
+  const { api } = await openPage();
+  await screen.findByText("Ana Exemplo");
+  await api.PUT("/api/password", { body: {} as never });
+  expect(changed).toHaveBeenCalledExactlyOnceWith("conta-ana");
+  expect(replaceDocument).not.toHaveBeenCalled();
+});

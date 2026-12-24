@@ -11,6 +11,8 @@ use crate::enterprise::value_objects::{
 
 pub const MATCH_LIMIT: usize = 5;
 pub const CONTACT_IN_USE: &str = "Este cliente tem negócios ou arquivos e não pode ser removido.";
+pub const CONTACT_OWNS_PROPERTIES: &str =
+    "Este cliente é proprietário de um imóvel. Tire o cliente do imóvel antes de remover.";
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct LabelTag {
@@ -35,6 +37,8 @@ pub struct ContactOrigin {
     pub changed_by_others: Vec<(DataBlock, OffsetDateTime)>,
     pub repeated: Option<Vec<RepeatedContact>>,
     pub open_request: Option<OpenOwnershipRequest>,
+    /// The last day, and the person who left, while a deal of that departure holds the customer.
+    pub hold: Option<(Date, Uuid)>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -65,6 +69,7 @@ impl From<Origin> for ContactOrigin {
             changed_by_others: Vec::new(),
             repeated: None,
             open_request: None,
+            hold: None,
         }
     }
 }
@@ -112,6 +117,8 @@ pub struct ContactFilter {
     pub profile: Option<ContactProfile>,
     pub label_id: Option<Uuid>,
     pub source: Option<LeadSource>,
+    /// Arrived from an agency, and the broker still has something to do about it.
+    pub has_pending_arrival: bool,
 }
 
 #[async_trait]

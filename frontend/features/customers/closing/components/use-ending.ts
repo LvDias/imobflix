@@ -1,7 +1,9 @@
 import { useRef, useState } from "react";
 import { toast, type ExternalToast } from "sonner";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, isTermsOutdated } from "@/components/shared/failure-text";
 import { ApiError } from "@/lib/api/client";
+import { dealGone, forgetDelivered, type ErasureNotice } from "@/features/customers/shared/api/erasure";
+import type { components } from "@/lib/api/schema";
 import { useClosingWrites } from "../api/use-closing";
 
 export const changedByOthers = "Este negócio foi alterado por outra pessoa.";
@@ -15,9 +17,12 @@ export const lateFailureText = (error: Error, staleText: string) =>
 function lastWord(error: unknown, forbidden: string | undefined) {
   if (!(error instanceof ApiError)) return;
   if (error.status === 404) return "Este negócio foi removido.";
-  if (error.status === 403) return forbidden;
+  if (error.status === 403) return isTermsOutdated(error) ? undefined : forbidden;
   if (error.status === 409 && error.detail?.code === "refused") return error.detail.message;
 }
+
+type Hold = components["schemas"]["DealHoldDto"] | null;
+type Finish = ExternalToast & { hasLeft?: boolean; hold?: Hold; link?: { label: string; href: string } };
 
 export function useEnding({
   dealId,
@@ -30,25 +35,41 @@ export function useEnding({
   forbidden?: string;
   undone: string;
   rootRef: React.RefObject<HTMLElement | null>;
-  onFinished: () => void;
+  onFinished: (hasLeft?: boolean) => void;
 }) {
   const { refresh } = useClosingWrites(dealId);
   const [failure, setFailure] = useState<Error>();
   const finished = useRef(false);
 
-  async function leave() {
+  async function leave(hasLeft = false) {
     finished.current = true;
-    await refresh();
+    await refresh(hasLeft);
+  }
+
+  function deliver(hold: NonNullable<Hold>, notice: ErasureNotice, hasLeft: boolean) {
+    finished.current = true;
+    const onDealPage = window.location.pathname === `/negocios/${dealId}`;
+    const here = window.location.pathname + window.location.search;
+    const path = hasLeft && onDealPage ? "/negocios" : inClosedSheet(rootRef.current) ? undefined : here;
+    forgetDelivered(dealId, hold, notice, path);
   }
 
   return {
     failure,
-    async attempt<Result>(request: () => Promise<Result>, showsInField: (error: unknown) => boolean = () => false) {
+    async attempt<Result>(
+      request: () => Promise<Result>,
+      showsInField: (error: unknown) => boolean = () => false,
+      shownHold?: Hold,
+    ) {
       if (finished.current) return;
       setFailure(undefined);
       try {
         return await request();
       } catch (error) {
+        if (shownHold?.customer_leaves && error instanceof ApiError && error.status === 404) {
+          deliver(shownHold, dealGone, true);
+          return;
+        }
         const reason = lastWord(error, forbidden);
         if (reason) {
           await leave();
@@ -62,10 +83,14 @@ export function useEnding({
         }
       }
     },
-    async finish(text: string, options?: ExternalToast) {
-      await leave();
+    async finish(text: string, { hasLeft = false, hold, link, ...options }: Finish = {}) {
+      if (hold?.customer_leaves) {
+        deliver(hold, link ? { text, link } : text, hasLeft);
+        return;
+      }
+      await leave(hasLeft);
       toast.success(text, options);
-      onFinished();
+      onFinished(hasLeft);
     },
   };
 }

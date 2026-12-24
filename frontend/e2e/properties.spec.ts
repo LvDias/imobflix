@@ -1,0 +1,418 @@
+import type { Page } from "@playwright/test";
+import type { components } from "../lib/api/schema";
+import { expectAccessible } from "./axe";
+import { expect, owner, test } from "./test";
+
+type Schemas = components["schemas"];
+type Summary = Schemas["PropertySummaryDto"];
+
+const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write", "property:manage"];
+const id = (index: number) => `0193e0a0-0000-7000-8000-f${String(index).padStart(11, "0")}`;
+
+const summary = (index: number, more: Partial<Summary> = {}): Summary => ({
+  id: id(index),
+  code: `IM-${String(index).padStart(4, "0")}`,
+  status: "available",
+  title: "Apartamento de 3 quartos com varanda e vista para o parque, Setor Bueno",
+  purpose: "sale",
+  category: "apartment",
+  state: "GO",
+  city: "Goiânia",
+  district: "Setor Bueno",
+  sale_price_cents: 65_000_000,
+  private_area: "82",
+  total_area_unit: "square_meter",
+  bedrooms: 3,
+  parking_spaces: 2,
+  updated_at: "2026-12-20T15:00:00Z",
+  ...more,
+});
+
+const rows: Summary[] = [
+  summary(1),
+  summary(2, {
+    title: "Casa em condomínio, Residencial Inventado das Palmeiras Altas",
+    category: "condominium_house",
+    status: "reserved",
+    purpose: "sale_and_rent",
+    sale_price_cents: 99_999_999_999,
+    rent_cents: 1_250_000,
+    monthly_total_cents: 1_480_050,
+  }),
+  summary(3, { title: "Fazenda, Zona Rural", category: "farm", sale_price_cents: null, total_area: "1250.5", total_area_unit: "hectare", bedrooms: null }),
+  summary(4, { status: "sold" }),
+  summary(5, { status: "off_market" }),
+];
+
+const record: Schemas["PropertyDto"] = {
+  ...summary(1),
+  version: 1,
+  title_is_manual: false,
+  automatic_title: "Apartamento de 3 quartos, Setor Bueno",
+  purpose: "sale_and_rent",
+  rent_cents: 250_000,
+  monthly_total_cents: 308_000,
+  accepts_financing: true,
+  guarantees: ["deposit", "investment_fund_shares"],
+  available_from: "2027-01-10",
+  condominium_fee_cents: 48_000,
+  property_tax_cents: 120_000,
+  property_tax_period: "yearly",
+  floor: 0,
+  zip_code: "74000000",
+  street: "Rua Inventada das Palmeiras Imperiais",
+  number: "10",
+  reference_points: ["A 200 m do parque"],
+  description: null,
+  private_notes: "Combinar a visita antes.",
+  missing: ["description"],
+  can_manage: true,
+  has_price_history: true,
+  created_at: "2026-12-01T15:00:00Z",
+};
+const picture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#7aa"/></svg>')}`;
+const photo = (n: number, status: "ready" | "failed" | "preparing", caption: string | null = null) => ({
+  id: `0193e0a0-0000-7000-8000-00000000f0${String(n).padStart(2, "0")}`,
+  status,
+  caption,
+  is_cover: n === 2,
+  created_at: "2026-12-20T15:00:00Z",
+  versions: status === "ready" ? [{ width: 640, height: 480, url: picture }] : [],
+});
+const photos = [photo(1, "failed"), photo(2, "ready", "Sala com varanda e vista para o parque"), photo(3, "preparing"), photo(4, "ready")];
+const by = { changed_by: { name: "Ana Exemplo" } };
+const priceChange = { kind: "sale", from_cents: 65_000_000, to_cents: 63_000_000 };
+
+async function serve(page: Page, more: { list?: Summary[]; enabled?: boolean } = {}) {
+  const { list = rows, enabled = true } = more;
+  const sent: unknown[] = [];
+  const asked: URL[] = [];
+  await page.route("**/api/me", (route) =>
+    route.fulfill({
+      json: { data: { ...owner, properties_enabled: enabled, workspace: { ...owner.workspace, permissions } } },
+    }),
+  );
+  await page.route("**/api/properties**", (route) => {
+    const request = route.request();
+    asked.push(new URL(request.url()));
+    if (request.method() === "GET") {
+      return route.fulfill({ json: { data: list, meta: { page: 1, per_page: 20, total: list.length } } });
+    }
+    sent.push(request.postDataJSON());
+    return route.fulfill({
+      status: 422,
+      json: { error: { code: "validation_error", field: "district", message: "Informe o bairro." } },
+    });
+  });
+  await page.route("**/api/properties/places", (route) =>
+    route.fulfill({ json: { data: [{ state: "GO", city: "Goiânia", districts: ["Centro", "Setor Bueno"] }] } }),
+  );
+  const answers: Record<string, unknown> = {
+    "": { data: record },
+    "/photos": { data: photos, meta: { version: 3 } },
+    "/history": {
+      data: [
+        { kind: "price_changed", price: priceChange, changed_at: "2026-12-20T15:00:00Z", ...by },
+        { kind: "updated", sections: ["location"], changed_at: "2026-12-10T15:00:00Z", changed_by: null },
+        { kind: "registered", changed_at: "2026-12-01T15:00:00Z", ...by },
+      ],
+      meta: { page: 1, per_page: 20, total: 40 },
+    },
+    "/owners": {
+      data: {
+        property_version: 1,
+        owners: [{ contact_id: "bia", name: "Bia Exemplo", whatsapp: "+5562999990000", is_removed: false }],
+      },
+    },
+    "/registry-number": { data: { property_version: 1, masked: null } },
+    "/price-changes": {
+      data: [{ ...priceChange, changed_at: "2026-12-20T15:00:00Z", ...by }],
+      meta: { page: 1, per_page: 20, total: 1 },
+    },
+  };
+  await page.route(new RegExp(`/api/properties/${id(1)}(/|$)`), (route) => {
+    const path = new URL(route.request().url()).pathname.split(id(1))[1] ?? "";
+    return route.fulfill({ json: answers[path] });
+  });
+  await page.route("**/api/properties/removed?*", (route) =>
+    route.fulfill({
+      json: {
+        data: list.map(({ id, code, title, district, city }, index) => ({
+          ...{ id, code, title, district, city, removed_at: "2026-12-20T15:00:00Z" },
+          removed_by: index === 0 ? null : { name: "Ana Exemplo de Nome Bastante Comprido" },
+        })),
+        meta: { page: 1, per_page: 20, total: list.length * 10 },
+      },
+    }),
+  );
+  await page.route("**/api/properties/matches", (route) =>
+    route.fulfill({
+      json: { data: [{ id: id(2), code: "IM-0002", title: "Casa, Setor Bueno", district: "Setor Bueno", reason: "address" }] },
+    }),
+  );
+  return { sent, asked };
+}
+
+async function open(page: Page, path: string, width: number, colorScheme: "light" | "dark" = "light") {
+  await page.setViewportSize({ width, height: 800 });
+  await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+  await page.goto(path);
+  await expect(page.locator("html")).toHaveClass(new RegExp(colorScheme));
+}
+
+const main = (page: Page) => page.getByRole("main");
+const sheet = (page: Page, name: string) => page.getByRole("dialog", { name });
+
+for (const width of [320, 360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test.describe(`${width}px ${colorScheme}`, () => {
+      test("the list and its filters have no axe violations", async ({ page }) => {
+        await serve(page);
+        await open(page, "/imoveis", width, colorScheme);
+        await expect(main(page).getByRole("link", { name: /^Fazenda/ })).toBeVisible();
+        await expectAccessible(page, width);
+        await page.getByRole("button", { name: "Filtros" }).click();
+        await expect(sheet(page, "Filtros")).toBeVisible();
+        await expectAccessible(page, width);
+      });
+
+      test("the empty list has no axe violations", async ({ page }) => {
+        await serve(page, { list: [] });
+        await open(page, "/imoveis", width, colorScheme);
+        await expect(page.getByText("Nenhum imóvel ainda")).toBeVisible();
+        await expectAccessible(page, width);
+      });
+
+      test("the record has no axe violations", async ({ page }) => {
+        await serve(page);
+        await open(page, `/imoveis/${id(1)}`, width, colorScheme);
+        await page.getByRole("button", { name: "Falta 1 dado" }).click();
+        await expect(page.getByText("Localização alterada")).toBeVisible();
+        await expectAccessible(page, width);
+        await page.getByRole("button", { name: "Ver histórico de preços" }).click();
+        await expect(sheet(page, "Histórico de preços").getByRole("listitem")).toHaveCount(1);
+        await expectAccessible(page, width);
+      });
+
+      for (const [section, field] of [
+        ["Finalidade e título", "Título"],
+        ["Preços", "Preço de venda"],
+        ["Características", "Quartos"],
+        ["Localização", "CEP"],
+        ["Descrição", "Descrição"],
+        ["Anotações internas", "Anotações internas"],
+      ] as const) {
+        test(`the form of ${section} has no axe violations`, async ({ page }) => {
+          await serve(page);
+          await open(page, `/imoveis/${id(1)}`, width, colorScheme);
+          await page.getByRole("button", { name: `Editar ${section}` }).click();
+          const form = sheet(page, `Editar ${section}`);
+          await expect(form.getByLabel(field, { exact: true })).toBeVisible();
+          if (section === "Finalidade e título") await form.getByLabel("Categoria").selectOption("Fazenda");
+          if (section === "Descrição") await form.getByLabel("Descrição").fill("Por R$ 650 mil");
+          if (section === "Localização") {
+            await form.getByLabel("Unidade").fill("302");
+            await form.getByRole("button", { name: "Salvar" }).click();
+            await expect(form.getByRole("group", { name: "Este imóvel já está cadastrado?" })).toBeFocused();
+          }
+          await expectAccessible(page, width);
+        });
+      }
+
+      test("the photos, their caption and their removal have no axe violations", async ({ page }) => {
+        await serve(page);
+        await open(page, `/imoveis/${id(1)}`, width, colorScheme);
+        await expect(page.getByRole("img", { name: "Sala com varanda e vista para o parque" })).toBeVisible();
+        await expect(page.getByText("Não foi possível preparar esta foto.")).toBeVisible();
+        await expectAccessible(page, width);
+        await page.getByRole("button", { name: "Legenda da foto 2" }).click();
+        await expect(sheet(page, "Legenda da foto 2").getByLabel("Legenda", { exact: true })).toBeVisible();
+        await expectAccessible(page, width);
+        await page.keyboard.press("Escape");
+        await page.getByRole("button", { name: "Remover foto 1" }).click();
+        await expect(page.getByRole("alertdialog", { name: "Remover esta foto?" })).toBeVisible();
+        await expectAccessible(page, width);
+      });
+
+      test("the situation and the removal have no axe violations", async ({ page }) => {
+        await serve(page);
+        await open(page, `/imoveis/${id(1)}`, width, colorScheme);
+        await page.getByRole("button", { name: "Mudar situação" }).click();
+        await expect(sheet(page, "Mudar situação")).toBeVisible();
+        await expectAccessible(page, width);
+        await page.keyboard.press("Escape");
+        await page.getByRole("button", { name: "Remover imóvel" }).click();
+        await expect(page.getByRole("alertdialog", { name: "Remover IM-0001?" })).toBeVisible();
+        await expectAccessible(page, width);
+      });
+
+      test("the removed ones have no axe violations", async ({ page }) => {
+        await serve(page);
+        await open(page, "/imoveis/removidos", width, colorScheme);
+        await expect(page.getByRole("button", { name: "Restaurar IM-0003" })).toBeVisible();
+        await expectAccessible(page, width);
+      });
+
+      test("the empty list of removed ones has no axe violations", async ({ page }) => {
+        await serve(page, { list: [] });
+        await open(page, "/imoveis/removidos", width, colorScheme);
+        await expect(page.getByText("Nenhum imóvel removido")).toBeVisible();
+        await expectAccessible(page, width);
+      });
+
+      test("the form has no axe violations, with every field and its errors", async ({ page }) => {
+        await serve(page);
+        await open(page, "/imoveis?novo=1", width, colorScheme);
+        const form = sheet(page, "Cadastrar imóvel");
+        await expect(form).toBeVisible();
+        await expectAccessible(page, width);
+        await form.getByLabel("Categoria").selectOption("Cobertura");
+        await form.getByRole("button", { name: "Mais dados" }).click();
+        await expect(form.getByLabel("Quartos")).toBeVisible();
+        await form.getByRole("button", { name: "Salvar" }).click();
+        await expect(form.getByText("Escolha a finalidade.")).toBeVisible();
+        await expectAccessible(page, width);
+      });
+    });
+  }
+}
+
+test("fills the required fields with the keyboard and lands on the refused one", async ({ page }) => {
+  const { sent } = await serve(page);
+  await open(page, "/imoveis", 1280);
+  await page.getByRole("button", { name: "Cadastrar imóvel" }).focus();
+  await page.keyboard.press("Enter");
+  const form = sheet(page, "Cadastrar imóvel");
+  await form.getByRole("radio", { name: "Venda", exact: true }).focus();
+  await page.keyboard.press("Space");
+  await form.getByLabel("Categoria").selectOption("Casa");
+  await form.getByLabel("Estado (UF)").selectOption("GO");
+  await form.getByLabel("Cidade").fill("Goiânia");
+  await form.getByLabel("Bairro").fill("Setor Bueno");
+  await page.keyboard.press("Enter");
+  await expect(form.getByText("Informe o bairro.")).toBeVisible();
+  await expect(form.getByLabel("Bairro")).toBeFocused();
+  expect(sent).toHaveLength(1);
+  await form.getByRole("button", { name: "Cancelar" }).click();
+  await page.getByRole("button", { name: "Descartar" }).click();
+  await expect(form).toBeHidden();
+  await expect(page.getByRole("button", { name: "Cadastrar imóvel" })).toBeFocused();
+});
+
+test("never puts a CPF in the address nor in a request", async ({ page }) => {
+  const { asked } = await serve(page);
+  await open(page, "/imoveis", 1280);
+  await expect(main(page).getByRole("link", { name: /^Fazenda/ })).toBeVisible();
+  const before = asked.length;
+  await page.getByRole("searchbox").fill("529.982.247-25");
+  await expect(page.getByText("Aqui não dá para buscar por CPF ou CNPJ. Para buscar pelo código, digite IM-0042.")).toBeVisible();
+  await expect(page).toHaveURL(/\/imoveis$/);
+  expect(asked).toHaveLength(before);
+});
+
+test("does not exist while it is off", async ({ page }) => {
+  const { asked } = await serve(page, { enabled: false });
+  await open(page, "/imoveis", 1280);
+  await expect(page.getByRole("heading", { level: 1, name: "Página não encontrada" })).toBeVisible();
+  await expect(page).toHaveTitle(/^Página não encontrada/);
+  await expect(page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Imóveis" })).toHaveCount(0);
+  expect(asked).toEqual([]);
+});
+
+test("never puts the address in the title of the tab nor in the history", async ({ page }) => {
+  await serve(page);
+  await open(page, `/imoveis/${id(1)}`, 1280);
+  await expect(page.getByText("Rua Inventada das Palmeiras Imperiais")).toHaveCount(1);
+  await expect(page).toHaveTitle(/^Imóvel · /);
+  await expect(page.getByRole("region", { name: "Histórico" })).not.toContainText("Rua Inventada");
+});
+
+test("opens the field that is missing, by keyboard, and comes back to it", async ({ page }) => {
+  await serve(page);
+  await open(page, `/imoveis/${id(1)}`, 360);
+  await page.getByRole("button", { name: "Falta 1 dado" }).focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(sheet(page, "Editar Descrição").getByLabel("Descrição")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Descrição", exact: true })).toBeFocused();
+});
+
+test("photos are sent, and the keyboard changes their order without losing the place", async ({ page }) => {
+  await serve(page);
+  let saved = [photo(2, "ready", "Sala"), photo(4, "ready", "Cozinha")];
+  const album = () => ({ json: { data: saved, meta: { version: 3 } } });
+  await page.route(new RegExp(`/api/properties/${id(1)}/photos`), (route) => {
+    const request = route.request();
+    if (request.method() === "PUT") {
+      const { photo_ids } = request.postDataJSON() as { photo_ids: string[] };
+      saved = photo_ids.map((one) => saved.find((photo) => photo.id === one)!);
+    }
+    if (request.method() !== "POST") return route.fulfill(album());
+    const added = photo(10 + saved.length, "ready", `Foto nova ${saved.length}`);
+    saved = [...saved, added];
+    return route.fulfill({ status: 201, json: { data: added } });
+  });
+  await open(page, `/imoveis/${id(1)}`, 360);
+  const file = (name: string) => ({ name, mimeType: "image/jpeg", buffer: Buffer.from("foto") });
+  await page.locator('input[type="file"][multiple]').setInputFiles([file("1.jpg"), file("2.jpg")]);
+  await expect(page.getByText("Envio terminado.")).toBeVisible();
+  await expect(page.getByRole("listitem", { name: "Foto 4 de 4" }).getByRole("img", { name: "Foto nova 3" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Depois foto 1" }).focus();
+  for (const position of [2, 3]) {
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: `Depois foto ${position}` })).toBeFocused();
+  }
+  await page.keyboard.press("Enter");
+  const last = page.getByRole("listitem", { name: "Foto 4 de 4" });
+  await expect(last).toBeFocused();
+  await expect(last.getByRole("img", { name: "Sala" })).toBeVisible();
+});
+
+test("40 photos fit in 320 px", async ({ page }) => {
+  await serve(page);
+  const many = Array.from({ length: 40 }, (_, index) => photo(index + 1, "ready", index === 0 ? "a".repeat(120) : null));
+  await page.route(new RegExp(`/api/properties/${id(1)}/photos$`), (route) =>
+    route.fulfill({ json: { data: many, meta: { version: 3 } } }),
+  );
+  await open(page, `/imoveis/${id(1)}`, 320);
+  await expect(page.getByRole("listitem", { name: "Foto 40 de 40" })).toBeAttached();
+  await expect(page.getByText(/^Já são 40 fotos neste imóvel/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Adicionar fotos" })).toHaveAttribute("aria-disabled", "true");
+  await expectAccessible(page, 320);
+});
+
+test("the pages kept hidden behind a record never take its focus", async ({ page }) => {
+  await serve(page);
+  await page.route(new RegExp(`/api/properties/${id(2)}$`), (route) =>
+    route.fulfill({ json: { data: { ...record, id: id(2), title: "Casa, Setor Bueno" } } }),
+  );
+  await page.route(new RegExp(`/api/properties/${id(2)}/(owners|registry-number)$`), (route) =>
+    route.fulfill({ json: { data: { property_version: 1, owners: [], masked: null } } }),
+  );
+  await page.route(new RegExp(`/api/properties/${id(2)}/photos$`), (route) =>
+    route.fulfill({ json: { data: [], meta: { version: 1 } } }),
+  );
+  await page.route(new RegExp(`/api/properties/${id(2)}/history`), (route) =>
+    route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 } } }),
+  );
+  await open(page, "/imoveis", 360);
+  await main(page).getByRole("link", { name: /^Apartamento/ }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name: /^Apartamento/ })).toBeFocused();
+  await main(page).getByRole("link", { name: "Imóveis", exact: true }).click();
+  await main(page).getByRole("link", { name: /^Casa/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Casa, Setor Bueno" })).toBeFocused();
+  await page.getByLabel("Ir para").filter({ visible: true }).selectOption("Localização");
+  await page.getByRole("button", { name: "Ir para a seção" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Localização" })).toBeFocused();
+
+  await page.getByRole("button", { name: "Editar Descrição" }).click();
+  await sheet(page, "Editar Descrição").getByLabel("Descrição").fill("Sol da manhã.");
+  await page.route(new RegExp(`/api/properties/${id(2)}$`), (route) =>
+    route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Não encontrado" } } }),
+  );
+  await sheet(page, "Editar Descrição").getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Não encontramos este imóvel" })).toBeFocused();
+});
