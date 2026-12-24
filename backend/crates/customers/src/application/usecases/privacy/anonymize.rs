@@ -13,6 +13,8 @@ use crate::enterprise::value_objects::retention;
 pub struct AnonymizeContactRequest {
     pub id: Uuid,
     pub name: String,
+    /// The ones that the preview said would be erased.
+    pub erased_authorization_ids: Vec<Uuid>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -53,6 +55,7 @@ impl AnonymizeContactUseCase {
                 actor.into(),
                 request.id,
                 &request.name,
+                &request.erased_authorization_ids,
                 clock::now(),
                 &audit,
             )
@@ -94,6 +97,7 @@ mod tests {
         AnonymizeContactRequest {
             id: contact.id(),
             name: name.into(),
+            erased_authorization_ids: Vec::new(),
         }
     }
 
@@ -112,6 +116,7 @@ mod tests {
         let mut repository = InMemoryPrivacyRepository::default();
         repository.erased = Erased {
             property_ids: Vec::new(),
+            authorization_ids: Vec::new(),
             erasure_request_ids: Vec::new(),
             deal_ids: Vec::new(),
             contact_document_ids: vec![document],

@@ -347,7 +347,14 @@ async fn anonymize(
     let audit = |erased: &Erased| contact_anonymized(&author, id, erased);
     let name = &contact.data().name;
     repository
-        .anonymize(Scope::everything_in(workspace_id), id, name, now, &audit)
+        .anonymize(
+            Scope::everything_in(workspace_id),
+            id,
+            name,
+            &[],
+            now,
+            &audit,
+        )
         .await
 }
 
@@ -536,6 +543,7 @@ async fn anonymizing_leaves_no_personal_value_in_any_table_nor_in_a_chain_of_mer
             Scope::everything_in(workspace_id),
             last.id(),
             typed,
+            &[],
             NOW,
             &audit,
         )
@@ -723,6 +731,7 @@ async fn a_closing_holds_the_data_for_five_years_also_through_a_merge(pool: PgPo
             Scope::everything_in(workspace_id),
             kept.id(),
             "Bia",
+            &[],
             allowed,
             &audit,
         )

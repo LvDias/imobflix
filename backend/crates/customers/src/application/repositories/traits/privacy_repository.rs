@@ -39,6 +39,7 @@ pub enum MergeResult {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ErasedProperties {
     pub ids: Vec<Uuid>,
+    pub authorization_ids: Vec<Uuid>,
     /// For the caller to delete after the commit.
     pub storage_keys: Vec<String>,
 }
@@ -47,11 +48,26 @@ pub struct ErasedProperties {
 pub struct Erased {
     /// The ones that nobody else owned.
     pub property_ids: Vec<Uuid>,
+    /// The ones that nobody else gave.
+    pub authorization_ids: Vec<Uuid>,
     pub deal_ids: Vec<Uuid>,
     pub contact_document_ids: Vec<Uuid>,
     pub storage_keys: Vec<String>,
     /// The other open requests about the customer, which ended with it.
     pub erasure_request_ids: Vec<Uuid>,
+}
+
+impl Erased {
+    /// Who asked did not see that one more authorization goes, and it does not come back.
+    pub fn require_shown(&self, authorization_ids: &[Uuid]) -> Result<(), UseCaseError> {
+        let mut erased = self.authorization_ids.iter();
+        if erased.all(|id| authorization_ids.contains(id)) {
+            return Ok(());
+        }
+        Err(UseCaseError::Conflict(
+            "authorizations changed since the preview".into(),
+        ))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,12 +110,12 @@ pub struct KeptPropertyPhotos {
     pub count: i64,
 }
 
-/// How many authorizations of a property the person gave.
-pub struct PropertyAuthorizationCount {
+/// The authorizations of a property that the person gave.
+pub struct PropertyAuthorizations {
     pub property_id: Uuid,
     pub code: String,
     pub is_removed: bool,
-    pub count: i64,
+    pub ids: Vec<Uuid>,
     pub signed_files: i64,
 }
 
@@ -110,9 +126,9 @@ pub struct PropertiesPreview {
     pub kept_files: Vec<KeptPropertyFile>,
     pub kept_photos: Vec<KeptPropertyPhotos>,
     /// Given with somebody else.
-    pub kept_authorizations: Vec<PropertyAuthorizationCount>,
+    pub kept_authorizations: Vec<PropertyAuthorizations>,
     /// Given only by the person, also for a property they do not own.
-    pub erased_authorizations: Vec<PropertyAuthorizationCount>,
+    pub erased_authorizations: Vec<PropertyAuthorizations>,
 }
 
 /// Without the content.
@@ -316,11 +332,13 @@ pub trait PrivacyRepository: Send + Sync {
         id: Uuid,
     ) -> Result<Vec<SharedDeal>, UseCaseError>;
 
+    /// `Conflict`, with nothing changed, when it would erase an authorization that was not shown.
     async fn anonymize(
         &self,
         scope: Scope,
         id: Uuid,
         typed_name: &str,
+        shown_authorization_ids: &[Uuid],
         now: OffsetDateTime,
         audit: ErasureAudit<'_>,
     ) -> Result<AnonymizeResult, UseCaseError>;

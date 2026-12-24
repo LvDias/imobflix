@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use customers::{
     ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, ExportedPropertyDocument,
     ExportedPropertyPhoto, KeptPropertyFile, KeptPropertyPhotos, OwnedProperties, OwnedProperty,
-    PropertiesPreview, PropertyAuthorizationCount,
+    PropertiesPreview, PropertyAuthorizations,
 };
 use shared_kernel::{Encryption, UseCaseError};
 use sqlx::PgConnection;
@@ -68,8 +68,8 @@ impl OwnedProperties for PropertiesOfCustomers {
         Ok(PropertiesPreview {
             kept_files: files.collect(),
             kept_photos: photos.collect(),
-            kept_authorizations: given.kept.into_iter().map(counted).collect(),
-            erased_authorizations: given.erased.into_iter().map(counted).collect(),
+            kept_authorizations: given.kept.into_iter().map(authorizations).collect(),
+            erased_authorizations: given.erased.into_iter().map(authorizations).collect(),
         })
     }
 
@@ -176,17 +176,18 @@ impl OwnedProperties for PropertiesOfCustomers {
         let erased = properties::erase_owner(conn, workspace_id, contact_id, now).await?;
         Ok(ErasedProperties {
             ids: erased.ids,
+            authorization_ids: erased.authorization_ids,
             storage_keys: erased.storage_keys,
         })
     }
 }
 
-fn counted(given: properties::AuthorizationCount) -> PropertyAuthorizationCount {
-    PropertyAuthorizationCount {
+fn authorizations(given: properties::AuthorizationsGiven) -> PropertyAuthorizations {
+    PropertyAuthorizations {
         property_id: given.property_id,
         code: given.code,
         is_removed: given.is_removed,
-        count: given.count,
+        ids: given.ids,
         signed_files: given.signed_files,
     }
 }

@@ -10,7 +10,7 @@ pub use application::ports::{
 pub use context::PropertiesContext;
 pub use infra::database::OwnerLock;
 pub use infra::database::ownership::{
-    AuthorizationCount, AuthorizationCounts, ErasedProperties, GivenAuthorization, KeptFile,
+    AllAuthorizationsGiven, AuthorizationsGiven, ErasedProperties, GivenAuthorization, KeptFile,
     KeptPhotos, OwnedDocument, OwnedPhoto, OwnedProperty, OwnedPropertyData, count_given,
     count_kept_photos, erase_owner, export_given, export_owned, list_kept_files, list_owned,
     move_owner, owns_any,

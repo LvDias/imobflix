@@ -1,6 +1,8 @@
 use super::customer_ownership::erasure_requests::send_bytes;
 use super::property_files::PDF;
-use super::property_owners::{AnonymizesMeanwhile, contact, property, set_owners, takes_the_role};
+use super::property_owners::{
+    AnonymizesMeanwhile, anonymize, contact, property, set_owners, shown_to_go, takes_the_role,
+};
 use super::uploads::upload;
 use super::*;
 use shared_kernel::Storage;
@@ -56,10 +58,18 @@ fn with_storage(pool: &PgPool) -> (Router, Arc<dyn Storage>) {
     (showing_the_active_account(router), storage)
 }
 
-async fn anonymize(router: &Router, session: &str, id: &str, name: &str) -> u16 {
+async fn anonymize_as_shown(
+    router: &Router,
+    session: &str,
+    (id, name): (&str, &str),
+    shown: Option<&Value>,
+) -> (u16, Value) {
     let uri = format!("/api/contacts/{id}/anonymize");
-    let body = json!({ "name": name });
-    call(router, session, "POST", &uri, body).await.0
+    let mut body = json!({ "name": name });
+    if let Some(shown) = shown {
+        body["erased_authorization_ids"] = shown.clone();
+    }
+    call(router, session, "POST", &uri, body).await
 }
 
 async fn people(router: &Router, session: &str) -> [String; 2] {
@@ -231,11 +241,19 @@ async fn both_who_gave_it_anonymized_at_the_same_time_leave_nothing(pool: PgPool
         let set = set_owners(&router, &session, &id, (1, &[&rui, &lia])).await;
         assert_eq!(set.0, 200);
         give(&router, &session, &id, &[&rui, &lia]).await;
-        let done = tokio::join!(
-            anonymize(&router, &session, &rui, "Rui Inventado"),
-            anonymize(&router, &session, &lia, "Lia Inventada"),
+        let people = [(rui.as_str(), "Rui Inventado"), (&lia, "Lia Inventada")];
+        let [of_rui, of_lia] = people;
+        let nothing = json!([]);
+        let (of_rui, of_lia) = tokio::join!(
+            anonymize_as_shown(&router, &session, of_rui, Some(&nothing)),
+            anonymize_as_shown(&router, &session, of_lia, Some(&nothing)),
         );
-        assert_eq!(done, (204, 204));
+        let mut done = [of_rui.0, of_lia.0];
+        let (last, name) = people[usize::from(done[0] == 204)];
+        done.sort_unstable();
+        assert_eq!(done, [204, 409]);
+        assert_eq!(rows(&pool).await[..2], [1, 1]);
+        assert_eq!(anonymize(&router, &session, last, name).await, 204);
         assert_eq!(rows(&pool).await, [0; 3]);
     }
     let files = storage.list(ana.workspace_id, FOLDER).await.unwrap();
@@ -630,7 +648,15 @@ async fn the_preview_counts_the_authorizations_that_go_and_the_ones_that_stay(po
         json!({ "property_id": id, "code": code, "is_removed": is_removed, "count": count,
             "signed_files": signed_files })
     };
+    let without_ids = |mut list: Value| {
+        for line in list.as_array_mut().unwrap() {
+            let ids = line.as_object_mut().unwrap().remove("ids").unwrap();
+            assert_eq!(json!(ids.as_array().unwrap().len()), line["count"]);
+        }
+        list
+    };
     let [erased, kept] = preview(&rui).await;
+    let erased = without_ids(erased);
     assert_eq!(
         erased,
         json!([
@@ -682,6 +708,113 @@ async fn the_preview_counts_the_authorizations_that_go_and_the_ones_that_stay(po
         of(&left, "IM-0002", true, 1, 1),
         of(&shared, "IM-0003", false, 3, 3),
     ]);
-    assert_eq!((erased, kept), (expected, json!([])));
+    assert_eq!((without_ids(erased), kept), (expected, json!([])));
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn only_the_authorizations_that_were_shown_are_erased(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let (router, storage) = with_storage(&app);
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&router).await;
+    let state = async || {
+        let people: Vec<(String, String, i64)> =
+            sqlx::query_as("SELECT id::text, name, version FROM customers.contacts ORDER BY id")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        let events: i64 = sqlx::query_scalar("SELECT count(*) FROM kernel.outbox")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let files = storage.list(ana.workspace_id, FOLDER).await.unwrap();
+        (people, events, files, rows(&pool).await)
+    };
+    let code = |answer: &(u16, Value)| (answer.0, answer.1["error"]["code"].clone());
+    let conflict = (409, json!("conflict"));
+
+    for is_merged in [false, true] {
+        let [rui, lia] = people(&router, &session).await;
+        let id = property(&router, &session, json!({})).await;
+        let set = set_owners(&router, &session, &id, (1, &[&rui, &lia])).await;
+        assert_eq!(set.0, 200);
+        let alone = give(&router, &session, &id, &[&rui]).await;
+        give(&router, &session, &id, &[&rui, &lia]).await;
+        let of_rui = (rui.as_str(), "Rui Inventado");
+        let shown = shown_to_go(&router, &session, &rui).await;
+        assert_eq!(shown, json!([alone["id"]]));
+
+        if is_merged {
+            let body = json!({ "version": 1, "other_id": lia, "other_version": 1 });
+            let uri = format!("/api/contacts/{rui}/merge");
+            let done = call(&router, &session, "POST", &uri, body).await;
+            assert_eq!(done.0, 200, "{}", done.1);
+        } else {
+            assert_eq!(
+                anonymize(&router, &session, &lia, "Lia Inventada").await,
+                204
+            );
+        }
+        let before = state().await;
+        let elsewhere = json!([alone["id"], Uuid::now_v7()]);
+        for shown in [None, Some(&json!([])), Some(&shown), Some(&elsewhere)] {
+            let refused = anonymize_as_shown(&router, &session, of_rui, shown).await;
+            assert_eq!(code(&refused), conflict);
+        }
+        let other_name = (rui.as_str(), "Outra Pessoa");
+        let refused = anonymize_as_shown(&router, &session, other_name, None).await;
+        assert_eq!(code(&refused), (422, json!("validation_error")));
+        assert_eq!(state().await, before);
+
+        let mut shown = shown_to_go(&router, &session, &rui).await;
+        assert_eq!(shown.as_array().unwrap().len(), 2);
+        // One less than what was shown changes nothing for who asked.
+        shown.as_array_mut().unwrap().push(json!(Uuid::now_v7()));
+        let done = anonymize_as_shown(&router, &session, of_rui, Some(&shown)).await;
+        assert_eq!(done.0, 204, "{}", done.1);
+        assert_eq!(rows(&pool).await, [0; 3]);
+        let files = storage.list(ana.workspace_id, FOLDER).await.unwrap();
+        assert_eq!(files, Vec::<String>::new());
+    }
+
+    let [_, lia] = people(&router, &session).await;
+    let done = anonymize_as_shown(&router, &session, (&lia, "Lia Inventada"), None).await;
+    assert_eq!(done.0, 204, "{}", done.1);
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_authorization_of_another_account_in_the_list_changes_nothing(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let ana = Person::ana(&pool).await.sign_in(&router).await;
+    let bia = Person::bia(&pool, "owner").await.sign_in(&router).await;
+    let mut given = Vec::new();
+    for session in [&ana, &bia] {
+        let [rui, _] = people(&router, session).await;
+        let id = property(&router, session, json!({})).await;
+        assert_eq!(set_owners(&router, session, &id, (1, &[&rui])).await.0, 200);
+        let one = give(&router, session, &id, &[&rui]).await["id"].clone();
+        given.push((rui, one));
+    }
+    let [(rui, of_ana), (_, of_bia)] = given.try_into().unwrap();
+    let rui = (rui.as_str(), "Rui Inventado");
+
+    let mut answers = Vec::new();
+    for id in [&of_bia, &json!(Uuid::now_v7())] {
+        answers.push(anonymize_as_shown(&router, &ana, rui, Some(&json!([id]))).await);
+    }
+    assert_eq!(answers[0].0, 409);
+    assert_eq!(answers[0], answers[1]);
+    assert_eq!(rows(&pool).await[0], 2);
+    let shown = json!([of_ana, of_bia]);
+    let done = anonymize_as_shown(&router, &ana, rui, Some(&shown)).await;
+    assert_eq!(done.0, 204, "{}", done.1);
+    let left: Vec<String> = sqlx::query_scalar("SELECT id::text FROM properties.authorizations")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(json!(left), json!([of_bia]));
     app.close().await;
 }
