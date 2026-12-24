@@ -33,61 +33,82 @@ impl SendDueNoticesUseCase {
     }
 
     fn message(&self, notice: &Notice) -> EmailMessage {
-        let new_password = format!(
-            "crie uma nova senha agora:\n{}/recuperar-senha",
-            self.web_url
+        let at = clock::business_time(notice.occurred_at);
+        let when = format!(
+            "{:02}/{:02}/{} às {:02}:{:02} (horário de Brasília)",
+            at.day(),
+            u8::from(at.month()),
+            at.year(),
+            at.hour(),
+            at.minute(),
         );
+        let recovery = format!("{}/recuperar-senha", self.web_url);
         let support = match &self.support_email {
-            Some(email) => format!("fale com o suporte do Imobflix: {}", email.address()),
-            None => "fale com o suporte do Imobflix.".to_string(),
+            Some(email) => format!("com o suporte do Imobflix: {}", email.address()),
+            None => "com o suporte do Imobflix.".to_string(),
         };
-        let (subject, event, advice) = match notice.kind {
+        let nothing_to_do = "Se foi você, não precisa fazer nada.";
+        let new_password = format!(
+            "Se não foi você, crie uma nova senha agora:\n{recovery}\n\nDepois, fale {support}"
+        );
+        let (subject, event, own, advice) = match notice.kind {
             NoticeKind::PasswordChanged => (
-                "Sua senha foi alterada",
-                "A senha do seu acesso ao Imobflix foi alterada",
-                format!("Se não foi você, {new_password}"),
+                "Sua senha do Imobflix foi alterada",
+                format!("A senha do seu acesso ao Imobflix foi alterada em {when}."),
+                nothing_to_do,
+                new_password,
             ),
             NoticeKind::EmailChanged => (
-                "Seu e-mail foi alterado",
-                "O e-mail do seu acesso ao Imobflix foi alterado",
-                format!("Este endereço não entra mais na sua conta. Se não foi você, {support}"),
+                "O e-mail do seu acesso ao Imobflix mudou",
+                format!("O e-mail do seu acesso ao Imobflix foi alterado em {when}."),
+                "Se foi você, não precisa fazer nada. A partir de agora, entre com o e-mail novo.",
+                format!(
+                    "Se não foi você, fale agora {support}\n\n\
+                     Este endereço não entra mais na sua conta, então criar uma nova senha não resolve."
+                ),
             ),
             NoticeKind::PhoneChanged => (
-                "Seu celular foi alterado",
-                "O celular do seu acesso ao Imobflix foi alterado",
-                format!("Se não foi você, {new_password}\n\nDepois, {support}"),
+                "O celular do seu acesso ao Imobflix mudou",
+                format!("O celular do seu acesso ao Imobflix foi alterado em {when}."),
+                nothing_to_do,
+                new_password,
             ),
             NoticeKind::TwoFactorEnabled => (
-                "Verificação em duas etapas ativada",
-                "A verificação em duas etapas do seu acesso ao Imobflix foi ativada",
-                format!("Se não foi você, {new_password}\n\nDepois, {support}"),
+                "Verificação em duas etapas ativada no Imobflix",
+                format!(
+                    "A verificação em duas etapas do seu acesso ao Imobflix foi ativada em {when}."
+                ),
+                nothing_to_do,
+                new_password,
             ),
             NoticeKind::TwoFactorDisabled => (
-                "Verificação em duas etapas desativada",
-                "A verificação em duas etapas do seu acesso ao Imobflix foi desativada",
-                format!("Se não foi você, {new_password}\n\nDepois, {support}"),
+                "Verificação em duas etapas desativada no Imobflix",
+                format!(
+                    "A verificação em duas etapas do seu acesso ao Imobflix foi desativada em {when}. \
+                     Agora só a senha protege o seu acesso."
+                ),
+                nothing_to_do,
+                new_password,
             ),
             NoticeKind::SecondStepBlocked => (
-                "Muitas tentativas na verificação em duas etapas",
-                "A verificação em duas etapas do seu acesso ao Imobflix foi bloqueada por um tempo, depois de várias tentativas erradas,",
-                format!("Se não foi você, alguém pode saber a sua senha: {new_password}"),
+                "Alguém errou várias vezes o código do seu acesso ao Imobflix",
+                format!(
+                    "Em {when}, alguém errou várias vezes o código da verificação em duas etapas \
+                     do seu acesso ao Imobflix. Bloqueamos novas tentativas por um tempo."
+                ),
+                "Se foi você, espere e tente de novo mais tarde.",
+                format!(
+                    "Se não foi você, alguém pode saber a sua senha. Crie uma nova agora:\n{recovery}"
+                ),
             ),
         };
-        let at = clock::business_time(notice.occurred_at);
         EmailMessage {
             id: notice.id,
             to: notice.recipient.clone(),
             subject: subject.into(),
             text: format!(
-                "{event} em {:02}/{:02}/{} às {:02}:{:02} (horário de Brasília).\n\n\
-                 Se foi você, não precisa fazer nada.\n\n\
-                 {advice}\n\n\
-                 O Imobflix nunca pede sua senha ou código por e-mail.\n",
-                at.day(),
-                u8::from(at.month()),
-                at.year(),
-                at.hour(),
-                at.minute(),
+                "{event}\n\n{own}\n\n{advice}\n\n\
+                 O Imobflix nunca pede sua senha ou código por e-mail.\n"
             ),
         }
     }
@@ -141,16 +162,25 @@ mod tests {
         assert!(notices.pending().is_empty());
         let sent = emails.sent();
         for (message, (subject, advice)) in sent.iter().zip([
-            ("Sua senha foi alterada", "/recuperar-senha\n"),
-            ("Seu e-mail foi alterado", "suporte@example.com"),
-            ("Seu celular foi alterado", "suporte@example.com"),
-            ("Verificação em duas etapas ativada", "/recuperar-senha\n"),
+            ("Sua senha do Imobflix foi alterada", "suporte@example.com"),
             (
-                "Verificação em duas etapas desativada",
+                "O e-mail do seu acesso ao Imobflix mudou",
+                "Se não foi você, fale agora com o suporte do Imobflix: suporte@example.com\n",
+            ),
+            (
+                "O celular do seu acesso ao Imobflix mudou",
+                "suporte@example.com",
+            ),
+            (
+                "Verificação em duas etapas ativada no Imobflix",
                 "/recuperar-senha\n",
             ),
             (
-                "Muitas tentativas na verificação em duas etapas",
+                "Verificação em duas etapas desativada no Imobflix",
+                "Agora só a senha protege o seu acesso.",
+            ),
+            (
+                "Alguém errou várias vezes o código do seu acesso ao Imobflix",
                 "https://imobflix.example/recuperar-senha\n",
             ),
         ]) {

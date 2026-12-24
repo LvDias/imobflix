@@ -62,10 +62,11 @@ async fn send_invitation(
             to: invitation.email().address().to_string(),
             subject: "Você recebeu um convite no Imobflix".into(),
             text: format!(
-                "Você foi convidado para participar da conta \"{name}\" no Imobflix, no papel de {role}.\n\n\
-                 Para ver o convite, abra o link:\n{web_url}/convite#token={token}\n\n\
-                 O convite vale por 7 dias e só funciona com este e-mail. \
-                 Se você não esperava por ele, ignore esta mensagem. \
+                "Você recebeu um convite para participar da conta \"{name}\" no Imobflix, no papel de {role}.\n\n\
+                 O Imobflix é um sistema para corretores e imobiliárias cuidarem de clientes, negócios e finanças.\n\n\
+                 Para ver o convite e escolher se aceita, abra o link:\n{web_url}/convite#token={token}\n\n\
+                 Entre ou faça seu cadastro com este mesmo e-mail. O convite vale por 7 dias.\n\n\
+                 Se você não conhece esta conta, ignore este e-mail: nada acontece sem o seu aceite. \
                  O Imobflix nunca pede sua senha ou código por e-mail.\n"
             ),
         })
