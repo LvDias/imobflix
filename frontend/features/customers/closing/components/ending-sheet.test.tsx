@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -737,6 +738,28 @@ describe("a held deal", () => {
     );
   });
 
+  it("tells the page when the deal left after the sheet was closed", async () => {
+    deal = { ...ready, hold };
+    let release = () => {};
+    const waiting = new Promise<void>((resolve) => (release = resolve));
+    server.use(http.post("*/api/deals/:id/lose", () => waiting.then(() => HttpResponse.json({ data: { id: deal.id, version: 9, stage_id: "x" } }))));
+    const onLeft = vi.fn();
+    renderSignedIn(
+      <EndingSheet ending="lose" deal={{ ...card, held_until: hold.until }} stage={stages[3]!} onClose={onClose} onLeft={onLeft} />,
+      everything,
+    );
+    await screen.findByRole("note");
+    await userEvent.click(screen.getByRole("radio", { name: "Preço" }));
+    await lose();
+    await press("Cancelar");
+    await press("Descartar");
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith(false));
+    expect(onLeft).not.toHaveBeenCalled();
+    release();
+    await waitFor(() => expect(onLeft).toHaveBeenCalledOnce());
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it("says who leaves when it closes, and never confirms the deal, which stays", async () => {
     deal = { ...ready, hold };
     openHeld("close");
@@ -769,6 +792,61 @@ describe("a held deal", () => {
     expect(sent[0]!.body).not.toHaveProperty("confirms_customer_leaves");
     await confirm();
     await waitFor(() => expect(sent[1]?.body).toMatchObject({ confirms_customer_leaves: true }));
+  });
+});
+
+describe("losing a deal without a hold, with its page reading behind", () => {
+  function Page() {
+    const { data } = useQuery({
+      queryKey: ["customers", "deal", card.id],
+      queryFn: async () => {
+        const response = await fetch(new URL(`/api/deals/${card.id}`, window.location.origin));
+        if (!response.ok) throw new Error("read");
+        return (await response.json()).data as Schemas["DealDto"];
+      },
+    });
+    return <p>Versão {data?.version}</p>;
+  }
+  async function openOverPage() {
+    const { client } = renderSignedIn(
+      <>
+        <Page />
+        <EndingSheet ending="lose" deal={ready} stage={stages[3]!} onClose={onClose} />
+      </>,
+      everything,
+    );
+    await screen.findByText("Versão 4");
+    await userEvent.click(screen.getByRole("radio", { name: "Preço" }));
+    return () => client.refetchQueries({ queryKey: ["customers", "deal"] });
+  }
+  const sentOld = [{ path: "lose", body: { version: 4, reason: "price" } }];
+
+  it("sends the version it opened with, so that the change of someone else is not hidden", async () => {
+    const readAgain = await openOverPage();
+    deal = { ...ready, version: 5 };
+    await act(readAgain);
+    expect(await screen.findByText("Versão 5")).toBeInTheDocument();
+    await press("Marcar como perdido");
+    await waitFor(() => expect(sent).toEqual(sentOld));
+  });
+
+  it("sends also when that read failed", async () => {
+    const readAgain = await openOverPage();
+    answers.read = () => refuse(500);
+    await act(readAgain);
+    expect(screen.queryByText("Não foi possível ver o que sai da imobiliária.")).not.toBeInTheDocument();
+    await press("Marcar como perdido");
+    await waitFor(() => expect(sent).toEqual(sentOld));
+  });
+
+  it("does not wait for that read", async () => {
+    const readAgain = await openOverPage();
+    server.use(http.get("*/api/deals/:id", () => new Promise<never>(() => {})));
+    act(() => void readAgain());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByText("Verificando…")).not.toBeInTheDocument();
+    await press("Marcar como perdido");
+    await waitFor(() => expect(sent).toEqual(sentOld));
   });
 });
 

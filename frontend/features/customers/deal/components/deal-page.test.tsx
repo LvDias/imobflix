@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
 import type { MergeSheetType } from "@/features/customers/shared/components/privacy-slots";
@@ -1110,6 +1110,19 @@ describe("moving, ending and removing", () => {
     await press("Pronto");
     await waitFor(() => expect(replace.mock.calls).toEqual(hasLeft ? [["/negocios"]] : []));
     if (!hasLeft) await waitFor(() => expect(screen.getByRole("button", { name: "Fechar negócio" })).toHaveFocus());
+  });
+
+  it.each([
+    ["goes back to the list when the deal leaves after the sheet closed", `/negocios/${openDeal.id}`, 1],
+    ["leaves the person alone on another page", "/clientes", 0],
+  ])("%s", async (_, path, times) => {
+    const Leaving = ({ onLeft }: EndingRequest) => <button onClick={() => onLeft?.()}>Saiu</button>;
+    open(owner, Leaving);
+    await press("Fechar negócio");
+    window.history.replaceState(null, "", path);
+    onTestFinished(() => window.history.replaceState(null, "", "/"));
+    await press("Saiu");
+    expect(replace).toHaveBeenCalledTimes(times);
   });
 
   it("moves to another open stage, and shows no ending while nobody handles it", async () => {

@@ -36,13 +36,17 @@ export function EndingSheet({
   deal,
   stage,
   onClose,
+  onLeft,
 }: {
   ending: Ending;
   deal: EndingDeal;
   stage: Stage;
   onClose: (hasLeft?: boolean) => void;
+  // The deal left after the person had closed the sheet.
+  onLeft?: () => void;
 }) {
   const hasLeft = useRef(false);
+  const isClosed = useRef(false);
   const { refresh, reload } = useClosingWrites(deal.id);
   const [open, setOpen] = useState(true);
   const [start, setStart] = useState({ deal, reloads: 0 });
@@ -60,6 +64,10 @@ export function EndingSheet({
   }
 
   function onFinished(left = false) {
+    if (isClosed.current) {
+      if (left) onLeft?.();
+      return;
+    }
     hasLeft.current = left;
     setOpen(false);
   }
@@ -73,6 +81,7 @@ export function EndingSheet({
       onOpenChange={setOpen}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
+        isClosed.current = true;
         onClose(hasLeft.current);
       }}
     >
