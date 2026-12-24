@@ -44,6 +44,24 @@ DO $$ BEGIN
         END IF;
     END IF;
 END $$;
+-- The same for what a table says in a column that the version of the backup does not have: it would be lost in silence.
+DO $$ DECLARE
+    wanted record;
+    is_filled boolean;
+BEGIN
+    FOR wanted IN SELECT * FROM (VALUES
+        ('erasure_requests', 'departed_at'), ('erasure_requests', 'agreed_at'),
+        ('departure_contacts', 'original_erased_at'), ('departure_contacts', 'document_hash')) v (name, col)
+    LOOP
+        CONTINUE WHEN to_regclass('customers.' || wanted.name) IS NULL
+            OR EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('customers.' || wanted.name) AND attname = wanted.col)
+            OR NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('was_customers.' || wanted.name) AND attname = wanted.col);
+        EXECUTE format('SELECT EXISTS (SELECT 1 FROM was_customers.%I WHERE %I IS NOT NULL)', wanted.name, wanted.col) INTO is_filled;
+        IF is_filled THEN
+            RAISE EXCEPTION 'something about who left would be lost: restore a version that has customers.%.%', wanted.name, wanted.col;
+        END IF;
+    END LOOP;
+END $$;
 
 -- Copies every column of the rows that exist on both sides, except the ones listed.
 CREATE PROCEDURE pg_temp.copy_rows(target regclass, except_columns text[], condition text DEFAULT 'true', key text DEFAULT 'id')
@@ -367,9 +385,7 @@ END $$;
 DO $$ BEGIN
     IF to_regclass('customers.erasure_requests') IS NOT NULL THEN
         DELETE FROM customers.erasure_closings;
-        DELETE FROM customers.erasure_requests;
-        INSERT INTO customers.erasure_requests
-        SELECT w.* FROM was_customers.erasure_requests w JOIN customers.contacts c ON c.id = w.contact_id;
+        CALL pg_temp.replace_rows('customers.erasure_requests', 'w.contact_id IN (SELECT id FROM customers.contacts)');
         INSERT INTO customers.erasure_closings
         SELECT w.* FROM was_customers.erasure_closings w JOIN customers.erasure_requests r ON r.id = w.request_id
           JOIN customers.deals d ON d.id = w.deal_id;
@@ -419,8 +435,7 @@ DO $$ BEGIN
         DELETE FROM customers.departure_contacts;
         DELETE FROM customers.departures;
         CALL pg_temp.replace_rows('customers.departures');
-        INSERT INTO customers.departure_contacts
-        SELECT w.* FROM was_customers.departure_contacts w JOIN customers.contacts c ON c.id = w.contact_id;
+        CALL pg_temp.replace_rows('customers.departure_contacts', 'w.contact_id IN (SELECT id FROM customers.contacts)');
         INSERT INTO customers.departure_fields
         SELECT w.* FROM was_customers.departure_fields w JOIN customers.contacts c ON c.id = w.contact_id;
         INSERT INTO customers.departure_files
@@ -464,6 +479,7 @@ DO $$ BEGIN
         UPDATE customers.arrivals a SET missing_files = '{}'
           FROM customers.contacts c WHERE c.id = a.contact_id AND c.anonymized_at IS NOT NULL;
         IF to_regclass('was_customers.arrivals') IS NOT NULL THEN
+            CREATE TEMP TABLE arriving_again (departure_id uuid, contact_id uuid) ON COMMIT DROP;
             WITH again AS (
             DELETE FROM customers.departure_packages p WHERE p.arrived_at IS NOT NULL
                AND NOT EXISTS (SELECT 1 FROM customers.arrivals a WHERE a.package_id = p.id)
@@ -475,12 +491,15 @@ DO $$ BEGIN
                 SELECT 1 FROM by_the_term t
                  WHERE t.departure_id = p.departure_id AND t.contact_id = p.contact_id AND t.comes_from = 'nowhere')
             RETURNING p.departure_id, p.contact_id)
+            INSERT INTO arriving_again SELECT * FROM again
+            UNION ALL SELECT departure_id, contact_id FROM by_the_term WHERE comes_from = 'package';
             -- They had read that there was no term: until the new arrival there is one, and it starts now.
-            UPDATE customers.departure_requests r SET answer_until = current_date + 10, answer_at_most = NULL, told_at = NULL, next_tell_at = NULL
-              FROM (SELECT * FROM again
-                    UNION ALL SELECT departure_id, contact_id FROM by_the_term WHERE comes_from = 'package') again
-             WHERE r.departure_id = again.departure_id AND r.contact_id = again.contact_id
-               AND r.kind = 'erasure' AND r.answer IS NULL;
+            IF to_regclass('customers.departure_requests') IS NOT NULL THEN
+                UPDATE customers.departure_requests r SET answer_until = current_date + 10, answer_at_most = NULL, told_at = NULL, next_tell_at = NULL
+                  FROM arriving_again again
+                 WHERE r.departure_id = again.departure_id AND r.contact_id = again.contact_id
+                   AND r.kind = 'erasure' AND r.answer IS NULL;
+            END IF;
         END IF;
         DELETE FROM customers.departure_package_deals k WHERE k.content IS NULL
            AND NOT EXISTS (SELECT 1 FROM customers.deals d WHERE d.id = k.arrived_as);
