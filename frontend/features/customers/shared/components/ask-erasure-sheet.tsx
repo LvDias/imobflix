@@ -166,6 +166,10 @@ function AskForm({
   const [password, file] = useWatch({ control: form.control, name: ["current_password", "file"] });
   const broker = brokerId ? <MemberName id={brokerId} /> : "Quem trouxe o cliente";
   const { contest_until } = preview;
+  const keepsFiles = preview.kept_property_files.length + preview.kept_property_photos.length > 0;
+  const described = item
+    ? [`${id}-effect`]
+    : [`${id}-erased`, ...(keepsFiles ? [`${id}-erased-properties-files`] : []), `${id}-effect`];
   const afterTerm = contest_until ? "dessa data" : "do prazo";
 
   const submit = form.handleSubmit(async ({ reason, file, current_password }) => {
@@ -284,7 +288,7 @@ function AskForm({
         dirty={isDirty}
         pending={isSubmitting}
         pendingLabel={progress > 0 ? `Enviando… ${Math.floor(progress * 100)}%` : "Enviando…"}
-        describedBy={item ? `${id}-effect` : `${id}-erased ${id}-effect`}
+        describedBy={described.join(" ")}
       >
         Enviar pedido
       </FormSheetFooter>

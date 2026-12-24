@@ -128,7 +128,12 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true } 
         deals_with_other_people: [],
         properties,
         kept_property_files: [
-          { ...file, id: "a", kind: "registry_record", file_name: `${"matricula".repeat(12)}.pdf` },
+          ...Array.from({ length: 30 }, (_, index) => ({
+            ...file,
+            id: `a${index}`,
+            kind: "registry_record",
+            file_name: `${"matricula".repeat(12)}-${index}.pdf`,
+          })),
           { ...file, id: "b", property_id: "so-dela", code: "IM-0001", kind: "authorization", file_name: "assinada.pdf" },
           { ...file, id: "c", property_id: "removido", code: "IM-0003", is_removed: true, kind: "floor_plan", file_name: "planta.pdf" },
         ],
@@ -167,6 +172,12 @@ for (const width of [320, 360, 768, 1024, 1280]) {
       await expect(dialog.getByRole("heading", { name: "Imóveis desta pessoa" })).toBeVisible();
       await expect(dialog.getByRole("link", { name: /IM-0002/ })).toHaveCount(2);
       await expect(dialog.getByRole("list", { name: "Arquivos e fotos que ficam" })).toContainText("12 fotos");
+      // Thirty files do not put the confirmation out of reach.
+      const confirmation = dialog.getByRole("textbox", { name: /^Digite/ });
+      await confirmation.focus();
+      await expect(confirmation).toBeInViewport();
+      await confirmation.fill("outro nome");
+      await expect(confirmation).toHaveValue("outro nome");
       await expectAccessible(page, width);
     });
 

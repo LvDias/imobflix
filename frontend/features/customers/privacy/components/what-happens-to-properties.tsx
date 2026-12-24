@@ -1,4 +1,5 @@
 import { ExternalLink } from "lucide-react";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { propertyFileKinds } from "@/features/customers/shared/components/property-file-kinds";
 import type { components } from "@/lib/api/schema";
 
@@ -8,10 +9,17 @@ type OwnedProperty = Preview["properties"][number];
 const kindNames: Record<string, string | undefined> = { ...propertyFileKinds, authorization: "Autorização assinada" };
 
 export function WhatHappensToProperties({ id, preview }: { id: string; preview: Preview }) {
+  const { canRead } = usePropertyAccess();
   return (
     <>
       <Properties id={id} preview={preview} />
       <KeptFiles id={`${id}-files`} preview={preview} />
+      {canRead && (
+        <p>
+          Imóveis que já foram desta pessoa e que ela não autorizou anunciar não aparecem aqui, e os textos e arquivos
+          deles podem ainda citar o nome dela.
+        </p>
+      )}
     </>
   );
 }
@@ -38,9 +46,9 @@ function Properties({ id, preview: { properties, kept_property_files } }: { id: 
           </ul>
           <p>
             <strong className="font-semibold">Sai:</strong> endereço, bairro, matrícula, título, descrição, áreas,
-            características, condomínio, IPTU, condições de venda e locação, anotações, fotos e arquivos
-            {keepsFile && ", menos os da lista abaixo"}. <strong className="font-semibold">Fica:</strong> código,
-            finalidade, categoria, cidade, preços de venda e de aluguel e negócios. O imóvel vai para Fora do mercado e não
+            características, condomínio, IPTU, condições de venda e locação, anotações, fotos, arquivos e a
+            autorização para anunciar que só esta pessoa deu{keepsFile && ", menos os arquivos da lista abaixo"}.{" "}
+            <strong className="font-semibold">Fica:</strong> código, finalidade, categoria, cidade, preços de venda e de aluguel e negócios. O imóvel vai para Fora do mercado e não
             pode mais ser editado.
           </p>
         </div>

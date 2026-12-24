@@ -155,8 +155,8 @@ function ExportForm({
             Vão também os imóveis de que é proprietário, inclusive os removidos, com endereço, matrícula, preços,
             descrição e anotações, e as autorizações para anunciar que esta pessoa deu. As fotos e os arquivos dos
             imóveis entram só como lista, sem o conteúdo: abra cada um no imóvel e cubra os dados de outras pessoas antes
-            de entregar. Quando o imóvel tem outro proprietário, a
-            descrição e as anotações podem citar essa pessoa: revise antes de entregar.
+            de entregar. Os de um imóvel removido só abrem depois de restaurar o imóvel. Quando o imóvel tem outro
+            proprietário, a descrição e as anotações podem citar essa pessoa: revise antes de entregar.
           </p>
         )}
         <p>A exportação fica registrada na auditoria.</p>

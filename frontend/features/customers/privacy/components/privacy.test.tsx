@@ -524,7 +524,7 @@ describe("exporting", () => {
     unmount();
     open(undefined, "individual", true);
     await press("Exportar dados");
-    expect(await screen.findByText(/^Vão também os imóveis .*, inclusive os removidos, com endereço, matrícula.* As fotos e os arquivos dos imóveis entram só como lista.*cubra os dados de outras pessoas antes de entregar\..*revise antes de entregar\.$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Vão também os imóveis .*, inclusive os removidos, com endereço, matrícula.* As fotos e os arquivos dos imóveis entram só como lista.*cubra os dados de outras pessoas antes de entregar\. Os de um imóvel removido só abrem depois de restaurar o imóvel\..*revise antes de entregar\.$/)).toBeInTheDocument();
   });
 
   it("downloads a file without the name, revokes it and keeps nothing in the cache", async () => {
@@ -652,7 +652,7 @@ describe("anonymizing", () => {
     const kept = screen.getByRole("list", { name: /^Estes imóveis têm outro proprietário e continuam como estão, com as fotos e os arquivos/ });
     expect(within(kept).getByRole("link")).toHaveAttribute("href", "/imoveis/dos-dois");
     expect(kept).toHaveTextContent("IM-0003, Sala Exemplo (removido)");
-    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Sai: endereço, bairro, matrícula.*, fotos e arquivos\./);
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Sai: endereço, bairro, matrícula.*, fotos, arquivos e a autorização para anunciar que só esta pessoa deu\./);
     expect(screen.queryByRole("heading", { name: /que ficam$/ })).not.toBeInTheDocument();
   });
 
@@ -682,7 +682,7 @@ describe("anonymizing", () => {
       "/imoveis/so-dela",
       "/imoveis/vendido",
     ]);
-    expect(screen.getByText(/fotos e arquivos, menos os da lista abaixo\./)).toBeInTheDocument();
+    expect(screen.getByText(/que só esta pessoa deu, menos os arquivos da lista abaixo\./)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(
       /Se precisar, troque antes estes arquivos por uma cópia sem os dados desta pessoa\. O imóvel que ficar sem proprietário não pode mais ser editado.*só abrem depois de restaurar/,
     );
@@ -696,8 +696,17 @@ describe("anonymizing", () => {
     expect(screen.queryByText(/troque antes/)).not.toBeInTheDocument();
   });
 
-  it("does not speak of properties to who has none", async () => {
+  it("only tells who has no property here that a former one is not listed", async () => {
     open(undefined, "individual", true);
+    await press("Anonimizar");
+    await screen.findByLabelText(/^Digite Bia/);
+    expect(screen.getAllByText(/imóveis/i).map(({ textContent }) => textContent)).toEqual([
+      "Imóveis que já foram desta pessoa e que ela não autorizou anunciar não aparecem aqui, e os textos e arquivos deles podem ainda citar o nome dela.",
+    ]);
+  });
+
+  it("does not speak of properties while they are off", async () => {
+    open();
     await press("Anonimizar");
     await screen.findByLabelText(/^Digite Bia/);
     expect(screen.queryByText(/imóveis/i)).not.toBeInTheDocument();
@@ -883,6 +892,19 @@ describe("other tabs", () => {
     change(client);
     otherTab.postMessage({ id: bia.id, reason: "anonymized" });
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
+  });
+
+  it.each([
+    ["reloads", "lists files that stay, whose names may cite anyone", [{ file_name: "bia.pdf" }]],
+    ["does not reload", "lists none", []],
+  ])("%s when the preview of somebody else %s", async (outcome, _, kept_property_files) => {
+    const { client } = open();
+    client.setQueryData(["customers", "anonymization-preview", beatriz.id], { kept_property_files });
+    otherTab.postMessage({ id: bia.id, reason: "anonymized" });
+    if (outcome === "reloads") return waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
+    // The answer to the notice, in the tab that stays.
+    await waitFor(() => expect(client.getQueryData(["customers", "anonymization-preview", beatriz.id])).toBeUndefined());
+    expect(replaceDocument).not.toHaveBeenCalled();
   });
 
   it("reloads when an earlier page showed commissions, which have the name of the buyer but not the id", async () => {
