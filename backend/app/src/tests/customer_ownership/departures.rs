@@ -850,6 +850,11 @@ async fn a_customer_removed_before_the_departure_is_anonymized_without_a_request
     let bia_id = member_of(&pool, &bia).await;
     let removed = register(&router, &of_bia, "Removido", Some("me")).await;
     let asked = register(&router, &of_bia, "Com pedido", Some("me")).await;
+    let contested = register(&router, &of_bia, "Contestado", Some("me")).await;
+    let of_item = json!({
+        "name": "Com item", "whatsapp": "62900000008", "ownership": "me", "profession": "Inventada",
+    });
+    let of_item = create(&router, &of_bia, "/api/contacts", of_item).await;
     let sold = json!({
         "name": "Comprou", "whatsapp": "62900000009", "ownership": "me", "rg": "1234567",
         "document": { "type": "cpf", "value": "52998224725" },
@@ -865,7 +870,7 @@ async fn a_customer_removed_before_the_departure_is_anonymized_without_a_request
     });
     on_deal(&router, &of_bia, deal, "close", close).await;
     sqlx::query("UPDATE customers.contacts SET deleted_at = now() WHERE id = ANY ($1)")
-        .bind([removed, asked, sold])
+        .bind([removed, asked, contested, of_item, sold])
         .execute(&pool)
         .await
         .unwrap();
@@ -877,6 +882,15 @@ async fn a_customer_removed_before_the_departure_is_anonymized_without_a_request
         erasure_requests::ask_to_erase(&router, &of_ana, contact, &fields).await
     };
     assert_eq!(ask(asked).await.0, 201);
+    let (status, answer) = ask(contested).await;
+    assert_eq!(status, 201, "{answer}");
+    let uri = format!("/api/erasure-requests/{}/contest", id_of(&answer));
+    let contest = json!({ "reason": "Ela não pediu", "is_attached": false });
+    let (status, answer) = call(&router, &of_bia, "POST", &uri, contest).await;
+    assert_eq!(status, 204, "{answer}");
+    let item = [fields[0], fields[1], ("block", b"profession")];
+    let (status, answer) = erasure_requests::ask_to_erase(&router, &of_ana, of_item, &item).await;
+    assert_eq!(status, 201, "{answer}");
     let anonymize = async |contact: Uuid, name: &str| {
         let uri = format!("/api/contacts/{contact}/anonymize");
         let (status, answer) = call(&router, &of_ana, "POST", &uri, json!({ "name": name })).await;
@@ -890,7 +904,12 @@ async fn a_customer_removed_before_the_departure_is_anonymized_without_a_request
         .await
         .unwrap();
     let (_, listed) = get_as(&router, &of_ana, "/api/contacts/removed").await;
-    for (contact, expected) in [(removed, false), (sold, false), (asked, true)] {
+    for (contact, expected) in [
+        (removed, false),
+        (sold, false),
+        (asked, true),
+        (of_item, true),
+    ] {
         let rows = listed["data"].as_array().unwrap();
         let row = rows.iter().find(|row| row["id"] == json!(contact));
         assert_eq!(row.unwrap()["takes_a_request"], expected);
@@ -900,18 +919,37 @@ async fn a_customer_removed_before_the_departure_is_anonymized_without_a_request
     let message = answer["error"]["message"].as_str().unwrap();
     assert!(message.contains("não precisa de pedido"), "{answer}");
 
-    assert_eq!(anonymize(asked, "Com pedido").await, refused);
+    let (status, answer) = ask(of_item).await;
+    assert_eq!(status, 409);
+    let message = answer["error"]["message"].as_str().unwrap();
+    assert!(message.contains("Espere o prazo dele"), "{answer}");
+
+    for (contact, name) in [
+        (asked, "Com pedido"),
+        (contested, "Contestado"),
+        (of_item, "Com item"),
+    ] {
+        assert_eq!(anonymize(contact, name).await, refused);
+    }
     assert_eq!(
         anonymize(sold, "Comprou").await,
         (409, json!("retention_period"))
     );
     assert_eq!(anonymize(removed, "Outro nome").await.0, 422);
     assert_eq!(anonymize(removed, "Removido").await.0, 204);
+
+    // Nobody of the requests has to be in the account for the routine to end them.
+    for _ in 0..2 {
+        erasure_requests::days_later(&app, 11).await;
+    }
     let names = "SELECT string_agg(name, ', ' ORDER BY name) FROM customers.contacts WHERE deleted_at IS NOT NULL";
     assert_eq!(
         text(&pool, names).await,
-        "Com pedido, Comprou, Pessoa removida"
+        "Com item, Comprou, Contestado, Pessoa removida, Pessoa removida"
     );
+    for (contact, name) in [(contested, "Contestado"), (of_item, "Com item")] {
+        assert_eq!(anonymize(contact, name).await.0, 204);
+    }
 }
 
 /// Three customers of Bia with a proposal in progress, one who goes, and Bia out of the agency.
@@ -1044,7 +1082,9 @@ async fn the_export_of_a_held_customer_has_the_old_value_once_and_not_the_depart
         let (status, export) = call(&router, &of_ana, "POST", &exports, Value::Null).await;
         assert_eq!(status, 200, "{export}");
         assert!(!export.to_string().contains("departure"), "{export}");
-        export["data"]["kept_values"].as_array().unwrap().clone()
+        // Left out when empty.
+        let kept = export["data"]["kept_values"].as_array().cloned();
+        kept.unwrap_or_default()
     };
     assert!(exported().await.is_empty());
 

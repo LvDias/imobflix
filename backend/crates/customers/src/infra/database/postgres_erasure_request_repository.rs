@@ -33,6 +33,8 @@ use crate::enterprise::value_objects::{DocumentKind, retention};
 const NOT_NEEDED: &str = "Este apagamento não precisa de pedido. Faça direto na ficha.";
 const BROKER_LEFT: &str =
     "Quem trouxe este cliente saiu da imobiliária. Ainda não dá para abrir este pedido.";
+const ANOTHER_IS_OPEN: &str =
+    "Já existe um pedido aberto sobre este cliente. Espere o prazo dele terminar.";
 const ALREADY_OPEN: &str = "Já existe um pedido aberto para apagar isto.";
 const NEEDS_THE_DOCUMENT: &str =
     "O pedido anterior foi contestado. Anexe o pedido escrito da pessoa para pedir de novo.";
@@ -473,7 +475,23 @@ async fn may_open(
     if has_left {
         let is_direct = matches!(target, ErasureTarget::Contact)
             && contacts::is_left_behind(conn, workspace_id, contact_id).await?;
-        return refuse(if is_direct { NOT_NEEDED } else { BROKER_LEFT });
+        if is_direct {
+            return refuse(NOT_NEEDED);
+        }
+        let waits_for_another: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM customers.contacts c JOIN customers.erasure_requests r \
+             ON r.workspace_id = c.workspace_id AND r.contact_id = c.id AND r.status = 'open' \
+             WHERE c.workspace_id = $1 AND c.id = $2 AND c.deleted_at IS NOT NULL)",
+        )
+        .bind(workspace_id)
+        .bind(contact_id)
+        .fetch_one(conn)
+        .await?;
+        return refuse(if waits_for_another {
+            ANOTHER_IS_OPEN
+        } else {
+            BROKER_LEFT
+        });
     }
     let deal_ids = lock_deals(conn, workspace_id, contact_id).await?;
     let closed_on = last_closing(
