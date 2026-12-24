@@ -136,11 +136,11 @@ impl InvoiceDesk {
             .iter()
             .filter_map(|entry| entry.data().transfer_id)
             .collect();
-        if transfer_ids.is_empty() {
+        let Some(entry) = entries.first().filter(|_| !transfer_ids.is_empty()) else {
             return Ok(HashSet::new());
-        }
-        let books = self.book_access.list(actor).await?;
-        let visible_books: Vec<Uuid> = books.iter().map(|book| book.id()).collect();
+        };
+        let visible_books = self.book_access.transfer_sides(actor, entry.book_id());
+        let visible_books = visible_books.await?;
         let hidden = self
             .entry_list_repository
             .transfers_with_hidden_side(actor.workspace_id(), &visible_books, &transfer_ids)
@@ -212,7 +212,10 @@ impl InvoiceDesk {
     }
 }
 
-fn calendar_of(card: &Card, previous: &[(Uuid, PreviousBillingDays)]) -> BillingCalendar {
+pub(crate) fn calendar_of(
+    card: &Card,
+    previous: &[(Uuid, PreviousBillingDays)],
+) -> BillingCalendar {
     let current = BillingDays {
         closing: card.data().closing_day,
         due: card.data().due_day,

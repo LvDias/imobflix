@@ -111,6 +111,7 @@ mod tests {
         let document = Uuid::now_v7();
         let mut repository = InMemoryPrivacyRepository::default();
         repository.erased = Erased {
+            erasure_request_ids: Vec::new(),
             deal_ids: Vec::new(),
             contact_document_ids: vec![document],
             storage_keys: vec![KEY.into()],

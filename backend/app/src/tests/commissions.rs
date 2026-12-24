@@ -30,7 +30,7 @@ fn closing(workspace_id: Uuid, fee_cents: i64) -> [OutboxEvent; 2] {
     ]
 }
 
-async fn business_book(router: &Router, session: &str) -> (Value, Value) {
+pub(super) async fn business_book(router: &Router, session: &str) -> (Value, Value) {
     let book = json!({ "action_id": Uuid::now_v7(), "name": "Empresa", "kind": "business" });
     let (_, book) = call(router, session, "POST", "/api/finance/books", book).await;
     let id = book["data"]["id"].clone();

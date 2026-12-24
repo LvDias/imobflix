@@ -110,6 +110,7 @@ impl ActivityRepository for InMemoryActivityRepository {
 
     async fn update(
         &self,
+        _author_member_id: Option<Uuid>,
         before: &Activity,
         after: &Activity,
         event: &OutboxEvent,
@@ -120,7 +121,12 @@ impl ActivityRepository for InMemoryActivityRepository {
         Ok(())
     }
 
-    async fn remove(&self, activity: &Activity, event: &OutboxEvent) -> Result<(), UseCaseError> {
+    async fn remove(
+        &self,
+        _author_member_id: Option<Uuid>,
+        activity: &Activity,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         let position = self.position(activity)?;
         self.items.lock().unwrap().remove(position);
         self.events.lock().unwrap().push(event.clone());

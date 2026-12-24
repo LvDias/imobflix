@@ -6,17 +6,21 @@ use time::macros::date;
 use super::*;
 use crate::application::action::Action;
 use crate::application::book_access::BookAccess;
-use crate::application::entry_batch::EntryBatch;
+use crate::application::entry_batch::{CardInstallments, EntryBatch};
 use crate::application::invoice_change::moved;
 use crate::application::ports::InMemoryFinanceMembers;
 use crate::application::repositories::traits::{CatalogRepository, EntryRepository};
+use crate::application::usecases::entry::register::{RegisterEntryRequest, RegisterEntryUseCase};
+use crate::application::usecases::entry::{EntryDesk, EntryFields};
 use crate::application::usecases::invoice::InvoiceDesk;
 use crate::application::usecases::invoice::get::{GetInvoiceRequest, GetInvoiceUseCase};
 use crate::application::usecases::invoice::list_cards::{
     CardUsage, ListCardUsageRequest, ListCardUsageUseCase,
 };
 use crate::application::usecases::invoice::pay::{PayInvoiceRequest, PayInvoiceUseCase};
-use crate::enterprise::entities::{BillingCalendar, BookRecord, EntryData, InvoiceStatus};
+use crate::enterprise::entities::{
+    BillingCalendar, BookRecord, EntryData, InstallmentPart, InvoiceStatus,
+};
 use crate::enterprise::value_objects::{BookKind, EntryGroup};
 use crate::infra::database::{
     PostgresBookRepository, PostgresCatalogRepository, PostgresEntryListRepository,
@@ -621,4 +625,85 @@ async fn a_removed_entry_leaves_the_used_limit_and_the_invoice(pool: PgPool) {
     let period = scene.period(CLOSING);
     let entries = scene.invoices.entries(scene.card(), &period).await;
     assert_eq!(entries.unwrap().len(), 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_purchase_in_installments_puts_one_part_in_each_invoice(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    sqlx::query("UPDATE finance.cards SET closing_day = 28")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let data = scene.catalog.card_entry();
+    let request = RegisterEntryRequest {
+        book_id: scene.catalog.book.book_id,
+        action_id: Uuid::now_v7(),
+        fields: EntryFields {
+            date: date!(2027 - 01 - 30),
+            description: data.description,
+            category_id: data.category_id,
+            subcategory_id: None,
+            payment_method: data.payment_method,
+            account_id: None,
+            card_id: data.card_id,
+            amount: cents(300),
+            status: data.status,
+            frequency: data.frequency,
+            note: None,
+        },
+        external_reference: None,
+        installments: Some(3),
+    };
+    let entry_desk = EntryDesk::new(
+        BookAccess::new(
+            Arc::new(PostgresBookRepository::new(pool.clone())),
+            Arc::new(InMemoryFinanceMembers::default()),
+        ),
+        Arc::new(PostgresEntryRepository::new(pool.clone())),
+        Arc::new(PostgresEntryListRepository::new(pool.clone())),
+        scene.invoices.clone(),
+    );
+    let use_case = RegisterEntryUseCase::new(entry_desk);
+    let created = use_case.handle(&scene.actor, request).await.unwrap().data;
+    let days = BillingDays {
+        closing: BillingDay::new("closing_day", 28).unwrap(),
+        due: scene.card().data().due_day,
+    };
+    let calendar = BillingCalendar::new(days, []);
+    for (part, closing_on) in created.iter().zip([
+        date!(2027 - 02 - 28),
+        date!(2027 - 03 - 28),
+        date!(2027 - 04 - 28),
+    ]) {
+        let period = calendar.invoice_of(closing_on);
+        let found = scene.invoices.entries(scene.card(), &period).await.unwrap();
+        let ids: Vec<_> = found.iter().map(Entry::id).collect();
+        assert_eq!(ids, [part.entry.id()], "{closing_on}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn installments_placed_by_old_days_of_the_card_are_a_conflict_and_save_nothing(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let parts = InstallmentPart::split(CLOSING, cents(300), 3).unwrap();
+    let book = &scene.catalog.book;
+    let entries = Entry::installments(book, scene.catalog.card_entry(), &parts).unwrap();
+    let installments = CardInstallments {
+        card: scene.card().clone(),
+        billed_on: entries
+            .iter()
+            .map(|entry| (entry.id(), entry.data().date))
+            .collect(),
+    };
+    let batch = EntryBatch::new(&scene.actor)
+        .create(entries)
+        .bill(Some(installments));
+    sqlx::query("UPDATE finance.cards SET version = 2")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(is_conflict(scene.entries.save(&batch).await));
+    assert_eq!(scene.counts().await, (0, 0, 0));
+    let saved = scene.invoices.billed_days(book.workspace_id, book.book_id);
+    assert!(saved.await.unwrap().is_empty());
 }

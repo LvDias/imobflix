@@ -69,8 +69,19 @@ async fn a_merged_and_anonymized_person_leaves_nothing_in_the_database_nor_in_th
     .fetch_one(&pool)
     .await
     .unwrap();
-    for original in ["reservad", "987654321", "11144477735", "7654321", "1971"] {
-        assert!(!stored.to_lowercase().contains(original), "{original}");
+    for original in [
+        "reservad",
+        "987654321",
+        "11144477735",
+        "111.444.777-35",
+        "7654321",
+        "1971-08-19",
+        "19/08/1971",
+    ] {
+        assert!(
+            !stored.to_lowercase().contains(original),
+            "{original}: {stored}"
+        );
     }
     app.close().await;
 }

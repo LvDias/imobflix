@@ -12,7 +12,7 @@ export type Origin = Schemas["ContactOriginDto"];
 export type DataBlock = Schemas["DataBlockDto"];
 export type OwnershipReview = Schemas["OwnershipReviewDto"];
 type Contact = Schemas["ContactDto"];
-type Member = Schemas["MemberDto"];
+export type Member = Schemas["MemberDto"];
 
 export const reviewsPerPage = 20;
 const reviewsKey = ["customers", "ownership-reviews"];
@@ -23,7 +23,12 @@ export function useIsInAgency() {
   return Boolean(user && isInAgency(user));
 }
 
-const seesEverything = ({ role }: Member) => role === "owner" || role === "admin";
+export function useReadsInAgency() {
+  const { data: user } = useCurrentUser();
+  return useIsInAgency() && Boolean(user?.workspace?.permissions.includes("customer:read"));
+}
+
+export const seesEverything = ({ role }: Member) => role === "owner" || role === "admin";
 
 // Who stops seeing a customer when the person in charge changes from `before` to `after`.
 export function whoLosesAccess(
@@ -60,13 +65,14 @@ export function useMemberName() {
   };
 }
 
-export function useOwnershipReviews(page: number, enabled: boolean) {
+// `ownerId`: only what this person marked.
+export function useOwnershipReviews(page: number, enabled: boolean, ownerId?: string) {
   return useQuery({
-    queryKey: [...reviewsKey, page],
+    queryKey: [...reviewsKey, page, ownerId],
     enabled,
     queryFn: async ({ signal }) => {
       const { data, error, response } = await api.GET("/api/contacts/ownership-reviews", {
-        params: { query: { page, per_page: reviewsPerPage } },
+        params: { query: { page, per_page: reviewsPerPage, owner_id: ownerId } },
         signal,
       });
       if (!data) throw new ApiError(response, error);
@@ -118,5 +124,21 @@ export function useOwnershipWrites() {
       void queryClient.invalidateQueries({ queryKey: reviewsKey });
       return response.ok;
     },
+  };
+}
+
+// The CPF or CNPJ of a customer that a broker brought is only for that broker, the owner and admins to write.
+export function useDocumentLock(origin: Origin | null | undefined) {
+  const enabled = !useCanManagePrivacy() && Boolean(origin?.owner_id);
+  const { ofSomeoneElse, isPending } = useBroughtBySomeoneElse(origin?.owner_id, enabled);
+  return { isLocked: enabled && ofSomeoneElse, isPending: enabled && isPending };
+}
+
+// Unknown while the members load, and false if they fail: the API decides again.
+export function useBroughtBySomeoneElse(brokerId: string | null | undefined, enabled: boolean) {
+  const reader = useCurrentMember(enabled && Boolean(brokerId));
+  return {
+    ofSomeoneElse: Boolean(brokerId && reader.id && brokerId !== reader.id),
+    isPending: Boolean(brokerId) && reader.isPending,
   };
 }

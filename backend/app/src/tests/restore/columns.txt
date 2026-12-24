@@ -1,0 +1,71 @@
+audit.records: action actor_id changes channel entity entity_id event_id id occurred_at workspace_id
+auth.broker_profiles: agency bank_account bank_account_type bank_branch bank_details_version bank_name cities city complement contact_version created_at creci_card_key creci_card_workspace_id creci_number creci_state creci_status creci_type creci_version district document document_type experience full_name identification_version languages neighborhoods phones photo_key photo_workspace_id pix_key pix_key_type position presentation presentation_version professional_name service_area_version social_links specialties state street street_number updated_at user_id website zip_code
+auth.contact_changes: address address_normalized channel created_at session_id user_id
+auth.invitations: accepted_at created_at deleted_at email email_normalized expires_at id invited_by role token_hash updated_at workspace_id
+auth.members: created_at deleted_at finance_granted id kind role updated_at user_id workspace_id
+auth.notices: attempts id kind next_attempt_at occurred_at recipient user_id
+auth.password_recoveries: created_at email_normalized expires_at token_hash user_id
+auth.person_events: channel event id occurred_at session_id user_id
+auth.rate_limits: hits scope subject_hash
+auth.recovery_codes: code_hash created_at id two_factor_id used_at
+auth.refresh_tokens: created_at replaced_at session_id token_hash
+auth.rule_acceptances: accepted_at hold_days id member_id text_version workspace_id workspace_name
+auth.sessions: active_workspace_id created_at device ended_at id last_used_at mobile user_id
+auth.two_factors: created_at enabled_at encrypted_secret id last_used_step user_id
+auth.users: created_at deleted_at email email_normalized email_verified_at id marketing_consent_version marketing_consented_at marketing_revoked_at name password_hash phone phone_verified_at terms_accepted_at terms_version updated_at
+auth.verification_codes: attempts channel code_hash consumed_at created_at expires_at id resend_at resend_block updated_at user_id
+auth.workspaces: created_at deleted_at hold_days holder_document holder_document_type id kind name updated_at
+billing.plans: id monthly_price_cents name published_properties_limit published_properties_unit_price_cents received_leads_limit received_leads_unit_price_cents
+billing.subscriptions: id plan_id started_at status workspace_id
+billing.usage_records: event_id id metric occurred_at period_start workspace_id
+customers.activities: amount_cents author_id body contact_id created_at deal_id deleted_at details id kind occurred_at updated_at version workspace_id
+customers.contact_data_facts: block contact_id kept_value member_id recorded_at replaced_at workspace_id
+customers.contact_documents: contact_id content_type created_at deal_id deleted_at file_name id kind sender_member_id size_bytes storage_key updated_at workspace_id
+customers.contact_labels: contact_id label_id workspace_id
+customers.contacts: anonymized_at assignee_member_id birth_date city complement contact_type created_at deleted_at district document document_type email external_reference first_contact_on id legal_basis marital_status merged_into_id name name_key notes owner_member_id ownership ownership_reviewed_as_repeated ownership_reviewed_at profession profiles rg rg_issuer source state street street_number transferred_at updated_at version whatsapp workspace_id zip_code
+customers.deal_assignees: deal_id position user_id workspace_id
+customers.deal_checklist_items: created_at deal_id deleted_at done id position text updated_at version workspace_id
+customers.deal_labels: deal_id label_id workspace_id
+customers.deal_parties: contact_id deal_id position role workspace_id
+customers.deals: closed_on closing_id contract_url created_at deleted_at description development due_on external_reference fee_cents fee_percentage floor_plan id loss_reason position possible_duplicate property_title property_type property_use stage_id transferred_at updated_at value_cents version workspace_id
+customers.erasure_closings: closed_by_member_id closing_id confirmed_at confirmed_by_member_id deal_id recorded_at request_id workspace_id
+customers.erasure_request_emails: attempts contact_id day id member_id next_attempt_at sent_at workspace_id
+customers.erasure_requests: attach_until attached_at attached_by_member_id attachment_key attachment_sha256 block broker_member_id cancelled_by_member_id closed_at closing_refused_at closing_refused_by_member_id contact_id contest_reason contest_until contested_at contested_by_member_id created_at document_id id question_since question_told_on reason requested_by_member_id requested_by_user_id retained_until status target term_told_at workspace_id
+customers.follow_ups: action assignee_id completed_at contact_id created_at deal_id deleted_at due_on due_time id updated_at workspace_id
+customers.hold_facts: activity_id deal_id ended_at ended_by_member_id id member_id reason recorded_at workspace_id
+customers.labels: color created_at deleted_at id name name_key updated_at workspace_id
+customers.lead_form_consents: created_at form_id text version workspace_id
+customers.lead_forms: consent_version created_at id intent is_active name public_key sites updated_at version workspace_id
+customers.lead_submissions: accepted_at consent_version form_id lead_id page_url submission_id workspace_id
+customers.leads: campaign contact_id created_at deal_id deleted_at desired_installment_cents down_payment_cents external_reference id intent message property_of_interest received_at source updated_at utm_campaign utm_content utm_medium utm_source utm_term version workspace_id
+customers.owner_notice_emails: attempts day id member_id next_attempt_at sent_at workspace_id
+customers.owner_notices: actor_member_id contact_id deal_id emailed_on fields id kind member_id occurred_at previous_value removed_user_ids seen_at workspace_id
+customers.ownership_requests: answered_at answered_by_member_id contact_id created_at from_member_id id reason requested_by_member_id side status to_member_id workspace_id
+customers.stages: created_at deleted_at id kind name name_key position updated_at workspace_id
+finance.accounts: bank book_id created_at deleted_at id last_digits name updated_at version workspace_id
+finance.actions: created_at id operation record_ids user_id workspace_id
+finance.assets: book_id created_at deleted_at external_reference id kind name note updated_at value_cents valued_on version workspace_id
+finance.book_access: book_id created_at member_id workspace_id
+finance.books: created_at deleted_at id kind name updated_at version workspace_id
+finance.budget_amounts: amount_cents book_id budget_id starts_on workspace_id
+finance.budgets: book_id category_id created_at entry_group external_reference id updated_at version workspace_id
+finance.card_debts: balance_cents book_id card_id created_at deleted_at external_reference id monthly_payment_cents monthly_rate name updated_at version workspace_id
+finance.card_previous_days: book_id card_id closing_day due_day valid_until workspace_id
+finance.cards: book_id closing_day created_at deleted_at due_day external_reference id last_digits limit_cents name updated_at version workspace_id
+finance.categories: book_id created_at deleted_at entry_group external_reference id name risk updated_at version workspace_id
+finance.charge_emails: attempts day id next_attempt_at sent_at user_id workspace_id
+finance.charge_payments: book_id charge_id created_at deleted_at due_date entry_id id previous_paid_until workspace_id
+finance.commissions: amount_cents book_id closed_on closing_id created_at deal_id fee_cents fee_percentage id issue_reason reopened_at resolved_at reviewed_at sale_value_cents status updated_at version workspace_id
+finance.entries: account_id amount_cents book_id card_id category_id created_at deleted_at description entry_date entry_group external_reference frequency id installment_count installment_number installment_series_id invoice_payment_id note origin origin_id payment_method search_text status subcategory_id transfer_id updated_at version workspace_id
+finance.imported_lines: account_id bank_id book_id created_at entry_id posted_on signed_cents workspace_id
+finance.invoice_moves: billed_on book_id card_id entry_date entry_id updated_at workspace_id
+finance.invoice_payments: account_id book_id card_id closing_on created_at deleted_at id paid_on workspace_id
+finance.loan_payments: book_id created_at deleted_at entry_id id installment_number loan_id workspace_id
+finance.loans: book_id created_at deleted_at due_day external_reference id installment_cents monthly_rate name next_due_on paid_installments total_installments updated_at version workspace_id
+finance.opening_balances: amount_cents book_id created_at deleted_at id updated_at version workspace_id year
+finance.recurring_charges: amount_cents book_id card_id category_id created_at due_day due_month ended_on entry_group external_reference frequency id is_active name notice_day notify paid_until payment_method responsible_id starts_on subcategory_id updated_at version workspace_id
+finance.reserve_goals: book_id created_at id months updated_at version workspace_id
+finance.statement_imports: account_id book_id created_at expires_at format id lines user_id workspace_id
+finance.subcategories: book_id category_id created_at deleted_at id name updated_at version workspace_id
+finance.transfers: created_at id workspace_id
+kernel.outbox: attempts event_type failed_at id last_error next_attempt_at occurred_at payload processed_at workspace_id
