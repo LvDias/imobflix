@@ -3,6 +3,7 @@ mod email;
 mod fee;
 mod missing;
 mod options;
+pub mod original_term;
 mod ownership;
 mod placement;
 pub mod retention;

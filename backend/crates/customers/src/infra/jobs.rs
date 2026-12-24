@@ -11,6 +11,7 @@ use crate::application::usecases::departure::arrive::ArriveUseCase;
 use crate::application::usecases::departure::broker_request::BrokerRequestUseCase;
 use crate::application::usecases::departure::clean_up::CleanUpPackagesUseCase;
 use crate::application::usecases::departure::copy::CopyDeparturesUseCase;
+use crate::application::usecases::departure::erase_originals::EraseOriginalsUseCase;
 use crate::application::usecases::departure::expire::ExpireHoldsUseCase;
 use crate::application::usecases::departure::settle_requests::SettleCustomerRequestsUseCase;
 use crate::application::usecases::departure::tell::TellWhoLeftUseCase;
@@ -24,7 +25,8 @@ use crate::infra::database::{
     PostgresArrivalRepository, PostgresBrokerRequestRepository, PostgresContactDocumentRepository,
     PostgresDepartureNoticeRepository, PostgresDeparturePackageRepository,
     PostgresDepartureRequestRepository, PostgresErasureRequestRepository, PostgresHoldRepository,
-    PostgresOwnerNoticeRepository, PostgresPrivacyRepository, PostgresWaitingTermRepository,
+    PostgresOriginalTermRepository, PostgresOwnerNoticeRepository, PostgresPrivacyRepository,
+    PostgresWaitingTermRepository,
 };
 
 const EMAIL_INTERVAL: Duration = Duration::from_secs(300);
@@ -142,7 +144,19 @@ pub fn broker_requests(context: &CustomersContext) -> BrokerRequestUseCase {
     }
 }
 
-/// Starts only together with the erasure of the original (criterion 74), which does not exist yet.
+/// Nothing calls it yet: its switch comes with the guides of the restore.
+pub fn departure_originals(
+    context: &CustomersContext,
+    mailer: Arc<dyn WaitingMailer>,
+) -> EraseOriginalsUseCase {
+    EraseOriginalsUseCase {
+        originals: Arc::new(PostgresOriginalTermRepository::new(context.pool.clone())),
+        mailer,
+        storage: context.storage.clone(),
+    }
+}
+
+/// Starts only together with `departure_originals`.
 pub fn departure_waits(
     context: &CustomersContext,
     mailer: Arc<dyn WaitingMailer>,

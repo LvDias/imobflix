@@ -520,9 +520,10 @@ mod tests {
     use shared_kernel::clock;
     use sqlx::PgPool;
 
-    use super::super::erasure::{Reach, erase, erase_contact};
+    use super::super::PostgresOriginalTermRepository;
+    use super::super::erasure::{Cause, Reach, erase, erase_contact};
     use super::*;
-    use crate::application::repositories::traits::Arriving;
+    use crate::application::repositories::traits::{Arriving, OriginalTermRepository};
     use crate::enterprise::entities::{Contact, Deal};
     use crate::test_support::{encryption, insert_contact, insert_deal};
 
@@ -811,6 +812,101 @@ mod tests {
         }
     }
 
+    /// The files erased, or None while something keeps the copy.
+    async fn by_the_term(pool: &PgPool, departed: Departed) -> Option<usize> {
+        let originals = PostgresOriginalTermRepository::new(pool.clone());
+        let now = clock::now() + time::Duration::days(31);
+        assert!(originals.due(now).await.unwrap().contains(&departed));
+        let outside = originals.copy_outside(departed).await.unwrap();
+        let erased = originals.erase(departed, &outside, now).await.unwrap();
+        erased.map(|keys| keys.len())
+    }
+
+    async fn swept(pool: &PgPool) -> usize {
+        let originals = PostgresOriginalTermRepository::new(pool.clone());
+        let mut keys = 0;
+        for of in originals.shared_files().await.unwrap() {
+            let gone = originals.erase_shared_files(of, clock::now()).await;
+            keys += gone.unwrap().len();
+        }
+        keys
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn what_names_nobody_stays_until_the_last_customer_of_the_deal_has_it(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        let left = left(&pool).await;
+        let notes = async || -> i64 {
+            sqlx::query_scalar("SELECT count(body) FROM customers.activities")
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        };
+        left.copy(&pool, &left.ana).await;
+        assert_eq!(by_the_term(&pool, left.of(&left.ana)).await, Some(0));
+        assert_eq!(left.goes_with_bia(&pool).await, (1, true));
+        assert_eq!((notes().await, swept(&pool).await), (1, 0));
+
+        left.copy(&pool, &left.bia).await;
+        assert_eq!(by_the_term(&pool, left.of(&left.bia)).await, Some(0));
+        assert_eq!(notes().await, 0, "nobody is left in the deal");
+        for (contact, end) in [(&left.ana, "arrived_at"), (&left.bia, "erased_at")] {
+            assert_eq!(swept(&pool).await, 0, "a package still waits");
+            let sql = format!(
+                "UPDATE customers.departure_packages SET content = NULL, {end} = now() WHERE contact_id = $1"
+            );
+            let sql = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(contact.id());
+            sql.execute(&pool).await.unwrap();
+        }
+        assert_eq!(swept(&pool).await, 1);
+        let listed: i64 = sqlx::query_scalar("SELECT count(*) FROM customers.departure_files")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!((listed, swept(&pool).await), (0, 0));
+    }
+
+    /// Caio is a customer of the agency, and was taken out of the deal.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn the_term_leaves_a_deal_with_a_customer_of_the_agency_whole(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        let left = left(&pool).await;
+        for contact in [&left.ana, &left.bia] {
+            left.copy(&pool, contact).await;
+        }
+        let caio = insert_contact(&pool, left.workspace_id, "Caio Inventado").await;
+        sqlx::query(
+            "INSERT INTO customers.activities (id, workspace_id, deal_id, contact_id, kind, details, occurred_at, \
+             created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, $3, 'party_removed', $4, now(), now(), now())",
+        )
+        .bind(left.workspace_id)
+        .bind(left.deal.id())
+        .bind(caio.id())
+        .bind(serde_json::json!({ "role": { "role": "seller" } }))
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query("UPDATE customers.deals SET deleted_at = now()")
+            .execute(&pool)
+            .await
+            .unwrap();
+        for contact in [&left.ana, &left.bia] {
+            assert_eq!(by_the_term(&pool, left.of(contact)).await, Some(0));
+        }
+        sqlx::query("UPDATE customers.departure_packages SET content = NULL, arrived_at = now()")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(swept(&pool).await, 0);
+        let kept: i64 = sqlx::query_scalar(
+            "SELECT count(body) FROM customers.activities WHERE body = 'Nota do corretor'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(kept, 1);
+    }
+
     #[sqlx::test(migrations = "./migrations")]
     async fn a_file_without_a_name_goes_only_while_everyone_of_the_deal_goes(pool: PgPool) {
         let left = left(&pool).await;
@@ -846,7 +942,10 @@ mod tests {
             &mut conn,
             left.workspace_id,
             left.ana.id(),
-            Reach::Everything,
+            Cause::Request {
+                reach: Reach::Everything,
+                knows_already: &[],
+            },
             clock::now(),
         )
         .await
@@ -900,7 +999,10 @@ mod tests {
                 &mut conn,
                 left.workspace_id,
                 erased,
-                Reach::Everything,
+                Cause::Request {
+                    reach: Reach::Everything,
+                    knows_already: &[],
+                },
                 clock::now(),
             )
             .await
@@ -928,7 +1030,10 @@ mod tests {
             &mut erasing,
             left.workspace_id,
             left.ana.id(),
-            Reach::Everything,
+            Cause::Request {
+                reach: Reach::Everything,
+                knows_already: &[],
+            },
             clock::now(),
         )
         .await
@@ -991,7 +1096,10 @@ mod tests {
             &mut conn,
             own_id,
             *ana_there,
-            Reach::Everything,
+            Cause::Request {
+                reach: Reach::Everything,
+                knows_already: &[],
+            },
             clock::now(),
         )
         .await
@@ -1042,8 +1150,10 @@ mod tests {
                     own_id,
                     ana_there,
                     &deals,
-                    &[],
-                    Reach::Everything,
+                    Cause::Request {
+                        reach: Reach::Everything,
+                        knows_already: &[],
+                    },
                     clock::now(),
                 )
                 .await

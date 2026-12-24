@@ -12,7 +12,7 @@ use super::departure_requests::{
     OpenRequest, ask_who_left, end_with_the_request, last_day, reply_to,
 };
 use super::erasure::{
-    Closings, Reach, deals_of, erase, erase_block, erase_file, last_closing, lock_deals,
+    Cause, Closings, Reach, deals_of, erase, erase_block, erase_file, last_closing, lock_deals,
 };
 use super::erasure_closings::{self, last_confirmed};
 use super::membership;
@@ -1183,16 +1183,11 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         let erased = match target {
             _ if !is_erasing => Erased::default(),
             ErasureTarget::Contact => {
-                erase(
-                    &mut tx,
-                    workspace_id,
-                    contact_id,
-                    &deal_ids,
-                    &both_sides,
+                let cause = Cause::Request {
                     reach,
-                    now,
-                )
-                .await?
+                    knows_already: &both_sides,
+                };
+                erase(&mut tx, workspace_id, contact_id, &deal_ids, cause, now).await?
             }
             ErasureTarget::Block(block) => {
                 erase_block(&mut tx, workspace_id, contact_id, block, reach, now).await?;

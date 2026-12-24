@@ -51,7 +51,7 @@ impl Asked {
     }
 
     /// Bia records the request of the customer and Ana agrees. The page of Bia never tells.
-    async fn is_agreed(&self, contact: &str) {
+    pub(super) async fn is_agreed(&self, contact: &str) {
         let bia = &self.people[1];
         assert_eq!(self.passes_on(bia, contact, erasure()).await, SENT);
         let page = self.page_of(bia).await;

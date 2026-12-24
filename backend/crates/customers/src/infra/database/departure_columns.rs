@@ -298,7 +298,7 @@ async fn every_column_was_decided_for_the_departure_of_a_broker(pool: PgPool) {
 /// What each reading of `contacts.anonymized_at` makes of a customer who left and was erased only by
 /// the term of the original. How many lines name it in each file, and why they need not tell the two
 /// apart: what does is `ERASED_ON_REQUEST`.
-const ERASED_READS: [(&str, usize, &str); 18] = [
+const ERASED_READS: [(&str, usize, &str); 19] = [
     ("contacts.rs", 7, "hides, and who left is hidden anyway"),
     ("deals.rs", 1, "refuses a deal where everyone was erased"),
     (
@@ -319,8 +319,8 @@ const ERASED_READS: [(&str, usize, &str); 18] = [
     ("departure_requests.rs", 1, "who is leaving now"),
     (
         "erasure.rs",
-        2,
-        "erases, and nobody else is left in the deal",
+        4,
+        "erases, nobody else is left in the deal, and the agency has no copy to protect",
     ),
     ("leads.rs", 1, "hides, and who left is hidden anyway"),
     (
@@ -362,6 +362,11 @@ const ERASED_READS: [(&str, usize, &str); 18] = [
         "postgres_erasure_request_repository.rs",
         1,
         "a request of who is in the agency",
+    ),
+    (
+        "postgres_original_term_repository.rs",
+        2,
+        "the agency has no copy to erase, and nobody is left in the deal",
     ),
     (
         "postgres_privacy_repository.rs",
