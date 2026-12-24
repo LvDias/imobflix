@@ -26,11 +26,29 @@ function hasLost(before: Party[], now: Party[]) {
   return !before.filter(isThere).every(({ contact_id }) => there.has(contact_id));
 }
 
+const isTyped = (footer: Element) => footer.matches("[data-dirty]:not([data-pending])");
+const openFooter = (page: string | undefined) =>
+  shownElement(`[data-slot=form-sheet-footer]${page ? `[data-page="${page}"]` : ":not([data-page])"}`) ?? undefined;
+
 // The open sheet of the page, or of one without a record, such as the board. A sheet that is sending says by itself what
 // came of it, so its text does not count as lost.
 export function openSheet(page: string | undefined) {
-  const footer = shownElement(`[data-slot=form-sheet-footer]${page ? `[data-page="${page}"]` : ":not([data-page])"}`);
-  return footer && { isTyped: footer.matches("[data-dirty]:not([data-pending])") };
+  const footer = openFooter(page);
+  return footer && { isTyped: isTyped(footer) };
+}
+
+// What came of a sending is the only thing to say when it works. When it does not, `act` comes after it, and not at all if
+// the sheet is gone.
+export function afterSending(page: string | undefined, act: (isTextLost: boolean) => void) {
+  const footer = openFooter(page);
+  const decide = () => act(footer !== undefined && isTyped(footer));
+  if (!footer?.matches("[data-pending]")) return decide();
+  const observer = new MutationObserver(() => {
+    if (footer.matches("[data-pending]")) return;
+    observer.disconnect();
+    if (footer.isConnected && !footer.closest("[data-state=closed]")) decide();
+  });
+  observer.observe(footer, { attributeFilter: ["data-pending"] });
 }
 
 export const textLost = "O que você digitou não foi salvo.";

@@ -226,8 +226,10 @@ function BuyerForm({
   // The new version goes only when nothing of what is sent takes the place of something it already has.
   function stillLacks(now: Contact) {
     const isSame = now.contact_type === start.contact_type && now.rg_issuer === start.rg_issuer;
-    const isEmpty = shownParts.every((part) => !now[part]);
-    return isSame && isEmpty && !(asks("document") && now.document) && !(asks("rg") && now.rg);
+    const parts = [...addressParts, "complement" as const];
+    // The parts make one address: a street typed for one city does not go with another.
+    const isSameAddress = !asks("address") || parts.every((part) => (now[part] || null) === (start[part] || null));
+    return isSame && isSameAddress && !(asks("document") && now.document) && !(asks("rg") && now.rg);
   }
 
   const submit = () => form.handleSubmit(async (values) => {

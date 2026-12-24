@@ -13,7 +13,7 @@ import { lossReasonLabels } from "@/features/customers/shared/components/history
 import { confirmsLeaving, isLeavingRefusal, leavingKey, LeavingWarning, useLeavingChanges } from "@/features/customers/shared/components/hold";
 import { deliveredText, departureText } from "@/features/customers/shared/components/hold-texts";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
-import { openSheet, sayParticipantChanged, useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
+import { afterSending, sayParticipantChanged, useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
 import { useRefusal } from "@/features/customers/shared/api/use-refused-record";
 import { useClosingWrites, useDealToEnd } from "../api/use-closing";
 import { useReadOnReturn } from "../api/use-read-on-return";
@@ -38,17 +38,28 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const loaded = reads ? query.data : undefined;
   const page = useContext(SheetPage);
   useLostParticipants(loaded, query.dataUpdatedAt, () => {
-    sayParticipantChanged(deal.id, openSheet(page)?.isTyped ?? false);
-    onFinished();
+    afterSending(page, (isTextLost) => {
+      sayParticipantChanged(deal.id, isTextLost);
+      onFinished();
+    });
   });
   useRefusedDeal(deal.id, Boolean(useRefusal(deal.id, query)) && reads, onFinished);
   const hold = loaded?.hold;
   const held = loaded && hold ? { ...loaded, hold } : undefined;
   const leaving = held && departureText(held, "na hora");
-  const { changes, say } = useLeavingChanges(loaded && leavingKey(hold));
+  const rootRef = useRef<HTMLFormElement>(null);
+  const { failure, attempt, finish, isFinished } = useEnding({ dealId: deal.id, undone: "O negócio não foi marcado como perdido", rootRef, onFinished });
+  const form = useForm<z.input<typeof lossSchema>, unknown, z.output<typeof lossSchema>>({
+    resolver: zodResolver(lossSchema),
+    defaultValues: { reason: "", text: "" },
+  });
+  const { control, formState, register } = form;
+  const { errors, isDirty, isSubmitting } = formState;
+  const isSending = isSubmitting || isFinished;
+  const { changes, forget, say } = useLeavingChanges(loaded && leavingKey(hold), isSending);
   const { isFresh, change } = useReadOnReturn(loaded, query.dataUpdatedAt, (now, before) => {
     // What is being sent says by itself what came of it.
-    if (isSubmitting) return;
+    if (isSending) return;
     if (hasEnded(now)) return void onReload();
     if (now.version === before.version) return;
     // When what leaves changed too, its own warning takes the focus.
@@ -57,14 +68,6 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const isUnknown = reads && (!loaded || mustRead);
   const isUnread = isUnknown || (reads && !isFresh);
   const checking = isUnread && query.isFetching;
-  const rootRef = useRef<HTMLFormElement>(null);
-  const { failure, attempt, finish } = useEnding({ dealId: deal.id, undone: "O negócio não foi marcado como perdido", rootRef, onFinished });
-  const form = useForm<z.input<typeof lossSchema>, unknown, z.output<typeof lossSchema>>({
-    resolver: zodResolver(lossSchema),
-    defaultValues: { reason: "", text: "" },
-  });
-  const { control, formState, register } = form;
-  const { errors, isDirty, isSubmitting } = formState;
   const reason = useWatch({ control, name: "reason" });
 
   async function readAgain(refused = wasRefused) {
@@ -81,7 +84,8 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
 
   const submit = form.handleSubmit(async ({ reason, text }) => {
     if (!reason || checking) return;
-    if (isUnread) return readAgain();
+    if (isUnread) return void readAgain();
+    forget();
     let isRefused = false;
     const saved = await attempt(
       () =>
@@ -139,7 +143,7 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
           Não foi possível ver o que sai da imobiliária.
         </LoadFailure>
       )}
-      <LeavingWarning id={warningId} changes={isSubmitting ? 0 : changes}>
+      <LeavingWarning id={warningId} changes={changes}>
         {leaving && (
           <>
             <strong className="font-semibold">Ao marcar como perdido, {leaving.what}</strong> {leaving.rest}
@@ -155,8 +159,8 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
         dirty={isDirty}
         destructive={Boolean(leaving)}
         describedBy={leaving && warningId}
-        pending={isSubmitting || checking}
-        isChecking={checking}
+        pending={isSending || checking}
+        isChecking={checking && !isSending}
         pendingLabel={checking ? "Verificando…" : undefined}
       >
         Marcar como perdido

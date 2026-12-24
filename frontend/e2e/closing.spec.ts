@@ -973,6 +973,95 @@ test.describe("the page left behind", () => {
       }
     }
 
+    for (const ending of ["close", "lose"] as const) {
+      test(`${ending}: who leaves changed, and a failure of the next click takes the focus`, async ({ page }) => {
+        const leaving_contact_ids = [bia.contact_id, caio.contact_id];
+        const { send, state } = await openSheet(page, ending, [{ hold: { ...hold, leaving_contact_ids } }]);
+        await leaveAndComeBack(page, state);
+        const warning = sheet(page).getByText("O que sai da imobiliária mudou.");
+        await expect(warning).toBeVisible();
+        await page.route(`**/api/deals/*/${ending}`, (route) =>
+          route.fulfill({ status: 500, json: { error: { code: "internal", message: "x", field: null } } }),
+        );
+        await send.click();
+        await expect(sheet(page).locator("[data-slot=save-failure]")).toBeFocused();
+        await page.waitForTimeout(300);
+        await expect(sheet(page).locator("[data-slot=save-failure]")).toBeFocused();
+        await expect(warning).toHaveCount(0);
+      });
+    }
+
+    for (const from of ["the deal", "the board"] as const) {
+      for (const what of ["who left", "the refusal"] as const) {
+        for (const isSaved of [true, false]) {
+          if (from === "the deal" && what === "the refusal") continue;
+          test(`close from ${from}: ${what} arrives while it is sent, and the sending ${isSaved ? "works" : "fails"}`, async ({ page }) => {
+            const start = { ...ready, parties: both };
+            await serve(page, start);
+            const state = { isAway: false, reads: 0 };
+            const card = { ...openDeal, ...start, customer: bia, checklist: { done: 0, total: 0 }, held_until: hold.until };
+            await page.route(/\/api\/deals\/board(\?|$)/, (route) => {
+              const deals = (stage: string) => (stage === card.stage_id ? [card] : []);
+              return route.fulfill({ json: { data: stages.map((stage) => ({ stage, deals: deals(stage.id), total: deals(stage.id).length })) } });
+            });
+            await page.route(`**/api/deals/${id}`, (route) => {
+              state.reads += 1;
+              if (!state.isAway) return route.fulfill({ json: { data: { ...openDeal, ...start } } });
+              if (what === "the refusal") return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "x", field: null } } });
+              return route.fulfill({ json: { data: { ...openDeal, ...start, version: 2, parties: both.slice(0, 1) } } });
+            });
+            const answer = Promise.withResolvers<void>();
+            let sent = 0;
+            await page.route("**/api/deals/*/close", async (route) => {
+              sent += 1;
+              await answer.promise;
+              if (!isSaved) return route.fulfill({ status: 500, json: { error: { code: "internal", message: "x", field: null } } });
+              return route.fulfill({ json: { data: { id, version: 2, stage_id: closed } } });
+            });
+            await open(page, from === "the deal" ? `/negocios/${id}` : "/negocios", 1280);
+            if (from === "the deal") await button(page, "Fechar negócio").click();
+            else await sendTo(page, "Fechado");
+            await sheet(page).getByLabel("Honorários em reais").fill("9100");
+            await sheet(page).getByRole("button", { name: "Fechar negócio" }).click();
+            await expect.poll(() => sent).toBe(1);
+            await leaveAndComeBack(page, state);
+            await expect.poll(() => state.reads).toBeGreaterThan(0);
+            await page.waitForTimeout(500);
+            await expect(sheet(page)).toBeVisible();
+            const notice = page.getByText(what === "who left" ? "Um participante deste negócio mudou." : "Este negócio não está mais disponível.");
+            await expect(notice).toHaveCount(0);
+            answer.resolve();
+            if (isSaved) await expect(page.getByText(/^Negócio fechado\./)).toBeVisible();
+            else await expect(notice).toHaveCount(1);
+            await expect(sheet(page)).toHaveCount(0);
+            await page.waitForTimeout(300);
+            if (isSaved) await expect(notice).toHaveCount(0);
+            else await expect(notice).toContainText("O que você digitou não foi salvo.");
+            expect(sent).toBe(1);
+          });
+        }
+      }
+    }
+
+    test("close: a street typed for one city does not go with the version of another", async ({ page }) => {
+      const start = { ...ready, hold: null, parties: both.slice(0, 1), missing: { deal: [], contacts: [{ contact_id: bia.contact_id, name: bia.name, fields: ["address" as const] }] } };
+      const { sent, state } = await openSheet(page, "close", [{}], start);
+      const read = { id: bia.contact_id, version: 1, contact_type: "person", name: bia.name, whatsapp: "+5562999990000", profiles: [], labels: [], first_contact_on: "2026-12-01", legal_basis: "pre_contract", zip_code: "74000000", number: "10", complement: "Casa", district: "Centro", city: "Goiânia", state: "GO" };
+      let now: object = read;
+      await page.route(`**/api/contacts/${bia.contact_id}`, (route) =>
+        route.request().method() === "GET" ? route.fulfill({ json: { data: now } }) : route.fallback(),
+      );
+      await page.reload();
+      await button(page, "Fechar negócio").click();
+      const buyer = sheet(page).getByRole("form", { name: `Dados de ${bia.name}` });
+      await buyer.getByLabel("Rua").fill("Rua Inventada");
+      now = { ...read, version: 5, city: "Anápolis" };
+      await leaveAndComeBack(page, state);
+      await buyer.getByRole("button", { name: `Salvar dados de ${bia.name}` }).click();
+      await expect.poll(() => sent.length).toBe(1);
+      expect(sent[0]).toMatchObject({ path: "contact", body: { version: 1, street: "Rua Inventada" } });
+    });
+
     test("lose: the reading of the sheet itself is refused while the board still has the card", async ({ page }) => {
       await serve(page, ready);
       const state = { isRefused: false };

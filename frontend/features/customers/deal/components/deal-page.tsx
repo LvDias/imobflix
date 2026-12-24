@@ -14,7 +14,7 @@ import { shownElement, shownTitle } from "@/components/shared/shown-element";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
-import { openSheet, sayParticipantChanged, useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
+import { afterSending, openSheet, sayParticipantChanged, useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
 import { useErasedRecord, useRefusal } from "@/features/customers/shared/api/use-refused-record";
 import { useStages, type Stage } from "@/features/customers/shared/api/use-stages";
 import { formatDay } from "@/features/customers/shared/components/dates";
@@ -74,12 +74,16 @@ export function DealPage({
     // The field starts with what was saved, and that is gone now.
     const description = isDescriptionErased ? shownElement("[data-slot=description-form]") : null;
     if (!sheet && !description) return;
-    if (sheet) setClosedSheets((count) => count + 1);
     if (description) {
       setErasedDescriptions((count) => count + 1);
       requestAnimationFrame(() => document.activeElement === document.body && focusTitle());
     }
-    sayParticipantChanged(id, Boolean(sheet?.isTyped) || Boolean(description?.matches("[data-typed]")));
+    const isDescriptionLost = Boolean(description?.matches("[data-typed]"));
+    if (!sheet) return sayParticipantChanged(id, isDescriptionLost);
+    afterSending(id, (isTextLost) => {
+      setClosedSheets((count) => count + 1);
+      sayParticipantChanged(id, isTextLost || isDescriptionLost);
+    });
   });
   const refusedTitle = refusal === "gone" ? "Não encontramos este negócio" : pageForbidden.title;
   const customer = deal && mainPartyOf(deal)?.name;

@@ -17,7 +17,7 @@ import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure"
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { useAfterRedraw } from "@/components/shared/focus-next";
-import { openSheet, sayParticipantChanged, useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
+import { afterSending, sayParticipantChanged, useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { useRefusal } from "@/features/customers/shared/api/use-refused-record";
 import { confirmsLeaving, isLeavingRefusal, leavingKey, LeavingWarning, useLeavingChanges } from "@/features/customers/shared/components/hold";
@@ -79,8 +79,10 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const isRefused = Boolean(useRefusal(deal.id, query));
   const page = useContext(SheetPage);
   useLostParticipants(loaded, query.dataUpdatedAt, () => {
-    sayParticipantChanged(deal.id, openSheet(page)?.isTyped ?? false);
-    onFinished();
+    afterSending(page, (isTextLost) => {
+      sayParticipantChanged(deal.id, isTextLost);
+      onFinished();
+    });
   });
   const version = useRef<number>(undefined);
   const missingRef = useRef<MissingHandle>(null);
@@ -92,11 +94,10 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const [unread, setUnread] = useState(false);
   const held = loaded && withoutTheDeal(loaded);
   const leaving = held && whoLeaves(held);
-  const { changes, say } = useLeavingChanges(loaded && leavingKey(held?.hold));
   const { changeParties, close, keepMissing, missing, refresh } = useClosingWrites(deal.id);
   const rootRef = useRef<HTMLDivElement>(null);
   const placeOf = useSheetPlace();
-  const { failure, attempt, finish } = useEnding({
+  const { failure, attempt, finish, isFinished } = useEnding({
     dealId: deal.id,
     forbidden: closingForbidden,
     undone: "O negócio não foi fechado",
@@ -113,6 +114,8 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   });
   const { control, formState, getValues, register, reset, setError, setFocus, setValue } = form;
   const { dirtyFields, errors, isDirty, isSubmitting } = formState;
+  const isSending = isSubmitting || isFinished;
+  const { changes, forget, say } = useLeavingChanges(loaded && leavingKey(held?.hold), isSending);
 
   const startFrom = useCallback(
     (deal: Deal) => {
@@ -131,7 +134,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
 
   const { isFresh, change } = useReadOnReturn(loaded, query.dataUpdatedAt, (now, before) => {
     // What is being sent says by itself what came of it.
-    if (isSubmitting || version.current === undefined) return;
+    if (isSending || version.current === undefined) return;
     if (hasEnded(now)) return void onReload();
     const hasNewVersion = now.version !== version.current;
     if (hasNewVersion) startFrom(now);
@@ -229,6 +232,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
         erasure_request_ids: loaded.erasure_request_ids,
         ...confirmsLeaving(held?.hold),
       };
+      forget();
       let isLeavingRefused = false;
       const answer = await attempt(
         () => close(body),
@@ -352,7 +356,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
           Não foi possível ver o que sai da imobiliária.
         </LoadFailure>
       )}
-      <LeavingWarning id={`${formId}-leaving`} changes={isSubmitting ? 0 : changes}>
+      <LeavingWarning id={`${formId}-leaving`} changes={changes}>
         {leaving && (
           <>
             O negócio fechado fica na imobiliária.{" "}
@@ -380,8 +384,8 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
         form={formId}
         describedBy={leaving ? `${formId}-leaving ${formId}-erasure` : `${formId}-erasure`}
         dirty={isDirty || typingPeople}
-        pending={isSubmitting || checking}
-        isChecking={checking}
+        pending={isSending || checking}
+        isChecking={checking && !isSending}
         pendingLabel={checking ? "Verificando…" : "Fechando…"}
       >
         Fechar negócio

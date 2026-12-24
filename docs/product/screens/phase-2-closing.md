@@ -77,6 +77,7 @@ Button "Reabrir negócio". Toast "Negócio reaberto.". The reason enters the his
   - What leaves changed: the warning of phase 4. When both happen, both are on screen and only that warning takes the focus.
   - It could not be read: "Não foi possível atualizar os dados. Tente de novo para continuar." (†, new text) with "Tentar novamente", or "Sem conexão. Dá para enviar quando a internet voltar." The sheet is not sent before that. Including a buyer or an owner goes at once, with the version read before, and answers 409 if it changed.
   - Somebody ended the deal meanwhile: the sheet closes, as in "Recarregar", with "O que você digitou não foi salvo." when something was typed.
-  - Data of who buys goes with the version just read only when the record still lacks everything that is sent and has the same issuer of the RG. **Limit:** otherwise it goes with the version read before, and the API answers 409, because what was typed could take the place of something newer.
+  - Coming back while it is still being sent: a participant that left or a deal that is no longer available closes the sheet only if the sending fails. When it works, only its own notice shows.
+  - Data of who buys goes with the version just read only when the record still lacks everything that is sent and has the same issuer of the RG and, when the address is asked, the same address in every part. **Limit:** otherwise it goes with the version read before, and the API answers 409, because what was typed could take the place of something newer.
   - Losing a deal that is not held does not read nor wait: it sends the version of the opening.
 - Closing the sheet returns focus to the card, or to the button that opened it.

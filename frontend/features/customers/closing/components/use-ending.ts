@@ -44,15 +44,22 @@ export function useEnding({
   const { refresh } = useClosingWrites(dealId);
   const [failure, setFailure] = useState<Error>();
   const finished = useRef(false);
+  // The sheet stays as if it were still sending until it goes away.
+  const [isFinished, setFinished] = useState(false);
   const placeOf = useSheetPlace();
 
-  async function leave(hasLeft = false) {
+  function end() {
     finished.current = true;
+    setFinished(true);
+  }
+
+  async function leave(hasLeft = false) {
+    end();
     await refresh(hasLeft);
   }
 
   function deliver(hold: NonNullable<Hold>, notice: ErasureNotice, hasLeft: boolean) {
-    finished.current = true;
+    end();
     const onDealPage = window.location.pathname === `/negocios/${dealId}`;
     const here = window.location.pathname + window.location.search;
     const path = hasLeft && onDealPage ? "/negocios" : inClosedSheet(rootRef.current) ? undefined : here;
@@ -61,6 +68,7 @@ export function useEnding({
 
   return {
     failure,
+    isFinished,
     async attempt<Result>(
       request: () => Promise<Result>,
       showsInField: (error: unknown) => boolean = () => false,

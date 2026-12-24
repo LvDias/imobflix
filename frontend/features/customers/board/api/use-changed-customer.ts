@@ -1,9 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import {
+  afterSending,
   changedHereSince,
   isAnonymized,
-  openSheet,
   sayDealGone,
   sayParticipantChanged,
 } from "@/features/customers/shared/api/use-lost-participants";
@@ -33,9 +33,10 @@ export function useChangedCustomer(card: DealCard | undefined, close: () => void
   // Opened again, the sheet has another card.
   const isStillOpen = useEffectEvent((before: DealCard) => card === before);
   const end = useEffectEvent((say: (isTextLost: boolean) => void) => {
-    const isTextLost = openSheet(undefined)?.isTyped ?? false;
-    close();
-    say(isTextLost);
+    afterSending(undefined, (isTextLost) => {
+      close();
+      say(isTextLost);
+    });
   });
 
   const compare = useEffectEvent(({ card: before, at }: { card: DealCard; at: number }, now: Customer | undefined) => {

@@ -54,17 +54,19 @@ export const leavingKey = (hold: Hold | null | undefined) =>
   hold ? JSON.stringify([hold.customer_leaves, hold.deal_leaves, hold.leaves_outside_deal, hold.leaving_contact_ids.toSorted()]) : "";
 
 // Counts the times that what leaves changed after it was shown, by a read (`key`) or by a refusal of the API (`say`).
-export function useLeavingChanges(key: string | undefined) {
+// What was said is over when the form is sent (`forget`), and a read says nothing while it is on its way.
+export function useLeavingChanges(key: string | undefined, isSending: boolean) {
   const [seen, setSeen] = useState(key);
   const [changes, setChanges] = useState(0);
   if (key !== undefined && key !== seen) {
     setSeen(key);
-    if (seen !== undefined) setChanges(changes + 1);
+    if (seen !== undefined && !isSending) setChanges(changes + 1);
   }
   // Whoever comes back to the page is told again only of what changed meanwhile.
-  const forget = useEffectEvent(() => setChanges(0));
-  useLayoutEffect(() => () => forget(), []);
-  return { changes, say: () => setChanges((turn) => turn + 1) };
+  const forget = () => setChanges(0);
+  const leave = useEffectEvent(forget);
+  useLayoutEffect(() => () => leave(), []);
+  return { changes, forget, say: () => setChanges((turn) => turn + 1) };
 }
 
 // With `changes` the warning is new, and takes the focus.
