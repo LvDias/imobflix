@@ -41,6 +41,7 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY` | root key of the file storage: a name of your choice, not the development one, and a secret. The API never receives it |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | the API's key, limited to the bucket: another name and another secret |
 | `AGENCY_CREATION_ENABLED` | leave out: agencies stay off. Set it to `true` only after the departure of a broker (T6) is deployed, the legal review is read and Luan gives the GO; turned off again, it also refuses repeating the creation of an agency that exists |
+| `SIGN_UP_OPEN` | leave out: anyone may sign up. Set it to `false` to close new sign-ups: only whoever opens an invitation sent to that same e-mail can sign up. Whoever has a login, or is in the middle of confirming one, goes on as before. Any other value, an empty one included, stops the API at startup. Takes effect when the API is deployed again; to open, remove it and deploy |
 | `PERSON_EVENT_RETENTION_DAYS` | leave out: nothing is erased from the record of sign-ins and account changes that each person sees. Set the number of days, 180 or more, only after the legal answer: older events are erased for good within 6 hours |
 | `EASYPANEL_PROXY` | leave out in the first deploy; see section 5 |
 | `AUTH_HMAC_KEY`, `AUTH_ENCRYPTION_KEY`, `AUTH_JWT_KEY` | three different secrets |

@@ -200,6 +200,7 @@ fn auth_context(
             web_url: "http://localhost:3000".into(),
             support_email: None,
             agency_creation_enabled: false,
+            sign_up_open: true,
             person_event_retention: None,
         },
         email_gateway,

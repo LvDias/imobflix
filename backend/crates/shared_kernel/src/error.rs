@@ -33,6 +33,8 @@ pub enum UseCaseError {
     WorkspaceChanged,
     #[error("agency unavailable")]
     AgencyUnavailable,
+    #[error("sign-up closed")]
+    SignUpClosed,
     #[error("page outdated")]
     PageOutdated,
     #[error("{0} not found")]
@@ -86,6 +88,7 @@ impl UseCaseError {
             UseCaseError::Forbidden
             | UseCaseError::WorkspaceRequired
             | UseCaseError::AgencyUnavailable
+            | UseCaseError::SignUpClosed
             | UseCaseError::WorkspaceChoiceRequired => StatusCode::FORBIDDEN,
             UseCaseError::NotFound(_) => StatusCode::NOT_FOUND,
             UseCaseError::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
@@ -158,6 +161,11 @@ impl UseCaseError {
             UseCaseError::AgencyUnavailable => (
                 "agency_unavailable",
                 "A conta de imobiliária ainda não está disponível.".into(),
+                None,
+            ),
+            UseCaseError::SignUpClosed => (
+                "sign_up_closed",
+                "O cadastro está fechado no momento. Se você recebeu um convite, abra o link do e-mail neste navegador.".into(),
                 None,
             ),
             UseCaseError::PageOutdated => (
@@ -304,6 +312,12 @@ mod tests {
                 403,
                 "agency_unavailable",
                 "A conta de imobiliária ainda não está disponível.",
+            ),
+            (
+                UseCaseError::SignUpClosed,
+                403,
+                "sign_up_closed",
+                "O cadastro está fechado no momento. Se você recebeu um convite, abra o link do e-mail neste navegador.",
             ),
             (
                 UseCaseError::PageOutdated,

@@ -37,6 +37,7 @@ pub struct AuthConfig {
     pub web_url: String,
     pub support_email: Option<Email>,
     pub agency_creation_enabled: bool,
+    pub sign_up_open: bool,
     pub person_event_retention: Option<Duration>,
 }
 

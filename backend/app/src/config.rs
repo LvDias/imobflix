@@ -73,6 +73,7 @@ impl Config {
                 agency_creation_enabled: agency_creation_enabled(
                     env::var("AGENCY_CREATION_ENABLED").ok().as_deref(),
                 )?,
+                sign_up_open: sign_up_open(env::var("SIGN_UP_OPEN").ok().as_deref())?,
                 person_event_retention: person_event_retention(
                     &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
                 )?,
@@ -246,6 +247,14 @@ fn agency_creation_enabled(value: Option<&str>) -> Result<bool, String> {
     }
 }
 
+fn sign_up_open(value: Option<&str>) -> Result<bool, String> {
+    match value {
+        None | Some("true") => Ok(true),
+        Some("false") => Ok(false),
+        Some(_) => Err("SIGN_UP_OPEN must be true or false".to_string()),
+    }
+}
+
 fn person_event_retention(days: &str) -> Result<Option<Duration>, String> {
     if days.is_empty() {
         return Ok(None);
@@ -379,6 +388,27 @@ mod tests {
         assert!(phone_code_budget(None, None, "a@example.com", false).is_ok());
         for development in [true, false] {
             assert!(phone_code_budget(None, None, "alertas", development).is_err());
+        }
+    }
+
+    #[test]
+    fn sign_up_is_open_unless_closed_exactly() {
+        for value in [None, Some("true")] {
+            assert_eq!(sign_up_open(value), Ok(true), "{value:?}");
+        }
+        assert_eq!(sign_up_open(Some("false")), Ok(false));
+        for value in ["", " ", "0", "FALSE", "off", " false"] {
+            assert!(sign_up_open(Some(value)).is_err(), "{value}");
+        }
+    }
+
+    #[test]
+    fn compose_opens_sign_up_only_when_the_variable_is_absent() {
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            assert!(compose.contains("SIGN_UP_OPEN: ${SIGN_UP_OPEN-true}"));
         }
     }
 
