@@ -3,41 +3,61 @@ pub mod contacts;
 mod data_facts;
 mod deal_names;
 pub mod deals;
+mod erasure;
+mod erasure_closings;
+mod hold_facts;
 pub mod leads;
+mod owner_notices;
+mod ownership_requests;
 pub mod places;
 mod postgres_activity_repository;
 mod postgres_checklist_repository;
+mod postgres_closing_answer_repository;
 mod postgres_contact_document_repository;
 mod postgres_contact_repository;
 mod postgres_deal_query;
 mod postgres_deal_repository;
+mod postgres_departure_repository;
+mod postgres_erasure_request_repository;
 mod postgres_follow_up_repository;
 mod postgres_label_repository;
 mod postgres_lead_form_repository;
 mod postgres_lead_repository;
+mod postgres_owner_notice_repository;
 mod postgres_ownership_repository;
+mod postgres_ownership_request_repository;
 mod postgres_privacy_repository;
 mod postgres_site_lead_repository;
 mod postgres_stage_repository;
+mod record_access;
 mod scope;
 pub mod stages;
 mod targets;
 
 pub use deal_names::{NamedDeal, deal_names};
+pub use erasure_closings::needs_answer_of;
 pub use postgres_activity_repository::PostgresActivityRepository;
 pub use postgres_checklist_repository::PostgresChecklistRepository;
+#[cfg(test)]
+pub use postgres_closing_answer_repository::TheseManagers;
+pub use postgres_closing_answer_repository::{AccountManagers, PostgresClosingAnswerRepository};
 pub use postgres_contact_document_repository::PostgresContactDocumentRepository;
 pub use postgres_contact_repository::PostgresContactRepository;
 pub use postgres_deal_query::PostgresDealQuery;
 pub use postgres_deal_repository::PostgresDealRepository;
+pub use postgres_departure_repository::PostgresDepartureRepository;
+pub use postgres_erasure_request_repository::PostgresErasureRequestRepository;
 pub use postgres_follow_up_repository::PostgresFollowUpRepository;
 pub use postgres_label_repository::PostgresLabelRepository;
 pub use postgres_lead_form_repository::PostgresLeadFormRepository;
 pub use postgres_lead_repository::PostgresLeadRepository;
+pub use postgres_owner_notice_repository::PostgresOwnerNoticeRepository;
 pub use postgres_ownership_repository::PostgresOwnershipRepository;
+pub use postgres_ownership_request_repository::PostgresOwnershipRequestRepository;
 pub use postgres_privacy_repository::PostgresPrivacyRepository;
 pub use postgres_site_lead_repository::PostgresSiteLeadRepository;
 pub use postgres_stage_repository::PostgresStageRepository;
+pub use record_access::{LastAnonymized, RecordIds, RecordLock, lock_records, records_seen};
 
 use shared_kernel::UseCaseError;
 
@@ -45,5 +65,7 @@ fn stored<T>(column: &str, value: Option<T>) -> Result<T, UseCaseError> {
     value.ok_or_else(|| UseCaseError::Internal(format!("invalid {column} in the database")))
 }
 
+#[cfg(test)]
+mod departure_columns;
 #[cfg(test)]
 mod ownership_tests;

@@ -413,14 +413,14 @@ mod tests {
         let gateway = gateway(&stub, WhatsAppMode::Baileys);
         let (_, logs) = captured_logs(async {
             for _ in 0..4 {
-                let _ = gateway.send_code(&phone(), "123456").await;
+                let _ = gateway.send_code(&phone(), "12345678").await;
             }
         })
         .await;
 
         assert!(logs.contains(&message_reference(WAMID)), "{logs}");
         assert!(logs.contains("132001"), "{logs}");
-        for secret in ["62900000000", "123456", "instance-key", WAMID] {
+        for secret in ["62900000000", "12345678", "instance-key", WAMID] {
             assert!(!logs.contains(secret), "{secret} in {logs}");
         }
     }

@@ -1,14 +1,75 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use shared_kernel::clock;
 use tokio::time::sleep;
 
+use crate::application::ports::OwnerNoticeMailer;
 use crate::application::usecases::contact_document::clean_up::CleanUpContactDocumentsUseCase;
+use crate::application::usecases::erasure::send_emails::SendErasureEmailsUseCase;
+use crate::application::usecases::erasure::settle::SettleErasuresUseCase;
+use crate::application::usecases::owner_notice::send_emails::SendOwnerNoticeEmailsUseCase;
 use crate::application::usecases::privacy::erase_kept_values::EraseKeptValuesUseCase;
 use crate::context::CustomersContext;
-use crate::infra::database::{PostgresContactDocumentRepository, PostgresPrivacyRepository};
+use crate::infra::database::{
+    PostgresContactDocumentRepository, PostgresErasureRequestRepository,
+    PostgresOwnerNoticeRepository, PostgresPrivacyRepository,
+};
 
+const EMAIL_INTERVAL: Duration = Duration::from_secs(300);
+const ERASURE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 const CLEANUP_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+
+pub fn owner_notice_emails(
+    context: &CustomersContext,
+    mailer: Arc<dyn OwnerNoticeMailer>,
+) -> SendOwnerNoticeEmailsUseCase {
+    let notices =
+        PostgresOwnerNoticeRepository::new(context.pool.clone(), context.encryption.clone());
+    SendOwnerNoticeEmailsUseCase::new(Arc::new(notices), mailer)
+}
+
+pub fn erasure_emails(
+    context: &CustomersContext,
+    mailer: Arc<dyn OwnerNoticeMailer>,
+) -> SendErasureEmailsUseCase {
+    SendErasureEmailsUseCase {
+        requests: Arc::new(PostgresErasureRequestRepository::new(context.pool.clone())),
+        mailer,
+    }
+}
+
+pub async fn send_owner_notices(context: CustomersContext, mailer: Arc<dyn OwnerNoticeMailer>) {
+    let erasures = erasure_emails(&context, mailer.clone());
+    let emails = owner_notice_emails(&context, mailer);
+    loop {
+        if let Err(error) = erasures.handle(clock::now()).await {
+            tracing::error!(%error, "erasure e-mails were not sent, will retry");
+        }
+        if let Err(error) = emails.handle(clock::now()).await {
+            tracing::error!(%error, "owner notices were not sent, will retry");
+        }
+        sleep(EMAIL_INTERVAL).await;
+    }
+}
+
+pub fn erasures(context: &CustomersContext) -> SettleErasuresUseCase {
+    SettleErasuresUseCase {
+        requests: Arc::new(PostgresErasureRequestRepository::new(context.pool.clone())),
+        members: context.members.clone(),
+        storage: context.storage.clone(),
+    }
+}
+
+pub async fn apply_erasures(context: CustomersContext) {
+    let erasures = erasures(&context);
+    loop {
+        if let Err(error) = erasures.handle(clock::now()).await {
+            tracing::error!(%error, "erasure requests were not applied, will run again");
+        }
+        sleep(ERASURE_INTERVAL).await;
+    }
+}
 
 pub async fn clean_up(context: CustomersContext) {
     let kept_values = EraseKeptValuesUseCase::new(Arc::new(PostgresPrivacyRepository::new(

@@ -7,21 +7,25 @@ use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::owner_notices::{self, Notice};
+use super::ownership_requests::{Cancelled, add_history, cancel_open};
 use super::{contacts, data_facts, stored};
 use crate::application::repositories::traits::{
     AssignmentOfContactAudit, OwnershipRepository, OwnershipReview,
 };
 use crate::application::scope::Scope;
-use crate::enterprise::entities::{Contact, DataBlock};
+use crate::enterprise::entities::{Contact, DataBlock, HistoryChange, OwnerNoticeKind};
 
 const ALREADY_ATTENDED: &str = "Esta pessoa já atende outro cadastro com este documento. Una os dois cadastros antes de trocar o responsável.";
 
-const TO_REVIEW: &str = "FROM customers.contacts c LEFT JOIN LATERAL ( \
+/// $1 is the workspace; $2, the member who brought them, or null for all.
+pub(super) const TO_REVIEW: &str = "FROM customers.contacts c LEFT JOIN LATERAL ( \
      SELECT o.id FROM customers.contacts o WHERE o.workspace_id = c.workspace_id AND o.ownership = 'agency' \
      AND o.deleted_at IS NULL AND o.transferred_at IS NULL AND o.created_at < c.created_at \
      AND (o.whatsapp = c.whatsapp OR o.document = c.document) ORDER BY o.created_at, o.id LIMIT 1 \
      ) older ON true \
-     WHERE c.workspace_id = $1 AND c.ownership = 'broker' AND c.deleted_at IS NULL AND c.transferred_at IS NULL \
+     WHERE c.workspace_id = $1 AND ($2::uuid IS NULL OR c.owner_member_id = $2) \
+     AND c.ownership = 'broker' AND c.deleted_at IS NULL AND c.transferred_at IS NULL \
      AND (c.ownership_reviewed_at IS NULL OR (older.id IS NOT NULL AND NOT c.ownership_reviewed_as_repeated))";
 
 pub struct PostgresOwnershipRepository {
@@ -76,7 +80,16 @@ impl OwnershipRepository for PostgresOwnershipRepository {
             tx.rollback().await?;
             return Ok(contact.version());
         }
-        outbox::publish(&mut tx, &audit(before)?).await?;
+        let workspace_id = scope.workspace_id();
+        let (id, kind) = (contact.id(), OwnerNoticeKind::ContactAssigned);
+        let notice = Notice::default();
+        if owner_notices::tell_owner(&mut tx, scope, id, kind, notice, clock::now()).await? {
+            let change = HistoryChange::ContactAssigned { contact_id: id };
+            add_history(&mut tx, workspace_id, scope.author_id(), change).await?;
+        }
+        let which = Cancelled::OnlyToBroker;
+        let audit = cancel_open(&mut tx, scope, contact.id(), which, audit(before)?).await?;
+        outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(contact.version() + 1)
     }
@@ -124,20 +137,23 @@ impl OwnershipRepository for PostgresOwnershipRepository {
     async fn list_reviews(
         &self,
         scope: Scope,
+        owner_member_id: Option<Uuid>,
         page: PageRequest,
     ) -> Result<(Vec<OwnershipReview>, u64), UseCaseError> {
         let mut conn = self.pool.acquire().await?;
         let total: i64 =
             sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {TO_REVIEW}")))
                 .bind(scope.workspace_id())
+                .bind(owner_member_id)
                 .fetch_one(&mut *conn)
                 .await?;
         let rows: Vec<(Uuid, String, Uuid, OffsetDateTime, Option<Uuid>)> =
             sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT c.id, c.name, c.owner_member_id, c.created_at, older.id {TO_REVIEW} \
-                 ORDER BY c.created_at DESC, c.id DESC LIMIT $2 OFFSET $3"
+                 ORDER BY c.created_at DESC, c.id DESC LIMIT $3 OFFSET $4"
             )))
             .bind(scope.workspace_id())
+            .bind(owner_member_id)
             .bind(page.limit())
             .bind(page.offset())
             .fetch_all(conn.as_mut())

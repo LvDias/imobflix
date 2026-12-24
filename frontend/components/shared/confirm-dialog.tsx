@@ -22,6 +22,7 @@ export function ConfirmDialog({
   destructive = true,
   onConfirm,
   onClosed,
+  onOpenChange,
   headingRef,
   children,
 }: {
@@ -33,12 +34,13 @@ export function ConfirmDialog({
   destructive?: boolean;
   onConfirm: () => void;
   onClosed?: () => void;
+  onOpenChange?: (open: boolean) => void;
   headingRef: React.RefObject<HTMLElement | null>;
   children?: React.ReactNode;
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   return (
-    <AlertDialog>
+    <AlertDialog onOpenChange={onOpenChange}>
       <AlertDialogTrigger asChild ref={triggerRef}>
         {trigger}
       </AlertDialogTrigger>

@@ -142,6 +142,8 @@ pub struct DealDetail {
     pub parties: Vec<PartyDetail>,
     pub leads: Vec<Lead>,
     pub created_at: OffsetDateTime,
+    /// Closing it, the reader confirms that the data of somebody asked to be erased stays.
+    pub erasure_request_ids: Vec<Uuid>,
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]

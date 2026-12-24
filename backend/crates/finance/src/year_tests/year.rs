@@ -263,7 +263,7 @@ impl Year {
                 total_installments: remaining + 5,
                 paid_installments: 5,
                 next_due_on: NEXT_INSTALLMENT,
-                due_day: BillingDay::new("next_due_on", 15).unwrap(),
+                due_day: Some(BillingDay::new("due_day", 15).unwrap()),
                 monthly_rate: (row[3] != "none").then(|| rate(row[3])),
                 ..loan_data()
             };

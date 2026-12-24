@@ -9,7 +9,16 @@ import { RecordBlock } from "@/features/customers/shared/components/record-block
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { useContactDeals } from "../api/use-record";
 
-export function FilesBlock({ contactId, ...section }: { id: string; title: string; contactId: string }) {
+export function FilesBlock({
+  contactId,
+  name,
+  ...section
+}: {
+  id: string;
+  title: string;
+  contactId: string;
+  name: string;
+}) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { query, uploadTo, reload, remove } = useFiles({ contact_id: contactId });
   const { data: deals } = useContactDeals(contactId);
@@ -23,6 +32,7 @@ export function FilesBlock({ contactId, ...section }: { id: string; title: strin
               headingRef={headingRef}
               onRemove={remove}
               onGone={reload}
+              nameOf={(file) => (file.contact_id === contactId ? name : undefined)}
               details={({ deal_id }) =>
                 deal_id && (
                   <p>

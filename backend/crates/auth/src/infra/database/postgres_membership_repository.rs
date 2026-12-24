@@ -113,7 +113,7 @@ mod tests {
 
         for (workspace_id, user_id, role, finance_granted) in [
             (workspace_a, bia, "owner", false),
-            (workspace_b, ana, "broker", false),
+            (workspace_a, ana, "broker", false),
             (workspace_b, bia, "assistant", true),
             (workspace_b, bia, "root", false),
         ] {
