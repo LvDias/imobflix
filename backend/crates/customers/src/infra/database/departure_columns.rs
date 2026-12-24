@@ -71,18 +71,18 @@ const DECIDED: &[Decided] = &[
         goes_with_a_fact: "",
         stays: "closed_on closing_id contract_url created_at deleted_at description external_reference fee_cents fee_percentage id position possible_duplicate transferred_at updated_at version workspace_id",
     },
-    Decided {
-        table: "erasure_request_emails",
-        goes: "",
-        goes_with_a_fact: "",
-        stays: "attempts contact_id day id member_id next_attempt_at sent_at workspace_id",
-    },
     // What the agency answered about its own 5 years, and who answered.
     Decided {
         table: "erasure_closings",
         goes: "",
         goes_with_a_fact: "",
         stays: "closed_by_member_id closing_id confirmed_at confirmed_by_member_id deal_id recorded_at request_id workspace_id",
+    },
+    Decided {
+        table: "erasure_request_emails",
+        goes: "",
+        goes_with_a_fact: "",
+        stays: "attempts contact_id day id member_id next_attempt_at sent_at workspace_id",
     },
     Decided {
         table: "erasure_requests",
