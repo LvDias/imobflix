@@ -1,5 +1,7 @@
-use assistant::{AssistantConfig, MODEL, Workspaces};
+use assistant::{AssistantConfig, Ceilings, MODEL, Workspaces};
 use uuid::Uuid;
+
+const MICROS: i64 = 1_000_000;
 
 pub fn assistant_config(
     read: impl Fn(&str) -> Option<String>,
@@ -12,27 +14,28 @@ pub fn assistant_config(
     if value("ANTHROPIC_API_KEY").is_none() {
         return Ok(None);
     }
-    for (name, wrong) in [
-        (
-            "ASSISTANT_MONTHLY_BUDGET_USD",
-            "ASSISTANT_MONTHLY_BUDGET_USD must be whole dollars above zero",
-        ),
-        (
-            "ASSISTANT_ACCOUNT_MONTHLY_BUDGET_USD",
-            "ASSISTANT_ACCOUNT_MONTHLY_BUDGET_USD must be whole dollars above zero",
-        ),
-    ] {
-        let budget = value(name).and_then(|value| value.parse::<u32>().ok());
-        if !budget.is_some_and(|dollars| dollars > 0) {
-            return Err(wrong);
-        }
-    }
+    let budget = |name| {
+        let dollars = value(name).and_then(|value| value.parse::<u32>().ok());
+        let dollars = dollars.filter(|dollars| *dollars > 0);
+        dollars.map(|dollars| i64::from(dollars) * MICROS)
+    };
+    let ceilings = Ceilings {
+        everyone: budget("ASSISTANT_MONTHLY_BUDGET_USD")
+            .ok_or("ASSISTANT_MONTHLY_BUDGET_USD must be whole dollars above zero")?,
+        account: budget("ASSISTANT_ACCOUNT_MONTHLY_BUDGET_USD")
+            .ok_or("ASSISTANT_ACCOUNT_MONTHLY_BUDGET_USD must be whole dollars above zero")?,
+    };
     if value("ASSISTANT_MODEL").as_deref() != Some(MODEL) {
         return Err("ASSISTANT_MODEL must be the model the accepted text speaks of");
     }
     let workspaces = value("ASSISTANT_WORKSPACES").and_then(|value| workspaces(&value));
     workspaces
-        .map(|workspaces| Some(AssistantConfig { workspaces }))
+        .map(|workspaces| {
+            Some(AssistantConfig {
+                workspaces,
+                ceilings,
+            })
+        })
         .ok_or("ASSISTANT_WORKSPACES must be * or a list of account ids")
 }
 
@@ -76,7 +79,15 @@ mod tests {
             (&format!("{ID}, {ID}"), Workspaces::Only(vec![id, id])),
         ] {
             let config = with("ASSISTANT_WORKSPACES", Some(value)).unwrap();
-            assert_eq!(config, Some(AssistantConfig { workspaces }), "{value}");
+            let ceilings = Ceilings {
+                everyone: 50_000_000,
+                account: 5_000_000,
+            };
+            let expected = AssistantConfig {
+                workspaces,
+                ceilings,
+            };
+            assert_eq!(config, Some(expected), "{value}");
         }
     }
 

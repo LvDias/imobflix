@@ -11,7 +11,7 @@ use tracing::instrument::WithSubscriber;
 use tracing::subscriber::NoSubscriber;
 
 use super::*;
-use crate::application::ports::{ReplyEnd, ToolResult, ToolUse};
+use crate::application::ports::{ReplyEnd, Told, ToolResult, ToolUse};
 
 const KEY: &str = "invented-key";
 const SECRET: &str = "Pergunta que não pode sair no log";
@@ -147,14 +147,101 @@ fn each_piece_of_the_text_is_told_as_it_arrives() {
     let mut told = Vec::new();
     let mut reading = Reading::default();
     let said = whole(text(0, &["São ", "três."]), "end_turn");
-    let mut on_text = |piece: &str| told.push(piece.to_string());
+    let mut on_text = |piece: Told<'_>| match piece {
+        Told::Text(piece) => told.push(piece.to_string()),
+        Told::Usage(usage) => panic!("{usage:?}"),
+    };
     reading.feed(said.as_bytes(), &mut on_text).unwrap();
-    let mut on_text = |piece: &str| assert_eq!(piece, "");
+    let mut on_text = |piece: Told<'_>| assert_eq!(piece, Told::Text(""));
     let tool = with_a_tool();
     Reading::default()
         .feed(tool.as_bytes(), &mut on_text)
         .unwrap();
     assert_eq!(told, ["São ", "três."]);
+}
+
+fn usage_told(events: &[Value]) -> Vec<Usage> {
+    let mut told = Vec::new();
+    let mut on_told = |piece: Told<'_>| {
+        if let Told::Usage(usage) = piece {
+            told.push(usage);
+        }
+    };
+    let body = stream(events);
+    Reading::default()
+        .feed(body.as_bytes(), &mut on_told)
+        .unwrap();
+    told
+}
+
+#[test]
+fn the_usage_is_told_at_the_start_and_with_the_output_only_at_the_end() {
+    let start = json!({ "type": "message_start", "message": { "usage": {
+        "input_tokens": 10, "cache_creation_input_tokens": 20,
+        "cache_read_input_tokens": 30, "output_tokens": 1,
+    } } });
+    let delta = |usage| json!({ "type": "message_delta", "delta": {}, "usage": usage });
+    let stop = json!({ "type": "message_stop" });
+    let first = Usage {
+        input: 10,
+        cache_write: 20,
+        cache_read: 30,
+        output: None,
+    };
+    let so_far = delta(json!({ "output_tokens": 5 }));
+    let halfway = [start.clone(), so_far.clone()];
+    assert_eq!(usage_told(&halfway), [first]);
+    let last = delta(json!({ "output_tokens": 9, "input_tokens": 12 }));
+    let whole = Usage {
+        input: 12,
+        output: Some(9),
+        ..first
+    };
+    let events = [start, so_far, last.clone(), stop.clone()];
+    assert_eq!(usage_told(&events), [first, whole]);
+    let unknown = json!({ "type": "message_start", "message": {} });
+    assert!(usage_told(&[unknown, last, stop]).is_empty());
+}
+
+#[test]
+fn a_reserve_is_never_less_than_the_price() {
+    let anthropic = Anthropic::new(KEY, vec![json!({ "name": "read_contact" })]).unwrap();
+    let usage = |input, cache_write, cache_read, output| Usage {
+        input,
+        cache_write,
+        cache_read,
+        output,
+    };
+    for (usage, price) in [
+        (usage(1, 0, 0, Some(0)), 4),
+        (usage(0, 1, 0, Some(0)), 5),
+        (usage(0, 0, 1, Some(0)), 1),
+        (usage(0, 0, 10, Some(0)), 2),
+        (usage(0, 0, 0, Some(1)), 20),
+        (usage(0, 0, 0, None), 80_000),
+    ] {
+        assert_eq!(anthropic.price(usage), price, "{usage:?}");
+    }
+
+    let question = Turn::Person("São três?".into());
+    let most = |turns: &[Turn]| anthropic.most(turns, true).unwrap();
+    let bytes = anthropic
+        .body(std::slice::from_ref(&question), true)
+        .to_string()
+        .len() as i64;
+    let dearest = usage(0, bytes, 0, None);
+    assert!(most(std::slice::from_ref(&question)) > anthropic.price(dearest));
+
+    let reply = |kind: &str, output_tokens| Turn::Reply {
+        blocks: vec![json!({ "type": kind })],
+        output_tokens,
+    };
+    let known = most(&[question.clone(), reply("thinking", Some(100))]);
+    let unknown = most(&[question.clone(), reply("thinking", None)]);
+    assert_eq!(unknown - known, 3_900 * 5);
+    for kind in ["image", "document", "a_new_block"] {
+        assert!(anthropic.most(&[reply(kind, None)], true).is_err());
+    }
 }
 
 #[test]
@@ -204,7 +291,10 @@ async fn it_sends_the_documented_request() {
         is_error,
     };
     let mut second = first.to_vec();
-    second.push(Turn::Reply(reply.blocks.clone()));
+    second.push(Turn::Reply {
+        blocks: reply.blocks.clone(),
+        output_tokens: None,
+    });
     second.push(Turn::Results(vec![
         result("use_1", false),
         result("use_2", true),
@@ -226,6 +316,11 @@ async fn it_sends_the_documented_request() {
         said("Quem é João?"),
     ] });
     assert_eq!(sent["messages"], json!([question]));
+
+    // Any of these changes the price that the reserve counts on.
+    for dearer in ["ttl", "speed", "inference_geo", "service_tier"] {
+        assert!(!sent.to_string().contains(&format!("\"{dearer}\"")));
+    }
 
     let again = &received[1].1;
     for fixed in ["system", "tools", "model"] {
@@ -277,7 +372,7 @@ async fn a_failure_is_sent_once_and_tells_neither_the_key_nor_a_text() {
         (200, endless, Duration::ZERO, "too big"),
         (500, padded, Duration::ZERO, "unknown error"),
     ];
-    for status in [400, 401, 413, 429, 500, 529] {
+    for status in [400, 401, 408, 413, 429, 500, 529] {
         cases.push((
             status,
             error.to_string(),
@@ -295,22 +390,46 @@ async fn a_failure_is_sent_once_and_tells_neither_the_key_nor_a_text() {
             .with_writer(move || writer.clone())
             .finish();
         let question = [Turn::Person(SECRET.into())];
-        let mut on_text = |_: &str| {};
+        let mut on_text = |_: Told<'_>| {};
         let asked = anthropic.reply(&question, true, &mut on_text);
         let error = asked.with_subscriber(subscriber).await.unwrap_err();
-        let UseCaseError::ExternalService(told) = &error else {
-            panic!("{error:?}");
-        };
+        let is_free = (400..500).contains(&status) && status != 408;
+        assert_eq!(error.is_free, is_free, "{status}");
+        let told = &error.reason;
         assert!(told.contains(reason), "{status} {told}");
         assert_eq!(received.lock().unwrap().len(), 1, "{status}");
         let logs = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
-        let shown = serde_json::to_string(&error.body()).unwrap();
+        let shown = UseCaseError::ExternalService(told.clone()).body();
+        let shown = serde_json::to_string(&shown).unwrap();
         for hidden in [KEY, SECRET] {
             for place in [told, &logs, &shown] {
                 assert!(!place.contains(hidden), "{status} {place}");
             }
         }
     }
+}
+
+#[tokio::test]
+async fn a_request_that_never_left_is_free_and_one_that_may_have_arrived_is_not() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let anthropic = Anthropic {
+        endpoint: format!("http://{address}/v1/messages"),
+        ..Anthropic::new(KEY, vec![]).unwrap()
+    };
+    let question = [Turn::Person("Quem é?".into())];
+    let mut on_told = |_: Told<'_>| {};
+    let hang_up = async {
+        let (connection, _) = listener.accept().await.unwrap();
+        connection.readable().await.unwrap();
+    };
+    let asked = anthropic.reply(&question, true, &mut on_told);
+    let (asked, ()) = tokio::join!(asked, hang_up);
+    assert!(!asked.unwrap_err().is_free);
+
+    drop(listener);
+    let asked = anthropic.reply(&question, true, &mut on_told).await;
+    assert!(asked.unwrap_err().is_free);
 }
 
 #[test]
