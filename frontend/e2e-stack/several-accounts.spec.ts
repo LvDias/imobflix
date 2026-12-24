@@ -453,6 +453,7 @@ function readings({ ids, book, personal }: Account) {
 
 const ofAnAgency = [
   "/api/agency-rule",
+  "/api/broker-requests",
   "/api/contacts/ownership-reviews",
   "/api/erasure-requests",
   "/api/member-departures",
