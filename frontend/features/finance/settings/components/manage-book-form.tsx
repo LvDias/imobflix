@@ -34,7 +34,7 @@ export function ManageBookForm(props: Props) {
 }
 
 function Fields({ book, members, headingRef, onClose }: Props & { members: FinanceMember[] }) {
-  const { livro, setAddress } = useFinanceAddress();
+  const { setAddress } = useFinanceAddress();
   const [opened] = useState(book);
   const form = useForm({
     resolver: zodResolver(bookSchema),
@@ -53,10 +53,9 @@ function Fields({ book, members, headingRef, onClose }: Props & { members: Finan
         description: "O livro sai da lista para todos, e não dá para desfazer. Só um livro vazio pode ser excluído.",
         confirmLabel: "Excluir livro",
         done: "Livro excluído.",
-        run: async () => {
-          await removeBook(opened.id);
-          if (livro === opened.id) await setAddress({ livro: null }, { history: "replace" });
-        },
+        run: () => removeBook(opened.id),
+        onRemoved: () =>
+          void setAddress(({ livro }) => (livro === opened.id ? { livro: null } : {}), { history: "replace" }),
       }}
       headingRef={headingRef}
       onClose={onClose}

@@ -24,6 +24,8 @@ export type Removal<Removed = unknown> = {
   confirmLabel: string;
   done: string | ((removed: Removed) => string);
   run: () => Promise<Removed>;
+  // Right after it, before the lists are read again and take the form away.
+  onRemoved?: () => void;
 };
 
 export type FieldNames = Record<string, string>;
@@ -73,14 +75,21 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   const { isDirty } = useFormState({ control: form.control });
   const reload = () => client.invalidateQueries({ queryKey: ["finance"] });
   const save = useMutation({ mutationFn: onSave, onSuccess: reload });
-  const remove = useMutation({ mutationFn: async (chosen: Removal<Removed>) => chosen.run(), onSuccess: reload });
+  const afterSuccess = useAfterSuccess();
+  const remove = useMutation({
+    mutationFn: async ({ run, onRemoved }: Removal<Removed>) => {
+      const removed = await run();
+      if (onRemoved) afterSuccess(onRemoved, onRemoved);
+      return removed;
+    },
+    onSuccess: reload,
+  });
   const saving = save.isPending || save.isSuccess;
   const removing = remove.isPending || remove.isSuccess;
   const error = save.error ?? remove.error;
 
   const placeOf = useSheetPlace();
   const describe = useLateDescription();
-  const afterSuccess = useAfterSuccess();
 
   const settleFailure = async (failure: unknown, conflict: { inList: string; elsewhere: string }) => {
     sending.current = false;

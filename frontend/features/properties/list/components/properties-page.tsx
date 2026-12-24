@@ -5,10 +5,9 @@ import { Building2, Plus, SearchX, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
-import { FormSheet, useAfterSuccess } from "@/components/shared/form-sheet";
+import { FormSheet } from "@/components/shared/form-sheet";
 import { LoadFailure } from "@/components/shared/load-failure";
 import { LoadingRows } from "@/components/shared/loading-rows";
 import { PageHeader } from "@/components/shared/page-header";
@@ -66,11 +65,9 @@ export function PropertiesPage() {
     void address.setAdding(true);
   }
 
-  const afterSuccess = useAfterSuccess();
-  function finish({ code, id }: Property) {
-    toast.success(`Imóvel cadastrado: ${code}.`);
-    const close = () => address.setAdding(false);
-    afterSuccess(() => void close().then(() => router.push(`/imoveis/${id}`)), () => void close());
+  async function goToRecord({ id }: Property) {
+    await address.setAdding(false);
+    router.push(`/imoveis/${id}`);
   }
 
   return (
@@ -227,7 +224,7 @@ export function PropertiesPage() {
           opener?.focus();
         }}
       >
-        <NewPropertyForm onCreated={finish} />
+        <NewPropertyForm onCreated={(property) => void goToRecord(property)} onClose={() => void address.setAdding(false)} />
       </FormSheet>
       <FormSheet
         title="Filtros"

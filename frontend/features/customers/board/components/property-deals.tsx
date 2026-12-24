@@ -3,9 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 import { useAfterRedraw } from "@/components/shared/focus-next";
-import { FormSheet, useAfterSuccess } from "@/components/shared/form-sheet";
+import { FormSheet } from "@/components/shared/form-sheet";
 import { Button } from "@/components/ui/button";
 import { useStageNames } from "@/features/customers/shared/api/use-stage-names";
 import { reais } from "@/features/customers/shared/components/history-text";
@@ -13,7 +12,7 @@ import { RecordBlock } from "@/features/customers/shared/components/record-block
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
 import { useCurrentUser } from "@/lib/session";
-import { useRefreshDeals, type DealCard } from "../api/use-deals";
+import { type DealCard } from "../api/use-deals";
 import { usePropertyDeals } from "../api/use-property-deals";
 import { NewDealForm, type FixedProperty } from "./new-deal-form";
 
@@ -44,9 +43,7 @@ export function CreateDeal({ property }: { property: DealProperty }) {
 function CreateButton({ property, ...button }: { property: DealProperty; variant?: "outline" }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const { show, sheet } = useSheet(buttonRef);
-  const refresh = useRefreshDeals();
   const router = useRouter();
-  const afterSuccess = useAfterSuccess();
   return (
     <>
       <Button {...button} ref={buttonRef} className="h-11 w-fit md:h-9" onClick={(event) => show(event.currentTarget)}>
@@ -56,16 +53,11 @@ function CreateButton({ property, ...button }: { property: DealProperty; variant
         <NewDealForm
           customer={null}
           property={property}
-          onCreated={async ({ id }) => {
-            toast.success("Negócio criado.");
-            const close = () => sheet.onOpenChange(false);
-            afterSuccess(() => {
-              close();
-              router.push(`/negocios/${id}`);
-            }, close);
-            // After: the first deal of the property takes this button away.
-            await refresh();
+          onCreated={({ id }) => {
+            sheet.onOpenChange(false);
+            router.push(`/negocios/${id}`);
           }}
+          onClose={() => sheet.onOpenChange(false)}
         />
       </FormSheet>
     </>

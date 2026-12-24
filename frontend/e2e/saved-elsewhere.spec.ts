@@ -291,3 +291,115 @@ for (const [what, reply, text] of [
     await expect(sheet(page, "Novo lançamento").locator("[data-slot=save-failure]")).toBeFocused();
   });
 }
+
+const discard = async (page: Page, form: Locator) => {
+  await press(form, "Cancelar");
+  await page.getByRole("button", { name: "Descartar", exact: true }).click();
+  await expect(form).toHaveCount(0);
+};
+const fillCustomer = async (page: Page, name: string) => {
+  const form = sheet(page, "Novo cliente");
+  await form.getByLabel("Nome").fill(name);
+  await form.getByLabel("WhatsApp").fill("62999990001");
+  return form;
+};
+const fillDeal = async (page: Page) => {
+  const form = sheet(page, "Novo negócio");
+  await form.getByRole("searchbox").fill("bia");
+  await press(form, /^Bia Teste/);
+  await form.getByLabel("Valor em reais (opcional)").fill("100.000,00");
+  return form;
+};
+const fillProperty = async (page: Page) => {
+  const form = sheet(page, "Cadastrar imóvel");
+  await form.getByRole("radio", { name: "Venda", exact: true }).click();
+  await form.getByLabel("Categoria").selectOption("Casa");
+  await form.getByLabel("Estado (UF)").selectOption("GO");
+  await form.getByLabel("Cidade").fill("Goiânia");
+  await form.getByLabel("Bairro").fill("Setor Inventado");
+  return form;
+};
+const dealSaved = { json: { data: { id: uuid("d1"), version: 1 } } };
+const value = "Valor em reais (opcional)";
+
+const creations = [
+  { name: "a new customer", url: "/clientes", isInAddress: true, open: "Novo cliente", fill: (page: Page) => fillCustomer(page, "Leo Inventado"), field: "Nome", text: "Rui Inventado", reply: { json: { data: contact } }, said: "Cliente cadastrado." },
+  { name: "a new deal", url: "/negocios", isInAddress: true, open: "Novo negócio", fill: fillDeal, field: value, text: "650.000,00", reply: dealSaved, said: "Negócio criado." },
+  { name: "a new property", url: "/imoveis", isInAddress: true, open: "Cadastrar imóvel", fill: fillProperty, field: "Cidade", text: "Anápolis", reply: { json: { data: property } }, said: "Imóvel cadastrado: IMV-0001." },
+  { name: "a deal created from a property", url: `/imoveis/${property.id}`, isInAddress: false, open: "Criar negócio", fill: fillDeal, field: value, text: "650.000,00", reply: dealSaved, said: "Negócio criado." },
+  { name: "a new entry", url: `/financeiro/lancamentos?${december}`, isInAddress: true, open: "Novo lançamento", fill: fillEntry, field: "Descrição", text: "Outra placa", reply: saved, said: "Lançamento salvo." },
+];
+
+for (const { name, url, isInAddress, open, fill, field, text, reply, said } of creations) {
+  test(`${name}: discarded while it is sent, and the one opened next stays with its text`, async ({ page }) => {
+    const { sent, answer } = await serve(page);
+    await page.goto(url);
+    await press(page, open);
+    const form = await fill(page);
+    await form.locator("button[type=submit]").click();
+    await expect.poll(() => sent.length).toBe(1);
+    await discard(page, form);
+    await press(page, open);
+    await form.getByLabel(field).fill(text);
+    answer.resolve(reply);
+    await expect(page.getByText(said)).toHaveCount(1);
+    await page.waitForTimeout(500);
+    await expect(page).toHaveURL((now) => now.pathname === url.split("?")[0]);
+    await expect(form.getByLabel(field)).toHaveValue(text);
+  });
+
+  if (!isInAddress) continue;
+  test(`${name}: after it was saved with the page left behind, a link that asks for the sheet opens an empty one`, async ({ page }) => {
+    const { sent, answer } = await serve(page);
+    const asking = `${url}${url.includes("?") ? "&" : "?"}novo=1`;
+    await page.goto(asking);
+    const form = await fill(page);
+    await form.locator("button[type=submit]").click();
+    await expect.poll(() => sent.length).toBe(1);
+    await go(page, "/configuracoes/perfil");
+    await expect(page).toHaveURL(/perfil/);
+    answer.resolve(reply);
+    await expect(page.getByText(said)).toHaveCount(1);
+    await go(page, asking);
+    await expect(page).toHaveURL(/novo=1/);
+    await page.waitForTimeout(500);
+    await expect(form).toHaveCount(1);
+    if (field !== value) await expect(form.getByLabel(field)).toHaveValue("");
+    await expect(form.locator("button[type=submit]")).toBeEnabled();
+    expect(sent).toHaveLength(1);
+  });
+}
+
+test("a book that was removed: the address of another page keeps its own book, and what is typed there stays", async ({ page }) => {
+  const { sent, answer } = await serve(page);
+  await page.goto("/financeiro/ajustes?secao=livros&livro=empresa");
+  await press(page, "Gerenciar Empresa");
+  await press(page, "Excluir livro");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Excluir livro" }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  await go(page, "/financeiro/lancamentos?livro=pessoal&novo=1");
+  const text = sheet(page, "Novo lançamento").getByLabel("Descrição");
+  await text.fill("Mercado");
+  answer.resolve({ json: { data: null } });
+  await expect(page.getByText("Livro excluído.")).toHaveCount(1);
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL((now) => now.searchParams.get("livro") === "pessoal" && now.searchParams.get("novo") === "1");
+  await expect(text).toHaveValue("Mercado");
+  await page.goBack();
+  await expect(page).toHaveURL((now) => now.pathname === "/financeiro/ajustes" && !now.searchParams.has("livro"));
+  await expect(page.getByRole("dialog").filter({ visible: true })).toHaveCount(0);
+});
+
+test("a customer that could not be removed is said on another page, and on the record on the way back", async ({ page }) => {
+  const { sent, answer } = await serve(page);
+  await page.goto(`/clientes/${contact.id}`);
+  await press(page, "Remover cliente");
+  await page.getByRole("alertdialog").getByRole("button", { name: /^Remover/ }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  await go(page, "/clientes");
+  await expect(page).toHaveURL(/\/clientes$/);
+  answer.resolve(failure(500, "internal"));
+  await expect(page.getByText("O envio de “Remover cliente” falhou depois que você saiu da página.")).toHaveCount(1);
+  await page.goBack();
+  await expect(page.getByRole("main").getByRole("alert").filter({ visible: true })).toContainText("O problema é nosso");
+});

@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
-import { SheetPage, useSheetPlace } from "@/components/shared/form-sheet";
+import { SheetPage, useLateFailure, useSheetPlace } from "@/components/shared/form-sheet";
 import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { shownTitle } from "@/components/shared/shown-element";
@@ -245,6 +245,7 @@ function Privacy({
   const { remove, forget } = useContactWrites();
   const isRemoved = useRef(false);
   const placeOf = useSheetPlace();
+  const saidLate = useLateFailure(undefined, "Remover cliente");
   // The page keeps the customer until the list takes its place, and nothing after that: the history may come back here.
   const leave = useEffectEvent(() => {
     if (isRemoved.current) forget(contact.id);
@@ -260,7 +261,7 @@ function Privacy({
       await remove(contact.id);
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 404)) {
-        if (error instanceof Error) setFailure(error);
+        if (!saidLate(error) && error instanceof Error) setFailure(error);
         return;
       }
     }

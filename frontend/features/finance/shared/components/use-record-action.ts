@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { useAfterSuccess, useLateDescription, useSheetPlace } from "@/components/shared/form-sheet";
 import { ApiError } from "@/lib/api/client";
 import { failureMessage, isStale } from "./record-form";
 import { recordGone } from "../messages";
@@ -16,7 +17,9 @@ export function useRecordAction<Action extends RecordAction>(onClose: () => void
     mutationFn: ({ run }: Action) => run(),
     onSuccess: reload,
   });
-  const isClosed = () => !element.current || element.current.closest("[data-state=closed]") !== null;
+  const placeOf = useSheetPlace();
+  const describe = useLateDescription();
+  const afterSuccess = useAfterSuccess();
 
   const act = async (action: Action) => {
     if (sending.current) return;
@@ -26,14 +29,16 @@ export function useRecordAction<Action extends RecordAction>(onClose: () => void
     } catch (failure) {
       sending.current = false;
       const gone = failure instanceof ApiError && failure.status === 404;
-      if (gone) toast.error(recordGone);
-      else if (isClosed() && failure instanceof Error) toast.error(failureMessage(failure));
+      const place = placeOf();
+      const late = place === "shown" ? undefined : { description: describe(place) };
+      if (gone) toast.error(recordGone, late);
+      else if (late && failure instanceof Error) toast.error(failureMessage(failure), late);
       if (failure instanceof ApiError && !isStale(failure)) await reload();
-      if (gone && !isClosed()) onClose();
+      if (gone) afterSuccess(onClose, onClose);
       return;
     }
     toast.success(action.done);
-    if (!isClosed()) onClose();
+    afterSuccess(onClose, onClose);
   };
 
   const reloadAndClose = () => {

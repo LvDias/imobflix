@@ -297,3 +297,35 @@ test("no field can be typed in before the page can keep it", async ({ page }) =>
   await page.getByRole("textbox", { name: "Nome profissional" }).fill("Ana");
   await expect(page.getByRole("textbox", { name: "Nome profissional" })).toHaveValue("Ana");
 });
+
+for (const slug of ["contato", "dados-bancarios"]) {
+  test(`${slug}: saved with the page left behind, the page on screen stays, and the way back has the step again`, async ({ page }) => {
+    await mockProfile(page, savedProfile);
+    const answer = Promise.withResolvers<void>();
+    let sent = 0;
+    await page.route(/\/api\/profile\/[a-z-]+$/, async (route) => {
+      sent += 1;
+      await answer.promise;
+      return route.fallback();
+    });
+    await page.goto(`/configuracoes/perfil?etapa=${slug}`);
+    await page.getByRole("button", { name: /^Salvar e/ }).click();
+    await expect.poll(() => sent).toBe(1);
+    await page.evaluate(() => {
+      (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push("/clientes?novo=1");
+    });
+    const name = page.getByRole("dialog", { name: "Novo cliente" }).getByLabel("Nome");
+    await name.fill("Leo Inventado");
+    answer.resolve();
+    await expect(page.getByText(slug === "contato" ? "Etapa salva." : "Perfil salvo.")).toHaveCount(1);
+    await page.waitForTimeout(500);
+    await expect(page).toHaveURL(/\/clientes\?novo=1$/);
+    await expect(name).toHaveValue("Leo Inventado");
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`etapa=${slug}$`));
+    const save = page.getByRole("button", { name: /^Salvar e/ }).filter({ visible: true });
+    await expect(save).toHaveCount(1);
+    await save.click();
+    await expect.poll(() => sent).toBe(2);
+  });
+}

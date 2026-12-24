@@ -3,10 +3,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
+import { toast } from "sonner";
 import type { z } from "zod";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheetFooter, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
 import { InternationalPhoneField } from "@/components/shared/international-phone-field";
 import { formatMoney, parseMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
@@ -23,7 +24,7 @@ import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/c
 import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
 import { toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
-import { createDeal } from "../api/use-deals";
+import { createDeal, useRefreshDeals } from "../api/use-deals";
 import { newDealSchema } from "../schemas/deal";
 
 type Customer = { id: string; name: string };
@@ -39,14 +40,18 @@ export function NewDealForm({
   customer,
   property,
   onCreated,
+  onClose,
 }: {
   customer: Customer | null;
   // The deal starts from this one, and takes its title.
   property?: FixedProperty;
-  onCreated: (deal: { id: string }) => Promise<void>;
+  onCreated: (deal: { id: string }) => void;
+  onClose: () => void;
 }) {
   const [failure, setFailure] = useState<Error>();
   const saidLate = useLateFailure();
+  const afterSuccess = useAfterSuccess();
+  const refresh = useRefreshDeals();
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
   const noOwnership = useOwnershipStart();
   const nobody = useStartsWithNobody();
@@ -99,7 +104,10 @@ export function NewDealForm({
           ...(property ? { property_id: property.id } : { property_title: property_title || null }),
           value_cents: parseMoney(value) ?? null,
         });
-        await onCreated(deal);
+        toast.success("Negócio criado.");
+        afterSuccess(() => onCreated(deal), onClose);
+        // After: the first deal of a property takes the button that opened this form away.
+        await refresh();
       } catch (error) {
         if (!saidLate(error) && !showFieldFailure(form, error, apiFields) && error instanceof Error) setFailure(error);
       }

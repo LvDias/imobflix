@@ -6,12 +6,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createParser, parseAsInteger, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 import { z } from "zod";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheet, useAfterSuccess } from "@/components/shared/form-sheet";
+import { FormSheet } from "@/components/shared/form-sheet";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { Button } from "@/components/ui/button";
@@ -123,7 +122,6 @@ export function ContactsPage() {
     void setAddress({ novo: "1" });
   }
 
-  const afterSuccess = useAfterSuccess();
   async function goToRecord(id: string) {
     await setAddress({ novo: null });
     router.push(`/clientes/${id}`);
@@ -376,11 +374,8 @@ export function ContactsPage() {
         }}
       >
         <NewContactForm
-          onCreated={(id, labelsSaved) => {
-            if (labelsSaved) toast.success("Cliente cadastrado.");
-            else toast.warning("Cliente cadastrado, mas sem as etiquetas. Adicione em Perfil e origem.");
-            afterSuccess(() => void goToRecord(id), () => void setAddress({ novo: null }));
-          }}
+          onCreated={(id) => void goToRecord(id)}
+          onClose={() => void setAddress({ novo: null })}
           onUse={(id) => void goToRecord(id)}
         />
       </FormSheet>

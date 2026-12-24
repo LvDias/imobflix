@@ -5,9 +5,10 @@ import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
 import { flushSync } from "react-dom";
 import { Controller, FormProvider, useForm, useWatch } from "react-hook-form";
+import { toast } from "sonner";
 import { AddressFields } from "@/components/shared/address-fields";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheetFooter, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
 import { MoneyField } from "@/components/shared/money-field";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
@@ -22,12 +23,19 @@ import { emptyProperty, newPropertySchema, toNewProperty, type NewPropertyValues
 
 const purposes = keysOf(purposeLabels).map((value) => ({ value, label: purposeLabels[value] }));
 
-export function NewPropertyForm({ onCreated }: { onCreated: (property: Property) => void }) {
+export function NewPropertyForm({
+  onCreated,
+  onClose,
+}: {
+  onCreated: (property: Property) => void;
+  onClose: () => void;
+}) {
   const id = useId();
   const [actionId] = useState(() => crypto.randomUUID());
   const [more, setMore] = useState(false);
   const [failure, setFailure] = useState<Error>();
   const saidLate = useLateFailure();
+  const afterSuccess = useAfterSuccess();
   const { register: registerProperty } = usePropertyWrites();
   const form = useForm<NewPropertyValues>({ resolver: zodResolver(newPropertySchema), defaultValues: emptyProperty });
   const { control, formState, register } = form;
@@ -44,7 +52,9 @@ export function NewPropertyForm({ onCreated }: { onCreated: (property: Property)
       const body = toNewProperty(values, actionId);
       if (!body) return;
       try {
-        onCreated(await registerProperty(body));
+        const property = await registerProperty(body);
+        toast.success(`Imóvel cadastrado: ${property.code}.`);
+        afterSuccess(() => onCreated(property), onClose);
       } catch (error) {
         if (saidLate(error)) return;
         showMore();
