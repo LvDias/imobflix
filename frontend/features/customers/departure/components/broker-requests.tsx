@@ -12,6 +12,7 @@ import { LoadFailure } from "@/features/customers/shared/components/load-failure
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
 import { useBrokerRequests, type BrokerRequest } from "../api/use-record";
 import { BrokerRequestSheet, type BrokerRequestAction } from "./broker-request-sheet";
+import { copyErased } from "./departure-texts";
 import { Section } from "./held-deals";
 import { titleRef } from "./title-ref";
 import { useFocusWhenAnswered } from "./use-focus-when-answered";
@@ -125,7 +126,7 @@ function Item({
   request: BrokerRequest;
   onAct: (action: BrokerRequestAction, opener: HTMLElement) => void;
 }) {
-  const { kind, customer_name, broker_name, left_on, recorded_on, place, note, is_late, contact_id } = request;
+  const { kind, customer_name, broker_name, left_on, recorded_on, place, note, is_late, contact_id, is_copy_erased } = request;
   const isErasure = kind === "erasure";
   const button = (action: BrokerRequestAction, label: string, variant?: "outline") => (
     <Button
@@ -153,7 +154,7 @@ function Item({
           Registrado por {broker_name ?? "um corretor"} em {formatDay(recorded_on)}. Saiu da imobiliária em{" "}
           {formatDay(left_on)}.
         </p>
-        <p>{places[place]}</p>
+        <p>{is_copy_erased ? copyErased : places[place]}</p>
         {note && <p className="whitespace-pre-line">O que corrigir: {note}</p>}
       </div>
       {place === "held" && (
