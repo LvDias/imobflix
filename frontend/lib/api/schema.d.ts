@@ -8139,7 +8139,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: it needs no request, one is already open, or the one before fell and this one needs the file */
+            /** @description refused, with the message to show: it needs no request, who brought the customer left the agency, one is already open, or the one before fell and this one needs the file */
             409: {
                 headers: {
                     [name: string]: unknown;

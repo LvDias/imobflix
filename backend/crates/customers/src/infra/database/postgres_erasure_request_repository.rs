@@ -28,6 +28,8 @@ use crate::enterprise::entities::{
 use crate::enterprise::value_objects::{DocumentKind, retention};
 
 const NOT_NEEDED: &str = "Este apagamento não precisa de pedido. Faça direto na ficha.";
+const BROKER_LEFT: &str =
+    "Quem trouxe este cliente saiu da imobiliária. Ainda não dá para abrir este pedido.";
 const ALREADY_OPEN: &str = "Já existe um pedido aberto para apagar isto.";
 const NEEDS_THE_DOCUMENT: &str =
     "O pedido anterior foi contestado. Anexe o pedido escrito da pessoa para pedir de novo.";
@@ -367,6 +369,17 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         };
         if !is_of_broker(&mut tx, workspace_id, contact_id, broker, target).await? {
             return refuse(NOT_NEEDED);
+        }
+        // Who left has no page to contest in yet, and silence would erase.
+        let has_left: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM customers.departures WHERE workspace_id = $1 AND member_id = $2)",
+        )
+        .bind(workspace_id)
+        .bind(broker)
+        .fetch_one(&mut *tx)
+        .await?;
+        if has_left {
+            return refuse(BROKER_LEFT);
         }
         let deal_ids = lock_deals(&mut tx, workspace_id, contact_id).await?;
         let closed_on = last_closing(&mut tx, workspace_id, contact_id, &deal_ids).await?;

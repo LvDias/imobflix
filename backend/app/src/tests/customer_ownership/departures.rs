@@ -892,6 +892,29 @@ async fn a_request_to_erase_a_held_customer_also_erases_what_would_go(pool: PgPo
 }
 
 #[sqlx::test(migrations = false)]
+async fn no_request_to_erase_is_opened_about_who_left_without_a_way_to_contest(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let ([_, _, held], goes, of_ana) = held_customers(&pool, &router, &app).await;
+    let password: (&str, &[u8]) = ("current_password", PASSWORD.as_bytes());
+    let reason: (&str, &[u8]) = ("reason", b"A pessoa pediu");
+    let block: (&str, &[u8]) = ("block", b"profession");
+    let before = snapshot(&pool).await;
+    for fields in [vec![reason, password], vec![reason, password, block]] {
+        let (status, answer) =
+            erasure_requests::ask_to_erase(&router, &of_ana, held, &fields).await;
+        assert_eq!(
+            (status, &answer["error"]["code"]),
+            (409, &json!("refused")),
+            "{answer}"
+        );
+        let (status, _) = erasure_requests::ask_to_erase(&router, &of_ana, goes, &fields).await;
+        assert_eq!(status, 404);
+    }
+    assert_eq!(snapshot(&pool).await, before);
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_export_of_a_held_customer_has_the_old_value_once_and_not_the_departure(pool: PgPool) {
     let app = app_role_pool(&pool).await;
     let router = router(app.clone());
