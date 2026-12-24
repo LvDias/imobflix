@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export function focusNext(row: HTMLElement, target: HTMLElement | null) {
   const { activeElement } = document;
@@ -52,4 +52,23 @@ export function useLandingAfterRow(
       setTimeout(landAfter, 0, row, rowAfter(row), headingRef);
     };
   }, [headingRef, rowRef]);
+}
+
+// The button and the notice of a failure take the place of each other: who had the focus in the one that leaves
+// goes to the one that arrives in the same drawing.
+export function useKeptFocus() {
+  const hadFocus = useRef(false);
+  useEffect(() => {
+    hadFocus.current = false;
+    return () => {
+      hadFocus.current = false;
+    };
+  });
+  return useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return;
+    if (hadFocus.current) button.focus();
+    return () => {
+      hadFocus.current = document.activeElement === button;
+    };
+  }, []);
 }
