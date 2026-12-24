@@ -88,9 +88,12 @@ for (const { how, isAgency, act } of [
     });
 
     await test.step("the account reads that each one was cancelled, by who changed the member", async () => {
+      const { id: ana } = await get<Schemas["CurrentUserDto"]>(context, "/me");
       const cancelled = async () =>
-        (await auditRecords(context)).filter(({ entity, action }) => entity === "invitation" && action === "deleted").length;
-      await expect.poll(cancelled).toBe(2);
+        (await auditRecords(context))
+          .filter(({ entity, action }) => entity === "invitation" && action === "deleted")
+          .map(({ actor_id }) => actor_id);
+      await expect.poll(cancelled).toEqual([ana, ana]);
     });
 
     await test.step("who was already on the page does not get in", async () => {

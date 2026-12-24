@@ -18,7 +18,8 @@ const docker = (...args: string[]) =>
  */
 export const resetLimits = () =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-qc",
-    "DELETE FROM auth.rate_limits WHERE scope NOT LIKE 'app.file_uploads%'");
+    // The whole table at once: row by row it could cross with a request that holds the row of the IP.
+    "BEGIN; LOCK TABLE auth.rate_limits IN EXCLUSIVE MODE; DELETE FROM auth.rate_limits WHERE scope NOT LIKE 'app.file_uploads%'; COMMIT");
 
 export const databaseDump = () =>
   docker("exec", `${project}-postgres-1`, "pg_dump", "-U", "imobflix", "--data-only", "--inserts", "imobflix");
