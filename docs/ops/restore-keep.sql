@@ -295,6 +295,7 @@ CALL pg_temp.replace_rows('assistant.messages', 'w.conversation_id IN (SELECT id
 CALL pg_temp.replace_rows('assistant.conversation_records', 'w.conversation_id IN (SELECT id FROM assistant.conversations)');
 -- Every call, also of an account that was lost: the general ceiling adds them all.
 CALL pg_temp.replace_rows('assistant.model_calls');
+CALL pg_temp.replace_rows('assistant.spend_warnings');
 
 -- Properties: the removed ones as they are now, with their history, and what was emptied. A code is never given twice.
 DO $$ BEGIN

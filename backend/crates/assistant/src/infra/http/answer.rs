@@ -1,4 +1,5 @@
 use std::convert::Infallible;
+use std::sync::Arc;
 
 use axum::body::Body;
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
@@ -8,6 +9,7 @@ use serde::Serialize;
 use shared_kernel::UseCaseError;
 use tokio::sync::mpsc;
 use tokio::task::JoinError;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::conversation::ConversationMessageDto;
@@ -18,9 +20,9 @@ const NO_ANSWER: &str = "A ajuda com IA não respondeu. Tente de novo em instant
 const REFUSED: &str = "A IA não respondeu a este pedido. Tente perguntar de outro jeito.";
 const CUT: &str = "A resposta parou no meio. Tente de novo.";
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-enum SubjectDto {
+pub(super) enum AnswerSubjectDto {
     Contacts,
     Deals,
     FollowUps,
@@ -29,15 +31,15 @@ enum SubjectDto {
     Budgets,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
-enum AnswerEventDto {
+pub(super) enum AnswerEventDto {
     Started {
         conversation_id: Uuid,
         question: ConversationMessageDto,
     },
     Consulting {
-        subject: SubjectDto,
+        subject: AnswerSubjectDto,
     },
     Lines {
         text: String,
@@ -66,12 +68,12 @@ impl From<AnswerEvent> for AnswerEventDto {
             },
             AnswerEvent::Consulting(subject) => Self::Consulting {
                 subject: match subject {
-                    Subject::Contacts => SubjectDto::Contacts,
-                    Subject::Deals => SubjectDto::Deals,
-                    Subject::FollowUps => SubjectDto::FollowUps,
-                    Subject::Finance => SubjectDto::Finance,
-                    Subject::Charges => SubjectDto::Charges,
-                    Subject::Budgets => SubjectDto::Budgets,
+                    Subject::Contacts => AnswerSubjectDto::Contacts,
+                    Subject::Deals => AnswerSubjectDto::Deals,
+                    Subject::FollowUps => AnswerSubjectDto::FollowUps,
+                    Subject::Finance => AnswerSubjectDto::Finance,
+                    Subject::Charges => AnswerSubjectDto::Charges,
+                    Subject::Budgets => AnswerSubjectDto::Budgets,
                 },
             },
             AnswerEvent::Lines(text) => Self::Lines { text },
@@ -109,12 +111,12 @@ impl From<Asked> for AnswerEventDto {
 /// stored is an ordinary error of the API. The answer runs in a task of its own, so that closing
 /// the response stops it and still keeps what had been shown.
 pub async fn answer_lines(
-    ask: AskUseCase,
-    session: impl ChatSession + 'static,
+    ask: Arc<AskUseCase>,
+    session: Box<dyn ChatSession>,
     request: AskRequest,
 ) -> Result<Response, UseCaseError> {
     let (events, mut receiver) = mpsc::unbounded_channel();
-    let task = tokio::spawn(async move { ask.handle(&session, request, &events).await });
+    let task = tokio::spawn(async move { ask.handle(&*session, request, &events).await });
     let Some(started) = receiver.recv().await else {
         return Err(match task.await {
             Ok(Err(error)) => error,

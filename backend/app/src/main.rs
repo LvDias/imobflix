@@ -1,4 +1,3 @@
-#[cfg(test)]
 mod assistant_chat;
 mod assistant_config;
 mod assistant_members;
@@ -21,6 +20,7 @@ mod owner_notice_mailer;
 mod passwords;
 mod personal_books;
 mod property_members;
+mod spend_mailer;
 mod storage;
 mod terms_routes;
 mod uploads;
@@ -29,6 +29,7 @@ use std::error::Error;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
+use assistant::SpendMailer;
 use auth::AuthContext;
 use customers::{CustomersContext, SiteFormLimits};
 use finance::FinanceContext;
@@ -44,6 +45,7 @@ use crate::limits::AuthLimiter;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::passwords::AuthPasswords;
+use crate::spend_mailer::EmailSpendMailer;
 use crate::storage::PublicUrlStorage;
 
 #[tokio::main]
@@ -77,11 +79,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .init();
     }
 
-    let assistant = assistant_config::assistant_config(|name| std::env::var(name).ok())
-        .unwrap_or_else(|wrong| {
-            tracing::error!(wrong, "the chat stays off");
-            None
-        });
+    let chat = assistant_config::chat(|name| std::env::var(name).ok()).unwrap_or_else(|wrong| {
+        tracing::error!(%wrong, "the chat stays off");
+        None
+    });
     let pool = PgPoolOptions::new().connect(&config.database_url).await?;
 
     tokio::spawn(dispatcher::run(
@@ -103,6 +104,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
         email_gateway: config.gateways.email.clone(),
         web_url: config.auth.web_url.clone(),
     };
+    if let Some(chat) = &chat {
+        let mailer = chat.alert_email.as_ref().map(|to| {
+            Arc::new(EmailSpendMailer {
+                to: to.address().into(),
+                email_gateway: config.gateways.email.clone(),
+            }) as Arc<dyn SpendMailer>
+        });
+        let ceilings = chat.config.ceilings;
+        tokio::spawn(assistant::warn_of_spend(pool.clone(), ceilings, mailer));
+    }
     let auth = AuthContext::new(
         pool.clone(),
         config.auth,
@@ -138,7 +149,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Arc::new(charge_mailer),
     ));
     tokio::spawn(assistant::clean_up(pool.clone()));
-    let router = http::router(pool, auth, customers, assistant, config.upload_limits);
+    let router = http::router(pool, auth, customers, chat, config.upload_limits);
     axum::serve(
         listener,
         router.into_make_service_with_connect_info::<SocketAddr>(),

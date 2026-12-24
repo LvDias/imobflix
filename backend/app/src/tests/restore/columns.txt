@@ -5,6 +5,7 @@ assistant.messages: answer_to author body conversation_id created_at has_outside
 assistant.model_calls: answer_id business_day cache_read_tokens cache_write_tokens charged_micros id input_tokens model output_tokens reserved_micros settled_at started_at user_id workspace_id
 assistant.person_acceptances: accepted_at id member_id text_version workspace_id
 assistant.personal_book_choices: chosen_at enabled id member_id workspace_id
+assistant.spend_warnings: month warned_at
 audit.records: action actor_id changes channel entity entity_id event_id id occurred_at workspace_id
 auth.broker_profiles: agency bank_account bank_account_type bank_branch bank_details_version bank_name cities city complement contact_version created_at creci_card_key creci_card_workspace_id creci_number creci_state creci_status creci_type creci_version district document document_type experience full_name identification_version languages neighborhoods phones photo_key photo_workspace_id pix_key pix_key_type position presentation presentation_version professional_name service_area_version social_links specialties state street street_number updated_at user_id website zip_code
 auth.contact_changes: address address_normalized channel created_at session_id user_id

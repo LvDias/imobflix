@@ -15,6 +15,7 @@ const off: Assistant = {
   enabled_at: null,
   enabled_by_name: null,
   personal_books: null,
+  used_percent: null,
 };
 
 async function serve(page: Page, given: Partial<Assistant> = {}) {

@@ -23,9 +23,9 @@ The chat acts as the signed-in person, in the channel `assistant`. Three locks, 
 
 ## Asking
 
-`AskUseCase` is the only loop of question, tools and answer. It has three ports, `Model`, `ChatTools` and `ChatSession`, implemented in `app`. **No route calls it yet (A5b).**
+`AskUseCase` is the only loop of question, tools and answer. It has three ports, `Model`, `ChatTools` and `ChatSession`, implemented in `app`. `POST /assistant/messages` is the only route that calls it. `http::closed_api` gives the tools an API that is already closed and does not have this route, so the chat never asks itself.
 
-- `sender` reads session, role, server, choice of the owner and acceptance again before the question, each tool and each send. Nothing is kept between them.
+- `sender` reads session, role, server, choice of the owner and acceptance again before the question, each tool and each send. Nothing is kept between them. Before the answer is stored, session, active account and role are read once more: when one of them ended, nothing is stored.
 - `read_at` is taken before the tool is called. The links and the audit go in before the result reaches the model, and `ensure_open` reads the conversation again before each send: a customer anonymized in between stops it. A conversation that is not open takes no question.
 - Only records that the person sees are linked, and only from calls that worked. A customer named inside a deal that this person cannot open is covered by the deal.
 - A result goes as data, with its origin, never as something the person said. At most 8 calls for each question; then the model is told to answer with what it has.
@@ -36,12 +36,12 @@ The chat acts as the signed-in person, in the channel `assistant`. Three locks, 
 `Anthropic` is the only client of the model, over `reqwest` and against a server of the test: no test calls the real one.
 
 - It sends each request once: each one may be charged.
-- The key lives in a header marked as sensitive. The kind of an error goes to the log, never its message, which may repeat what was sent.
+- The key lives in a header marked as sensitive. The kind of an error goes to the log, never its message, which may repeat what was sent. The spend limit of the Console comes as a 400 like any wrong request, and only its message tells them apart: the log says `spend limit reached at Anthropic`, and the person gets the ordinary `no_answer`.
 - Instructions and tools never change during an answer, because the model refuses its own reasoning when they do. The date goes as a message.
 - A reply of more than 1 MB, also an error, is dropped there and counts as a failure.
 - A tool runs only when the stop reason is `tool_use`. A reply without its last event is a failure, not an answer.
 - `MODEL` has no fallback: another model would answer under terms that the accepted text does not describe.
-- `app/src/assistant_chat.rs` joins the loop to the real session and tools. It is compiled only for tests until the route exists.
+- `app/src/assistant_chat.rs` joins the loop to the real session and tools. `assistant_config::chat` builds the client from the key, which goes nowhere else; the tests put an invented model in its place.
 
 ### What it costs
 
@@ -50,6 +50,8 @@ Every send reserves its highest cost in `assistant.model_calls` before it goes o
 - `Model::most` counts one token for each byte of the request, plus the output of the earlier steps, whose reasoning costs more than its bytes, plus 4,000 tokens of answer. Known limit: near a ceiling a long conversation may be refused when a short one would still fit, because a byte counts much more than it costs. A block that is not text has no such count, so it is refused: images and PDF need their own formula (A6). The prices are beside `MODEL`; change them together. The test of the request forbids what would make it dearer (`ttl`, `speed`, `inference_geo`).
 - `reserve` adds and stores in one short transaction, under one lock for everybody, never held during the request to Anthropic. Without the lock in 2 seconds it refuses.
 - Ceilings of the calendar month in São Paulo: everybody (`ASSISTANT_MONTHLY_BUDGET_USD`), the account (`ASSISTANT_ACCOUNT_MONTHLY_BUDGET_USD`) and the person, who has the same as an account, added across all of theirs. The three answer with the same `monthly_limit_reached`: a difference would tell somebody else's spend. Only the log says which.
+- `GET /assistant` gives the owner `used_percent`: what this account spent and reserved in the month over its ceiling, rounded down, at most 100. It never adds another account, not even of the same person, and everybody else gets null. No answer has an amount in money.
+- `assistant::warn_of_spend` checks every 5 minutes, only with the chat configured: at 80% of the ceiling of everybody it writes an error to the log and sends one e-mail to `ASSISTANT_ALERT_EMAIL`, if there is one, with no account and no amount. `spend_warnings` keeps the month already warned of, so a restart does not repeat it; a failed e-mail goes again. Raising the ceiling in the same month does not warn again.
 - 30 questions a day for each person, in all their accounts (`daily_limit_reached`). A question refused by a ceiling does not count; one that Anthropic refused does, and so does one whose reserve was given back because the chat or the conversation closed before the send. The number is a constant.
 - 60,000 stored characters close a conversation to new questions (`conversation_too_long`, 409, because waiting does not help). Two questions at the same time may pass it by a little.
 - What is charged: the real cost when the reply ends; the real input plus the longest answer when it stops halfway and Anthropic had told the input; zero for a 4xx, except 408, and for what never left: a reserve that was not sent, or no connection to Anthropic; the whole reserve otherwise, also when the server dies before settling. Known limit: 5xx and 529 stay charged, so an outage at Anthropic spends the ceilings. **To confirm in the Console with the first real refusal:** that every 4xx is free, which the documentation does not say.
@@ -58,7 +60,7 @@ Every send reserves its highest cost in `assistant.model_calls` before it goes o
 
 ### The answer by lines
 
-`answer_lines` turns a question into `application/x-ndjson`: one JSON object in each line, with `type`. What fails before the question is stored is an ordinary error of the API, with its status. After that the status is always 200, and the last line is `done` or `error`. A response that ends without either was cut.
+`POST /assistant/messages` takes `question` and, to go on with a conversation, `conversation_id`. `answer_lines` turns it into `application/x-ndjson`: one JSON object in each line, with `type`. What fails before the question is stored is an ordinary error of the API, with its status. After that the status is always 200, and the last line is `done` or `error`. A response that ends without either was cut.
 
 | `type` | Fields | What the screen does |
 |---|---|---|

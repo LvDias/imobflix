@@ -70,9 +70,16 @@ impl Model for OneTool {
 }
 
 /// Says two lines and, when it hangs, never ends.
-struct TwoLines {
+pub(super) struct TwoLines {
     hangs: bool,
     has_said: Mutex<bool>,
+}
+
+pub(super) fn two_lines(hangs: bool) -> Arc<TwoLines> {
+    Arc::new(TwoLines {
+        hangs,
+        has_said: Mutex::default(),
+    })
 }
 
 #[async_trait]
@@ -127,7 +134,7 @@ fn context_of(pool: &PgPool, auth: &AuthContext) -> AssistantContext {
     let members = Arc::new(AuthFinanceMembers(auth.clone()));
     AssistantContext {
         pool: pool.clone(),
-        config: assistant_on(),
+        config: assistant_on().map(|chat| chat.config),
         members: Arc::new(AuthAssistantMembers(auth.clone())),
         records: Arc::new(AccountRecords {
             pool: pool.clone(),
@@ -157,19 +164,17 @@ async fn an_answer_comes_by_lines_and_closing_it_keeps_what_was_shown(pool: PgPo
             question: question.into(),
         };
         let tools = Arc::new(ApiTools { api: api(&pool) });
-        answer_lines(context.ask(tools, model), session, request).await
+        answer_lines(
+            Arc::new(context.ask(tools, model)),
+            Box::new(session),
+            request,
+        )
+        .await
     };
-    let model = |hangs| {
-        Arc::new(TwoLines {
-            hangs,
-            has_said: Mutex::default(),
-        })
-    };
-
-    let refused = ask(model(false), " ").await;
+    let refused = ask(two_lines(false), " ").await;
     assert!(matches!(refused, Err(UseCaseError::Validation { .. })));
 
-    let response = ask(model(false), "Pergunta inventada").await.unwrap();
+    let response = ask(two_lines(false), "Pergunta inventada").await.unwrap();
     assert_eq!(response.headers()["content-type"], "application/x-ndjson");
     let body = axum::body::to_bytes(response.into_body(), 100_000).await;
     let body = String::from_utf8(body.unwrap().to_vec()).unwrap();
@@ -195,7 +200,7 @@ async fn an_answer_comes_by_lines_and_closing_it_keeps_what_was_shown(pool: PgPo
         assert_eq!(answer["answer_to"], messages[0]["id"]);
     }
 
-    let hanging = model(true);
+    let hanging = two_lines(true);
     let response = ask(hanging.clone(), "Pergunta parada").await.unwrap();
     while !*hanging.has_said.lock().unwrap() {
         tokio::task::yield_now().await;
@@ -244,10 +249,7 @@ async fn with_new_terms_pending_each_person_reads_and_erases_their_own_and_canno
     turn_on(&before, &session).await;
     let user = session_of(&pool, owner.user_id).await;
     let ask = async |auth: AuthContext, conversation_id: Option<Uuid>| {
-        let model = Arc::new(TwoLines {
-            hangs: false,
-            has_said: Mutex::default(),
-        });
+        let model = two_lines(false);
         let context = context_of(&pool, &auth);
         let session = SignedInSession {
             auth,
@@ -259,7 +261,12 @@ async fn with_new_terms_pending_each_person_reads_and_erases_their_own_and_canno
             question: "Pergunta inventada".into(),
         };
         let tools = Arc::new(ApiTools { api: api(&pool) });
-        let answer = answer_lines(context.ask(tools, model.clone()), session, request).await;
+        let answer = answer_lines(
+            Arc::new(context.ask(tools, model.clone())),
+            Box::new(session),
+            request,
+        )
+        .await;
         let body = match answer {
             Ok(response) => axum::body::to_bytes(response.into_body(), 100_000).await,
             Err(error) => return Err((error, *model.has_said.lock().unwrap())),
@@ -403,4 +410,84 @@ async fn each_tool_is_linked_and_audited_before_the_model_sees_its_result(pool: 
     let (elsewhere, found) = ask("list_books", &json!({}), Uuid::now_v7()).await;
     assert!(matches!(elsewhere, Err(UseCaseError::WorkspaceChanged)));
     assert_eq!(found, None);
+}
+
+/// The route as the page calls it: status, content type and one value for each line.
+async fn ask_by_the_route(
+    web: &Router,
+    session: &str,
+    question: &Value,
+) -> (u16, String, Vec<Value>) {
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/assistant/messages")
+        .header("content-type", "application/json")
+        .header("sec-fetch-site", "same-origin")
+        .header(header::COOKIE, session)
+        .body(Body::from(question.to_string()))
+        .unwrap();
+    let response = web.clone().oneshot(request).await.unwrap();
+    let status = response.status().as_u16();
+    let kind = response.headers()["content-type"].to_str().unwrap().into();
+    let body = to_bytes(response.into_body(), 100_000).await.unwrap();
+    let body = String::from_utf8(body.to_vec()).unwrap();
+    let lines = body.lines().map(|line| serde_json::from_str(line).unwrap());
+    (status, kind, lines.collect())
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_page_asks_only_after_the_acceptance_and_only_in_its_own_open_conversation(
+    pool: PgPool,
+) {
+    let app = app_role_pool(&pool).await;
+    let web = router(app.clone());
+    let ana = Person::ana(&pool).await.sign_in(&web).await;
+    let bia = Person::bia(&pool, "owner").await.sign_in(&web).await;
+    let question = json!({ "question": "Pergunta inventada" });
+    let messages = async || -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM assistant.messages")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+
+    let on = json!({ "enabled": true, "text_version": 1 });
+    let refused = async |expected: u16, session: &str, question: &Value| {
+        let (status, _, answer) = ask_by_the_route(&web, session, question).await;
+        assert_eq!(status, expected, "{answer:?}");
+        answer[0]["error"]["code"].clone()
+    };
+    assert_eq!(refused(401, "", &question).await, "unauthorized");
+    assert_eq!(refused(409, &ana, &question).await, "conflict");
+    let (status, _) = call(&web, &ana, "PUT", "/api/assistant", on).await;
+    assert_eq!(status, 200);
+    assert_eq!(refused(409, &ana, &question).await, "conflict");
+    turn_on(&web, &ana).await;
+    turn_on(&web, &bia).await;
+    for invalid in [json!({}), json!({ "question": " " })] {
+        refused(422, &ana, &invalid).await;
+    }
+    assert_eq!(messages().await, 0);
+
+    let (status, kind, lines) = ask_by_the_route(&web, &ana, &question).await;
+    assert_eq!((status, kind.as_str()), (200, "application/x-ndjson"));
+    let kinds: Vec<_> = lines.iter().map(|line| line["type"].clone()).collect();
+    assert_eq!(kinds, ["started", "lines", "done"]);
+    let id = lines[0]["conversation_id"].clone();
+    let again = json!({ "conversation_id": id, "question": "Outra pergunta" });
+    assert_eq!(ask_by_the_route(&web, &ana, &again).await.0, 200);
+    assert_eq!(messages().await, 4);
+
+    assert_eq!(refused(404, &bia, &again).await, "not_found");
+    sqlx::query(
+        "INSERT INTO assistant.conversation_records (workspace_id, conversation_id, kind, record_id, read_at) \
+         SELECT workspace_id, id, 'contact', $1, now() FROM assistant.conversations",
+    )
+    .bind(Uuid::now_v7())
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(refused(409, &ana, &again).await, "conflict");
+    assert_eq!(messages().await, 4);
+    app.close().await;
 }

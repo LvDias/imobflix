@@ -372,6 +372,26 @@ async fn a_failure_is_sent_once_and_tells_neither_the_key_nor_a_text() {
         (200, endless, Duration::ZERO, "too big"),
         (500, padded, Duration::ZERO, "unknown error"),
     ];
+    for (status, message, code) in [
+        (
+            400,
+            "You have reached your specified API usage limits",
+            None,
+        ),
+        (
+            400,
+            "You have reached your specified workspace API usage limits",
+            None,
+        ),
+        (429, "", Some("enforced_spend_limit_reached")),
+    ] {
+        let message = format!("{message}. {SECRET}");
+        let error = json!({ "type": "error", "error": {
+            "type": "invalid_request_error", "message": message, "details": { "error_code": code },
+        } });
+        let reason = "spend limit reached at Anthropic";
+        cases.push((status, error.to_string(), Duration::ZERO, reason));
+    }
     for status in [400, 401, 408, 413, 429, 500, 529] {
         cases.push((
             status,
@@ -399,6 +419,8 @@ async fn a_failure_is_sent_once_and_tells_neither_the_key_nor_a_text() {
         assert!(told.contains(reason), "{status} {told}");
         assert_eq!(received.lock().unwrap().len(), 1, "{status}");
         let logs = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
+        let is_spend_limit = reason.starts_with("spend limit");
+        assert_eq!(logs.contains("spend limit"), is_spend_limit, "{logs}");
         let shown = UseCaseError::ExternalService(told.clone()).body();
         let shown = serde_json::to_string(&shown).unwrap();
         for hidden in [KEY, SECRET] {
