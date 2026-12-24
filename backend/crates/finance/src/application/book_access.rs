@@ -54,7 +54,7 @@ impl BookAccess {
             .await
     }
 
-    async fn viewer(&self, actor: &Actor) -> Result<BookViewer, UseCaseError> {
+    pub(crate) async fn viewer(&self, actor: &Actor) -> Result<BookViewer, UseCaseError> {
         actor.require(ACCESS_PERMISSION)?;
         if actor.require(MANAGE_PERMISSION).is_ok() {
             return Ok(BookViewer::Owner);

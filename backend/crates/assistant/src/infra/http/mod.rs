@@ -1,3 +1,5 @@
+mod conversation;
+
 use std::sync::Arc;
 
 use axum::extract::State;
@@ -19,7 +21,14 @@ use crate::enterprise::entities::{AssistantStatus, TEXT_VERSION};
 use crate::infra::database::PostgresSettingsRepository;
 
 #[derive(OpenApi)]
-#[openapi(paths(get_assistant, choose_assistant, accept_assistant_text))]
+#[openapi(paths(
+    get_assistant,
+    choose_assistant,
+    accept_assistant_text,
+    conversation::list_assistant_conversations,
+    conversation::get_assistant_conversation,
+    conversation::erase_assistant_conversation
+))]
 pub struct ApiDoc;
 
 #[derive(Clone)]
@@ -31,10 +40,12 @@ struct SettingsState {
 }
 
 pub fn router(context: AssistantContext) -> Router {
+    let conversations = conversation::router(&context);
     let AssistantContext {
         pool,
         config,
         members,
+        ..
     } = context;
     let settings = Arc::new(PostgresSettingsRepository::new(pool));
     let state = SettingsState {
@@ -55,6 +66,7 @@ pub fn router(context: AssistantContext) -> Router {
         .route("/assistant", get(get_assistant).put(choose_assistant))
         .route("/assistant/acceptances", post(accept_assistant_text))
         .with_state(state)
+        .merge(conversations)
 }
 
 #[derive(Serialize, ToSchema)]

@@ -4,7 +4,12 @@ mod enterprise;
 mod infra;
 
 pub use application::members::{AssistantMember, AssistantMembers};
+pub use application::records::{AssistantRecords, RecordsLock};
+pub use application::repositories::traits::{ConversationRepository, Stored, Writer};
 pub use context::{AssistantConfig, AssistantContext, Workspaces};
+pub use enterprise::entities::{
+    Author, Conversation, ConversationStatus, LinkedRecord, Message, RecordKind,
+};
 pub use infra::http::{ApiDoc, router};
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {

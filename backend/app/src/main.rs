@@ -1,5 +1,6 @@
 mod assistant_config;
 mod assistant_members;
+mod assistant_records;
 mod channel_routes;
 mod charge_mailer;
 mod config;

@@ -59,9 +59,13 @@ async fn only_the_owner_turns_it_on_and_without_the_key_it_does_not_exist(pool: 
     let without_the_key = http::router(pool.clone(), auth, customers, None);
     let without_the_key = showing_the_active_account(without_the_key);
     let acceptances = format!("{URI}/acceptances");
+    let conversation = format!("{URI}/conversations/{}", Uuid::now_v7());
     for (method, uri, body) in [
         ("GET", URI, json!({})),
         ("PUT", URI, on),
+        ("GET", "/api/assistant/conversations?page=x", json!({})),
+        ("GET", conversation.as_str(), json!({})),
+        ("DELETE", conversation.as_str(), json!({})),
         ("PUT", URI, json!({ "enabled": "x" })),
         ("POST", acceptances.as_str(), json!([])),
         ("POST", acceptances.as_str(), json!({ "text_version": 1 })),

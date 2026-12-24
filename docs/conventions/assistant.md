@@ -32,3 +32,12 @@ The chat acts as the signed-in person, in the channel `assistant`. Three locks, 
 ## Tests
 
 `app/src/tests/assistant_locks.rs` sends each documented write as the chat, without lock 1, and compares the whole database before and after. A new write of finance needs a case there, or the test fails: it goes first as the chat (403) and then as the owner (2xx), which proves that the body was valid. A write that can be saved without a difference is also sent with exactly what is stored. A write that names a personal book answers 404, because the book does not exist in the chat, so lock 3 is not reached there. Each of them also goes with books of the company only, and answers 403. The exception is an expense paid with personal money that names the personal book it came from: it exists only with one. When the owner can turn that book on, send them all with it on and expect 403.
+
+## Conversations
+
+- A conversation belongs to the membership, not to the login. Somebody else's answers 404, also to the owner. While the chat is off, each person still lists, reads and erases their own.
+- `conversation_records` keeps the ids of customers, deals and books. Link them **before** the result of a tool goes to Anthropic, and only the ids of calls that worked and that the person sees at that moment.
+- The status is computed at each read, never stored, so a merge, a removal or an anonymization writes nothing here. The most closed record decides: `unavailable` (the person no longer sees it: erase only) wins over `read_only` (anonymized, or a personal book: read and erase, never continue).
+- A merged customer answers as the one that stayed. A removed record counts as live. An unknown id is hidden, like the one of another account.
+- `ConversationRepository::add` is the only way to store a message in an existing conversation. It locks the people that stayed after a merge, in order of id, reads every link again, and only then locks the conversation. Order: people, then conversation, never deals. Anonymized or erased meanwhile: nothing is stored.
+- Erasing deletes the rows, and it is not audited: the audit shows the owner what the chat read, not what a person did with their own conversations.

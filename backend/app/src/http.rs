@@ -16,6 +16,7 @@ use sqlx::PgPool;
 use utoipa::{OpenApi, ToSchema};
 
 use crate::assistant_members::AuthAssistantMembers;
+use crate::assistant_records::AccountRecords;
 use crate::channel_routes;
 use crate::deals::CustomersDealDirectory;
 use crate::finance_members::AuthFinanceMembers;
@@ -87,6 +88,10 @@ fn routes(
         pool: pool.clone(),
         config: assistant,
         members: Arc::new(AuthAssistantMembers(auth.clone())),
+        records: Arc::new(AccountRecords {
+            pool: pool.clone(),
+            finance: finance.clone(),
+        }),
     };
     Router::new()
         .route("/health", get(health))

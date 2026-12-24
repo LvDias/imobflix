@@ -5,6 +5,9 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::application::members::AssistantMembers;
+use crate::application::records::AssistantRecords;
+use crate::application::repositories::traits::ConversationRepository;
+use crate::infra::database::PostgresConversationRepository;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Workspaces {
@@ -22,6 +25,14 @@ pub struct AssistantContext {
     pub pool: PgPool,
     pub config: Option<AssistantConfig>,
     pub members: Arc<dyn AssistantMembers>,
+    pub records: Arc<dyn AssistantRecords>,
+}
+
+impl AssistantContext {
+    pub fn conversation_repository(&self) -> Arc<dyn ConversationRepository> {
+        let (pool, records) = (self.pool.clone(), self.records.clone());
+        Arc::new(PostgresConversationRepository::new(pool, records))
+    }
 }
 
 impl AssistantConfig {

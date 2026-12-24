@@ -1,18 +1,27 @@
 use std::sync::Arc;
 
+use shared_kernel::{Actor, UseCaseError};
 use sqlx::PgPool;
+use uuid::Uuid;
 
 use crate::application::book_access::BookAccess;
 use crate::application::ports::{DealDirectory, FinanceMembers};
 use crate::application::repositories::traits::{
-    BookRepository, CommissionRepository, EntryRepository, TransferRepository,
+    BookRepository, BookViewer, CommissionRepository, EntryRepository, TransferRepository,
 };
 use crate::application::usecases::charge::ChargeDesk;
 use crate::application::usecases::commission::CommissionDesk;
+use crate::enterprise::value_objects::BookKind;
 use crate::infra::database::{
     PostgresBookRepository, PostgresChargeRepository, PostgresCommissionRepository,
     PostgresEntryListRepository, PostgresEntryRepository, PostgresTransferRepository,
 };
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SeenBook {
+    pub id: Uuid,
+    pub is_personal: bool,
+}
 
 #[derive(Clone)]
 pub struct FinanceContext {
@@ -35,6 +44,35 @@ impl FinanceContext {
             deals: Some(deals),
             ..self
         }
+    }
+
+    /// The ones among `ids` that this person may open on screen. A removed book counts as live.
+    pub async fn books_seen(
+        &self,
+        actor: &Actor,
+        ids: &[Uuid],
+    ) -> Result<Vec<SeenBook>, UseCaseError> {
+        let member_id = match self.book_access().viewer(actor).await {
+            Ok(BookViewer::Owner) => None,
+            Ok(BookViewer::Member(id)) => Some(id),
+            Err(UseCaseError::Forbidden) => return Ok(Vec::new()),
+            Err(error) => return Err(error),
+        };
+        let seen: Vec<(Uuid, bool)> = sqlx::query_as(
+            "SELECT b.id, b.kind = $4 FROM finance.books b WHERE b.workspace_id = $1 \
+             AND b.id = ANY ($2) AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM finance.book_access a \
+             WHERE a.workspace_id = b.workspace_id AND a.book_id = b.id AND a.member_id = $3))",
+        )
+        .bind(actor.workspace_id())
+        .bind(ids)
+        .bind(member_id)
+        .bind(BookKind::Personal.as_str())
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(seen
+            .into_iter()
+            .map(|(id, is_personal)| SeenBook { id, is_personal })
+            .collect())
     }
 
     pub(crate) fn book_access(&self) -> BookAccess {

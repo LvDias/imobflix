@@ -1,0 +1,330 @@
+use std::time::Duration;
+
+use assistant::{
+    AssistantContext, Author, ConversationRepository, LinkedRecord, Message, RecordKind, Stored,
+    Writer,
+};
+use tokio::time::sleep;
+
+use super::assistant_locks::contexts;
+use super::customer_ownership::{agency, member_of, register};
+use super::*;
+use crate::assistant_members::AuthAssistantMembers;
+use crate::assistant_records::AccountRecords;
+
+const URI: &str = "/api/assistant/conversations";
+
+struct Desk {
+    pool: PgPool,
+    repository: Arc<dyn ConversationRepository>,
+}
+
+fn message(author: Author, body: &str) -> Message {
+    Message {
+        id: Uuid::now_v7(),
+        author,
+        body: body.into(),
+        created_at: clock::now(),
+    }
+}
+
+impl Desk {
+    fn new(pool: &PgPool) -> Self {
+        let (auth, _) = contexts(pool);
+        let members = Arc::new(AuthFinanceMembers(auth.clone()));
+        let context = AssistantContext {
+            pool: pool.clone(),
+            config: assistant_on(),
+            members: Arc::new(AuthAssistantMembers(auth)),
+            records: Arc::new(AccountRecords {
+                pool: pool.clone(),
+                finance: FinanceContext::new(pool.clone(), members),
+            }),
+        };
+        Self {
+            pool: pool.clone(),
+            repository: context.conversation_repository(),
+        }
+    }
+
+    async fn start(&self, writer: Writer, records: &[(RecordKind, Uuid)]) -> Uuid {
+        let question = message(Author::Person, "Pergunta inventada");
+        let id = self.repository.start(writer, &question).await.unwrap();
+        let records: Vec<_> = records
+            .iter()
+            .map(|(kind, id)| LinkedRecord {
+                kind: *kind,
+                id: *id,
+            })
+            .collect();
+        for _ in 0..2 {
+            let linked = self.repository.link(writer, id, &records).await.unwrap();
+            assert_eq!(linked, Stored::Yes);
+        }
+        id
+    }
+
+    async fn answer(&self, writer: Writer, id: Uuid) -> Stored {
+        let answer = message(Author::Assistant, "Resposta inventada");
+        self.repository.add(writer, id, &answer).await.unwrap()
+    }
+
+    async fn rows(&self) -> [i64; 3] {
+        let rows: (i64, i64, i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM assistant.conversations), \
+             (SELECT count(*) FROM assistant.messages), \
+             (SELECT count(*) FROM assistant.conversation_records)",
+        )
+        .fetch_one(&self.pool)
+        .await
+        .unwrap();
+        [rows.0, rows.1, rows.2]
+    }
+}
+
+async fn writer(pool: &PgPool, person: &Person) -> Writer {
+    Writer {
+        workspace_id: person.workspace_id,
+        member_id: member_of(pool, person).await,
+    }
+}
+
+async fn read(web: &Router, session: &str, id: Uuid) -> (Value, usize) {
+    let (status, answer) = get_as(web, session, &format!("{URI}/{id}")).await;
+    assert_eq!(status, 200, "{answer}");
+    let messages = answer["data"]["messages"].as_array().unwrap().len();
+    let (_, listed) = get_as(web, session, URI).await;
+    let mut listed = listed["data"].as_array().unwrap().iter();
+    let listed = listed.find(|listed| listed["id"] == json!(id)).unwrap();
+    assert_eq!(listed["status"], answer["data"]["status"]);
+    (listed["status"].clone(), messages)
+}
+
+async fn change(pool: &PgPool, sql: &'static str, ids: &[Uuid]) {
+    let query = sqlx::query(sql).bind(ids);
+    assert!(query.execute(pool).await.unwrap().rows_affected() > 0);
+}
+
+const ANONYMIZE: &str = "UPDATE customers.contacts SET anonymized_at = now(), deleted_at = now() \
+     WHERE id = ANY ($1)";
+
+#[sqlx::test(migrations = false)]
+async fn a_conversation_opens_only_for_who_wrote_it_and_is_erased_for_good(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let web = router(app.clone());
+    let (_, [owner, broker, _]) = agency(&pool).await;
+    let desk = Desk::new(&app);
+    let [owner_session, session] = [owner.sign_in(&web).await, broker.sign_in(&web).await];
+    let contact = register(&web, &session, "Cliente Inventado", Some("me")).await;
+    let mine = writer(&pool, &broker).await;
+    let id = desk.start(mine, &[(RecordKind::Contact, contact)]).await;
+    assert_eq!(desk.answer(mine, id).await, Stored::Yes);
+    assert_eq!(read(&web, &session, id).await, (json!("open"), 2));
+
+    let of_the_owner = writer(&pool, &owner).await;
+    assert_eq!(desk.answer(of_the_owner, id).await, Stored::Erased);
+    let uri = format!("{URI}/{id}");
+    for (method, uri) in [
+        ("GET", uri.as_str()),
+        ("DELETE", &uri),
+        ("GET", "/api/assistant/conversations/x"),
+    ] {
+        let (status, _) = call(&web, &owner_session, method, uri, json!({})).await;
+        assert_eq!(status, 404, "{method} {uri}");
+    }
+    let (_, listed) = get_as(&web, &owner_session, URI).await;
+    assert_eq!(
+        (&listed["data"], &listed["meta"]["total"]),
+        (&json!([]), &json!(0))
+    );
+    assert_eq!(desk.rows().await, [1, 2, 1]);
+
+    let (status, _) = call(&web, &session, "DELETE", &uri, json!({})).await;
+    assert_eq!(status, 204);
+    assert_eq!(desk.rows().await, [0, 0, 0]);
+    assert_eq!(desk.answer(mine, id).await, Stored::Erased);
+    let again = LinkedRecord {
+        kind: RecordKind::Contact,
+        id: contact,
+    };
+    let linked = desk.repository.link(mine, id, &[again]).await.unwrap();
+    assert_eq!(linked, Stored::Erased);
+    assert_eq!(desk.rows().await, [0, 0, 0]);
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn losing_the_customer_closes_it_and_an_anonymization_never_opens_it_again(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let web = router(pool.clone());
+    let (_, [owner, before, after]) = agency(&pool).await;
+    let desk = Desk::new(&pool);
+    let mut sessions = Vec::new();
+    for person in [&owner, &before, &after] {
+        sessions.push(person.sign_in(&web).await);
+    }
+    let contact = register(&web, &sessions[1], "Cliente Inventado", Some("me")).await;
+    let link = [(RecordKind::Contact, contact)];
+    let mut conversations = Vec::new();
+    for person in [&owner, &before, &after] {
+        let writer = writer(&pool, person).await;
+        conversations.push((writer, desk.start(writer, &link).await));
+    }
+    let check = async |expected: [(&str, usize); 3]| {
+        for ((session, (_, id)), (status, messages)) in
+            sessions.iter().zip(&conversations).zip(expected)
+        {
+            let found = read(&web, session, *id).await;
+            assert_eq!(found, (json!(status), messages));
+        }
+    };
+    check([("open", 1), ("open", 1), ("unavailable", 0)]).await;
+
+    let members = [contact, conversations[2].0.member_id];
+    change(
+        &pool,
+        "UPDATE customers.contacts SET owner_member_id = $1[2], assignee_member_id = $1[2] WHERE id = $1[1]",
+        &members,
+    )
+    .await;
+    check([("open", 1), ("unavailable", 0), ("open", 1)]).await;
+    change(
+        &pool,
+        "UPDATE customers.contacts SET deleted_at = now() WHERE id = ANY ($1)",
+        &[contact],
+    )
+    .await;
+    check([("open", 1), ("unavailable", 0), ("open", 1)]).await;
+    change(&pool, ANONYMIZE, &[contact]).await;
+    check([("read_only", 1), ("unavailable", 0), ("read_only", 1)]).await;
+    for (writer, id) in &conversations {
+        assert_eq!(desk.answer(*writer, *id).await, Stored::Anonymized);
+    }
+
+    let uri = format!("{URI}/{}", conversations[1].1);
+    let (status, _) = call(&web, &sessions[1], "DELETE", &uri, json!({})).await;
+    assert_eq!(status, 204);
+    assert_eq!(desk.rows().await, [2, 2, 2]);
+
+    let came_back = [conversations[2].0.member_id, Uuid::now_v7()];
+    change(
+        &pool,
+        "UPDATE auth.members SET id = $1[2] WHERE id = $1[1]",
+        &came_back,
+    )
+    .await;
+    let (_, listed) = get_as(&web, &sessions[2], URI).await;
+    assert_eq!(listed["data"], json!([]));
+    assert_eq!(desk.rows().await, [2, 2, 2]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_answer_that_waited_for_an_anonymization_or_an_erasure_is_not_stored(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let web = router(app.clone());
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&web).await;
+    let desk = Desk::new(&app);
+    let mine = writer(&pool, &ana).await;
+    let contact = register(&web, &session, "Cliente Inventado", None).await;
+    let link = [(RecordKind::Contact, contact)];
+    let hold = async || {
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query("SELECT id FROM customers.contacts WHERE id = $1 FOR UPDATE")
+            .bind(contact)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx
+    };
+
+    let erased = desk.start(mine, &link).await;
+    let waited = hold().await;
+    let (answer, ()) = tokio::join!(desk.answer(mine, erased), async {
+        sleep(Duration::from_millis(300)).await;
+        assert!(desk.repository.erase(mine, erased).await.unwrap());
+        waited.rollback().await.unwrap();
+    });
+    assert_eq!(answer, Stored::Erased);
+    assert_eq!(desk.rows().await, [0, 0, 0]);
+
+    let linked = desk.start(mine, &link).await;
+    let mut anonymization = hold().await;
+    let (answer, ()) = tokio::join!(desk.answer(mine, linked), async {
+        sleep(Duration::from_millis(300)).await;
+        sqlx::query(ANONYMIZE)
+            .bind([contact])
+            .execute(&mut *anonymization)
+            .await
+            .unwrap();
+        anonymization.commit().await.unwrap();
+    });
+    assert_eq!(answer, Stored::Anonymized);
+    assert_eq!(desk.rows().await, [1, 1, 1]);
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_book_without_access_closes_and_a_personal_one_only_stops(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let web = router(pool.clone());
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "finance").await;
+    change(
+        &pool,
+        "UPDATE auth.members SET workspace_id = $1[1] WHERE user_id = $1[2]",
+        &[ana.workspace_id, bia.user_id],
+    )
+    .await;
+    let bia = Person {
+        workspace_id: ana.workspace_id,
+        ..bia
+    };
+    let sessions = [ana.sign_in(&web).await, bia.sign_in(&web).await];
+    let desk = Desk::new(&pool);
+    let writers = [writer(&pool, &ana).await, writer(&pool, &bia).await];
+    let mut books = Vec::new();
+    for kind in ["business", "personal"] {
+        let body = json!({ "action_id": Uuid::now_v7(), "name": kind, "kind": kind });
+        let (status, book) = call(&web, &sessions[0], "POST", "/api/finance/books", body).await;
+        assert_eq!(status, 201, "{book}");
+        books.push(
+            book["data"]["id"]
+                .as_str()
+                .unwrap()
+                .parse::<Uuid>()
+                .unwrap(),
+        );
+    }
+    let mut conversations = Vec::new();
+    for book in &books {
+        for writer in writers {
+            conversations.push(desk.start(writer, &[(RecordKind::Book, *book)]).await);
+        }
+    }
+    let check = async |expected: [&str; 4]| {
+        for ((id, session), status) in conversations
+            .iter()
+            .zip(sessions.iter().cycle())
+            .zip(expected)
+        {
+            assert_eq!(read(&web, session, *id).await.0, json!(status));
+        }
+    };
+    check(["open", "unavailable", "read_only", "unavailable"]).await;
+    change(
+        &pool,
+        "INSERT INTO finance.book_access (workspace_id, book_id, member_id) \
+         SELECT $1[1], book, $1[2] FROM unnest($1[3:4]) book",
+        &[ana.workspace_id, writers[1].member_id, books[0], books[1]],
+    )
+    .await;
+    check(["open", "open", "read_only", "read_only"]).await;
+    change(
+        &pool,
+        "UPDATE finance.books SET deleted_at = now() WHERE id = ANY ($1)",
+        &books[..1],
+    )
+    .await;
+    check(["open", "open", "read_only", "read_only"]).await;
+}

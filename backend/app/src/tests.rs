@@ -30,6 +30,7 @@ use crate::limits::AuthLimiter;
 use crate::members::AuthMemberDirectory;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
+mod assistant_conversations;
 mod assistant_locks;
 mod assistant_reading;
 mod assistant_settings;
@@ -1395,6 +1396,8 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "UPDATE billing.plans SET monthly_price_cents = 0",
         "UPDATE assistant.account_choices SET enabled = true",
         "DELETE FROM assistant.person_acceptances",
+        "UPDATE assistant.messages SET body = 'x'",
+        "UPDATE assistant.conversations SET member_id = id",
         "SELECT * FROM auth._sqlx_migrations",
         "ALTER TABLE audit.records ADD COLUMN x INT",
         "ALTER TABLE audit.records DISABLE TRIGGER ALL",
