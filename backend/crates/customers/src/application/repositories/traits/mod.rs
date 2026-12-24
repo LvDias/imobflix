@@ -75,7 +75,7 @@ pub use lost_file_repository::{
     FileOfWhoLeft, FilesOfWhoLeft, Loss, LostFileRepository, LostReason,
 };
 pub use original_term_repository::{
-    CopyOutside, FileOutside, OriginalTermRepository, SharedFiles, StoredFile,
+    CopyOutside, FileOutside, LostSharedFile, OriginalTermRepository, SharedFiles, StoredFile,
 };
 pub use owner_notice_repository::{NoticeReader, OwnerNoticeRepository};
 pub use ownership_repository::{AssignmentOfContactAudit, OwnershipRepository, OwnershipReview};

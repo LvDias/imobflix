@@ -319,16 +319,18 @@ docker exec <api> /usr/local/bin/app lost-files accept <departure_id> <contact_i
 ```
 
 - **`lost`:** nobody has it. The command refuses while the agency still has the original, which has to be copied as in 2.
-- **`by-hand`:** the agency gave it to the broker. Only with a confirmation in writing of the owner or of an administrator of the agency, kept outside the repository: there the original still opens, and it will be erased.
+- **`by-hand`:** the agency gave it to the broker. Only with a confirmation in writing of the owner or of an administrator of the agency, kept outside the repository: there the original still opens, and it will be erased. The confirmation says which files. **With `--arrived`, `by-hand` covers every missing file:** use it only when the written confirmation names each file that `show` lists with `original ok`, and each one was given.
 - One `--file` for each file. Another one missing later still holds.
-- Who already arrived has no ids any more: `--arrived <how many>` in place of `--file`, with the number that `show` gives. `show` also lists the originals with the name of a missing one.
+- Who already arrived has no ids any more: `--arrived <how many>` in place of `--file`, with the number that `show` gives. `show` also lists the originals with the name of a missing one. `lost` is refused while any of them opens, even when it is another file with the same name: do not answer `by-hand` to get past it. Give that original to the broker as well, with the confirmation in writing, or leave the copy where it is.
 - `--decided-by` is who operates, never a customer. It stays in the database, and not in the log.
 
-**Nothing is erased by the command.** It holds only 24 hours later, and the operation gets an e-mail with the ids and that hour. A customer whose file was already read that day is read again only on the next one. Then the customer arrives, and the broker reads the name of the file among the ones that were missing; the copy of the agency goes by its term, with all its other rules. A file that is found meanwhile is delivered, and a changed one never is. Until the copy goes, take the decision back with the id that `accept` and `show` give:
+**Nothing is erased by the command.** It holds only 24 hours later, and the operation gets an e-mail with the ids and that hour. A customer whose file was already read that day is read again only on the next one. Then the customer arrives, and the broker reads the name of the file among the ones that were missing; the copy of the agency goes by its term, with all its other rules. A file that is found meanwhile is delivered, and a changed one never is. Before erasing, the routine looks again for the original of a file decided as `lost`: if the agency has it after all, or the storage does not answer, nothing is erased and the daily e-mail goes on. Then take the decision back and copy the original as in 2. The decision is of one customer: a file with no customer named that passes on to the package of another one needs a new decision there. Until the copy of the customer goes, take the decision back with the id that `accept` and `show` give:
 
 ```
 docker exec <api> /usr/local/bin/app lost-files undo <decision_id>
 ```
+
+After that `undo` is refused, even if a file with no customer named is still in the deal. Taking a decision back sends no e-mail: write it in the diary.
 
 ## Rehearse
 

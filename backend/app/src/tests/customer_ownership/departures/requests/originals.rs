@@ -93,7 +93,7 @@ impl Asked {
     }
 
     /// In the folder of the agency.
-    async fn files_of_the_agency(&self) -> usize {
+    pub async fn files_of_the_agency(&self) -> usize {
         let agency = "SELECT workspace_id::text FROM customers.departures LIMIT 1";
         let agency = text(&self.pool, agency).await.parse().unwrap();
         let files = self.context.storage.list(agency, "contact-documents");

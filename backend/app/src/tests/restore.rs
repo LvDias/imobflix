@@ -309,6 +309,13 @@ async fn a_lost_contest_of_who_left_is_asked_again(pool: PgPool) {
             "5 cancelled -20 0 t",
         ]
     );
+    let live: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM customers.departure_losses WHERE ended_at IS NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(live, 0, "one undone since the backup would hold again");
 }
 
 #[test]
