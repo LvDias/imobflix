@@ -17,6 +17,7 @@ mod members;
 mod owner_notice_mailer;
 mod passwords;
 mod personal_books;
+mod property_members;
 mod storage;
 mod terms_routes;
 mod uploads;
@@ -150,7 +151,8 @@ async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     billing::migrate(pool).await?;
     customers::migrate(pool).await?;
     finance::migrate(pool).await?;
-    assistant::migrate(pool).await
+    assistant::migrate(pool).await?;
+    properties::migrate(pool).await
 }
 
 async fn grant_app_role(pool: &PgPool) -> Result<(), sqlx::Error> {

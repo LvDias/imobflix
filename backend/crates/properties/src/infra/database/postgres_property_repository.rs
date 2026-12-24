@@ -1,0 +1,531 @@
+use async_trait::async_trait;
+use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, outbox};
+use sqlx::{AssertSqlSafe, PgConnection, PgPool};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use super::property_row::{DATA_COLUMNS, PropertyRow, bind_data, columns, placeholders, stored};
+use crate::application::repositories::traits::{
+    AddressMatch, HistoryEvent, HistoryLine, PricedLine, PropertyAddress, PropertyChange,
+    PropertyFilter, PropertyRepository, PropertySort, RemovedProperty, StatePlaces, StoredProperty,
+};
+use crate::enterprise::entities::{PriceChange, Property, PropertyRecord, property_code};
+use crate::enterprise::value_objects::{Category, HistoryKind, PriceKind, Section, Status};
+
+const MATCH_LIMIT: i64 = 5;
+const PRICE: &str = "CASE WHEN $3::text = 'rent' THEN p.rent_cents ELSE p.sale_price_cents END";
+const AREA: &str = "coalesce(p.private_area, p.total_area * \
+     CASE WHEN p.category IN ('smallholding', 'country_place', 'farm') THEN 10000 ELSE 1 END)";
+const HISTORY: &str = "SELECT id, kind, from_status, to_status, sections, NULL::text AS price_kind, \
+     NULL::bigint AS from_cents, NULL::bigint AS to_cents, changed_by_member_id, changed_at \
+     FROM properties.history WHERE workspace_id = $1 AND property_id = $2 \
+     UNION ALL SELECT id, 'price_changed', NULL, NULL, '{}'::text[], kind, from_cents, to_cents, \
+     changed_by_member_id, changed_at \
+     FROM properties.price_changes WHERE workspace_id = $1 AND property_id = $2";
+
+pub struct PostgresPropertyRepository {
+    pool: PgPool,
+}
+
+impl PostgresPropertyRepository {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+
+    async fn find_one(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+        is_removed: bool,
+    ) -> Result<Option<StoredProperty>, UseCaseError> {
+        let sql = format!(
+            "SELECT {} FROM properties.properties p WHERE p.workspace_id = $1 AND p.id = $2 \
+             AND (p.deleted_at IS NOT NULL) = $3",
+            columns()
+        );
+        let row: Option<PropertyRow> = sqlx::query_as(AssertSqlSafe(sql))
+            .bind(workspace_id)
+            .bind(id)
+            .bind(is_removed)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.map(TryInto::try_into).transpose()
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct HistoryRow {
+    kind: String,
+    from_status: Option<String>,
+    to_status: Option<String>,
+    sections: Vec<String>,
+    price_kind: Option<String>,
+    from_cents: Option<i64>,
+    to_cents: Option<i64>,
+    changed_by_member_id: Uuid,
+    changed_at: OffsetDateTime,
+}
+
+impl HistoryRow {
+    fn price(&self) -> Result<PriceChange, UseCaseError> {
+        let kind = self.price_kind.as_deref().and_then(PriceKind::parse);
+        Ok(PriceChange {
+            kind: stored("price_changes.kind", kind)?,
+            from_cents: self.from_cents,
+            to_cents: self.to_cents,
+        })
+    }
+
+    fn event(&self) -> Result<HistoryEvent, UseCaseError> {
+        let status = |value: &Option<String>| {
+            let status = value.as_deref().and_then(Status::parse);
+            stored("history.status", status)
+        };
+        if self.price_kind.is_some() {
+            return Ok(HistoryEvent::PriceChanged(self.price()?));
+        }
+        Ok(
+            match stored("history.kind", HistoryKind::parse(&self.kind))? {
+                HistoryKind::Registered => HistoryEvent::Registered,
+                HistoryKind::Removed => HistoryEvent::Removed,
+                HistoryKind::Restored => HistoryEvent::Restored,
+                HistoryKind::StatusChanged => HistoryEvent::StatusChanged {
+                    from: status(&self.from_status)?,
+                    to: status(&self.to_status)?,
+                },
+                HistoryKind::Updated => HistoryEvent::Updated(
+                    self.sections
+                        .iter()
+                        .map(|value| stored("history.sections", Section::parse(value)))
+                        .collect::<Result<_, _>>()?,
+                ),
+            },
+        )
+    }
+}
+
+async fn record_prices(
+    conn: &mut PgConnection,
+    prices: Vec<PriceChange>,
+    property: &PropertyRecord,
+    member_id: Uuid,
+) -> Result<(), UseCaseError> {
+    for price in prices {
+        sqlx::query(
+            "INSERT INTO properties.price_changes (id, workspace_id, property_id, kind, \
+             from_cents, to_cents, changed_by_member_id, changed_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, now())",
+        )
+        .bind(Uuid::now_v7())
+        .bind(property.workspace_id)
+        .bind(property.id)
+        .bind(price.kind.as_str())
+        .bind(price.from_cents)
+        .bind(price.to_cents)
+        .bind(member_id)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
+async fn record_event(
+    conn: &mut PgConnection,
+    kind: HistoryKind,
+    before: &Property,
+    after: &Property,
+    member_id: Uuid,
+) -> Result<(), UseCaseError> {
+    let sections = before.data().changed_sections(after.data());
+    if kind == HistoryKind::Updated && sections.is_empty() {
+        return Ok(());
+    }
+    let status =
+        |of: &Property| (kind == HistoryKind::StatusChanged).then(|| of.record().status.as_str());
+    sqlx::query(
+        "INSERT INTO properties.history (id, workspace_id, property_id, kind, from_status, \
+         to_status, sections, changed_by_member_id, changed_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())",
+    )
+    .bind(Uuid::now_v7())
+    .bind(after.record().workspace_id)
+    .bind(after.record().id)
+    .bind(kind.as_str())
+    .bind(status(before))
+    .bind(status(after))
+    .bind(
+        sections
+            .iter()
+            .map(|section| section.as_str())
+            .collect::<Vec<_>>(),
+    )
+    .bind(member_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+fn filtered() -> String {
+    format!(
+        "FROM properties.properties p WHERE p.workspace_id = $1 AND p.deleted_at IS NULL \
+         AND ($2::text IS NULL OR p.code_number = $4 \
+              OR strpos(p.search_text, (SELECT properties.search_key($2))) > 0 \
+              OR $2 ~ '[0-9]' AND strpos('im-' || lpad(p.code_number::text, \
+                        greatest(4, length(p.code_number::text)), '0'), lower($2)) > 0) \
+         AND ($3::text IS NULL OR p.purpose IN ($3, 'sale_and_rent')) \
+         AND p.status = ANY ($5::text[]) \
+         AND ($6::text IS NULL OR p.category = $6) \
+         AND ($7::text IS NULL OR p.state = $7) \
+         AND ($8::text IS NULL \
+              OR properties.search_key(p.city) = (SELECT properties.search_key($8))) \
+         AND ($9::text IS NULL \
+              OR properties.search_key(p.district) = (SELECT properties.search_key($9))) \
+         AND ($10::bigint IS NULL OR {PRICE} >= $10) \
+         AND ($11::bigint IS NULL OR {PRICE} <= $11) \
+         AND ($12::smallint IS NULL OR p.bedrooms >= $12)"
+    )
+}
+
+fn order(sort: PropertySort) -> String {
+    let (key, direction) = match sort {
+        PropertySort::Updated => ("p.updated_at", "DESC"),
+        PropertySort::PriceAsc => (PRICE, "ASC"),
+        PropertySort::PriceDesc => (PRICE, "DESC"),
+        PropertySort::AreaAsc => (AREA, "ASC"),
+        PropertySort::AreaDesc => (AREA, "DESC"),
+    };
+    format!("ORDER BY {key} {direction} NULLS LAST, p.id DESC")
+}
+
+macro_rules! bind_filter {
+    ($query:expr, $workspace_id:expr, $filter:expr) => {
+        $query
+            .bind($workspace_id)
+            .bind(&$filter.text)
+            .bind($filter.purpose.map(PriceKind::as_str))
+            .bind($filter.code_number)
+            .bind(
+                $filter
+                    .statuses
+                    .iter()
+                    .map(|status| status.as_str())
+                    .collect::<Vec<_>>(),
+            )
+            .bind($filter.category.map(Category::as_str))
+            .bind(&$filter.state)
+            .bind(&$filter.city)
+            .bind(&$filter.district)
+            .bind($filter.price_from)
+            .bind($filter.price_to)
+            .bind($filter.bedrooms_from)
+    };
+}
+
+#[async_trait]
+impl PropertyRepository for PostgresPropertyRepository {
+    async fn register(
+        &self,
+        property: &Property,
+        action_id: Uuid,
+        audit: OutboxEvent,
+    ) -> Result<Uuid, UseCaseError> {
+        let record_ = property.record();
+        let mut tx = self.pool.begin().await?;
+        let code_number: i32 = sqlx::query_scalar(
+            "INSERT INTO properties.code_counters AS counter (workspace_id, last_number) \
+             VALUES ($1, 1) ON CONFLICT (workspace_id) \
+             DO UPDATE SET last_number = counter.last_number + 1 RETURNING last_number",
+        )
+        .bind(record_.workspace_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        let sql = format!(
+            "INSERT INTO properties.properties (workspace_id, id, action_id, code_number, \
+             registered_by_member_id, status, version, created_at, updated_at, {}) \
+             VALUES ($1, $2, $3, $4, $5, $6, 1, now(), now(), {}) \
+             ON CONFLICT (workspace_id, action_id) DO NOTHING",
+            DATA_COLUMNS.join(", "),
+            placeholders(7)
+        );
+        let query = sqlx::query(AssertSqlSafe(sql))
+            .bind(record_.workspace_id)
+            .bind(record_.id)
+            .bind(action_id)
+            .bind(code_number)
+            .bind(record_.registered_by_member_id)
+            .bind(record_.status.as_str());
+        let inserted = bind_data!(query, property.data()).execute(&mut *tx).await?;
+        if inserted.rows_affected() == 0 {
+            tx.rollback().await?;
+            let id = sqlx::query_scalar(
+                "SELECT id FROM properties.properties WHERE workspace_id = $1 AND action_id = $2",
+            )
+            .bind(record_.workspace_id)
+            .bind(action_id)
+            .fetch_one(&self.pool)
+            .await?;
+            return Ok(id);
+        }
+        let member_id = record_.registered_by_member_id;
+        let kind = HistoryKind::Registered;
+        record_event(&mut tx, kind, property, property, member_id).await?;
+        let prices = property.data().informed_prices();
+        record_prices(&mut tx, prices, record_, member_id).await?;
+        outbox::publish(&mut tx, &audit).await?;
+        tx.commit().await?;
+        Ok(record_.id)
+    }
+
+    async fn find(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<StoredProperty>, UseCaseError> {
+        self.find_one(workspace_id, id, false).await
+    }
+
+    async fn find_removed(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<Property>, UseCaseError> {
+        let found = self.find_one(workspace_id, id, true).await?;
+        Ok(found.map(|stored| stored.property))
+    }
+
+    async fn save(&self, change: PropertyChange) -> Result<(), UseCaseError> {
+        let after = change.after.record();
+        let mut tx = self.pool.begin().await?;
+        let sql = format!(
+            "UPDATE properties.properties SET version = $4, status = $5, updated_at = now(), \
+             deleted_at = CASE WHEN $6 THEN now() END, \
+             removed_by_member_id = CASE WHEN $6 THEN $7::uuid END, ({}) = ROW ({}) \
+             WHERE workspace_id = $1 AND id = $2 AND version = $3 \
+             AND (deleted_at IS NOT NULL) = $8",
+            DATA_COLUMNS.join(", "),
+            placeholders(9)
+        );
+        let query = sqlx::query(AssertSqlSafe(sql))
+            .bind(after.workspace_id)
+            .bind(after.id)
+            .bind(change.before.record().version)
+            .bind(after.version)
+            .bind(after.status.as_str())
+            .bind(change.kind == HistoryKind::Removed)
+            .bind(change.member_id)
+            .bind(change.kind == HistoryKind::Restored);
+        let written = bind_data!(query, after.data).execute(&mut *tx).await?;
+        if written.rows_affected() == 0 {
+            return Err(UseCaseError::Conflict("property".into()));
+        }
+        let (before, after) = (&change.before, &change.after);
+        record_event(&mut tx, change.kind, before, after, change.member_id).await?;
+        let prices = before.data().price_changes(after.data());
+        record_prices(&mut tx, prices, after.record(), change.member_id).await?;
+        outbox::publish(&mut tx, &change.audit).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn list(
+        &self,
+        workspace_id: Uuid,
+        filter: &PropertyFilter,
+        page: PageRequest,
+    ) -> Result<(Vec<StoredProperty>, u64), UseCaseError> {
+        let filtered = filtered();
+        let sql = format!("SELECT count(*) {filtered}");
+        let query = sqlx::query_scalar(AssertSqlSafe(sql));
+        let total: i64 = bind_filter!(query, workspace_id, filter)
+            .fetch_one(&self.pool)
+            .await?;
+        let sql = format!(
+            "SELECT {} {filtered} {} LIMIT $13 OFFSET $14",
+            columns(),
+            order(filter.sort)
+        );
+        let query = sqlx::query_as(AssertSqlSafe(sql));
+        let rows: Vec<PropertyRow> = bind_filter!(query, workspace_id, filter)
+            .bind(page.limit())
+            .bind(page.offset())
+            .fetch_all(&self.pool)
+            .await?;
+        let properties = rows.into_iter().map(TryInto::try_into);
+        Ok((properties.collect::<Result<_, _>>()?, total.unsigned_abs()))
+    }
+
+    async fn list_removed(
+        &self,
+        workspace_id: Uuid,
+        only_registered_by: Option<Uuid>,
+        page: PageRequest,
+    ) -> Result<(Vec<RemovedProperty>, u64), UseCaseError> {
+        const REMOVED: &str = "FROM properties.properties WHERE workspace_id = $1 \
+             AND deleted_at IS NOT NULL \
+             AND ($2::uuid IS NULL OR registered_by_member_id = $2)";
+        let total: i64 = sqlx::query_scalar(AssertSqlSafe(format!("SELECT count(*) {REMOVED}")))
+            .bind(workspace_id)
+            .bind(only_registered_by)
+            .fetch_one(&self.pool)
+            .await?;
+        let rows: Vec<(Uuid, i32, String, String, String, OffsetDateTime, Uuid)> =
+            sqlx::query_as(AssertSqlSafe(format!(
+                "SELECT id, code_number, title, city, district, deleted_at, removed_by_member_id \
+                 {REMOVED} ORDER BY deleted_at DESC, id DESC LIMIT $3 OFFSET $4"
+            )))
+            .bind(workspace_id)
+            .bind(only_registered_by)
+            .bind(page.limit())
+            .bind(page.offset())
+            .fetch_all(&self.pool)
+            .await?;
+        let removed = rows.into_iter().map(
+            |(id, code_number, title, city, district, removed_at, removed_by_member_id)| {
+                RemovedProperty {
+                    id,
+                    code: property_code(code_number),
+                    title,
+                    city,
+                    district,
+                    removed_at,
+                    removed_by_member_id,
+                }
+            },
+        );
+        Ok((removed.collect(), total.unsigned_abs()))
+    }
+
+    async fn list_places(&self, workspace_id: Uuid) -> Result<Vec<StatePlaces>, UseCaseError> {
+        let rows: Vec<(String, String, Vec<String>)> = sqlx::query_as(
+            "SELECT state, min(city), array_agg(district ORDER BY district_key) \
+             FROM (SELECT state, properties.search_key(city) AS city_key, min(city) AS city, \
+                   properties.search_key(district) AS district_key, min(district) AS district \
+                   FROM properties.properties WHERE workspace_id = $1 AND deleted_at IS NULL \
+                   GROUP BY state, city_key, district_key) AS place \
+             GROUP BY state, city_key ORDER BY state, city_key",
+        )
+        .bind(workspace_id)
+        .fetch_all(&self.pool)
+        .await?;
+        let places = rows
+            .into_iter()
+            .map(|(state, city, districts)| StatePlaces {
+                state,
+                city,
+                districts,
+            });
+        Ok(places.collect())
+    }
+
+    async fn list_matches(
+        &self,
+        workspace_id: Uuid,
+        address: &PropertyAddress,
+        except_id: Option<Uuid>,
+    ) -> Result<Vec<AddressMatch>, UseCaseError> {
+        let same_when_both_have = |column: &str, number: usize| {
+            format!(
+                "coalesce(properties.search_key({column}) \
+                 = properties.search_key(${number}::text), TRUE)"
+            )
+        };
+        let sql = format!(
+            "SELECT id, code_number, title, district FROM properties.properties \
+             WHERE workspace_id = $1 AND deleted_at IS NULL AND zip_code = $2 \
+             AND id IS DISTINCT FROM $3 AND properties.search_key(street_number) = properties.search_key($4) \
+             AND properties.search_key(coalesce(complement, '')) \
+                 = properties.search_key(coalesce($5::text, '')) AND {} AND {} \
+             ORDER BY updated_at DESC, id DESC LIMIT $8",
+            same_when_both_have("block", 6),
+            same_when_both_have("unit", 7)
+        );
+        let rows: Vec<(Uuid, i32, String, String)> = sqlx::query_as(AssertSqlSafe(sql))
+            .bind(workspace_id)
+            .bind(&address.zip_code)
+            .bind(except_id)
+            .bind(&address.number)
+            .bind(&address.complement)
+            .bind(&address.block)
+            .bind(&address.unit)
+            .bind(MATCH_LIMIT)
+            .fetch_all(&self.pool)
+            .await?;
+        let matches = rows
+            .into_iter()
+            .map(|(id, code_number, title, district)| AddressMatch {
+                id,
+                code: property_code(code_number),
+                title,
+                district,
+            });
+        Ok(matches.collect())
+    }
+
+    async fn list_price_changes(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+        page: PageRequest,
+    ) -> Result<(Vec<PricedLine>, u64), UseCaseError> {
+        let (rows, total) = self
+            .history_rows(workspace_id, id, "WHERE price_kind IS NOT NULL", page)
+            .await?;
+        let lines = rows.iter().map(|row| {
+            Ok(PricedLine {
+                price: row.price()?,
+                changed_by_member_id: row.changed_by_member_id,
+                changed_at: row.changed_at,
+            })
+        });
+        Ok((lines.collect::<Result<_, UseCaseError>>()?, total))
+    }
+
+    async fn list_history(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+        page: PageRequest,
+    ) -> Result<(Vec<HistoryLine>, u64), UseCaseError> {
+        let (rows, total) = self.history_rows(workspace_id, id, "", page).await?;
+        let lines = rows.iter().map(|row| {
+            Ok(HistoryLine {
+                event: row.event()?,
+                changed_by_member_id: row.changed_by_member_id,
+                changed_at: row.changed_at,
+            })
+        });
+        Ok((lines.collect::<Result<_, UseCaseError>>()?, total))
+    }
+}
+
+impl PostgresPropertyRepository {
+    async fn history_rows(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+        only: &'static str,
+        page: PageRequest,
+    ) -> Result<(Vec<HistoryRow>, u64), UseCaseError> {
+        let sql = format!("SELECT count(*) FROM ({HISTORY}) AS line {only}");
+        let total: i64 = sqlx::query_scalar(AssertSqlSafe(sql))
+            .bind(workspace_id)
+            .bind(id)
+            .fetch_one(&self.pool)
+            .await?;
+        let sql = format!(
+            "SELECT * FROM ({HISTORY}) AS line {only} \
+             ORDER BY changed_at DESC, id DESC LIMIT $3 OFFSET $4"
+        );
+        let rows = sqlx::query_as(AssertSqlSafe(sql))
+            .bind(workspace_id)
+            .bind(id)
+            .bind(page.limit())
+            .bind(page.offset())
+            .fetch_all(&self.pool)
+            .await?;
+        Ok((rows, total.unsigned_abs()))
+    }
+}
+
+#[cfg(test)]
+mod tests;

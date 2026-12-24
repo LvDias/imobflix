@@ -393,6 +393,12 @@ async function fillAccount(context: BrowserContext, mark: string): Promise<Accou
     }),
     invitations: await create("/invitations", { email: guest, role: "broker" }),
     members: member.id,
+    // An agency has no properties yet: its routes answer 404.
+    ...(kind === "individual" && {
+      properties: await create("/properties", {
+        action_id: randomUUID(), purpose: "sale", category: "apartment", state: "GO", city: "Goiânia", district: `Setor ${mark}`,
+      }),
+    }),
   };
   await send(context, "POST", `/deals/${deal}/checklist`, { text: `Item ${mark}` });
   const book = await createBook(context, `Livro ${mark}`, "business");
@@ -452,14 +458,13 @@ const ofAnAgency = [
   "/api/owner-notices",
   "/api/ownership-requests",
 ];
-
 /** Refused to the owner, who leaves no account. */
 const ofADeparture = ["/api/departure-preview", "/api/departure-preview/customers"];
 /** Without the key, the chat does not exist: `assistant-conversations.spec.ts` keeps its accounts apart. */
 const ofTheChat = ["/api/assistant", "/api/assistant/conversations"];
 
 function statusOf(template: string, { kind }: Account) {
-  if (ofTheChat.includes(template)) return 404;
+  if (ofTheChat.includes(template) || (kind === "agency" && template.startsWith("/api/properties"))) return 404;
   return ofADeparture.includes(template) || (kind === "individual" && ofAnAgency.includes(template)) ? 403 : 200;
 }
 
@@ -583,6 +588,15 @@ test("nothing of one account shows or changes in another of the same person", as
       ["PATCH", `/members/${other.ids.members}`, { role: "assistant" }],
       ["DELETE", `/finance/books/${other.book}/entries/${other.ids.entries}?version=1`],
     ];
+    if (other.ids.properties) {
+      const property = `/properties/${other.ids.properties}`;
+      writes.push(
+        ["PATCH", property, { version: 1, district: "Trocado" }],
+        ["PUT", `${property}/status`, { version: 1, status: "reserved" }],
+        ["DELETE", `${property}?version=1`],
+        ["POST", `${property}/restoration`],
+      );
+    }
     const answered = [];
     for (const [method, path, data] of writes) answered.push([method, path, (await call(context, method, path, data)).status]);
     expect(answered).toEqual(writes.map(([method, path]) => [method, path, 404]));
