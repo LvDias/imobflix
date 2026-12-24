@@ -142,6 +142,20 @@ it("takes the notice away when the same form is saved again", async () => {
   await waitFor(() => expect(screen.queryByText(unsaved)).not.toBeInTheDocument());
 });
 
+it("keeps the notice while another form is open, until that one is saved", async () => {
+  const change = openForm({ arriving: true });
+  await save();
+  await change({ hidden: true });
+  await screen.findByText(unsaved);
+  await change({ hidden: false, closed: true });
+  await change({ closed: false, arriving: false });
+  await userEvent.type(screen.getByLabelText("Valor"), "1");
+  await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+  expect(screen.getByText(unsaved)).toBeInTheDocument();
+  await save();
+  await waitFor(() => expect(screen.queryByText(unsaved)).not.toBeInTheDocument());
+});
+
 type Step = Parameters<ReturnType<typeof openForm>>[0];
 
 it.each<{ when: string; before: () => Promise<void>; steps: Step[] }>([
