@@ -2471,6 +2471,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/member-departures/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["startDeparture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/member-departures/{id}": {
         parameters: {
             query?: never;
@@ -4620,6 +4636,7 @@ export interface components {
         };
         CurrentUserDto: {
             agency_creation_enabled: boolean;
+            departures_enabled: boolean;
             email: string;
             /** Format: uuid */
             id: string;
@@ -7240,6 +7257,22 @@ export interface components {
         StageResponse: {
             data: components["schemas"]["StageDto"];
         };
+        StartDepartureBody: {
+            /** @description The code of the app or a recovery code, when who confirms has two-factor on. Otherwise it is ignored. */
+            code?: string | null;
+            /** @description Of who confirms, never of who is removed. */
+            current_password: string;
+            /**
+             * Format: uuid
+             * @description Who leaves. Null, or the own id, is who asks.
+             */
+            member_id?: string | null;
+            /** @description From the preview that was read. */
+            version: string;
+        };
+        StartDepartureResponse: {
+            data: components["schemas"]["StartedDepartureDto"];
+        };
         StartEmailChangeBody: {
             current_password?: string;
             email?: string;
@@ -7250,6 +7283,10 @@ export interface components {
         };
         StartTwoFactorBody: {
             current_password?: string;
+        };
+        StartedDepartureDto: {
+            /** Format: uuid */
+            id: string;
         };
         StartingCategoryDto: {
             group: components["schemas"]["EntryGroupDto"];
@@ -19755,7 +19792,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; properties_enabled whether the active account has properties, never in an agency; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, never in an agency; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -20107,6 +20144,84 @@ export interface operations {
                 };
             };
             /** @description More than 30 searches in an hour, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    startDeparture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartDepartureBody"];
+            };
+        };
+        responses: {
+            /** @description The membership ended and the customers who leave are hidden from the agency. It cannot be undone. The id opens /departures/{id} for who left and /member-departures/{id} for the agency */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartDepartureResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an agency, the owner leaving, or somebody this person may not remove */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an active member of this agency: also when they already left */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the preview changed, read it again. refused, with the message to show: departures are off, somebody else is changing these customers now, or nobody would be left to answer a request. Nothing changed and the code was not used */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field current_password or code. code also when it is missing and who confirms has two-factor on */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many attempts, wrong passwords or wrong codes, or more removals in a day than an admin may make, with Retry-After */
             429: {
                 headers: {
                     [name: string]: unknown;
