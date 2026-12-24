@@ -384,6 +384,14 @@ pub struct ListContactsQuery {
     pub profile: Option<ContactProfileDto>,
     pub label_id: Option<Uuid>,
     pub source: Option<LeadSourceDto>,
+    #[param(inline)]
+    pub arrival: Option<ArrivalFilterDto>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ArrivalFilterDto {
+    Pending,
 }
 
 #[derive(Deserialize, IntoParams)]

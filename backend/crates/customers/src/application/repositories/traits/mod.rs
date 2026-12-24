@@ -1,4 +1,5 @@
 mod activity_repository;
+mod arrival_card_repository;
 mod arrival_repository;
 mod checklist_repository;
 mod contact_document_repository;
@@ -21,6 +22,7 @@ mod stage_repository;
 mod waiting_term_repository;
 
 pub use activity_repository::{ActivityRepository, TimelineFilter, TimelineItem};
+pub use arrival_card_repository::{ArrivalCard, ArrivalCardRepository, ArrivalStep};
 pub use arrival_repository::{ArrivalRepository, ArrivedFile, Arriving, PackedFile};
 pub use checklist_repository::ChecklistRepository;
 pub use contact_document_repository::{ContactDocumentRepository, DocumentOwner, MAX_DOCUMENTS};

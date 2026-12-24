@@ -1864,6 +1864,38 @@ async fn a_customer_who_left_arrives_once_and_whole_in_the_individual_account(po
         assert_eq!(status, StatusCode::OK, "{uri} {answer}");
         assert!(!answer.to_string().contains("credit_denied"), "{answer}");
     }
+    let partner_there = arrived[1].0;
+    let card = async |id: Uuid| -> Value {
+        let (status, answer) =
+            get_as(&router, &of_bia, &format!("/api/contacts/{id}/arrival")).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        assert!(
+            !answer.to_string().contains(&agency_id.to_string()),
+            "{answer}"
+        );
+        answer["data"].clone()
+    };
+    let of_buyer = card(*buyer_there).await;
+    assert_eq!(of_buyer["changes"][0]["block"], "whatsapp", "{of_buyer}");
+    assert_eq!(of_buyer["missing_files"], json!(["sumiu.pdf"]));
+    assert_eq!(of_buyer["same_document_as"], Value::Null);
+    let of_partner = card(partner_there).await;
+    assert_eq!(
+        of_partner["same_document_as"],
+        json!({ "id": already_there, "name": "Quem já estava" })
+    );
+    assert_eq!(card(already_there).await, Value::Null);
+    let pending = async || {
+        let (_, answer) = get_as(&router, &of_bia, "/api/contacts?arrival=pending").await;
+        answer["meta"]["total"].as_u64().unwrap()
+    };
+    assert_eq!(pending().await, 2);
+    for (step, left) in [("told", 2), ("told", 2), ("reviewed", 1)] {
+        let uri = format!("/api/contacts/{partner_there}/arrival/{step}");
+        let (status, answer) = call(&router, &of_bia, "POST", &uri, Value::Null).await;
+        assert_eq!(status, 204, "{answer}");
+        assert_eq!(pending().await, left);
+    }
 
     let encryption = Encryption::from_hex(&"01".repeat(32)).unwrap();
     let rg_of = async |id: Uuid| -> Vec<u8> {

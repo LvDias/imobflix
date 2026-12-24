@@ -160,6 +160,15 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - **The author is the broker or nobody,** and no `deal.closed` nor new lead goes out. The audit in the destination has the `system` channel and never says which account they came from.
 - **Known limit:** a deal the broker removed before the second customer arrives stays removed, and that customer joins it there. In the same way, a deal emptied because its only customer was erased stays empty.
 
+### The card of who arrived
+
+- `GET /contacts/{id}/arrival` answers `data: null` for who did not arrive from an agency. It never says which agency: other people of the account read it.
+- It is pending until "Já avisei" (`POST .../arrival/told`) and "Já conferi" (`POST .../arrival/reviewed`). The first time of each stays. `GET /contacts?arrival=pending` lists them, and its `meta.total` is the number in Início.
+- The Imobflix sends nothing to the customer, and the agency does not see whether they were told.
+- Who has the same CPF or CNPJ is only for who has `customer:document`. The others read `may_be_repeated`, as for the same WhatsApp or e-mail.
+- `changes` has only the block and the day: the value on the page is already the one of the broker. A document that did not arrive is not there.
+- The missing file and the erased documents are also in the history, without an author.
+
 ## Who waits without an individual account
 
 `usecases/departure::WaitForAccountsUseCase` tells the person and, at the end, erases the documents of the package. The numbers are in `enterprise/entities/waiting_term.rs`. Nothing starts it: `DEPARTURE_WAIT_TERM_ENABLED` is refused while the erasure of the originals (criterion 74) does not exist.

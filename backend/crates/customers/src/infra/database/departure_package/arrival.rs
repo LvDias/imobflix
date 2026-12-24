@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 use shared_kernel::{Document, DocumentType, Encryption, UseCaseError, outbox};
 use sqlx::types::Json;
 use sqlx::{Connection, PgConnection};
-use time::{Date, OffsetDateTime};
+use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::{
@@ -231,11 +231,26 @@ pub async fn insert(
 
     let owner = (workspace_id, contact_id);
     let files = arrive_files(conn, encryption, arriving, owner, &deals, copies, now).await?;
+    let erased_on: Option<Date> = sqlx::query_scalar(
+        "SELECT documents_erased_on FROM customers.departure_packages WHERE id = $1",
+    )
+    .bind(package_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if let Some(erased_on) = erased_on {
+        let day = erased_on - Duration::days(1);
+        let text = format!(
+            "Os documentos foram apagados porque a conta não foi criada até {:02}/{:02}/{}",
+            day.day(),
+            u8::from(day.month()),
+            day.year()
+        );
+        note(conn, workspace_id, contact_id, text, now).await?;
+    }
     sqlx::query(
         "INSERT INTO customers.arrivals (workspace_id, contact_id, package_id, arrived_at, \
          repeated_document_of, changes, missing_files, files_may_name_others, documents_erased_on) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, \
-         (SELECT documents_erased_on FROM customers.departure_packages WHERE id = $3))",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(workspace_id)
     .bind(contact_id)
@@ -245,6 +260,7 @@ pub async fn insert(
     .bind(Json(changes))
     .bind(&files.missing)
     .bind(files.may_name_others)
+    .bind(erased_on)
     .execute(&mut *conn)
     .await?;
     let mut deal_ids: Vec<Uuid> = deals.into_values().collect();

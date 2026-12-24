@@ -1,3 +1,4 @@
+pub mod arrival_card;
 pub mod arrive;
 pub mod clean_up;
 pub mod copy;

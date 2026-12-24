@@ -5,7 +5,7 @@ use shared_kernel::{
 use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
-use crate::application::repositories::traits::{Erased, LabelTarget, RequestStep};
+use crate::application::repositories::traits::{ArrivalStep, Erased, LabelTarget, RequestStep};
 use crate::application::repositories::traits::{ErasureChange, SettledErasure};
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityTarget, ChecklistItem, Contact, ContactData,
@@ -94,6 +94,16 @@ pub fn contact_arrived(
         .value("deal_ids", json!(deal_ids));
     AuditEntry::new(&actor, AuditAction::Created, "contact", contact_id, changes)
         .into_event(workspace_id)
+}
+
+pub fn arrival_marked(
+    actor: &Actor,
+    contact_id: Uuid,
+    step: ArrivalStep,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new().value(step.as_str(), true);
+    AuditEntry::new(actor, AuditAction::Updated, "contact", contact_id, changes)
+        .into_event(actor.workspace_id())
 }
 
 pub fn deal_left_by(

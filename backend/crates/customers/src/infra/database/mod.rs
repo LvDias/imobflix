@@ -14,6 +14,7 @@ mod owner_notices;
 mod ownership_requests;
 pub mod places;
 mod postgres_activity_repository;
+mod postgres_arrival_card_repository;
 mod postgres_arrival_repository;
 mod postgres_checklist_repository;
 mod postgres_closing_answer_repository;
@@ -44,6 +45,7 @@ mod targets;
 pub use deal_names::{NamedDeal, deal_names};
 pub use erasure_closings::needs_answer_of;
 pub use postgres_activity_repository::PostgresActivityRepository;
+pub use postgres_arrival_card_repository::PostgresArrivalCardRepository;
 pub use postgres_arrival_repository::PostgresArrivalRepository;
 pub use postgres_checklist_repository::PostgresChecklistRepository;
 #[cfg(test)]

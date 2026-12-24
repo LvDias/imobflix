@@ -82,7 +82,7 @@ GRANT SELECT, INSERT, DELETE ON customers.departure_package_files, customers.dep
     customers.departure_package_deals TO imobflix_app;
 GRANT UPDATE (content, arrived_as) ON customers.departure_package_deals TO imobflix_app;
 GRANT UPDATE (package_id) ON customers.departure_package_files TO imobflix_app;
-GRANT SELECT, INSERT, UPDATE (contact_id, repeated_document_of, missing_files) ON customers.arrivals TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (contact_id, repeated_document_of, missing_files, told_at, reviewed_at) ON customers.arrivals TO imobflix_app;
 
 GRANT SELECT, INSERT, UPDATE ON
     finance.books,

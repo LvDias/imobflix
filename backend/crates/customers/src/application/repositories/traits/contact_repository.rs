@@ -112,6 +112,8 @@ pub struct ContactFilter {
     pub profile: Option<ContactProfile>,
     pub label_id: Option<Uuid>,
     pub source: Option<LeadSource>,
+    /// Arrived from an agency, and the broker still has something to do about it.
+    pub has_pending_arrival: bool,
 }
 
 #[async_trait]

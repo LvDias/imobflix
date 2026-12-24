@@ -99,7 +99,10 @@ fn filtered() -> String {
           AND l.deleted_at IS NULL)) \
      AND ($9::text IS NULL OR c.source = $9 OR EXISTS (SELECT 1 FROM customers.leads d \
           WHERE d.workspace_id = c.workspace_id AND d.contact_id = c.id AND d.source = $9 \
-          AND d.deleted_at IS NULL)) AND {sees}"
+          AND d.deleted_at IS NULL)) \
+     AND (NOT $11 OR EXISTS (SELECT 1 FROM customers.arrivals a \
+          WHERE a.workspace_id = c.workspace_id AND a.contact_id = c.id \
+          AND (a.told_at IS NULL OR a.reviewed_at IS NULL))) AND {sees}"
     )
 }
 
@@ -298,11 +301,12 @@ impl ContactRepository for PostgresContactRepository {
                 .bind(filter.label_id)
                 .bind(source)
                 .bind(scope.only_member())
+                .bind(filter.has_pending_arrival)
                 .fetch_one(&mut *conn)
                 .await?;
         let rows: Vec<SummaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT c.id, c.contact_type, c.name, c.whatsapp, c.email, c.profiles, c.first_contact_on \
-             {filtered} ORDER BY c.name_key, c.id LIMIT $11 OFFSET $12"
+             {filtered} ORDER BY c.name_key, c.id LIMIT $12 OFFSET $13"
         )))
         .bind(workspace_id)
         .bind(text)
@@ -314,6 +318,7 @@ impl ContactRepository for PostgresContactRepository {
         .bind(filter.label_id)
         .bind(source)
         .bind(scope.only_member())
+        .bind(filter.has_pending_arrival)
         .bind(page.limit())
         .bind(page.offset())
         .fetch_all(&mut *conn)
@@ -578,6 +583,7 @@ mod tests {
             profile,
             label_id,
             source,
+            has_pending_arrival: false,
         };
         for (filter, expected) in [
             (by(Some(ContactProfile::Investor), None, None), 1),

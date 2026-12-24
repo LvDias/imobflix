@@ -23,7 +23,7 @@ const DECIDED: &[Decided] = &[
         table: "arrivals",
         goes: "",
         goes_on_a_condition: "",
-        stays: "arrived_at changes contact_id documents_erased_on files_may_name_others missing_files package_id repeated_document_of workspace_id",
+        stays: "arrived_at changes contact_id documents_erased_on files_may_name_others missing_files package_id repeated_document_of reviewed_at told_at workspace_id",
     },
     Decided {
         table: "contact_data_facts",

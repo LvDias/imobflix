@@ -43,7 +43,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "arrivals",
-        "arrived_at changes contact_id documents_erased_on files_may_name_others missing_files package_id repeated_document_of workspace_id",
+        "arrived_at changes contact_id documents_erased_on files_may_name_others missing_files package_id repeated_document_of reviewed_at told_at workspace_id",
     ),
     (
         "contact_data_facts",

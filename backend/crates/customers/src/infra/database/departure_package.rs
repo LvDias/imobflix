@@ -921,6 +921,15 @@ mod tests {
             arrived,
             ("Ana Inventada".into(), None, Some(day), vec![], 0, 1)
         );
+        let told: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM customers.activities WHERE workspace_id = $1 \
+             AND body = 'Os documentos foram apagados porque a conta não foi criada até 18/01/2027'",
+        )
+        .bind(own_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(told, 1, "the history keeps it");
         let origin: Option<String> =
             sqlx::query_scalar("SELECT document FROM customers.contacts WHERE id = $1")
                 .bind(left.ana.id())
