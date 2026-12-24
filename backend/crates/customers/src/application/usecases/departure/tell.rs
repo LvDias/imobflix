@@ -23,7 +23,7 @@ impl TellWhoLeftUseCase {
             if account.is_some() || !self.departures.claim(user_id, now).await? {
                 continue;
             }
-            let (id, customers) = (untold.departure_id, untold.customers);
+            let (id, customers) = (untold.email_id, untold.customers);
             match self.mailer.tell_who_left(id, user_id, customers).await {
                 Ok(()) => self.departures.told(user_id, now).await?,
                 Err(error) => {

@@ -2122,13 +2122,25 @@ async fn who_left_is_told_of_every_customer_who_waits_and_again_when_a_held_one_
          Para receber, crie a sua conta individual. É grátis:\nhttps://imobflix.example/criar-conta\n"
     );
 
-    let released = later + Duration::from_secs(24 * 3600);
+    // Accepted by the provider, and the answer was lost.
+    sqlx::query("UPDATE customers.departures SET told_at = NULL, next_tell_at = NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    notices.handle(later).await.unwrap();
+    let sent = emails.sent();
+    assert_eq!(sent.len(), 2);
+    assert_eq!((sent[1].id, &sent[1].text), (sent[0].id, &sent[0].text));
+
+    // The same day.
+    let released = later + Duration::from_secs(3600);
     let release = sqlx::query(left).bind(first).bind(released);
     release.execute(&pool).await.unwrap();
     for _ in 0..2 {
         notices.handle(released).await.unwrap();
     }
     let sent = emails.sent();
-    assert_eq!(sent.len(), 2);
-    assert!(sent[1].text.contains("2 clientes que você trouxe esperam"));
+    assert_eq!(sent.len(), 3);
+    assert!(sent[2].text.contains("2 clientes que você trouxe esperam"));
+    assert_ne!(sent[2].id, sent[1].id);
 }

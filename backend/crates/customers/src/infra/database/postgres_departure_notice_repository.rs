@@ -21,7 +21,7 @@ impl DepartureNoticeRepository for PostgresDepartureNoticeRepository {
     async fn untold(&self) -> Result<Vec<Untold>, UseCaseError> {
         // Who was not copied yet waits too.
         let rows: Vec<(Uuid, Uuid, i64)> = sqlx::query_as(
-            "SELECT d.user_id, (array_agg(d.id ORDER BY d.left_at DESC, d.id))[1], count(*) \
+            "SELECT d.user_id, md5(concat_ws(' ', d.user_id, extract(epoch FROM max(l.left_at)), count(*)))::uuid, count(*) \
              FROM customers.departures d JOIN customers.departure_contacts l ON l.departure_id = d.id \
              JOIN customers.contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id \
              LEFT JOIN customers.departure_packages k ON k.departure_id = l.departure_id AND k.contact_id = l.contact_id \
@@ -32,9 +32,9 @@ impl DepartureNoticeRepository for PostgresDepartureNoticeRepository {
         .await?;
         Ok(rows
             .into_iter()
-            .map(|(user_id, departure_id, customers)| Untold {
+            .map(|(user_id, email_id, customers)| Untold {
                 user_id,
-                departure_id,
+                email_id,
                 customers,
             })
             .collect())
