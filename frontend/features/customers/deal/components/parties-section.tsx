@@ -8,7 +8,7 @@ import { formatInternationalPhone } from "@/components/shared/international-phon
 import { shownElement } from "@/components/shared/shown-element";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { rowAfter } from "@/components/shared/focus-next";
+import { isFocusAround, rowAfter } from "@/components/shared/focus-next";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { partyRoleLabels } from "@/features/customers/shared/components/history-text";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
@@ -56,7 +56,7 @@ export function PartiesSection({
   const mainChange = useMainChange(parties);
 
   useEffect(() => {
-    if (!landingRef.current || document.activeElement !== document.body) return;
+    if (!landingRef.current || !isFocusAround(landingRef.current)) return;
     landingRef.current.focus();
     landingRef.current = null;
   }, [parties]);

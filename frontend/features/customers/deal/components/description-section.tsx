@@ -6,6 +6,7 @@ import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { focusNext } from "@/components/shared/focus-next";
 import { FormField } from "@/components/shared/form-field";
 import { LeaveDialog, useLeaveGuard } from "@/components/shared/leave-dialog";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
@@ -40,7 +41,7 @@ export function DescriptionSection({
 
   useEffect(() => {
     if (editing) returning.current = true;
-    else if (returning.current && document.activeElement === document.body) editRef.current?.focus();
+    else if (returning.current) focusNext(null, editRef.current);
   }, [editing, isEmpty]);
 
   const open = () => setStart(deal);

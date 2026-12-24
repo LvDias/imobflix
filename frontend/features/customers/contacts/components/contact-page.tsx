@@ -9,6 +9,7 @@ import { BackLink } from "@/components/shared/back-link";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { focusNext } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
 import { PageHeader } from "@/components/shared/page-header";
 import { shownTitle } from "@/components/shared/shown-element";
@@ -137,7 +138,7 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
   useEffect(() => {
     const isGone = showedProperties.current && !showsProperties;
     showedProperties.current = showsProperties;
-    if (isGone && document.activeElement === document.body) shownTitle()?.focus();
+    if (isGone) focusNext(null, shownTitle());
   }, [showsProperties]);
 
   useEffect(() => {

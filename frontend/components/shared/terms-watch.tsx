@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useEffectEvent, useL
 import { usePathname } from "next/navigation";
 import { focusManager } from "@tanstack/react-query";
 import { Info } from "lucide-react";
+import { focusNext } from "@/components/shared/focus-next";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { replaceDocument, termsPath, useCurrentUser } from "@/lib/session";
@@ -75,7 +76,7 @@ export function TermsRefusal({ isQuestion = false }: { isQuestion?: boolean }) {
   useEffect(() => focusOnMount(ref.current), []);
   useLayoutEffect(() => {
     // The link that opened the other tab had the focus, and is gone.
-    if (accepted && document.activeElement === document.body) ref.current?.focus();
+    if (accepted) focusNext(null, ref.current);
   }, [accepted]);
   return (
     <div ref={ref} tabIndex={-1} data-terms-refusal>

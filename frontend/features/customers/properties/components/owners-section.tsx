@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
-import { rowAfter } from "@/components/shared/focus-next";
+import { isFocusAround, rowAfter } from "@/components/shared/focus-next";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
 import { changeNotSaved } from "@/components/shared/messages";
 import { shownElement } from "@/components/shared/shown-element";
@@ -91,8 +91,10 @@ function OwnerList({
   const { setOwners } = usePropertyWrites(property);
 
   useEffect(() => {
-    if (!landingRef.current || document.activeElement !== document.body) return;
-    (landingRef.current.isConnected ? landingRef.current : headingRef.current)?.focus();
+    const landing = landingRef.current;
+    const target = landing?.isConnected ? landing : headingRef.current;
+    if (!landing || !isFocusAround(target)) return;
+    target?.focus();
     landingRef.current = null;
   }, [headingRef, owners]);
 

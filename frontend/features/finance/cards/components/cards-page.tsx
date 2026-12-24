@@ -6,6 +6,7 @@ import { CircleAlert, CreditCard } from "lucide-react";
 import { parseAsString, useQueryStates } from "nuqs";
 import { isValidDate } from "@/components/shared/business-date";
 import { EmptyState } from "@/components/shared/empty-state";
+import { focusNext } from "@/components/shared/focus-next";
 import { Meter } from "@/components/shared/meter";
 import { Money } from "@/components/shared/money-text";
 import { Button } from "@/components/ui/button";
@@ -104,7 +105,7 @@ function CardList({ cards, moved }: { cards: CardUsage[]; moved: boolean }) {
   const { href } = useFinanceAddress();
 
   useEffect(() => {
-    if (moved && document.activeElement === document.body) document.querySelector("h1")?.focus();
+    if (moved) focusNext(null, document.querySelector("h1"));
   }, [moved]);
 
   if (cards.length === 0) {

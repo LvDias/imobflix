@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-// Only from where the person was: in the row, or in what is around the target. A click in Safari leaves the focus there,
-// and so does an element that is gone.
+// Nobody went somewhere else: the focus is in the place, or in what is around it. A click in Safari leaves the focus there,
+// and so does an element that is gone. After a sheet closes, or after code gave the focus, `body` alone tells that it is lost.
+export function isFocusAround(place: Element | null) {
+  return document.activeElement?.contains(place) ?? false;
+}
+
+// Only from where the person was: in the row, or in what is around the target.
 export function focusNext(row: HTMLElement | null, target: HTMLElement | null) {
-  const { activeElement } = document;
-  if (row?.contains(activeElement) || activeElement?.contains(target)) target?.focus();
+  if (row?.contains(document.activeElement) || isFocusAround(target)) target?.focus();
 }
 
 export function rowAfter(row: HTMLElement) {
@@ -30,7 +34,7 @@ export function useRemovalLanding() {
   const landingRef = useRef<HTMLElement>(null);
   useEffect(
     () => () => {
-      if (document.activeElement === document.body) landingRef.current?.focus();
+      focusNext(null, landingRef.current);
     },
     [],
   );
@@ -38,8 +42,7 @@ export function useRemovalLanding() {
 }
 
 function landAfter(row: HTMLElement, next: HTMLElement | null, headingRef: React.RefObject<HTMLElement | null>) {
-  if (row.isConnected || document.activeElement !== document.body) return;
-  (next?.isConnected ? next : headingRef.current)?.focus();
+  if (!row.isConnected) focusNext(null, next?.isConnected ? next : headingRef.current);
 }
 
 // When a row leaves with the focus inside, for example because someone else removed it, goes to the next row or to the heading.

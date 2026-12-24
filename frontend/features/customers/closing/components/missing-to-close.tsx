@@ -5,7 +5,7 @@ import { useCallback, useId, useImperativeHandle, useLayoutEffect, useRef, useSt
 import { Button } from "@/components/ui/button";
 import { searchContacts } from "@/features/customers/shared/api/contacts";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
-import { useAfterRedraw } from "@/components/shared/focus-next";
+import { isFocusAround, useAfterRedraw } from "@/components/shared/focus-next";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { isRestricted, RestrictedData } from "@/features/customers/shared/components/restricted-data";
@@ -85,7 +85,7 @@ export function MissingToClose({
   function moveFocus(move: () => void) {
     afterRedraw(() => {
       const { activeElement } = document;
-      const lost = !activeElement || activeElement.matches("body, [role=dialog]");
+      const lost = isFocusAround(sectionRef.current ?? document.body) || activeElement?.matches("[role=dialog]");
       const typing = activeElement?.matches("input, select, textarea");
       if (lost || (!typing && sectionRef.current?.contains(activeElement))) move();
     });
