@@ -161,8 +161,8 @@ Daily, encrypted, copied off the server, and tested by restoring it once before 
 
 Required before `PROPERTIES_ENABLED`, measured in the server itself:
 
-1. With the API in normal use, send 10 photos of 20 MB at the same time, and look at `available` in `free -m`. **At least 1 GB must be left.** One photo is prepared at a time, and the worst file takes 570 MB.
-2. Write a memory limit for the API container in `compose.prod.yml`, which has none today. **It must be above the peak of the API with the 10 photos and the 570 MB together:** below it, one photo stops the whole API.
+1. With the API in normal use, send 10 photos of 20 MB at the same time, and look at `available` in `free -m`. **At least 1 GB must be left.** One photo is prepared at a time, and the worst case found takes 570 MB: another file may take more.
+2. Write a memory limit for the API container in `compose.prod.yml`, which has none today. **It must be above the sum of the normal use, the 10 photos of 20 MB and the 570 MB, with room to spare:** below what a photo needs, that photo stops the whole API.
 3. If 1 GB is not left, do not turn it on. The way out is to refuse a progressive JPG above a size before decoding it, with a clear message. That does not exist yet.
 
 ## The database roles
