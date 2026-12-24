@@ -74,7 +74,7 @@ docker exec -i <postgres> pg_restore -U imobflix -d postgres --create --exit-on-
 grep -qx 'COMMIT;' restore-keep.sql && { cat restore-keep.sql; printf '%s\n' '\echo APPLIED'; } | docker exec -i <postgres> psql -q -v ON_ERROR_STOP=1 -U imobflix -d imobflix
 ```
 
-It runs in one transaction. **It worked only if it ends with the list below, `APPLIED` and no `ERROR`.** Nothing at all means that the file was cut while being copied: copy it again. Then close the old database to the API:
+It runs in one transaction. **It worked only if it ends with the two lists below, `APPLIED` and no `ERROR`.** Nothing at all means that the file was cut while being copied: copy it again. Then close the old database to the API:
 
 ```
 docker exec <postgres> psql -U imobflix -d postgres -c 'REVOKE CONNECT ON DATABASE imobflix_before FROM PUBLIC, imobflix_app'
@@ -140,7 +140,16 @@ It ends with a list of what needs a person:
 | customer of a membership that was lost | only owner and admin see it: choose who attends it |
 | person taken out of a deal after the backup | they are back in that deal, and who attends it sees their name again: take them out |
 | deal left without anyone | the person in it was removed: remove the deal or add the right person |
-| `written request to erase a person, check that the file is there` | the file is in the bucket, which the backup of the database does not bring. Open it in the request. If it is gone, ask the agency for it again. A version from before `customers.erasure_requests` does not have the request either: the `id` is the one in `imobflix_before`, and the agency asks again after the site is updated |
+| `written request to erase a person, check that the file is there` | the file is in the bucket, which the backup of the database does not bring. Open it in the request. If it is gone, ask the agency for it again. If the list of requests below says that the request is `lost`, there is nothing to open: the agency asks again |
+
+Then a list of requests: every one to erase data of a customer, and the ones to change who brought a customer that were lost. It has no name, document or reason, only the account, the `id` of the customer, who asked (the `id` in `auth.members`) and when.
+
+| `result` | What to do |
+|---|---|
+| `kept` | nothing: the request is in the system, with its terms and answers |
+| `lost`, `status` open | tell the account to ask again. It can only do it in a version that has these requests: until then, keep the list. For one to erase, the term starts over |
+| `lost`, `status` applied | nothing more to ask: what was erased stays erased. Check it in the customer |
+| `lost`, any other `status` | it had ended: tell the account only if it asks |
 
 **Not brought back and not on the list:** customers, deals, files and finance entries created after the backup, finance entries edited or removed, new profile photos and CRECI cards. A deal, comment, follow-up, checklist item or lead that was edited goes back to the old text and stage. Merges made after the backup are undone: do the merge again before anonymizing either of the two customers, because the notices with an old WhatsApp or e-mail stayed with the one that was kept.
 
