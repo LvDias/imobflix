@@ -110,6 +110,7 @@ export function PeriodPicker({ kind, period }: { kind: PeriodKind; period: Perio
 }
 
 function TodayLink({ onOpen }: { onOpen: () => void }) {
+  const { setAddress } = useFinanceAddress();
   const pathname = usePathname();
   const search = new URLSearchParams(useSearchParams());
   for (const name of ["ano", "mes", "pagina"]) search.delete(name);
@@ -117,7 +118,12 @@ function TodayLink({ onOpen }: { onOpen: () => void }) {
     <Link
       href={search.size > 0 ? `${pathname}?${search}` : pathname}
       scroll={false}
-      onClick={onOpen}
+      onNavigate={(event) => {
+        // The address of the link is drawn a little after the book changes, and would bring the other book back.
+        event.preventDefault();
+        onOpen();
+        void setAddress({ ano: null, mes: null, pagina: null }, { history: "push" });
+      }}
       className={cn(buttonVariants({ variant: "link" }), "h-11 px-0 md:h-9 md:px-2")}
     >
       Ir para hoje
