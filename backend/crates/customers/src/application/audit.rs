@@ -172,6 +172,21 @@ pub fn contact_arrived(
         .into_event(workspace_id)
 }
 
+/// By the term, in nobody's name. The event does not say where the customer went.
+pub fn original_erased(
+    workspace_id: Uuid,
+    contact_id: Uuid,
+    erased: &Erased,
+) -> Result<OutboxEvent, UseCaseError> {
+    let actor = Actor::new(Uuid::nil(), workspace_id, Vec::new(), Channel::System);
+    let changes = AuditChanges::new()
+        .value("copy_of_who_left_erased", true)
+        .value("deal_ids", json!(erased.deal_ids))
+        .value("contact_document_ids", json!(erased.contact_document_ids));
+    AuditEntry::new(&actor, AuditAction::Deleted, "contact", contact_id, changes)
+        .into_event(workspace_id)
+}
+
 pub fn arrival_marked(
     actor: &Actor,
     contact_id: Uuid,

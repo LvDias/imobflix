@@ -44,4 +44,7 @@ pub trait WaitingMailer: Send + Sync {
     /// Tells the operation that requests of customers had no e-mail for days. The same id all `day`,
     /// so that the provider sends only one.
     async fn alert_of_requests(&self, day: Date) -> Result<(), UseCaseError>;
+    /// Tells the operation that the agency keeps a customer who left, because the copy outside it is not
+    /// whole. The same id all `day` too.
+    async fn alert_of_originals(&self, day: Date) -> Result<(), UseCaseError>;
 }

@@ -141,4 +141,22 @@ impl WaitingMailer for EmailWaitingMailer {
         };
         self.email_gateway.send(&message).await
     }
+
+    async fn alert_of_originals(&self, day: Date) -> Result<(), UseCaseError> {
+        let to = self.alert_email.clone().ok_or_else(|| {
+            UseCaseError::ExternalService("there is no address for alerts".into())
+        })?;
+        let mut id = *b"departed-cpy\0\0\0\0";
+        id[12..].copy_from_slice(&day.to_julian_day().to_be_bytes());
+        let message = EmailMessage {
+            id: Uuid::from_bytes(id),
+            to,
+            subject: "Imobflix: falta arquivo de cliente que saiu com o corretor".into(),
+            text: "Um cliente saiu da imobiliária com o corretor, e falta algum arquivo na cópia dele.\n\n\
+                   Nada foi apagado na imobiliária. Procure \"a file is missing outside it\" nos registros \
+                   da API para ver qual é, e recupere o arquivo antes de resolver.\n"
+                .into(),
+        };
+        self.email_gateway.send(&message).await
+    }
 }

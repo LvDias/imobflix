@@ -9,7 +9,7 @@ use crate::application::repositories::traits::{Departed, Erased};
 use crate::enterprise::entities::ErasureTarget;
 use crate::enterprise::value_objects::retention;
 use crate::infra::database::erasure::{
-    Closings, Reach, erase, erase_package, last_closing, lock_deals,
+    Cause, Closings, Reach, erase, erase_package, last_closing, lock_deals,
 };
 
 /// In the order of an arrival and of a copy, which wait here. Whether the customer already arrived.
@@ -107,8 +107,11 @@ async fn erase_original(
     if closed_on.is_some_and(|day| clock::business_date(now) < retention::may_erase_from(day)) {
         return Ok(None);
     }
-    let reach = Reach::OnlyTheAgency;
-    let erased = erase(conn, workspace_id, contact_id, &deal_ids, &[], reach, now).await?;
+    let cause = Cause::Request {
+        reach: Reach::OnlyTheAgency,
+        knows_already: &[],
+    };
+    let erased = erase(conn, workspace_id, contact_id, &deal_ids, cause, now).await?;
     Ok(Some(erased))
 }
 

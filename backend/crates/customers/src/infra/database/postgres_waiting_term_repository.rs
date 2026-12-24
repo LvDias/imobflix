@@ -257,6 +257,10 @@ mod tests {
         async fn alert_of_requests(&self, _: Date) -> Result<(), UseCaseError> {
             unreachable!("it goes out with the requests")
         }
+
+        async fn alert_of_originals(&self, _: Date) -> Result<(), UseCaseError> {
+            unreachable!("it goes out with the originals")
+        }
     }
 
     struct Fixture {
