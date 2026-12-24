@@ -7,10 +7,13 @@ use super::super::erasure::refuse_open_erasure;
 use super::super::{PostgresContactRepository, contacts};
 use super::*;
 use crate::application::audit::{erasure_document_opened, erasure_request_event, erasure_settled};
-use crate::application::ports::fakes::FakePasswordCheck;
+use crate::application::ports::fakes::{FakePasswordCheck, PASSWORD};
 use crate::application::repositories::traits::{ContactRepository, ErasureAttachment};
 use crate::application::usecases::erasure::answer::{
     AnswerErasureRequest, AnswerErasureUseCase, ErasureReply,
+};
+use crate::application::usecases::erasure::request::{
+    RequestErasureRequest, RequestErasureUseCase,
 };
 use crate::application::usecases::erasure::settle::SettleErasuresUseCase;
 use crate::enterprise::entities::Contact;
@@ -705,6 +708,23 @@ async fn a_document_that_is_refused_never_reaches_the_bucket(pool: PgPool) {
         };
         let request = AnswerErasureRequest { id, reply };
         let refused = use_case.handle(ana, request).await.unwrap_err();
+        assert_eq!(refused.status().as_u16(), status);
+    }
+    let use_case = RequestErasureUseCase {
+        requests: Arc::new(PostgresErasureRequestRepository::new(scene.pool.clone())),
+        passwords: Arc::new(FakePasswordCheck),
+        storage: storage.clone(),
+    };
+    for (contact_id, status) in [(scene.contact_id, 409), (Uuid::now_v7(), 404)] {
+        let request = RequestErasureRequest {
+            contact_id,
+            target: whole,
+            reason: "A pessoa pediu por escrito.".into(),
+            current_password: PASSWORD.into(),
+            ip_subject: String::new(),
+            file: Some(b"%PDF-1.4".to_vec()),
+        };
+        let refused = use_case.handle(ana, request).await.err().unwrap();
         assert_eq!(refused.status().as_u16(), status);
     }
     let stored = storage.list(ana.workspace_id(), "erasure-requests").await;

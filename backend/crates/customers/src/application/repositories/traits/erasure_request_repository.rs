@@ -106,6 +106,16 @@ pub trait ErasureRequestRepository: Send + Sync {
         audit: ErasureRequestAudit<'_>,
     ) -> Result<OpenErasure, UseCaseError>;
 
+    /// Refuses as opening one with a file would, before the file is stored. Some: a deal closed on
+    /// that day keeps the data.
+    async fn check_opening(
+        &self,
+        scope: Scope,
+        contact_id: Uuid,
+        target: ErasureTarget,
+        now: OffsetDateTime,
+    ) -> Result<Option<Date>, UseCaseError>;
+
     /// Answers as attaching now would, before the file is stored.
     async fn check_attachment(
         &self,

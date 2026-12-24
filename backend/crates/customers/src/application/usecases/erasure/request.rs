@@ -38,6 +38,15 @@ pub struct RequestErasureUseCase {
     pub storage: Arc<dyn Storage>,
 }
 
+fn retained(closed_on: Date) -> RequestErasureResponse {
+    RequestErasureResponse {
+        data: ErasureAttempt::Retained {
+            closed_on,
+            allowed_on: retention::may_erase_from(closed_on),
+        },
+    }
+}
+
 impl RequestErasureUseCase {
     pub async fn handle(
         &self,
@@ -59,7 +68,16 @@ impl RequestErasureUseCase {
             )
             .await?;
         let attachment = match request.file {
-            Some(bytes) => Some(store(self.storage.as_ref(), actor.workspace_id(), bytes).await?),
+            Some(bytes) => {
+                let (contact_id, target) = (request.contact_id, request.target);
+                let checked =
+                    self.requests
+                        .check_opening(actor.into(), contact_id, target, clock::now());
+                if let Some(closed_on) = checked.await? {
+                    return Ok(retained(closed_on));
+                }
+                Some(store(self.storage.as_ref(), actor.workspace_id(), bytes).await?)
+            }
             None => None,
         };
         let audit = |change| erasure_request_event(actor, ErasureStatus::Open.as_str(), change);
@@ -74,14 +92,11 @@ impl RequestErasureUseCase {
             .requests
             .open(actor.into(), new, clock::now(), &audit)
             .await?;
-        let data = match opened {
-            OpenErasure::Opened(id) => ErasureAttempt::Opened(id),
-            OpenErasure::Retained { closed_on } => ErasureAttempt::Retained {
-                closed_on,
-                allowed_on: retention::may_erase_from(closed_on),
+        Ok(match opened {
+            OpenErasure::Opened(id) => RequestErasureResponse {
+                data: ErasureAttempt::Opened(id),
             },
-        };
-
-        Ok(RequestErasureResponse { data })
+            OpenErasure::Retained { closed_on } => retained(closed_on),
+        })
     }
 }

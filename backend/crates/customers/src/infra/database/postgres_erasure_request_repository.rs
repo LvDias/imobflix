@@ -326,8 +326,99 @@ fn refuse_attachment(terms: ErasureTerms, now: OffsetDateTime) -> Result<(), Use
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+struct Asked {
+    contact_id: Uuid,
+    target: ErasureTarget,
+    has_file: bool,
+}
+
+enum MayOpen {
+    Yes { broker: Uuid },
+    Retained { closed_on: Date },
+}
+
+fn columns_of(target: ErasureTarget) -> (Option<&'static str>, Option<Uuid>) {
+    match target {
+        ErasureTarget::Contact => (None, None),
+        ErasureTarget::Block(block) => (Some(block.as_str()), None),
+        ErasureTarget::File(id) => (None, Some(id)),
+    }
+}
+
+/// Holds the contact, so two requests for the same thing wait for each other here.
+async fn may_open(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    who: AgencyMember,
+    asked: Asked,
+    now: OffsetDateTime,
+) -> Result<MayOpen, UseCaseError> {
+    let Asked {
+        contact_id,
+        target,
+        has_file,
+    } = asked;
+    let owner: Option<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT owner_member_id FROM customers.contacts WHERE workspace_id = $1 AND id = $2 \
+         AND {STILL_STORED} AND transferred_at IS NULL FOR UPDATE"
+    )))
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_optional(&mut *conn)
+    .await?
+    .ok_or(UseCaseError::NotFound("contact"))?;
+    let Some(broker) = owner.filter(|owner| *owner != who.id) else {
+        return refuse(NOT_NEEDED);
+    };
+    if !is_of_broker(conn, workspace_id, contact_id, broker, target).await? {
+        return refuse(NOT_NEEDED);
+    }
+    let deal_ids = lock_deals(conn, workspace_id, contact_id).await?;
+    let closed_on = last_closing(conn, workspace_id, contact_id, &deal_ids).await?;
+    if let Some(closed_on) = closed_on
+        && clock::business_date(now) < retention::may_erase_from(closed_on)
+    {
+        return Ok(MayOpen::Retained { closed_on });
+    }
+    let was_contested: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM customers.erasure_requests \
+         WHERE workspace_id = $1 AND contact_id = $2 AND contested_at IS NOT NULL \
+         AND status IN ('fallen', 'cancelled'))",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if was_contested && !has_file {
+        return refuse(NEEDS_THE_DOCUMENT);
+    }
+    let (block, document_id) = columns_of(target);
+    let is_open: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM customers.erasure_requests \
+         WHERE workspace_id = $1 AND contact_id = $2 AND status = 'open' AND target = $3 \
+         AND block IS NOT DISTINCT FROM $4 AND document_id IS NOT DISTINCT FROM $5)",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .bind(target.as_str())
+    .bind(block)
+    .bind(document_id)
+    .fetch_one(conn)
+    .await?;
+    if is_open {
+        return refuse(ALREADY_OPEN);
+    }
+    Ok(MayOpen::Yes { broker })
+}
+
 fn member_of(scope: Scope) -> Result<AgencyMember, UseCaseError> {
     scope.agency_member().ok_or(UseCaseError::Forbidden)
+}
+
+fn manager_of(scope: Scope) -> Result<AgencyMember, UseCaseError> {
+    let who = member_of(scope)?;
+    who.is_manager.then_some(who).ok_or(UseCaseError::Forbidden)
 }
 
 #[async_trait]
@@ -339,10 +430,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         now: OffsetDateTime,
         audit: ErasureRequestAudit<'_>,
     ) -> Result<OpenErasure, UseCaseError> {
-        let who = member_of(scope)?;
-        if !who.is_manager {
-            return Err(UseCaseError::Forbidden);
-        }
+        let who = manager_of(scope)?;
         let NewErasureRequest {
             author_id,
             contact_id,
@@ -352,47 +440,18 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         } = request;
         let workspace_id = scope.workspace_id();
         let mut tx = self.pool.begin().await?;
-        let owner: Option<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT owner_member_id FROM customers.contacts WHERE workspace_id = $1 AND id = $2 \
-             AND {STILL_STORED} AND transferred_at IS NULL FOR UPDATE"
-        )))
-        .bind(workspace_id)
-        .bind(contact_id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or(UseCaseError::NotFound("contact"))?;
-        let Some(broker) = owner.filter(|owner| *owner != who.id) else {
-            return refuse(NOT_NEEDED);
+        let asked = Asked {
+            contact_id,
+            target,
+            has_file: attachment.is_some(),
         };
-        if !is_of_broker(&mut tx, workspace_id, contact_id, broker, target).await? {
-            return refuse(NOT_NEEDED);
-        }
-        let deal_ids = lock_deals(&mut tx, workspace_id, contact_id).await?;
-        let closed_on = last_closing(&mut tx, workspace_id, contact_id, &deal_ids).await?;
-        if let Some(closed_on) = closed_on
-            && clock::business_date(now) < retention::may_erase_from(closed_on)
-        {
-            return Ok(OpenErasure::Retained { closed_on });
-        }
-        let was_contested: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT FROM customers.erasure_requests \
-             WHERE workspace_id = $1 AND contact_id = $2 AND contested_at IS NOT NULL \
-             AND status IN ('fallen', 'cancelled'))",
-        )
-        .bind(workspace_id)
-        .bind(contact_id)
-        .fetch_one(&mut *tx)
-        .await?;
-        if was_contested && attachment.is_none() {
-            return refuse(NEEDS_THE_DOCUMENT);
-        }
+        let broker = match may_open(&mut tx, workspace_id, who, asked, now).await? {
+            MayOpen::Yes { broker } => broker,
+            MayOpen::Retained { closed_on } => return Ok(OpenErasure::Retained { closed_on }),
+        };
         let id = Uuid::now_v7();
         let terms = ErasureTerms::starting(now, attachment.is_some());
-        let (block, document_id) = match target {
-            ErasureTarget::Contact => (None, None),
-            ErasureTarget::Block(block) => (Some(block.as_str()), None),
-            ErasureTarget::File(id) => (None, Some(id)),
-        };
+        let (block, document_id) = columns_of(target);
         let attached = attachment.as_ref();
         sqlx::query(
             "INSERT INTO customers.erasure_requests (id, workspace_id, contact_id, target, block, \
@@ -417,15 +476,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         .bind(attached.map(|_| who.id))
         .bind(author_id)
         .execute(&mut *tx)
-        .await
-        .map_err(|error| match &error {
-            sqlx::Error::Database(database)
-                if database.constraint() == Some("erasure_requests_open_unique") =>
-            {
-                UseCaseError::Refused(ALREADY_OPEN.into())
-            }
-            _ => error.into(),
-        })?;
+        .await?;
         let kind = OwnerNoticeKind::ErasureRequested;
         tell_member(
             &mut tx,
@@ -445,6 +496,27 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         outbox::publish(&mut tx, &audit(change)?).await?;
         tx.commit().await?;
         Ok(OpenErasure::Opened(id))
+    }
+
+    async fn check_opening(
+        &self,
+        scope: Scope,
+        contact_id: Uuid,
+        target: ErasureTarget,
+        now: OffsetDateTime,
+    ) -> Result<Option<Date>, UseCaseError> {
+        let who = manager_of(scope)?;
+        let mut tx = self.pool.begin().await?;
+        let asked = Asked {
+            contact_id,
+            target,
+            has_file: true,
+        };
+        let may = may_open(&mut tx, scope.workspace_id(), who, asked, now).await?;
+        Ok(match may {
+            MayOpen::Yes { .. } => None,
+            MayOpen::Retained { closed_on } => Some(closed_on),
+        })
     }
 
     async fn check_attachment(
