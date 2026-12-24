@@ -48,7 +48,9 @@ impl RemoveFollowUpUseCase {
         follow_up.require_open()?;
         let members = self.members.list(actor.workspace_id()).await?;
         let event = follow_up_event(actor, AuditAction::Deleted, Some(follow_up), follow_up)?;
-        self.follow_up_repository.remove(follow_up, &event).await?;
+        self.follow_up_repository
+            .remove(actor.into(), follow_up, &event)
+            .await?;
 
         Ok(RemoveFollowUpResponse {
             data: FollowUpView::new(actor, record, &members),

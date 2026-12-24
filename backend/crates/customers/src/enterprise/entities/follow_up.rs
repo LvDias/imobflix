@@ -10,7 +10,8 @@ use crate::enterprise::value_objects::text::{self, MIN_YEAR, TITLE};
 pub struct FollowUpData {
     pub contact_id: Uuid,
     pub deal_id: Option<Uuid>,
-    pub assignee_id: Uuid,
+    /// None after the departure of who was in charge.
+    pub assignee_id: Option<Uuid>,
     pub action: String,
     pub due_on: Date,
     pub due_time: Option<Time>,
@@ -136,7 +137,7 @@ mod tests {
         let data = FollowUpData {
             contact_id: Uuid::now_v7(),
             deal_id: None,
-            assignee_id: Uuid::now_v7(),
+            assignee_id: Some(Uuid::now_v7()),
             action: " Ligar ".into(),
             due_on,
             due_time,

@@ -23,6 +23,9 @@ const notKept = "Não há mais um valor seu guardado para este dado. Ele fica di
 function dataName(block: DataBlock, contact: Contact) {
   if (block === "document") return `o ${documentLabels[taxDocumentType(contact)]}`;
   return {
+    name: contact.contact_type === "company" ? "o nome da empresa" : "o nome",
+    whatsapp: "o WhatsApp",
+    email: "o e-mail",
     rg: "o RG e o órgão emissor",
     address: "o endereço",
     birth_date: "o nascimento",

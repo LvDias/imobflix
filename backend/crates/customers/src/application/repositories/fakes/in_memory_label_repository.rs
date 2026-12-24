@@ -81,7 +81,12 @@ impl LabelRepository for InMemoryLabelRepository {
         Ok(labels.into_iter().find(|label| label.id() == id))
     }
 
-    async fn register(&self, label: &Label, audit: OutboxEvent) -> Result<(), UseCaseError> {
+    async fn register(
+        &self,
+        _: Scope,
+        label: &Label,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         if self.of(label.workspace_id()).len() >= MAX_LABELS {
             return Err(label_limit_reached());
         }
@@ -93,6 +98,7 @@ impl LabelRepository for InMemoryLabelRepository {
 
     async fn update(
         &self,
+        _: Scope,
         before: &Label,
         after: &Label,
         audit: OutboxEvent,
@@ -108,12 +114,8 @@ impl LabelRepository for InMemoryLabelRepository {
         Ok(())
     }
 
-    async fn remove(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-        audit: OutboxEvent,
-    ) -> Result<(), UseCaseError> {
+    async fn remove(&self, scope: Scope, id: Uuid, audit: OutboxEvent) -> Result<(), UseCaseError> {
+        let workspace_id = scope.workspace_id();
         self.labels
             .lock()
             .unwrap()

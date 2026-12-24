@@ -4,10 +4,13 @@ use time::Date;
 use time::macros::format_description;
 
 use super::{Address, ContactData};
-use crate::enterprise::value_objects::{MaritalStatus, Rg};
+use crate::enterprise::value_objects::{Email, MaritalStatus, Rg, WhatsApp};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DataBlock {
+    Name,
+    Whatsapp,
+    Email,
     Document,
     Rg,
     Address,
@@ -17,7 +20,10 @@ pub enum DataBlock {
 }
 
 impl DataBlock {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 9] = [
+        Self::Name,
+        Self::Whatsapp,
+        Self::Email,
         Self::Document,
         Self::Rg,
         Self::Address,
@@ -26,8 +32,17 @@ impl DataBlock {
         Self::Profession,
     ];
 
+    /// The contact itself: it leaves with the broker even without a fact, which only says whose
+    /// value goes. It is never an item of an erasure request.
+    pub fn always_goes(self) -> bool {
+        matches!(self, Self::Name | Self::Whatsapp | Self::Email)
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Name => "name",
+            Self::Whatsapp => "whatsapp",
+            Self::Email => "email",
             Self::Document => "document",
             Self::Rg => "rg",
             Self::Address => "address",
@@ -43,6 +58,9 @@ impl DataBlock {
 
     pub fn value_in(self, data: &ContactData) -> Option<Value> {
         match self {
+            Self::Name => Some(json!(data.name)),
+            Self::Whatsapp => Some(json!(data.whatsapp.as_e164())),
+            Self::Email => data.email.as_ref().map(|email| json!(email.address())),
             Self::Document => data.document.as_ref().map(|document| {
                 json!({ "type": document.document_type().as_str(), "number": document.number() })
             }),
@@ -73,6 +91,9 @@ impl DataBlock {
     pub fn put_in(self, data: &mut ContactData, value: &Value) -> Option<()> {
         let text = |key: &str| value[key].as_str().map(str::to_string);
         match self {
+            Self::Name => data.name = value.as_str()?.to_string(),
+            Self::Whatsapp => data.whatsapp = WhatsApp::restore(value.as_str()?.to_string()),
+            Self::Email => data.email = Some(Email::restore(value.as_str()?.to_string())),
             Self::Document => {
                 let document_type = DocumentType::parse(value["type"].as_str()?)?;
                 data.document = Some(Document::restore(document_type, text("number")?));
@@ -108,7 +129,6 @@ impl DataBlock {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::enterprise::value_objects::WhatsApp;
     use crate::test_support::full_contact_data;
 
     #[test]
@@ -124,7 +144,7 @@ mod tests {
                 let expected = if other == block {
                     Some(value.clone())
                 } else {
-                    None
+                    other.value_in(&bare)
                 };
                 assert_eq!(other.value_in(&restored), expected);
             }

@@ -59,7 +59,7 @@ option_dtos! {
         ErasureQuestion,
         ErasureRetained
     }
-    DataBlockDto = DataBlock { Document, Rg, Address, BirthDate, MaritalStatus, Profession }
+    DataBlockDto = DataBlock { Name, Whatsapp, Email, Document, Rg, Address, BirthDate, MaritalStatus, Profession }
     ContactTypeDto = ContactType { Person, Company }
     ContactProfileDto = ContactProfile { Buyer, Seller, Investor }
     MaritalStatusDto = MaritalStatus { Single, Married, StableUnion, Divorced, Separated, Widowed }

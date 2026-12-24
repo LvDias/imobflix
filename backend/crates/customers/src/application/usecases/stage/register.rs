@@ -35,7 +35,7 @@ impl RegisterStageUseCase {
         let (after, stage) = before.added(request.name)?;
         let event = stage_event(actor, AuditAction::Created, None, &stage)?;
         self.stage_repository
-            .save(&before, &after, &[event])
+            .save(actor.into(), &before, &after, &[event])
             .await?;
 
         Ok(RegisterStageResponse { data: stage })

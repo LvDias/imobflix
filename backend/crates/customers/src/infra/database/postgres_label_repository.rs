@@ -3,6 +3,7 @@ use shared_kernel::{OutboxEvent, UseCaseError, outbox};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
+use super::membership;
 use super::scope::{sees_contact, sees_deal};
 use super::stored;
 use crate::application::repositories::traits::{
@@ -148,8 +149,13 @@ impl LabelRepository for PostgresLabelRepository {
         .transpose()
     }
 
-    async fn register(&self, label: &Label, audit: OutboxEvent) -> Result<(), UseCaseError> {
-        let mut tx = self.pool.begin().await?;
+    async fn register(
+        &self,
+        scope: Scope,
+        label: &Label,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('customers.labels:' || $1, 0))")
             .bind(label.workspace_id().to_string())
             .execute(&mut *tx)
@@ -181,11 +187,12 @@ impl LabelRepository for PostgresLabelRepository {
 
     async fn update(
         &self,
+        scope: Scope,
         before: &Label,
         after: &Label,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         let updated = sqlx::query(
             "UPDATE customers.labels SET name = $5, color = $6, updated_at = now() \
              WHERE workspace_id = $1 AND id = $2 AND name = $3 AND color = $4 AND deleted_at IS NULL",
@@ -207,13 +214,9 @@ impl LabelRepository for PostgresLabelRepository {
         Ok(())
     }
 
-    async fn remove(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-        audit: OutboxEvent,
-    ) -> Result<(), UseCaseError> {
-        let mut tx = self.pool.begin().await?;
+    async fn remove(&self, scope: Scope, id: Uuid, audit: OutboxEvent) -> Result<(), UseCaseError> {
+        let workspace_id = scope.workspace_id();
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         let removed = sqlx::query(
             "UPDATE customers.labels SET deleted_at = now(), updated_at = now() \
              WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL",
@@ -310,7 +313,7 @@ impl LabelRepository for PostgresLabelRepository {
                 id,
             ),
         };
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         lock(&mut tx, scope, target).await?;
         let held: Vec<Uuid> = sqlx::query_scalar(
             "SELECT id FROM customers.labels \
@@ -365,7 +368,9 @@ mod tests {
         label: &Label,
     ) -> Result<(), UseCaseError> {
         let audit = audit(label, AuditAction::Created);
-        repository.register(label, audit).await
+        repository
+            .register(Scope::everything_in(label.workspace_id()), label, audit)
+            .await
     }
 
     async fn assign(
@@ -410,7 +415,12 @@ mod tests {
         assert_eq!(field(refused).as_deref(), Some("name"));
         let renamed = other.updated(Some("lancamento".into()), None).ok().unwrap();
         let refused = repository
-            .update(&other, &renamed, audit(&renamed, AuditAction::Updated))
+            .update(
+                Scope::everything_in(other.workspace_id()),
+                &other,
+                &renamed,
+                audit(&renamed, AuditAction::Updated),
+            )
             .await
             .unwrap_err();
         assert_eq!(field(refused).as_deref(), Some("name"));
@@ -420,12 +430,20 @@ mod tests {
         assert_eq!(count(&pool, "SELECT count(*) FROM kernel.outbox").await, 3);
 
         repository
-            .remove(ana, saved.id(), audit(&saved, AuditAction::Deleted))
+            .remove(
+                Scope::everything_in(ana),
+                saved.id(),
+                audit(&saved, AuditAction::Deleted),
+            )
             .await
             .unwrap();
         register(&repository, &twin).await.unwrap();
         let again = repository
-            .remove(ana, saved.id(), audit(&saved, AuditAction::Deleted))
+            .remove(
+                Scope::everything_in(ana),
+                saved.id(),
+                audit(&saved, AuditAction::Deleted),
+            )
             .await;
         assert!(matches!(again, Err(UseCaseError::NotFound("label"))));
     }
@@ -475,11 +493,21 @@ mod tests {
         let second = before.updated(None, Some(LabelColor::Pink)).ok().unwrap();
 
         repository
-            .update(&before, &first, audit(&first, AuditAction::Updated))
+            .update(
+                Scope::everything_in(before.workspace_id()),
+                &before,
+                &first,
+                audit(&first, AuditAction::Updated),
+            )
             .await
             .unwrap();
         let stale = repository
-            .update(&before, &second, audit(&second, AuditAction::Updated))
+            .update(
+                Scope::everything_in(before.workspace_id()),
+                &before,
+                &second,
+                audit(&second, AuditAction::Updated),
+            )
             .await;
 
         assert!(matches!(stale, Err(UseCaseError::Conflict(_))));
@@ -545,7 +573,11 @@ mod tests {
         assert_eq!(usage().await[0], ("Revenda".into(), 1, 0));
 
         repository
-            .remove(workspace_id, vip.id(), audit(&vip, AuditAction::Deleted))
+            .remove(
+                Scope::everything_in(workspace_id),
+                vip.id(),
+                audit(&vip, AuditAction::Deleted),
+            )
             .await
             .unwrap();
         assert_eq!(usage().await, [("Revenda".into(), 1, 0)]);
@@ -579,11 +611,20 @@ mod tests {
         let moved = Label::restore(vip.id(), bia, "Vip".into(), LabelColor::Red);
         let renamed = moved.updated(Some("Outro".into()), None).ok().unwrap();
         let update = repository
-            .update(&moved, &renamed, audit(&renamed, AuditAction::Updated))
+            .update(
+                Scope::everything_in(moved.workspace_id()),
+                &moved,
+                &renamed,
+                audit(&renamed, AuditAction::Updated),
+            )
             .await;
         assert!(matches!(update, Err(UseCaseError::Conflict(_))));
         let removed = repository
-            .remove(bia, vip.id(), audit(&moved, AuditAction::Deleted))
+            .remove(
+                Scope::everything_in(bia),
+                vip.id(),
+                audit(&moved, AuditAction::Deleted),
+            )
             .await;
         assert!(matches!(removed, Err(UseCaseError::NotFound("label"))));
         for target in [

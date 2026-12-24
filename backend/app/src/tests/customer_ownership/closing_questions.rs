@@ -1,7 +1,7 @@
 use super::erasure_requests::{ask_to_erase, days_later};
 use super::*;
 
-async fn complete(router: &Router, session: &str, number: &str) -> Uuid {
+pub(super) async fn complete(router: &Router, session: &str, number: &str) -> Uuid {
     let contact = register(router, session, "Cliente", Some("me")).await;
     let uri = format!("/api/contacts/{contact}");
     let rest = json!({
@@ -14,7 +14,7 @@ async fn complete(router: &Router, session: &str, number: &str) -> Uuid {
     contact
 }
 
-async fn sale_of(router: &Router, session: &str, contact: Uuid) -> Uuid {
+pub(super) async fn sale_of(router: &Router, session: &str, contact: Uuid) -> Uuid {
     let sale = json!({ "contact_id": contact, "property_title": "Casa Inventada" });
     create(router, session, "/api/deals", sale).await
 }
@@ -24,7 +24,7 @@ async fn shown_in(router: &Router, session: &str, sale: Uuid) -> Value {
     deal["data"]["erasure_request_ids"].clone()
 }
 
-async fn close(router: &Router, session: &str, sale: Uuid) {
+pub(super) async fn close(router: &Router, session: &str, sale: Uuid) {
     let shown = shown_in(router, session, sale).await;
     close_showing(router, session, sale, shown).await;
 }
@@ -45,7 +45,7 @@ async fn reopen(router: &Router, session: &str, sale: Uuid) {
     on_deal(router, session, sale, "reopen", body).await;
 }
 
-async fn ask(router: &Router, session: &str, contact: Uuid) -> Uuid {
+pub(super) async fn ask(router: &Router, session: &str, contact: Uuid) -> Uuid {
     let fields: [(&str, &[u8]); 2] = [
         ("reason", b"A pessoa pediu"),
         ("current_password", PASSWORD.as_bytes()),
@@ -55,19 +55,24 @@ async fn ask(router: &Router, session: &str, contact: Uuid) -> Uuid {
     id_of(&answer)
 }
 
-async fn read(router: &Router, session: &str) -> Value {
+pub(super) async fn read(router: &Router, session: &str) -> Value {
     let (status, listed) = get_as(router, session, "/api/erasure-requests").await;
     assert_eq!(status, StatusCode::OK, "{listed}");
     listed["data"][0].clone()
 }
 
-fn unanswered(request: &Value) -> Vec<Value> {
+pub(super) fn unanswered(request: &Value) -> Vec<Value> {
     let closings = request["closings"].as_array().unwrap().iter();
     let waiting = closings.filter(|closing| closing["is_confirmed"] == json!(false));
     waiting.map(|row| row["closing_id"].clone()).collect()
 }
 
-async fn answer(router: &Router, session: &str, request: Uuid, body: Value) -> (u16, Value) {
+pub(super) async fn answer(
+    router: &Router,
+    session: &str,
+    request: Uuid,
+    body: Value,
+) -> (u16, Value) {
     let uri = format!("/api/erasure-requests/{request}/closing-answer");
     call(router, session, "POST", &uri, body).await
 }

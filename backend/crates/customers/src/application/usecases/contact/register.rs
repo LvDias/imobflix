@@ -42,7 +42,7 @@ impl RegisterContactUseCase {
         let contact = Contact::new(actor.workspace_id(), request.details.apply(data)?, now)?;
         let audit = contact_event(actor, AuditAction::Created, None, &contact)?;
         self.contact_repository
-            .register(&contact, origin, audit)
+            .register(actor.into(), &contact, origin, audit)
             .await?;
 
         Ok(RegisterContactResponse {

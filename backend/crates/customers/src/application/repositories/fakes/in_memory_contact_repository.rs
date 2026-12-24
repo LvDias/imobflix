@@ -95,6 +95,7 @@ fn matches_term(contact: &Contact, term: &ContactTerm) -> bool {
 impl ContactRepository for InMemoryContactRepository {
     async fn register(
         &self,
+        _: Scope,
         contact: &Contact,
         _origin: Option<Origin>,
         audit: OutboxEvent,

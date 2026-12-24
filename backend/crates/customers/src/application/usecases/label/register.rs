@@ -34,7 +34,9 @@ impl RegisterLabelUseCase {
 
         let label = Label::new(actor.workspace_id(), request.name, request.color)?;
         let audit = label_event(actor, AuditAction::Created, None, &label)?;
-        self.label_repository.register(&label, audit).await?;
+        self.label_repository
+            .register(actor.into(), &label, audit)
+            .await?;
 
         Ok(RegisterLabelResponse { data: label })
     }

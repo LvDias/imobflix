@@ -95,7 +95,9 @@ impl UpdateLeadUseCase {
             return Ok(UpdateLeadResponse { data: before });
         }
         let event = lead_event(actor, AuditAction::Updated, Some(&before), &after)?;
-        self.lead_repository.update(&before, &after, &event).await?;
+        self.lead_repository
+            .update(actor.into(), &before, &after, &event)
+            .await?;
 
         Ok(UpdateLeadResponse { data: after })
     }

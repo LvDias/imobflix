@@ -123,6 +123,7 @@ What the script copies from the current database:
 | Requests to change who brought a customer | as they are now, answered or open. A version from before `customers.ownership_requests` has no place for them, and they are lost |
 | Requests to erase data of a person | as they are now, with their terms and answers. A version from before `customers.erasure_requests` has no place for them, and they are lost |
 | Notices to who brought a customer, and the e-mails about them | as they are now, and no e-mail of a day already sent goes out again. A version from before `customers.owner_notices` has no place for them, and they are lost |
+| Who left an agency, what goes with them, and the customers and deals that left | as they are now. A version from before `customers.departures` has no place for them: if someone already left, step 6 ends with `ERROR` and applies nothing |
 | Customers, deals, comments, follow-ups, checklist items and files that were removed or erased | stay removed |
 | Customer or deal data that was emptied | stays empty |
 | Audit, the person's record, queued events and e-mails | kept; nothing already sent goes out again |
@@ -134,6 +135,7 @@ It ends with a list of what needs a person:
 | person signed up, account or form created after the backup | tell them to do it again; the site of a lost form stops sending leads |
 | membership to invite again | invite again |
 | rule accepted by a membership that was lost | nothing: the new invitation asks for it. The proof is in the copy of step 4 |
+| customer, deal or file of a broker who left, created after the backup | it is only in the copy of step 4: the broker does not get it until someone enters it again |
 | customer edited after the backup | a corrected value went back to the old one: check it in the copy |
 | customer of a membership that was lost | only owner and admin see it: choose who attends it |
 | person taken out of a deal after the backup | they are back in that deal, and who attends it sees their name again: take them out |

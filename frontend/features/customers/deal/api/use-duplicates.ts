@@ -3,7 +3,10 @@ import { findMatches } from "@/features/customers/shared/api/contacts";
 import { api, ApiError } from "@/lib/api/client";
 import type { DealParty } from "./use-deal";
 
-export function useDuplicates({ contact_id, name, whatsapp }: DealParty) {
+// Without a WhatsApp the customer left the agency: there is no record to compare or merge.
+export type ReachableParty = DealParty & { whatsapp: string };
+
+export function useDuplicates({ contact_id, name, whatsapp }: ReachableParty) {
   return useQuery({
     queryKey: ["customers", "duplicates", contact_id, whatsapp],
     queryFn: async () => {

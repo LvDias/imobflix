@@ -135,7 +135,10 @@ pub async fn erase(
     let erasure_request_ids = cancel_requests(conn, workspace_id, id, knows_already, now).await?;
     erase_contact(conn, workspace_id, id, now).await?;
     erase_deals(conn, workspace_id, &erased_deals, now).await?;
-    let (contact_document_ids, storage_keys) = sqlx::query_as::<_, (Uuid, String)>(
+    let (contact_document_ids, storage_keys): (Vec<Uuid>, Vec<String>) = sqlx::query_as::<
+        _,
+        (Uuid, String),
+    >(
         "UPDATE customers.contact_documents SET file_name = '', deleted_at = $4, updated_at = $4 \
              WHERE workspace_id = $1 AND deleted_at IS NULL \
              AND (contact_id = $2 OR (contact_id IS NULL AND deal_id = ANY ($3))) \
@@ -149,6 +152,14 @@ pub async fn erase(
     .await?
     .into_iter()
     .unzip();
+    // A file without a name in a removed deal may be listed for another customer too.
+    sqlx::query(
+        "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND document_id = ANY ($2)",
+    )
+    .bind(workspace_id)
+    .bind(&contact_document_ids)
+    .execute(conn)
+    .await?;
     Ok(Erased {
         erasure_request_ids,
         deal_ids: erased_deals,
@@ -232,6 +243,8 @@ pub async fn erase_contact(
         "DELETE FROM customers.contact_data_facts f USING customers.contacts c \
          WHERE f.workspace_id = $1 AND c.workspace_id = $1 AND c.id = f.contact_id \
          AND (c.id = $2 OR c.merged_into_id = $2)",
+        "DELETE FROM customers.departure_fields WHERE workspace_id = $1 AND contact_id = $2",
+        "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND contact_id = $2",
     ] {
         sqlx::query(sql)
             .bind(workspace_id)
@@ -277,6 +290,11 @@ pub async fn erase_block(
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
     let emptied = match block {
+        DataBlock::Name | DataBlock::Whatsapp | DataBlock::Email => {
+            return Err(UseCaseError::Internal(
+                "a contact is never erased one item at a time".into(),
+            ));
+        }
         DataBlock::Document => "document_type = NULL, document = NULL",
         DataBlock::Rg => "rg = NULL, rg_issuer = NULL",
         DataBlock::Address => {
@@ -304,6 +322,15 @@ pub async fn erase_block(
     .bind(workspace_id)
     .bind(id)
     .bind(block.as_str())
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "DELETE FROM customers.departure_fields \
+         WHERE workspace_id = $1 AND contact_id = $2 AND block = $3",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .bind(block.as_str())
     .execute(conn)
     .await?;
     Ok(())
@@ -322,7 +349,14 @@ pub async fn erase_file(
     .bind(workspace_id)
     .bind(document_id)
     .bind(now)
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
+    .await?;
+    sqlx::query(
+        "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND document_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(document_id)
+    .execute(conn)
     .await?;
     let contact_document_ids = storage_keys.iter().map(|_| document_id).collect();
     Ok(Erased {

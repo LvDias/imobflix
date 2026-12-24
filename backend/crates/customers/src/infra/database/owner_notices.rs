@@ -21,7 +21,8 @@ fn context(notice_id: Uuid) -> String {
     format!("customers.owner_notice:{notice_id}")
 }
 
-/// Tells who brought the contact, unless they are the one acting. Says whether somebody was told.
+/// Tells who brought the contact, unless they are the one acting or left the agency. Says whether
+/// somebody was told.
 pub async fn tell_owner(
     conn: &mut PgConnection,
     scope: Scope,
@@ -48,7 +49,8 @@ pub async fn tell_owner(
          actor_member_id, fields, removed_user_ids, previous_value, occurred_at) \
          SELECT $1, workspace_id, owner_member_id, id, $4, $5, $6, $7, $8, $9, $10 \
          FROM customers.contacts WHERE workspace_id = $2 AND id = $3 AND {STILL_STORED} \
-         AND owner_member_id <> $6"
+         AND owner_member_id <> $6 \
+         AND NOT EXISTS (SELECT 1 FROM customers.departures gone WHERE gone.member_id = owner_member_id)"
     )))
     .bind(id)
     .bind(scope.workspace_id())
@@ -104,7 +106,8 @@ pub async fn tell_member(
 ) -> Result<(), UseCaseError> {
     sqlx::query(
         "INSERT INTO customers.owner_notices (id, workspace_id, member_id, contact_id, kind, \
-         actor_member_id, occurred_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+         actor_member_id, occurred_at) SELECT $1, $2, $3, $4, $5, $6, $7 \
+         WHERE NOT EXISTS (SELECT 1 FROM customers.departures gone WHERE gone.member_id = $3)",
     )
     .bind(Uuid::now_v7())
     .bind(workspace_id)

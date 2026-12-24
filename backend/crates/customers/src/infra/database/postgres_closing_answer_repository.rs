@@ -7,6 +7,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::erasure::lock_deals;
+use super::membership;
 use super::postgres_erasure_request_repository::{lock_to_answer, member_of, refuse, retain};
 use crate::application::ports::AccountPeople;
 use crate::application::repositories::traits::{
@@ -53,7 +54,7 @@ impl ClosingAnswerRepository for PostgresClosingAnswerRepository {
     ) -> Result<(), UseCaseError> {
         let who = member_of(scope)?;
         let workspace_id = scope.workspace_id();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         let row = lock_to_answer(&mut tx, workspace_id, id, who, false).await?;
         // Before the people of the account, as every other write does.
         let due_deals = match row.terms().step(now) {

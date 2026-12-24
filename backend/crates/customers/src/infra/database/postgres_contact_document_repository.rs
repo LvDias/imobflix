@@ -4,7 +4,8 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::scope::{sees_contact, sees_deal};
+use super::membership;
+use super::scope::{names_who_left, sees_contact, sees_deal};
 use super::{contacts, deals, stored, targets};
 use crate::application::repositories::traits::{
     ContactDocumentRepository, DocumentOwner, MAX_DOCUMENTS,
@@ -13,7 +14,8 @@ use crate::application::scope::Scope;
 use crate::enterprise::entities::{ContactDocument, ContactDocumentData};
 use crate::enterprise::value_objects::{DocumentKind, FileType};
 
-fn select() -> String {
+fn select(scope: Scope) -> String {
+    let is_named = names_who_left("d.closed_on IS NOT NULL", scope);
     let (contact, deal) = (sees_contact("c", 3), sees_deal("d", 4));
     format!(
         "SELECT f.id, f.workspace_id, f.contact_id, d.id AS deal_id, f.kind, f.file_name, \
@@ -22,7 +24,8 @@ fn select() -> String {
      ON d.workspace_id = f.workspace_id AND d.id = f.deal_id AND d.deleted_at IS NULL \
      WHERE f.workspace_id = $1 AND f.deleted_at IS NULL \
      AND (f.contact_id IS NOT NULL OR d.id IS NOT NULL) \
-     AND CASE WHEN d.id IS NOT NULL THEN {deal} \
+     AND CASE WHEN d.id IS NOT NULL THEN {deal} AND ({is_named} OR NOT EXISTS (SELECT 1 FROM customers.contacts gone \
+     WHERE gone.workspace_id = f.workspace_id AND gone.id = f.contact_id AND gone.transferred_at IS NOT NULL)) \
      ELSE EXISTS (SELECT 1 FROM customers.contacts c \
      WHERE c.workspace_id = f.workspace_id AND c.id = f.contact_id AND {contact}) END"
     )
@@ -168,7 +171,7 @@ impl ContactDocumentRepository for PostgresContactDocumentRepository {
         scope: Scope,
         document: &ContactDocument,
     ) -> Result<(), UseCaseError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         hold_room(&mut tx, scope, document).await?;
         tx.rollback().await?;
         Ok(())
@@ -180,7 +183,7 @@ impl ContactDocumentRepository for PostgresContactDocumentRepository {
         document: &ContactDocument,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         hold_room(&mut tx, scope, document).await?;
         let data = document.data();
         sqlx::query(
@@ -208,7 +211,7 @@ impl ContactDocumentRepository for PostgresContactDocumentRepository {
 
     async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<ContactDocument>, UseCaseError> {
         let workspace_id = scope.workspace_id();
-        let sql = format!("{} AND f.id = $2", select());
+        let sql = format!("{} AND f.id = $2", select(scope));
         sqlx::query_as::<_, ContactDocumentRow>(sqlx::AssertSqlSafe(sql))
             .bind(workspace_id)
             .bind(id)
@@ -232,7 +235,7 @@ impl ContactDocumentRepository for PostgresContactDocumentRepository {
         };
         let sql = format!(
             "{} AND {filter} ORDER BY f.created_at DESC, f.id DESC",
-            select()
+            select(scope)
         );
         sqlx::query_as::<_, ContactDocumentRow>(sqlx::AssertSqlSafe(sql))
             .bind(workspace_id)
@@ -248,7 +251,7 @@ impl ContactDocumentRepository for PostgresContactDocumentRepository {
 
     async fn remove(&self, scope: Scope, id: Uuid, audit: OutboxEvent) -> Result<(), UseCaseError> {
         let workspace_id = scope.workspace_id();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         if let Some(member_id) = scope.agency_member_id() {
             refuse_file_of_owner(&mut tx, workspace_id, id, member_id).await?;
         }

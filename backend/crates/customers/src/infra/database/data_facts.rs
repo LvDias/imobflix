@@ -22,7 +22,7 @@ fn context(contact_id: Uuid, block: DataBlock) -> String {
     format!("customers.kept_value:{contact_id}:{}", block.as_str())
 }
 
-fn encrypted(
+pub fn encrypted(
     encryption: &Encryption,
     contact_id: Uuid,
     block: DataBlock,
@@ -115,7 +115,8 @@ pub async fn record_changes(
     let owner = owner_of(conn, after).await?;
     let now = clock::now();
     for (block, old, new) in changed {
-        if new.is_none() {
+        // An e-mail may be emptied by anyone: who brought the customer keeps their last value.
+        if new.is_none() && !(block.always_goes() && owner != Some(member_id)) {
             empty(
                 conn,
                 after,
@@ -142,7 +143,9 @@ pub async fn record_changes(
             .execute(&mut *conn)
             .await?;
         }
-        record(conn, after, block, member_id, now).await?;
+        if new.is_some() {
+            record(conn, after, block, member_id, now).await?;
+        }
     }
     Ok(())
 }
@@ -223,7 +226,7 @@ pub async fn merge(
         let is_own = fact.contact_id == before.id();
         let (source, opposite) = if is_own { (own, other) } else { (other, own) };
         if merged != source && merged == opposite {
-            if owner == Some(fact.member_id) && owner != Some(member_id) {
+            if !block.always_goes() && owner == Some(fact.member_id) && owner != Some(member_id) {
                 return Err(UseCaseError::Refused(DISCARDED.into()));
             }
             if is_own {
@@ -279,27 +282,55 @@ pub async fn merge(
 pub async fn list_kept(
     conn: &mut PgConnection,
     encryption: &Encryption,
-    workspace_id: Uuid,
-    contact_id: Uuid,
+    contact: &Contact,
 ) -> Result<Vec<KeptValue>, UseCaseError> {
+    let (workspace_id, contact_id) = (contact.workspace_id(), contact.id());
     let rows: Vec<(String, Vec<u8>, OffsetDateTime)> = sqlx::query_as(
         "SELECT block, kept_value, replaced_at FROM customers.contact_data_facts \
          WHERE workspace_id = $1 AND contact_id = $2 AND kept_value IS NOT NULL ORDER BY block",
     )
     .bind(workspace_id)
     .bind(contact_id)
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await?;
-    rows.into_iter()
+    let mut kept = rows
+        .into_iter()
         .map(|(block, value, replaced_at)| {
             let block = stored("contact_data_facts.block", DataBlock::parse(&block))?;
             Ok(KeptValue {
                 block,
                 value: decrypted(encryption, contact_id, block, &value)?,
-                replaced_at,
+                replaced_at: Some(replaced_at),
             })
         })
-        .collect()
+        .collect::<Result<Vec<_>, UseCaseError>>()?;
+    // Of a held customer, and kept for as long as the hold lasts.
+    let held: Vec<(String, Vec<u8>, Option<OffsetDateTime>)> = sqlx::query_as(
+        "SELECT l.block, l.value, f.replaced_at FROM customers.departure_fields l \
+         JOIN customers.departures d ON d.workspace_id = l.workspace_id AND d.id = l.departure_id \
+         LEFT JOIN customers.contact_data_facts f ON f.workspace_id = l.workspace_id \
+         AND f.contact_id = l.contact_id AND f.block = l.block AND f.member_id = d.member_id \
+         WHERE l.workspace_id = $1 AND l.contact_id = $2 AND l.value IS NOT NULL ORDER BY l.block",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_all(conn)
+    .await?;
+    for (block, value, replaced_at) in held {
+        let block = stored("departure_fields.block", DataBlock::parse(&block))?;
+        let value = decrypted(encryption, contact_id, block, &value)?;
+        let is_listed = kept
+            .iter()
+            .any(|other| other.block == block && other.value == value);
+        if !is_listed && block.value_in(contact.data()).as_ref() != Some(&value) {
+            kept.push(KeptValue {
+                block,
+                value,
+                replaced_at,
+            });
+        }
+    }
+    Ok(kept)
 }
 
 pub async fn find_kept(

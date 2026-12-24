@@ -76,5 +76,10 @@ pub trait FollowUpRepository: Send + Sync {
         events: &[OutboxEvent],
     ) -> Result<(), UseCaseError>;
 
-    async fn remove(&self, follow_up: &FollowUp, event: &OutboxEvent) -> Result<(), UseCaseError>;
+    async fn remove(
+        &self,
+        scope: Scope,
+        follow_up: &FollowUp,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError>;
 }

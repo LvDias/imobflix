@@ -23,8 +23,19 @@ use crate::enterprise::entities::{
 use crate::enterprise::value_objects::{DocumentKind, StageKind};
 
 /// The customers of who leaves: $1 is the workspace, $2 the member.
-const MINE: &str = "c.workspace_id = $1 AND c.ownership = 'broker' AND c.owner_member_id = $2 \
+pub const MINE: &str = "c.workspace_id = $1 AND c.ownership = 'broker' AND c.owner_member_id = $2 \
      AND c.transferred_at IS NULL AND c.merged_into_id IS NULL AND c.anonymized_at IS NULL";
+
+/// The deals `d` a departure looks at. $3 is the user who leaves.
+pub fn deals_of_the_departure() -> String {
+    format!(
+        "d.workspace_id = $1 AND d.transferred_at IS NULL AND (d.id IN ( \
+         SELECT p.deal_id FROM customers.deal_parties p JOIN customers.contacts c ON c.id = p.contact_id \
+         WHERE p.workspace_id = $1 AND {MINE}) \
+         OR d.id IN (SELECT h.deal_id FROM customers.hold_facts h WHERE h.workspace_id = $1 AND h.member_id = $2) \
+         OR d.id IN (SELECT a.deal_id FROM customers.deal_assignees a WHERE a.workspace_id = $1 AND a.user_id = $3))"
+    )
+}
 
 /// Someone in the deal of `deal_id` who is not a customer of who leaves.
 fn has_someone_left_out(deal_id: &str) -> String {
@@ -62,6 +73,7 @@ struct DealRow {
 
 #[derive(sqlx::FromRow)]
 struct FileRow {
+    contact_id: Uuid,
     id: Uuid,
     file_name: String,
     kind: String,
@@ -102,20 +114,15 @@ async fn facts_of(
     Ok(facts)
 }
 
-#[async_trait]
-impl DepartureRepository for PostgresDepartureRepository {
-    async fn snapshot(
-        &self,
-        reader: Scope,
-        leaver: Leaver,
-        text: Option<&str>,
-    ) -> Result<DepartureSnapshot, UseCaseError> {
-        let workspace_id = reader.workspace_id();
-        let mut tx = self
-            .pool
-            .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
-            .await?;
-        let contacts: Vec<(Uuid, String, bool, bool, bool, bool)> =
+/// Everything has to be read at one instant: in one snapshot, or with the rows locked.
+pub async fn read_snapshot(
+    conn: &mut PgConnection,
+    reader: Scope,
+    leaver: Leaver,
+    text: Option<&str>,
+) -> Result<DepartureSnapshot, UseCaseError> {
+    let workspace_id = reader.workspace_id();
+    let contacts: Vec<(Uuid, String, bool, bool, bool, bool)> =
             sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT c.id, c.name, ({MINE}) IS TRUE, c.deleted_at IS NOT NULL, \
                  c.assignee_member_id IS NOT NULL AND c.assignee_member_id <> $2, \
@@ -127,11 +134,12 @@ impl DepartureRepository for PostgresDepartureRepository {
             .bind(workspace_id)
             .bind(leaver.member_id)
             .bind(text)
-            .fetch_all(&mut *tx)
+            .fetch_all(&mut *conn)
             .await?;
 
-        let (sees_deal, sees_main) = (sees_deal("d", 4), sees_contact("main", 5));
-        let deals: Vec<DealRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    let (sees_deal, sees_main) = (sees_deal("d", 4), sees_contact("main", 5));
+    let deals = deals_of_the_departure();
+    let deals: Vec<DealRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT d.id, d.property_title, s.kind AS stage, d.deleted_at IS NOT NULL AS is_removed, \
              d.closed_on, main.id AS main_contact_id, \
              CASE WHEN {sees_main} THEN main.name END AS main_contact_name, \
@@ -145,30 +153,25 @@ impl DepartureRepository for PostgresDepartureRepository {
              JOIN customers.contacts c ON c.workspace_id = p.workspace_id AND c.id = p.contact_id \
              WHERE p.workspace_id = d.workspace_id AND p.deal_id = d.id \
              ORDER BY CASE p.role WHEN 'buyer' THEN 0 WHEN 'seller' THEN 1 ELSE 2 END, p.position LIMIT 1) main ON true \
-             WHERE d.workspace_id = $1 AND d.transferred_at IS NULL AND (d.id IN ( \
-             SELECT p.deal_id FROM customers.deal_parties p JOIN customers.contacts c ON c.id = p.contact_id \
-             WHERE p.workspace_id = $1 AND {MINE}) \
-             OR d.id IN (SELECT h.deal_id FROM customers.hold_facts h WHERE h.workspace_id = $1 AND h.member_id = $2) \
-             OR d.id IN (SELECT a.deal_id FROM customers.deal_assignees a WHERE a.workspace_id = $1 AND a.user_id = $3)) \
-             ORDER BY d.created_at, d.id"
+             WHERE {deals} ORDER BY d.created_at, d.id"
         )))
         .bind(workspace_id)
         .bind(leaver.member_id)
         .bind(leaver.user_id)
         .bind(reader.only_user())
         .bind(reader.only_member())
-        .fetch_all(&mut *tx)
+        .fetch_all(&mut *conn)
         .await?;
-        let mut facts = facts_of(&mut tx, workspace_id, leaver.member_id).await?;
+    let mut facts = facts_of(conn, workspace_id, leaver.member_id).await?;
 
-        let reviews: (i64, i64) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT count(*), count(older.id) {TO_REVIEW}"
-        )))
-        .bind(workspace_id)
-        .bind(leaver.member_id)
-        .fetch_one(&mut *tx)
-        .await?;
-        let mark: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+    let reviews: (i64, i64) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*), count(older.id) {TO_REVIEW}"
+    )))
+    .bind(workspace_id)
+    .bind(leaver.member_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    let mark: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT md5(concat_ws('|', \
              (SELECT string_agg(c.id || ':' || c.version, ',' ORDER BY c.id) FROM customers.contacts c WHERE {MINE}), \
              (SELECT string_agg(f.contact_id || f.block || f.recorded_at || coalesce(f.replaced_at::text, ''), ',' \
@@ -181,59 +184,121 @@ impl DepartureRepository for PostgresDepartureRepository {
         )))
         .bind(workspace_id)
         .bind(leaver.member_id)
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut *conn)
         .await?;
-        tx.commit().await?;
 
-        let contacts = contacts
-            .into_iter()
-            .map(
-                |(id, name, is_mine, is_removed, has_another_assignee, is_found)| {
-                    DepartureContact {
-                        id,
-                        name,
-                        is_mine,
-                        is_removed,
-                        has_another_assignee,
-                        is_found,
-                    }
+    let contacts = contacts
+        .into_iter()
+        .map(
+            |(id, name, is_mine, is_removed, has_another_assignee, is_found)| DepartureContact {
+                id,
+                name,
+                is_mine,
+                is_removed,
+                has_another_assignee,
+                is_found,
+            },
+        )
+        .collect();
+    let deals = deals
+        .into_iter()
+        .map(|row| {
+            let facts = facts.remove(&row.id).unwrap_or_default();
+            let ended_by_others = facts
+                .iter()
+                .filter(|fact| fact.ended_at.is_some() && !fact.was_ended_by_the_broker)
+                .copied()
+                .collect();
+            Ok(DepartureDeal {
+                id: row.id,
+                property_title: row.property_title,
+                main_contact_id: row.main_contact_id,
+                main_contact_name: row.main_contact_name,
+                closed_on: row.closed_on,
+                contact_ids: row.contact_ids,
+                is_attended: row.is_attended,
+                is_seen: row.is_seen,
+                at_departure: DealAtDeparture {
+                    stage: stored("stages.kind", StageKind::parse(&row.stage))?,
+                    is_removed: row.is_removed,
+                    is_main_customer_of_the_broker: row.is_main_mine,
+                    facts,
                 },
-            )
-            .collect();
-        let deals = deals
-            .into_iter()
-            .map(|row| {
-                let facts = facts.remove(&row.id).unwrap_or_default();
-                let ended_by_others = facts
-                    .iter()
-                    .filter(|fact| fact.ended_at.is_some() && !fact.was_ended_by_the_broker)
-                    .copied()
-                    .collect();
-                Ok(DepartureDeal {
-                    id: row.id,
-                    property_title: row.property_title,
-                    main_contact_id: row.main_contact_id,
-                    main_contact_name: row.main_contact_name,
-                    closed_on: row.closed_on,
-                    contact_ids: row.contact_ids,
-                    is_attended: row.is_attended,
-                    is_seen: row.is_seen,
-                    at_departure: DealAtDeparture {
-                        stage: stored("stages.kind", StageKind::parse(&row.stage))?,
-                        is_removed: row.is_removed,
-                        is_main_customer_of_the_broker: row.is_main_mine,
-                        facts,
-                    },
-                    ended_by_others,
-                })
+                ended_by_others,
             })
-            .collect::<Result<_, UseCaseError>>()?;
-        Ok(DepartureSnapshot {
-            contacts,
-            deals,
-            reviews,
-            mark,
         })
+        .collect::<Result<_, UseCaseError>>()?;
+    Ok(DepartureSnapshot {
+        contacts,
+        deals,
+        reviews,
+        mark,
+    })
+}
+
+/// Of each customer, the files `reader` can open: theirs, and the ones of their deals without a name.
+pub async fn files_of(
+    conn: &mut PgConnection,
+    reader: Scope,
+    leaver: Leaver,
+    contact_ids: &[Uuid],
+) -> Result<Vec<(Uuid, DepartureFile)>, UseCaseError> {
+    let (sees_file, left_out) = (sees_deal_of("t", 4), has_someone_left_out("t.deal_id"));
+    let rows: Vec<FileRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT mine.id AS contact_id, t.id, t.file_name, t.kind, \
+         t.sender_member_id IS NOT DISTINCT FROM $2 AS was_sent_by_the_broker, \
+         t.contact_id IS NOT NULL AS names_a_customer_of_the_broker, t.deal_id IS NOT NULL AS is_in_a_deal, \
+         d.closed_on IS NOT NULL AS is_closed, {left_out} AS has_someone_left_out \
+         FROM unnest($3::uuid[]) AS mine (id) CROSS JOIN LATERAL ( \
+         SELECT own.* FROM customers.contact_documents own WHERE own.workspace_id = $1 AND own.contact_id = mine.id \
+         AND own.deleted_at IS NULL \
+         UNION ALL SELECT shared.* FROM customers.deal_parties p JOIN customers.contact_documents shared \
+         ON shared.workspace_id = $1 AND shared.deal_id = p.deal_id AND shared.contact_id IS NULL \
+         AND shared.deleted_at IS NULL WHERE p.workspace_id = $1 AND p.contact_id = mine.id) t \
+         LEFT JOIN customers.deals d ON d.workspace_id = t.workspace_id AND d.id = t.deal_id \
+         WHERE {sees_file} ORDER BY mine.id, t.created_at, t.id"
+    )))
+    .bind(reader.workspace_id())
+    .bind(leaver.member_id)
+    .bind(contact_ids)
+    .bind(reader.only_user())
+    .fetch_all(conn)
+    .await?;
+    rows.into_iter()
+        .map(|row| {
+            let file = DepartureFile {
+                id: row.id,
+                name: row.file_name,
+                at_departure: FileAtDeparture {
+                    kind: stored("contact_documents.kind", DocumentKind::parse(&row.kind))?,
+                    was_sent_by_the_broker: row.was_sent_by_the_broker,
+                    names_a_customer_of_the_broker: row.names_a_customer_of_the_broker,
+                    deal: row.is_in_a_deal.then_some(DealOfFile {
+                        is_closed: row.is_closed,
+                        has_someone_left_out: row.has_someone_left_out,
+                    }),
+                },
+            };
+            Ok((row.contact_id, file))
+        })
+        .collect()
+}
+
+#[async_trait]
+impl DepartureRepository for PostgresDepartureRepository {
+    async fn snapshot(
+        &self,
+        reader: Scope,
+        leaver: Leaver,
+        text: Option<&str>,
+    ) -> Result<DepartureSnapshot, UseCaseError> {
+        let mut tx = self
+            .pool
+            .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            .await?;
+        let snapshot = read_snapshot(&mut tx, reader, leaver, text).await?;
+        tx.commit().await?;
+        Ok(snapshot)
     }
 
     async fn contact(
@@ -288,23 +353,7 @@ impl DepartureRepository for PostgresDepartureRepository {
             })
             .collect();
 
-        let (sees_file, left_out) = (sees_deal_of("t", 4), has_someone_left_out("t.deal_id"));
-        let files: Vec<FileRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT t.id, t.file_name, t.kind, t.sender_member_id IS NOT DISTINCT FROM $2 AS was_sent_by_the_broker, \
-             t.contact_id IS NOT NULL AS names_a_customer_of_the_broker, t.deal_id IS NOT NULL AS is_in_a_deal, \
-             d.closed_on IS NOT NULL AS is_closed, {left_out} AS has_someone_left_out \
-             FROM customers.contact_documents t LEFT JOIN customers.deals d \
-             ON d.workspace_id = t.workspace_id AND d.id = t.deal_id \
-             WHERE t.workspace_id = $1 AND t.deleted_at IS NULL AND {sees_file} AND (t.contact_id = $3 \
-             OR (t.contact_id IS NULL AND t.deal_id IN (SELECT p.deal_id FROM customers.deal_parties p \
-             WHERE p.workspace_id = $1 AND p.contact_id = $3))) ORDER BY t.created_at, t.id"
-        )))
-        .bind(workspace_id)
-        .bind(leaver.member_id)
-        .bind(contact_id)
-        .bind(reader.only_user())
-        .fetch_all(&mut *tx)
-        .await?;
+        let files = files_of(&mut tx, reader, leaver, &[contact_id]).await?;
         let (left_out, sees_deal) = (has_someone_left_out("mine.deal_id"), sees_deal("d", 4));
         let has_mixed_deal: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT EXISTS (SELECT FROM customers.deal_parties mine JOIN customers.deals d \
@@ -318,24 +367,7 @@ impl DepartureRepository for PostgresDepartureRepository {
         .fetch_one(&mut *tx)
         .await?;
         tx.commit().await?;
-        let files = files
-            .into_iter()
-            .map(|row| {
-                Ok(DepartureFile {
-                    id: row.id,
-                    name: row.file_name,
-                    at_departure: FileAtDeparture {
-                        kind: stored("contact_documents.kind", DocumentKind::parse(&row.kind))?,
-                        was_sent_by_the_broker: row.was_sent_by_the_broker,
-                        names_a_customer_of_the_broker: row.names_a_customer_of_the_broker,
-                        deal: row.is_in_a_deal.then_some(DealOfFile {
-                            is_closed: row.is_closed,
-                            has_someone_left_out: row.has_someone_left_out,
-                        }),
-                    },
-                })
-            })
-            .collect::<Result<_, UseCaseError>>()?;
+        let files = files.into_iter().map(|(_, file)| file).collect();
         Ok(Some(DepartureContactDetail {
             blocks,
             files,

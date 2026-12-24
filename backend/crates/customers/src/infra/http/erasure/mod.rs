@@ -151,7 +151,7 @@ async fn read_form(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Not owner or admin, not an agency, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "refused, with the message to show: it needs no request, one is already open, or the one before fell and this one needs the file", body = ErrorBody),
+        (status = 409, description = "refused, with the message to show: it needs no request, who brought the customer left the agency, one is already open, or the one before fell and this one needs the file", body = ErrorBody),
         (status = 422, description = "Field reason, target, file or current_password", body = ErrorBody),
         (status = 429, description = "Too many wrong passwords", body = ErrorBody),
         (status = 502, description = "Storage unavailable", body = ErrorBody),

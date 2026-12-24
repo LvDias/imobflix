@@ -90,7 +90,7 @@ pub struct ExportedFollowUp {
 pub struct KeptValue {
     pub block: DataBlock,
     pub value: Value,
-    pub replaced_at: OffsetDateTime,
+    pub replaced_at: Option<OffsetDateTime>,
 }
 
 pub struct ExportedOwnershipRequest {
@@ -147,7 +147,8 @@ pub struct RemovedContact {
 pub trait PrivacyRepository: Send + Sync {
     async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<Contact>, UseCaseError>;
 
-    /// Before telling anything about the two: who may not merge them learns nothing.
+    /// Before telling anything about the two: who may not merge them learns nothing. One in a held
+    /// deal is refused first, whatever the origins.
     async fn refuse_other_origins(
         &self,
         scope: Scope,
@@ -174,7 +175,7 @@ pub trait PrivacyRepository: Send + Sync {
     ) -> Result<(Vec<RemovedContact>, u64), UseCaseError>;
 
     /// Then erasing takes a request, with time to contest.
-    async fn is_brought_by_another(&self, scope: Scope, id: Uuid) -> Result<bool, UseCaseError>;
+    async fn takes_a_request(&self, scope: Scope, id: Uuid) -> Result<bool, UseCaseError>;
 
     async fn list_shared_deals(
         &self,

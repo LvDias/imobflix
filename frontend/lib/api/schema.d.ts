@@ -4176,7 +4176,7 @@ export interface components {
             role: string;
         };
         /** @enum {string} */
-        DataBlockDto: "document" | "rg" | "address" | "birth_date" | "marital_status" | "profession";
+        DataBlockDto: "name" | "whatsapp" | "email" | "document" | "rg" | "address" | "birth_date" | "marital_status" | "profession";
         DealCardDto: {
             assignees: components["schemas"]["AssigneeDto"][];
             checklist: components["schemas"]["ChecklistCountDto"];
@@ -4266,6 +4266,7 @@ export interface components {
             contact_id: string;
             role: components["schemas"]["PartyRoleDto"];
         };
+        /** @description whatsapp is null when this customer left the agency with a broker */
         DealPartyDto: {
             access?: components["schemas"]["PartyAccessDto"] | null;
             /** Format: uuid */
@@ -4273,7 +4274,7 @@ export interface components {
             is_main: boolean;
             name: string;
             role: components["schemas"]["PartyRoleDto"];
-            whatsapp: string;
+            whatsapp?: string | null;
         };
         DealResponse: {
             data: components["schemas"]["DealDto"];
@@ -4968,7 +4969,7 @@ export interface components {
         KeptValueDto: {
             block: components["schemas"]["DataBlockDto"];
             /** Format: date-time */
-            changed_at: string;
+            changed_at?: string | null;
             value: unknown;
         };
         /** @enum {string} */
@@ -6195,7 +6196,7 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        /** @description Without block and document_id, the whole customer. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB */
+        /** @description Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB */
         RequestErasureBody: {
             block?: components["schemas"]["DataBlockDto"] | null;
             current_password: string;
@@ -9406,7 +9407,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: it needs no request, one is already open, or the one before fell and this one needs the file */
+            /** @description refused, with the message to show: it needs no request, who brought the customer left the agency, one is already open, or the one before fell and this one needs the file */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9616,7 +9617,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description One of them changed meanwhile: compare again; or refused, in an agency: different origins, or it would drop what who brought the customer filled */
+            /** @description One of them changed meanwhile: compare again; or refused, in an agency: different origins, or it would drop what who brought the customer filled, or one of them is in a held deal */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9687,7 +9688,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description One of them changed meanwhile: read both again; or refused, in an agency, for the same origins that refuse the merge */
+            /** @description One of them changed meanwhile: read both again; or refused, in an agency, for the same origins that refuse the merge, or because one of them is in a held deal */
             409: {
                 headers: {
                     [name: string]: unknown;

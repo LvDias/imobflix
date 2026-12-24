@@ -7,6 +7,7 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::membership;
 use super::owner_notices::{erase_previous, tell_broker};
 use super::ownership_requests::{add_history, status as stored_status};
 use super::scope::sees_contact;
@@ -185,7 +186,7 @@ impl OwnershipRequestRepository for PostgresOwnershipRequestRepository {
     ) -> Result<Uuid, UseCaseError> {
         let who = member_of(scope)?;
         let (workspace_id, contact_id) = (scope.workspace_id(), request.contact_id);
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         let sees = sees_contact("contacts", 3);
         let (owner, assignee): (Option<Uuid>, Option<Uuid>) =
             sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -270,7 +271,17 @@ impl OwnershipRequestRepository for PostgresOwnershipRequestRepository {
         let who = member_of(scope)?;
         let workspace_id = scope.workspace_id();
         let not_found = || UseCaseError::NotFound("ownership_request");
-        let mut tx = self.pool.begin().await?;
+        // Who receives never changes in a request, so it can be read before the locks.
+        let receiver: Option<Uuid> = sqlx::query_scalar(
+            "SELECT to_member_id FROM customers.ownership_requests WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace_id)
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?
+        .flatten();
+        let receiver = receiver.filter(|_| matches!(answer, OwnershipAnswer::Accept { .. }));
+        let mut tx = membership::begin(&self.pool, scope, receiver.as_slice()).await?;
         // The contact first, as every other write does.
         let version: i64 = sqlx::query_scalar(
             "SELECT c.version FROM customers.contacts c JOIN customers.ownership_requests r \
