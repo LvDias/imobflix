@@ -4,11 +4,14 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:https";
 import type { AddressInfo } from "node:net";
 import type { Page, TestInfo } from "@playwright/test";
-import { resetLimits, webUrl } from "./stack";
-import { button, expect, get, newPhone, region, signUpOwner, test, type Schemas } from "./test";
+import { removeOwner, resetLimits, webUrl } from "./stack";
+import { button, expect, get, newPhone, region, shownAccount, signUpOwner, test, type Schemas } from "./test";
 
 // The form accepts only https sites with a domain, so the site is a real https server under an invented domain.
 test.use({ ignoreHTTPSErrors: true, launchOptions: { args: ["--host-resolver-rules=MAP *.example 127.0.0.1"] } });
+
+// One after the other: they send from the same address, and one of them uses up its limit.
+test.describe.configure({ mode: "default" });
 
 type Form = Schemas["LeadFormDto"];
 type Served = { html: string; csp?: string };
@@ -229,6 +232,59 @@ site("only the listed site and the current key of a form that is on are accepted
   });
 
   expect(await contactsOf(page)).toEqual(["Chave Nova", "Ligado de Novo", "Texto Antigo"]);
+});
+
+site("the listed site can read every refusal, and nobody else can", async ({ page, context, newContext, site }) => {
+  await signUpOwner(context, "Ana");
+  const address = site.address("corretora");
+  site.pages["/contato"] = { html: await createForm(page, "Contato do site", address) };
+  const [{ key }] = await get<Form[]>(context, "/lead-forms");
+  const account = (await shownAccount(context))["X-Workspace-Id"];
+  const visitor = await (await newContext()).newPage();
+  await visitor.goto(`${address}/contato`);
+  const answerTo = async (form: string, origin: string) => {
+    const response = await visitor.request.post(`${webUrl}/api/public/lead-forms/${form}/leads`, {
+      headers: { Origin: origin },
+      data: {
+        submission_id: randomUUID(),
+        name: "Envio Direto",
+        whatsapp: newPhone(),
+        consent: true,
+        consent_version: 1,
+        page_url: `${address}/contato`,
+      },
+    });
+    return { status: response.status(), allowed: response.headers()["access-control-allow-origin"] };
+  };
+  const refuses = async (whatsapp: string, expected: number, says: string) => {
+    const answer = visitor.waitForResponse((response) => response.request().method() === "POST");
+    await submit(visitor, { name: "Bia Inventada", whatsapp });
+    const response = await answer;
+    expect(response.status()).toBe(expected);
+    expect((await response.allHeaders())["access-control-allow-origin"]).toBe(address);
+    await expect(status(visitor)).toHaveText(says);
+  };
+
+  await test.step("without the header: an unknown form and another site", async () => {
+    expect(await answerTo(randomUUID(), address)).toEqual({ status: 404, allowed: undefined });
+    expect(await answerTo(key, site.address("outro-site"))).toEqual({ status: 403, allowed: undefined });
+  });
+
+  await test.step("422", () => refuses("123", 422, "Confira o nome, o WhatsApp com DDD e o e-mail."));
+
+  await test.step("429", async () => {
+    // Again if another test started the limits over halfway.
+    await expect(async () => {
+      const answers = await Promise.all(Array.from({ length: 6 }, () => answerTo(key, address)));
+      expect(answers).toContainEqual({ status: 429, allowed: address });
+    }).toPass();
+    resetLimits();
+  });
+
+  await test.step("500", async () => {
+    removeOwner(account);
+    await refuses(newPhone(), 500, "Não foi possível enviar agora. Tente de novo mais tarde.");
+  });
 });
 
 site("what each lead was shown is kept with it, whatever the form shows later", async ({ page, context, newContext, site }) => {
