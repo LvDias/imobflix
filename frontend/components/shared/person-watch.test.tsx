@@ -200,3 +200,13 @@ it.each([true, false])(
     expect(writes).toBe(0);
   },
 );
+
+it("does not say that the account was lost when new terms have to be accepted", async () => {
+  const { client } = await openPage();
+  await screen.findByText("Ana Exemplo");
+  current = { ...ana, workspace: null, pending_terms: { version: "1.0", effective_on: "2027-01-15", outdated: true } } as never;
+  await client.refetchQueries();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.getByText("Ana Exemplo")).toBeInTheDocument();
+  expect(replaceDocument).not.toHaveBeenCalled();
+});

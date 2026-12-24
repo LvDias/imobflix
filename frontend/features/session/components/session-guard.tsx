@@ -6,21 +6,23 @@ import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
 import { retryAdvice } from "@/components/shared/failure-text";
 import { PageHeader } from "@/components/shared/page-header";
+import { useNewTermsFirst } from "@/components/shared/use-new-terms-first";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
 import { AccountChoice } from "./account-choice";
 import { AccountLink } from "./account-link";
 import { replaceDocument, signInPath, useAccountEntry, useCurrentUser } from "@/lib/session";
 
-// The only pages of the app for who signed in and has no active account: they ask the API for the person alone.
-const opensWithoutAccount = /^\/configuracoes\/seguranca(\/|$)/;
+// The only pages for who signed in and has no active account: they ask the API for the person alone.
+const opensWithoutAccount = /^\/(configuracoes\/seguranca|novos-termos)(\/|$)/;
 
 export function SessionGuard({ children }: { children: React.ReactNode }) {
   const open = opensWithoutAccount.test(usePathname());
   const { data: user, error, refetch } = useCurrentUser();
+  const termsFirst = useNewTermsFirst(!open);
   const accounts = user?.workspaces ?? [];
   const choosing = Boolean(user && !user.workspace) && accounts.length > 0;
-  const entry = useAccountEntry(Boolean(user && !user.workspace) && !choosing && !open);
+  const entry = useAccountEntry(Boolean(user && !user.workspace) && !choosing && !open && !termsFirst);
   const signedOut = error instanceof ApiError && error.status === 401;
   const sessionEnded = signedOut && Boolean(user);
 
@@ -30,7 +32,7 @@ export function SessionGuard({ children }: { children: React.ReactNode }) {
     replaceDocument(signInPath({ notice: sessionEnded ? "sessao-encerrada" : undefined, returnTo }));
   }, [signedOut, sessionEnded]);
 
-  const entryPath = user && !user.workspace && !choosing && !open && !signedOut ? entry.data : undefined;
+  const entryPath = user && !user.workspace && !choosing && !open && !termsFirst && !signedOut ? entry.data : undefined;
   useEffect(() => {
     if (entryPath) replaceDocument(entryPath);
   }, [entryPath]);

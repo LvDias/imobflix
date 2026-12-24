@@ -18,6 +18,7 @@ import { BackLink } from "@/components/shared/settings-back-link";
 import { SignOutButton } from "@/components/shared/sign-out";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { SupportText } from "@/components/shared/support-contact";
+import { useNewTermsFirst } from "@/components/shared/use-new-terms-first";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
@@ -81,11 +82,12 @@ function entryOf(user: User, kind: AccountKind | undefined) {
 
 export function CreateWorkspacePage({ kind }: { kind?: AccountKind }) {
   const { data: user, error, isFetching, refetch } = useCurrentUser();
+  const termsFirst = useNewTermsFirst();
   const signedOut = error instanceof ApiError && error.status === 401;
   const sessionEnded = signedOut && Boolean(user);
   // Decided once: the person is read again on focus, and by then the new account may count against the form.
   const [entry, setEntry] = useState<ReturnType<typeof entryOf>>();
-  if (user && !entry) setEntry(entryOf(user, kind));
+  if (user && !entry && !termsFirst) setEntry(entryOf(user, kind));
   const [created, setCreated] = useState<Created>();
   const hasWorkspace = user ? hasAccount(user) : false;
   const leaving = entry === "leave" || (entry === "first" && hasWorkspace);
@@ -99,6 +101,7 @@ export function CreateWorkspacePage({ kind }: { kind?: AccountKind }) {
     } else if (leaving) replaceDocument("/");
   }, [signedOut, sessionEnded, leaving, another]);
 
+  if (termsFirst) return null;
   if (created && another) return <Ready created={created} kind={another} user={user} />;
 
   return (

@@ -8,6 +8,7 @@ import { failureText, focusOnMount, retryAdvice } from "@/components/shared/fail
 import { FormAlert } from "@/components/shared/form-alert";
 import { PageHeader } from "@/components/shared/page-header";
 import { SignOutButton } from "@/components/shared/sign-out";
+import { useNewTermsFirst } from "@/components/shared/use-new-terms-first";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
@@ -35,6 +36,8 @@ export function InvitationPage() {
   const signedOut = user.error instanceof ApiError && user.error.status === 401;
   const invitation = useOpenedInvitation(signedOut ? null : user.data?.id);
   const failed = signedOut || user.data ? invitation : user;
+  // Only after the link was opened: the address of the page loses it.
+  const termsFirst = useNewTermsFirst(!invitation.isPending);
   // The invitation asked about gave place to one that cannot be answered here: what the page says is about the first.
   const [undone, setUndone] = useState<{ answer: Answer; account: string }>();
 
@@ -43,6 +46,7 @@ export function InvitationPage() {
     return () => window.removeEventListener("hashchange", reloadOnNewLink);
   }, []);
 
+  if (termsFirst) return null;
   if (undone) {
     return (
       <div key="undone" className="space-y-6">

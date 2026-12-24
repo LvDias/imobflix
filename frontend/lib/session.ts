@@ -101,6 +101,9 @@ export function signInPath({ notice, returnTo = "/" }: { notice?: keyof typeof s
   return params.size > 0 ? `/entrar?${params}` : "/entrar";
 }
 
+export const termsPath = (returnTo = "/") =>
+  returnTo === "/" ? "/novos-termos" : `/novos-termos?${new URLSearchParams({ voltar: returnTo })}`;
+
 export function returnPath(search: string) {
   const path = new URLSearchParams(search).get("voltar") ?? "";
   return /^\/(?![/\\])[^\t\n\r]*$/.test(path) ? path : "/";

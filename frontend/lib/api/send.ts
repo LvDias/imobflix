@@ -41,11 +41,13 @@ function stopPage(): never {
   throw new AccountChangedError("Another account is active in this session");
 }
 
-export function confirmPerson({ id, workspace, workspaces = [] }: components["schemas"]["CurrentUserDto"]) {
+export function confirmPerson({ id, workspace, workspaces = [], pending_terms }: components["schemas"]["CurrentUserDto"]) {
   const nameOf = (accountId: string) => workspaces.find((account) => account.id === accountId)?.name;
   page ??= { personId: id, account: workspace ? { id: workspace.id, name: nameOf(workspace.id) } : undefined };
   const { account, personId } = page;
   if (personId === id && account?.id === workspace?.id) return;
+  // The accounts are left out until the person accepts the new terms: none was lost.
+  if (personId === id && pending_terms?.outdated) return;
   if (personId === id && account) {
     if (workspace && workspaces.some((own) => own.id === account.id)) stopPage();
     watch.leave({
