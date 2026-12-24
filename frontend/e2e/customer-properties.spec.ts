@@ -248,6 +248,7 @@ for (const width of [320, 360, 768, 1024, 1280]) {
       await expectAccessible(page, width);
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "Descartar" }).press("Enter");
+      await expect(section.getByRole("button", { name: "Registrar autorização" })).toBeFocused();
       await section.getByRole("button", { name: /^Trocar arquivo/ }).first().press("Enter");
       const replacing = page.getByRole("dialog", { name: "Arquivo assinado" });
       await replacing.getByRole("button", { name: "Trocar arquivo assinado" }).press("Enter");

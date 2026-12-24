@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { useAfterRedraw } from "@/components/shared/focus-next";
+import { useAfterRedraw, useRemovalLanding } from "@/components/shared/focus-next";
 import { useLinkedOwners } from "@/features/customers/shared/api/use-linked-owners";
 import { reais } from "@/features/customers/shared/components/history-text";
 import type { FoundProperty, PropertySlots } from "@/features/customers/shared/components/property-slots";
@@ -66,16 +66,19 @@ export function PropertyLink({
 function Unlink({ deal, headingRef }: { deal: Deal; headingRef: React.RefObject<HTMLHeadingElement | null> }) {
   const { update } = useDealWrites(deal.id);
   const report = useFailureReport(deal.id);
+  const landingRef = useRemovalLanding();
 
   async function unlink() {
+    landingRef.current = headingRef.current;
     try {
       await update(deal.version, { property_id: null });
     } catch (error) {
-      await report(error);
+      const current = await report(error);
+      // Read again, the deal may no longer have the property, and then the place still serves.
+      if (!current || current.linked_property) landingRef.current = null;
       return;
     }
     toast.success("Imóvel desligado.");
-    headingRef.current?.focus();
   }
 
   return (

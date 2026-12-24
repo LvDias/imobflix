@@ -204,6 +204,7 @@ test("by keyboard, the owner enters before closing, and the closing leads to the
   await expect(sheet.getByRole("button", { name: "Fechar negócio" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByText(/^Negócio fechado\./)).toBeVisible();
+  await expect(sheet).toBeHidden();
   await button(page, "Ver imóvel").press("Enter");
   await expect(page).toHaveURL("/imoveis/imovel");
   await button(page, "Marcar como vendido").press("Enter");
