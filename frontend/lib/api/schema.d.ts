@@ -3401,6 +3401,8 @@ export interface components {
              */
             contest_until?: string | null;
             deals_with_other_people: components["schemas"]["SharedDealDto"][];
+            /** @description Other records with the same CPF or CNPJ, at most 20. They are not erased together. */
+            same_person: components["schemas"]["SamePersonDto"][];
         };
         AnonymizationPreviewResponse: {
             data: components["schemas"]["AnonymizationPreviewDto"];
@@ -6365,6 +6367,11 @@ export interface components {
         };
         RecordCommissionBody: {
             commission: components["schemas"]["FeeBody"];
+            /**
+             * Format: uuid
+             * @description The one the page showed, null when there was none.
+             */
+            replaces_id: string | null;
         };
         RecordCustomerRequestBody: {
             /** @description Required for an erasure. */
@@ -6840,6 +6847,13 @@ export interface components {
         SameDocumentDto: {
             /** Format: uuid */
             id: string;
+            name: string;
+        };
+        SamePersonDto: {
+            /** Format: uuid */
+            id: string;
+            /** @description It has no page: it is in the list of the removed ones. */
+            is_removed: boolean;
             name: string;
         };
         SavedDealDto: {
@@ -9669,7 +9683,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description What to show before confirming: the deals where there is another person */
+            /** @description What to show before confirming: the deals where there is another person, and the other records of the same person */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -19857,7 +19871,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused: the person accepted one, or the deal takes none */
+            /** @description refused, with the message to show: the person accepted one, someone recorded another since the page was read, or the deal takes none */
             409: {
                 headers: {
                     [name: string]: unknown;
