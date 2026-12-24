@@ -1,3 +1,4 @@
+pub mod clean_up;
 pub mod list;
 pub mod list_covers;
 pub mod prepare;
@@ -6,6 +7,7 @@ pub mod remove;
 pub mod reorder;
 pub mod send;
 pub mod set_caption;
+pub mod watch_space;
 
 use std::sync::Arc;
 use std::time::Duration;

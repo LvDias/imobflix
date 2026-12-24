@@ -38,7 +38,7 @@ To switch modes, change `WHATSAPP_GATEWAY`, `EVOLUTION_INSTANCE` and `EVOLUTION_
 
 ## The daily ceiling of phone codes was reached
 
-`ALERT_EMAIL` receives "Teto diário de códigos por WhatsApp atingido", once a day. Until midnight in São Paulo no other phone code goes out, so new sign-ups and changes of phone wait. Sign-in, recovery by e-mail and everything else go on.
+`ALERT_EMAIL` receives "Teto diário de códigos por WhatsApp atingido", once a day. Until midnight in São Paulo no other phone code goes out, so new sign-ups and changes of phone wait. Sign-in, recovery by e-mail and everything else go on. With `PROPERTIES_ENABLED`, it also receives "o espaço das fotos de imóveis está acabando", at most once a day, when the photos reach 80% of `PROPERTY_PHOTOS_TOTAL_GB` or the disk has less than 20% free.
 
 1. **See where the codes went.** On the server:
 

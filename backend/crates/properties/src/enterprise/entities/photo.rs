@@ -51,6 +51,14 @@ impl Photo {
         text::line("caption", value, CAPTION)
     }
 
+    pub fn file_id_of(key: &str) -> Option<Uuid> {
+        let (folder, rest) = key.split_once('/')?;
+        let (file_id, _) = rest.split_once('/')?;
+        (folder == Self::FOLDER)
+            .then(|| Uuid::parse_str(file_id).ok())
+            .flatten()
+    }
+
     pub fn folder(&self) -> String {
         format!("{}/{}", Self::FOLDER, self.0.file_id)
     }
@@ -130,5 +138,19 @@ mod tests {
                 (second, 2)
             ]
         );
+    }
+
+    #[test]
+    fn only_the_files_of_photos_are_recognized() {
+        let id = Uuid::now_v7();
+        for (key, expected) in [
+            (format!("property-photos/{id}/original"), Some(id)),
+            (format!("property-photos/{id}/320.webp"), Some(id)),
+            (format!("contact-documents/{id}/a"), None),
+            ("property-photos/a/original".into(), None),
+            ("property-photos".into(), None),
+        ] {
+            assert_eq!(Photo::file_id_of(&key), expected, "{key}");
+        }
     }
 }

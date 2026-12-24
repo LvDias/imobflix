@@ -35,7 +35,10 @@ pub fn router(context: &PropertiesContext) -> Router {
     );
     let photos = PhotoDesk {
         property_desk: desk.clone(),
-        photo_repository: Arc::new(PostgresPhotoRepository::new(context.pool.clone())),
+        photo_repository: Arc::new(PostgresPhotoRepository::new(
+            context.pool.clone(),
+            context.photo_space.clone(),
+        )),
         storage: context.storage.clone(),
     };
     let covers = Arc::new(ListCoversUseCase::new(photos.clone()));

@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, UseCaseError};
 use uuid::Uuid;
@@ -71,4 +73,9 @@ pub trait PhotoRepository: Send + Sync {
         versions: &[PreparedVersion],
     ) -> Result<Recorded, UseCaseError>;
     async fn record_failure(&self, photo: &Photo) -> Result<(), UseCaseError>;
+    /// Of every account, originals and versions.
+    async fn used_bytes(&self) -> Result<i64, UseCaseError>;
+    /// Every account that has or had a property.
+    async fn workspace_ids(&self) -> Result<Vec<Uuid>, UseCaseError>;
+    async fn file_ids(&self, workspace_id: Uuid) -> Result<HashSet<Uuid>, UseCaseError>;
 }

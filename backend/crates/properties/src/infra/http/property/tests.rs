@@ -11,7 +11,7 @@ use crate::PropertiesContext;
 use crate::application::ports::Member;
 use crate::application::ports::fakes::InMemoryMemberDirectory;
 use crate::application::usecases::property::{MANAGE, READ, WRITE};
-use crate::test_support::{actor, migrated};
+use crate::test_support::{actor, ample_space, migrated};
 
 struct Api {
     router: Router,
@@ -26,6 +26,7 @@ impl Api {
             pool: pool.clone(),
             members: members.clone(),
             storage: Arc::new(InMemoryStorage::default()),
+            photo_space: ample_space(),
         });
         Self { router, members }
     }

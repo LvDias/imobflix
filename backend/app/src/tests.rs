@@ -2,6 +2,7 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use ::properties::{Disk, DiskSpace, PhotoSpace, SpaceAlert, SpaceWarning};
 use auth::{
     AccessTokenKeys, AuthConfig, AuthContext, AuthKeys, AuthLimits, InMemoryEmailGateway,
     InMemoryWhatsAppGateway, PhoneCodeBudget, RateLimit, TermsSchedule,
@@ -29,6 +30,7 @@ use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
+use crate::photo_space::{EmailSpaceAlert, ServerDisk};
 use crate::uploads::UploadLimits;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
@@ -44,6 +46,7 @@ mod customer_ownership;
 mod customer_privacy;
 mod old_data;
 mod person_record;
+mod photo_space;
 mod properties;
 mod restore;
 mod site_forms;
@@ -202,7 +205,33 @@ fn limited_router(
         .try_init();
     let auth = auth_context(pool.clone(), email_gateway, whatsapp_gateway);
     let customers = customers_context(&pool, &auth);
-    http::router(pool, auth, customers, assistant_on(), upload_limits)
+    http::router(
+        pool,
+        auth,
+        customers,
+        assistant_on(),
+        roomy(),
+        upload_limits,
+    )
+}
+
+struct RoomyDisk;
+
+impl Disk for RoomyDisk {
+    fn space(&self) -> Result<DiskSpace, UseCaseError> {
+        Ok(DiskSpace {
+            total_bytes: 100_000_000_000,
+            free_bytes: 50_000_000_000,
+        })
+    }
+}
+
+fn roomy() -> PhotoSpace {
+    PhotoSpace {
+        account_bytes: 1_000_000_000,
+        total_bytes: 1_000_000_000,
+        disk: Arc::new(RoomyDisk),
+    }
 }
 
 fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {

@@ -20,6 +20,7 @@ mod members;
 mod owner_notice_mailer;
 mod passwords;
 mod personal_books;
+mod photo_space;
 mod property_members;
 mod storage;
 mod terms_routes;
@@ -44,6 +45,7 @@ use crate::limits::AuthLimiter;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::passwords::AuthPasswords;
+use crate::photo_space::EmailSpaceAlert;
 use crate::property_members::properties_context;
 use crate::storage::PublicUrlStorage;
 
@@ -104,6 +106,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         email_gateway: config.gateways.email.clone(),
         web_url: config.auth.web_url.clone(),
     };
+    let email_gateway = config.gateways.email.clone();
+    let alert_email = config.auth.phone_code_budget.alert_email.clone();
     let auth = AuthContext::new(
         pool.clone(),
         config.auth,
@@ -140,10 +144,31 @@ async fn main() -> Result<(), Box<dyn Error>> {
     ));
     tokio::spawn(assistant::clean_up(pool.clone()));
     if auth.properties_enabled() {
-        let properties = properties_context(pool.clone(), &auth, customers.storage.clone());
+        let properties = properties_context(
+            pool.clone(),
+            &auth,
+            customers.storage.clone(),
+            config.photo_space.clone(),
+        );
+        let space_alert = EmailSpaceAlert {
+            to: alert_email,
+            email_gateway,
+            rate_limiter: auth.rate_limiter(),
+        };
+        tokio::spawn(properties::watch_photos(
+            properties.clone(),
+            Arc::new(space_alert),
+        ));
         tokio::spawn(properties::prepare_photos(properties));
     }
-    let router = http::router(pool, auth, customers, assistant, config.upload_limits);
+    let router = http::router(
+        pool,
+        auth,
+        customers,
+        assistant,
+        config.photo_space,
+        config.upload_limits,
+    );
     axum::serve(
         listener,
         router.into_make_service_with_connect_info::<SocketAddr>(),

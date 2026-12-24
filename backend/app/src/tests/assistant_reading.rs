@@ -21,6 +21,7 @@ pub(super) fn api(pool: &PgPool) -> Router {
             &auth,
             customers,
             assistant_on(),
+            roomy(),
             UploadLimits::default(),
         ),
     )
@@ -245,7 +246,8 @@ async fn a_tool_is_called_only_by_the_chat_and_the_routes_of_the_person_stay_clo
     assert!(ask(&api, &chat, "list_stages", json!({})).await.is_ok());
 
     let (auth, customers) = contexts(&pool);
-    let routes = http::routes_without_the_lock(pool.clone(), &auth, customers, assistant_on());
+    let routes =
+        http::routes_without_the_lock(pool.clone(), &auth, customers, assistant_on(), roomy());
     let without_the_route_lock = Router::new().nest("/api", routes);
     let reads = ["/api/me", "/api/sessions", "/api/two-factor"];
     for uri in reads {

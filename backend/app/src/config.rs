@@ -1,6 +1,7 @@
 use std::env;
 use std::net::{IpAddr, Ipv4Addr};
-use std::num::NonZeroUsize;
+use std::num::{NonZeroU32, NonZeroUsize};
+use std::sync::Arc;
 
 use auth::{
     AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits, Email, PhoneCodeBudget, TermsSchedule,
@@ -10,8 +11,10 @@ use shared_kernel::S3Config;
 use time::Duration;
 
 use crate::gateways::{Gateways, gateways};
+use crate::photo_space::ServerDisk;
 use crate::storage::StorageConfig;
 use crate::uploads::UploadLimits;
+use properties::PhotoSpace;
 
 const EXAMPLE_KEYS: [&str; 3] = [
     "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -27,6 +30,7 @@ pub struct Config {
     pub gateways: Gateways,
     pub storage: StorageConfig,
     pub upload_limits: UploadLimits,
+    pub photo_space: PhotoSpace,
 }
 
 impl Config {
@@ -89,6 +93,7 @@ impl Config {
             gateways,
             storage: storage(&web_url, development)?,
             upload_limits: upload_limits(|name| env::var(name).ok())?,
+            photo_space: photo_space(|name| env::var(name).ok())?,
         })
     }
 }
@@ -280,6 +285,25 @@ fn person_event_retention(days: &str) -> Result<Option<Duration>, String> {
     }
 }
 
+/// 20 GB for everybody until the disk of the server is measured.
+fn photo_space(read: impl Fn(&str) -> Option<String>) -> Result<PhotoSpace, String> {
+    let bytes = |name: &str, default: u32| {
+        let gigabytes = match read(name).filter(|value| !value.is_empty()) {
+            None => Ok(default),
+            Some(value) => value
+                .parse::<NonZeroU32>()
+                .map(NonZeroU32::get)
+                .map_err(|_| format!("{name} must be empty or a whole number from 1 up")),
+        };
+        gigabytes.map(|gigabytes| i64::from(gigabytes) * 1_000_000_000)
+    };
+    Ok(PhotoSpace {
+        account_bytes: bytes("PROPERTY_PHOTOS_MAX_GB", 10)?,
+        total_bytes: bytes("PROPERTY_PHOTOS_TOTAL_GB", 20)?,
+        disk: Arc::new(ServerDisk),
+    })
+}
+
 fn upload_limits(read: impl Fn(&str) -> Option<String>) -> Result<UploadLimits, String> {
     let number = |name: &str, default| match read(name).filter(|value| !value.is_empty()) {
         None => Ok(default),
@@ -436,6 +460,20 @@ mod tests {
         assert_eq!(half_a_year, Ok(Some(Duration::days(180))));
         for invalid in ["0", "179", "-1", "6 months", "180.5"] {
             assert!(person_event_retention(invalid).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn the_space_of_photos_is_in_whole_gigabytes() {
+        let space = |value: &str| photo_space(|_| Some(value.to_string()));
+        let default = space("").ok().unwrap();
+        assert_eq!(
+            (default.account_bytes, default.total_bytes),
+            (10_000_000_000, 20_000_000_000)
+        );
+        assert_eq!(space("35").ok().unwrap().total_bytes, 35_000_000_000);
+        for invalid in ["0", "-1", "1.5", "10 GB"] {
+            assert!(space(invalid).is_err(), "{invalid}");
         }
     }
 

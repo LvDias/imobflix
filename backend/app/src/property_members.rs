@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use auth::AuthContext;
-use properties::{Member, MemberDirectory, PropertiesContext};
+use properties::{Member, MemberDirectory, PhotoSpace, PropertiesContext};
 use shared_kernel::{Storage, UseCaseError};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -13,11 +13,13 @@ pub fn properties_context(
     pool: PgPool,
     auth: &AuthContext,
     storage: Arc<dyn Storage>,
+    photo_space: PhotoSpace,
 ) -> PropertiesContext {
     PropertiesContext {
         pool,
         members: Arc::new(AuthPropertyMembers(auth.clone())),
         storage,
+        photo_space,
     }
 }
 

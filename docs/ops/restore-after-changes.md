@@ -128,6 +128,7 @@ What the script copies from the current database:
 | Customer or deal data that was emptied | stays empty |
 | Chat with Claude: on or off in each account, personal books, acceptances, conversations and spend | only as they are now: nothing of it comes from the backup, so an erased conversation stays erased. A conversation of a membership that was lost does not come. A version from before `assistant` has no place for them: they are only in the copy of step 4 |
 | Properties | the removed ones stay removed, address and notes that were emptied stay empty, and a code already used is never given again. One that was only edited goes back to the data, price and status of the backup, as a deal does. A version from before `properties` has no place for them: they are only in the copy of step 4, and the codes start over |
+| Photos of properties | as they are now, with their order and captions, while their property exists. An erased one stays erased |
 | Audit, the person's record, queued events and e-mails | kept; nothing already sent goes out again |
 
 It ends with a list of what needs a person:

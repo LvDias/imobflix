@@ -1,7 +1,10 @@
-use shared_kernel::{Actor, Channel};
+use std::sync::Arc;
+
+use shared_kernel::{Actor, Channel, UseCaseError};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::application::ports::{Disk, DiskSpace, PhotoSpace};
 use crate::enterprise::entities::PropertyData;
 use crate::enterprise::value_objects::{Category, Purpose};
 
@@ -21,4 +24,28 @@ pub fn flat() -> PropertyData {
 pub async fn migrated(pool: &PgPool) {
     shared_kernel::migrate(pool).await.unwrap();
     crate::migrate(pool).await.unwrap();
+}
+
+pub struct FixedDisk(pub DiskSpace);
+
+impl Disk for FixedDisk {
+    fn space(&self) -> Result<DiskSpace, UseCaseError> {
+        Ok(self.0)
+    }
+}
+
+pub fn photo_space(account_bytes: i64, total_bytes: i64, free_percent: u64) -> PhotoSpace {
+    let disk = DiskSpace {
+        total_bytes: 100_000_000_000,
+        free_bytes: 1_000_000_000 * free_percent,
+    };
+    PhotoSpace {
+        account_bytes,
+        total_bytes,
+        disk: Arc::new(FixedDisk(disk)),
+    }
+}
+
+pub fn ample_space() -> PhotoSpace {
+    photo_space(10_000_000_000, 20_000_000_000, 50)
 }

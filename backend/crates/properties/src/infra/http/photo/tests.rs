@@ -1,22 +1,29 @@
 use std::collections::BTreeSet;
+use std::sync::Mutex;
 
+use async_trait::async_trait;
 use axum::Extension;
 use axum::body::{Body, to_bytes};
 use serde_json::{Value, json};
-use shared_kernel::{InMemoryStorage, Storage};
+use shared_kernel::{InMemoryStorage, Storage, clock};
 use sqlx::PgPool;
 use tower::ServiceExt;
+use uuid::{NoContext, Timestamp};
 
 use super::*;
 use crate::PropertiesContext;
 use crate::application::ports::fakes::InMemoryMemberDirectory;
-use crate::application::ports::{Member, PhotoPreparer, PreparedVersion, UnreadablePhoto};
+use crate::application::ports::{
+    Member, PhotoPreparer, PhotoSpace, PreparedVersion, SpaceAlert, SpaceWarning, UnreadablePhoto,
+};
+use crate::application::usecases::photo::clean_up::CleanUpPhotosUseCase;
 use crate::application::usecases::photo::prepare::PreparePhotoUseCase;
+use crate::application::usecases::photo::watch_space::WatchPhotoSpaceUseCase;
 use crate::application::usecases::property::{MANAGE, READ};
 use crate::infra::database::PostgresPhotoRepository;
 use crate::infra::images::WebpPreparer;
 use crate::infra::images::tests::{CAMERA, LATITUDE, holds, jpg, with_place};
-use crate::test_support::{actor, migrated};
+use crate::test_support::{actor, ample_space, migrated, photo_space};
 
 struct Api {
     pool: PgPool,
@@ -33,6 +40,10 @@ fn id_of(value: &Value) -> String {
 
 impl Api {
     async fn new(pool: &PgPool) -> Self {
+        Self::with_space(pool, ample_space()).await
+    }
+
+    async fn with_space(pool: &PgPool, space: PhotoSpace) -> Self {
         migrated(pool).await;
         let members = Arc::new(InMemoryMemberDirectory::default());
         let storage = Arc::new(InMemoryStorage::default());
@@ -40,6 +51,7 @@ impl Api {
             pool: pool.clone(),
             members: members.clone(),
             storage: storage.clone(),
+            photo_space: space.clone(),
         };
         let mut api = Self {
             pool: pool.clone(),
@@ -135,7 +147,10 @@ impl Api {
     }
 
     async fn prepare_with(&self, preparer: impl PhotoPreparer + 'static) -> bool {
-        let photos = Arc::new(PostgresPhotoRepository::new(self.pool.clone()));
+        let photos = Arc::new(PostgresPhotoRepository::new(
+            self.pool.clone(),
+            ample_space(),
+        ));
         PreparePhotoUseCase::new(photos, self.storage.clone(), Arc::new(preparer))
             .handle()
             .await
@@ -349,7 +364,7 @@ async fn a_decoder_that_breaks_fails_one_photo_and_an_interrupted_one_is_taken_a
     assert!(api.prepare_with(Failing).await);
     let second = api.sent(jpg(20, 10)).await;
     // Taken, and the API stopped before the end.
-    let photos = PostgresPhotoRepository::new(pool.clone());
+    let photos = PostgresPhotoRepository::new(pool.clone(), ample_space());
     use crate::application::repositories::traits::PhotoRepository;
     assert!(photos.take_next().await.unwrap().is_some());
     assert!(!api.prepare_with(WebpPreparer).await);
@@ -552,6 +567,167 @@ async fn a_photo_is_captioned_prepared_again_and_erased_with_every_version(pool:
     for (_, changes) in &audits {
         assert!(!changes.contains("Sala") && !changes.contains("Varanda"));
     }
+}
+
+#[sqlx::test(migrations = false)]
+async fn uploads_at_the_same_time_never_pass_the_space_of_the_account_or_of_the_server(
+    pool: PgPool,
+) {
+    let photo = i64::try_from(jpg(30, 10).len()).unwrap() + 3_100_000;
+    let (ample, tight) = (100 * photo, 2 * photo + 1_000_000);
+    for (space, accounts, code) in [
+        (photo_space(tight, ample, 50), 1, "photo_space_full"),
+        (photo_space(ample, tight, 50), 3, "photo_server_full"),
+    ] {
+        let api = Api::with_space(&pool, space).await;
+        let mut senders = vec![];
+        for account in 0..6 {
+            let who = match account % accounts {
+                0 => api.ana.clone(),
+                _ => api.person(Uuid::now_v7(), &[READ, WRITE]),
+            };
+            let property = api.new_property(&who).await;
+            let key = Uuid::now_v7();
+            let uri = format!("{property}/photos?action_id={key}&batch_id={key}&place=1");
+            senders.push((who, uri));
+        }
+        let [a, b, c, d, e, f] = &senders[..] else {
+            panic!("six senders");
+        };
+        let send =
+            async |(who, uri): &(Actor, String)| api.call(who, "POST", uri, jpg(30, 10)).await;
+        let answers: [(u16, Value); 6] =
+            tokio::join!(send(a), send(b), send(c), send(d), send(e), send(f)).into();
+        let saved = answers.iter().filter(|(status, _)| *status == 201).count();
+        assert_eq!(saved, 2, "{code}");
+        for (status, refused) in answers.iter().filter(|(status, _)| *status != 201) {
+            let answer = (*status, &refused["error"]["code"]);
+            assert_eq!(answer, (409, &json!(code)));
+        }
+        let mut files = 0;
+        let mut seen = BTreeSet::new();
+        for (who, _) in &senders {
+            if seen.insert(who.workspace_id()) {
+                let listed = api.storage.list(who.workspace_id(), "property-photos");
+                files += listed.await.unwrap().len();
+            }
+        }
+        assert_eq!(files, 2, "{code}");
+        api.run("DELETE FROM properties.photos").await;
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_disk_almost_full_takes_no_photo_and_a_removed_photo_gives_its_space_back(pool: PgPool) {
+    let api = Api::with_space(&pool, photo_space(10_000_000_000, 20_000_000_000, 20)).await;
+    let (status, refused) = api.send(jpg(30, 10)).await;
+    let answer = (status, &refused["error"]["code"]);
+    assert_eq!(answer, (409, &json!("photo_server_full")));
+    assert!(api.files().await.is_empty());
+
+    let api = Api::with_space(&pool, photo_space(3_500_000, 20_000_000_000, 50)).await;
+    let sent = api.sent(jpg(30, 10)).await;
+    assert_eq!(api.send(jpg(40, 10)).await.0, 409);
+    let uri = format!("{}/{sent}", api.photos());
+    assert_eq!(api.call(&api.ana, "DELETE", &uri, vec![]).await.0, 204);
+    api.sent(jpg(40, 10)).await;
+    assert!(api.prepare_with(WebpPreparer).await);
+    api.sent(jpg(50, 10)).await;
+}
+
+#[derive(Default)]
+struct Alerts(Mutex<Vec<SpaceWarning>>);
+
+#[async_trait]
+impl SpaceAlert for Alerts {
+    async fn send(&self, warning: SpaceWarning) -> Result<(), UseCaseError> {
+        self.0.lock().unwrap().push(warning);
+        Ok(())
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_operator_is_told_when_the_photos_reach_80_percent_or_the_disk_is_almost_full(
+    pool: PgPool,
+) {
+    let api = Api::new(&pool).await;
+    api.sent(jpg(30, 10)).await;
+    api.run("UPDATE properties.photos SET size_bytes = 5000000, versions_bytes = 3000000")
+        .await;
+    for (total, free_percent, told) in [
+        (10_000_000, 50, true),
+        (10_100_000, 50, false),
+        (100_000_000, 20, false),
+        (100_000_000, 19, true),
+    ] {
+        let space = photo_space(total, total, free_percent);
+        let photos = PostgresPhotoRepository::new(pool.clone(), space.clone());
+        let alerts = Arc::new(Alerts::default());
+        let watch = WatchPhotoSpaceUseCase::new(Arc::new(photos), space, alerts.clone());
+        watch.handle().await.unwrap();
+        let sent = alerts.0.lock().unwrap();
+        assert_eq!(!sent.is_empty(), told, "{total} {free_percent}");
+        assert!(sent.iter().all(|warning| warning.used_bytes == 8_000_000));
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_cleanup_erases_only_old_files_that_no_photo_points_to(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    let kept = api.sent(jpg(30, 10)).await;
+    api.prepare_all().await;
+    let in_use = api.files().await;
+    assert!(!in_use.is_empty(), "{kept}");
+    let bia = api.person(Uuid::now_v7(), &[READ, WRITE]);
+    api.new_property(&bia).await;
+    let file = |hours: i64| {
+        let at = clock::now() - time::Duration::hours(hours);
+        let seconds = at.unix_timestamp().unsigned_abs();
+        Uuid::new_v7(Timestamp::from_unix(NoContext, seconds, 0))
+    };
+    let (old, recent) = (file(2), file(0));
+    let put = async |workspace_id: Uuid, key: &str| {
+        let stored = api.storage.put(workspace_id, key, vec![1], "image/webp");
+        stored.await.unwrap();
+    };
+    let [ana, bia] = [api.ana.workspace_id(), bia.workspace_id()];
+    let left = [
+        format!("property-photos/{old}/original"),
+        format!("property-photos/{old}/320.webp"),
+    ];
+    let stays = [
+        format!("property-photos/{recent}/original"),
+        "property-photos/unknown/original".to_string(),
+        format!("contact-documents/{old}.pdf"),
+    ];
+    for key in left.iter().chain(&stays) {
+        put(ana, key).await;
+        put(bia, key).await;
+    }
+    // The row is as old as the file that no photo points to.
+    let [as_old, of_photo] = [file(3), Uuid::parse_str(&kept).unwrap()];
+    put(ana, &format!("property-photos/{as_old}/original")).await;
+    sqlx::query("UPDATE properties.photos SET file_id = $1 WHERE id = $2")
+        .bind(as_old)
+        .bind(of_photo)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let photos = PostgresPhotoRepository::new(pool.clone(), ample_space());
+    let clean_up = CleanUpPhotosUseCase::new(Arc::new(photos), api.storage.clone());
+    clean_up.handle().await.unwrap();
+
+    for workspace_id in [ana, bia] {
+        for key in &left {
+            assert!(api.storage.get(workspace_id, key).is_none(), "{key}");
+        }
+        for key in &stays {
+            assert!(api.storage.get(workspace_id, key).is_some(), "{key}");
+        }
+    }
+    let original = format!("property-photos/{as_old}/original");
+    assert!(api.storage.get(ana, &original).is_some());
 }
 
 #[sqlx::test(migrations = false)]

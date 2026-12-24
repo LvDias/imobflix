@@ -10,6 +10,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use customers::CustomersContext;
 use finance::FinanceContext;
+use properties::PhotoSpace;
 use serde::Serialize;
 use shared_kernel::{ErrorBody, UseCaseError};
 use sqlx::PgPool;
@@ -46,9 +47,17 @@ pub fn router(
     auth: AuthContext,
     customers: CustomersContext,
     assistant: Option<AssistantConfig>,
+    photo_space: PhotoSpace,
     upload_limits: UploadLimits,
 ) -> Router {
-    let api = closed_api(pool, &auth, customers, assistant, upload_limits);
+    let api = closed_api(
+        pool,
+        &auth,
+        customers,
+        assistant,
+        photo_space,
+        upload_limits,
+    );
     Router::new()
         .nest("/api", auth::protect(terms_routes::close(api), &auth))
         .fallback(async || UseCaseError::NotFound("route"))
@@ -61,9 +70,10 @@ pub fn closed_api(
     auth: &AuthContext,
     customers: CustomersContext,
     assistant: Option<AssistantConfig>,
+    photo_space: PhotoSpace,
     upload_limits: UploadLimits,
 ) -> Router {
-    let api = routes(pool, auth, customers, assistant);
+    let api = routes(pool, auth, customers, assistant, photo_space);
     let api = uploads::limit(api, upload_limits, auth.rate_limiter());
     channel_routes::close(api, channel_routes::OPEN)
 }
@@ -74,8 +84,9 @@ pub fn routes_without_the_lock(
     auth: &AuthContext,
     customers: CustomersContext,
     assistant: Option<AssistantConfig>,
+    photo_space: PhotoSpace,
 ) -> Router {
-    routes(pool, auth, customers, assistant)
+    routes(pool, auth, customers, assistant, photo_space)
 }
 
 fn routes(
@@ -83,6 +94,7 @@ fn routes(
     auth: &AuthContext,
     customers: CustomersContext,
     assistant: Option<AssistantConfig>,
+    photo_space: PhotoSpace,
 ) -> Router {
     let storage = customers.storage.clone();
     let customers = customers::router(&customers).layer(middleware::from_fn_with_state(
@@ -105,7 +117,12 @@ fn routes(
         }),
     };
     let properties = match auth.properties_enabled() {
-        true => properties::router(&properties_context(pool.clone(), auth, storage)),
+        true => properties::router(&properties_context(
+            pool.clone(),
+            auth,
+            storage,
+            photo_space,
+        )),
         false => Router::new(),
     };
     Router::new()

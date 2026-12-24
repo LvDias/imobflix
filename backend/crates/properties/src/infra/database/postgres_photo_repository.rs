@@ -1,10 +1,12 @@
+use std::collections::HashSet;
+
 use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, UseCaseError, outbox};
 use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::photo_row::{COLUMNS, PhotoRow};
-use crate::application::ports::PreparedVersion;
+use crate::application::ports::{PhotoSpace, PreparedVersion};
 use crate::application::repositories::traits::{
     PhotoAlbum, PhotoOrder, PhotoRepository, Recorded, Registered,
 };
@@ -13,13 +15,17 @@ use crate::enterprise::value_objects::MAX_PHOTOS;
 
 pub struct PostgresPhotoRepository {
     pool: PgPool,
+    space: PhotoSpace,
 }
 
 impl PostgresPhotoRepository {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(pool: PgPool, space: PhotoSpace) -> Self {
+        Self { pool, space }
     }
 }
+
+/// Held for the versions until they are ready. Those of a photo full of detail take about 2 MB.
+const VERSIONS_BYTES: i64 = 3_000_000;
 
 fn takes_no_photos() -> UseCaseError {
     UseCaseError::Refused("Este imóvel foi removido e não recebe mais fotos.".into())
@@ -96,7 +102,55 @@ async fn places(
     Ok(places.collect())
 }
 
-async fn hold_room(conn: &mut PgConnection, photo: &Photo) -> Result<Registered, UseCaseError> {
+/// One upload at a time in the whole server, until the end of the transaction.
+async fn hold_space(
+    conn: &mut PgConnection,
+    photo: &Photo,
+    space: &PhotoSpace,
+) -> Result<(), UseCaseError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('properties.photos', 0))")
+        .execute(&mut *conn)
+        .await?;
+    let (account, total): (i64, i64) = sqlx::query_as(
+        "SELECT coalesce(sum(size_bytes + versions_bytes) FILTER (WHERE workspace_id = $1), 0)::bigint, \
+         coalesce(sum(size_bytes + versions_bytes), 0)::bigint FROM properties.photos",
+    )
+    .bind(photo.record().workspace_id)
+    .fetch_one(conn)
+    .await?;
+    let needed = photo.record().size_bytes + VERSIONS_BYTES;
+    if account + needed > space.account_bytes {
+        return Err(no_space(
+            "photo_space_full",
+            "O espaço de fotos desta conta acabou. Nenhuma foto foi apagada. \
+             Remova as que não usa para enviar outras.",
+        ));
+    }
+    if total + needed > space.total_bytes
+        || !space.disk.space()?.has_room_for(needed.unsigned_abs())
+    {
+        return Err(no_space(
+            "photo_server_full",
+            "O envio de fotos está parado por falta de espaço no Imobflix. \
+             Nenhuma foto foi apagada. Tente de novo mais tarde.",
+        ));
+    }
+    Ok(())
+}
+
+fn no_space(code: &'static str, message: &str) -> UseCaseError {
+    UseCaseError::LimitReached {
+        code,
+        message: message.into(),
+        retry_after: None,
+    }
+}
+
+async fn hold_room(
+    conn: &mut PgConnection,
+    photo: &Photo,
+    space: &PhotoSpace,
+) -> Result<Registered, UseCaseError> {
     let record = photo.record();
     lock_property(conn, record.workspace_id, record.property_id).await?;
     let repeated: Option<Uuid> = sqlx::query_scalar(
@@ -119,7 +173,7 @@ async fn hold_room(conn: &mut PgConnection, photo: &Photo) -> Result<Registered,
     .bind(record.workspace_id)
     .bind(record.property_id)
     .bind(&record.sha256[..])
-    .fetch_one(conn)
+    .fetch_one(&mut *conn)
     .await?;
     if has_same {
         return Err(UseCaseError::Refused(
@@ -132,6 +186,7 @@ async fn hold_room(conn: &mut PgConnection, photo: &Photo) -> Result<Registered,
             "Já são 40 fotos neste imóvel. Remova alguma antes de enviar outra.",
         ));
     }
+    hold_space(conn, photo, space).await?;
     Ok(Registered::New)
 }
 
@@ -173,7 +228,7 @@ impl PhotoRepository for PostgresPhotoRepository {
 
     async fn check_room(&self, photo: &Photo) -> Result<Registered, UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        let room = hold_room(&mut tx, photo).await?;
+        let room = hold_room(&mut tx, photo, &self.space).await?;
         tx.rollback().await?;
         Ok(room)
     }
@@ -185,7 +240,7 @@ impl PhotoRepository for PostgresPhotoRepository {
     ) -> Result<Registered, UseCaseError> {
         let record = photo.record();
         let mut tx = self.pool.begin().await?;
-        if let Registered::Repeated(id) = hold_room(&mut tx, photo).await? {
+        if let Registered::Repeated(id) = hold_room(&mut tx, photo, &self.space).await? {
             return Ok(Registered::Repeated(id));
         }
         let places = places(&mut tx, record.workspace_id, record.property_id).await?;
@@ -194,8 +249,8 @@ impl PhotoRepository for PostgresPhotoRepository {
              sent_by_member_id, batch_id, batch_place, position, status, caption, content_type, \
              sha256, size_bytes, versions_bytes, version_widths, version_heights, attempts, \
              next_attempt_at, created_at, updated_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 0, '{}', '{}', 0, \
-             now(), $15, $15)",
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, '{}', '{}', 0, \
+             now(), $16, $16)",
         )
         .bind(record.id)
         .bind(record.workspace_id)
@@ -211,6 +266,7 @@ impl PhotoRepository for PostgresPhotoRepository {
         .bind(record.photo_type.as_str())
         .bind(&record.sha256[..])
         .bind(record.size_bytes)
+        .bind(VERSIONS_BYTES)
         .bind(record.created_at)
         .execute(&mut *tx)
         .await?;
@@ -418,5 +474,26 @@ impl PhotoRepository for PostgresPhotoRepository {
         .execute(&self.pool)
         .await?;
         Ok(())
+    }
+
+    async fn used_bytes(&self) -> Result<i64, UseCaseError> {
+        let used = sqlx::query_scalar(
+            "SELECT coalesce(sum(size_bytes + versions_bytes), 0)::bigint FROM properties.photos",
+        );
+        Ok(used.fetch_one(&self.pool).await?)
+    }
+
+    async fn workspace_ids(&self) -> Result<Vec<Uuid>, UseCaseError> {
+        let ids = sqlx::query_scalar("SELECT DISTINCT workspace_id FROM properties.properties");
+        Ok(ids.fetch_all(&self.pool).await?)
+    }
+
+    async fn file_ids(&self, workspace_id: Uuid) -> Result<HashSet<Uuid>, UseCaseError> {
+        let ids: Vec<Uuid> =
+            sqlx::query_scalar("SELECT file_id FROM properties.photos WHERE workspace_id = $1")
+                .bind(workspace_id)
+                .fetch_all(&self.pool)
+                .await?;
+        Ok(ids.into_iter().collect())
     }
 }

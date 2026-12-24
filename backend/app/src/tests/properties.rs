@@ -23,6 +23,7 @@ fn turned_off(pool: &PgPool) -> Router {
         auth,
         customers,
         assistant_on(),
+        roomy(),
         UploadLimits::default(),
     ))
 }

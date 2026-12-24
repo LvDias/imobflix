@@ -231,6 +231,20 @@ Taken by the developer of the task; reversible:
 - **Restoring checks neither the version nor a possible duplicate.** The property comes back with the status it had.
 - **A property without block or unit matches every other at the same postal code, number and complement.** The warning never blocks.
 
+## 2026-12-24 — Photos of properties (P2a), server side
+
+Taken by the developer of the task; reversible:
+
+- **Limits of a photo:** 20 MB, 50 megapixels, 16,383 pixels on a side and 200 MB of memory. Above that it is refused or fails, and never stops the others. One photo is prepared at a time in the whole API: one of 48 megapixels takes about 2 seconds and 300 MB.
+- **A photo narrower than a size gets one version at its own width** and no larger one.
+- **`PROPERTY_PHOTOS_PER_PERSON_PER_HOUR` is 120 and apart from the daily limits of files,** so that photos do not use up the ones of customer files.
+- **`PROPERTY_PHOTOS_TOTAL_GB` is 20 until the disk of the server is measured.** Each photo holds 3 MB for its versions until they are ready, and a failed one keeps them, so that trying again always has room.
+- **The disk is read from `/` of the container,** which is on the same disk as the volumes of Docker. When it cannot be read, sending is refused.
+- **The alert goes to `ALERT_EMAIL`,** checked every hour and sent at most once a day.
+- **The cleanup runs every hour and spares files less than an hour old,** because the file arrives before its row.
+- **After a restore that keeps the current data, the photos stay as they are now,** not as in the backup: the files are the current ones.
+- **New dependencies:** `webp` (the encoder of ADR 0002), `moxcms` (converts to sRGB; `image` already used it) and `rustix` (reads the free disk, because the standard library does not and `unsafe` is forbidden here).
+
 ## 2026-12-23 — Rule of the agency (T4)
 
 **Assumed by the Maestro; Luan may revisit:**
