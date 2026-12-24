@@ -62,7 +62,7 @@ fn link_of(value: &Value, is_row: bool, text: &str) -> Option<ScreenLink> {
     let is_shown = if value.get("notice").is_some() {
         text.contains("não aparece no chat")
     } else {
-        !is_row || name.is_some_and(|name| names(text, &name.to_lowercase()))
+        !is_row || name.is_some_and(|name| has_name(text, &name.to_lowercase()))
     };
     let label = name.map_or_else(|| format!("Ver em {screen}"), str::to_string);
     is_shown.then(|| ScreenLink {
@@ -72,7 +72,7 @@ fn link_of(value: &Value, is_row: bool, text: &str) -> Option<ScreenLink> {
 }
 
 /// Only as whole words: "Ana" is not in "semana".
-fn names(text: &str, name: &str) -> bool {
+fn has_name(text: &str, name: &str) -> bool {
     let is_edge = |sign: Option<char>| sign.is_none_or(|sign| !sign.is_alphanumeric());
     !name.trim().is_empty()
         && text.match_indices(name).any(|(at, found)| {
