@@ -4,6 +4,7 @@ use time::Date;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::application::repositories::traits::HoldTakes;
 use crate::application::usecases::departure::customer::{
     DepartureItem, GetDepartureCustomerResponse,
 };
@@ -395,8 +396,10 @@ impl From<GetDepartureCustomerResponse> for DepartureCustomerResponse {
 #[derive(Deserialize, ToSchema)]
 pub struct ReleaseDealBody {
     version: i64,
-    /// Needed when hold.customer_leaves or hold.deal_leaves is true: the reader was told what leaves the agency.
-    confirms_departure: Option<bool>,
+    /// hold.customer_leaves of the page. Without it, when a customer does leave, 422 and nothing changes.
+    confirms_customer_leaves: Option<bool>,
+    /// hold.deal_leaves of the page. Without it, when the deal does leave, 422 and nothing changes.
+    confirms_deal_leaves: Option<bool>,
 }
 
 impl ReleaseDealBody {
@@ -404,7 +407,10 @@ impl ReleaseDealBody {
         ReleaseHoldRequest {
             deal_id,
             version: self.version,
-            confirms_departure: self.confirms_departure.unwrap_or_default(),
+            confirmed: HoldTakes {
+                deal: self.confirms_deal_leaves.unwrap_or_default(),
+                customer: self.confirms_customer_leaves.unwrap_or_default(),
+            },
         }
     }
 }

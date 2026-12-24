@@ -221,7 +221,7 @@ impl DealRepository for PostgresDealRepository {
             checked_contacts,
             events,
             requests,
-            confirms_departure,
+            confirmed,
         } = outcome;
         let workspace_id = before.workspace_id();
         let sold = after.closing().zip(before.data().property.id);
@@ -300,9 +300,9 @@ impl DealRepository for PostgresDealRepository {
             }
         }
         if let Some(how) = ends_as {
-            let left =
+            let takes =
                 departure_hold::end(&mut tx, actor, before.id(), None, how, clock::now()).await?;
-            departure_hold::refuse_unconfirmed(left, confirms_departure)?;
+            departure_hold::refuse_unconfirmed(takes, confirmed)?;
         }
         tx.commit().await?;
         Ok(())

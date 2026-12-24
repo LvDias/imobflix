@@ -12,7 +12,7 @@ use crate::application::ports::fakes::InMemoryMemberDirectory;
 use crate::application::queries::fakes::{InMemoryDealQuery, card};
 use crate::application::queries::{DealDetail, PartyDetail};
 use crate::application::repositories::fakes::{InMemoryDealRepository, InMemoryStageRepository};
-use crate::application::repositories::traits::StageRepository;
+use crate::application::repositories::traits::{HoldTakes, StageRepository};
 use crate::enterprise::entities::{
     Address, Closing, Deal, DealData, DealEnding, DealParty, HistoryChange, PartyIdentity,
     Property, Stage,
@@ -144,7 +144,7 @@ impl Scene {
             fee: Some(Fee::Percentage(FeePercentage::parse("2.6").unwrap())),
             closed_on: Some(today()),
             erasure_request_ids: Vec::new(),
-            confirms_departure: false,
+            confirmed: HoldTakes::default(),
         }
     }
 }
@@ -357,7 +357,7 @@ async fn losing_needs_a_reason_and_only_the_other_one_has_a_text() {
             version,
             reason,
             text: text.map(String::from),
-            confirms_departure: false,
+            confirmed: HoldTakes::default(),
         };
         let result = LoseDealUseCase::new(scene.stages.clone(), deals.clone())
             .handle(&who, request)

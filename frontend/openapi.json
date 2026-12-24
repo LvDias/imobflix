@@ -5351,7 +5351,7 @@
             }
           },
           "422": {
-            "description": "The deal or a customer leaves and confirms_departure did not come",
+            "description": "A customer or the deal leaves and its confirmation did not come: the field says which",
             "content": {
               "application/json": {
                 "schema": {
@@ -23640,12 +23640,19 @@
             ],
             "format": "date"
           },
-          "confirms_departure": {
+          "confirms_customer_leaves": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "Only while a broker who left holds the deal, and hold.customer_leaves is true: the reader was told that the customer leaves the agency. Without it, 422 and nothing changes."
+            "description": "hold.customer_leaves of the page. Without it, when a customer does leave, 422 and nothing changes."
+          },
+          "confirms_deal_leaves": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "hold.deal_leaves of the page. Closing never takes the deal, so it asks for nothing here."
           },
           "erasure_request_ids": {
             "type": [
@@ -26066,11 +26073,11 @@
           },
           "customer_leaves": {
             "type": "boolean",
-            "description": "Closing it, marking it lost or releasing it takes a customer out of the agency: warn, and send confirms_departure."
+            "description": "Closing it, marking it lost or releasing it takes a customer out of the agency: warn, and send confirms_customer_leaves."
           },
           "deal_leaves": {
             "type": "boolean",
-            "description": "Marking it lost, releasing it or the end of the term takes the deal out of the agency, also when the customer\nstays for another held deal: warn, and send confirms_departure. Closing never does."
+            "description": "Marking it lost, releasing it or the end of the term takes the deal out of the agency, also when the customer\nstays for another held deal: warn, and send confirms_deal_leaves. Closing never does."
           },
           "leaving_contact_ids": {
             "type": "array",
@@ -29668,12 +29675,19 @@
           "reason"
         ],
         "properties": {
-          "confirms_departure": {
+          "confirms_customer_leaves": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "Only while a broker who left holds the deal, and hold.customer_leaves or hold.deal_leaves is true: the reader was told what leaves the agency. Without it, 422 and nothing changes."
+            "description": "hold.customer_leaves of the page. Without it, when a customer does leave, 422 and nothing changes."
+          },
+          "confirms_deal_leaves": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "hold.deal_leaves of the page. Without it, when the deal does leave, 422 and nothing changes."
           },
           "reason": {
             "$ref": "#/components/schemas/LossReasonDto"
@@ -33887,12 +33901,19 @@
           "version"
         ],
         "properties": {
-          "confirms_departure": {
+          "confirms_customer_leaves": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "Needed when hold.customer_leaves or hold.deal_leaves is true: the reader was told what leaves the agency."
+            "description": "hold.customer_leaves of the page. Without it, when a customer does leave, 422 and nothing changes."
+          },
+          "confirms_deal_leaves": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "hold.deal_leaves of the page. Without it, when the deal does leave, 422 and nothing changes."
           },
           "version": {
             "type": "integer",

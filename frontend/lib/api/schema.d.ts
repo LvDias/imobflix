@@ -4000,8 +4000,10 @@ export interface components {
         CloseDealBody: {
             /** Format: date */
             closed_on?: string | null;
-            /** @description Only while a broker who left holds the deal, and hold.customer_leaves is true: the reader was told that the customer leaves the agency. Without it, 422 and nothing changes. */
-            confirms_departure?: boolean | null;
+            /** @description hold.customer_leaves of the page. Without it, when a customer does leave, 422 and nothing changes. */
+            confirms_customer_leaves?: boolean | null;
+            /** @description hold.deal_leaves of the page. Closing never takes the deal, so it asks for nothing here. */
+            confirms_deal_leaves?: boolean | null;
             /** @description The erasure_request_ids of the deal that the page warned about. A request left out is asked about instead of held. */
             erasure_request_ids?: string[] | null;
             fee?: components["schemas"]["FeeBody"] | null;
@@ -4597,11 +4599,11 @@ export interface components {
         DealHoldDto: {
             /** @description Who left the agency. */
             broker_name?: string | null;
-            /** @description Closing it, marking it lost or releasing it takes a customer out of the agency: warn, and send confirms_departure. */
+            /** @description Closing it, marking it lost or releasing it takes a customer out of the agency: warn, and send confirms_customer_leaves. */
             customer_leaves: boolean;
             /**
              * @description Marking it lost, releasing it or the end of the term takes the deal out of the agency, also when the customer
-             *     stays for another held deal: warn, and send confirms_departure. Closing never does.
+             *     stays for another held deal: warn, and send confirms_deal_leaves. Closing never does.
              */
             deal_leaves: boolean;
             /** @description The customers of this deal who leave the agency when its hold ends. */
@@ -5564,8 +5566,10 @@ export interface components {
         };
         /** @description text is required for the reason other, and refused for the rest */
         LoseDealBody: {
-            /** @description Only while a broker who left holds the deal, and hold.customer_leaves or hold.deal_leaves is true: the reader was told what leaves the agency. Without it, 422 and nothing changes. */
-            confirms_departure?: boolean | null;
+            /** @description hold.customer_leaves of the page. Without it, when a customer does leave, 422 and nothing changes. */
+            confirms_customer_leaves?: boolean | null;
+            /** @description hold.deal_leaves of the page. Without it, when the deal does leave, 422 and nothing changes. */
+            confirms_deal_leaves?: boolean | null;
             reason: components["schemas"]["LossReasonDto"];
             text?: string | null;
             /** Format: int64 */
@@ -6654,8 +6658,10 @@ export interface components {
             data: components["schemas"]["MaskedRegistryNumberDto"];
         };
         ReleaseDealBody: {
-            /** @description Needed when hold.customer_leaves or hold.deal_leaves is true: the reader was told what leaves the agency. */
-            confirms_departure?: boolean | null;
+            /** @description hold.customer_leaves of the page. Without it, when a customer does leave, 422 and nothing changes. */
+            confirms_customer_leaves?: boolean | null;
+            /** @description hold.deal_leaves of the page. Without it, when the deal does leave, 422 and nothing changes. */
+            confirms_deal_leaves?: boolean | null;
             /** Format: int64 */
             version: number;
         };
@@ -11766,7 +11772,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The deal or a customer leaves and confirms_departure did not come */
+            /** @description A customer or the deal leaves and its confirmation did not come: the field says which */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -4,7 +4,7 @@ use sqlx::PgPool;
 use super::*;
 use crate::application::audit::deal_event;
 use crate::application::ports::fakes::InMemoryPropertyDirectory;
-use crate::application::repositories::traits::StageRepository;
+use crate::application::repositories::traits::{HoldTakes, StageRepository};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
     Closing, Contact, DealData, DealEnding, DealParty, Lead, LeadData, Stage, Utm,
@@ -605,7 +605,7 @@ async fn two_closings_of_the_same_version_store_and_publish_only_the_first(pool:
             checked_contacts: Vec::new(),
             events: &events,
             requests: None,
-            confirms_departure: false,
+            confirmed: HoldTakes::default(),
         };
         scene
             .repository
