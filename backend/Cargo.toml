@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["app", "crates/shared_kernel", "crates/audit", "crates/auth", "crates/billing", "crates/customers", "crates/finance"]
+members = ["app", "crates/shared_kernel", "crates/audit", "crates/auth", "crates/billing", "crates/customers", "crates/finance", "crates/properties"]
 
 [workspace.package]
 edition = "2024"
@@ -22,6 +22,7 @@ auth = { path = "crates/auth" }
 billing = { path = "crates/billing" }
 customers = { path = "crates/customers" }
 finance = { path = "crates/finance" }
+properties = { path = "crates/properties" }
 argon2 = "0.6.0"
 async-trait = "0.1.92"
 axum = "0.8.9"

@@ -12,5 +12,6 @@ services:
     environment:
       TRUSTED_PROXIES: 10.231.78.10/32
       AGENCY_CREATION_ENABLED: "true"
+      PROPERTIES_ENABLED: "true"
     ports: !override
       - "127.0.0.1:${AGENCY_API_PORT:-8081}:8080"

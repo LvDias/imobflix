@@ -36,6 +36,7 @@ mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
 mod person_record;
+mod properties;
 mod site_forms;
 
 const PASSWORD: &str = "senhalonga1!";
@@ -187,25 +188,30 @@ fn auth_context(
     email_gateway: Arc<InMemoryEmailGateway>,
     whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
 ) -> AuthContext {
-    let key = "01".repeat(32);
     AuthContext::new(
         pool,
-        AuthConfig {
-            keys: AuthKeys::from_hex(&key, &key).unwrap(),
-            access_token_keys: AccessTokenKeys::from_hex(&key, None).unwrap(),
-            limits: AuthLimits::default(),
-            trusted_proxies: Vec::new(),
-            evolution_webhook_key: None,
-            phone_code_budget: PhoneCodeBudget::default(),
-            web_url: "http://localhost:3000".into(),
-            support_email: None,
-            agency_creation_enabled: false,
-            person_event_retention: None,
-        },
+        auth_config(),
         email_gateway,
         whatsapp_gateway,
         Arc::new(InMemoryStorage::default()),
     )
+}
+
+fn auth_config() -> AuthConfig {
+    let key = "01".repeat(32);
+    AuthConfig {
+        keys: AuthKeys::from_hex(&key, &key).unwrap(),
+        access_token_keys: AccessTokenKeys::from_hex(&key, None).unwrap(),
+        limits: AuthLimits::default(),
+        trusted_proxies: Vec::new(),
+        evolution_webhook_key: None,
+        phone_code_budget: PhoneCodeBudget::default(),
+        web_url: "http://localhost:3000".into(),
+        support_email: None,
+        agency_creation_enabled: false,
+        properties_enabled: true,
+        person_event_retention: None,
+    }
 }
 
 async fn dispatch_all(pool: &PgPool) {
@@ -1381,6 +1387,9 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "TRUNCATE audit.records",
         "DELETE FROM kernel.outbox",
         "DELETE FROM finance.entries",
+        "DELETE FROM properties.properties",
+        "UPDATE properties.price_changes SET to_cents = 1",
+        "DELETE FROM properties.history",
         "UPDATE finance.actions SET record_ids = '{}'",
         "UPDATE finance.book_access SET member_id = book_id",
         "UPDATE kernel.outbox SET payload = '{}'",

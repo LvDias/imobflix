@@ -1,0 +1,215 @@
+use std::sync::Arc;
+
+use shared_kernel::{Actor, PageRequest, UseCaseError};
+use uuid::Uuid;
+
+use super::changes::PropertyChanges;
+use super::get::{GetPropertyRequest, GetPropertyUseCase};
+use super::list_history::{ListPropertyHistoryRequest, ListPropertyHistoryUseCase};
+use super::list_price_changes::{ListPriceChangesRequest, ListPriceChangesUseCase};
+use super::list_removed::{ListRemovedPropertiesRequest, ListRemovedPropertiesUseCase};
+use super::register::{RegisterPropertyRequest, RegisterPropertyUseCase};
+use super::remove::{RemovePropertyRequest, RemovePropertyUseCase};
+use super::restore::{RestorePropertyRequest, RestorePropertyUseCase};
+use super::set_status::{SetPropertyStatusRequest, SetPropertyStatusUseCase};
+use super::update::{UpdatePropertyRequest, UpdatePropertyUseCase};
+use super::{MANAGE, PropertyDesk, PropertyDetails, READ, WRITE};
+use crate::application::ports::fakes::InMemoryMemberDirectory;
+use crate::application::ports::{Member, MemberDirectory};
+use crate::application::repositories::fakes::InMemoryPropertyRepository;
+use crate::application::repositories::traits::{HistoryEvent, PricedLine};
+use crate::enterprise::value_objects::{Category, Purpose, Status};
+use crate::test_support::actor;
+
+pub struct Scene {
+    pub properties: Arc<InMemoryPropertyRepository>,
+    members: Arc<InMemoryMemberDirectory>,
+    pub owner: Actor,
+    pub broker: Actor,
+    pub finance: Actor,
+    pub stranger: Actor,
+}
+
+pub fn status<T>(result: Result<T, UseCaseError>) -> u16 {
+    result.err().unwrap().status().as_u16()
+}
+
+fn joined(
+    members: &InMemoryMemberDirectory,
+    workspace_id: Uuid,
+    name: &str,
+    permissions: &[&str],
+) -> Actor {
+    let actor = actor(workspace_id, permissions);
+    let member = Member {
+        id: Uuid::now_v7(),
+        user_id: actor.user_id(),
+        name: name.into(),
+    };
+    members.add(workspace_id, member);
+    actor
+}
+
+impl Scene {
+    pub fn new() -> Self {
+        let members = Arc::new(InMemoryMemberDirectory::default());
+        let workspace_id = Uuid::now_v7();
+        let everything = [READ, WRITE, MANAGE];
+        Self {
+            properties: Arc::new(InMemoryPropertyRepository::default()),
+            owner: joined(&members, workspace_id, "Titular", &everything),
+            broker: joined(&members, workspace_id, "Corretora", &[READ, WRITE]),
+            finance: joined(&members, workspace_id, "Financeiro", &[]),
+            stranger: joined(&members, Uuid::now_v7(), "Outra conta", &everything),
+            members,
+        }
+    }
+
+    pub fn member(&self, name: &str, permissions: &[&str]) -> Actor {
+        joined(&self.members, self.owner.workspace_id(), name, permissions)
+    }
+
+    pub async fn leaves(&self, actor: &Actor) {
+        let members = self
+            .members
+            .list_active(actor.workspace_id())
+            .await
+            .unwrap();
+        let mut found = members
+            .iter()
+            .filter(|member| member.user_id == actor.user_id());
+        self.members.remove(found.next().unwrap().id);
+    }
+
+    pub fn desk(&self) -> PropertyDesk {
+        PropertyDesk::new(self.properties.clone(), self.members.clone())
+    }
+
+    pub async fn registered(&self) -> Uuid {
+        let created = self.register(&self.owner, PropertyChanges::default()).await;
+        created.unwrap().stored.property.record().id
+    }
+
+    pub async fn register(
+        &self,
+        actor: &Actor,
+        changes: PropertyChanges,
+    ) -> Result<PropertyDetails, UseCaseError> {
+        self.register_as(actor, Uuid::now_v7(), changes).await
+    }
+
+    pub async fn act(
+        &self,
+        actor: &Actor,
+        action_id: Uuid,
+    ) -> Result<PropertyDetails, UseCaseError> {
+        let changes = PropertyChanges::default();
+        self.register_as(actor, action_id, changes).await
+    }
+
+    async fn register_as(
+        &self,
+        actor: &Actor,
+        action_id: Uuid,
+        changes: PropertyChanges,
+    ) -> Result<PropertyDetails, UseCaseError> {
+        let request = RegisterPropertyRequest {
+            action_id,
+            purpose: Purpose::Sale,
+            category: Category::Apartment,
+            place: ["GO", "Goiânia", "Setor Bueno"].map(String::from),
+            changes,
+        };
+        let response = RegisterPropertyUseCase::new(self.desk()).handle(actor, request);
+        Ok(response.await?.data)
+    }
+
+    pub async fn get(&self, actor: &Actor, id: Uuid) -> Result<PropertyDetails, UseCaseError> {
+        let use_case = GetPropertyUseCase::new(self.desk());
+        let response = use_case.handle(actor, GetPropertyRequest { id }).await?;
+        Ok(response.data)
+    }
+
+    pub async fn update(
+        &self,
+        actor: &Actor,
+        id: Uuid,
+        version: i64,
+        changes: PropertyChanges,
+    ) -> Result<PropertyDetails, UseCaseError> {
+        let request = UpdatePropertyRequest {
+            id,
+            version,
+            accepts_loss: false,
+            changes,
+        };
+        let response = UpdatePropertyUseCase::new(self.desk()).handle(actor, request);
+        Ok(response.await?.data)
+    }
+
+    pub async fn set_status(
+        &self,
+        actor: &Actor,
+        id: Uuid,
+        version: i64,
+        status: Status,
+    ) -> Result<PropertyDetails, UseCaseError> {
+        let request = SetPropertyStatusRequest {
+            id,
+            version,
+            status,
+        };
+        let response = SetPropertyStatusUseCase::new(self.desk()).handle(actor, request);
+        Ok(response.await?.data)
+    }
+
+    pub async fn remove(
+        &self,
+        actor: &Actor,
+        id: Uuid,
+        version: i64,
+    ) -> Result<Uuid, UseCaseError> {
+        let request = RemovePropertyRequest {
+            id,
+            version: Some(version),
+        };
+        let response = RemovePropertyUseCase::new(self.desk()).handle(actor, request);
+        Ok(response.await?.data)
+    }
+
+    pub async fn restore(&self, actor: &Actor, id: Uuid) -> Result<PropertyDetails, UseCaseError> {
+        let use_case = RestorePropertyUseCase::new(self.desk());
+        let response = use_case
+            .handle(actor, RestorePropertyRequest { id })
+            .await?;
+        Ok(response.data)
+    }
+
+    pub async fn removed(&self, actor: &Actor) -> Vec<Uuid> {
+        let request = ListRemovedPropertiesRequest {
+            page: PageRequest::default(),
+        };
+        let response = ListRemovedPropertiesUseCase::new(self.desk()).handle(actor, request);
+        let removed = response.await.unwrap().data;
+        removed.iter().map(|(property, _)| property.id).collect()
+    }
+
+    pub async fn price_changes(&self, id: Uuid) -> Vec<(PricedLine, Option<String>)> {
+        let request = ListPriceChangesRequest {
+            id,
+            page: PageRequest::default(),
+        };
+        let response = ListPriceChangesUseCase::new(self.desk()).handle(&self.owner, request);
+        response.await.unwrap().data
+    }
+
+    pub async fn history(&self, id: Uuid) -> Vec<HistoryEvent> {
+        let request = ListPropertyHistoryRequest {
+            id,
+            page: PageRequest::default(),
+        };
+        let response = ListPropertyHistoryUseCase::new(self.desk()).handle(&self.owner, request);
+        let lines = response.await.unwrap().data;
+        lines.into_iter().map(|(line, _)| line.event).collect()
+    }
+}

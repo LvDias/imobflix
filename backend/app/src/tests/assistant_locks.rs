@@ -65,7 +65,7 @@ fn with_ids(path: &str) -> String {
     path.split('/').map(part).collect::<Vec<_>>().join("/")
 }
 
-fn contexts(pool: &PgPool) -> (AuthContext, CustomersContext) {
+pub(super) fn contexts(pool: &PgPool) -> (AuthContext, CustomersContext) {
     let auth = auth_context(
         pool.clone(),
         Arc::new(InMemoryEmailGateway::default()),
@@ -110,12 +110,12 @@ async fn session_of(pool: &PgPool, user_id: Uuid) -> SignedInUser {
     }
 }
 
-async fn stored(pool: &PgPool) -> String {
+pub(super) async fn stored(pool: &PgPool) -> String {
     sqlx::query_scalar(
         "SELECT string_agg(table_name || md5(query_to_xml(format( \
          'SELECT t::text FROM %I.%I t ORDER BY 1', table_schema, table_name), true, false, '')::text), ',' \
          ORDER BY table_schema, table_name) FROM information_schema.tables \
-         WHERE table_schema IN ('kernel', 'audit', 'auth', 'billing', 'customers', 'finance') \
+         WHERE table_schema IN ('kernel', 'audit', 'auth', 'billing', 'customers', 'finance', 'properties') \
          AND table_type = 'BASE TABLE' AND table_name <> '_sqlx_migrations'",
     )
     .fetch_one(pool)
@@ -288,6 +288,11 @@ async fn without_the_route_lock_no_write_outside_finance_accepts_the_chat(pool: 
         ),
         ("order", json!({ "stage_ids": [id] })),
         ("labels", json!({ "color": "red", "name": "Vip" })),
+        (
+            "properties",
+            json!({ "action_id": id, "purpose": "sale", "category": "apartment", "state": "GO",
+                "city": "Goiânia", "district": "Centro", "status": "sold", "version": 1 }),
+        ),
         (
             "contacts",
             json!({ "name": "Cliente Inventado", "whatsapp": "62900000009", "version": 1 }),

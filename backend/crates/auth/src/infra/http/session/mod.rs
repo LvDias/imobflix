@@ -71,6 +71,7 @@ struct SessionState {
     secrets: Arc<dyn Secrets>,
     keys: AccessTokenKeys,
     agency_creation_enabled: bool,
+    properties_enabled: bool,
 }
 
 pub fn router(context: &AuthContext) -> Router {
@@ -102,6 +103,7 @@ pub fn router(context: &AuthContext) -> Router {
         secrets: context.secrets.clone(),
         keys: context.config.access_token_keys.clone(),
         agency_creation_enabled: context.config.agency_creation_enabled,
+        properties_enabled: context.config.properties_enabled,
     };
     Router::new()
         .route("/sign-in", post(sign_in))
@@ -172,13 +174,18 @@ struct CurrentUserDto {
     email: String,
     phone: String,
     agency_creation_enabled: bool,
+    properties_enabled: bool,
     workspace: Option<CurrentUserWorkspaceDto>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     workspaces: Vec<OwnWorkspaceDto>,
 }
 
 impl CurrentUserDto {
-    fn new(response: GetCurrentUserResponse, agency_creation_enabled: bool) -> Self {
+    fn new(
+        response: GetCurrentUserResponse,
+        agency_creation_enabled: bool,
+        properties_enabled: bool,
+    ) -> Self {
         let user = response.data;
         Self {
             id: user.id(),
@@ -186,6 +193,7 @@ impl CurrentUserDto {
             email: user.email().address().to_string(),
             phone: user.phone().as_e164().to_string(),
             agency_creation_enabled,
+            properties_enabled,
             workspace: response.active.map(Into::into),
             workspaces: response
                 .memberships
@@ -389,7 +397,7 @@ async fn sign_out(
     tag = "session",
     operation_id = "getCurrentUser",
     responses(
-        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on", body = CurrentUserResponseBody),
+        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; properties_enabled whether the active account has properties, never in an agency", body = CurrentUserResponseBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
     )
 )]
@@ -398,12 +406,19 @@ async fn get_current_user(
     user: SignedInUser,
     actor: Option<Extension<Actor>>,
 ) -> Result<Json<CurrentUserResponseBody>, UseCaseError> {
+    let is_individual = actor
+        .as_ref()
+        .is_some_and(|Extension(actor)| actor.agency_member_id().is_none());
     let request = GetCurrentUserRequest {
         active_workspace_id: actor.map(|Extension(actor)| actor.workspace_id()),
     };
     let response = state.get_current_user.handle(&user, request).await?;
     Ok(Json(CurrentUserResponseBody {
-        data: CurrentUserDto::new(response, state.agency_creation_enabled),
+        data: CurrentUserDto::new(
+            response,
+            state.agency_creation_enabled,
+            state.properties_enabled && is_individual,
+        ),
     }))
 }
 

@@ -1,7 +1,7 @@
-REVOKE ALL ON ALL TABLES IN SCHEMA kernel, audit, auth, billing, customers, finance FROM imobflix_app;
-REVOKE ALL ON SCHEMA kernel, audit, auth, billing, customers, finance FROM imobflix_app;
+REVOKE ALL ON ALL TABLES IN SCHEMA kernel, audit, auth, billing, customers, finance, properties FROM imobflix_app;
+REVOKE ALL ON SCHEMA kernel, audit, auth, billing, customers, finance, properties FROM imobflix_app;
 
-GRANT USAGE ON SCHEMA kernel, audit, auth, billing, customers, finance TO imobflix_app;
+GRANT USAGE ON SCHEMA kernel, audit, auth, billing, customers, finance, properties TO imobflix_app;
 
 GRANT SELECT, INSERT, UPDATE (processed_at, attempts, next_attempt_at, last_error, failed_at)
     ON kernel.outbox TO imobflix_app;
@@ -87,4 +87,13 @@ GRANT SELECT, INSERT ON
     finance.card_previous_days,
     finance.actions,
     finance.imported_lines
+    TO imobflix_app;
+
+GRANT SELECT, INSERT, UPDATE ON
+    properties.code_counters,
+    properties.properties
+    TO imobflix_app;
+GRANT SELECT, INSERT ON
+    properties.price_changes,
+    properties.history
     TO imobflix_app;

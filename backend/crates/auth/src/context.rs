@@ -37,6 +37,7 @@ pub struct AuthConfig {
     pub web_url: String,
     pub support_email: Option<Email>,
     pub agency_creation_enabled: bool,
+    pub properties_enabled: bool,
     pub person_event_retention: Option<Duration>,
 }
 
@@ -85,6 +86,10 @@ impl AuthContext {
 
     pub fn rate_limiter(&self) -> Arc<RateLimiter> {
         self.rate_limiter.clone()
+    }
+
+    pub fn properties_enabled(&self) -> bool {
+        self.config.properties_enabled
     }
 
     pub async fn members_with(

@@ -12,6 +12,17 @@ Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:*
 - **The registry number is protected like a CPF:** with it anyone can get the owner's data at the registry office.
 - **Anonymizing the only owner erases almost everything about the property;** with another owner, the property stays as it is without that person. [confirmar]
 
+## 2026-12-23 — Properties, first part (P1a)
+
+Taken by the developer of the task; reversible:
+
+- **`PROPERTIES_ENABLED` is off for any value other than `true`,** and never stops the API from starting. Off, or in an agency, every route answers 404.
+- **`POST /properties` takes an `action_id`:** a double click answers the first property and takes no code.
+- **A price sent when registering is also a line of the price history,** so who set each price is always known.
+- **A text equal to the automatic title is not a manual title.** It keeps following the fields.
+- **Restoring checks neither the version nor a possible duplicate.** The property comes back with the status it had.
+- **A property without block or unit matches every other at the same postal code, number and complement.** The warning never blocks.
+
 ## 2026-12-23 — Rule of the agency (T4)
 
 **Assumed by the Maestro; Luan may revisit:**

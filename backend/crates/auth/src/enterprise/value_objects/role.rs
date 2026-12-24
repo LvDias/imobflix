@@ -61,6 +61,9 @@ impl Role {
                 "customer:document",
                 "customer:manage",
                 "deal:close",
+                "property:read",
+                "property:write",
+                "property:manage",
                 "finance:access",
                 "finance:manage",
             ],
@@ -75,6 +78,9 @@ impl Role {
                 "customer:document",
                 "customer:manage",
                 "deal:close",
+                "property:read",
+                "property:write",
+                "property:manage",
             ],
             Role::Broker => &[
                 "member:read",
@@ -82,8 +88,16 @@ impl Role {
                 "customer:write",
                 "customer:document",
                 "deal:close",
+                "property:read",
+                "property:write",
             ],
-            Role::Assistant => &["member:read", "customer:read", "customer:write"],
+            Role::Assistant => &[
+                "member:read",
+                "customer:read",
+                "customer:write",
+                "property:read",
+                "property:write",
+            ],
             Role::Finance => &["member:read", "finance:access"],
         }
     }

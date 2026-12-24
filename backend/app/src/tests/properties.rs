@@ -1,0 +1,111 @@
+use super::*;
+
+fn body() -> Value {
+    json!({ "action_id": Uuid::now_v7(), "purpose": "sale", "category": "apartment",
+        "state": "GO", "city": "Goiânia", "district": "Setor Bueno", "sale_price_cents": 100 })
+}
+
+fn turned_off(pool: &PgPool) -> Router {
+    let (_, customers) = assistant_locks::contexts(pool);
+    let auth = AuthContext::new(
+        pool.clone(),
+        AuthConfig {
+            properties_enabled: false,
+            ..auth_config()
+        },
+        Arc::new(InMemoryEmailGateway::default()),
+        Arc::new(InMemoryWhatsAppGateway::default()),
+        Arc::new(InMemoryStorage::default()),
+    );
+    showing_the_active_account(http::router(pool.clone(), auth, customers))
+}
+
+#[sqlx::test(migrations = false)]
+async fn each_role_does_what_the_matrix_says_with_the_api_role(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let owner = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "broker").await;
+    let session = owner.sign_in(&router).await;
+    let (status, created) = call(&router, &session, "POST", "/api/properties", body()).await;
+    assert_eq!(status, 201, "{created}");
+    let uri = format!(
+        "/api/properties/{}",
+        created["data"]["id"].as_str().unwrap()
+    );
+    let (_, me) = get_as(&router, &session, "/api/me").await;
+    assert_eq!(me["data"]["properties_enabled"], true);
+
+    sqlx::query("UPDATE auth.members SET workspace_id = $1 WHERE user_id = $2")
+        .bind(owner.workspace_id)
+        .bind(bia.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let session = bia.sign_in(&router).await;
+    for (role, read, write, remove) in [
+        ("broker", 200, 201, 403),
+        ("assistant", 200, 201, 403),
+        ("finance", 403, 403, 403),
+        ("admin", 200, 201, 204),
+    ] {
+        sqlx::query("UPDATE auth.members SET role = $1 WHERE user_id = $2")
+            .bind(role)
+            .bind(bia.user_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let got = get_as(&router, &session, &uri).await.0;
+        let wrote = call(&router, &session, "POST", "/api/properties", body()).await;
+        let removal = format!("{uri}?version=1");
+        let removed = call(&router, &session, "DELETE", &removal, Value::Null).await;
+        assert_eq!(
+            [got.as_u16(), wrote.0, removed.0],
+            [read, write, remove],
+            "{role}"
+        );
+    }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn turned_off_or_in_an_agency_the_routes_do_not_exist(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    let (_, [owner, _, _]) = customer_ownership::agency(&pool).await;
+    for (router, person) in [
+        (turned_off(&pool), &ana),
+        (turned_off(&pool), &owner),
+        (router(pool.clone()), &owner),
+    ] {
+        let session = person.sign_in(&router).await;
+        let (_, me) = get_as(&router, &session, "/api/me").await;
+        assert_eq!(me["data"]["properties_enabled"], false);
+        let listed = get_as(&router, &session, "/api/properties").await;
+        assert_eq!(listed.0, 404);
+        let refused = call(&router, &session, "POST", "/api/properties", body()).await;
+        assert_eq!(refused.0, 404);
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_migration_changes_no_row_that_existed(pool: PgPool) {
+    shared_kernel::migrate(&pool).await.unwrap();
+    audit::migrate(&pool).await.unwrap();
+    auth::migrate(&pool).await.unwrap();
+    billing::migrate(&pool).await.unwrap();
+    customers::migrate(&pool).await.unwrap();
+    finance::migrate(&pool).await.unwrap();
+    let router = turned_off(&pool);
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let contact = json!({ "name": "Cliente Inventado", "whatsapp": "62900000009" });
+    let (status, answer) = call(&router, &session, "POST", "/api/contacts", contact).await;
+    assert_eq!(status, 201, "{answer}");
+    let before = assistant_locks::stored(&pool).await;
+
+    ::properties::migrate(&pool).await.unwrap();
+
+    let after = assistant_locks::stored(&pool).await;
+    assert!(after.starts_with(&before));
+    assert_ne!(after, before);
+}

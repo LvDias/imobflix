@@ -9,6 +9,7 @@ mod healthcheck;
 mod http;
 mod limits;
 mod members;
+mod property_members;
 mod storage;
 
 use std::error::Error;
@@ -117,7 +118,8 @@ async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     auth::migrate(pool).await?;
     billing::migrate(pool).await?;
     customers::migrate(pool).await?;
-    finance::migrate(pool).await
+    finance::migrate(pool).await?;
+    properties::migrate(pool).await
 }
 
 async fn grant_app_role(pool: &PgPool) -> Result<(), sqlx::Error> {

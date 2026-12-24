@@ -155,6 +155,9 @@ mod tests {
             ("customer:manage", [true, true, false, false, false]),
             ("customer:read_all", [true, true, true, false, true]),
             ("deal:close", [true, true, true, false, false]),
+            ("property:read", [true, true, true, false, true]),
+            ("property:write", [true, true, true, false, true]),
+            ("property:manage", [true, true, false, false, false]),
             ("finance:access", [true, false, false, true, false]),
             ("finance:manage", [true, false, false, false, false]),
         ];

@@ -9,6 +9,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use customers::CustomersContext;
 use finance::FinanceContext;
+use properties::PropertiesContext;
 use serde::Serialize;
 use shared_kernel::{ErrorBody, UseCaseError};
 use sqlx::PgPool;
@@ -17,6 +18,7 @@ use utoipa::{OpenApi, ToSchema};
 use crate::channel_routes;
 use crate::deals::CustomersDealDirectory;
 use crate::finance_members::AuthFinanceMembers;
+use crate::property_members::AuthPropertyMembers;
 
 #[derive(OpenApi)]
 #[openapi(
@@ -27,7 +29,8 @@ use crate::finance_members::AuthFinanceMembers;
         (path = "/api", api = auth::ApiDoc),
         (path = "/api", api = billing::ApiDoc),
         (path = "/api", api = customers::ApiDoc),
-        (path = "/api", api = finance::ApiDoc)
+        (path = "/api", api = finance::ApiDoc),
+        (path = "/api", api = properties::ApiDoc)
     )
 )]
 pub struct ApiDoc;
@@ -48,6 +51,13 @@ pub fn routes(pool: PgPool, auth: &AuthContext, customers: CustomersContext) -> 
     ));
     let finance = FinanceContext::new(pool.clone(), Arc::new(AuthFinanceMembers(auth.clone())))
         .with_deals(Arc::new(CustomersDealDirectory::new(pool.clone())));
+    let properties = match auth.properties_enabled() {
+        true => properties::router(&PropertiesContext {
+            pool: pool.clone(),
+            members: Arc::new(AuthPropertyMembers(auth.clone())),
+        }),
+        false => Router::new(),
+    };
     Router::new()
         .route("/health", get(health))
         .route("/openapi.json", get(openapi))
@@ -57,6 +67,7 @@ pub fn routes(pool: PgPool, auth: &AuthContext, customers: CustomersContext) -> 
         .merge(billing::router(pool))
         .merge(customers)
         .merge(finance::router(finance))
+        .merge(properties)
 }
 
 async fn no_store(mut response: Response) -> Response {
