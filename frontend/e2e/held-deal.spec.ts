@@ -165,8 +165,24 @@ for (const width of [320, 360, 1280]) {
       const dialog = page.getByRole("alertdialog");
       await expect(dialog).toContainText("O cliente e o negócio saem da imobiliária agora");
       await expectAccessible(page, width);
+      const otherTab = await page.context().newPage();
+      await serve(otherTab);
+      let hasLeft = false;
+      for (const tab of [page, otherTab]) {
+        await tab.route("**/api/deals/board**", (route) =>
+          hasLeft ? route.fulfill({ json: { data: [{ stage, deals: [], total: 0 }] } }) : route.fallback(),
+        );
+        await tab.route(/\/api\/deals(\?|$)/, (route) =>
+          hasLeft ? route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 } } }) : route.fallback(),
+        );
+      }
+      await otherTab.goto("/negocios");
+      await expect(otherTab.getByText(customer.name).filter({ visible: true }).first()).toBeVisible();
+      hasLeft = true;
       await dialog.getByRole("button", { name: "Liberar" }).click();
       await expect(page).toHaveURL(/\/negocios$/);
+      await expect(page.getByText("Negócio liberado. O cliente foi entregue ao corretor.")).toBeVisible();
+      await expect(otherTab.getByText(customer.name)).toHaveCount(0);
       expect(released).toEqual([{ version: 1, confirms_customer_leaves: true, confirms_deal_leaves: true }]);
     });
   }

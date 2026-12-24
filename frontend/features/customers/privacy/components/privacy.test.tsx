@@ -773,10 +773,10 @@ describe("who left while it was being sent", () => {
 describe("other tabs", () => {
   const otherTab = new BroadcastChannel("customer-erasure");
 
-  it("reloads a page that shows the person", async () => {
+  it.each(["anonymized", "delivered"])("reloads a page that shows the person (%s)", async (reason) => {
     open(beatriz);
     await screen.findByRole("region", { name: "Resultado" });
-    otherTab.postMessage({ id: bia.id, reason: "anonymized" });
+    otherTab.postMessage({ id: bia.id, reason });
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
   });
 

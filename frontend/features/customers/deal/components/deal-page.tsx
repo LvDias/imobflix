@@ -26,7 +26,7 @@ import { ChecklistSection } from "./checklist-section";
 import { DealActions, type EndingSheetType } from "./deal-actions";
 import { DealDetails } from "./deal-details";
 import { DealHoldNotice } from "./deal-hold-notice";
-import { DescriptionSection } from "./description-section";
+import { DescriptionSection, type AskFirst } from "./description-section";
 import { useFailureReport } from "./failure-report";
 import { DuplicateNotice } from "./duplicate-notice";
 import { FilesSection } from "./files-section";
@@ -54,6 +54,7 @@ export function DealPage({
   const query = useDeal(id);
   const stages = useStages();
   const back = useBackToDeals();
+  const askFirst: AskFirst = useRef(null);
   const gone = query.error instanceof ApiError && query.error.status === 404;
   const deal = gone ? undefined : query.data;
   const customer = deal && mainPartyOf(deal)?.name;
@@ -94,6 +95,7 @@ export function DealPage({
               stage={stage}
               stages={stages.data}
               EndingSheet={EndingSheet}
+              askFirst={askFirst}
             />
           )
         }
@@ -127,7 +129,7 @@ export function DealPage({
         </LoadFailure>
       )}
       {!deal && query.isPending && <LoadingRows rows={8} />}
-      {deal && <OpenDeal deal={deal} stages={stages.data} MergeSheet={MergeSheet} />}
+      {deal && <OpenDeal deal={deal} stages={stages.data} MergeSheet={MergeSheet} askFirst={askFirst} />}
     </div>
   );
 }
@@ -136,10 +138,12 @@ function OpenDeal({
   deal,
   stages,
   MergeSheet,
+  askFirst,
 }: {
   deal: Deal;
   stages: Stage[] | undefined;
   MergeSheet?: MergeSheetType;
+  askFirst: AskFirst;
 }) {
   const source = useFollowUpSource();
   const canSeeDocuments = useCanSeeDocuments();
@@ -186,7 +190,7 @@ function OpenDeal({
           </AlertDescription>
         </Alert>
       )}
-      <DealHoldNotice deal={deal} />
+      <DealHoldNotice deal={deal} askFirst={askFirst} />
       {deal.possible_duplicate && main?.whatsapp && (
         <DuplicateNotice dealId={id} customer={{ ...main, whatsapp: main.whatsapp }} MergeSheet={MergeSheet} />
       )}
@@ -221,7 +225,7 @@ function OpenDeal({
           {canSeeDocuments && <FilesSection {...sections.files} deal={deal} />}
         </div>
         <div className="min-w-0 space-y-6 lg:col-start-1">
-          <DescriptionSection {...sections.description} deal={deal} />
+          <DescriptionSection {...sections.description} deal={deal} askFirst={askFirst} />
           <ChecklistSection {...sections.checklist} dealId={id} />
           <TimelineSection {...sections.timeline} dealId={id} />
           <RemovalSection {...sections.removal} deal={deal} />

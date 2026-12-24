@@ -6,12 +6,14 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { Button } from "@/components/ui/button";
-import { forgetDelivered } from "@/features/customers/shared/api/erasure";
+import { dealGone, forgetDelivered } from "@/features/customers/shared/api/erasure";
 import { HoldNotice, isLeavingRefusal, leavingChanged, leavingKey } from "@/features/customers/shared/components/hold";
 import { capitalized, deliveredText, departureText, whoLeaves } from "@/features/customers/shared/components/hold-texts";
 import { useCanManagePrivacy } from "@/features/customers/shared/components/identity-fields";
+import { ApiError } from "@/lib/api/client";
 import { useDealWrites, type Deal } from "../api/use-deal";
 import { dealsPath, useBackToDeals } from "./back-to-deals";
+import type { AskFirst } from "./description-section";
 import { useFailureReport } from "./failure-report";
 
 type HeldDeal = Deal & { hold: NonNullable<Deal["hold"]> };
@@ -35,11 +37,11 @@ function whatHappens(deal: HeldDeal) {
   return `${left} e pode ter comissão neste negócio. O negócio continua na imobiliária depois do prazo.`;
 }
 
-export function DealHoldNotice({ deal }: { deal: Deal }) {
+export function DealHoldNotice({ deal, askFirst }: { deal: Deal; askFirst: AskFirst }) {
   const canRelease = useCanManagePrivacy();
   if (!isHeld(deal)) return null;
   return (
-    <HoldNotice until={deal.hold.until} action={canRelease && <Release deal={deal} />}>
+    <HoldNotice until={deal.hold.until} action={canRelease && <Release deal={deal} askFirst={askFirst} />}>
       {whatHappens(deal)}
     </HoldNotice>
   );
@@ -51,7 +53,7 @@ const titleRef = {
   },
 };
 
-function Release({ deal }: { deal: HeldDeal }) {
+function Release({ deal, askFirst }: { deal: HeldDeal; askFirst: AskFirst }) {
   const { release, reload } = useDealWrites(deal.id);
   const report = useFailureReport(deal.id);
   const { leave } = useBackToDeals();
@@ -87,6 +89,11 @@ function Release({ deal }: { deal: HeldDeal }) {
       if (deal.hold.deal_leaves) leave();
       else titleRef.current?.focus();
     } catch (error) {
+      if (deal.hold.customer_leaves && error instanceof ApiError && error.status === 404) {
+        const onDealPage = window.location.pathname === `${dealsPath}/${deal.id}`;
+        forgetDelivered(deal.id, deal.hold, dealGone, onDealPage ? dealsPath : undefined);
+        return;
+      }
       if (isLeavingRefusal(error)) {
         const isRead = await reload().then(() => true, () => false);
         if (isRead) setChanges((turn) => turn + 1);
@@ -103,7 +110,12 @@ function Release({ deal }: { deal: HeldDeal }) {
       className="h-11 w-full text-destructive aria-disabled:opacity-50 md:h-9 md:w-fit"
       aria-disabled={isPending}
       onClick={(event) => {
+        const { currentTarget } = event;
         if (isPending) event.preventDefault();
+        else if (leaving && askFirst.current) {
+          event.preventDefault();
+          askFirst.current(() => currentTarget.click());
+        }
         else if (!leaving) void confirm();
       }}
     >
