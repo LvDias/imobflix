@@ -218,6 +218,7 @@ mod tests {
             kind: NoticeKind::EmailChanged,
             recipient: "ana@example.com".into(),
             occurred_at: clock::now(),
+            departure: None,
         }
     }
 

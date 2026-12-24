@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use auth::AuthContext;
 use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
@@ -5,25 +7,29 @@ use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Json, Router, middleware};
 use serde::{Deserialize, Serialize};
-use shared_kernel::{Actor, ClientIp, ErrorBody, SignedInUser, UseCaseError};
+use shared_kernel::{Actor, ClientIp, Encryption, ErrorBody, SignedInUser, UseCaseError};
+use sqlx::PgPool;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-const NOT_YET: &str = "Ainda não é possível remover pessoas de uma imobiliária.";
+use crate::departures::{StartDeparture, StartDepartureRequest};
 
 /// Here and not in a module: the departure crosses two of them (ADR 0003).
-pub fn router(auth: &AuthContext) -> Router {
+pub fn router(pool: PgPool, auth: &AuthContext, encryption: Encryption) -> Router {
     Router::new()
         .route("/member-departures/start", post(start_departure))
         .layer(middleware::from_fn_with_state(
             auth.clone(),
             auth::resolve_client_ip,
         ))
-        .with_state(auth.clone())
+        .with_state(Arc::new(StartDeparture {
+            pool,
+            encryption,
+            auth: auth.clone(),
+        }))
 }
 
 #[derive(Deserialize, ToSchema)]
-#[allow(dead_code)]
 pub struct StartDepartureBody {
     /// Who leaves. Null, or the own id, is who asks.
     member_id: Option<Uuid>,
@@ -62,14 +68,21 @@ pub struct StartedDepartureDto {
     )
 )]
 pub async fn start_departure(
-    State(_auth): State<AuthContext>,
+    State(departures): State<Arc<StartDeparture>>,
     actor: Actor,
-    _user: SignedInUser,
-    _client_ip: ClientIp,
+    signed_in: SignedInUser,
+    client_ip: ClientIp,
     body: Result<Json<StartDepartureBody>, JsonRejection>,
 ) -> Result<(StatusCode, Json<StartDepartureResponse>), UseCaseError> {
-    actor.require_change()?;
-    actor.agency_member_id().ok_or(UseCaseError::Forbidden)?;
-    let Json(_body) = body?;
-    Err(UseCaseError::Refused(NOT_YET.into()))
+    let Json(body) = body?;
+    let request = StartDepartureRequest {
+        member_id: body.member_id,
+        version: body.version,
+        current_password: body.current_password,
+        code: body.code,
+        ip_subject: client_ip.limit_subject(),
+    };
+    let id = departures.handle(&actor, &signed_in, request).await?;
+    let data = StartedDepartureDto { id };
+    Ok((StatusCode::CREATED, Json(StartDepartureResponse { data })))
 }

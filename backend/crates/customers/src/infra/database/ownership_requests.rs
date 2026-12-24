@@ -27,7 +27,17 @@ pub async fn add_history(
     author_id: Option<Uuid>,
     change: HistoryChange,
 ) -> Result<(), UseCaseError> {
-    let now = clock::now();
+    let entry = history(workspace_id, author_id, change, clock::now())?;
+    activities::insert(conn, &entry).await
+}
+
+/// Of a customer, and of no deal.
+pub fn history(
+    workspace_id: Uuid,
+    author_id: Option<Uuid>,
+    change: HistoryChange,
+    now: OffsetDateTime,
+) -> Result<Activity, UseCaseError> {
     let data = ActivityData {
         author_id,
         occurred_at: now,
@@ -36,7 +46,7 @@ pub async fn add_history(
             change,
         },
     };
-    activities::insert(conn, &Activity::new(workspace_id, data, now)?).await
+    Activity::new(workspace_id, data, now)
 }
 
 /// For what makes an open request lose its sense. The caller holds the row of the contact.

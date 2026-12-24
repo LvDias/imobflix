@@ -431,24 +431,49 @@ fn content(row: &ActivityRow) -> Option<ActivityContent> {
 }
 
 pub async fn insert(conn: &mut PgConnection, activity: &Activity) -> Result<(), UseCaseError> {
-    let data = activity.data();
-    let columns = Columns::from(&data.content);
+    insert_all(conn, std::slice::from_ref(activity)).await
+}
+
+pub async fn insert_all(
+    conn: &mut PgConnection,
+    activities: &[Activity],
+) -> Result<(), UseCaseError> {
+    let columns: Vec<_> = activities
+        .iter()
+        .map(|activity| Columns::from(&activity.data().content))
+        .collect();
+    let ids: Vec<Uuid> = activities.iter().map(Activity::id).collect();
+    let workspace_ids: Vec<Uuid> = activities.iter().map(Activity::workspace_id).collect();
+    let versions: Vec<i64> = activities.iter().map(Activity::version).collect();
+    let data = || activities.iter().map(Activity::data);
+    let author_ids: Vec<Option<Uuid>> = data().map(|data| data.author_id).collect();
+    let instants: Vec<OffsetDateTime> = data().map(|data| data.occurred_at).collect();
+    let contact_ids: Vec<Option<Uuid>> = columns.iter().map(|row| row.contact_id).collect();
+    let deal_ids: Vec<Option<Uuid>> = columns.iter().map(|row| row.deal_id).collect();
+    let kinds: Vec<&str> = columns.iter().map(|row| row.kind).collect();
+    let bodies: Vec<Option<&str>> = columns.iter().map(|row| row.body).collect();
+    let amounts: Vec<Option<i64>> = columns.iter().map(|row| row.amount_cents).collect();
+    let details: Vec<Option<Json<&Details>>> = columns
+        .iter()
+        .map(|row| row.details.as_ref().map(Json))
+        .collect();
     sqlx::query(
         "INSERT INTO customers.activities (id, workspace_id, contact_id, deal_id, author_id, kind, body, \
          amount_cents, details, occurred_at, version, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), now())",
+         SELECT *, now(), now() FROM unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::uuid[], $5::uuid[], \
+         $6::text[], $7::text[], $8::int8[], $9::jsonb[], $10::timestamptz[], $11::int8[])",
     )
-    .bind(activity.id())
-    .bind(activity.workspace_id())
-    .bind(columns.contact_id)
-    .bind(columns.deal_id)
-    .bind(data.author_id)
-    .bind(columns.kind)
-    .bind(columns.body)
-    .bind(columns.amount_cents)
-    .bind(columns.details.map(Json))
-    .bind(data.occurred_at)
-    .bind(activity.version())
+    .bind(ids)
+    .bind(workspace_ids)
+    .bind(contact_ids)
+    .bind(deal_ids)
+    .bind(author_ids)
+    .bind(kinds)
+    .bind(bodies)
+    .bind(amounts)
+    .bind(details)
+    .bind(instants)
+    .bind(versions)
     .execute(conn)
     .await?;
     Ok(())

@@ -8,6 +8,8 @@ use serde::Serialize;
 use time::Duration;
 use utoipa::ToSchema;
 
+/// Only comes where the code limits the wait with `lock_timeout`.
+const LOCK_NOT_AVAILABLE: &str = "55P03";
 const UNSTORABLE_TEXT: [&str; 2] = ["22021", "22P05"];
 
 #[derive(Debug, thiserror::Error)]
@@ -261,11 +263,22 @@ impl UseCaseError {
 impl From<sqlx::Error> for UseCaseError {
     fn from(error: sqlx::Error) -> Self {
         let code = error.as_database_error().and_then(|error| error.code());
-        if code.is_some_and(|code| UNSTORABLE_TEXT.contains(&code.as_ref())) {
+        if code
+            .as_ref()
+            .is_some_and(|code| UNSTORABLE_TEXT.contains(&code.as_ref()))
+        {
             return UseCaseError::Validation {
                 field: None,
                 message: "Este texto tem caracteres inválidos.".into(),
             };
+        }
+        if code.is_some_and(|code| code == LOCK_NOT_AVAILABLE) {
+            // A 409 is not logged, and a lock that never ends would refuse everybody in silence.
+            tracing::warn!(%error, "a wait for a lock ran out");
+            return UseCaseError::Refused(
+                "Estes dados estão em uso agora, e nada mudou. Espere um pouco e tente de novo."
+                    .into(),
+            );
         }
         UseCaseError::Internal(error.to_string())
     }
@@ -324,6 +337,20 @@ mod tests {
         let broken = sqlx::query("SELECT 1 / 0").execute(&pool).await;
         let error = UseCaseError::from(broken.unwrap_err());
         assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_wait_that_ran_out_says_to_try_again(pool: sqlx::PgPool) {
+        const HOLD: &str = "SELECT pg_advisory_xact_lock(7)";
+        let mut holds = pool.begin().await.unwrap();
+        sqlx::query(HOLD).execute(&mut *holds).await.unwrap();
+        let mut waits = pool.begin().await.unwrap();
+        let limit = sqlx::query("SET LOCAL lock_timeout = '50ms'");
+        limit.execute(&mut *waits).await.unwrap();
+        let error = sqlx::query(HOLD).execute(&mut *waits).await.unwrap_err();
+        let error = UseCaseError::from(error);
+        assert_eq!(error.status(), StatusCode::CONFLICT);
+        assert_eq!(error.body().error.code, "refused");
     }
 
     #[test]

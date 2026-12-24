@@ -21,6 +21,8 @@ pub struct AuthLimits {
     pub accounts: AccountLimits,
     pub invitation_emails_per_workspace: RateLimit,
     pub invitation_emails_per_user: RateLimit,
+    pub departures_per_user: RateLimit,
+    pub removals_per_admin: RateLimit,
     pub wrong_attempts_per_code: u16,
 }
 
@@ -82,6 +84,8 @@ impl Default for AuthLimits {
                 20,
             ),
             invitation_emails_per_user: RateLimit::daily("invitation_emails_per_user", 40),
+            departures_per_user: RateLimit::rolling("departures_per_user", 10, Duration::HOUR),
+            removals_per_admin: RateLimit::daily("removals_per_admin", 10),
             wrong_attempts_per_code: 5,
         }
     }

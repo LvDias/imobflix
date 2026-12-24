@@ -23,7 +23,7 @@ pub use contact_change_repository::{ContactChangeOutcome, ContactChangeRepositor
 pub use invitation_repository::{Acceptance, InvitationRepository};
 pub use member_repository::{MemberProfile, MemberRepository};
 pub use membership_repository::{Membership, MembershipRepository};
-pub use notice_repository::{ClaimedNotice, NoticeRepository};
+pub use notice_repository::{ClaimedNotice, DepartureNames, NoticeRepository};
 pub use password_repository::{NewPassword, PasswordRepository};
 pub use person_event_repository::PersonEventRepository;
 pub use profile_repository::ProfileRepository;

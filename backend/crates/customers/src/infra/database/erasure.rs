@@ -193,8 +193,9 @@ pub async fn erase(
         Cause::Term => {
             let people = people_of("d.id");
             format!(
-                "NOT EXISTS (SELECT FROM customers.contacts c WHERE c.workspace_id = $1 AND c.id IN ({people}) \
-                 AND c.id <> $2 AND c.merged_into_id IS DISTINCT FROM $2 AND c.anonymized_at IS NULL)"
+                "NOT EXISTS (SELECT FROM ({people}) AS person JOIN customers.contacts c \
+                 ON c.workspace_id = $1 AND c.id = person.contact_id \
+                 WHERE c.id <> $2 AND c.merged_into_id IS DISTINCT FROM $2 AND c.anonymized_at IS NULL)"
             )
         }
     };

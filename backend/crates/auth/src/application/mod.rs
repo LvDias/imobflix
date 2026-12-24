@@ -1,5 +1,6 @@
 pub mod current_password;
 pub mod gateways;
+pub mod identity;
 pub mod limits;
 pub mod pending_flow;
 pub mod phone_code_budget;
