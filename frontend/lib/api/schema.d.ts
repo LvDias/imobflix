@@ -3459,6 +3459,8 @@ export interface components {
             data: components["schemas"]["AgencyRuleDto"];
         };
         AnonymizationPreviewDto: {
+            /** @description In the individual account, where a customer who arrived came from. When the customer asked the agency too, send each one a request before anonymizing; without it the agency is told nothing. Empty for any other customer, and while a closed deal does not let this one be erased. It does not say whether the agency still has a copy. */
+            arrived_from: components["schemas"]["ArrivedFromDto"][];
             /**
              * Format: date
              * @description The last day to contest a request made today, for the whole customer or one item. Null when erasing needs no request.
@@ -3557,6 +3559,13 @@ export interface components {
         };
         ArrivalResponse: {
             data: components["schemas"]["ArrivalDto"] | null;
+        };
+        /** @description Of the page of a departure of this person: `POST /departures/{departure_id}/customers/{contact_id}/requests`. */
+        ArrivedFromDto: {
+            /** Format: uuid */
+            contact_id: string;
+            /** Format: uuid */
+            departure_id: string;
         };
         /** @description value is in cents */
         AssetDto: {
@@ -4656,6 +4665,8 @@ export interface components {
             document_kind?: components["schemas"]["DocumentKindDto"] | null;
             /** @description The customer is in the individual account of this person, and an erasure is answered there. */
             has_arrived: boolean;
+            /** @description This person recorded that the customer asked to be erased, whatever the agency answered. If it agrees, the data is erased there also against a contest. */
+            has_own_erasure_request: boolean;
             /** Format: uuid */
             id: string;
             /** @description Still in the agency, which has the written request: contesting counts only for what this person takes later. Send it back as saw_document. */
@@ -5876,6 +5887,16 @@ export interface components {
             id: string;
             /** Format: date */
             left_on: string;
+            /**
+             * Format: int64
+             * @description Requests of customers that this person has not answered.
+             */
+            open_requests: number;
+            /**
+             * Format: date
+             * @description The nearest last day to answer one that erases: after it, without an answer, the data is erased. Null when no term runs.
+             */
+            requests_until?: string | null;
             /** @description The agency ended the membership, and not the person. */
             was_removed: boolean;
             /** Format: int64 */
