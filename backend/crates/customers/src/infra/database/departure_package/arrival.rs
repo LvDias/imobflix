@@ -20,7 +20,7 @@ use crate::enterprise::entities::{
     MAX_LABELS,
 };
 use crate::enterprise::value_objects::{
-    ContactProfile, ContactType, LeadSource, Placement, RecordKind, WhatsApp,
+    ContactProfile, ContactType, LeadSource, Placement, RecordKind, WhatsApp, original_term,
 };
 use crate::infra::database::postgres_departure_repository::people_of;
 use crate::infra::database::{places, stages};
@@ -43,25 +43,72 @@ fn opened_file(
     opened(encryption, &context, details)
 }
 
+/// The name in what waits for the broker, or in the record that arrived. None: neither exists any more.
+pub async fn name_outside(
+    conn: &mut PgConnection,
+    encryption: &Encryption,
+    departed: Departed,
+) -> Result<Option<String>, UseCaseError> {
+    let found: Option<(Uuid, Option<Vec<u8>>, Option<String>)> = sqlx::query_as(
+        "SELECT p.id, f.value, kept.name FROM customers.departure_packages p \
+         LEFT JOIN customers.departure_package_fields f ON f.package_id = p.id AND f.block = 'name' \
+         LEFT JOIN customers.arrivals a ON a.package_id = p.id \
+         LEFT JOIN customers.contacts there ON there.id = a.contact_id \
+         LEFT JOIN customers.contacts kept ON kept.id = coalesce(there.merged_into_id, there.id) \
+         AND kept.anonymized_at IS NULL \
+         WHERE p.workspace_id = $1 AND p.departure_id = $2 AND p.contact_id = $3",
+    )
+    .bind(departed.workspace_id)
+    .bind(departed.departure_id)
+    .bind(departed.contact_id)
+    .fetch_optional(conn)
+    .await?;
+    let Some((package_id, waiting, arrived)) = found else {
+        return Ok(None);
+    };
+    let Some(waiting) = waiting else {
+        return Ok(arrived);
+    };
+    let context = format!("customers.departure_package:{package_id}:name");
+    opened(encryption, &context, &waiting).map(Some)
+}
+
+/// Of a file `f` and its package `k`. $2 is the instant of `loss_decided_until`.
+pub const GIVEN_UP: &str = "EXISTS (SELECT FROM customers.departure_losses x WHERE x.departure_id = k.departure_id \
+     AND x.contact_id = k.contact_id AND x.document_id = f.document_id AND x.ended_at IS NULL AND x.decided_at <= $2)";
+
+#[derive(sqlx::FromRow)]
+struct PackedRow {
+    id: Uuid,
+    details: Vec<u8>,
+    storage_key: String,
+    sha256: Vec<u8>,
+    is_given_up: bool,
+}
+
 pub async fn files_of(
     conn: &mut PgConnection,
     encryption: &Encryption,
     package_id: Uuid,
+    now: OffsetDateTime,
 ) -> Result<Vec<PackedFile>, UseCaseError> {
-    let rows: Vec<(Uuid, Vec<u8>, String, Vec<u8>)> = sqlx::query_as(
-        "SELECT id, details, storage_key, sha256 FROM customers.departure_package_files \
-         WHERE package_id = $1 AND storage_key IS NOT NULL ORDER BY id",
-    )
+    let rows: Vec<PackedRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT f.id, f.details, f.storage_key, f.sha256, {GIVEN_UP} AS is_given_up \
+         FROM customers.departure_package_files f JOIN customers.departure_packages k ON k.id = f.package_id \
+         WHERE k.id = $1 AND f.storage_key IS NOT NULL ORDER BY f.id"
+    )))
     .bind(package_id)
+    .bind(original_term::loss_decided_until(now))
     .fetch_all(conn)
     .await?;
     rows.into_iter()
-        .map(|(id, details, storage_key, sha256)| {
+        .map(|row| {
             Ok(PackedFile {
-                id,
-                storage_key,
-                content_type: opened_file(encryption, id, &details)?.content_type,
-                sha256,
+                id: row.id,
+                storage_key: row.storage_key,
+                content_type: opened_file(encryption, row.id, &row.details)?.content_type,
+                sha256: row.sha256,
+                is_given_up: row.is_given_up,
             })
         })
         .collect()
@@ -574,7 +621,8 @@ struct ArrivingFile {
     document_id: Uuid,
     of_deal_id: Option<Uuid>,
     details: Vec<u8>,
-    is_missing: bool,
+    /// Nobody waits for it: it had no copy, or the operation goes on without it.
+    may_be_missing: bool,
 }
 
 async fn arrive_files(
@@ -587,22 +635,25 @@ async fn arrive_files(
     now: OffsetDateTime,
 ) -> Result<Files, UseCaseError> {
     let (workspace_id, contact_id) = contact;
-    let rows: Vec<ArrivingFile> = sqlx::query_as(
-        "SELECT f.id, f.document_id, t.deal_id AS of_deal_id, f.details, f.storage_key IS NULL AS is_missing \
-         FROM customers.departure_package_files f LEFT JOIN customers.contact_documents t ON t.id = f.document_id \
-         WHERE f.package_id = $1 ORDER BY f.id",
-    )
+    let rows: Vec<ArrivingFile> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT f.id, f.document_id, t.deal_id AS of_deal_id, f.details, \
+         f.storage_key IS NULL OR {GIVEN_UP} AS may_be_missing \
+         FROM customers.departure_package_files f JOIN customers.departure_packages k ON k.id = f.package_id \
+         LEFT JOIN customers.contact_documents t ON t.id = f.document_id WHERE k.id = $1 ORDER BY f.id"
+    )))
     .bind(arriving.package_id)
+    .bind(original_term::loss_decided_until(now))
     .fetch_all(&mut *conn)
     .await?;
     let mut files = Files::default();
+    let mut missing_ids = Vec::new();
     for row in rows {
         let ArrivingFile {
             id,
             document_id: original_id,
             of_deal_id,
             details,
-            is_missing,
+            may_be_missing,
         } = row;
         let file = opened_file(encryption, id, &details)?;
         if !file.names_the_customer {
@@ -615,17 +666,16 @@ async fn arrive_files(
                 continue;
             }
         }
-        if is_missing {
+        let copy = copies.iter().find(|copy| copy.packed_id == id);
+        if copy.is_none() && may_be_missing {
             // Who does not read documents reads the history.
             let text = "Um arquivo não foi encontrado".into();
             note(conn, workspace_id, contact_id, text, now).await?;
             files.missing.push(file.file_name);
+            missing_ids.push(original_id);
             continue;
         }
-        let copy = copies
-            .iter()
-            .find(|copy| copy.packed_id == id)
-            .ok_or_else(|| UseCaseError::Conflict("package file".into()))?;
+        let copy = copy.ok_or_else(|| UseCaseError::Conflict("package file".into()))?;
         let deal_id = file.deal_id.and_then(|id| deals.get(&id));
         sqlx::query(
             "INSERT INTO customers.contact_documents (id, workspace_id, contact_id, deal_id, kind, file_name, \
@@ -648,6 +698,17 @@ async fn arrive_files(
         files.document_ids.push(copy.document_id);
         files.may_name_others |= file.may_name_others;
     }
+    // A decision about a file that was found, or about an arrival undone by a restore, would cover another loss.
+    sqlx::query(
+        "UPDATE customers.departure_losses SET ended_at = $4 WHERE departure_id = $1 AND contact_id = $2 \
+         AND ended_at IS NULL AND (document_id IS NULL OR document_id <> ALL ($3))",
+    )
+    .bind(arriving.departed.departure_id)
+    .bind(arriving.departed.contact_id)
+    .bind(&missing_ids)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
     Ok(files)
 }
 

@@ -7,6 +7,7 @@ pub mod customer;
 pub mod customers;
 pub mod erase_originals;
 pub mod expire;
+pub mod lost_files;
 pub mod preview;
 pub mod record;
 pub mod release;
@@ -14,6 +15,9 @@ pub mod request;
 pub mod settle_requests;
 pub mod tell;
 pub mod wait;
+
+#[cfg(test)]
+mod faulty_storage;
 
 use std::collections::HashSet;
 
@@ -27,29 +31,38 @@ use crate::application::repositories::traits::{
     DepartureContact, DepartureDeal, DepartureSnapshot, Leaver,
 };
 use crate::application::scope::READ_ALL_PERMISSION;
+use crate::application::usecases::contact_document::delete_file;
 use crate::enterprise::entities::DealFate;
 
 const PACKAGE_FOLDER: &str = "departure-packages";
 
-/// Reads the copy back. The answer is the SHA-256, or nothing when there is no file to copy.
+/// The answer is the SHA-256 of what was read, or nothing when there is no file. What is not `expected` is
+/// never written: it may be of somebody else. A copy that failed is deleted: `new_key` is of this run alone.
 async fn copy_checked(
     storage: &dyn Storage,
     (from, key): (Uuid, &str),
     (to, new_key): (Uuid, &str),
     content_type: &str,
+    expected: Option<&[u8]>,
 ) -> Result<Option<Vec<u8>>, UseCaseError> {
     let Some(bytes) = storage.read(from, key).await? else {
         return Ok(None);
     };
-    let sha256 = digest(&SHA256, &bytes);
-    storage.put(to, new_key, bytes, content_type).await?;
-    let written = storage.read(to, new_key).await?;
-    if written.is_none_or(|bytes| digest(&SHA256, &bytes).as_ref() != sha256.as_ref()) {
-        return Err(UseCaseError::ExternalService(
-            "the copy of a file is not the same".into(),
-        ));
+    let sha256 = digest(&SHA256, &bytes).as_ref().to_vec();
+    if expected.is_some_and(|expected| expected != sha256) {
+        return Ok(Some(sha256));
     }
-    Ok(Some(sha256.as_ref().to_vec()))
+    let written = match storage.put(to, new_key, bytes, content_type).await {
+        Ok(()) => storage.read(to, new_key).await,
+        Err(error) => Err(error),
+    };
+    let failure = match written {
+        Ok(Some(bytes)) if digest(&SHA256, &bytes).as_ref() == sha256 => return Ok(Some(sha256)),
+        Ok(_) => UseCaseError::ExternalService("the copy of a file is not the same".into()),
+        Err(error) => error,
+    };
+    delete_file(storage, to, new_key).await;
+    Err(failure)
 }
 
 /// Shown to who works on what a broker who left still holds.

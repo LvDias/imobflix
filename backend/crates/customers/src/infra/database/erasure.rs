@@ -350,19 +350,7 @@ pub async fn erase_contact(
     .execute(&mut *conn)
     .await?;
     if cause.is_request() {
-        // What may be of this person, also in what goes with another customer.
-        for sql in [
-            contests_of_person(),
-            "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND contact_id = $2"
-                .into(),
-            unnamed_files("departure_files"),
-        ] {
-            sqlx::query(sqlx::AssertSqlSafe(sql))
-                .bind(workspace_id)
-                .bind(id)
-                .execute(&mut *conn)
-                .await?;
-        }
+        erase_what_may_be_of(conn, workspace_id, id).await?;
     } else {
         // Asked through the broker, the words about this person do not wait for the answer to a contest.
         let contests = contests_of_person();
@@ -400,6 +388,25 @@ pub async fn erase_contact(
     }
     if cause.reach() == Reach::Everything {
         erase_package(conn, workspace_id, id, now).await?;
+    }
+    Ok(())
+}
+
+pub async fn erase_what_may_be_of(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    id: Uuid,
+) -> Result<(), UseCaseError> {
+    for sql in [
+        contests_of_person(),
+        "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND contact_id = $2".into(),
+        unnamed_files("departure_files"),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(workspace_id)
+            .bind(id)
+            .execute(&mut *conn)
+            .await?;
     }
     Ok(())
 }

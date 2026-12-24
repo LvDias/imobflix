@@ -123,12 +123,13 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    ```
    docker exec <postgres container> psql -U imobflix -d imobflix_before -v ON_ERROR_STOP=1 -At \
      -c "SELECT format('UPDATE customers.contacts SET deleted_at = now() WHERE id = %L AND deleted_at IS NULL RETURNING workspace_id, id;', c.id) FROM customers.contacts c WHERE c.anonymized_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM customers.departure_contacts l WHERE l.contact_id = coalesce(c.merged_into_id, c.id) AND l.original_erased_at IS NOT NULL AND l.contact_id NOT IN (SELECT contact_id FROM customers.broker_requests WHERE kind = 'erasure' UNION ALL SELECT contact_id FROM customers.departure_requests WHERE kind = 'erasure' AND (answer IN ('done', 'expired') OR copy_erased_at IS NOT NULL)))" \
+     -c "SELECT format('SELECT ''asked after the copy'', workspace_id, contact_id FROM customers.departure_contacts WHERE departure_id = %L AND contact_id = %L AND original_erased_at IS NOT NULL AND NOT EXISTS (SELECT FROM customers.departure_requests WHERE id = %L);', departure_id, contact_id, id) FROM customers.departure_requests WHERE kind = 'erasure' AND block IS NULL AND document_id IS NULL AND erasure_request_id IS NULL AND answer IS DISTINCT FROM 'contested'" \
      -c "SELECT format('UPDATE auth.members SET deleted_at = now() WHERE id = %L AND deleted_at IS NULL;', id) FROM auth.members WHERE deleted_at IS NOT NULL" \
      -c "SELECT format('UPDATE auth.members SET role = %L, finance_granted = %L WHERE id = %L AND deleted_at IS NULL;', role, finance_granted, id) FROM auth.members WHERE deleted_at IS NULL" > hide.sql
    docker exec -i <postgres container> psql -U imobflix -d imobflix -qAt -v ON_ERROR_STOP=1 --single-transaction < hide.sql
    ```
 
-   The customers that had come back are shown with the account (`workspace_id`) and their `id`: keep this for step 8. Who left with a broker and whose copy the agency erased by the term, 30 days later, is not on it: nobody asked for that, and the routine does it again. **If it says that `departure_contacts`, `original_erased_at` or `broker_requests` does not exist,** the version in use is from before them: take `AND NOT EXISTS (…)` out of the first line and run both commands again. **With an `ERROR`, nothing was applied: do not open the site, ask for help.** **On a new server, or if the old database cannot be read, the list is empty or missing:** ask every account who was erased and who left before opening.
+   The customers that had come back are shown with the account (`workspace_id`) and their `id`: keep this for step 8. Who left with a broker and whose copy the agency erased by the term, 30 days later, is not on it: nobody asked for that, and the routine does it again. **A line that starts with `asked after the copy`** is a customer whose copy the agency had already lost, and whose request to be erased was made after the backup: the request is lost, and what waits for the broker came back. Keep these apart: step 8 records the request again. **If it says that `departure_contacts`, `original_erased_at`, `broker_requests` or `departure_requests` does not exist,** the version in use is from before them: take `AND NOT EXISTS (…)` out of the first line, take out the whole line of `asked after the copy`, and run both commands again. **With an `ERROR`, nothing was applied: do not open the site, ask for help.** **On a new server, or if the old database cannot be read, the list is empty or missing:** ask every account who was erased and who left before opening.
 
    **The proof of who accepted the terms after the copy is only in the database put aside** (`auth.terms_acceptances`), and step 9 deletes it. Save it now:
 
@@ -156,6 +157,7 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 7. **Leave `DEPARTURE_PACKAGES_ENABLED`, `DEPARTURE_ORIGINALS_TERM_ENABLED` and `DEPARTURE_WAIT_TERM_ENABLED` off until step 8 is done**, even if they were on. With the first, the API would deliver customers who were erased after the copy, or deliver again the ones already received, and end by the term a hold that somebody had already released or closed. With the second, the agency would lose its copy while what is outside was not checked again. With the third, an individual account created after the copy is lost, and the API would erase the documents of customers who wait for somebody who had already created it. As soon as it starts, the API also erases the files, of customers and of who waits after a departure, that no row of the restored database points to: decide before this whether to go back to `imobflix_before`. Press **Deploy**. It starts everything again, runs the missing migrations, and creates the API's bucket key again, removing old ones that came back with the files. Then do the checks of `deploy.md`, section 4.
 8. The same day:
    - the owner or an administrator of each account shown in step 4 opens **Clientes removidos**, where they are the first ones, and anonymizes them again;
+   - the owner or an administrator of the agency in each line `asked after the copy` finds the customer in **Quem saiu**, by the whole CPF or CNPJ, and records the request to erase again. Do it before turning `DEPARTURE_PACKAGES_ENABLED` on: otherwise the customer arrives to the broker, and nobody knows that they had asked. More than 90 days after the departure nobody is found: leave the three keys off and ask for help;
    - ask each account to look for customers who were only removed after the copy, because they are visible again, and the same for properties, to check its team and who sees each finance book, to invite again who was waiting, and tell everybody that an old password may be back;
    - tell each account that has properties that the codes given after the copy will be given again, to other properties: an old message or ad with one of them may now point to the wrong one;
    - tell each agency that every request to erase a customer that was open is now cancelled, and that the ones made after the copy are lost: whoever asked asks again, the same day, and the broker gets the whole term again, also a broker who left;
@@ -217,7 +219,7 @@ Tried on 2026-12-24 with invented files, in the version of the storage used in p
 
 ### Requests to erase and the chat
 
-**Before step 7, never after.** The copy brings back requests to erase a person as they were, without the answers given since, and the API would erase a customer whose broker had contested. It also brings back conversations that people erased, and the chat turned on in accounts that had turned it off. This cancels every open request to erase, also on the page of a broker who left, gives 10 new days to the ones the agency recorded after a departure, empties the conversations and turns the chat off in every account. It does nothing in a version without them:
+**Before step 7, never after.** The copy brings back requests to erase a person as they were, without the answers given since, and the API would erase a customer whose broker had contested. It also brings back conversations that people erased, and the chat turned on in accounts that had turned it off. This cancels every open request to erase, also on the page of a broker who left, gives 10 new days to the ones the agency recorded after a departure, ends the decisions to go on without a file (one undone since the copy would come back, so they are decided again), empties the conversations and turns the chat off in every account. It does nothing in a version without them:
 
 ```
 docker exec -i <postgres container> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'
@@ -235,6 +237,9 @@ DO $$ BEGIN
         UPDATE customers.departure_requests SET answer_until = current_date + 10, answer_at_most = NULL,
                told_at = NULL, next_tell_at = NULL, tell_attempts = 0
          WHERE kind = 'erasure' AND erasure_request_id IS NULL AND answer IS NULL;
+    END IF;
+    IF to_regclass('customers.departure_losses') IS NOT NULL THEN
+        UPDATE customers.departure_losses SET ended_at = now() WHERE ended_at IS NULL;
     END IF;
     IF to_regclass('assistant.conversations') IS NOT NULL THEN
         DELETE FROM assistant.conversations;

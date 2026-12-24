@@ -11,7 +11,8 @@ use crate::application::usecases::contact_document::delete_file;
 const LATE_TO_TELL: Duration = Duration::days(3);
 
 /// Tells who left of each request of a customer, applies the ones nobody answered in time, and takes
-/// from the agency the copies it could not lose when the request was recorded.
+/// from the agency the copies it could not lose when the request was recorded. It also ends the days in which
+/// the agency still finds who asks, with or without the routine that erases the copies.
 pub struct SettleCustomerRequestsUseCase {
     pub requests: Arc<dyn DepartureRequestRepository>,
     pub members: Arc<dyn MemberDirectory>,
@@ -38,7 +39,9 @@ impl SettleCustomerRequestsUseCase {
                 }
             }
         }
-        Ok(())
+        self.requests
+            .forget_documents(clock::business_date(now))
+            .await
     }
 
     async fn tell(&self, now: OffsetDateTime) -> Result<(), UseCaseError> {

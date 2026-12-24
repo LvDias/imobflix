@@ -1,4 +1,5 @@
 use aws_lc_rs::aead::{AES_256_GCM, Aad, NONCE_LEN, Nonce, RandomizedNonceKey};
+use aws_lc_rs::hmac;
 
 use crate::UseCaseError;
 
@@ -40,6 +41,16 @@ impl Encryption {
             )
             .map_err(|_| failed())?;
         String::from_utf8(plaintext.to_vec()).map_err(|_| failed())
+    }
+
+    /// To compare a value without keeping it. Each context has a key of its own, apart from the one that encrypts.
+    pub fn fingerprint(&self, context: &str, value: &str) -> Vec<u8> {
+        let keyed = |key: &[u8], message: &str| {
+            hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, key), message.as_bytes())
+        };
+        keyed(keyed(&self.key, context).as_ref(), value)
+            .as_ref()
+            .to_vec()
     }
 
     fn key(&self) -> Result<RandomizedNonceKey, UseCaseError> {
@@ -92,6 +103,22 @@ mod tests {
         }
         assert!(encryption.decrypt("totp:user-1", &sealed[1..]).is_err());
         assert!(encryption.decrypt("totp:user-1", &[]).is_err());
+    }
+
+    #[test]
+    fn a_fingerprint_is_the_same_only_for_the_same_key_context_and_value() {
+        let of =
+            |key: &str, context: &str, value: &str| encryption(key).fingerprint(context, value);
+        let one = of("02", "account-1", "52998224725");
+        assert_eq!(one.len(), 32);
+        assert_eq!(one, of("02", "account-1", "52998224725"));
+        for other in [
+            of("03", "account-1", "52998224725"),
+            of("02", "account-2", "52998224725"),
+            of("02", "account-1", "52998224726"),
+        ] {
+            assert_ne!(one, other);
+        }
     }
 
     #[test]

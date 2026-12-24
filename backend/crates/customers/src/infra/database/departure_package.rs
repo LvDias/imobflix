@@ -830,19 +830,19 @@ mod tests {
 
     /// The files erased, or None while something keeps the copy.
     async fn by_the_term(pool: &PgPool, departed: Departed) -> Option<usize> {
-        let originals = PostgresOriginalTermRepository::new(pool.clone());
+        let originals = PostgresOriginalTermRepository::new(pool.clone(), encryption());
         let now = clock::now() + time::Duration::days(31);
         assert!(originals.due(now).await.unwrap().contains(&departed));
-        let outside = originals.copy_outside(departed).await.unwrap();
+        let outside = originals.copy_outside(departed, now).await.unwrap();
         let erased = originals.erase(departed, &outside, now).await.unwrap();
         erased.map(|keys| keys.len())
     }
 
     async fn swept(pool: &PgPool) -> usize {
-        let originals = PostgresOriginalTermRepository::new(pool.clone());
+        let originals = PostgresOriginalTermRepository::new(pool.clone(), encryption());
         let mut keys = 0;
         for of in originals.shared_files().await.unwrap() {
-            let gone = originals.erase_shared_files(of, clock::now()).await;
+            let gone = originals.erase_shared_files(of, &[], clock::now()).await;
             keys += gone.unwrap().len();
         }
         keys
@@ -900,6 +900,44 @@ mod tests {
         .unwrap();
         assert_eq!(erased, [left.ana.id(), merged]);
         assert_eq!(left.goes_with_bia(&pool).await, (1, true));
+    }
+
+    /// Whatever the broker answers, what may be of Ana does not go with Bia any more.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn asked_after_the_term_counts_like_asked_before_it(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        for (kind, goes) in [("erasure", (0, false)), ("correction", (1, true))] {
+            let left = left(&pool).await;
+            left.copy(&pool, &left.ana).await;
+            left.forgets_the_files(&pool).await;
+            assert_eq!(by_the_term(&pool, left.of(&left.ana)).await, Some(0));
+            assert_eq!(left.goes_with_bia(&pool).await, (1, true));
+            let id = Uuid::now_v7();
+            sqlx::query(
+                "INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contact_id, kind, \
+                 recorded_by_member_id, recorded_by_user_id, created_at, answer_until) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $6, now(), current_date + 10)",
+            )
+            .bind(id)
+            .bind(left.workspace_id)
+            .bind(left.departure_id)
+            .bind(left.ana.id())
+            .bind(kind)
+            .bind(left.broker)
+            .execute(&pool)
+            .await
+            .unwrap();
+            if kind == "erasure" {
+                let mut tx = pool.begin().await.unwrap();
+                request::hold(&mut tx, left.of(&left.ana)).await.unwrap();
+                let recorded = (id, left.broker);
+                let ana = left.of(&left.ana);
+                let keys = request::erase_copy(&mut tx, ana, recorded, clock::now()).await;
+                assert!(keys.unwrap().is_empty());
+                tx.commit().await.unwrap();
+            }
+            assert_eq!(left.goes_with_bia(&pool).await, goes, "{kind}");
+        }
     }
 
     /// The broker recorded what Ana asked for, and Bia is copied after Ana left by the term.

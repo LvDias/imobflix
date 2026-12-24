@@ -9,7 +9,8 @@ use crate::application::repositories::traits::{Departed, Erased};
 use crate::enterprise::entities::ErasureTarget;
 use crate::enterprise::value_objects::retention;
 use crate::infra::database::erasure::{
-    Cause, Closings, Reach, erase, erase_package, last_closing, lock_deals,
+    Cause, Closings, Reach, erase, erase_package, erase_what_may_be_of, last_closing, lock_deals,
+    lock_deals_of_person,
 };
 
 /// In the order of an arrival and of a copy, which wait here. Whether the customer already arrived.
@@ -79,6 +80,9 @@ pub async fn take_copy(
     .fetch_one(&mut *conn)
     .await?;
     if !is_there {
+        // Erased by the term, which left what may be of them with the other customers of their deals.
+        lock_deals_of_person(conn, workspace_id, contact_id).await?;
+        erase_what_may_be_of(conn, workspace_id, contact_id).await?;
         return Ok(Some(Vec::new()));
     }
     let Some(erased) = erase_original(conn, departed, now).await? else {

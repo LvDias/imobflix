@@ -4,11 +4,13 @@ use sqlx::{PgConnection, PgPool};
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
+use super::departure_package::arrival::name_outside;
 use super::departure_package::request::{erase_copy, hold};
 use super::departure_requests::{
-    IS_GONE, erase_waiting, last_day, name_context, name_for_the_broker, target_of,
+    IS_GONE, document_hash, erase_waiting, last_day, name_context, name_for_the_broker, target_of,
 };
 use super::owner_notices::tell_member;
+use super::postgres_departure_record_repository::short_name;
 use super::{membership, stored};
 use crate::application::audit::{
     customer_request_recorded, departed_customers_searched, erasure_request_event,
@@ -19,7 +21,7 @@ use crate::application::repositories::traits::{
     ErasureChange, NewCustomerRequest, SearchedNumber, UntoldRequest,
 };
 use crate::enterprise::entities::{
-    DataBlock, ErasureTarget, OwnerNoticeKind, contested_attach_until,
+    DataBlock, ErasureTarget, OwnerNoticeKind, contested_attach_until, found_since,
 };
 use crate::enterprise::value_objects::DocumentKind;
 
@@ -49,6 +51,14 @@ const ASKED_TO_BE_ERASED: &str = "(EXISTS (SELECT FROM customers.departure_reque
      AND b.contact_id = l.contact_id AND b.waits_for_copy) \
      OR EXISTS (SELECT FROM customers.erasure_requests o WHERE o.workspace_id = l.workspace_id \
      AND o.contact_id = l.contact_id AND o.target = 'contact' AND o.status = 'open' AND o.departed_at IS NOT NULL))";
+
+/// The copy of the agency was erased by its term, and it still finds this line `l` by the document. The routine
+/// clears the hash, and it does not have to run on time. `since` is the day of `found_since`.
+fn is_found_after_the_term(since: &str) -> String {
+    format!(
+        "(l.document_hash IS NOT NULL AND (l.left_at AT TIME ZONE 'America/Sao_Paulo')::date >= {since})"
+    )
+}
 
 /// The name of the record `c` is the name `$4`, whole or in part: the same first word, and every word of
 /// the shorter one in the longer.
@@ -300,23 +310,32 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
     ) -> Result<Vec<DepartedCustomer>, UseCaseError> {
         // By WhatsApp, every other record of the same broker that could be the person counts, also held,
         // removed or already asked to be erased: nobody is found when it is not clear who asks.
+        // After the term only the whole document finds them: the name and the WhatsApp are gone.
         let (is_this, is_another) = (is_named("c"), is_named("same"));
+        let is_found_later = is_found_after_the_term("$5");
+        let hashes: Vec<Vec<u8>> = number
+            .documents
+            .iter()
+            .map(|number| document_hash(&self.encryption, actor.workspace_id(), number))
+            .collect();
         let mut tx = membership::begin(&self.pool, actor.into(), &[]).await?;
         let rows: Vec<(Uuid, Uuid, Uuid, OffsetDateTime)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT l.departure_id, l.contact_id, e.user_id, l.left_at FROM customers.contacts c \
              JOIN customers.departure_contacts l ON l.workspace_id = c.workspace_id AND l.contact_id = c.id \
              JOIN customers.departures e ON e.workspace_id = l.workspace_id AND e.id = l.departure_id \
-             WHERE c.workspace_id = $1 AND c.anonymized_at IS NULL AND l.left_at IS NOT NULL \
-             AND (c.document = ANY ($2) OR (c.whatsapp = $3 AND {is_this} AND NOT EXISTS ( \
+             WHERE c.workspace_id = $1 AND l.left_at IS NOT NULL \
+             AND ((l.document_hash = ANY ($6) AND {is_found_later}) OR (c.anonymized_at IS NULL AND (c.document = ANY ($2) OR (c.whatsapp = $3 AND {is_this} AND NOT EXISTS ( \
              SELECT FROM customers.contacts same WHERE same.workspace_id = c.workspace_id AND same.id <> c.id \
              AND same.owner_member_id = e.member_id AND same.whatsapp = $3 AND same.merged_into_id IS NULL \
-             AND same.anonymized_at IS NULL AND {is_another}))) \
+             AND same.anonymized_at IS NULL AND {is_another}))))) \
              AND NOT {ASKED_TO_BE_ERASED} ORDER BY l.left_at DESC, l.contact_id"
         )))
         .bind(actor.workspace_id())
         .bind(&number.documents)
         .bind(&number.whatsapp)
         .bind(name)
+        .bind(found_since(clock::business_date(clock::now())))
+        .bind(hashes)
         .fetch_all(&mut *tx)
         .await?;
         let found: Vec<DepartedCustomer> = rows
@@ -351,19 +370,26 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         let mut tx = membership::begin(&self.pool, actor.into(), &[]).await?;
         hold(&mut tx, departed).await?;
         // The same condition as the search: who asked to be erased is not here any more.
-        let current: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT c.name FROM customers.departure_contacts l \
+        let is_found_later = is_found_after_the_term("$4");
+        let (current, is_erased): (String, bool) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT c.name, l.document_hash IS NOT NULL FROM customers.departure_contacts l \
              JOIN customers.contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id \
              WHERE l.workspace_id = $1 AND l.departure_id = $2 AND l.contact_id = $3 \
-             AND l.left_at IS NOT NULL AND c.anonymized_at IS NULL AND NOT {ASKED_TO_BE_ERASED}"
+             AND l.left_at IS NOT NULL AND (c.anonymized_at IS NULL OR {is_found_later}) AND NOT {ASKED_TO_BE_ERASED}"
         )))
         .bind(departed.workspace_id)
         .bind(departed.departure_id)
         .bind(departed.contact_id)
+        .bind(found_since(clock::business_date(now)))
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(UseCaseError::NotFound("contact"))?;
-        let name = name_for_the_broker(&mut tx, &self.encryption, departed, &current).await?;
+        let name = if is_erased {
+            let outside = name_outside(&mut tx, &self.encryption, departed).await?;
+            outside.map(|name| short_name(&name))
+        } else {
+            Some(name_for_the_broker(&mut tx, &self.encryption, departed, &current).await?)
+        };
         let id = Uuid::now_v7();
         sqlx::query(
             "INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contact_id, kind, \
@@ -377,7 +403,11 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         .bind(departed.departure_id)
         .bind(departed.contact_id)
         .bind(new.kind.as_str())
-        .bind(self.encryption.encrypt(&name_context(id), &name)?)
+        .bind(
+            name.as_deref()
+                .map(|name| self.encryption.encrypt(&name_context(id), name))
+                .transpose()?,
+        )
         .bind(new.note)
         .bind(author)
         .bind(actor.user_id())
@@ -385,6 +415,10 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         .bind(clock::business_date(now) + Duration::days(DAYS_TO_ANSWER))
         .execute(&mut *tx)
         .await?;
+        if name.is_none() {
+            // Nobody has anything of them any more, so there is nothing to ask who left.
+            close(&mut tx, id, CustomerRequestAnswer::Done, None, now).await?;
+        }
         // A new id also when the same words were still open: the agency reads the audit, and the same
         // id twice would tell that the broker did not answer yet.
         let audit = customer_request_recorded(actor, departed.contact_id, id, new.kind)?;
@@ -392,6 +426,16 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         let storage_keys = match new.kind {
             CustomerRequestKind::Correction => Vec::new(),
             CustomerRequestKind::Erasure => {
+                // Nobody looks for them again.
+                sqlx::query(
+                    "UPDATE customers.departure_contacts SET document_hash = NULL \
+                     WHERE workspace_id = $1 AND departure_id = $2 AND contact_id = $3",
+                )
+                .bind(departed.workspace_id)
+                .bind(departed.departure_id)
+                .bind(departed.contact_id)
+                .execute(&mut *tx)
+                .await?;
                 erase_copy(&mut tx, departed, (id, actor.user_id()), now).await?
             }
         };
@@ -670,5 +714,16 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         };
         tx.commit().await?;
         Ok(storage_keys)
+    }
+
+    async fn forget_documents(&self, today: Date) -> Result<(), UseCaseError> {
+        sqlx::query(
+            "UPDATE customers.departure_contacts SET document_hash = NULL WHERE document_hash IS NOT NULL \
+             AND (left_at AT TIME ZONE 'America/Sao_Paulo')::date < $1",
+        )
+        .bind(found_since(today))
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 }

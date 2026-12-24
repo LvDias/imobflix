@@ -1,25 +1,30 @@
 use async_trait::async_trait;
-use shared_kernel::{UseCaseError, clock, outbox};
+use shared_kernel::{Encryption, UseCaseError, clock, outbox};
 use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::departure_package::arrival::GIVEN_UP;
 use super::departure_package::request;
+use super::departure_requests::document_hash;
 use super::erasure::{Cause, Closings, deals_of, erase, last_closing, lock_deals_of_person};
 use super::postgres_departure_repository::people_of;
 use crate::application::audit::original_erased;
 use crate::application::repositories::traits::{
-    CopyOutside, Departed, OriginalTermRepository, SharedFiles, StoredFile,
+    CopyOutside, Departed, FileOutside, LostSharedFile, OriginalTermRepository, SharedFiles,
+    StoredFile,
 };
+use crate::enterprise::entities::found_since;
 use crate::enterprise::value_objects::{original_term, retention};
 
 pub struct PostgresOriginalTermRepository {
     pool: PgPool,
+    encryption: Encryption,
 }
 
 impl PostgresOriginalTermRepository {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(pool: PgPool, encryption: Encryption) -> Self {
+        Self { pool, encryption }
     }
 }
 
@@ -40,39 +45,89 @@ const LEFT: &str = "customers.departure_contacts l \
      JOIN customers.contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id \
      JOIN customers.departure_packages k ON k.departure_id = l.departure_id AND k.contact_id = l.contact_id";
 
+/// Of an arrival `a` and its package `k`: a file was missing, and nobody decided to go on without it. $2 is the
+/// instant of `loss_decided_until`.
+const ARRIVED_WITHOUT: &str = "coalesce(cardinality(a.missing_files), 0) > (SELECT coalesce(sum(x.files), 0) \
+     FROM customers.departure_losses x WHERE x.departure_id = k.departure_id AND x.contact_id = k.contact_id \
+     AND x.ended_at IS NULL AND x.decided_at <= $2)";
+
+/// Of a document `t`, a package `k` and its arrival `a`: decided as lost by its id, or by the name of a file missing
+/// when they arrived, which has no id any more. $2 as above.
+const SAID_LOST: &str = "EXISTS (SELECT FROM customers.departure_losses x WHERE x.departure_id = k.departure_id \
+     AND x.contact_id = k.contact_id AND x.reason = 'lost' AND x.ended_at IS NULL AND x.decided_at <= $2 \
+     AND (x.document_id = t.id OR (x.document_id IS NULL AND t.file_name = ANY (a.missing_files))))";
+
+/// A line `l` of the list of files, with the `t`, `k` and `a` of `SAID_LOST`, of who arrived without a file.
+const LISTED: &str = "customers.departure_files l \
+     JOIN customers.contact_documents t ON t.workspace_id = l.workspace_id AND t.id = l.document_id \
+     AND t.deleted_at IS NULL \
+     JOIN customers.departure_packages k ON k.departure_id = l.departure_id AND k.contact_id = l.contact_id \
+     JOIN customers.arrivals a ON a.package_id = k.id AND a.missing_files <> '{}'";
+
+#[derive(sqlx::FromRow)]
+struct FileRow {
+    storage_key: Option<String>,
+    sha256: Option<Vec<u8>>,
+    is_given_up: bool,
+    lost_original: Option<String>,
+}
+
 async fn copy_outside(
     conn: &mut PgConnection,
     departed: Departed,
+    now: OffsetDateTime,
 ) -> Result<CopyOutside, UseCaseError> {
-    let files: Vec<(Option<String>, Option<Vec<u8>>)> = sqlx::query_as(
-        "SELECT f.storage_key, f.sha256 FROM customers.departure_package_files f \
-         JOIN customers.departure_packages k ON k.id = f.package_id \
-         WHERE k.workspace_id = $1 AND k.departure_id = $2 AND k.contact_id = $3 ORDER BY f.id",
-    )
+    let decided_until = original_term::loss_decided_until(now);
+    let files: Vec<FileRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT f.storage_key, f.sha256, {GIVEN_UP} AS is_given_up, \
+         CASE WHEN {SAID_LOST} THEN t.storage_key END AS lost_original \
+         FROM customers.departure_package_files f JOIN customers.departure_packages k ON k.id = f.package_id \
+         LEFT JOIN customers.arrivals a ON a.package_id = k.id \
+         LEFT JOIN customers.contact_documents t ON t.workspace_id = f.workspace_id AND t.id = f.document_id \
+         AND t.deleted_at IS NULL \
+         WHERE k.workspace_id = $1 AND k.departure_id = $3 AND k.contact_id = $4 ORDER BY f.id"
+    )))
     .bind(departed.workspace_id)
+    .bind(decided_until)
     .bind(departed.departure_id)
     .bind(departed.contact_id)
     .fetch_all(&mut *conn)
     .await?;
-    let arrived_without_a_file = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT FROM customers.arrivals a JOIN customers.departure_packages k ON k.id = a.package_id \
-         WHERE k.workspace_id = $1 AND k.departure_id = $2 AND k.contact_id = $3 AND a.missing_files <> '{}')",
-    )
+    let lost_originals = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT t.storage_key FROM {LISTED} \
+         WHERE l.workspace_id = $1 AND l.departure_id = $3 AND l.contact_id = $4 AND {SAID_LOST} ORDER BY t.id"
+    )))
     .bind(departed.workspace_id)
+    .bind(decided_until)
+    .bind(departed.departure_id)
+    .bind(departed.contact_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let arrived_without_a_file = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (SELECT FROM customers.arrivals a JOIN customers.departure_packages k ON k.id = a.package_id \
+         WHERE k.workspace_id = $1 AND k.departure_id = $3 AND k.contact_id = $4 AND {ARRIVED_WITHOUT})"
+    )))
+    .bind(departed.workspace_id)
+    .bind(decided_until)
     .bind(departed.departure_id)
     .bind(departed.contact_id)
     .fetch_one(conn)
     .await?;
-    let files = files.into_iter().map(|(storage_key, sha256)| {
-        let (storage_key, sha256) = storage_key.zip(sha256)?;
-        Some(StoredFile {
-            storage_key,
-            sha256,
-        })
+    let files = files.into_iter().map(|row| FileOutside {
+        stored: row
+            .storage_key
+            .zip(row.sha256)
+            .map(|(storage_key, sha256)| StoredFile {
+                storage_key,
+                sha256,
+            }),
+        is_given_up: row.is_given_up,
+        lost_original: row.lost_original,
     });
     Ok(CopyOutside {
         files: files.collect(),
         arrived_without_a_file,
+        lost_originals,
     })
 }
 
@@ -104,9 +159,13 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
             .collect())
     }
 
-    async fn copy_outside(&self, departed: Departed) -> Result<CopyOutside, UseCaseError> {
+    async fn copy_outside(
+        &self,
+        departed: Departed,
+        now: OffsetDateTime,
+    ) -> Result<CopyOutside, UseCaseError> {
         let mut conn = self.pool.acquire().await?;
-        copy_outside(&mut conn, departed).await
+        copy_outside(&mut conn, departed, now).await
     }
 
     async fn erase(
@@ -134,7 +193,7 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
         .bind(contact_id)
         .fetch_one(&mut *tx)
         .await?;
-        if !is_due || copy_outside(&mut tx, departed).await? != *checked {
+        if !is_due || copy_outside(&mut tx, departed, now).await? != *checked {
             return Ok(None);
         }
         let deal_ids = lock_deals_of_person(&mut tx, workspace_id, contact_id).await?;
@@ -144,16 +203,27 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
         if closed_on.is_some_and(|day| today < retention::may_erase_from(day)) {
             return Ok(None);
         }
+        let document: Option<String> = sqlx::query_scalar(
+            "SELECT document FROM customers.contacts WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace_id)
+        .bind(contact_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        let hash = document.map(|number| document_hash(&self.encryption, workspace_id, &number));
         let cause = Cause::Term;
         let erased = erase(&mut tx, workspace_id, contact_id, &deal_ids, cause, now).await?;
         sqlx::query(
-            "UPDATE customers.departure_contacts SET original_erased_at = $4 \
+            "UPDATE customers.departure_contacts SET original_erased_at = $4, document_hash = \
+             CASE WHEN (left_at AT TIME ZONE 'America/Sao_Paulo')::date >= $6 THEN $5::bytea END \
              WHERE workspace_id = $1 AND departure_id = $2 AND contact_id = $3",
         )
         .bind(workspace_id)
         .bind(departure_id)
         .bind(contact_id)
         .bind(now)
+        .bind(hash)
+        .bind(found_since(today))
         .execute(&mut *tx)
         .await?;
         let event = original_erased(workspace_id, contact_id, &erased)?;
@@ -184,13 +254,37 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
             .collect())
     }
 
+    async fn lost_shared_files(
+        &self,
+        of: SharedFiles,
+        now: OffsetDateTime,
+    ) -> Result<Vec<LostSharedFile>, UseCaseError> {
+        let rows: Vec<(Uuid, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT DISTINCT t.id, t.storage_key FROM {LISTED} \
+             WHERE l.workspace_id = $1 AND t.deal_id = $3 AND t.contact_id IS NULL AND {SAID_LOST} ORDER BY t.id"
+        )))
+        .bind(of.workspace_id)
+        .bind(original_term::loss_decided_until(now))
+        .bind(of.deal_id)
+        .fetch_all(&self.pool)
+        .await?;
+        let rows = rows.into_iter();
+        Ok(rows
+            .map(|(document_id, storage_key)| LostSharedFile {
+                document_id,
+                storage_key,
+            })
+            .collect())
+    }
+
     /// Only in the log: the agency reads the audit, and the day would tell when the last one arrived.
     async fn erase_shared_files(
         &self,
         of: SharedFiles,
+        gone: &[Uuid],
         now: OffsetDateTime,
     ) -> Result<Vec<String>, UseCaseError> {
-        let people = people_of("$2");
+        let people = people_of("$4");
         let mut tx = self.pool.begin().await?;
         // Nobody joins the deal meanwhile.
         sqlx::query("SELECT FROM customers.deals WHERE workspace_id = $1 AND id = $2 FOR UPDATE")
@@ -200,19 +294,23 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
             .await?;
         let gone: Vec<(Uuid, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "UPDATE customers.contact_documents t SET file_name = '', deleted_at = $3, updated_at = $3 \
-             WHERE t.workspace_id = $1 AND t.deal_id = $2 AND t.contact_id IS NULL AND t.deleted_at IS NULL \
+             WHERE t.workspace_id = $1 AND t.deal_id = $4 AND t.contact_id IS NULL AND t.deleted_at IS NULL \
              AND NOT EXISTS (SELECT FROM customers.contacts c WHERE c.workspace_id = $1 \
              AND c.id IN ({people}) AND c.anonymized_at IS NULL) \
              AND NOT EXISTS (SELECT FROM customers.departure_files l LEFT JOIN customers.departure_packages k \
              ON k.departure_id = l.departure_id AND k.contact_id = l.contact_id \
              LEFT JOIN customers.arrivals a ON a.package_id = k.id \
              WHERE l.workspace_id = $1 AND l.document_id = t.id \
-             AND (num_nonnulls(k.arrived_at, k.erased_at, k.documents_erased_on) = 0 OR a.missing_files <> '{{}}')) \
+             AND (num_nonnulls(k.arrived_at, k.erased_at, k.documents_erased_on) = 0 OR {ARRIVED_WITHOUT})) \
+             AND (t.id = ANY ($5) OR t.id NOT IN (SELECT t.id FROM {LISTED} WHERE l.workspace_id = $1 \
+             AND t.deal_id = $4 AND {SAID_LOST})) \
              RETURNING t.id, t.storage_key"
         )))
         .bind(of.workspace_id)
-        .bind(of.deal_id)
+        .bind(original_term::loss_decided_until(now))
         .bind(now)
+        .bind(of.deal_id)
+        .bind(gone)
         .fetch_all(&mut *tx)
         .await?;
         let (ids, storage_keys): (Vec<Uuid>, Vec<String>) = gone.into_iter().unzip();

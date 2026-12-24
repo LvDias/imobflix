@@ -15833,7 +15833,7 @@
         "operationId": "getCurrentUser",
         "responses": {
           "200": {
-            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; properties_enabled whether the active account has properties, never in an agency; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
+            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, never in an agency; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
             "content": {
               "application/json": {
                 "schema": {
@@ -16293,6 +16293,96 @@
           },
           "429": {
             "description": "More than 30 searches in an hour, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/member-departures/start": {
+      "post": {
+        "tags": [
+          "departure"
+        ],
+        "operationId": "startDeparture",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartDepartureBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The membership ended and the customers who leave are hidden from the agency. It cannot be undone. The id opens /departures/{id} for who left and /member-departures/{id} for the agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartDepartureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an agency, the owner leaving, or somebody this person may not remove",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not an active member of this agency: also when they already left",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: the preview changed, read it again. refused, with the message to show: departures are off, somebody else is changing these customers now, or nobody would be left to answer a request. Nothing changed and the code was not used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field current_password or code. code also when it is missing and who confirms has two-factor on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts, wrong passwords or wrong codes, or more removals in a day than an admin may make, with Retry-After",
             "content": {
               "application/json": {
                 "schema": {
@@ -25699,10 +25789,14 @@
           "email",
           "phone",
           "agency_creation_enabled",
+          "departures_enabled",
           "properties_enabled"
         ],
         "properties": {
           "agency_creation_enabled": {
+            "type": "boolean"
+          },
+          "departures_enabled": {
             "type": "boolean"
           },
           "email": {
@@ -26690,7 +26784,7 @@
       },
       "DeparturePreviewDto": {
         "type": "object",
-        "description": "version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all. agency_copy_days: for how long the agency keeps its copy of a customer after they leave, unless a closed deal requires more. Null: nothing erases it, so the page may not promise a term",
+        "description": "version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all. agency_copy_days: for how many days, at least, the agency keeps its copy of a customer after they leave. A closed deal, an open request to erase and a file not checked outside keep it for longer, so the page says after how many days, never a date. Null: nothing erases it, so the page may not promise a term",
         "required": [
           "version",
           "goes",
@@ -35542,6 +35636,49 @@
           }
         }
       },
+      "StartDepartureBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "current_password"
+        ],
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The code of the app or a recovery code, when who confirms has two-factor on. Otherwise it is ignored."
+          },
+          "current_password": {
+            "type": "string",
+            "description": "Of who confirms, never of who is removed."
+          },
+          "member_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Who leaves. Null, or the own id, is who asks."
+          },
+          "version": {
+            "type": "string",
+            "description": "From the preview that was read."
+          }
+        }
+      },
+      "StartDepartureResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/StartedDepartureDto"
+          }
+        }
+      },
       "StartEmailChangeBody": {
         "type": "object",
         "properties": {
@@ -35569,6 +35706,18 @@
         "properties": {
           "current_password": {
             "type": "string"
+          }
+        }
+      },
+      "StartedDepartureDto": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

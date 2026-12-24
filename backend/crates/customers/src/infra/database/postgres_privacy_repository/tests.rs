@@ -82,7 +82,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "departure_contacts",
-        "contact_id departure_id left_at original_erased_at workspace_id",
+        "contact_id departure_id document_hash left_at original_erased_at workspace_id",
     ),
     (
         "departure_contests",
@@ -103,6 +103,10 @@ const TREATED: &[(&str, &str)] = &[
     (
         "departure_follow_ups",
         "departure_id follow_up_id workspace_id",
+    ),
+    (
+        "departure_losses",
+        "contact_id decided_at decided_by departure_id document_id ended_at files id reason workspace_id",
     ),
     (
         "departure_package_deals",

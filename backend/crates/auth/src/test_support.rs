@@ -65,6 +65,7 @@ pub fn context(pool: PgPool) -> AuthContext {
         web_url: WEB_URL.into(),
         support_email: None,
         agency_creation_enabled: false,
+        departures_enabled: false,
         sign_up_open: true,
         properties_enabled: false,
         person_event_retention: None,

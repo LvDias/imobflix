@@ -145,7 +145,7 @@ SELECT id('c', n + 20), id('a', 2), 'person', 'Cliente', '', '{}', current_date,
 INSERT INTO customers.arrivals (workspace_id, contact_id, package_id, arrived_at, changes, missing_files, files_may_name_others)
 SELECT id('a', 2), id('c', n + 20), id('p', n), now(), '{}', '{}', false FROM generate_series(3, 7) n;
 -- 10 still waits for the broker, and the agency erased its copy.
-UPDATE customers.departure_contacts SET original_erased_at = now() WHERE contact_id = id('c', 10);
+UPDATE customers.departure_contacts SET original_erased_at = now(), document_hash = '\x09' WHERE contact_id = id('c', 10);
 -- One who arrives again had asked to be erased, long ago.
 INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contact_id, kind, customer_name, recorded_by_member_id,
     recorded_by_user_id, created_at, answer_until, told_at, next_tell_at, erasure_request_id, contested_before, answer_at_most)
@@ -158,3 +158,7 @@ DELETE FROM finance.book_access;
 INSERT INTO finance.book_access (workspace_id, book_id, member_id) VALUES (id('a', 1), id('o', 1), id('m', 2));
 UPDATE finance.charge_emails SET sent_at = now();
 UPDATE kernel.outbox SET processed_at = now();
+-- The operation goes on without a file of 10, and gave up another decision.
+INSERT INTO customers.departure_losses (id, workspace_id, departure_id, contact_id, document_id, files, reason, decided_by, decided_at, ended_at)
+VALUES (id('l', 1), id('a', 1), id('x', 1), id('c', 10), id('b', 3), 1, 'lost', 'new', now(), NULL),
+       (id('l', 2), id('a', 1), id('x', 1), id('c', 12), NULL, 2, 'by_hand', 'new', now(), now());
