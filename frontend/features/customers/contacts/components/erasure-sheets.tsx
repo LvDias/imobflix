@@ -13,6 +13,7 @@ import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/
 import { requiredField } from "@/components/shared/messages";
 import { PasswordField } from "@/components/shared/password-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { shownElement } from "@/components/shared/shown-element";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import { useErasureWrites, type ErasureRequest } from "@/features/customers/shared/api/use-erasures";
@@ -47,7 +48,7 @@ export function useErasureSheet() {
     sheet,
     show: open,
     onDone(id: string) {
-      landOn(() => document.getElementById(erasureHeadingId(id)));
+      landOn(() => shownElement(`#${erasureHeadingId(id)}`));
       sheet.onOpenChange(false);
     },
   };

@@ -5,6 +5,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { FormSheetFooter, useLateFailure, useLeavingSheet } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { shownElement } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
 import { useAllMembers } from "@/features/customers/shared/api/use-members";
 import { useOwnershipWrites, whoGainsAccess, whoLosesAccess } from "@/features/customers/shared/api/use-ownership";
@@ -57,7 +58,7 @@ export function OwnershipSection({ id, title, contact }: { id: string; title: st
           <AssigneeForm
             {...props}
             onShowRepeated={() => {
-              changing.landOn(() => document.getElementById(repeatedNoticeId));
+              changing.landOn(() => shownElement(`#${repeatedNoticeId}`));
               changing.sheet.onOpenChange(false);
             }}
           />
