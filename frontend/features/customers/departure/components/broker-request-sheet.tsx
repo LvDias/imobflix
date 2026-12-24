@@ -85,7 +85,7 @@ function Effect({ action, request }: Pick<Props, "action" | "request">) {
   }
   const properties =
     user?.properties_enabled &&
-    "Ele sai também dos imóveis e das autorizações. O imóvel que é só dele perde os dados, as fotos e os arquivos, e a autorização que só ele deu é apagada. ";
+    "O cliente sai também dos imóveis e das autorizações. O imóvel que é só dele perde os dados, as fotos e os arquivos, e a autorização que só ele deu é apagada. ";
   if (request.place === "left") {
     return (
       <>

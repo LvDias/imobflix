@@ -111,7 +111,7 @@ describe("what who left recorded for a customer", () => {
   });
 
   const properties =
-    "Ele sai também dos imóveis e das autorizações. O imóvel que é só dele perde os dados, as fotos e os arquivos, e a autorização que só ele deu é apagada.";
+    "O cliente sai também dos imóveis e das autorizações. O imóvel que é só dele perde os dados, as fotos e os arquivos, e a autorização que só ele deu é apagada.";
 
   it.each([
     ["left", `A cópia que ficou na imobiliária é apagada, menos o que um negócio fechado exige. ${properties} Os dados que foram com Caio Teste não mudam. Não dá para desfazer.`],
