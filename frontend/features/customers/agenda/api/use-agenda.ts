@@ -1,4 +1,5 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api/client";
 import type { components, operations } from "@/lib/api/schema";
 import { followUpsKey } from "@/features/customers/shared/api/follow-ups-key";
@@ -36,25 +37,53 @@ async function readWhole<Row>(read: (page: number) => Promise<Page<Row>>) {
 }
 
 function useFollowUpPages(when: "late" | "next", assignee: string | undefined, enabled: boolean) {
+  const queryClient = useQueryClient();
+  const queryKey = [...followUpsKey, when, assignee];
   const query = useInfiniteQuery({
-    queryKey: [...followUpsKey, when, assignee],
+    queryKey,
     queryFn: ({ pageParam, signal }) => readFollowUps({ when, assignee, page: pageParam, per_page: pageSize }, signal),
     ...pages,
     select: joinPages,
     enabled,
   });
+  const [asked, setAsked] = useState<{ assignee: string | undefined; failedAt?: number }>();
+  const listRef = useRef<object>(null);
+
+  useEffect(() => {
+    listRef.current = {};
+    return () => {
+      listRef.current = null;
+    };
+  }, [assignee]);
+
+  const pagesRead = () => queryClient.getQueryData<InfiniteData<Page<unknown>>>(queryKey)?.pages ?? [];
+  const hasMore = () => pagesRead().slice(-1).some((page) => pages.getNextPageParam(page) !== undefined);
 
   // A page is an offset: what was completed or postponed moves the rest up, so the
   // pages on screen are read again before the next one, or an item would be skipped.
+  // A reading that starts meanwhile takes the place of this one: the click waits for it.
   async function fetchNextPage() {
-    if (query.isRefetchError || (query.isFetching && !query.isFetchingNextPage)) {
-      const current = await query.refetch({ cancelRefetch: false });
-      if (current.isError || current.isFetching) return current;
-    }
-    return query.fetchNextPage();
+    const [list, count, click] = [listRef.current, pagesRead().length, { assignee }];
+    let current: Pick<typeof query, "isError" | "isRefetchError" | "isFetching" | "errorUpdatedAt"> = query;
+    setAsked(click);
+    do {
+      const isOutdated = current.isRefetchError || current.isFetching;
+      current = await (isOutdated ? query.refetch({ cancelRefetch: false }) : query.fetchNextPage());
+    } while (listRef.current === list && !current.isError && hasMore() && pagesRead().length <= count);
+    const failed = listRef.current === list && current.isRefetchError;
+    setAsked((last) => (last !== click ? last : failed ? { assignee, failedAt: current.errorUpdatedAt } : undefined));
+    return current;
   }
 
-  return { ...query, fetchNextPage };
+  const here = asked?.assignee === assignee ? asked : undefined;
+  const isWaiting = here !== undefined && here.failedAt === undefined;
+  const failedAgain = query.isRefetchError && here?.failedAt === query.errorUpdatedAt;
+  return {
+    ...query,
+    fetchNextPage,
+    isFetchingNextPage: query.isFetchingNextPage || isWaiting,
+    isFetchNextPageError: query.isFetchNextPageError || failedAgain,
+  };
 }
 
 export function useLateFollowUps(assignee: string | undefined, enabled: boolean) {

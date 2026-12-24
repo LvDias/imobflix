@@ -134,6 +134,7 @@ function Agenda({ managesOthers, inAgency }: { managesOthers: boolean; inAgency:
               </FormField>
             </div>
             <FollowUpsView
+              key={person}
               late={late}
               today={today}
               next={next}

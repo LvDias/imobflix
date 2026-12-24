@@ -37,8 +37,7 @@ export function FollowUpsView({
   const queries = [late, today, next];
   const retrying = queries.some(({ isFetching }) => isFetching);
   const failed = queries.some(({ isLoadingError }) => isLoadingError);
-  const outdated =
-    today.isRefetchError || [late, next].some((query) => query.isRefetchError && !query.isFetchNextPageError);
+  const outdated = queries.some(({ isRefetchError }) => isRefetchError);
   const loaded = late.data && today.data && next.data && { late: late.data, today: today.data, next: next.data };
   const total = loaded ? loaded.late.total + loaded.today.length + loaded.next.total : 0;
 

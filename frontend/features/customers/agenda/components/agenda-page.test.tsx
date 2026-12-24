@@ -154,34 +154,108 @@ describe("AgendaPage", () => {
     await waitFor(() => expect(actionsOf(late)).toEqual(rows.slice(1).map(({ action }) => action)));
   });
 
-  it.each(["is still arriving", "failed"])("skips no late one when the reading after a removal %s", async (state) => {
-    rows = many(45, "velho", -2);
-    let arrive = () => {};
-    let after: Promise<void> | undefined;
-    serveFollowUps(() => rows);
-    server.use(
-      http.get("*/api/follow-ups", async ({ request }) => {
-        if (!after || new URL(request.url).searchParams.get("when") !== "late") return;
-        await after;
-        if (state === "failed") return HttpResponse.json({}, { status: 404 });
-      }),
-      http.delete("*/api/follow-ups/:id", ({ params }) => {
-        drop(params.id);
-        after = state === "failed" ? Promise.resolve() : new Promise((resolve) => (arrive = resolve));
-        return HttpResponse.json({ data: followUp("velho-0", -2) });
-      }),
-    );
-    open();
-    const late = await group("Atrasados (45)");
-    await press("Remover: Ação velho-0");
-    await press("Remover");
-    if (state === "failed") await screen.findByText("Não foi possível atualizar sua agenda.");
-    else await waitFor(() => expect(after).toBeDefined());
-    if (state === "failed") after = undefined;
-    await press("Carregar mais atrasados");
-    arrive();
-    await waitFor(() => expect(actionsOf(late)).toEqual(rows.slice(0, 40).map(({ action }) => action)));
-    expect(await group("Atrasados (44)")).toBeInTheDocument();
+  describe.each([
+    ["late", "Atrasados", "Carregar mais atrasados", -2],
+    ["next", "Próximos", "Carregar mais", 3],
+  ] as const)("more of %s, after a removal", (when, title, more, days) => {
+    const answers = { failing: false, held: [] as (() => void)[], holds: false };
+    const answerAll = () => answers.held.splice(0).forEach((answer) => answer());
+    const shows = (count: number) => async () =>
+      expect(actionsOf(await group(`${title} (${rows.length})`))).toEqual(rows.slice(0, count).map(({ action }) => action));
+
+    beforeEach(async () => {
+      Object.assign(answers, { failing: false, held: [], holds: false });
+      rows = many(45, "item", days);
+      serveFollowUps(() => rows);
+      server.use(
+        http.get("*/api/follow-ups", async ({ request }) => {
+          if (new URL(request.url).searchParams.get("when") !== when) return;
+          if (answers.holds) await new Promise<void>((resolve) => answers.held.push(resolve));
+          if (answers.failing) return HttpResponse.json({}, { status: 404 });
+        }),
+        http.delete("*/api/follow-ups/:id", ({ params }) => {
+          drop(params.id);
+          return HttpResponse.json({ data: followUp("item-0", days) });
+        }),
+      );
+      open();
+      await group(`${title} (45)`);
+    });
+
+    const removeFirst = async () => {
+      await press(`Remover: ${rows[0].action}`);
+      await press("Remover");
+    };
+
+    it("says that it is loading while the list is read again, only when asked for more", async () => {
+      answers.holds = true;
+      await removeFirst();
+      await waitFor(() => expect(answers.held).toHaveLength(1));
+      expect(screen.getByRole("button", { name: more })).toHaveAttribute("aria-disabled", "false");
+      await press(more);
+      expect(screen.getByRole("button", { name: "Carregando…" })).toHaveAttribute("aria-disabled", "true");
+      answers.holds = false;
+      answerAll();
+      await waitFor(shows(40));
+      expect(screen.getByRole("button", { name: more })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Carregando…" })).not.toBeInTheDocument();
+    });
+
+    it("says that it could not bring more when the list fails again, and tries again", async () => {
+      answers.failing = true;
+      await removeFirst();
+      await screen.findByText("Não foi possível atualizar sua agenda.");
+      await press(more);
+      const failure = (await screen.findByText("Não foi possível carregar mais.")).closest<HTMLElement>("[role=alert]")!;
+      expect(screen.queryByRole("button", { name: more })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Carregando…" })).not.toBeInTheDocument();
+      answers.failing = false;
+      await userEvent.click(within(failure).getByRole("button", { name: "Tentar novamente" }));
+      await waitFor(shows(40));
+      expect(screen.queryByText(/Não foi possível/)).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: more })).toBeInTheDocument();
+    });
+
+    it("keeps the click when another reading takes the place of the one it waits for", async () => {
+      answers.holds = true;
+      await removeFirst();
+      await waitFor(() => expect(answers.held).toHaveLength(1));
+      await press(more);
+      await removeFirst();
+      await waitFor(() => expect(answers.held).toHaveLength(2));
+      expect(screen.getByRole("button", { name: "Carregando…" })).toBeInTheDocument();
+      answers.holds = false;
+      answerAll();
+      await waitFor(shows(40));
+    });
+
+    it("keeps the click when a reading takes the place of the next page", async () => {
+      answers.holds = true;
+      await press(more);
+      await waitFor(() => expect(answers.held).toHaveLength(1));
+      await removeFirst();
+      await waitFor(() => expect(answers.held).toHaveLength(2));
+      expect(screen.getByRole("button", { name: "Carregando…" })).toBeInTheDocument();
+      answers.holds = false;
+      answerAll();
+      await waitFor(shows(40));
+    });
+
+    it("forgets the click when the person changes", async () => {
+      answers.holds = true;
+      await removeFirst();
+      await waitFor(() => expect(answers.held).toHaveLength(1));
+      await press(more);
+      answers.holds = false;
+      const person = screen.getByRole("combobox", { name: "De quem" });
+      await userEvent.selectOptions(person, "Todos");
+      await group(`${title} (44)`);
+      answerAll();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await shows(20)();
+      expect(person).toHaveFocus();
+      expect(screen.getByRole("button", { name: more })).toBeInTheDocument();
+    });
   });
 
   it("brings next in pages of 20 with the focus on the first new one", async () => {
