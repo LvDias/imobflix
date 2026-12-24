@@ -519,7 +519,7 @@ describe("exporting", () => {
     unmount();
     open(undefined, "individual", true);
     await press("Exportar dados");
-    expect(await screen.findByText(/^Vão também os imóveis .*, inclusive os removidos, com endereço, matrícula.*revise antes de entregar\.$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Vão também os imóveis .*, inclusive os removidos, com endereço, matrícula.* As fotos dos imóveis ficam de fora\..*revise antes de entregar\.$/)).toBeInTheDocument();
   });
 
   it("downloads a file without the name, revokes it and keeps nothing in the cache", async () => {

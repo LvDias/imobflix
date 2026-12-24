@@ -232,7 +232,7 @@ After "Negócios", only for who has `property:read` and only when the person own
 
 **The property after it.** `h1` is the automatic title, "Apartamento, Goiânia"; `Alert`, neutral: "Os dados deste imóvel foram apagados a pedido do proprietário. Ele não pode mais ser editado." Only prices, deals and history show. No "Editar", "Mudar situação", "Criar negócio", photo or file; "Falta preencher" is not rendered. "Remover imóvel" stays. In the search of a deal it does not appear.
 
-**"Exportar dados":** the list of what goes gains "imóveis de que é proprietário, inclusive os removidos, com endereço, matrícula, preços, descrição e anotações".
+**"Exportar dados":** the list of what goes gains "imóveis de que é proprietário, inclusive os removidos, com endereço, matrícula, preços, descrição e anotações" and "As fotos dos imóveis ficam de fora.", until P2b.
 
 **"Unir":** what comes together gains "imóveis". **"Remover cliente"** who owns a property is refused (409): the message of the API, and "Imóveis" of the record right above it, with "Tire a pessoa destes imóveis antes de remover."
 
