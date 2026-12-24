@@ -12,7 +12,8 @@ Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:*
 - **The registry number is protected like a CPF:** with it anyone can get the owner's data at the registry office.
 - **Anonymizing the only owner erases almost everything about the property;** with another owner, the property stays as it is without that person. [confirmar]
 - **Photos have limits of space:** 10 GB per account and a total for the server, because they share the disk with the database. The numbers are configuration.
-- **An authorization has an end date,** and there is one in force per purpose.
+- **An authorization has an end date or "Prazo indeterminado",** with the end of the exclusivity apart, and there is one in force per purpose. Only one with an end date gives a notice.
+- **The captor's percentage is of the total fee of the deal,** and the screen says so. How much is with Luan.
 
 ## 2026-12-23 — Rule of the agency (T4)
 
