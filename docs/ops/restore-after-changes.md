@@ -22,7 +22,9 @@ Only for the version that lets a person belong to more than one account:
 docker exec <postgres> psql -U imobflix -d imobflix -c "SELECT count(*) FROM (SELECT user_id FROM auth.members WHERE deleted_at IS NULL GROUP BY user_id HAVING count(*) > 1) t"
 ```
 
-**Zero: no restore.** With the site still closed, deploy the **previous code**, keeping the migration file of this version (`20261224120000_several_accounts.sql`) and adding one that creates `members_user_key` again. Without that file, `imobflix-migrate` refuses the database. Never deploy the new code with the index back: a second invitation would end in an error 500. Nothing is lost. Stop here.
+**This shortcut is only for an update whose one new migration was `20261224120000_several_accounts.sql`.** If the update brought any other migration, go on as with more than zero: `imobflix-migrate` of the previous code refuses the database (`VersionMissing`), and even with every file kept, the previous API answers 500 in the history of a customer in which the new version wrote what it does not know, and never applies the requests to erase a person.
+
+**Zero, and no other migration: no restore.** With the site still closed, deploy the **previous code**, keeping the migration file of this version (`20261224120000_several_accounts.sql`) and adding one that creates `members_user_key` again. Without that file, `imobflix-migrate` refuses the database. Never deploy the new code with the index back: a second invitation would end in an error 500. Nothing is lost. Stop here.
 
 **More than zero:** prefer a fix in a new version, because a restore loses customers, deals and entries written since the backup. Continue only if Luan decides so.
 
@@ -55,7 +57,7 @@ Copy the backup to the same folder as `old.dump` and check, in `Archive created 
 docker exec -i <postgres> pg_restore -l < old.dump | head -5
 ```
 
-Then, one at a time. If the first one fails, nothing changed: some connection is still open. See whose it is, close that program and repeat; do not go on.
+Then, one at a time. If the first one says that `imobflix_before` already exists, it is from an earlier time this guide was followed: do not go on, and ask for help, because it may be the only copy of what that one left out. If it fails for another reason, nothing changed: some connection is still open. See whose it is, close that program and repeat; do not go on.
 
 ```
 docker exec <postgres> psql -U imobflix -d postgres -c "SELECT pid, usename, application_name, client_addr, state FROM pg_stat_activity WHERE datname = 'imobflix'"
