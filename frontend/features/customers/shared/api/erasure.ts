@@ -7,7 +7,9 @@ import { replaceDocument, type ArrivalNotice } from "@/lib/session";
 const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("customer-erasure");
 
 export type ErasureNotice = ArrivalNotice;
-export type Erasure = { id: string; reason: "merged" | "anonymized" | "delivered" };
+// "departed": somebody left the agency with customers, and the API does not say which. The id is of nothing shown.
+export type Erasure = { id: string; reason: "merged" | "anonymized" | "delivered" | "departed" };
+export const departed: Erasure = { id: "", reason: "departed" };
 type Forget = (erasure: Erasure, notice?: ErasureNotice) => void;
 let forgetInThisTab: Forget = () => {};
 
@@ -89,6 +91,8 @@ export function rememberShown(queryClient: QueryClient, shown: Set<string>) {
 }
 
 export function mustReload(queryClient: QueryClient, shown: Set<string>, { id, reason }: Erasure) {
+  // Nobody knows whether this tab shows one of them: it reads again, and what was typed stays.
+  if (reason === "departed") return false;
   if (reason === "merged") return window.location.pathname === `/clientes/${id}`;
   if (shown.has(id) || shown.has(someoneWithoutId)) return true;
   // A page that is still reading the person.

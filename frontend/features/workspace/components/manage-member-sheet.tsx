@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText, isTermsOutdated } from "@/components/shared/failure-text";
 import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
+import { LeaveDialog } from "@/components/shared/leave-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -21,10 +22,11 @@ type ManageProps = {
   member: Member;
   kind: AccountKind;
   isOwner: boolean;
+  canRemoveFromAgency: boolean;
   listHeadingRef: React.RefObject<HTMLHeadingElement | null>;
 };
 
-export function ManageMemberSheet({ member, kind, isOwner, listHeadingRef }: ManageProps) {
+export function ManageMemberSheet({ member, kind, isOwner, canRemoveFromAgency, listHeadingRef }: ManageProps) {
   const [open, setOpen] = useState(false);
   const memberGone = useRef(false);
   return (
@@ -48,6 +50,7 @@ export function ManageMemberSheet({ member, kind, isOwner, listHeadingRef }: Man
         member={member}
         kind={kind}
         isOwner={isOwner}
+        canRemoveFromAgency={canRemoveFromAgency}
         listHeadingRef={listHeadingRef}
         onClose={() => setOpen(false)}
         onGone={() => {
@@ -62,6 +65,7 @@ function ManageForm({
   member,
   kind,
   isOwner,
+  canRemoveFromAgency,
   listHeadingRef,
   onClose,
   onGone,
@@ -176,7 +180,9 @@ function ManageForm({
           />
         )}
         <div className="border-t pt-6">
-          {kind === "agency" ? (
+          {kind === "agency" && canRemoveFromAgency ? (
+            <RemovalLink memberId={member.id} dirty={formState.isDirty} busy={busy} onClose={onClose} />
+          ) : kind === "agency" ? (
             <p className="text-sm text-muted-foreground">Ainda não é possível remover pessoas de uma imobiliária.</p>
           ) : (
             <ConfirmDialog
@@ -195,6 +201,54 @@ function ManageForm({
         </div>
         <FormSheetFooter dirty={formState.isDirty} pending={busy} pendingLabel={remove.isIdle ? "Salvando…" : "Salvar"} />
       </form>
+    </>
+  );
+}
+
+// The page of the removal takes the place of the sheet, and of the role that was not saved.
+function RemovalLink({
+  memberId,
+  dirty,
+  busy,
+  onClose,
+}: {
+  memberId: string;
+  dirty: boolean;
+  busy: boolean;
+  onClose: () => void;
+}) {
+  const linkRef = useRef<HTMLAnchorElement>(null);
+  const discards = useRef(false);
+  const [asking, setAsking] = useState(false);
+  return (
+    <>
+      <Button asChild variant="outline" className="h-11 w-full text-destructive aria-disabled:opacity-50">
+        <Link
+          ref={linkRef}
+          href={`/configuracoes/membros/${memberId}/remover`}
+          aria-disabled={busy}
+          onClick={(event) => {
+            if (!busy && (!dirty || discards.current)) return onClose();
+            event.preventDefault();
+            if (!busy) setAsking(true);
+          }}
+        >
+          Remover da imobiliária
+        </Link>
+      </Button>
+      <LeaveDialog
+        open={asking}
+        onStay={() => setAsking(false)}
+        onLeave={() => {
+          setAsking(false);
+          discards.current = true;
+          linkRef.current?.click();
+        }}
+        fallbackFocus={linkRef}
+        title="Descartar a mudança?"
+        description="O papel que você escolheu não foi salvo e será perdido."
+        leaveLabel="Descartar"
+      />
     </>
   );
 }

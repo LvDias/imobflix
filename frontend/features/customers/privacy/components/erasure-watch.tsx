@@ -18,12 +18,15 @@ export function ErasureWatch({ children }: { children: React.ReactNode }) {
   const hasUnsavedText = useUnsavedText();
   const lostText = useRef(false);
   const hidesMerged = useRef(false);
+  // The new document would take away a notice that the person is still reading.
+  const said = useRef<{ notice: ErasureNotice; isShown: () => boolean }>(undefined);
   const leaving = staleOn !== undefined && staleOn !== pathname;
 
   const forget = useEffectEvent((erasure: Erasure, notice?: ErasureNotice) => {
     // After a merge, a hidden page may show who is erased now under the id of the discarded record.
     if (erasure.reason === "merged") hidesMerged.current ||= shown.has(erasure.id);
-    if ((hidesMerged.current && erasure.reason !== "merged") || mustReload(queryClient, shown, erasure)) {
+    const mayHideMerged = hidesMerged.current && !["merged", "departed"].includes(erasure.reason);
+    if (mayHideMerged || mustReload(queryClient, shown, erasure)) {
       if (erasure.reason === "merged") return reopen(notice);
       // Each customer who leaves comes by itself, and after the first the browser is no longer held.
       lostText.current ||= hasUnsavedText() || document.querySelector("[data-dirty]") !== null;
@@ -32,12 +35,12 @@ export function ErasureWatch({ children }: { children: React.ReactNode }) {
     }
     dropPersonalData(queryClient, erasure.reason);
     setStaleOn(pathname);
-    if (notice) showNotice(notice);
+    if (notice) said.current = { notice, isShown: showNotice(notice) };
   });
   useEffect(() => rememberShown(queryClient, shown), [queryClient, shown]);
   useEffect(() => onErasure((erasure, notice) => forget(erasure, notice)), []);
   useEffect(() => {
-    if (leaving) reopen();
+    if (leaving) reopen(said.current?.isShown() ? said.current.notice : undefined);
   }, [leaving]);
 
   return leaving ? null : children;

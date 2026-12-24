@@ -56,6 +56,7 @@ export function MembersPage({ children }: { children?: React.ReactNode }) {
               canManage={canManage}
               kind={kind}
               isOwner={isOwner}
+              canRemoveFromAgency={Boolean(user?.departures_enabled)}
               headingRef={headingRef}
             />
             {canManage && members.data?.meta.total === 1 && (

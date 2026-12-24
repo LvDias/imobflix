@@ -10,7 +10,7 @@ const sessionRoutes = /^\/api\/(active-workspace$|sign-(in|out)(\/|$)|sign-ups\/
 const accountNotice = "account";
 const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("session");
 
-type Leaving = { path?: string; signedOut?: boolean; lostAccount?: { personId: string; name?: string; choosing: boolean } };
+type Leaving = { path?: string; notice?: string | { warning: string }; signedOut?: boolean; lostAccount?: { personId: string; name?: string; choosing: boolean } };
 type PageWatch = { leave: (leaving: Leaving) => void; stop: (accountName?: string) => void; recheck: () => void };
 
 export class AccountChangedError extends Error {}
@@ -33,7 +33,10 @@ export function watchPage(next: PageWatch) {
   return () => channel?.removeEventListener("message", listener);
 }
 
-export const leavePage = (path?: string) => watch.leave({ path });
+export const leavePage = (path?: string, notice?: Leaving["notice"]) => watch.leave({ path, notice });
+
+// The person left an account by a route that is not of the session: the other tabs check theirs, and drop it.
+export const tellAccountChange = () => channel?.postMessage(accountNotice);
 
 // From here on this page sends nothing: it only keeps what is on the screen, to be copied.
 function stopPage(): never {

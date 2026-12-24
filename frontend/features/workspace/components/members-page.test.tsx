@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
 import type { Invitation, Member } from "../api/use-people";
@@ -513,6 +513,60 @@ describe("in an agency", () => {
     const sheet = await manage("Bia Exemplo");
     expect(radios(sheet)).toEqual(["broker", "admin"]);
     expect(within(sheet).getByRole("checkbox", { name: "Pode ver o financeiro" })).toBeInTheDocument();
+  });
+
+  it("asks before losing the new role, and waits while it is saved, on the way to the removal", async () => {
+    const user = { id: "ana", name: "Ana Exemplo", email: "ana@exemplo.com", phone: "+5511912345678", departures_enabled: true };
+    const workspace = { id: "conta", role: "owner", permissions: manager };
+    const workspaces = [{ id: "conta", name: "Imobiliária Exemplo", kind: "agency", role: "owner" }];
+    const { held, release, fail: answer } = heldRequest();
+    let reads = 0;
+    server.use(
+      http.get("*/api/me", () => {
+        reads += 1;
+        return HttpResponse.json({ data: { ...user, workspace, workspaces } });
+      }),
+      http.patch("*/api/members/:id", answer),
+    );
+    // There is no router here to follow the link.
+    const stay = (event: MouseEvent) => event.target instanceof Element && event.target.closest("a") && event.preventDefault();
+    window.addEventListener("click", stay, true);
+    onTestFinished(() => window.removeEventListener("click", stay, true));
+    renderPage(<MembersPage />);
+    let sheet = await manage("Bia Exemplo");
+    expect(reads).toBe(1);
+    await userEvent.click(within(sheet).getByRole("radio", { name: /^Administrador/ }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Salvar" }));
+    const link = within(sheet).getByRole("link", { name: "Remover da imobiliária" });
+    await userEvent.click(link);
+    expect(link).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    release();
+    await held;
+    await waitFor(() => expect(link).toHaveAttribute("aria-disabled", "false"));
+    await userEvent.click(link);
+    await userEvent.click(await screen.findByRole("button", { name: "Continuar editando" }));
+    expect(within(sheet).getByRole("radio", { name: /^Administrador/ })).toBeChecked();
+    await userEvent.click(link);
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    await waitFor(() => expect(sheet).not.toBeInTheDocument());
+    sheet = await manage("Bia Exemplo");
+    await userEvent.click(within(sheet).getByRole("link", { name: "Remover da imobiliária" }));
+    await waitFor(() => expect(sheet).not.toBeInTheDocument());
+  });
+
+  it("leads to the page that removes somebody, when departures are on", async () => {
+    const user = { id: "ana", name: "Ana Exemplo", email: "ana@exemplo.com", phone: "+5511912345678", departures_enabled: true };
+    const workspace = { id: "conta", role: "owner", permissions: manager };
+    const workspaces = [{ id: "conta", name: "Imobiliária Exemplo", kind: "agency", role: "owner" }];
+    server.use(http.get("*/api/me", () => HttpResponse.json({ data: { ...user, workspace, workspaces } })));
+    renderPage(<MembersPage />);
+    const sheet = await manage("Bia Exemplo");
+    expect(within(sheet).getByRole("link", { name: "Remover da imobiliária" })).toHaveAttribute(
+      "href",
+      "/configuracoes/membros/m-bia/remover",
+    );
+    expect(within(sheet).queryByText(/Ainda não é possível/)).not.toBeInTheDocument();
   });
 
   it("says that nobody can be removed yet", async () => {

@@ -94,6 +94,14 @@ export async function withErasuresApplied(work: () => Promise<void>) {
   }
 }
 
+/** The last day of a hold was yesterday: the routine of the next API to start ends it. */
+export const endHoldTerm = (departureId: string, dealId: string) =>
+  docker(
+    "exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `UPDATE customers.departure_deals SET held_until = (now() AT TIME ZONE 'America/Sao_Paulo')::date - 1
+     WHERE departure_id = '${departureId}' AND deal_id = '${dealId}'`,
+  );
+
 export const databaseDump = () =>
   docker("exec", `${project}-postgres-1`, "pg_dump", "-U", "imobflix", "--data-only", "--inserts", "imobflix");
 

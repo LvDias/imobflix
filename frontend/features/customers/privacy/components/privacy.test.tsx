@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 import { useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { departed, forgetHere } from "@/features/customers/shared/api/erasure";
 import { pageHasToGo } from "@/components/shared/hold-browser";
 import { useLeaveGuard } from "@/components/shared/leave-dialog";
 import { Toaster } from "@/components/ui/sonner";
@@ -628,7 +629,7 @@ describe("anonymizing", () => {
     ];
     open();
     await press("Anonimizar");
-    const live = await screen.findByRole("list", { name: /Nestes negócios há outra pessoa/ });
+    const live = await screen.findByRole("list", { name: "Nestes negócios há outra pessoa. Textos, arquivos e follow-ups dela ficam; confira se citam quem pediu." });
     expect(within(live).getByRole("link", { name: /Apartamento Exemplo/ })).toHaveAttribute("target", "_blank");
     const removed = screen.getByRole("list", { name: /Estes negócios removidos serão apagados/ });
     expect(removed).toHaveTextContent("Casa Exemplo");
@@ -1369,6 +1370,41 @@ describe("other tabs", () => {
       }
       expect(replaceDocument).not.toHaveBeenCalled();
       expect(asks()).toBe(true);
+    });
+
+    it.each([
+      ["goes along with the person while it is on the screen", false],
+      ["is not said again after it left the screen", true],
+    ])("the notice %s", async (_, isGone) => {
+      const page = (text: string) => <ErasureWatch><p>{text}</p><Toaster /></ErasureWatch>;
+      const { rerender } = renderSignedIn(page("Esta página"), owner);
+      act(() => forgetHere(departed, "Caio não faz mais parte da imobiliária."));
+      await screen.findByText("Caio não faz mais parte da imobiliária.");
+      if (isGone) act(() => void toast.dismiss());
+      const before = route.path;
+      onTestFinished(() => void (route.path = before));
+      route.path = "/clientes";
+      rerender(page("Outra página"));
+      await waitFor(() =>
+        expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", isGone ? undefined : "Caio não faz mais parte da imobiliária."),
+      );
+    });
+
+    it("reads again and keeps the text when somebody left the agency, and reloads on leaving the page", async () => {
+      const page = (text: string) => <ErasureWatch><Typed /><p>{text}</p></ErasureWatch>;
+      const { client, rerender } = renderSignedIn(page("Esta página"), owner);
+      client.setQueryData(["customers", "contact", bia.id], bia);
+      otherTab.postMessage({ id: "", reason: "departed" });
+      await waitFor(() => expect(client.getQueryData(["customers", "contact", bia.id])).toBeUndefined());
+      expect(screen.getByText("Esta página")).toBeInTheDocument();
+      expect(replaceDocument).not.toHaveBeenCalled();
+      expect(asks()).toBe(true);
+      // Next keeps the earlier pages hidden, with the text of who left.
+      const before = route.path;
+      onTestFinished(() => void (route.path = before));
+      route.path = "/clientes";
+      rerender(page("Outra página"));
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledOnce());
     });
 
     it.each([

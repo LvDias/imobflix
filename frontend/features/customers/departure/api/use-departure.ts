@@ -1,7 +1,11 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { answer } from "@/features/customers/shared/api/answer";
+import { announceErasure, departed, forgetHere } from "@/features/customers/shared/api/erasure";
+import type { ArrivalNotice } from "@/lib/session";
 import { api, ApiError } from "@/lib/api/client";
+import { tellAccountChange } from "@/lib/api/send";
 import type { components } from "@/lib/api/schema";
+import { currentUserKey } from "@/lib/session";
 
 type Schemas = components["schemas"];
 
@@ -16,6 +20,52 @@ export type Group = "goes" | "stays";
 
 export const customersPerPage = 20;
 const departureKey = ["customers", "departure"];
+
+const startKey = ["start-departure"];
+
+export function useDepartureStart() {
+  const queryClient = useQueryClient();
+  // Of the whole tab: the page may close and open again while the first request is on its way.
+  const isStarting = useIsMutating({ mutationKey: startKey }) > 0;
+  const { mutateAsync } = useMutation({
+    mutationKey: startKey,
+    networkMode: "always",
+    // The password must not wait in the cache.
+    gcTime: 0,
+    mutationFn: async (body: Schemas["StartDepartureBody"]) =>
+      (await answer(api.POST("/api/member-departures/start", { body }))).id,
+  });
+  return {
+    isStarting,
+    start: mutateAsync,
+    // Who leaves: the other tabs check the account. Who removes: they read the customers again.
+    tellOtherTabs: (isLeaving: boolean) => (isLeaving ? tellAccountChange() : announceErasure(departed)),
+    // Drops the page by itself when the account is gone.
+    // The other tabs are told only when the account is gone: told without a connection, they would drop what was typed.
+    checkOwnAccount: async () => {
+      const before = queryClient.getQueryData<Schemas["CurrentUserDto"]>(currentUserKey)?.workspace?.id;
+      const { data } = await api.GET("/api/me").catch(() => ({ data: undefined }));
+      if (data && data.data.workspace?.id !== before) tellAccountChange();
+      await queryClient.refetchQueries({ queryKey: currentUserKey });
+    },
+    // The person already went to another page, which stays, with what was typed.
+    forgetInThisTab: (notice?: ArrivalNotice) => {
+      forgetHere(departed, notice);
+      void queryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== "customers" });
+    },
+  };
+}
+
+export function useRereadDeparture(preview: ReturnType<typeof useDeparturePreview>) {
+  const queryClient = useQueryClient();
+  return async () => {
+    const [{ isSuccess }] = await Promise.all([
+      preview.refetch(),
+      queryClient.invalidateQueries({ queryKey: [...departureKey, "customers"] }),
+    ]);
+    return isSuccess;
+  };
+}
 
 // Without a member, the departure of the reader.
 export function useDeparturePreview(memberId: string | undefined, enabled: boolean) {
