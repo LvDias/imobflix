@@ -253,7 +253,7 @@ Taken by the developer of the task; reversible:
 
 Taken by the developer of the task; reversible:
 
-- **Limits of a photo:** 20 MB, 50 megapixels, 16,383 pixels on a side and 200 MB of memory. Above that it is refused or fails, and never stops the others. One photo is prepared at a time in the whole API: one of 48 megapixels takes about 2 seconds. Measured in the peak of the whole process: 190 to 240 MB for the usual JPG of 48 megapixels, 285 MB for one of 3050 by 16,383, 470 MB for a progressive one of 48 megapixels, and 570 MB for the worst found, progressive and in CMYK. The limits are set before the file is opened.
+- **Limits of a photo:** 20 MB, 50 megapixels, 16,383 pixels on a side and 200 MB of memory. Above that it is refused or fails, and never stops the others. One photo is prepared at a time in the whole API: one of 48 megapixels takes about 2 seconds. Measured in the peak of the whole process: 190 to 240 MB for the usual JPG of 48 megapixels, 285 MB for one of 3050 by 16,383, 470 MB for a progressive one of 48 megapixels, and 646 MB for the worst found, progressive and in CMYK. The limits are set before the file is opened.
 - **A photo narrower than a size gets one version at its own width** and no larger one.
 - **`PROPERTY_PHOTOS_PER_PERSON_PER_HOUR` is 120 and apart from the daily limits of files,** so that photos do not use up the ones of customer files.
 - **`PROPERTY_PHOTOS_TOTAL_GB` is 20 until the disk of the server is measured.** Each photo holds 3 MB for its versions until they are ready, and a failed one keeps them, so that trying again always has room.

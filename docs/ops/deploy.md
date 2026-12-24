@@ -53,7 +53,8 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `FILE_UPLOADS_AT_ONCE`, `FILE_UPLOADS_AT_ONCE_PER_ACCOUNT`, `FILE_UPLOADS_AT_ONCE_PER_PERSON` | leave out: 10 files being sent at the same time in the whole API, 3 per account and 2 per person, for a small server. Each takes up to 20 MB of memory. Each must be larger than the next |
 | `FILE_UPLOAD_SECONDS` | leave out: 120 seconds to send one file. Keep it below the 150 seconds of `read_body` in the Caddyfile |
 | `PROPERTY_PHOTOS_PER_PERSON_PER_HOUR` | leave out: 120 photos of properties per person in an hour, apart from the daily limits above |
-| `PROPERTY_PHOTOS_MAX_GB`, `PROPERTY_PHOTOS_TOTAL_GB` | leave out: 10 GB of photos of properties per account and 20 GB in the whole server, originals and versions. **Before `PROPERTIES_ENABLED`, measure the free disk (`df -h /`) and the time of the backup, and choose the second one.** **Required before it too: the memory of the section "Before turning on the photos of properties", below.** Whatever the numbers, sending stops when the disk has less than 20% free, and nothing is erased |
+| `PROPERTY_PHOTOS_MAX_GB`, `PROPERTY_PHOTOS_TOTAL_GB` | leave out: 10 GB of photos of properties per account and 20 GB in the whole server, originals and versions. **Before `PROPERTIES_ENABLED`, measure the free disk (`df -h /`) and the time of the backup, and choose the second one.** **Required before it too: `API_MEMORY_LIMIT` and the steps of the section "Before turning on the photos of properties", below.** Whatever the numbers, sending stops when the disk has less than 20% free, and nothing is erased |
+| `API_MEMORY_LIMIT`, `WEB_MEMORY_LIMIT`, `CADDY_MEMORY_LIMIT` | leave out: `1536m`, `768m` and `1280m`, the most memory that the API, the site and Caddy may use. Above it the service is stopped and starts again by itself, and what was in progress has to be sent again. Never below these values. The API needs `3g` before `PROPERTIES_ENABLED`. **The server must have room for the sum:** "Memory of the server", below |
 | `EASYPANEL_PROXY` | leave out in the first deploy; see section 5 |
 | `AUTH_HMAC_KEY`, `AUTH_ENCRYPTION_KEY`, `AUTH_JWT_KEY` | three different secrets |
 | `AUTH_JWT_PREVIOUS_KEY` | leave out: only while `AUTH_JWT_KEY` is being changed (`access-token-keys.md`) |
@@ -117,6 +118,13 @@ curl -s -o /dev/null -w '%{http_code}\n' https://files.example.com/rustfs/admin/
    `f` and `f`; only `imobflix_app` connected; `terse`. With any other value than `terse`, the Postgres log shows the CPF, e-mail or phone of whoever tries to register a repeated one.
 5. Make a real sign-up: both codes arrive. Upload a profile photo and see it on the screen.
 6. **The API sees real visitor addresses.** The IP limits depend on it. EasyPanel must send `X-Forwarded-For` with the visitor's address. Temporarily run `docker exec <postgres container> psql -U imobflix -c "SELECT count(*) FROM auth.rate_limits"` before and after a wrong sign-in with the same e-mail from two networks (home and mobile data): the second attempt must add a row. If it does not, everybody shares one limit: stop and fix the proxy. **Required before the first real customer, and again after every update of EasyPanel.**
+7. **How many files each service may keep open.** Every connection is one. This only reads:
+
+   ```
+   for name in api web caddy; do grep 'open files' /proc/$(docker inspect -f '{{.State.Pid}}' $(docker ps -q --filter label=com.docker.compose.service=imobflix-$name))/limits; done
+   ```
+
+   Three lines, each with two numbers. If any number is below 20,000, nothing stops now: write them down and tell the Maestro, before the first real customer.
 
 ## 5. Tell Caddy which address is EasyPanel's
 
@@ -165,13 +173,36 @@ Daily, encrypted, copied off the server, and tested by restoring it once before 
 
 **Destroying the Compose service in EasyPanel removes its files.** Back up first.
 
+## Memory of the server
+
+Before the first deploy with the memory limits, and before raising any of them. On the server:
+
+```
+free -m
+docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'
+```
+
+Add up, in MB:
+
+- the limits of the API, the site and Caddy, whole, even if they use less now;
+- what every other container uses now, of Imobflix (both Postgres, RustFS and Evolution) and of any other application on the same server;
+- 1,024 of slack, for Postgres, the file storage and the system.
+
+**The sum must fit in the `total` of the line `Mem`.** If it does not, stop and ask for help: do not lower a limit to make it fit. Postgres has no limit on purpose: stopped in the middle of its work, it does more harm than using more memory.
+
 ## Before turning on the photos of properties
 
-Required before `PROPERTIES_ENABLED`, measured in the server itself:
+Required before `PROPERTIES_ENABLED`, in this order:
 
-1. With the API in normal use, send 10 photos of 20 MB at the same time, and look at `available` in `free -m`. **At least 1 GB must be left.** One photo is prepared at a time, and the worst case found takes 570 MB: another file may take more.
-2. Write a memory limit for the API container in `compose.prod.yml`, which has none today. **It must be above the sum of the normal use, the 10 photos of 20 MB and the 570 MB, with room to spare:** below what a photo needs, that photo stops the whole API.
-3. If 1 GB is not left, do not turn it on. The way out is to refuse a progressive JPG above a size before decoding it, with a clear message. That does not exist yet.
+1. Do "Memory of the server", above, counting `3g` for the API. If it does not fit, do not turn it on: ask for help.
+2. In EasyPanel, set `API_MEMORY_LIMIT=3g` in the same change as `PROPERTIES_ENABLED=true`, and press **Deploy**. Preparing one photo takes up to 646 MB in the worst case found, and one is prepared at a time.
+3. See that the limit is in use. It must answer `3221225472 3221225472`:
+
+   ```
+   docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' <api container>
+   ```
+
+If a photo ever takes more than the limit, the API stops and starts again by itself, up to three times, and then that photo is shown as failed. The others go on.
 
 ## The database roles
 
