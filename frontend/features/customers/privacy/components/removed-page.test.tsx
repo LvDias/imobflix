@@ -232,7 +232,7 @@ it.each([
   render(<Toaster />);
   release();
   expect(await screen.findByText(says)).toBeInTheDocument();
-  expect(screen.getByText(/É do cliente que você abriu antes, não do que está na tela\.$/)).toBeInTheDocument();
+  expect(screen.getByText(/É de um cliente removido que você abriu antes\.$/)).toBeInTheDocument();
   expect(screen.queryByText("Abrir ficha")).not.toBeInTheDocument();
   expect(screen.queryByText(/Caio/)).not.toBeInTheDocument();
 });

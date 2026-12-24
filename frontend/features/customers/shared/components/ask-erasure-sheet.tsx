@@ -59,15 +59,16 @@ const schema = z.object({
 
 const unconfirmed = (isRemoved?: boolean) =>
   `Não deu para confirmar se o pedido foi enviado. Confira ${isRemoved ? "em Pedidos para apagar dados" : "na ficha"} antes de tentar de novo.`;
-const anotherCustomer = "É do cliente que você abriu antes, não do que está na tela.";
+// Still true if the person goes back to that customer with the notice open.
+const openedBefore = "É de um cliente que você abriu antes. Veja qual em “Abrir ficha”.";
+const removedOpenedBefore = "É de um cliente removido que você abriu antes.";
 
 // The answer arrived on another page, where it would seem to be about the customer on screen. It never says the name.
 function noticeElsewhere(description: string, openRecord?: () => void): ExternalToast {
   const { classNames, action: close } = lastingNotice;
-  const said = `${description} ${anotherCustomer}`.trim();
-  if (!openRecord) return { ...lastingNotice, description: said };
+  if (!openRecord) return { ...lastingNotice, description: `${description} ${removedOpenedBefore}`.trim() };
   return {
-    description: said,
+    description: `${description} ${openedBefore}`.trim(),
     duration: Infinity,
     action: { label: "Abrir ficha", onClick: openRecord },
     cancel: close,
@@ -239,14 +240,7 @@ function AskForm({
       }
       toast.success(
         "Pedido enviado. Nada foi apagado ainda.",
-        hasLeft()
-          ? {
-              description: anotherCustomer,
-              duration: 10_000,
-              ...(openRecord && { action: { label: "Abrir ficha", onClick: openRecord } }),
-              classNames: lastingNotice.classNames,
-            }
-          : undefined,
+        hasLeft() ? noticeElsewhere("", openRecord) : undefined,
       );
       if (requestId && document.getElementById(openingId)) onDone(requestId);
     } catch (error) {
