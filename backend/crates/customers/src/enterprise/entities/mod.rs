@@ -6,6 +6,9 @@ mod contact_document;
 mod data_block;
 mod deal;
 mod departure;
+// The code that writes the package will use it.
+#[cfg(test)]
+mod departure_history;
 mod erasure_request;
 mod follow_up;
 mod label;
