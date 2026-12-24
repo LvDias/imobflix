@@ -21026,6 +21026,7 @@
         "type": "object",
         "required": [
           "id",
+          "is_seen",
           "reason",
           "happened_on"
         ],
@@ -21047,6 +21048,9 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "is_seen": {
+            "type": "boolean"
           },
           "property_title": {
             "type": [
@@ -23985,9 +23989,10 @@
       },
       "HeldDealDto": {
         "type": "object",
-        "description": "contact and property_title are null when the reader cannot see them",
+        "description": "contact is null when the reader cannot see it, and is_seen is false when they cannot open the deal",
         "required": [
           "id",
+          "is_seen",
           "customer_is_mine",
           "reasons"
         ],
@@ -24008,6 +24013,9 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "is_seen": {
+            "type": "boolean"
           },
           "property_title": {
             "type": [

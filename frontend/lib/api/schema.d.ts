@@ -3666,6 +3666,7 @@ export interface components {
             happened_on: string;
             /** Format: uuid */
             id: string;
+            is_seen: boolean;
             property_title?: string | null;
             reason: components["schemas"]["ContestReasonDto"];
         };
@@ -4398,12 +4399,13 @@ export interface components {
             other_deals: components["schemas"]["OtherDealDto"][];
             other_deals_total: number;
         };
-        /** @description contact and property_title are null when the reader cannot see them */
+        /** @description contact is null when the reader cannot see it, and is_seen is false when they cannot open the deal */
         HeldDealDto: {
             contact?: components["schemas"]["DepartureContactDto"] | null;
             customer_is_mine: boolean;
             /** Format: uuid */
             id: string;
+            is_seen: boolean;
             property_title?: string | null;
             reasons: components["schemas"]["HeldReasonDto"][];
         };
