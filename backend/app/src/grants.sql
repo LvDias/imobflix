@@ -64,6 +64,7 @@ GRANT SELECT, INSERT, UPDATE (confirmed_at, confirmed_by_member_id) ON customers
 GRANT SELECT, INSERT, UPDATE (attempts, next_attempt_at, sent_at) ON customers.erasure_request_emails TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON customers.owner_notice_emails TO imobflix_app;
 GRANT SELECT, INSERT, DELETE ON
+    customers.closing_owners,
     customers.deal_parties,
     customers.deal_assignees,
     customers.contact_labels,

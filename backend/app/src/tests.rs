@@ -26,6 +26,7 @@ use uuid::Uuid;
 
 use crate::assistant_chat::Chat;
 use crate::charge_mailer::EmailChargeMailer;
+use crate::deal_properties::PropertiesOfDeals;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
@@ -41,10 +42,12 @@ mod assistant_locks;
 mod assistant_reading;
 mod assistant_settings;
 mod busy_tables;
+mod closing_owners;
 mod commissions;
 mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
+mod deal_properties;
 mod old_data;
 mod own_data;
 mod person_record;
@@ -212,8 +215,14 @@ fn limited_router(
 }
 
 fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
+    let properties = Arc::new(PropertiesOfDeals {
+        pool: pool.clone(),
+        is_enabled: auth.properties_enabled(),
+    });
     let encryption = Encryption::from_hex(&"01".repeat(32)).unwrap();
     CustomersContext {
+        property_directory: properties.clone(),
+        property_lock: properties,
         pool: pool.clone(),
         properties: Arc::new(PropertiesOfCustomers {
             encryption: encryption.clone(),

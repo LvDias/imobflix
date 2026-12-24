@@ -102,6 +102,7 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
             documents: Vec::new(),
             files_of_removed_deals: 0,
             properties: Vec::new(),
+            closings_as_owner: Vec::new(),
         })
     }
 

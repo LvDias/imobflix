@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
-use crate::application::repositories::traits::{DealOutcome, DealRepository, NewCard};
+use crate::application::repositories::traits::{DealEdit, DealOutcome, DealRepository, NewCard};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, Deal, HistoryChange, Lead};
 use crate::enterprise::value_objects::Placement;
@@ -87,14 +87,11 @@ impl DealRepository for InMemoryDealRepository {
     async fn update(
         &self,
         _scope: Scope,
-        _: &[Uuid],
-        before: &Deal,
-        after: &Deal,
+        edit: DealEdit<'_>,
         _author_id: Uuid,
-        event: &OutboxEvent,
     ) -> Result<(), UseCaseError> {
-        self.replace(before, Some(after))?;
-        self.events.lock().unwrap().push(event.clone());
+        self.replace(edit.before, Some(edit.after))?;
+        self.events.lock().unwrap().push(edit.event.clone());
         Ok(())
     }
 

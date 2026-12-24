@@ -6,7 +6,7 @@ use time::OffsetDateTime;
 use time::macros::date;
 use uuid::Uuid;
 
-use crate::application::ports::Member;
+use crate::application::ports::{Member, RegisteredProperty};
 use crate::application::repositories::traits::{Exported, ExportedProperty, OwnedProperty};
 use crate::application::scope::{READ_ALL_PERMISSION, Scope};
 use crate::enterprise::entities::{
@@ -15,7 +15,7 @@ use crate::enterprise::entities::{
 };
 use crate::enterprise::value_objects::{
     ContactProfile, ContactType, Email, LeadIntent, LeadSource, LegalBasis, MaritalStatus,
-    PartyRole, Rg, SiteAddress, WhatsApp,
+    PartyRole, PropertyUse, Rg, SiteAddress, WhatsApp,
 };
 use crate::infra::database::{OwnedProperties, activities, contacts, deals, stages};
 
@@ -132,6 +132,22 @@ pub fn deal_with(workspace_id: Uuid, stage_id: Uuid, parties: Vec<DealParty>) ->
         ..deal_data(stage_id, &[])
     };
     Deal::new(workspace_id, data).unwrap()
+}
+
+pub fn registered_property() -> RegisteredProperty {
+    RegisteredProperty {
+        id: Uuid::now_v7(),
+        version: 3,
+        code: "IM-0001".into(),
+        is_removed: false,
+        is_anonymized: false,
+        owner_ids: Vec::new(),
+        is_for_sale: true,
+        title: "Apartamento de 3 quartos, Setor Bueno".into(),
+        property_use: Some(PropertyUse::Residential),
+        property_type: "Apartamento".into(),
+        sale_price_cents: Some(35_000_000),
+    }
 }
 
 pub fn member(name: &str, is_active: bool) -> Member {

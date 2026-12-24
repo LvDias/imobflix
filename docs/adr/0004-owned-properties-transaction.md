@@ -18,8 +18,9 @@ Criteria 20 and 21 ask for the same transaction.
 
 ## Decision
 
-These writes, and only these, use both schemas in one Postgres transaction.
+These writes, and the two of a deal below, use both schemas in one Postgres transaction.
 
+- **Since P1c, a deal too:** linking a deal to a property holds it (`FOR SHARE`) at the version that was copied, and closing a deal holds its property and records the owners. `customers::PropertyLock` (`app/src/deal_properties.rs`) reads and locks in `properties`, and writes nothing there.
 - Neither module knows the other. Each declares a port that receives the open connection, and `app` connects them. Each module still writes only in its own schema.
 - **`customers::OwnedProperties`** (`app/src/owned_properties.rs`): `owns_any`, `list`, `export`, `move_owner`, `erase_owner`. The transaction of `customers` calls it. It is always connected, also with `PROPERTIES_ENABLED` off, because what was stored before is still erased.
 - **`properties::OwnerLock`** (`app/src/property_owners.rs`): the transaction of `properties` calls it before adding an owner. It holds the customer (`FOR SHARE`) and refuses one who was removed, merged or anonymized.
@@ -36,6 +37,5 @@ Between the commit and the event, the address and the registry number of a perso
 - Both schemas must stay in the same database while this holds.
 - **A new column or table of `properties` has to be decided:** `every_column_was_looked_at_by_the_erasure_of_an_owner` and `every_other_table_was_looked_at_by_the_erasure_of_an_owner` fail until it is. A new field of `PropertyData` is erased unless `Property::anonymized` keeps it.
 - Photos and files (P2) are in the bucket: their keys go back to `customers` with the ones of the customer's files, and are deleted after the commit.
-- P1c links deals to properties. Whoever writes both follows the same order.
 - Another write that crosses modules still goes through an event, or needs its own ADR.
 - Properties are closed to agencies. Before they open, the departure of a broker has to decide what happens to a property whose owner leaves with them, and to the link.

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use shared_kernel::{Encryption, OutboxEvent, UseCaseError, clock, outbox};
 use sqlx::{PgConnection, PgPool};
@@ -5,24 +7,75 @@ use uuid::Uuid;
 
 use super::membership;
 use crate::application::repositories::traits::{
-    DealOutcome, DealRepository, NewCard, RequestsToErase,
+    DealEdit, DealOutcome, DealRepository, NewCard, PropertyCopied, RequestsToErase,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Deal, HistoryChange};
 use crate::enterprise::value_objects::Placement;
 use crate::infra::database::deals::{self, DealUpdate};
-use crate::infra::database::departure_hold::{self, HoldEnd};
+use crate::infra::database::departure_hold::{self, Held, HoldEnd};
 use crate::infra::database::postgres_erasure_request_repository::changes_of;
-use crate::infra::database::{contacts, erasure_closings, leads, places};
+use crate::infra::database::{closing_owners, contacts, erasure_closings, leads, places};
+
+/// Until the transaction ends, the property is not removed, changed or anonymized. `Conflict` when it
+/// already was since that version. Taken after the contacts and the deals.
+#[async_trait]
+pub trait PropertyLock: Send + Sync {
+    async fn hold(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        id: Uuid,
+        version: i64,
+    ) -> Result<(), UseCaseError>;
+
+    /// Who owns it now, to hold them before the deal.
+    async fn owners(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Vec<Uuid>, UseCaseError>;
+
+    /// Until the transaction ends, nobody else becomes an owner or stops being one.
+    async fn hold_owners(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Vec<Uuid>, UseCaseError>;
+}
 
 pub struct PostgresDealRepository {
     pool: PgPool,
     encryption: Encryption,
+    property_lock: Arc<dyn PropertyLock>,
 }
 
 impl PostgresDealRepository {
-    pub fn new(pool: PgPool, encryption: Encryption) -> Self {
-        Self { pool, encryption }
+    pub fn new(pool: PgPool, encryption: Encryption, property_lock: Arc<dyn PropertyLock>) -> Self {
+        Self {
+            pool,
+            encryption,
+            property_lock,
+        }
+    }
+
+    async fn hold_property(
+        &self,
+        conn: &mut PgConnection,
+        scope: Scope,
+        property: Option<PropertyCopied>,
+    ) -> Result<(), UseCaseError> {
+        match property {
+            Some(PropertyCopied { id, version }) => {
+                let workspace_id = scope.workspace_id();
+                self.property_lock
+                    .hold(conn, workspace_id, id, version)
+                    .await
+            }
+            None => Ok(()),
+        }
     }
 }
 
@@ -77,6 +130,7 @@ impl DealRepository for PostgresDealRepository {
             origin,
             deal,
             lead,
+            property,
         } = card;
         let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         if let Some(contact) = contact {
@@ -96,6 +150,7 @@ impl DealRepository for PostgresDealRepository {
             clock::now(),
         )
         .await?;
+        self.hold_property(&mut tx, scope, *property).await?;
         leads::insert(&mut tx, lead).await?;
         for event in events {
             outbox::publish(&mut tx, event).await?;
@@ -107,12 +162,16 @@ impl DealRepository for PostgresDealRepository {
     async fn update(
         &self,
         scope: Scope,
-        receivers: &[Uuid],
-        before: &Deal,
-        after: &Deal,
+        edit: DealEdit<'_>,
         author_id: Uuid,
-        event: &OutboxEvent,
     ) -> Result<(), UseCaseError> {
+        let DealEdit {
+            receivers,
+            before,
+            after,
+            property,
+            event,
+        } = edit;
         let change = DealUpdate {
             scope,
             before,
@@ -124,6 +183,7 @@ impl DealRepository for PostgresDealRepository {
         deals::update(&mut tx, change, Some(author_id), clock::now())
             .await
             .map_err(contact_gone("parties"))?;
+        self.hold_property(&mut tx, scope, property).await?;
         outbox::publish(&mut tx, event).await?;
         tx.commit().await?;
         Ok(())
@@ -163,23 +223,33 @@ impl DealRepository for PostgresDealRepository {
             requests,
             confirms_departure,
         } = outcome;
+        let workspace_id = before.workspace_id();
+        let sold = after.closing().zip(before.data().property.id);
         let ends_as = match change {
             HistoryChange::DealClosed { .. } => Some(HoldEnd::Closed),
             HistoryChange::DealLost { .. } => Some(HoldEnd::Lost),
             _ => None,
         };
         let mut tx = membership::begin(&self.pool, scope, &[]).await?;
-        if ends_as.is_some() {
-            departure_hold::hold_customers(&mut tx, before.workspace_id(), before.id()).await?;
-        }
+        let owner_ids = match sold {
+            Some((_, property_id)) => {
+                let owners = self
+                    .property_lock
+                    .owners(&mut tx, workspace_id, property_id);
+                owners.await?
+            }
+            None => Vec::new(),
+        };
+        let deal = (workspace_id, before.id());
+        let with = Held {
+            parties: requests.is_some(),
+            owner_ids: &owner_ids,
+        };
+        departure_hold::hold_customers(&mut tx, deal, with).await?;
         if ends_as == Some(HoldEnd::Closed) {
-            let deal = (before.workspace_id(), before.id());
             departure_hold::refuse_after_the_term(&mut tx, deal, clock::now()).await?;
         }
-        if requests.is_some() {
-            erasure_closings::hold_contacts(&mut tx, before.workspace_id(), before.id()).await?;
-        }
-        contacts::hold_unchanged(&mut tx, before.workspace_id(), &checked_contacts).await?;
+        contacts::hold_unchanged(&mut tx, workspace_id, &checked_contacts).await?;
         place(
             &mut tx,
             scope,
@@ -190,6 +260,15 @@ impl DealRepository for PostgresDealRepository {
             author_id,
         )
         .await?;
+        if let Some((closing, property_id)) = sold {
+            let lock = &self.property_lock;
+            let current = lock.hold_owners(&mut tx, workspace_id, property_id).await?;
+            if current != owner_ids {
+                return Err(UseCaseError::Conflict("property".into()));
+            }
+            let closed = (after.id(), closing.id);
+            closing_owners::record(&mut tx, workspace_id, closed, &current, clock::now()).await?;
+        }
         for event in events {
             outbox::publish(&mut tx, event).await?;
         }
@@ -212,7 +291,7 @@ impl DealRepository for PostgresDealRepository {
                     .await?
                 }
                 (None, Some(ended)) => {
-                    erasure_closings::end(&mut tx, before.workspace_id(), ended.id).await?
+                    erasure_closings::end(&mut tx, workspace_id, ended.id).await?
                 }
                 (None, None) => Vec::new(),
             };

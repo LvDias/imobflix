@@ -8,24 +8,6 @@ use crate::application::ports::AccountPeople;
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Closing, OwnerNoticeKind};
 
-/// Before the deal, as every write about a request does: the contact comes first.
-pub async fn hold_contacts(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    deal_id: Uuid,
-) -> Result<(), UseCaseError> {
-    sqlx::query(
-        "SELECT c.id FROM customers.contacts c WHERE c.workspace_id = $1 \
-         AND EXISTS (SELECT FROM customers.deal_parties p WHERE p.workspace_id = c.workspace_id \
-         AND p.deal_id = $2 AND p.contact_id = c.id) ORDER BY c.id FOR NO KEY UPDATE",
-    )
-    .bind(workspace_id)
-    .bind(deal_id)
-    .execute(conn)
-    .await?;
-    Ok(())
-}
-
 /// The hour is the one of the record in the history, which is how `last_closing` finds both.
 /// The open requests that this closing now holds, or asks about. The caller holds the contacts and
 /// already closed the deal.

@@ -19,6 +19,13 @@ const DECIDED: &[Decided] = &[
         goes_on_a_condition: "",
         stays: "author_id contact_id created_at deal_id deleted_at id updated_at version workspace_id",
     },
+    // Only of properties, which an agency does not have yet.
+    Decided {
+        table: "closing_owners",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "closing_id contact_id deal_id recorded_at workspace_id",
+    },
     Decided {
         table: "arrivals",
         goes: "",
@@ -77,7 +84,7 @@ const DECIDED: &[Decided] = &[
         table: "deals",
         goes: "development due_on floor_plan property_title property_type property_use stage_id value_cents",
         goes_on_a_condition: "loss_reason",
-        stays: "closed_on closing_id contract_url created_at deleted_at description external_reference fee_cents fee_percentage id position possible_duplicate transferred_at updated_at version workspace_id",
+        stays: "closed_on closing_id contract_url created_at deleted_at description external_reference fee_cents fee_percentage id position possible_duplicate property_id transferred_at updated_at version workspace_id",
     },
     Decided {
         table: "departure_commissions",

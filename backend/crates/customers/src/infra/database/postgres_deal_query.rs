@@ -257,6 +257,9 @@ fn push_matching(query: &mut QueryBuilder<Postgres>, scope: Scope, filter: &Deal
             .push_bind(contact_id)
             .push(")");
     }
+    if let Some(property_id) = filter.property_id {
+        query.push(" AND d.property_id = ").push_bind(property_id);
+    }
     if let Some(stage_id) = filter.stage_id {
         query.push(" AND d.stage_id = ").push_bind(stage_id);
     }

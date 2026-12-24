@@ -223,6 +223,7 @@ Both stay behind `PROPERTIES_ENABLED`. Whichever of P1b and P2a comes second mak
 **Required before P3 opens:**
 
 - `PUT /api/properties/{id}/owners` (`usecases/owner/set.rs`) replaces the whole list. It has to refuse, or keep, an owner that the person does not see, so that nobody takes one out without knowing.
+- Closing a deal while there is a request to erase asks somebody else to confirm it only about the parties of the deal. The question has to reach the owners of the linked property too, because closing keeps their data for 5 years (`docs/delivery/decisions.md`, P1c).
 - `save` in `postgres_owner_repository.rs` has to take the lock of the membership (ADR 0003), in the order of ADR 0004.
 
 ### Who sees it

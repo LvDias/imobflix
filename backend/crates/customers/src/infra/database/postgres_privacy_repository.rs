@@ -19,7 +19,8 @@ use super::postgres_site_lead_repository::consents;
 use super::scope::{sees_contact, sees_deal, sees_deal_of};
 use super::targets::LIVE;
 use super::{
-    contacts, data_facts, deals, leads, ownership_requests, postgres_erasure_request_repository,
+    closing_owners, contacts, data_facts, deals, leads, ownership_requests,
+    postgres_erasure_request_repository,
 };
 use crate::application::repositories::traits::{
     AnonymizeResult, ContactExport, ContactMerge, ErasureAudit, Exported, ExportedActivity,
@@ -116,6 +117,10 @@ async fn move_to(
          RETURNING label_id) \
          INSERT INTO customers.contact_labels (workspace_id, contact_id, label_id) \
          SELECT $1, $2, label_id FROM gone ON CONFLICT DO NOTHING",
+        "WITH gone AS (DELETE FROM customers.closing_owners WHERE workspace_id = $1 AND contact_id = $3 \
+         RETURNING deal_id, closing_id, recorded_at) \
+         INSERT INTO customers.closing_owners (workspace_id, deal_id, closing_id, contact_id, recorded_at) \
+         SELECT $1, deal_id, closing_id, $2, recorded_at FROM gone ON CONFLICT DO NOTHING",
         "UPDATE customers.leads SET contact_id = $2, updated_at = now() \
          WHERE workspace_id = $1 AND contact_id = $3",
         "UPDATE customers.activities SET contact_id = $2, updated_at = now() \
@@ -433,6 +438,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                 id,
             )
             .await?,
+            closings_as_owner: closing_owners::list(&mut tx, workspace_id, id).await?,
             properties: self.properties.export(&mut tx, workspace_id, id).await?,
             kept_values: data_facts::list_kept(&mut tx, &self.encryption, &contact).await?,
             contact,
@@ -635,7 +641,12 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         if let Some(closed_on) = closed_on
             && clock::business_date(now) < retention::may_erase_from(closed_on)
         {
-            return Ok(AnonymizeResult::Retained { closed_on });
+            let owned = closing_owners::list(&mut tx, workspace_id, id).await?;
+            let as_owner = owned.last() == Some(&closed_on);
+            return Ok(AnonymizeResult::Retained {
+                closed_on,
+                as_owner,
+            });
         }
         if !same_name {
             return Ok(AnonymizeResult::OtherName);

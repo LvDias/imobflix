@@ -523,7 +523,7 @@ mod tests {
     use super::*;
     use crate::application::repositories::traits::Arriving;
     use crate::enterprise::entities::{Contact, Deal};
-    use crate::test_support::{encryption, insert_contact, insert_deal};
+    use crate::test_support::{encryption, insert_contact, insert_deal, no_properties};
 
     struct Left {
         workspace_id: Uuid,
@@ -838,9 +838,17 @@ mod tests {
             };
             if state == "erased" {
                 let deals = [deal_there];
-                erase(&mut conn, own_id, ana_there, &deals, &[], clock::now())
-                    .await
-                    .unwrap();
+                erase(
+                    &mut conn,
+                    &*no_properties(),
+                    own_id,
+                    ana_there,
+                    &deals,
+                    &[],
+                    clock::now(),
+                )
+                .await
+                .unwrap();
             } else {
                 for (sql, id) in changes.into_iter().zip([ana_there, deal_there]) {
                     sqlx::query(sql).bind(id).execute(&pool).await.unwrap();

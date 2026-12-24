@@ -154,7 +154,7 @@ mod tests {
     use crate::application::audit::arrival_marked;
     use crate::application::repositories::traits::{ContactFilter, ContactRepository};
     use crate::infra::database::PostgresContactRepository;
-    use crate::test_support::{actor, encryption, insert_contact};
+    use crate::test_support::{actor, encryption, insert_contact, no_properties};
 
     #[sqlx::test(migrations = "./migrations")]
     async fn it_stays_pending_until_told_and_reviewed_and_only_in_its_account(pool: PgPool) {
@@ -192,7 +192,7 @@ mod tests {
         let foreign = cards.find((&of_bia).into(), arrived.id()).await;
         assert_eq!(foreign.unwrap_err().status(), 404);
 
-        let contacts = PostgresContactRepository::new(pool.clone(), encryption());
+        let contacts = PostgresContactRepository::new(pool.clone(), encryption(), no_properties());
         let pending = async |who: &shared_kernel::Actor| {
             let filter = ContactFilter {
                 has_pending_arrival: true,

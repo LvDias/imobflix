@@ -5,7 +5,8 @@ use time::Duration;
 use uuid::Uuid;
 
 use super::CardView;
-use crate::application::ports::MemberDirectory;
+use super::property_link::linked_property;
+use crate::application::ports::{MemberDirectory, PropertyDirectory, RegisteredProperty};
 use crate::application::queries::{DealDetail, DealQuery, MissingToClose};
 use crate::application::usecases::departure::HoldShown;
 use crate::enterprise::value_objects::MissingDealField;
@@ -18,6 +19,7 @@ pub struct DealView {
     pub detail: DealDetail,
     pub card: CardView,
     pub missing: Option<MissingToClose>,
+    pub linked_property: Option<RegisteredProperty>,
     pub shows_fee: bool,
     pub shows_contract: bool,
     pub is_in_agency: bool,
@@ -31,6 +33,7 @@ pub struct GetDealResponse {
 pub struct GetDealUseCase {
     deal_query: Arc<dyn DealQuery>,
     members: Arc<dyn MemberDirectory>,
+    properties: Arc<dyn PropertyDirectory>,
     stopped_after: Duration,
 }
 
@@ -38,11 +41,13 @@ impl GetDealUseCase {
     pub fn new(
         deal_query: Arc<dyn DealQuery>,
         members: Arc<dyn MemberDirectory>,
+        properties: Arc<dyn PropertyDirectory>,
         stopped_after: Duration,
     ) -> Self {
         Self {
             deal_query,
             members,
+            properties,
             stopped_after,
         }
     }
@@ -76,6 +81,9 @@ impl GetDealUseCase {
             missing
         });
 
+        let property_id = detail.deal.data().property.id;
+        let linked_property = linked_property(self.properties.as_ref(), actor, property_id).await?;
+
         Ok(GetDealResponse {
             data: DealView {
                 hold: detail
@@ -85,6 +93,7 @@ impl GetDealUseCase {
                 detail,
                 card,
                 missing,
+                linked_property,
                 shows_fee,
                 is_in_agency: actor.agency_member_id().is_some(),
                 shows_contract: actor.require("customer:document").is_ok(),
@@ -96,7 +105,7 @@ impl GetDealUseCase {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::application::ports::fakes::InMemoryMemberDirectory;
+    use crate::application::ports::fakes::{InMemoryMemberDirectory, InMemoryPropertyDirectory};
     use crate::application::queries::fakes::{InMemoryDealQuery, card};
     use crate::enterprise::entities::Deal;
     use crate::enterprise::value_objects::StageKind;
@@ -119,6 +128,7 @@ mod tests {
         let use_case = GetDealUseCase::new(
             Arc::new(InMemoryDealQuery::default().with_detail(detail)),
             Arc::new(InMemoryMemberDirectory::default()),
+            Arc::new(InMemoryPropertyDirectory::default()),
             Duration::days(7),
         );
 

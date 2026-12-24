@@ -4,7 +4,7 @@ use sqlx::PgPool;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::departure_hold::{self, HoldEnd};
+use super::departure_hold::{self, Held, HoldEnd};
 use super::{hold_facts, membership};
 use crate::application::repositories::traits::{HeldDeal, HoldRelease, HoldRepository};
 use crate::application::scope::Scope;
@@ -48,7 +48,7 @@ impl HoldRepository for PostgresHoldRepository {
         // Nobody signed in did it.
         let actor = Actor::new(Uuid::nil(), workspace_id, Vec::new(), Channel::System);
         let mut tx = self.pool.begin().await?;
-        departure_hold::hold_customers(&mut tx, workspace_id, deal_id).await?;
+        departure_hold::hold_customers(&mut tx, (workspace_id, deal_id), Held::default()).await?;
         sqlx::query(
             "SELECT FROM customers.deals WHERE workspace_id = $1 AND id = $2 FOR NO KEY UPDATE",
         )
@@ -71,7 +71,7 @@ impl HoldRepository for PostgresHoldRepository {
         let scope = Scope::from(actor);
         let (workspace_id, deal_id) = (scope.workspace_id(), release.deal_id);
         let mut tx = membership::begin(&self.pool, scope, &[]).await?;
-        departure_hold::hold_customers(&mut tx, workspace_id, deal_id).await?;
+        departure_hold::hold_customers(&mut tx, (workspace_id, deal_id), Held::default()).await?;
         let version: i64 = sqlx::query_scalar(
             "SELECT version FROM customers.deals WHERE workspace_id = $1 AND id = $2 \
              AND deleted_at IS NULL AND transferred_at IS NULL FOR NO KEY UPDATE",

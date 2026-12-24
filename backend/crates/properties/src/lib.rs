@@ -5,9 +5,12 @@ mod infra;
 
 pub use application::ports::{Member, MemberDirectory, OwnerContact, OwnerDirectory, RevealLimit};
 pub use context::PropertiesContext;
-pub use infra::database::OwnerLock;
+pub use enterprise::value_objects::BuildingUse;
 pub use infra::database::ownership::{
     OwnedProperty, OwnedPropertyData, erase_owner, export_owned, list_owned, move_owner, owns_any,
+};
+pub use infra::database::{
+    DealCopy, OwnerLock, deal_copy, hold_property, hold_property_owners, property_owners,
 };
 pub use infra::http::{ApiDoc, router};
 

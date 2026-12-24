@@ -31,23 +31,37 @@ impl HoldEnd {
 
 type Listed = (Uuid, Vec<String>, Vec<Uuid>, Vec<Uuid>);
 
-/// The customers a held deal may let go, and the ones in it, before the stages and the deal, as in
-/// every other write. Without a hold it takes no lock.
+/// Who else `hold_customers` takes, besides the ones of a held deal.
+#[derive(Default)]
+pub struct Held<'a> {
+    /// The ones in the deal, held or not: a closing or a reopening reads their requests to be erased.
+    pub parties: bool,
+    /// The owners of its property, who may not be in the deal.
+    pub owner_ids: &'a [Uuid],
+}
+
+/// The customers a held deal may let go and the ones in it, before the stages and the deal, as in
+/// every other write. All in this one query, in the order of their ids: a second one, or one after
+/// the deal, may end in a deadlock. Without a hold, and with nothing in `with`, it takes no lock.
 pub async fn hold_customers(
     conn: &mut PgConnection,
-    workspace_id: Uuid,
-    deal_id: Uuid,
+    (workspace_id, deal_id): (Uuid, Uuid),
+    with: Held<'_>,
 ) -> Result<(), UseCaseError> {
     sqlx::query(
         "WITH holding AS (SELECT departure_id FROM customers.departure_deals \
          WHERE workspace_id = $1 AND deal_id = $2 AND status = 'held') \
-         SELECT FROM customers.contacts WHERE workspace_id = $1 AND (id IN ( \
+         SELECT FROM customers.contacts WHERE workspace_id = $1 AND id IN ( \
          SELECT l.contact_id FROM customers.departure_contacts l JOIN holding USING (departure_id) \
-         WHERE l.left_at IS NULL) OR id IN (SELECT p.contact_id FROM customers.deal_parties p, holding \
-         WHERE p.workspace_id = $1 AND p.deal_id = $2)) ORDER BY id FOR NO KEY UPDATE",
+         WHERE l.left_at IS NULL \
+         UNION ALL SELECT contact_id FROM customers.deal_parties \
+         WHERE workspace_id = $1 AND deal_id = $2 AND ($3 OR EXISTS (SELECT FROM holding)) \
+         UNION ALL SELECT unnest($4::uuid[])) ORDER BY id FOR NO KEY UPDATE",
     )
     .bind(workspace_id)
     .bind(deal_id)
+    .bind(with.parties)
+    .bind(with.owner_ids)
     .execute(conn)
     .await?;
     Ok(())

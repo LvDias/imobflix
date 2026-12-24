@@ -60,7 +60,7 @@ fn command_of(guide: &str) -> &str {
     &guide[start..end]
 }
 
-async fn empty_database(pool: &PgPool) -> (String, PgPool) {
+pub(super) async fn empty_database(pool: &PgPool) -> (String, PgPool) {
     let name = format!("restored_{}", Uuid::now_v7().simple());
     run(pool, &format!("CREATE DATABASE {name}")).await;
     let options = (*pool.connect_options()).clone().database(&name);
@@ -507,6 +507,7 @@ async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
             "customer edited after the backup",
             "customer of a broker who left, created after the backup",
             "customer of a membership that was lost",
+            "deal closed after the backup",
             "deal left without anyone",
             "deal of a broker who left, created after the backup",
             "file of a broker who left, sent after the backup",

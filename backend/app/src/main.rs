@@ -5,6 +5,7 @@ mod assistant_records;
 mod channel_routes;
 mod charge_mailer;
 mod config;
+mod deal_properties;
 mod deals;
 // The route that calls it comes with the page of the departure.
 #[cfg(test)]
@@ -45,6 +46,7 @@ use utoipa::OpenApi;
 
 use crate::charge_mailer::EmailChargeMailer;
 use crate::config::Config;
+use crate::deal_properties::PropertiesOfDeals;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
@@ -128,7 +130,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
         storage.clone(),
     )
     .with_manager_guard(Arc::new(ManagersOfAccount));
+    let properties = Arc::new(PropertiesOfDeals {
+        pool: pool.clone(),
+        is_enabled: auth.properties_enabled(),
+    });
     let customers = CustomersContext {
+        property_directory: properties.clone(),
+        property_lock: properties,
         pool: pool.clone(),
         properties: Arc::new(PropertiesOfCustomers {
             encryption: encryption.clone(),

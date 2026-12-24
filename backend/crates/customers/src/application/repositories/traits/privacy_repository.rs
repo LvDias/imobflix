@@ -51,7 +51,11 @@ pub struct Erased {
 pub enum AnonymizeResult {
     Anonymized(Erased),
     OtherName,
-    Retained { closed_on: Date },
+    Retained {
+        closed_on: Date,
+        /// They owned the property of that deal.
+        as_owner: bool,
+    },
 }
 
 pub struct Exported<T> {
@@ -170,6 +174,8 @@ pub struct ContactExport {
     /// Still stored, but no screen opens them.
     pub files_of_removed_deals: usize,
     pub properties: Vec<Exported<ExportedProperty>>,
+    /// The days a deal closed about a property that was theirs.
+    pub closings_as_owner: Vec<Date>,
 }
 
 pub struct RemovedContact {

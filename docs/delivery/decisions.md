@@ -234,6 +234,21 @@ Taken by the developer of the task; reversible:
 - **Restoring checks neither the version nor a possible duplicate.** The property comes back with the status it had.
 - **A property without block or unit matches every other at the same postal code, number and complement.** The warning never blocks.
 
+## 2026-12-24 — A registered property in a deal (P1c)
+
+Taken by the developer of the task; reversible:
+
+- **The link goes in the routes the deal already has** (`property_id` in creating and changing it), and the deals of a property are a filter of the list of deals. No route is new.
+- **Linking replaces title, use and type, also when they were typed.** A lot or a rural property leaves the use empty. Development and floor plan stay as they are, because a registered property does not have them yet.
+- **Taking the link away keeps the copied text.** Linking the same property again needs the link to be taken away first.
+- **A property for sale and for rent copies the sale price.**
+- **A property of any status may be linked:** the broker may be recording a deal that already happened. One emptied with an anonymized owner may not.
+- **Who owned a property when a deal linked to it closed is recorded in `customers.closing_owners`,** and never leaves by reopening the deal or by leaving the property. After reopening, the 5 years count from the day the closing was recorded, as for a party of the deal.
+- **Closing takes the customers in one query:** the ones of a held deal, the ones in the deal and the owners of its property, by id, before the deal (`hold_customers` in `departure_hold.rs`). A second query, or holding the owners after the deal, may end in a deadlock.
+- **Mandatory before properties open to agencies (P3)** [Maestro and security-qa]:
+  - The question of a closing recorded while there is a request to erase is only about the parties of the deal. It has to reach the owners of the property too.
+  - The list of owners leaves out who the broker does not see, and the `PUT` with the whole list would take that owner out. The answer has to say that there is another one, without a name, and the server has to refuse to take out who the actor does not see. With a test.
+
 ## 2026-12-23 — Rule of the agency (T4)
 
 **Assumed by the Maestro; Luan may revisit:**

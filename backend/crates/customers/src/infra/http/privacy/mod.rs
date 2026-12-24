@@ -262,8 +262,9 @@ async fn anonymize_contact(
         AnonymizeAttempt::Retained {
             closed_on,
             allowed_on,
+            as_owner,
         } => {
-            let body = AnonymizeContactErrorBody::retained(closed_on, allowed_on);
+            let body = AnonymizeContactErrorBody::retained(closed_on, allowed_on, as_owner);
             (StatusCode::CONFLICT, Json(body)).into_response()
         }
     })

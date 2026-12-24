@@ -5,8 +5,7 @@ pub(super) fn body() -> Value {
         "state": "GO", "city": "Goiânia", "district": "Setor Bueno", "sale_price_cents": 100 })
 }
 
-fn turned_off(pool: &PgPool) -> Router {
-    let (_, customers) = assistant_locks::contexts(pool);
+pub(super) fn turned_off(pool: &PgPool) -> Router {
     let auth = AuthContext::new(
         pool.clone(),
         AuthConfig {
@@ -17,6 +16,7 @@ fn turned_off(pool: &PgPool) -> Router {
         Arc::new(InMemoryWhatsAppGateway::default()),
         Arc::new(InMemoryStorage::default()),
     );
+    let customers = customers_context(pool, &auth);
     showing_the_active_account(http::router(
         pool.clone(),
         auth,

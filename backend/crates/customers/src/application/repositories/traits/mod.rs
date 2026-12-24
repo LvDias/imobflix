@@ -32,7 +32,9 @@ pub use contact_repository::{
     ContactOrigin, ContactRecord, ContactRepository, ContactSummary, ContactTerm, LabelTag,
     MATCH_LIMIT, OpenOwnershipRequest, RepeatedContact,
 };
-pub use deal_repository::{DealOutcome, DealRepository, NewCard, RequestsToErase};
+pub use deal_repository::{
+    DealEdit, DealOutcome, DealRepository, NewCard, PropertyCopied, RequestsToErase,
+};
 pub use departure_notice_repository::{DepartureNoticeRepository, Untold};
 pub use departure_package_repository::{
     Departed, DepartedFile, DeparturePackageRepository, FileCopy, StoredCopy,

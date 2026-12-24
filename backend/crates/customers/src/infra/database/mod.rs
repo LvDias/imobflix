@@ -1,4 +1,5 @@
 pub mod activities;
+mod closing_owners;
 mod contact_names;
 pub mod contacts;
 mod data_facts;
@@ -60,7 +61,7 @@ pub use postgres_closing_answer_repository::{AccountManagers, PostgresClosingAns
 pub use postgres_contact_document_repository::PostgresContactDocumentRepository;
 pub use postgres_contact_repository::PostgresContactRepository;
 pub use postgres_deal_query::PostgresDealQuery;
-pub use postgres_deal_repository::PostgresDealRepository;
+pub use postgres_deal_repository::{PostgresDealRepository, PropertyLock};
 pub use postgres_departure_notice_repository::PostgresDepartureNoticeRepository;
 pub use postgres_departure_package_repository::PostgresDeparturePackageRepository;
 pub use postgres_departure_repository::PostgresDepartureRepository;
