@@ -1,5 +1,7 @@
 -- After term_after.sql: which requests of the version in use count as asked to be erased.
+-- 31 ended without an answer of its own, and what waited was erased.
 -- 41 was answered with a yes that did not touch the copy of the agency. 42 has no answer yet, and the one of 32 was contested.
+UPDATE customers.departure_requests SET answer = 'expired', answered_at = now(), customer_name = NULL, copy_erased_at = NULL WHERE id = id('r', 1);
 UPDATE customers.departure_requests SET answer = 'done', contest_reason = NULL, copy_erased_at = NULL WHERE id = id('r', 4);
 UPDATE customers.departure_requests SET copy_erased_at = NULL WHERE id = id('r', 5);
 INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contact_id, kind, recorded_by_member_id, recorded_by_user_id,

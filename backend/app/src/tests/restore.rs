@@ -682,6 +682,7 @@ async fn only_an_answered_request_or_an_erased_package_keeps_a_customer_from_com
         line.unwrap().as_str()
     };
     for (n, expected) in [
+        ("31", "31 empty 0/0/0 erased 0/0/0 gone left"),
         ("32", "32 to copy 0/0/0 original 4/1/1 here left"),
         ("36", "36 empty 0/0/0 erased 0/0/0 gone left"),
         ("37", "37 empty 0/0/0 erased 0/0/0 gone left"),
