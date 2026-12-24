@@ -704,6 +704,32 @@ test("nobody empties what the broker brought just before a departure, nor gives 
   });
 });
 
+test("who attends the customer of a colleague never learns, by changing a CPF, that the colleague has it", async ({
+  context,
+  newContext,
+}) => {
+  const { ana, bruno, caio } = await team(context, newContext);
+  const known = newCpf();
+  await register(bruno, "Beto Inventado", cpf(known));
+  const empty = await register(bruno, "Bia Sem CPF");
+  const filled = await register(bruno, "Bia Com CPF", cpf(newCpf()));
+  for (const { id } of [empty, filled]) {
+    expect((await handOver(ana, id, caio)).status).toBe(200);
+    const before = await read(caio, id);
+    const [taken, free] = [await change(caio, id, cpf(known)), await change(caio, id, cpf(newCpf()))];
+    expect([taken.status, taken.body.error.message]).toEqual([
+      409,
+      "Só quem trouxe o cliente, o titular ou um administrador preenche o CPF ou CNPJ.",
+    ]);
+    expect(taken).toEqual(free);
+    expect(await read(caio, id)).toEqual(before);
+    expect((await change(caio, id, { profession: "Arquiteta" })).status).toBe(200);
+  }
+  // The two numbers do differ for who may know it.
+  expect((await change(bruno, empty.id, cpf(known))).status).toBe(422);
+  expect((await change(bruno, empty.id, cpf(newCpf()))).status).toBe(200);
+});
+
 test("an individual account sees no ownership, and its broker sees every customer", async ({ context, newContext }) => {
   await signUpOwner(context, "Ana");
   const broker = await newContext();

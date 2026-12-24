@@ -19,7 +19,8 @@ export const resetLimits = () =>
 /** Tests that run side by side share the IP too, and together they pass its limit of sign-ups. */
 export const resetSignUpsOfTheIp = () =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-qc",
-    "DELETE FROM auth.rate_limits WHERE scope IN ('sign_ups_per_ip', 'codes_per_ip')");
+    // The whole table at once: row by row it could cross with a request that holds the row of the IP.
+    "BEGIN; LOCK TABLE auth.rate_limits IN EXCLUSIVE MODE; DELETE FROM auth.rate_limits WHERE scope IN ('sign_ups_per_ip', 'codes_per_ip'); COMMIT");
 
 type TermMove = [requestId: string, term: "contest_until" | "attach_until", to: "today" | "yesterday"];
 
