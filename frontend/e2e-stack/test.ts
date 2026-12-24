@@ -75,15 +75,17 @@ async function ok<Body>(...request: Parameters<typeof call>) {
   return body;
 }
 
+export const signUpBody = ({ name, email, phone, password }: Person) => ({
+  name,
+  email,
+  phone,
+  password,
+  terms: true,
+  terms_version: legalVersion.number,
+});
+
 export async function signUp(context: BrowserContext, person: Person) {
-  await ok(context, "POST", "/sign-ups", {
-    name: person.name,
-    email: person.email,
-    phone: person.phone,
-    password: person.password,
-    terms: true,
-    terms_version: legalVersion.number,
-  });
+  await ok(context, "POST", "/sign-ups", signUpBody(person));
   await ok(context, "POST", "/sign-ups/current/email/confirm", { code: await emailCode(person.email) });
   await ok(context, "POST", "/sign-ups/current/phone/confirm", { code: await whatsAppCode(person.phone) });
 }

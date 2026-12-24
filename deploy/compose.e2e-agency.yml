@@ -1,6 +1,6 @@
 # Apart from compose.e2e.yml because the workflow builds the images from that one with bake, which cannot follow `extends` here.
 services:
-  # The same API with agencies on, which stay off for the web. Only `signUpAgency` calls it, to create one.
+  # The same API with agencies on and sign-ups closed, the opposite of the one behind the web. Only `signUpAgency` and `sign-up-switch.spec.ts` call it.
   api-agency:
     extends:
       file: compose.dev.yml
@@ -12,5 +12,6 @@ services:
     environment:
       TRUSTED_PROXIES: 10.231.78.10/32
       AGENCY_CREATION_ENABLED: "true"
+      SIGN_UP_OPEN: "false"
     ports: !override
       - "127.0.0.1:${AGENCY_API_PORT:-8081}:8080"

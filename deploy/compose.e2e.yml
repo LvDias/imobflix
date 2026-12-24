@@ -18,6 +18,7 @@ services:
     environment:
       TRUSTED_PROXIES: 10.231.78.10/32
       AGENCY_CREATION_ENABLED: "false"
+      SIGN_UP_OPEN: "true"
   web:
     container_name: !reset null
     image: imobflix-web:e2e
