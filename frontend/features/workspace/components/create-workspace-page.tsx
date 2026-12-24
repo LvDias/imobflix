@@ -7,7 +7,7 @@ import { z } from "zod";
 import { DocumentField } from "@/components/shared/document-field";
 import { documentLabels, invalidDocument, isValidDocument } from "@/components/shared/document-number";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, retryAdvice } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { PageHeader } from "@/components/shared/page-header";
@@ -20,7 +20,6 @@ import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
 import { replaceDocument, signInPath, signOut, useCurrentUser } from "@/lib/session";
 import { useCreateWorkspace } from "../api/use-create-workspace";
-import { profilePath } from "./profile-path";
 
 const name = z
   .string()
@@ -83,7 +82,7 @@ export function CreateWorkspacePage() {
       />
       {error && !signedOut && !user ? (
         <ErrorState
-          description="Verifique sua conexão e tente novamente."
+          description={retryAdvice(error)}
           onRetry={() => void refetch()}
           retrying={isFetching}
         />
@@ -163,7 +162,7 @@ function WorkspaceForm({
       if (refused.success) setError(refused.data, { message: failure.detail?.message }, { shouldFocus: true });
       return;
     }
-    replaceDocument(profilePath, "Conta criada. Agora complete seu perfil.");
+    replaceDocument("/", "Conta criada.");
   });
 
   return (

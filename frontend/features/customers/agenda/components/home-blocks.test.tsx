@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HomePage } from "@/features/home/components/home-page";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
+import { heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
 import { BirthdaysBlock, FirstCustomer, StoppedDealsBlock, TodayBlock } from "./home-blocks";
 import { ana, birthday, followUp, pageOf, serveFollowUps, stoppedDeal } from "./test-support";
@@ -86,15 +87,41 @@ describe("Início", () => {
     expect(await screen.findByRole("region", { name: "Para hoje (2)" })).toBeInTheDocument();
     expect(await screen.findByRole("region", { name: "Aniversários de hoje (1)" })).toBeInTheDocument();
     fails = false;
-    await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
     expect(await screen.findByRole("region", { name: "Negócios parados (7)" })).toBeInTheDocument();
   });
 
   it("invites who has no customer yet", async () => {
     contacts = [];
+    serveFollowUps(() => []);
+    server.use(
+      http.get("*/api/contacts/birthdays", ({ request }) => pageOf(request, [])),
+      http.get("*/api/deals", ({ request }) => pageOf(request, [])),
+    );
+    open([permission, "customer:write"]);
+    const start = within(await screen.findByRole("region", { name: "Comece pelo primeiro cliente" }));
+    expect(start.getByRole("link", { name: "Novo negócio" })).toHaveAttribute("href", "/negocios?novo=1");
+    for (const name of [/^Para hoje/, /^Negócios parados/, /^Aniversários/]) {
+      expect(screen.queryByRole("region", { name })).not.toBeInTheDocument();
+    }
+  });
+
+  it("says that all is done only after knowing that there are customers", async () => {
+    serveFollowUps(() => []);
+    const { held, release } = heldRequest();
+    server.use(http.get("*/api/contacts", ({ request }) => held.then(() => pageOf(request, contacts))));
     open();
-    expect(await screen.findByText("Comece pelo primeiro cliente")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Novo negócio" })).toHaveAttribute("href", "/negocios");
+    await screen.findByRole("region", { name: "Negócios parados (7)" });
+    expect(screen.queryByText("Tudo em dia. Nada para hoje.")).not.toBeInTheDocument();
+    release();
+    expect(await screen.findByText("Tudo em dia. Nada para hoje.")).toBeInTheDocument();
+  });
+
+  it("offers nothing to who cannot register", async () => {
+    contacts = [];
+    open();
+    expect(await screen.findByRole("region", { name: "Nenhum cliente ainda" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Novo negócio" })).not.toBeInTheDocument();
   });
 
   it("asks for nothing when the role has no block", () => {

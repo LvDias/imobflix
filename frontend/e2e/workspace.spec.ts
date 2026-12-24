@@ -247,12 +247,12 @@ test("creating the workspace leads to the profile with one notice, by keyboard a
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Criar conta" })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL("/configuracoes/perfil?etapa=identificacao");
-  await expect(page.getByText("Conta criada. Agora complete seu perfil.")).toBeVisible();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByText("Conta criada.")).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(page.getByText("Conta criada. Agora complete seu perfil.")).toHaveCount(0);
+  await expect(page.getByText("Conta criada.")).toHaveCount(0);
 });
 
 test("trying again after a lost answer leads into the workspace created", async ({ page }) => {

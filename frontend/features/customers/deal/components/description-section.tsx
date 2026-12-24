@@ -1,11 +1,12 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { FormField } from "@/components/shared/form-field";
-import { LeaveDialog } from "@/components/shared/leave-dialog";
+import { LeaveDialog, useLeaveGuard } from "@/components/shared/leave-dialog";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -75,7 +76,9 @@ function DescriptionForm({
   onReload: () => Promise<unknown>;
 }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const router = useRouter();
   const [asking, setAsking] = useState(false);
+  const [exit, setExit] = useState<string>();
   const [failure, setFailure] = useState<Error>();
   const { update } = useDealWrites(deal.id);
   const form = useForm({
@@ -83,6 +86,8 @@ function DescriptionForm({
     defaultValues: { description: deal.description ?? "" },
   });
   const { errors, isDirty, isSubmitting } = form.formState;
+
+  useLeaveGuard(isDirty, setExit);
 
   const submit = form.handleSubmit(async ({ description }) => {
     setFailure(undefined);
@@ -127,9 +132,15 @@ function DescriptionForm({
         </Button>
       </div>
       <LeaveDialog
-        open={asking}
-        onStay={() => setAsking(false)}
-        onLeave={onClose}
+        open={asking || exit !== undefined}
+        onStay={() => {
+          setAsking(false);
+          setExit(undefined);
+        }}
+        onLeave={() => {
+          onClose();
+          if (exit) router.push(exit);
+        }}
         fallbackFocus={cancelRef}
         title="Descartar o que você digitou?"
         description="O que você digitou será perdido."

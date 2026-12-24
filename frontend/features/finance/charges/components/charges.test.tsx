@@ -10,6 +10,7 @@ import { HomePage } from "@/features/home/components/home-page";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { ChargesPage } from "./charges-page";
+import { FirstStepsBook } from "../../shared/components/first-steps-book";
 import { ChargesBlock } from "./home-block";
 
 type Schemas = components["schemas"];
@@ -156,7 +157,7 @@ const type = async (label: string | RegExp, value: string) => {
 };
 const region = (name: string) => screen.findByRole("region", { name });
 
-describe("Avisos", () => {
+describe("Cobranças", () => {
   it("groups the charges, keeps the totals apart and hides the ended ones", async () => {
     charges = [
       charge("Aluguel", late),
@@ -613,7 +614,7 @@ describe("Cobranças a vencer", () => {
     const block = await region("Cobranças a vencer (7)");
     expect(within(block).getByRole("listitem")).toHaveTextContent("Venceu em 10/10/2026");
     expect(within(block).getByText("Empresa Exemplo")).toBeInTheDocument();
-    expect(within(block).getByRole("link", { name: "Ver todos (7)" })).toHaveAttribute(
+    expect(within(block).getByRole("link", { name: /^Empresa Exemplo \(\d+\)$/ })).toHaveAttribute(
       "href",
       "/financeiro/avisos?livro=empresa",
     );
@@ -634,8 +635,23 @@ describe("Cobranças a vencer", () => {
     const block = await region("Cobranças a vencer");
     expect(await within(block).findByRole("alert")).toHaveTextContent("Não foi possível carregar.");
     fails = false;
-    await press("Tentar de novo");
+    await press("Tentar novamente");
     expect(await region("Cobranças a vencer (1)")).toHaveTextContent("Aluguel");
+  });
+
+  it("counts them all in the link of the only book", async () => {
+    notices.meta.total = 7;
+    openHome();
+    expect(await screen.findByRole("link", { name: "Ver todas (7)" })).toBeInTheDocument();
+  });
+
+  it("invites who can create books, and has none, to the first one", async () => {
+    notices = { data: [], meta: { page: 1, per_page: 5, total: 0 }, books: [] };
+    open(<FirstStepsBook />, "");
+    expect(await screen.findByRole("link", { name: "Criar livro" })).toHaveAttribute(
+      "href",
+      "/financeiro/ajustes?secao=livros&novo=1",
+    );
   });
 
   it("is not there for who has no book", async () => {

@@ -18,7 +18,14 @@ export function ChargesBlock() {
   const { href } = useFinanceAddress();
   const { data: notices = [], meta, books = [] } = query.data ?? {};
   const paying = books.find(({ book }) => book.id === sheet.shown?.charge?.book_id)?.book;
-  const [first] = notices;
+  const total = meta?.total ?? 0;
+  // Each link opens one book, so with several each one tells its own number.
+  const links = books
+    .filter(({ count }) => count > 0)
+    .map(({ book, count }) => ({
+      id: book.id,
+      text: books.length > 1 ? `${book.name} (${count})` : total > notices.length ? `Ver todas (${total})` : "Ver todas",
+    }));
 
   if (query.data && books.length === 0) return null;
   return (
@@ -30,12 +37,16 @@ export function ChargesBlock() {
         query={query}
         headingRef={headingRef}
         action={
-          first && (
-            <Button asChild variant="outline" className="h-11 md:h-9">
-              <Link href={href("/financeiro/avisos", { livro: first.book.id })}>
-                {meta && meta.total > notices.length ? `Ver todos (${meta.total})` : "Ver todos os avisos"}
-              </Link>
-            </Button>
+          links.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {links.map(({ id, text }) => (
+                <Button key={id} asChild variant="outline" className="h-auto min-h-11 whitespace-normal md:min-h-9">
+                  <Link href={href("/financeiro/avisos", { livro: id })} className="wrap-anywhere">
+                    {text}
+                  </Link>
+                </Button>
+              ))}
+            </div>
           )
         }
       >

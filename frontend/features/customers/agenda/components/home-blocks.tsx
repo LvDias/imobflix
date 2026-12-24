@@ -1,14 +1,14 @@
 "use client";
 
-import { Hourglass, UserRoundPlus } from "lucide-react";
+import { Hourglass } from "lucide-react";
 import Link from "next/link";
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import { businessDate } from "@/components/shared/business-date";
-import { EmptyState } from "@/components/shared/empty-state";
 import { HomeBlock } from "@/components/shared/home-block";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
+import { useHasNoContacts } from "@/features/customers/shared/api/use-no-contacts";
 import { useStageNames } from "@/features/customers/shared/api/use-stage-names";
 import { DealLink } from "@/features/customers/shared/components/deal-link";
 import { FollowUpItem } from "@/features/customers/shared/components/follow-up-item";
@@ -18,7 +18,6 @@ import {
   homeItems,
   useBirthdays,
   useFollowUpsForHome,
-  useHasNoContacts,
   useStoppedDeals,
 } from "../api/use-agenda";
 import { BirthdayItem } from "./birthday-item";
@@ -32,15 +31,24 @@ function BlockLink({ href, children }: { href: string; children: string }) {
   );
 }
 
+// Without a customer there is no routine to talk about: an empty block gives its place to FirstCustomer, and says nothing
+// until that is known.
+function useRoutine(total: number | undefined) {
+  const { data: noContacts, isPending } = useHasNoContacts(true);
+  return { count: total === 0 && isPending ? undefined : total, hidden: Boolean(noContacts) && !total };
+}
+
 export function TodayBlock() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useFollowUpsForHome();
   const source = useFollowUpSource();
+  const { count, hidden } = useRoutine(query.data?.meta.total);
+  if (hidden) return null;
   return (
     <FollowUpProvider source={source}>
       <HomeBlock
         title="Para hoje"
-        count={query.data?.meta.total}
+        count={count}
         empty="Tudo em dia. Nada para hoje."
         query={query}
         headingRef={headingRef}
@@ -61,10 +69,12 @@ export function StoppedDealsBlock() {
   const listRef = useRef<HTMLUListElement>(null);
   const deals = useStoppedDeals();
   const stages = useStageNames();
+  const { count, hidden } = useRoutine(stages.data && deals.data?.total);
+  if (hidden) return null;
   return (
     <HomeBlock
       title="Negócios parados"
-      count={stages.data && deals.data?.total}
+      count={count}
       empty="Nenhum negócio parado."
       query={{
         isLoadingError: deals.isLoadingError || stages.isLoadingError,
@@ -104,10 +114,12 @@ export function BirthdaysBlock() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useBirthdays();
   const today = query.data?.filter(({ birthday_on }) => birthday_on === businessDate());
+  const { count, hidden } = useRoutine(today?.length);
+  if (hidden) return null;
   return (
     <HomeBlock
       title="Aniversários de hoje"
-      count={today?.length}
+      count={count}
       empty="Ninguém faz aniversário hoje."
       query={query}
       headingRef={headingRef}
@@ -122,22 +134,33 @@ export function BirthdaysBlock() {
   );
 }
 
-export function FirstCustomer() {
+export function FirstCustomer({ children }: { children?: React.ReactNode }) {
+  const id = useId();
   const { data: user } = useCurrentUser();
-  const { data: noContacts } = useHasNoContacts(Boolean(user?.workspace?.permissions.includes("customer:read")));
+  const can = (permission: string) => Boolean(user?.workspace?.permissions.includes(permission));
+  const { data: noContacts } = useHasNoContacts(can("customer:read"));
   if (!noContacts) return null;
+  const canRegister = can("customer:write");
   return (
-    <Card className="p-4">
-      <EmptyState
-        icon={UserRoundPlus}
-        title="Comece pelo primeiro cliente"
-        description="Com nome e WhatsApp ele já entra no quadro."
-        action={
-          <Button asChild className="h-11 md:h-9">
-            <Link href="/negocios">Novo negócio</Link>
+    <section aria-labelledby={id}>
+      <Card className="gap-4 p-4">
+        <div className="space-y-1">
+          <h2 id={id} className="text-base font-semibold">
+            {canRegister ? "Comece pelo primeiro cliente" : "Nenhum cliente ainda"}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {canRegister
+              ? "Com nome e WhatsApp ele já entra no quadro."
+              : "Os clientes desta conta aparecem aqui."}
+          </p>
+        </div>
+        {canRegister && (
+          <Button asChild className="h-11 md:self-start">
+            <Link href="/negocios?novo=1">Novo negócio</Link>
           </Button>
-        }
-      />
-    </Card>
+        )}
+        <div className="border-t pt-2 empty:hidden">{children}</div>
+      </Card>
+    </section>
   );
 }

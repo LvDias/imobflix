@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { findMatches, searchContacts } from "@/features/customers/shared/api/contacts";
+import { useStartsWithNobody } from "@/features/customers/shared/api/use-no-contacts";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
 import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/components/ownership-field";
@@ -43,11 +44,12 @@ export function NewDealForm({
   const saidLate = useLateFailure();
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
   const noOwnership = useOwnershipStart();
+  const nobody = useStartsWithNobody();
   const form = useForm<z.input<typeof newDealSchema>>({
     resolver: zodResolver(newDealSchema),
     defaultValues: {
       contact: customer,
-      registering: false,
+      registering: nobody && !customer,
       name: "",
       whatsapp: "",
       ownership: noOwnership,
@@ -138,9 +140,11 @@ export function NewDealForm({
                 choose({ contact: { id, name }, registering: false });
                 requestAnimationFrame(() => setFocus("property_title"));
               }}
-              onCreate={() => {
+              onCreate={(typed) => {
                 choose({ contact: null, registering: true });
-                requestAnimationFrame(() => setFocus("name"));
+                setValue("name", typed.name, { shouldDirty: true });
+                setValue("whatsapp", typed.whatsapp, { shouldDirty: true });
+                requestAnimationFrame(() => setFocus(typed.name ? "whatsapp" : "name"));
               }}
             />
           )}
@@ -166,17 +170,19 @@ export function NewDealForm({
             )}
           />
           <OwnershipField control={control} />
-          <Button
-            variant="outline"
-            type="button"
-            className="h-11 md:h-9"
-            onClick={() => {
-              choose({ contact: null, registering: false });
-              requestAnimationFrame(() => setFocus("contact"));
-            }}
-          >
-            Buscar cliente cadastrado
-          </Button>
+          {!nobody && (
+            <Button
+              variant="outline"
+              type="button"
+              className="h-11 md:h-9"
+              onClick={() => {
+                choose({ contact: null, registering: false });
+                requestAnimationFrame(() => setFocus("contact"));
+              }}
+            >
+              Buscar cliente cadastrado
+            </Button>
+          )}
         </>
       )}
       <Controller

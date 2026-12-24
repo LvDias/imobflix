@@ -57,8 +57,8 @@ describe("publishing summary", () => {
   it("links to the exact field of each missing item, even in another step", async () => {
     serve(newProfile);
     renderPage();
-    expect(await screen.findByText("Faltam 4 itens para publicar imóveis")).toBeInTheDocument();
-    expect(screen.getByText("Você pode usar o restante do sistema normalmente.")).toBeInTheDocument();
+    expect(await screen.findByText("Faltam 4 itens no seu perfil")).toBeInTheDocument();
+    expect(screen.getByText("Você pode usar o sistema normalmente. Eles serão pedidos quando der para publicar imóveis.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("link", { name: "Foto" }));
     expect(screen.getByRole("button", { name: "Escolher foto" })).toHaveFocus();
     await userEvent.click(screen.getByRole("link", { name: "Endereço" }));
@@ -72,7 +72,7 @@ describe("publishing summary", () => {
   it("says when nothing is missing", async () => {
     serve(savedProfile);
     renderPage();
-    expect(await screen.findByText("Seu perfil tem tudo o que é preciso para publicar.")).toBeInTheDocument();
+    expect(await screen.findByText("Seu perfil está completo.")).toBeInTheDocument();
   });
 
   const internNote = "O CRECI de estagiário não permite anunciar em nome próprio.";
@@ -89,7 +89,7 @@ describe("publishing summary", () => {
       missing_publishing_items: ["creci"],
     });
     renderPage("?etapa=creci");
-    expect(await screen.findByText("Falta 1 item para publicar imóveis")).toBeInTheDocument();
+    expect(await screen.findByText("Falta 1 item no seu perfil")).toBeInTheDocument();
     expect(screen.getAllByText(note)).toHaveLength(2);
     expect(screen.getByLabelText(field)).toHaveAccessibleDescription(expect.stringContaining(note));
     await userEvent.click(within(screen.getByText(note, { selector: "p" }).closest("li")!).getByRole("link"));
@@ -200,7 +200,7 @@ describe("saving", () => {
   });
 
   it.each([
-    [500, "Não foi possível concluir. Verifique sua conexão e tente de novo."],
+    [500, "Não foi possível concluir. O problema é nosso, não da sua conexão. Tente de novo em alguns minutos."],
     [403, "Você não tem permissão para fazer isso."],
   ])("keeps what was typed when the API answers %i", async (status, text) => {
     serve(newProfile);
@@ -272,7 +272,7 @@ describe("SettingsWithProfile", () => {
     server.use(http.get("*/api/me", () => HttpResponse.json({ data: me })));
     serve(newProfile);
     const { unmount } = renderSettings();
-    expect(await screen.findByText("Faltam 4 itens para publicar imóveis.")).toBeInTheDocument();
+    expect(await screen.findByText("Faltam 4 itens no seu perfil.")).toBeInTheDocument();
     unmount();
     server.use(http.get(profileUrl, () => refuse(500)));
     renderSettings();

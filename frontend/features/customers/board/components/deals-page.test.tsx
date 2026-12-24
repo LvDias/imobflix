@@ -244,7 +244,7 @@ describe("DealsPage", () => {
       await stageRegion("Visita");
       await userEvent.click(button("Mover negócio de Cliente a"));
       arrive(HttpResponse.json({ error: { code: "not_found", message: "x", field: null } }, { status: 404 }));
-      await userEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
       await waitFor(() => expect(reads).toBe(2));
       expect(screen.getByRole("heading", { name: "Mover negócio de Cliente a" })).toHaveFocus();
       stagesArrive();
@@ -351,7 +351,7 @@ describe("DealsPage", () => {
     await userEvent.type(await sheet.findByLabelText("Valor em reais (opcional)"), "350.000");
     await userEvent.click(sheet.getByRole("radio", { name: "Vender" }));
     found = true;
-    await userEvent.click(sheet.getByRole("button", { name: "Tentar de novo" }));
+    await userEvent.click(sheet.getByRole("button", { name: "Tentar novamente" }));
     expect(await sheet.findByText("Bia Inventada")).toBeInTheDocument();
     expect(sheet.getByLabelText("Valor em reais (opcional)")).toHaveValue("350.000,00");
     expect(sheet.getByRole("radio", { name: "Vender" })).toBeChecked();
@@ -415,6 +415,19 @@ describe("DealsPage", () => {
     expect(region.getByRole("button", { name: "Adicionar negócio em Visita" })).toHaveFocus();
   });
 
+  it("asks before throwing away a person typed in the quick creation", async () => {
+    open();
+    const region = within(await stageRegion("Visita"));
+    await userEvent.click(region.getByRole("button", { name: "Adicionar negócio em Visita" }));
+    await userEvent.type(region.getByLabelText("Nome"), "Bia");
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(await screen.findByRole("button", { name: "Continuar editando" }));
+    expect(region.getByLabelText("Nome")).toHaveValue("Bia");
+    await userEvent.click(region.getByRole("button", { name: "Cancelar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    await waitFor(() => expect(region.getByRole("button", { name: "Adicionar negócio em Visita" })).toHaveFocus());
+  });
+
   it("in an agency, asks who brought the customer each time one is registered", async () => {
     const bodies: unknown[] = [];
     let matches: unknown[] = [];
@@ -460,7 +473,7 @@ describe("DealsPage", () => {
     expect(sheet.queryByRole("radio", { name: "Eu trouxe" })).not.toBeInTheDocument();
     await startRegistering();
     expect(sheet.getByRole("radio", { name: "Eu trouxe" })).not.toBeChecked();
-    await fill(sheet.getByLabelText("Nome"), "Dora Nova");
+    await fill(sheet.getByLabelText("Nome"), " Nova");
     await fill(sheet.getByLabelText("WhatsApp"), "62999990001");
     await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
     expect(await sheet.findByText("Diga quem trouxe este cliente.")).toBeInTheDocument();
@@ -578,7 +591,7 @@ describe("DealsPage", () => {
     expect(await within(region).findByText("Não foi possível carregar mais.")).toBeInTheDocument();
     expect(within(region).getByText("Mostrando 30 de 40")).toBeInTheDocument();
     expect(region.querySelector('[data-deal]:focus')).toBeNull();
-    await userEvent.click(within(region).getByRole("button", { name: "Tentar de novo" }));
+    await userEvent.click(within(region).getByRole("button", { name: "Tentar novamente" }));
     await waitFor(() => expect(region.querySelector('[data-deal="30"]')).toHaveFocus());
     expect(within(region).queryByText("Não foi possível carregar mais.")).not.toBeInTheDocument();
   });

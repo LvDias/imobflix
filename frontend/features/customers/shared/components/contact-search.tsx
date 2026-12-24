@@ -5,6 +5,7 @@ import { UserRoundPlus } from "lucide-react";
 import { useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { FormField } from "@/components/shared/form-field";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { profileLabels, type ContactProfile } from "./contact-profiles";
 import { useCanSeeDocuments } from "./identity-fields";
@@ -14,6 +15,19 @@ import { searchRefusal, toContactQuery, type ContactQuery } from "./private-sear
 
 export type FoundContact = { id: string; name: string; whatsapp: string; profiles: ContactProfile[] };
 export type SearchContacts = (query: ContactQuery, signal: AbortSignal) => Promise<FoundContact[]>;
+
+// What was typed in the search and goes along to the registration.
+export type TypedPerson = { name: string; whatsapp: string };
+
+function typedPerson(text: string, refused: boolean): TypedPerson {
+  const nothing = { name: "", whatsapp: "" };
+  // A document, whole or not, and an e-mail have no field there.
+  if (refused || text.includes("@") || !("text" in toContactQuery(text))) return nothing;
+  if (/\p{L}/u.test(text)) return { ...nothing, name: text };
+  const digits = text.replace(/\D/g, "");
+  if (/^\+[\d\s()-]+$/.test(text)) return { ...nothing, whatsapp: `+${digits}` };
+  return /^\d{10,11}$/.test(digits) ? { ...nothing, whatsapp: `+55${digits}` } : nothing;
+}
 
 const maxResults = 5;
 const rowClass =
@@ -29,13 +43,15 @@ export function ContactSearch({
   onPick,
   onCreate,
   participantIds = [],
+  whenNobody,
   error,
   ref,
 }: {
   search: SearchContacts;
   onPick: (contact: FoundContact) => void;
-  onCreate?: () => void;
+  onCreate?: (typed: TypedPerson) => void;
   participantIds?: string[];
+  whenNobody?: React.ReactNode;
   error?: string;
   ref?: React.Ref<HTMLInputElement>;
 }) {
@@ -86,6 +102,7 @@ export function ContactSearch({
         {refused}
         {searching && settled && query.isSuccess && resultText(query.data.length)}
       </p>
+      {searching && settled && query.data?.length === 0 && whenNobody}
       {searching && query.isError && (
         <LoadFailure
           retrying={query.isFetching}
@@ -98,7 +115,7 @@ export function ContactSearch({
         </LoadFailure>
       )}
       {searching && !query.isError && !results && <LoadingRows />}
-      {searching && !query.isError && results && (results.length > 0 || onCreate) && (
+      {searching && !query.isError && results && results.length > 0 && (
         <ul aria-label="Clientes encontrados" aria-busy={!settled} className="divide-y rounded-md border">
           {results.map((contact) => (
             <li key={contact.id}>
@@ -109,17 +126,18 @@ export function ContactSearch({
               />
             </li>
           ))}
-          {onCreate && (
-            <li>
-              <button type="button" className={rowClass} onClick={onCreate}>
-                <span className="flex items-center gap-2 text-sm font-semibold">
-                  <UserRoundPlus className="size-4" aria-hidden />
-                  Cadastrar novo cliente
-                </span>
-              </button>
-            </li>
-          )}
         </ul>
+      )}
+      {onCreate && (
+        <Button
+          variant="outline"
+          type="button"
+          className="h-11 md:h-9"
+          onClick={() => onCreate(typedPerson(wanted, Boolean(refused)))}
+        >
+          <UserRoundPlus aria-hidden />
+          Cadastrar novo cliente
+        </Button>
       )}
     </div>
   );

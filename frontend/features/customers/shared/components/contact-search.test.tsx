@@ -25,17 +25,40 @@ describe("ContactSearch", () => {
     expect(onPick).toHaveBeenCalledWith(bia);
   });
 
-  it("shows at most 5 and offers a new customer last", async () => {
+  it.each([
+    ["Maria Souza", { name: "Maria Souza", whatsapp: "" }],
+    ["(62) 90000-0000", { name: "", whatsapp: "+5562900000000" }],
+    ["+351 912 345 678", { name: "", whatsapp: "+351912345678" }],
+    ["529.982.247-25", { name: "", whatsapp: "" }],
+    ["52998224725", { name: "", whatsapp: "" }],
+    ["Bia 529.982.247-25", { name: "", whatsapp: "" }],
+    ["bia@exemplo.com", { name: "", whatsapp: "" }],
+    ["", { name: "", whatsapp: "" }],
+  ])("always offers a new customer, and hands over what was typed: %s", async (typed, person) => {
+    const onCreate = vi.fn();
+    renderSignedIn(
+      <ContactSearch
+        search={async () => {
+          throw new Error("rede");
+        }}
+        onPick={() => {}}
+        onCreate={onCreate}
+      />,
+    );
+    if (typed) await userEvent.type(field(), typed);
+    await userEvent.click(screen.getByRole("button", { name: "Cadastrar novo cliente" }));
+    expect(onCreate).toHaveBeenCalledExactlyOnceWith(person);
+  });
+
+  it("shows at most 5 and offers a new customer below them", async () => {
     const people = Array.from({ length: 7 }, (_, index) => ({ ...bia, id: String(index), name: `Pessoa ${index}` }));
     const onCreate = vi.fn();
     renderSignedIn(<ContactSearch search={async () => people} onPick={() => {}} onCreate={onCreate} />);
     await userEvent.type(field(), "pessoa");
     const list = await screen.findByRole("list", { name: "Clientes encontrados" });
-    const buttons = within(list).getAllByRole("button");
-    expect(buttons).toHaveLength(6);
-    await userEvent.click(buttons[5]);
-    expect(buttons[5]).toHaveTextContent("Cadastrar novo cliente");
-    expect(onCreate).toHaveBeenCalledOnce();
+    expect(within(list).getAllByRole("button")).toHaveLength(5);
+    const create = screen.getByRole("button", { name: "Cadastrar novo cliente" });
+    expect(list.compareDocumentPosition(create)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it("does not let someone already in the deal be picked", async () => {
@@ -49,7 +72,7 @@ describe("ContactSearch", () => {
     const search = vi.fn<SearchContacts>().mockRejectedValueOnce(new Error("rede")).mockResolvedValue([]);
     renderSignedIn(<ContactSearch search={search} onPick={() => {}} />);
     await userEvent.type(field(), "zé");
-    await userEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
     expect(await screen.findByText("Nenhum cliente encontrado.")).toBeInTheDocument();
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
     expect(field()).toHaveFocus();
