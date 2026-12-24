@@ -161,6 +161,8 @@ function AnonymizeForm({
   // The agencies this customer came from. Empty for any other customer.
   const arrivedFrom = preview.arrived_from;
   const erasesProperties = preview.properties.some(({ has_other_owners }) => !has_other_owners);
+  const hasAuthorizations = preview.erased_property_authorizations.length + preview.kept_property_authorizations.length > 0;
+  const keepsFiles = preview.kept_property_files.length + preview.kept_property_photos.length > 0;
   const fieldRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -223,7 +225,7 @@ function AnonymizeForm({
       )}
       <div className="space-y-4 text-sm">
         <WhatIsErased id={id} deals={preview.deals_with_other_people} />
-        <WhatHappensToProperties id={`${id}-properties`} properties={preview.properties} />
+        <WhatHappensToProperties id={`${id}-properties`} preview={preview} />
         <p>Negócios de que esta pessoa já saiu não aparecem aqui e podem ainda citar o nome dela.</p>
         <p id={`${id}-again`}>
           Confira também se a pessoa está em Clientes ou em Removidos com outro cadastro.
@@ -269,7 +271,7 @@ function AnonymizeForm({
             <Input
               {...control}
               {...form.register("name")}
-              aria-describedby={[control["aria-describedby"], id, erasesProperties && `${id}-properties`, `${id}-again`].filter(Boolean).join(" ")}
+              aria-describedby={[control["aria-describedby"], id, erasesProperties && `${id}-properties`, hasAuthorizations && `${id}-properties-authorizations`, keepsFiles && `${id}-properties-files`, `${id}-again`].filter(Boolean).join(" ")}
               autoComplete="off"
               spellCheck={false}
               readOnly={pending}

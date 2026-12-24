@@ -30,6 +30,7 @@ import { removedKey, removedPerPage, useRemovedContacts, type RemovedContact } f
 import { AnonymizeSheet } from "./anonymize-sheet";
 import { ExportSheet } from "./export-sheet";
 import { removedCustomers } from "./use-final-write";
+import { WhatHappensToProperties } from "./what-happens-to-properties";
 import { WhatIsErased } from "./what-is-erased";
 
 const headingRef = {
@@ -248,7 +249,12 @@ export function RemovedPage({ children }: { children?: React.ReactNode }) {
       )}
       {person?.takes_a_request && (
         <AskErasureSheet contact={person} isRemoved control={{ ...asking, sheet: readingAgain(asking) }}>
-          {(id, deals) => <WhatIsErased id={id} deals={deals} />}
+          {(id, preview) => (
+            <>
+              <WhatIsErased id={id} deals={preview.deals_with_other_people} />
+              <WhatHappensToProperties id={`${id}-properties`} preview={preview} />
+            </>
+          )}
         </AskErasureSheet>
       )}
     </div>

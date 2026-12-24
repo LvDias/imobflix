@@ -3,7 +3,7 @@
 import { useRef } from "react";
 import { useFiles } from "@/features/customers/shared/api/use-files";
 import { DealLink } from "@/features/customers/shared/components/deal-link";
-import { DocumentUpload } from "@/features/customers/shared/components/document-upload";
+import { DocumentUpload, documentKindLabels } from "@/features/customers/shared/components/document-upload";
 import { FileList } from "@/features/customers/shared/components/file-list";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
@@ -47,7 +47,7 @@ export function FilesBlock({
               }
             />
             <div className="border-t pt-4">
-              <DocumentUpload savedCount={files.length} upload={uploadTo({ contact_id: contactId })} />
+              <DocumentUpload kinds={documentKindLabels} savedCount={files.length} upload={uploadTo({ contact_id: contactId })} />
             </div>
           </>
         )}
