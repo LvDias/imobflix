@@ -21,6 +21,7 @@ import { shownTitle } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { removedPerPage, useRemovedProperties, useRestore, type RemovedProperty } from "../../shared/api/use-removed";
+import { formatPlace } from "../../shared/format";
 
 const headingRef = {
   get current() {
@@ -138,7 +139,7 @@ function RemovedRow({ property }: { property: RemovedProperty }) {
       <div className="min-w-0 space-y-1 text-sm">
         <p className="font-semibold wrap-anywhere">{title}</p>
         <p className="wrap-anywhere">
-          <span className="tabular-nums">{code}</span> · {district}, {city}
+          <span className="tabular-nums">{code}</span> · {formatPlace({ district, city })}
         </p>
         <p className="text-muted-foreground wrap-anywhere">
           Removido em <time dateTime={removed_at}>{formatDay(localDateTime(removed_at).date)}</time> por{" "}

@@ -21,7 +21,13 @@ import type { Customer } from "../schemas/property";
 import { NewOwnerForm } from "./new-owner-form";
 import { PropertySheet } from "./property-form";
 
-type Section = { id: string; title: string; property: Property };
+type Section = {
+  id: string;
+  title: string;
+  property: Property;
+  // How to go where an owner is added, while there is none. Null when nothing is missing or it is not known.
+  onMissing?: (id: string, solve: (() => void) | null) => void;
+};
 
 const rowId = (contactId: string) => `proprietario-${contactId}`;
 
@@ -30,10 +36,20 @@ export function OwnersSection(section: Section) {
   return canSeeCustomers ? <Owners {...section} /> : null;
 }
 
-function Owners({ property, ...section }: Section) {
+function Owners({ property, onMissing, ...section }: Section) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = usePropertyOwners(property);
   const canEdit = usePropertyAccess().canWrite;
+  const addRef = useRef<HTMLButtonElement>(null);
+  const isMissing = canEdit && !query.isError && query.data?.owners.length === 0;
+  const { id } = section;
+
+  useEffect(() => {
+    if (!isMissing || !onMissing) return;
+    onMissing(id, () => addRef.current?.focus());
+    return () => onMissing(id, null);
+  }, [id, isMissing, onMissing]);
+
   return (
     <RecordSection {...section} headingRef={headingRef}>
       <RecordBlock query={query} headingRef={headingRef} what="os proprietários">
@@ -42,6 +58,7 @@ function Owners({ property, ...section }: Section) {
             data={data}
             property={property}
             canEdit={canEdit}
+            addRef={addRef}
             headingRef={headingRef}
             reload={async () => (await query.refetch({ throwOnError: true })).data}
           />
@@ -55,12 +72,14 @@ function OwnerList({
   data,
   property,
   canEdit,
+  addRef,
   headingRef,
   reload,
 }: {
   data: PropertyOwners;
   property: Property;
   canEdit: boolean;
+  addRef: React.RefObject<HTMLButtonElement | null>;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   reload: () => Promise<PropertyOwners | undefined>;
 }) {
@@ -68,6 +87,7 @@ function OwnerList({
   const adding = useSheet(headingRef);
   const landingRef = useRef<HTMLElement>(null);
   const [registered, setRegistered] = useState<Customer | null>(null);
+  const [removing, setRemoving] = useState<string>();
   const { setOwners } = usePropertyWrites(property);
 
   useEffect(() => {
@@ -78,6 +98,7 @@ function OwnerList({
 
   async function remove(owner: PropertyOwner, row: HTMLElement) {
     landingRef.current = rowAfter(row) ?? headingRef.current;
+    setRemoving(owner.contact_id);
     try {
       await setOwners(
         property_version,
@@ -90,6 +111,8 @@ function OwnerList({
       toast.error(isStale ? changeNotSaved : failureText(error));
       if (error instanceof ApiError) void reload().catch(() => {});
       return;
+    } finally {
+      setRemoving(undefined);
     }
     toast.success("Proprietário removido do imóvel.");
   }
@@ -103,6 +126,7 @@ function OwnerList({
             <OwnerRow
               key={owner.contact_id}
               owner={owner}
+              removing={removing}
               onRemove={canEdit ? (row) => void remove(owner, row) : undefined}
               landingRef={landingRef}
             />
@@ -114,6 +138,7 @@ function OwnerList({
       )}
       {canEdit && owners.length < maxOwners && (
         <Button
+          ref={addRef}
           variant="outline"
           className="h-11 w-fit md:h-9"
           onClick={(event) => {
@@ -131,10 +156,10 @@ function OwnerList({
             ownerIds={start.owners.map(({ contact_id }) => contact_id)}
             registered={registered}
             onRegistered={setRegistered}
-            onAdd={async (contactId) => {
-              await setOwners(start.property_version, [...start.owners.map(({ contact_id }) => contact_id), contactId]);
-              adding.landOn(() => shownElement(`#${rowId(contactId)}`));
-            }}
+            onAdd={(contactId) =>
+              setOwners(start.property_version, [...start.owners.map(({ contact_id }) => contact_id), contactId])
+            }
+            landingOf={(contactId) => shownElement(`#${rowId(contactId)}`)}
           />
         )}
       </PropertySheet>
@@ -144,10 +169,13 @@ function OwnerList({
 
 function OwnerRow({
   owner: { contact_id, is_removed, name, whatsapp },
+  removing,
   onRemove,
   landingRef,
 }: {
   owner: PropertyOwner;
+  // Whose removal is being saved: nobody else leaves meanwhile, because the version is about to change.
+  removing: string | undefined;
   onRemove?: (row: HTMLElement) => void;
   landingRef: React.RefObject<HTMLElement | null>;
 }) {
@@ -170,8 +198,15 @@ function OwnerRow({
       {onRemove && (
         <ConfirmDialog
           trigger={
-            <Button variant="outline" className="h-11 md:h-9">
-              Tirar deste imóvel<span className="sr-only">: {name}</span>
+            <Button
+              variant="outline"
+              className="h-11 aria-disabled:opacity-50 md:h-9"
+              aria-disabled={removing !== undefined}
+              onClick={(event) => {
+                if (removing !== undefined) event.preventDefault();
+              }}
+            >
+              {removing === contact_id ? "Tirando…" : "Tirar deste imóvel"}<span className="sr-only">: {name}</span>
             </Button>
           }
           title={`Tirar ${name} deste imóvel?`}

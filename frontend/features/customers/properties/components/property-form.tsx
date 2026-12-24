@@ -1,13 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { FieldValues, UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
-import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, useLateFailure, useLeavingSheet } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
 
-export type PropertyFormProps<Data> = { start: Data; onSaved: () => void; onReload: () => Promise<unknown> };
+type Landing = Parameters<SheetControl["landOn"]>[0];
+
+export type PropertyFormProps<Data> = {
+  start: Data;
+  // With `landing`, the focus goes there instead of back to the button that opened the sheet.
+  onSaved: (landing?: Landing) => void;
+  onReload: () => Promise<unknown>;
+};
 
 export function PropertySheet<Data>({
   title,
@@ -24,7 +31,14 @@ export function PropertySheet<Data>({
 }) {
   return (
     <FormSheet title={title} {...control.sheet}>
-      <Snapshot data={data} reload={reload} onSaved={() => control.sheet.onOpenChange(false)}>
+      <Snapshot
+        data={data}
+        reload={reload}
+        onSaved={(landing) => {
+          if (landing) control.landOn(landing);
+          control.sheet.onOpenChange(false);
+        }}
+      >
         {children}
       </Snapshot>
     </FormSheet>
@@ -39,9 +53,10 @@ function Snapshot<Data>({
 }: {
   data: Data;
   reload: () => Promise<Data | undefined>;
-  onSaved: () => void;
+  onSaved: PropertyFormProps<Data>["onSaved"];
   children: (props: PropertyFormProps<Data>) => React.ReactNode;
 }) {
+  const id = useId();
   const [start, setStart] = useState({ data, reloads: 0 });
 
   async function onReload() {
@@ -49,7 +64,16 @@ function Snapshot<Data>({
     if (current) setStart(({ reloads }) => ({ data: current, reloads: reloads + 1 }));
   }
 
-  return <div key={start.reloads}>{children({ start: start.data, onSaved, onReload })}</div>;
+  // A save that ends after the sheet was discarded and opened again must not close the new one.
+  const closeOwn: typeof onSaved = (landing) => {
+    if (document.getElementById(id)) onSaved(landing);
+  };
+
+  return (
+    <div key={start.reloads} id={id}>
+      {children({ start: start.data, onSaved: closeOwn, onReload })}
+    </div>
+  );
 }
 
 export function PropertyForm<Input extends FieldValues, Output>({
@@ -68,27 +92,39 @@ export function PropertyForm<Input extends FieldValues, Output>({
   formRef?: React.Ref<HTMLFormElement>;
   fieldNames?: Record<string, string>;
   before: (values: Output) => Promise<boolean>;
-  save: (values: Output) => Promise<unknown>;
+  // `isLeaving` says, at any moment, whether the sheet was discarded or is asking about it. False stops without a failure.
+  save: (values: Output, isLeaving: () => boolean) => Promise<unknown>;
   notice: string;
   submitLabel?: string;
   children: React.ReactNode;
 }) {
   const [failure, setFailure] = useState<Error>();
   const saidLate = useLateFailure();
+  const isLeaving = useLeavingSheet();
+  const leaving = useRef(false);
   const { isDirty, isSubmitting } = form.formState;
 
-  const submit = form.handleSubmit(async (values) => {
+  useLayoutEffect(() => {
+    leaving.current = isLeaving;
+    return () => {
+      leaving.current = true;
+    };
+  }, [isLeaving]);
+
+  async function submit(values: Output) {
     setFailure(undefined);
     try {
       if (!(await before(values))) return;
-      await save(values);
+      // Nothing was sent yet, and nothing is.
+      if (leaving.current) return;
+      if ((await save(values, () => leaving.current)) === false) return;
     } catch (error) {
       if (!saidLate(error) && !showFieldFailure(form, error, fieldNames) && error instanceof Error) setFailure(error);
       return;
     }
     toast.success(notice);
     onSaved();
-  });
+  }
 
   return (
     <form
@@ -97,7 +133,7 @@ export function PropertyForm<Input extends FieldValues, Output>({
       className="space-y-6"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!isSubmitting) void submit();
+        if (!isSubmitting) void form.handleSubmit(submit)();
       }}
     >
       {failure && <SaveFailure error={failure} onReload={onReload} />}

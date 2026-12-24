@@ -177,6 +177,40 @@ describe("what is missing", () => {
   });
 });
 
+describe("what is missing in a section of another feature", () => {
+  const solve = vi.fn();
+  const Content: ExtraSection["Content"] = ({ id, title, onMissing }) => (
+    <>
+      <h2>{title}</h2>
+      <button onClick={() => onMissing(id, solve)}>Falta</button>
+      <button onClick={() => onMissing(id, null)}>Não falta</button>
+    </>
+  );
+  const extra: ExtraSection[] = [
+    { id: "a", title: "Ao lado", place: "side", missing: { label: "Proprietário", before: "description" }, Content },
+  ];
+
+  it("is counted and listed in its place while the section says so", async () => {
+    solve.mockReset();
+    open({ missing: ["address", "description"], zip_code: null, description: null }, broker, extra);
+    await userEvent.click(await screen.findByRole("button", { name: "Faltam 2 dados" }));
+    await userEvent.click(screen.getByRole("button", { name: "Falta" }));
+    expect(screen.getByRole("button", { name: "Faltam 3 dados" })).toBeInTheDocument();
+    const items = within(await section("Falta preencher")).getAllByRole("listitem");
+    expect(items.map((item) => item.textContent)).toEqual(["CEP e número", "Proprietário", "Descrição"]);
+    await userEvent.click(screen.getByRole("button", { name: "Proprietário" }));
+    expect(solve).toHaveBeenCalledOnce();
+    await userEvent.click(screen.getByRole("button", { name: "Não falta" }));
+    expect(screen.getByRole("button", { name: "Faltam 2 dados" })).toBeInTheDocument();
+  });
+
+  it("shows the list for it alone", async () => {
+    open({ missing: [] }, broker, extra);
+    await userEvent.click(await screen.findByRole("button", { name: "Falta" }));
+    expect(screen.getByRole("button", { name: "Falta 1 dado" })).toBeInTheDocument();
+  });
+});
+
 describe("situation", () => {
   it("offers what fits the purpose and saves the new one", async () => {
     open();

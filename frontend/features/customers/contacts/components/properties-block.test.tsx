@@ -94,6 +94,15 @@ it("fails alone, and tries again", async () => {
   expect(await screen.findByRole("link", { name: "Apartamento Exemplo 1" })).toBeInTheDocument();
 });
 
+it("takes the focus to the title of the page when trying again finds none", async () => {
+  serve([]);
+  server.use(http.get("*/api/properties/of-owner/:id", () => refuse(500), { once: true }));
+  open();
+  await userEvent.click(await within(await block()).findByRole("button", { name: "Tentar novamente" }));
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Imóveis" })).not.toBeInTheDocument());
+  expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+});
+
 it.each([
   ["without the permission", ["customer:read", "customer:write"], "individual", true],
   ["in an agency", broker, "agency", false],

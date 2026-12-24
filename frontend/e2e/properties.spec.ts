@@ -107,7 +107,12 @@ async function serve(page: Page, more: { list?: Summary[]; enabled?: boolean } =
       ],
       meta: { page: 1, per_page: 20, total: 40 },
     },
-    "/owners": { data: { property_version: 1, owners: [] } },
+    "/owners": {
+      data: {
+        property_version: 1,
+        owners: [{ contact_id: "bia", name: "Bia Exemplo", whatsapp: "+5562999990000", is_removed: false }],
+      },
+    },
     "/registry-number": { data: { property_version: 1, masked: null } },
     "/price-changes": {
       data: [{ ...priceChange, changed_at: "2026-12-20T15:00:00Z", ...by }],

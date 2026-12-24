@@ -51,7 +51,7 @@ type SensitiveFieldProps = {
   saved: Masked | null | undefined;
   editing: boolean;
   // Without it, the value can only be read.
-  onEdit?: () => void;
+  onEdit?: (opener: HTMLElement) => void;
   onCancel: () => void;
   help?: string;
   tooManyReveals?: (retryAfterSeconds?: number) => string;
@@ -139,9 +139,9 @@ function RecordField({
               name={name}
               className="h-11 md:h-9"
               autoFocus={returning}
-              onClick={() => {
+              onClick={(event) => {
                 reset();
-                onEdit();
+                onEdit(event.currentTarget);
               }}
             >
               Alterar{" "}<span className="sr-only">{label}</span>
