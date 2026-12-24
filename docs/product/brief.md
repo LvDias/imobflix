@@ -683,6 +683,7 @@ Autorizado pelo Luan em 23/12/2026. Os detalhes e o que ainda é suposição est
    - **T4** convite com a regra;
    - **T5** pedidos de mudança de origem;
    - **T6** saída do corretor.
-2. **Depois, ainda sem spec:** imóveis de venda e locação, captador, indicação e avaliações.
+2. **Imóveis de venda e locação, e captador,** em `docs/product/properties.md`. A entrega P3, dos imóveis na imobiliária, é condição para ligar imobiliárias.
+3. **Depois, ainda sem spec:** indicação e avaliações.
 
-As imobiliárias só são ligadas (`AGENCY_CREATION_ENABLED`) depois da T6, da leitura jurídica e do GO do Luan. O deploy é dele.
+As imobiliárias só são ligadas (`AGENCY_CREATION_ENABLED`) depois da T6, da P3 dos imóveis, da leitura jurídica e do GO do Luan. O deploy é dele.
