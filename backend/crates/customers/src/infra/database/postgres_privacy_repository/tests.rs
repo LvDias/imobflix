@@ -39,7 +39,7 @@ const SECRETS: [&str; 8] = [
 const TREATED: &[(&str, &str)] = &[
     (
         "activities",
-        "amount_cents author_id body contact_id created_at deal_id deleted_at details id kind occurred_at updated_at version workspace_id",
+        "action_id action_user_id amount_cents author_id body contact_id created_at deal_id deleted_at details id kind occurred_at updated_at version workspace_id",
     ),
     (
         "arrivals",
@@ -146,7 +146,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "follow_ups",
-        "action assignee_id completed_at contact_id created_at deal_id deleted_at due_on due_time id updated_at workspace_id",
+        "action action_id action_user_id assignee_id completed_at contact_id created_at deal_id deleted_at due_on due_time id updated_at workspace_id",
     ),
     (
         "hold_facts",
@@ -832,7 +832,12 @@ async fn a_save_that_started_before_the_erasure_brings_nothing_back(pool: PgPool
             Activity::new(workspace_id, record(Some("Segredo dito")), clock::now()).unwrap();
         let audit = contact_revealed(&actor(workspace_id, &[]), ana.id(), "x").unwrap();
         activities
-            .insert(Scope::everything_in(saved.workspace_id()), &saved, &audit)
+            .insert(
+                Scope::everything_in(saved.workspace_id()),
+                &saved,
+                None,
+                &audit,
+            )
             .await
             .unwrap();
         let edited = saved
@@ -1428,9 +1433,11 @@ async fn nothing_enters_a_deal_after_everybody_in_it_was_erased(pool: PgPool) {
             .insert(
                 Scope::everything_in(comment.workspace_id()),
                 &comment,
+                None,
                 &audit,
             )
-            .await,
+            .await
+            .map(|_| ()),
     );
     assert!(!dump(&pool, workspace_id).await.contains("segredo"));
 
@@ -1448,6 +1455,7 @@ async fn nothing_enters_a_deal_after_everybody_in_it_was_erased(pool: PgPool) {
         .insert(
             Scope::everything_in(comment.workspace_id()),
             &comment,
+            None,
             &audit,
         )
         .await

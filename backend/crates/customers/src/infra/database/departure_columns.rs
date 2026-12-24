@@ -17,7 +17,7 @@ const DECIDED: &[Decided] = &[
         table: "activities",
         goes: "amount_cents body details kind occurred_at",
         goes_on_a_condition: "",
-        stays: "author_id contact_id created_at deal_id deleted_at id updated_at version workspace_id",
+        stays: "action_id action_user_id author_id contact_id created_at deal_id deleted_at id updated_at version workspace_id",
     },
     Decided {
         table: "arrivals",
@@ -194,7 +194,7 @@ const DECIDED: &[Decided] = &[
         table: "follow_ups",
         goes: "action completed_at due_on due_time",
         goes_on_a_condition: "",
-        stays: "assignee_id contact_id created_at deal_id deleted_at id updated_at workspace_id",
+        stays: "action_id action_user_id assignee_id contact_id created_at deal_id deleted_at id updated_at workspace_id",
     },
     Decided {
         table: "hold_facts",

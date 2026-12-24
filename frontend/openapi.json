@@ -97,7 +97,7 @@
         },
         "responses": {
           "201": {
-            "description": "Registered, with the caller as author",
+            "description": "Registered, now or by an earlier request with the same action_id, with the caller as author",
             "content": {
               "application/json": {
                 "schema": {
@@ -118,6 +118,16 @@
           },
           "403": {
             "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The record of this action_id was removed, came from somebody else, or is about a contact or deal the person no longer sees",
             "content": {
               "application/json": {
                 "schema": {
@@ -14100,7 +14110,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FollowUpBody"
+                "$ref": "#/components/schemas/RegisterFollowUpBody"
               }
             }
           },
@@ -14108,7 +14118,7 @@
         },
         "responses": {
           "201": {
-            "description": "Registered",
+            "description": "Registered, now or by an earlier request with the same action_id",
             "content": {
               "application/json": {
                 "schema": {
@@ -14129,6 +14139,16 @@
           },
           "403": {
             "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The follow-up of this action_id was removed, came from somebody else, or is about a contact or deal the person no longer sees",
             "content": {
               "application/json": {
                 "schema": {
@@ -29145,7 +29165,7 @@
       },
       "FollowUpBody": {
         "type": "object",
-        "description": "The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. It is required to register; in an update, null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal",
+        "description": "The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. Null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal",
         "required": [
           "action",
           "due_on",
@@ -33794,12 +33814,19 @@
       },
       "RegisterActivityBody": {
         "type": "object",
-        "description": "Exactly one of contact_id and deal_id. A comment on the card is a note on the deal",
+        "description": "Exactly one of contact_id and deal_id. A comment on the card is a note on the deal. action_id is made by the client once per form and repeated until an answer arrives: a repetition by the same person answers the first record, whatever the other fields, and 404 when it was removed meanwhile. The code of somebody else of the workspace is 404. Without it, every request registers another one",
         "required": [
           "kind",
           "occurred_at"
         ],
         "properties": {
+          "action_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "amount_cents": {
             "type": [
               "integer",
@@ -34402,6 +34429,57 @@
               "null"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "RegisterFollowUpBody": {
+        "type": "object",
+        "description": "assignee_id is the id of a current member who sees the contact or, when there is one, the deal, and the contact takes part in the deal. action_id is made by the client once per form and repeated until an answer arrives: a repetition by the same person answers the first follow-up, whatever the other fields, and 404 when it was removed meanwhile. The code of somebody else of the workspace is 404. Without it, every request registers another one",
+        "required": [
+          "action",
+          "due_on",
+          "contact_id"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "action_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "assignee_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "contact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deal_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "due_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "due_time": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "14:30"
           }
         }
       },

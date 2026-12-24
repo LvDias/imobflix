@@ -324,17 +324,19 @@ async fn every_role_and_who_has_no_account_download_only_their_own(pool: PgPool)
 /// Columns outside `auth` that name a person. None goes in the file: they are data of an account,
 /// or, in `assistant`, of the chat: neither the conversations nor the acceptance of its text go.
 /// `customers.departure*`: the person reads them in /departures; to be decided with the lawyer before departures are turned on.
-const NAMES_A_PERSON: [&str; 14] = [
+const NAMES_A_PERSON: [&str; 16] = [
     "assistant.account_choices.member_id",
     "assistant.conversations.member_id",
     "assistant.model_calls.user_id",
     "assistant.person_acceptances.member_id",
     "assistant.personal_book_choices.member_id",
     "audit.records.actor_id",
+    "customers.activities.action_user_id",
     "customers.deal_assignees.user_id",
     "customers.departure_wait_emails.user_id",
     "customers.departures.user_id",
     "customers.erasure_requests.requested_by_user_id",
+    "customers.follow_ups.action_user_id",
     "customers.owner_notices.removed_user_ids",
     "finance.actions.user_id",
     "finance.charge_emails.user_id",

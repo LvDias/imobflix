@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use uuid::Uuid;
 
+use crate::application::attempt::Attempt;
 use crate::application::repositories::traits::{ActivityRepository, TimelineFilter, TimelineItem};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Activity, ActivityContent, ActivityTarget};
@@ -12,6 +13,7 @@ use crate::enterprise::entities::{Activity, ActivityContent, ActivityTarget};
 pub struct InMemoryActivityRepository {
     items: Mutex<Vec<TimelineItem>>,
     events: Mutex<Vec<OutboxEvent>>,
+    attempts: Mutex<Vec<(Attempt, Uuid)>>,
 }
 
 fn is_record(activity: &Activity) -> bool {
@@ -93,19 +95,37 @@ impl ActivityRepository for InMemoryActivityRepository {
         Ok((items, total))
     }
 
+    async fn registered_by(
+        &self,
+        scope: Scope,
+        attempt: Attempt,
+    ) -> Result<Option<Activity>, UseCaseError> {
+        let attempts = self.attempts.lock().unwrap().clone();
+        for (_, id) in attempts.iter().filter(|(first, _)| *first == attempt) {
+            if let Some(activity) = self.find_record(scope, *id).await? {
+                return Ok(Some(activity));
+            }
+        }
+        Ok(None)
+    }
+
     async fn insert(
         &self,
         _scope: Scope,
         activity: &Activity,
+        attempt: Option<Attempt>,
         event: &OutboxEvent,
-    ) -> Result<(), UseCaseError> {
+    ) -> Result<Activity, UseCaseError> {
+        if let Some(attempt) = attempt {
+            self.attempts.lock().unwrap().push((attempt, activity.id()));
+        }
         self.items.lock().unwrap().push(TimelineItem {
             activity: activity.clone(),
             contact_name: None,
             property_title: None,
         });
         self.events.lock().unwrap().push(event.clone());
-        Ok(())
+        Ok(activity.clone())
     }
 
     async fn update(

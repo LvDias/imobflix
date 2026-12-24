@@ -209,7 +209,7 @@ SELECT w.* FROM was_customers.deal_assignees w
 CALL pg_temp.copy_rows('customers.contact_documents', '{workspace_id,contact_id,deal_id}', 'w.deleted_at IS NOT NULL');
 CALL pg_temp.copy_rows('customers.leads', '{workspace_id,contact_id,deal_id}',
     'w.deleted_at IS NOT NULL OR w.contact_id IN (SELECT id FROM was_customers.contacts WHERE anonymized_at IS NOT NULL)');
-CALL pg_temp.copy_rows('customers.activities', '{workspace_id,contact_id,deal_id}', 'w.body IS NULL OR w.deleted_at IS NOT NULL');
+CALL pg_temp.copy_rows('customers.activities', '{workspace_id,contact_id,deal_id,action_id,action_user_id}', 'w.body IS NULL OR w.deleted_at IS NOT NULL');
 -- What holds a deal at a departure. A version from before this table has no place for it.
 DO $$ BEGIN
     IF to_regclass('customers.hold_facts') IS NOT NULL THEN
@@ -282,7 +282,7 @@ DO $$ BEGIN
         INSERT INTO customers.erasure_request_emails SELECT * FROM was_customers.erasure_request_emails;
     END IF;
 END $$;
-CALL pg_temp.copy_rows('customers.follow_ups', '{workspace_id,contact_id,deal_id}', $$w.action = '' OR w.deleted_at IS NOT NULL$$);
+CALL pg_temp.copy_rows('customers.follow_ups', '{workspace_id,contact_id,deal_id,action_id,action_user_id}', $$w.action = '' OR w.deleted_at IS NOT NULL$$);
 -- Who left, before the API runs: these rows say who still takes part, and what goes with each one.
 DO $$ BEGIN
     IF to_regclass('customers.departures') IS NOT NULL THEN

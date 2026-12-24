@@ -779,9 +779,34 @@ mod tests {
         shared_kernel::migrate(&pool).await.unwrap();
         let left = left(&pool).await;
         let own_id = Uuid::now_v7();
+        sqlx::query(
+            "WITH follow_up AS (INSERT INTO customers.follow_ups (id, workspace_id, contact_id, action, due_on, \
+             action_id, action_user_id, created_at, updated_at) \
+             VALUES ($1, $2, $3, 'Ligar com calma', '2027-01-10', $1, $1, now(), now()) RETURNING id) \
+             INSERT INTO customers.departure_follow_ups (workspace_id, departure_id, follow_up_id) \
+             SELECT $2, $4, id FROM follow_up",
+        )
+        .bind(Uuid::now_v7())
+        .bind(left.workspace_id)
+        .bind(left.ana.id())
+        .bind(left.departure_id)
+        .execute(&pool)
+        .await
+        .unwrap();
         for contact in [&left.ana, &left.bia] {
             left.copy(&pool, contact).await;
         }
+        // The code of the attempt belongs to the request, and not to the follow-up that arrives.
+        let codes = async || -> Vec<(bool, bool)> {
+            sqlx::query_as(
+                "SELECT action_id IS NULL, action_user_id IS NULL FROM customers.follow_ups \
+                 WHERE workspace_id = $1 AND action = 'Ligar com calma'",
+            )
+            .bind(own_id)
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+        };
         let read = async || -> (i64, i64, i64, i64, i64) {
             sqlx::query_as(
                 "SELECT (SELECT count(*) FROM customers.contacts WHERE workspace_id = $1), \
@@ -804,6 +829,7 @@ mod tests {
         let mut conn = pool.acquire().await.unwrap();
         left.arrive(&mut conn, &left.ana, own_id).await;
         assert_eq!(read().await, (1, 1, 1, 1, 1));
+        assert_eq!(codes().await, [(true, true)]);
         left.arrive(&mut conn, &left.ana, own_id).await;
         assert_eq!(
             read().await,

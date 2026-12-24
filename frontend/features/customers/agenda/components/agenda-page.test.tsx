@@ -283,6 +283,7 @@ describe("AgendaPage", () => {
     await press("Salvar");
     expect(await screen.findByText("Follow-up salvo.")).toBeInTheDocument();
     expect(created).toHaveBeenCalledWith({
+      action_id: expect.any(String),
       action: "Marcar visita",
       due_on: businessDate(1),
       due_time: null,

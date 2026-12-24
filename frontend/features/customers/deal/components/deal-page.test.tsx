@@ -1124,6 +1124,28 @@ describe("comments and history", () => {
     expect(field).toHaveFocus();
   });
 
+  it("repeats the code of a comment until it is saved, and the next one has its own", async () => {
+    const codes: unknown[] = [];
+    server.use(
+      http.post("*/api/activities", async ({ request }) => {
+        codes.push(((await request.json()) as Schemas["RegisterActivityBody"]).action_id);
+        return codes.length === 1 ? HttpResponse.error() : HttpResponse.json({ data: {} }, { status: 201 });
+      }),
+    );
+    open();
+    const field = await screen.findByLabelText("Escreva um comentário");
+    await userEvent.type(field, "Cliente gostou.");
+    await press("Comentar");
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await press("Comentar");
+    await waitFor(() => expect(field).toHaveValue(""));
+    await userEvent.type(field, "Cliente gostou.");
+    await press("Comentar");
+    await waitFor(() => expect(codes).toHaveLength(3));
+    expect(codes).toEqual([expect.any(String), codes[0], expect.any(String)]);
+    expect(codes[2]).not.toBe(codes[0]);
+  });
+
   it("edits an entry with the version that was read", async () => {
     const changes: unknown[] = [];
     const entry = {

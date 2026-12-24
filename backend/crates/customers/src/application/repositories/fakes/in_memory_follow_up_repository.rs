@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use uuid::Uuid;
 
+use crate::application::attempt::Attempt;
 use crate::application::repositories::traits::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
 };
@@ -15,6 +16,7 @@ pub struct InMemoryFollowUpRepository {
     follow_ups: Mutex<Vec<FollowUp>>,
     results: Mutex<Vec<Activity>>,
     events: Mutex<Vec<OutboxEvent>>,
+    attempts: Mutex<Vec<(Attempt, Uuid)>>,
 }
 
 fn record(follow_up: FollowUp) -> FollowUpRecord {
@@ -112,13 +114,34 @@ impl FollowUpRepository for InMemoryFollowUpRepository {
         Ok((found, total))
     }
 
+    async fn registered_by(
+        &self,
+        scope: Scope,
+        attempt: Attempt,
+    ) -> Result<Option<FollowUpRecord>, UseCaseError> {
+        let attempts = self.attempts.lock().unwrap().clone();
+        for (_, id) in attempts.iter().filter(|(first, _)| *first == attempt) {
+            if let Some(record) = self.find(scope, *id).await? {
+                return Ok(Some(record));
+            }
+        }
+        Ok(None)
+    }
+
     async fn insert(
         &self,
         _scope: Scope,
         _assignee: Option<Scope>,
         follow_up: &FollowUp,
+        attempt: Option<Attempt>,
         event: &OutboxEvent,
     ) -> Result<FollowUpRecord, UseCaseError> {
+        if let Some(attempt) = attempt {
+            self.attempts
+                .lock()
+                .unwrap()
+                .push((attempt, follow_up.id()));
+        }
         self.follow_ups.lock().unwrap().push(follow_up.clone());
         self.events.lock().unwrap().push(event.clone());
         Ok(record(follow_up.clone()))

@@ -11,6 +11,7 @@ import { formatMoney, parseMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { useActionId } from "@/components/shared/use-action-id";
 import { Textarea } from "@/components/ui/textarea";
 import { activitySchema, recordKindLabels, recordKinds, type RecordKind } from "../schemas/activity";
 import { localDateTime, toInstant } from "./dates";
@@ -22,7 +23,8 @@ export type ActivityRecord = {
   text?: string | null;
   amount_cents?: number | null;
 };
-export type SaveActivity = (activity: Required<ActivityRecord>) => Promise<unknown>;
+// `actionId` repeats when the same form sends the same content again: a registration then answers the first record.
+export type SaveActivity = (activity: Required<ActivityRecord>, actionId: string) => Promise<unknown>;
 
 const kindOptions = recordKinds.map((value) => ({ value, label: recordKindLabels[value] }));
 const apiFields: Record<string, "date" | "amount"> = { occurred_at: "date", amount_cents: "amount" };
@@ -51,9 +53,9 @@ export function ActivitySheet({
     >
       <ActivityForm
         saved={saved}
-        onSave={async (activity) => {
+        onSave={async (...activity) => {
           const asked = changes.current;
-          await onSave(activity);
+          await onSave(...activity);
           return () => changes.current === asked && change(false);
         }}
         onReload={onReload}
@@ -74,6 +76,7 @@ function ActivityForm({
   const [start] = useState(() => localDateTime(saved?.occurred_at));
   const [failure, setFailure] = useState<Error>();
   const saidLate = useLateFailure();
+  const actionId = useActionId();
   const form = useForm({
     resolver: zodResolver(activitySchema),
     defaultValues: {
@@ -90,14 +93,15 @@ function ActivityForm({
   const submit = form.handleSubmit(async ({ kind, date, time, amount, text }) => {
     setFailure(undefined);
     const sameMoment = saved && date === start.date && time === start.time;
+    const activity = {
+      kind,
+      occurred_at: sameMoment ? saved.occurred_at : toInstant(date, time),
+      amount_cents: kind === "proposal" ? (parseMoney(amount) ?? null) : null,
+      text: text || null,
+    };
     let close;
     try {
-      close = await onSave({
-        kind,
-        occurred_at: sameMoment ? saved.occurred_at : toInstant(date, time),
-        amount_cents: kind === "proposal" ? (parseMoney(amount) ?? null) : null,
-        text: text || null,
-      });
+      close = await onSave(activity, actionId(activity));
     } catch (error) {
       if (!saidLate(error) && !showFieldFailure(form, error, apiFields) && error instanceof Error) setFailure(error);
       return;

@@ -9,6 +9,7 @@ import { FormField } from "@/components/shared/form-field";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { TermsChanged } from "@/components/shared/terms-watch";
+import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ActivitySheet } from "@/features/customers/shared/components/activity-sheet";
@@ -91,6 +92,8 @@ export function TimelineSection({ dealId, ...section }: { id: string; title: str
 
 function CommentForm({ onSave }: { onSave: ReturnType<typeof useTimelineWrites>["register"] }) {
   const [failure, setFailure] = useState<Error>();
+  const [saved, setSaved] = useState(0);
+  const actionId = useActionId();
   const form = useForm({ resolver: zodResolver(commentSchema), defaultValues: { text: "" } });
   const { errors, isDirty, isSubmitting } = form.formState;
 
@@ -98,11 +101,16 @@ function CommentForm({ onSave }: { onSave: ReturnType<typeof useTimelineWrites>[
     setFailure(undefined);
     const { date, time } = localDateTime();
     try {
-      await onSave({ kind: "note", occurred_at: toInstant(date, time), amount_cents: null, text });
+      // The time is of each try, so it stays out of the code. The form goes on after saving: the next one is another comment.
+      await onSave(
+        { kind: "note", occurred_at: toInstant(date, time), amount_cents: null, text },
+        actionId({ text, saved }),
+      );
     } catch (error) {
       if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
+    setSaved((count) => count + 1);
     toast.success("Comentário salvo.");
     form.setFocus("text");
     form.reset();

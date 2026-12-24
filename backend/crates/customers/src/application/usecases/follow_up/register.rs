@@ -1,14 +1,17 @@
 use std::sync::Arc;
 
 use shared_kernel::{Actor, AuditAction, UseCaseError};
+use uuid::Uuid;
 
 use super::{FollowUpFields, FollowUpView, scope_of_assignee};
+use crate::application::attempt::Attempt;
 use crate::application::audit::follow_up_event;
 use crate::application::ports::MemberDirectory;
 use crate::application::repositories::traits::FollowUpRepository;
 use crate::enterprise::entities::FollowUp;
 
 pub struct RegisterFollowUpRequest {
+    pub action_id: Option<Uuid>,
     pub fields: FollowUpFields,
 }
 
@@ -40,13 +43,24 @@ impl RegisterFollowUpUseCase {
         actor.require("customer:write")?;
 
         let members = self.members.list(actor.workspace_id()).await?;
+        let attempt = request.action_id.map(|id| Attempt::new(actor, id));
+        if let Some(attempt) = attempt {
+            let first = self
+                .follow_up_repository
+                .registered_by(actor.into(), attempt);
+            if let Some(record) = first.await? {
+                return Ok(RegisterFollowUpResponse {
+                    data: FollowUpView::new(actor, record, &members),
+                });
+            }
+        }
         let data = request.fields.into_data(&members, None)?;
         let follow_up = FollowUp::new(actor.workspace_id(), data)?;
         let event = follow_up_event(actor, AuditAction::Created, None, &follow_up)?;
         let assignee = scope_of_assignee(actor, &members, follow_up.data());
         let record = self
             .follow_up_repository
-            .insert(actor.into(), assignee, &follow_up, &event)
+            .insert(actor.into(), assignee, &follow_up, attempt, &event)
             .await?;
 
         Ok(RegisterFollowUpResponse {
@@ -57,8 +71,6 @@ impl RegisterFollowUpUseCase {
 
 #[cfg(test)]
 mod tests {
-    use uuid::Uuid;
-
     use super::*;
     use crate::application::ports::fakes::InMemoryMemberDirectory;
     use crate::application::repositories::fakes::InMemoryFollowUpRepository;
@@ -81,9 +93,11 @@ mod tests {
         let use_case = RegisterFollowUpUseCase::new(follow_ups.clone(), Arc::new(members));
         let register = async |actor: &Actor, assignee_id| {
             let fields = fields(assignee_id);
-            use_case
-                .handle(actor, RegisterFollowUpRequest { fields })
-                .await
+            let request = RegisterFollowUpRequest {
+                action_id: None,
+                fields,
+            };
+            use_case.handle(actor, request).await
         };
 
         let writer = actor(workspace_id, &["customer:write"]);
