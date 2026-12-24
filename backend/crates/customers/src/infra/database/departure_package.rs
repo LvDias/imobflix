@@ -669,6 +669,7 @@ mod tests {
     /// Ana asked the agency, and the broker contested or did not answer yet.
     #[sqlx::test(migrations = "./migrations")]
     async fn the_copy_of_the_agency_goes_and_the_package_of_who_asked_stays_whole(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
         let left = left(&pool).await;
         let of_ana = left.of(&left.ana);
         let by = (Uuid::now_v7(), Uuid::now_v7());
@@ -706,6 +707,32 @@ mod tests {
         tx.commit().await.unwrap();
         let after = kept().await;
         assert_eq!((after.0, after.1), (0, 0));
+    }
+
+    /// The agency keeps its copy of Ana for 5 years, and Bia is copied after the package of Ana was erased.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn nothing_that_may_be_of_who_was_erased_goes_with_another_customer(pool: PgPool) {
+        let left = left(&pool).await;
+        left.copy(&pool, &left.ana).await;
+        sqlx::query("DELETE FROM customers.departure_package_files")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(left.goes_with_bia(&pool).await, (1, true));
+
+        let mut tx = pool.begin().await.unwrap();
+        request::hold(&mut tx, left.of(&left.ana)).await.unwrap();
+        request::erase_what_waits(&mut tx, left.of(&left.ana), clock::now())
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(left.goes_with_bia(&pool).await, (0, false));
+        let kept: bool =
+            sqlx::query_scalar("SELECT bool_and(anonymized_at IS NULL) FROM customers.contacts")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(kept);
     }
 
     #[sqlx::test(migrations = "./migrations")]

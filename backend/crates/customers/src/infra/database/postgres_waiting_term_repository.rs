@@ -253,6 +253,10 @@ mod tests {
             self.alerts.lock().unwrap().push(people);
             Ok(())
         }
+
+        async fn alert_of_requests(&self, _: Date) -> Result<(), UseCaseError> {
+            unreachable!("it goes out with the requests")
+        }
     }
 
     struct Fixture {

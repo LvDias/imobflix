@@ -22,6 +22,8 @@ pub struct RequestEmail {
     pub agency_name: Option<String>,
     /// None: the request has no term.
     pub answer_until: Option<Date>,
+    /// Contested before leaving, and asked again.
+    pub contested_before: bool,
 }
 
 #[async_trait]
@@ -39,4 +41,7 @@ pub trait WaitingMailer: Send + Sync {
     async fn send(&self, email: &WaitingEmail) -> Result<(), UseCaseError>;
     /// Tells the operation how many people were not reached today.
     async fn alert(&self, people: i64) -> Result<(), UseCaseError>;
+    /// Tells the operation that requests of customers had no e-mail for days. The same id all `day`,
+    /// so that the provider sends only one.
+    async fn alert_of_requests(&self, day: Date) -> Result<(), UseCaseError>;
 }

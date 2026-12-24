@@ -931,6 +931,19 @@ async fn a_customer_removed_before_the_departure_is_anonymized_without_a_request
     leave(&app, workspace_id, &bia, bia_id, version(&mine))
         .await
         .unwrap();
+    let departure = "SELECT id::text FROM customers.departures";
+    let uri = format!("/api/departures/{}/requests", text(&pool, departure).await);
+    let of_bia = bia.sign_in(&router).await;
+    let (_, page) = get_as(&router, &of_bia, &uri).await;
+    let page = page["data"].as_array().unwrap();
+    assert_eq!(
+        page.len(),
+        2,
+        "the contested one follows the agency: {page:?}"
+    );
+    for row in page {
+        assert_eq!([&row["was_removed"], &row["is_held"]], [true, false]);
+    }
     let (_, listed) = get_as(&router, &of_ana, "/api/contacts/removed").await;
     for (contact, expected) in [
         (removed, false),
@@ -967,8 +980,9 @@ async fn a_customer_removed_before_the_departure_is_anonymized_without_a_request
     assert_eq!(anonymize(removed, "Removido").await.0, 204);
 
     // Nobody of the requests has to be in the account for the routine to end them.
+    // Who left was told by nobody here, so the term goes to its last day, the 15th.
     for _ in 0..2 {
-        erasure_requests::days_later(&app, 11).await;
+        erasure_requests::days_later(&app, 16).await;
     }
     let names = "SELECT string_agg(name, ', ' ORDER BY name) FROM customers.contacts WHERE deleted_at IS NOT NULL";
     assert_eq!(
@@ -1059,7 +1073,10 @@ async fn a_request_to_erase_a_held_customer_also_erases_what_would_go(pool: PgPo
         (SELECT count(*) FROM customers.departure_deals))";
     let before = text(&pool, lists).await;
 
-    erasure_requests::days_later(&app, 11).await;
+    erasure_requests::days_later(&app, 15).await;
+    assert_eq!(text(&pool, lists).await, before);
+    assert_eq!(listed(whole).await.1, 1, "the last day still counts");
+    erasure_requests::days_later(&app, 16).await;
     assert_eq!(listed(whole).await, (String::new(), 0));
     assert_eq!(listed(block).await, ("name whatsapp".into(), 1));
     assert_eq!(text(&pool, lists).await, before);
@@ -1069,7 +1086,7 @@ async fn a_request_to_erase_a_held_customer_also_erases_what_would_go(pool: PgPo
 }
 
 #[sqlx::test(migrations = false)]
-async fn no_request_to_erase_is_opened_about_who_left_without_a_way_to_contest(pool: PgPool) {
+async fn a_request_to_erase_is_opened_about_who_is_held_and_not_about_who_left(pool: PgPool) {
     let app = app_role_pool(&pool).await;
     let router = router(app.clone());
     let ([_, _, held], goes, [of_ana, _]) = held_customers(&pool, &router, &app).await;
@@ -1078,13 +1095,6 @@ async fn no_request_to_erase_is_opened_about_who_left_without_a_way_to_contest(p
     let block: (&str, &[u8]) = ("block", b"profession");
     let before = snapshot(&pool).await;
     for fields in [vec![reason, password], vec![reason, password, block]] {
-        let (status, answer) =
-            erasure_requests::ask_to_erase(&router, &of_ana, held, &fields).await;
-        assert_eq!(
-            (status, &answer["error"]["code"]),
-            (409, &json!("refused")),
-            "{answer}"
-        );
         let (status, _) = erasure_requests::ask_to_erase(&router, &of_ana, goes, &fields).await;
         assert_eq!(status, 404);
     }
@@ -1097,6 +1107,14 @@ async fn no_request_to_erase_is_opened_about_who_left_without_a_way_to_contest(p
         "{answer}"
     );
     assert_eq!(snapshot(&pool).await, before);
+
+    let (status, answer) =
+        erasure_requests::ask_to_erase(&router, &of_ana, held, &[reason, password]).await;
+    assert_eq!(status, 201, "{answer}");
+    let days = "SELECT concat_ws(' ', o.contest_until - (now() AT TIME ZONE 'America/Sao_Paulo')::date, \
+         r.answer_until = o.contest_until, r.waits_for_hold) FROM customers.erasure_requests o \
+         JOIN customers.departure_requests r ON r.erasure_request_id = o.id ORDER BY o.created_at DESC LIMIT 1";
+    assert_eq!(text(&pool, days).await, "10 t f");
 }
 
 #[sqlx::test(migrations = false)]
@@ -3312,9 +3330,20 @@ async fn one_behind_the_other<A, B>(
     first: impl Future<Output = A>,
     second: impl Future<Output = B>,
 ) -> (A, B) {
-    let mut outbox = pool.begin().await.unwrap();
-    sqlx::query("LOCK TABLE kernel.outbox IN SHARE MODE")
-        .execute(&mut *outbox)
+    one_behind_the_other_at(pool, "kernel.outbox", first, second).await
+}
+
+/// `table` is the last one the first writes to.
+async fn one_behind_the_other_at<A, B>(
+    pool: &PgPool,
+    table: &str,
+    first: impl Future<Output = A>,
+    second: impl Future<Output = B>,
+) -> (A, B) {
+    let mut last = pool.begin().await.unwrap();
+    let lock = format!("LOCK TABLE {table} IN SHARE MODE");
+    sqlx::query(sqlx::AssertSqlSafe(lock))
+        .execute(&mut *last)
         .await
         .unwrap();
     let second = async {
@@ -3326,7 +3355,7 @@ async fn one_behind_the_other<A, B>(
         let writing = "SELECT count(*)::text FROM pg_stat_activity WHERE datname = current_database() \
             AND wait_event_type = 'Lock' AND wait_event = 'relation'";
         let writing = text(pool, writing).await;
-        outbox.commit().await.unwrap();
+        last.commit().await.unwrap();
         writing
     };
     let (first, second, writing) = tokio::join!(first, second, unlock);
@@ -3376,7 +3405,7 @@ async fn two_people_do_not_overwrite_the_commission_of_each_other(pool: PgPool) 
         let second = settling.record(sale, other, &shown);
         let (first, second) = one_behind_the_other(&pool, first, second).await;
         assert_eq!((first.0, second.0), (204, 409), "{} {}", first.1, second.1);
-        let message = "Outra pessoa mudou esta comissão. Confira antes de salvar.";
+        let message = "Esta comissão mudou. Confira antes de salvar.";
         assert_eq!(second.1["error"]["message"], message);
         let newest = read().await;
         assert_eq!(newest["value"]["amount_cents"], cents);

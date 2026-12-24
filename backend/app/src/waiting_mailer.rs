@@ -67,13 +67,18 @@ impl WaitingMailer for EmailWaitingMailer {
             Some(day) => format!("Responda até o fim do dia {} em", written(day)),
             None => "Veja em".into(),
         };
+        let again = if email.contested_before {
+            "\nA contestação que você fez antes de sair não vale para a sua cópia. Responda de novo.\n"
+        } else {
+            ""
+        };
         let message = EmailMessage {
             id: email.id,
             to: self.address_of(email.user_id).await?,
             subject: "Um cliente pediu para corrigir ou apagar dados".into(),
             text: format!(
                 "Na sua saída de {agency}, há um pedido de um cliente. {answer}:\n\
-                 {}/configuracoes/seguranca/saidas/{}\n",
+                 {}/configuracoes/seguranca/saidas/{}\n{again}",
                 self.web_url, email.departure_id
             ),
         };
@@ -113,6 +118,26 @@ impl WaitingMailer for EmailWaitingMailer {
                  30 dias depois do fim. Procure \"was not reached\" nos registros da API para ver \
                  quem é e o motivo.\n"
             ),
+        };
+        self.email_gateway.send(&message).await
+    }
+
+    async fn alert_of_requests(&self, day: Date) -> Result<(), UseCaseError> {
+        let to = self.alert_email.clone().ok_or_else(|| {
+            UseCaseError::ExternalService("there is no address for alerts".into())
+        })?;
+        // The provider sends an id only once, and another alert may also have one id for each day.
+        let mut id = *b"departed-ask\0\0\0\0";
+        id[12..].copy_from_slice(&day.to_julian_day().to_be_bytes());
+        let message = EmailMessage {
+            id: Uuid::from_bytes(id),
+            to,
+            subject: "Imobflix: aviso de pedido de cliente não foi enviado".into(),
+            text: "Há pedidos de clientes para corrigir ou apagar dados, e o corretor que saiu da \
+                   imobiliária está sem aviso há 3 dias ou mais.\n\n\
+                   Um pedido para apagar vale mesmo sem o aviso, depois do 15º dia. Procure \
+                   \"was not told of a request\" nos registros da API para ver qual é e o motivo.\n"
+                .into(),
         };
         self.email_gateway.send(&message).await
     }

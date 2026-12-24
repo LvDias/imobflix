@@ -227,13 +227,28 @@ With a row there, keep the new indexes or restore the backup made before the dep
 `usecases/departure/request.rs`, criterion 72. The customer asks the agency, and who left answers.
 
 - **The agency** (owner and admin, on the web) finds them by a whole CPF, CNPJ or WhatsApp, 30 times an hour. The search is audited with who was found, never the number. It reads the broker and the day, and never whether the customer arrived anywhere or waits, nor what the broker answered.
-- **Two kinds.** A correction says what to correct, without the new value, has no term and changes nothing by itself. An erasure needs the current password.
+- **Two kinds.** A correction says what to correct, without the new value, has no term and changes nothing by itself. An erasure needs the current password. Each correction is answered by itself, so an answer never ends one the broker did not read. The same words again, while open, are not kept twice, and the agency reads the same answer. One e-mail tells every correction of a customer, at most once a day. The alert to the operation goes to `ALERT_EMAIL`, only when a try failed in that run; without an address it is only in the log. Each person records up to 30 requests a day.
 - **An erasure takes at once only the copy of the agency.** While a closed deal keeps it (5 years), or before the package was checked, the routine tries again. The answer and the search are the same in every case: who asked is not found again from that moment.
-- **What waits for the broker** goes when they say so, with the password, or on the day after `answer_until` (10 days [to confirm: LGPD, art. 18, § 6]) without an answer. A contest, with a reason, keeps it, and the agency is not told. Nothing depends on the e-mail having gone out.
-- **Who already arrived** is in another account: the request shows there without a term, and only the broker erases, in the record itself.
-- The other customers of the same deals lose the text and the files without a name that may be of who asked, when they are copied later. A package already copied keeps its own until what waits is erased.
+- **What waits for the broker** goes when they say so, with the password, or on the day after the last one without an answer. The last day is the 10th, or 3 days after the e-mail when that is later, and never after the 15th, which is also the last while no e-mail goes out [to confirm: LGPD, art. 18, § 6]. One function gives it to the page, the e-mail, the answer and the routine (`last_day`). From the 3rd day without an e-mail the operation is told, once a day. A contest, with a reason, keeps what waits, and the agency is not told.
+- **Who already arrived** is in another account: the request shows there without a term, the broker may contest it, and only they erase, in the record itself. Anonymizing the record there ends every request about that customer and erases its words.
+- The other customers of the same deals lose the text and the files without a name that may be of who asked, when they are copied later. That counts from when either copy is erased: the one of the agency or the one that waits. A package already copied keeps its own until what waits is erased.
 - **Locks:** the people of the deals, the package, the request; the same order of the copy and of the arrival.
-- The event of the erased copy is in the name of who recorded the request, now or later. The answer of the person leaves no event in the agency.
+- The event of the erased copy is in the name of who recorded the request, now or later. The answer of the person leaves no event in the agency, and neither does the id of a correction repeated while open: the agency reads the audit. **Known limit:** the time of the erased copy tells that it was not ready before.
+
+### A request that was open when the broker left
+
+`infra/database/departure_requests.rs`. Each `erasure_requests` open in the departure gets one line in `departure_requests` (`erasure_request_id`), which who left answers on the page. It may be about one block or one file.
+
+- **The customer goes** (`erasure_requests.departed_at`): the old request erases only the copy of the agency, once the package was checked. It waits for nobody and does not fall, but still obeys the 5 years and the question about a closing. The agency no longer attaches or cancels (409 `refused`), and reads `is_only_agency_copy`. The line decides what waits for the broker, with the term above. One item answered before the copy is never copied.
+- **Contested before leaving:** it does not count for what the broker takes (`contested_before`). The page and the e-mail ask again.
+- **The customer is held:** the answer counts in the agency, which reads it. A contest follows the rules of a member, with `saw_document` (409 `conflict`); `done`, with the password, ends the term at the next run. Contested, attached or kept by a closed deal before leaving: nothing to answer while the hold lasts (`waits_for_hold`), and the line is not on the page.
+- **The hold ends:** what was `done` is erased at once from what goes. The others keep what was left of the term, with at least 3 days after a new e-mail, and at most 15 days after the end of the hold; one contested before leaving starts again with 10. A contest made after leaving still counts.
+- **A new request about a held customer** is opened with 10 days, on the page and by its e-mail. When the agency cancels it, or it falls, the line ends as `cancelled`.
+- **A customer the broker had removed before leaving** stays in the agency and is answered like a held one, without a hold to end: `was_removed` instead of `is_held`.
+- **The agency may still cancel** between a `done` and the next run, or during the 5 years. Then nothing is erased, the line becomes `cancelled`, and the customer goes when the hold ends.
+- **A contest does not stop the written request.** When the agency erases who was still there, the page has `was_applied`: the customer, or the item, does not go any more.
+- The search hides a customer only when the whole customer was asked to be erased; an item does not hide them.
+- **Locks:** opening, answering and the end of a hold take the customer first.
 
 ## A customer who left, in the deals that stay
 

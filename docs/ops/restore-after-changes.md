@@ -125,7 +125,7 @@ What the script copies from the current database:
 | Notices to who brought a customer, and the e-mails about them | as they are now, and no e-mail of a day already sent goes out again. A version from before `customers.owner_notices` has no place for them, and they are lost |
 | Who left an agency, what goes with them, and the customers and deals that left | as they are now. A version from before `customers.departures` has no place for them: if someone already left, step 6 ends with `ERROR` and applies nothing |
 | Customers who arrived in the individual account of a broker after the backup | they arrive again when the routine runs, with what the broker had recorded in the agency and without what was edited after the arrival. Who was erased or removed there does not come back. **Four limits:** a deal emptied because its only customer was erased comes back whole with the next of its customers, without the erased one but with comments that may name them: read it and erase what does; what the broker emptied or erased only in part after the arrival, such as an RG or a file, comes back and must be erased again, and what they had marked as told and checked is asked again; and once the original left the agency, 30 days after the departure, who arrived after the backup does not come back; nor does one whose copy the agency erased because the customer asked |
-| What a customer who left asked for: correction or erasure | as it is now, open or answered. A version from before `customers.departure_requests` has no place for it, and it is lost: read it in the copy of step 4 and record it again |
+| What a customer who left asked for: correction or erasure | as it is now, open or answered. An open request to erase who arrives again has 10 new days, and the broker is told again. A version from before `customers.departure_requests` has no place for it, and it is lost: read it in the copy of step 4 and record it again |
 | Customers, deals, comments, follow-ups, checklist items and files that were removed or erased | stay removed |
 | Customer or deal data that was emptied | stays empty |
 | Chat with Claude: on or off in each account, personal books, acceptances, conversations and spend | only as they are now: nothing of it comes from the backup, so an erased conversation stays erased. A conversation of a membership that was lost does not come. A version from before `assistant` has no place for them: they are only in the copy of step 4 |
@@ -187,7 +187,7 @@ docker exec -i <postgres> pg_restore -U imobflix -d postgres --create --exit-on-
 
 Then follow from step 6. What happened after the newest backup is lost.
 
-**After step 6 and before step 7, cancel every open request to erase a person.** The answers given after the newest backup are lost, and without this the API would erase a customer whose broker had contested. Whoever asked asks again, and the broker gets the whole term again. A request that had been contested counts as contested and cancelled, so the new one about that customer takes the written request of the person from the start. The same command empties the conversations of the chat, because one erased since would come back, and turns the chat off in every account until its owner turns it on again:
+**After step 6 and before step 7, cancel every open request to erase a person.** The answers given after the newest backup are lost, and without this the API would erase a customer whose broker had contested. Whoever asked asks again, and the broker gets the whole term again. On the page of a broker who left, the ones that were open there end too, and the ones the agency recorded after the departure have 10 new days: a contest made after the backup is lost. The routine of these requests starts only after this. A request that had been contested counts as contested and cancelled, so the new one about that customer takes the written request of the person from the start. The same command empties the conversations of the chat, because one erased since would come back, and turns the chat off in every account until its owner turns it on again:
 
 ```
 docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'
@@ -196,6 +196,15 @@ DO $$ BEGIN
         UPDATE customers.erasure_requests SET status = 'cancelled', closed_at = now(),
                attachment_key = NULL, attachment_sha256 = NULL, attached_at = NULL,
                attached_by_member_id = NULL WHERE status = 'open';
+    END IF;
+    IF to_regclass('customers.departure_requests') IS NOT NULL THEN
+        UPDATE customers.departure_requests r SET answer = 'cancelled', answered_at = now(), customer_name = NULL
+         WHERE erasure_request_id IS NOT NULL AND (answer IS NULL OR (answer = 'done' AND NOT EXISTS (
+               SELECT 1 FROM customers.departure_contacts l WHERE l.departure_id = r.departure_id
+                  AND l.contact_id = r.contact_id AND l.left_at IS NOT NULL)));
+        UPDATE customers.departure_requests SET answer_until = current_date + 10, answer_at_most = NULL,
+               told_at = NULL, next_tell_at = NULL, tell_attempts = 0
+         WHERE kind = 'erasure' AND erasure_request_id IS NULL AND answer IS NULL;
     END IF;
     IF to_regclass('assistant.conversations') IS NOT NULL THEN
         DELETE FROM assistant.conversations;
@@ -207,6 +216,18 @@ DO $$ BEGIN
 END $$;
 SQL
 ```
+
+**The same day, write to every broker who left and has a request asked again,** even if they had already answered: the answer given after the backup is lost, and without a new one the data is erased. The command lists them, with the day. Before a version with `customers.departure_requests`, skip it.
+
+```
+docker exec -i <postgres> psql -U imobflix -d imobflix <<'SQL'
+SELECT DISTINCT u.email, r.answer_until AS until FROM customers.departure_requests r
+  JOIN customers.departures d ON d.id = r.departure_id JOIN auth.users u ON u.id = d.user_id
+ WHERE r.kind = 'erasure' AND r.erasure_request_id IS NULL AND r.answer IS NULL ORDER BY u.email;
+SQL
+```
+
+> Voltamos o sistema para uma cópia. Se você já respondeu a um pedido, responda de novo até {data}; sem resposta, os dados são apagados.
 
 **Before step 7, leave `DEPARTURE_PACKAGES_ENABLED` and `DEPARTURE_WAIT_TERM_ENABLED` off, with a newer backup or with none,** even if they were on. With the first, the API would deliver customers who were erased after the backup, or deliver again the ones already received. With the second, an individual account created after the backup is lost, and the API would erase the documents of customers who wait for somebody who had already created it. Turn them on again only after the customers erased since the backup are erased again and the ones who still wait were checked with their brokers.
 

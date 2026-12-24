@@ -123,6 +123,16 @@ pub enum Reach {
     OnlyTheAgency,
 }
 
+impl Reach {
+    /// Of the list of a departure and the one of its package, in this order.
+    fn lists(self) -> usize {
+        match self {
+            Self::Everything => 2,
+            Self::OnlyTheAgency => 1,
+        }
+    }
+}
+
 /// The caller holds the contact and every deal of `deal_ids`, and deletes the files from the bucket.
 pub async fn erase(
     conn: &mut PgConnection,
@@ -183,8 +193,7 @@ async fn delete_from_departures(
         "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND document_id = ANY ($2)",
         "DELETE FROM customers.departure_package_files WHERE workspace_id = $1 AND document_id = ANY ($2)",
     ];
-    let reached = if reach == Reach::Everything { 2 } else { 1 };
-    for sql in &lists[..reached] {
+    for sql in &lists[..reach.lists()] {
         sqlx::query(*sql)
             .bind(workspace_id)
             .bind(document_ids)
@@ -251,6 +260,13 @@ pub async fn erase_contact(
         "UPDATE customers.follow_ups SET action = '', updated_at = $3, \
          deleted_at = CASE WHEN completed_at IS NULL THEN coalesce(deleted_at, $3) ELSE deleted_at END \
          WHERE workspace_id = $1 AND contact_id = $2",
+        // Who arrived with a broker: what they asked the agency for ends here, and loses its words.
+        "UPDATE customers.departure_requests r SET answer = coalesce(r.answer, 'done'), \
+         answered_at = coalesce(r.answered_at, $3), customer_name = NULL, note = NULL, contest_reason = NULL \
+         FROM customers.contacts c JOIN customers.arrivals a ON a.workspace_id = c.workspace_id AND a.contact_id = c.id \
+         JOIN customers.departure_packages p ON p.id = a.package_id \
+         WHERE c.workspace_id = $1 AND (c.id = $2 OR c.merged_into_id = $2) \
+         AND r.departure_id = p.departure_id AND r.contact_id = p.contact_id",
     ] {
         sqlx::query(sql)
             .bind(workspace_id)
@@ -315,8 +331,6 @@ pub async fn erase_package(
          WHERE p.workspace_id = $1 AND p.contact_id = $2 AND f.package_id = p.id",
         "DELETE FROM customers.departure_package_files f USING customers.departure_packages p \
          WHERE p.workspace_id = $1 AND p.contact_id = $2 AND f.package_id = p.id",
-        "UPDATE customers.departure_requests SET customer_name = NULL, note = NULL, contest_reason = NULL \
-         WHERE workspace_id = $1 AND contact_id = $2",
     ] {
         sqlx::query(sqlx::AssertSqlSafe(sql.to_string()))
             .bind(workspace_id)
@@ -324,6 +338,18 @@ pub async fn erase_package(
             .execute(&mut *conn)
             .await?;
     }
+    // Every request to erase ends with it, also the ones about one item.
+    sqlx::query(
+        "UPDATE customers.departure_requests SET customer_name = NULL, note = NULL, contest_reason = NULL, \
+         answer = CASE WHEN kind = 'erasure' THEN coalesce(answer, 'expired') ELSE answer END, \
+         answered_at = CASE WHEN kind = 'erasure' THEN coalesce(answered_at, $3) ELSE answered_at END \
+         WHERE workspace_id = $1 AND contact_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
     finish_deals(conn, workspace_id, id).await
 }
 
@@ -387,6 +413,7 @@ pub async fn erase_block(
     workspace_id: Uuid,
     id: Uuid,
     block: DataBlock,
+    reach: Reach,
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
     let emptied = match block {
@@ -424,13 +451,14 @@ pub async fn erase_block(
     .bind(block.as_str())
     .execute(&mut *conn)
     .await?;
-    for sql in [
+    let lists = [
         "DELETE FROM customers.departure_fields \
          WHERE workspace_id = $1 AND contact_id = $2 AND block = $3",
         "DELETE FROM customers.departure_package_fields f USING customers.departure_packages p \
          WHERE p.workspace_id = $1 AND p.contact_id = $2 AND f.package_id = p.id AND f.block = $3",
-    ] {
-        sqlx::query(sql)
+    ];
+    for sql in &lists[..reach.lists()] {
+        sqlx::query(*sql)
             .bind(workspace_id)
             .bind(id)
             .bind(block.as_str())
@@ -444,6 +472,7 @@ pub async fn erase_file(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     document_id: Uuid,
+    reach: Reach,
     now: OffsetDateTime,
 ) -> Result<Erased, UseCaseError> {
     let storage_keys: Vec<String> = sqlx::query_scalar(
@@ -455,7 +484,7 @@ pub async fn erase_file(
     .bind(now)
     .fetch_all(&mut *conn)
     .await?;
-    delete_from_departures(conn, workspace_id, &[document_id], Reach::Everything).await?;
+    delete_from_departures(conn, workspace_id, &[document_id], reach).await?;
     let contact_document_ids = storage_keys.iter().map(|_| document_id).collect();
     Ok(Erased {
         contact_document_ids,

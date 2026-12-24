@@ -4,6 +4,8 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::Departed;
+use crate::enterprise::entities::DataBlock;
+use crate::enterprise::value_objects::DocumentKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CustomerRequestKind {
@@ -30,8 +32,10 @@ impl CustomerRequestKind {
 pub enum CustomerRequestAnswer {
     Done,
     Contested,
-    /// Nobody answered in time, and the system applied it.
+    /// It ended without an answer of its own, and what waited was erased.
     Expired,
+    /// The agency gave it up, or it fell, while the customer was held.
+    Cancelled,
 }
 
 impl CustomerRequestAnswer {
@@ -40,11 +44,12 @@ impl CustomerRequestAnswer {
             Self::Done => "done",
             Self::Contested => "contested",
             Self::Expired => "expired",
+            Self::Cancelled => "cancelled",
         }
     }
 
     pub fn parse(value: &str) -> Option<Self> {
-        [Self::Done, Self::Contested, Self::Expired]
+        [Self::Done, Self::Contested, Self::Expired, Self::Cancelled]
             .into_iter()
             .find(|answer| answer.as_str() == value)
     }
@@ -88,11 +93,29 @@ pub struct CustomerRequest {
     pub arrived_contact_id: Option<Uuid>,
     pub answer: Option<(CustomerRequestAnswer, OffsetDateTime)>,
     pub contest_reason: Option<String>,
+    /// Both None: the whole customer.
+    pub block: Option<DataBlock>,
+    pub document_kind: Option<DocumentKind>,
+    /// Still in the agency: the answer counts there too, and the agency reads it.
+    pub is_held: bool,
+    /// This person had removed the customer before leaving: they stay in the agency, where the answer
+    /// counts as for a held one, and never go.
+    pub was_removed: bool,
+    /// The agency erased the customer, or the item, who was still there: nothing of it goes any more.
+    pub was_applied: bool,
+    /// The agency has the written request, and contesting does not stop a held one.
+    pub is_attached: bool,
+    /// Contested before leaving, which does not count for what this person takes.
+    pub contested_before: bool,
 }
 
 pub enum CustomerRequestReply {
     Done,
-    Contested { reason: String },
+    Contested {
+        reason: String,
+        /// Whether the page showed that the agency has the written request.
+        saw_document: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,6 +132,7 @@ pub struct UntoldRequest {
     pub member_id: Uuid,
     pub departure_id: Uuid,
     pub answer_until: Option<Date>,
+    pub contested_before: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,7 +151,8 @@ pub trait DepartureRequestRepository: Send + Sync {
         number: &SearchedNumber,
     ) -> Result<Vec<DepartedCustomer>, UseCaseError>;
 
-    /// Answers the files of the agency to delete. The caller tells nobody whether there was any.
+    /// The same words again, while open, are not another request. Answers the files of the agency to delete. The caller
+    /// tells nobody whether there was any.
     async fn record(
         &self,
         actor: &Actor,
@@ -140,6 +165,7 @@ pub trait DepartureRequestRepository: Send + Sync {
         &self,
         user_id: Uuid,
         departure_id: Uuid,
+        today: Date,
     ) -> Result<Option<Vec<CustomerRequest>>, UseCaseError>;
 
     async fn kind_of(
@@ -148,7 +174,7 @@ pub trait DepartureRequestRepository: Send + Sync {
         key: CustomerRequestKey,
     ) -> Result<Option<CustomerRequestKind>, UseCaseError>;
 
-    /// Once. A customer who arrived is answered in the account they are in.
+    /// Once. A customer who arrived is only erased in the account they are in.
     async fn answer(
         &self,
         user_id: Uuid,
@@ -157,11 +183,16 @@ pub trait DepartureRequestRepository: Send + Sync {
         now: OffsetDateTime,
     ) -> Result<(), UseCaseError>;
 
-    async fn untold(&self) -> Result<Vec<UntoldRequest>, UseCaseError>;
+    async fn untold(&self, today: Date) -> Result<Vec<UntoldRequest>, UseCaseError>;
 
-    /// False: another run took it, or it is not time to try again.
+    /// Whether an open request recorded until `since` still has no e-mail.
+    async fn is_someone_unreached(&self, since: OffsetDateTime) -> Result<bool, UseCaseError>;
+
+    /// False: another run took it, or it is not time to try again, or a correction of the same
+    /// customer was told in the last day.
     async fn claim(&self, request_id: Uuid, now: OffsetDateTime) -> Result<bool, UseCaseError>;
 
+    /// One e-mail tells every correction of the customer recorded until `now`.
     async fn told(&self, request_id: Uuid, now: OffsetDateTime) -> Result<(), UseCaseError>;
 
     /// The ones past the term, and the ones whose copy the agency still has.

@@ -5982,7 +5982,7 @@
         ],
         "responses": {
           "200": {
-            "description": "What the customers who left with this person asked the agency for, the ones to answer first. At most 500",
+            "description": "What the customers who left with this person asked the agency for, the ones with a term first and the answered ones last. At most 500. answer_until is the real last day: it is later than 10 days when the e-mail went out late",
             "content": {
               "application/json": {
                 "schema": {
@@ -6052,7 +6052,7 @@
         },
         "responses": {
           "204": {
-            "description": "Recorded, once, and the agency is not told. done erases what waits for this person when the request is to erase; it cannot be undone"
+            "description": "Recorded, once. The agency is told only of a contest about a held customer. done erases what waits for this person when the request is to erase; it cannot be undone"
           },
           "401": {
             "description": "Not logged in",
@@ -6075,7 +6075,7 @@
             }
           },
           "409": {
-            "description": "refused, with the message to show: already answered, the customer is already in the account of this person, or it is late to contest",
+            "description": "refused, with the message to show: already answered, done for a customer who is already in the account of this person, or it is late to contest. conflict: the written request arrived after the page was read",
             "content": {
               "application/json": {
                 "schema": {
@@ -16095,7 +16095,7 @@
         },
         "responses": {
           "204": {
-            "description": "Recorded, and who left is told. The answer is the same whether the customer arrived or waits, and whether the copy of the agency is erased now or later"
+            "description": "Recorded, and who left is told. Of several corrections of a customer, at most one e-mail a day. The answer is the same whether the customer arrived or waits, and whether the copy of the agency is erased now or later"
           },
           "401": {
             "description": "Not logged in",
@@ -16138,7 +16138,7 @@
             }
           },
           "429": {
-            "description": "Too many wrong passwords",
+            "description": "Too many wrong passwords, or more than 30 requests in a day, with Retry-After",
             "content": {
               "application/json": {
                 "schema": {
@@ -21200,6 +21200,10 @@
             ],
             "description": "Required to contest.",
             "maxLength": 500
+          },
+          "saw_document": {
+            "type": "boolean",
+            "description": "The is_attached the page showed, to contest while is_held or was_removed. false when it is not sent."
           }
         }
       },
@@ -25336,7 +25340,8 @@
         "enum": [
           "done",
           "contested",
-          "expired"
+          "expired",
+          "cancelled"
         ]
       },
       "CustomerRequestDto": {
@@ -25345,14 +25350,19 @@
           "id",
           "kind",
           "recorded_on",
-          "has_arrived"
+          "has_arrived",
+          "is_held",
+          "was_removed",
+          "was_applied",
+          "is_attached",
+          "contested_before"
         ],
         "properties": {
           "answer": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/CustomerRequestAnswerDto",
-                "description": "expired: nobody answered in time, and what waited was erased."
+                "description": "expired: it ended without an answer of its own, and what waited was erased. cancelled: the agency gave it up, or it fell, while the customer was still there, also after done: nothing was erased."
               },
               {
                 "type": "null"
@@ -25382,11 +25392,26 @@
             "format": "uuid",
             "description": "Link to the customer. Null while they did not arrive, or when they are not there any more."
           },
+          "block": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DataBlockDto",
+                "description": "Only this data. Without block and document_kind, the whole customer."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "contest_reason": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "contested_before": {
+            "type": "boolean",
+            "description": "What was contested before leaving does not count here: it is asked again."
           },
           "customer_name": {
             "type": [
@@ -25395,6 +25420,17 @@
             ],
             "description": "The first name and the last initial. Null after the answer."
           },
+          "document_kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DocumentKindDto",
+                "description": "Only one file, of this kind."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "has_arrived": {
             "type": "boolean",
             "description": "The customer is in the individual account of this person, and an erasure is answered there."
@@ -25402,6 +25438,14 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "is_attached": {
+            "type": "boolean",
+            "description": "Still in the agency, which has the written request: contesting counts only for what this person takes later. Send it back as saw_document."
+          },
+          "is_held": {
+            "type": "boolean",
+            "description": "The customer is still held in the agency: the agency reads this answer, and done also erases there."
           },
           "kind": {
             "$ref": "#/components/schemas/CustomerRequestKindDto"
@@ -25416,6 +25460,14 @@
           "recorded_on": {
             "type": "string",
             "format": "date"
+          },
+          "was_applied": {
+            "type": "boolean",
+            "description": "The agency erased the customer, or this item, while still there, also against a contest when it had the written request: it does not go any more."
+          },
+          "was_removed": {
+            "type": "boolean",
+            "description": "This person had removed the customer before leaving. They stay in the agency and never go; the answer counts there as for a held one. Never true with is_held."
           }
         }
       },
@@ -26809,6 +26861,7 @@
           "id",
           "contact_id",
           "is_contact_removed",
+          "is_only_agency_copy",
           "status",
           "broker_id",
           "requested_by_id",
@@ -26959,6 +27012,10 @@
           "is_late": {
             "type": "boolean",
             "description": "15 days or more without an answer."
+          },
+          "is_only_agency_copy": {
+            "type": "boolean",
+            "description": "The customer left with the broker: applied means that the copy of the agency was erased, and says nothing of the one that went."
           },
           "kept_anyway_until": {
             "type": [

@@ -267,6 +267,45 @@ async fn a_property_registered_after_going_back_never_takes_a_code_already_used(
     run(&pool, &format!("DROP DATABASE {name} WITH (FORCE)")).await;
 }
 
+/// A contest made after the backup is lost. Nothing may be erased because of that: who left is asked again.
+#[sqlx::test(migrations = false)]
+async fn a_lost_contest_of_who_left_is_asked_again(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    run(&pool, include_str!("restore/backup.sql")).await;
+    run(&pool, include_str!("restore/after.sql")).await;
+    run(
+        &pool,
+        "UPDATE customers.departure_requests SET answer_until = current_date - 20, told_at = now(), tell_attempts = 3 \
+         WHERE id = id('r', 2); \
+         INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contact_id, kind, recorded_by_member_id, \
+         recorded_by_user_id, created_at, answer_until, answer, answered_at, erasure_request_id) \
+         SELECT id('r', n), workspace_id, departure_id, CASE n WHEN 4 THEN id('c', 9) ELSE gen_random_uuid() END, kind, \
+         recorded_by_member_id, recorded_by_user_id, created_at, answer_until, 'done', now(), gen_random_uuid() \
+         FROM customers.departure_requests, generate_series(4, 5) n WHERE id = id('r', 3)",
+    )
+    .await;
+    run(&pool, close_what_nobody_can_check()).await;
+    let requests: Vec<String> = sqlx::query_scalar(
+        "SELECT concat_ws(' ', r.n, coalesce(answer, 'waits'), answer_until - current_date, \
+         num_nonnulls(told_at, answer_at_most) + tell_attempts, customer_name IS NULL) \
+         FROM generate_series(1, 5) r (n) JOIN customers.departure_requests ON id = id('r', r.n) ORDER BY r.n",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    // 3 was open in the agency before leaving, and so were 4, who already left, and 5, who is still there.
+    assert_eq!(
+        requests,
+        [
+            "1 contested 10 0 t",
+            "2 waits 10 0 f",
+            "3 cancelled -20 2 t",
+            "4 done -20 0 t",
+            "5 cancelled -20 0 t",
+        ]
+    );
+}
+
 #[test]
 fn both_guides_close_what_nobody_can_check_with_the_same_command() {
     let section = BACKUP.find("### Requests to erase and the chat").unwrap();

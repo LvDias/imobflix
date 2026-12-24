@@ -3451,6 +3451,8 @@ export interface components {
             current_password?: string | null;
             /** @description Required to contest. */
             reason?: string | null;
+            /** @description The is_attached the page showed, to contest while is_held or was_removed. false when it is not sent. */
+            saw_document?: boolean;
         };
         /** @description The agency changed the block on this day. The customer has the value of the broker */
         ArrivalChangeDto: {
@@ -4526,7 +4528,7 @@ export interface components {
             role: string;
         };
         /** @enum {string} */
-        CustomerRequestAnswerDto: "done" | "contested" | "expired";
+        CustomerRequestAnswerDto: "done" | "contested" | "expired" | "cancelled";
         CustomerRequestDto: {
             answer?: components["schemas"]["CustomerRequestAnswerDto"] | null;
             /**
@@ -4541,18 +4543,30 @@ export interface components {
              * @description Link to the customer. Null while they did not arrive, or when they are not there any more.
              */
             arrived_contact_id?: string | null;
+            block?: components["schemas"]["DataBlockDto"] | null;
             contest_reason?: string | null;
+            /** @description What was contested before leaving does not count here: it is asked again. */
+            contested_before: boolean;
             /** @description The first name and the last initial. Null after the answer. */
             customer_name?: string | null;
+            document_kind?: components["schemas"]["DocumentKindDto"] | null;
             /** @description The customer is in the individual account of this person, and an erasure is answered there. */
             has_arrived: boolean;
             /** Format: uuid */
             id: string;
+            /** @description Still in the agency, which has the written request: contesting counts only for what this person takes later. Send it back as saw_document. */
+            is_attached: boolean;
+            /** @description The customer is still held in the agency: the agency reads this answer, and done also erases there. */
+            is_held: boolean;
             kind: components["schemas"]["CustomerRequestKindDto"];
             /** @description What to correct. Null after the answer. */
             note?: string | null;
             /** Format: date */
             recorded_on: string;
+            /** @description The agency erased the customer, or this item, while still there, also against a contest when it had the written request: it does not go any more. */
+            was_applied: boolean;
+            /** @description This person had removed the customer before leaving. They stay in the agency and never go; the answer counts there as for a held one. Never true with is_held. */
+            was_removed: boolean;
         };
         /** @enum {string} */
         CustomerRequestKindDto: "correction" | "erasure";
@@ -4977,6 +4991,8 @@ export interface components {
             is_contact_removed: boolean;
             /** @description 15 days or more without an answer. */
             is_late: boolean;
+            /** @description The customer left with the broker: applied means that the copy of the agency was erased, and says nothing of the one that went. */
+            is_only_agency_copy: boolean;
             /**
              * Format: date
              * @description While it waits for an answer: another closed deal keeps the data until this day even if the answer is no. The latest day, when there are several.
@@ -12234,7 +12250,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description What the customers who left with this person asked the agency for, the ones to answer first. At most 500 */
+            /** @description What the customers who left with this person asked the agency for, the ones with a term first and the answered ones last. At most 500. answer_until is the real last day: it is later than 10 days when the e-mail went out late */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -12279,7 +12295,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Recorded, once, and the agency is not told. done erases what waits for this person when the request is to erase; it cannot be undone */
+            /** @description Recorded, once. The agency is told only of a contest about a held customer. done erases what waits for this person when the request is to erase; it cannot be undone */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -12304,7 +12320,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: already answered, the customer is already in the account of this person, or it is late to contest */
+            /** @description refused, with the message to show: already answered, done for a customer who is already in the account of this person, or it is late to contest. conflict: the written request arrived after the page was read */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19767,7 +19783,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Recorded, and who left is told. The answer is the same whether the customer arrived or waits, and whether the copy of the agency is erased now or later */
+            /** @description Recorded, and who left is told. Of several corrections of a customer, at most one e-mail a day. The answer is the same whether the customer arrived or waits, and whether the copy of the agency is erased now or later */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -19810,7 +19826,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Too many wrong passwords */
+            /** @description Too many wrong passwords, or more than 30 requests in a day, with Retry-After */
             429: {
                 headers: {
                     [name: string]: unknown;

@@ -6,7 +6,9 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{CustomerRequest, CustomerRequestReply};
 use crate::application::usecases::departure::request::FoundCustomer;
-use crate::infra::http::options::{CustomerRequestAnswerDto, CustomerRequestKindDto, iso_date};
+use crate::infra::http::options::{
+    CustomerRequestAnswerDto, CustomerRequestKindDto, DataBlockDto, DocumentKindDto, iso_date,
+};
 
 #[derive(Deserialize, ToSchema)]
 pub struct SearchDepartedCustomerBody {
@@ -76,12 +78,26 @@ struct CustomerRequestDto {
     has_arrived: bool,
     /// Link to the customer. Null while they did not arrive, or when they are not there any more.
     arrived_contact_id: Option<Uuid>,
-    /// expired: nobody answered in time, and what waited was erased.
+    /// expired: it ended without an answer of its own, and what waited was erased. cancelled: the agency gave it up, or it fell, while the customer was still there, also after done: nothing was erased.
     answer: Option<CustomerRequestAnswerDto>,
     #[serde(with = "iso_date::option")]
     #[schema(value_type = Option<String>, format = Date)]
     answered_on: Option<Date>,
     contest_reason: Option<String>,
+    /// Only this data. Without block and document_kind, the whole customer.
+    block: Option<DataBlockDto>,
+    /// Only one file, of this kind.
+    document_kind: Option<DocumentKindDto>,
+    /// The customer is still held in the agency: the agency reads this answer, and done also erases there.
+    is_held: bool,
+    /// This person had removed the customer before leaving. They stay in the agency and never go; the answer counts there as for a held one. Never true with is_held.
+    was_removed: bool,
+    /// The agency erased the customer, or this item, while still there, also against a contest when it had the written request: it does not go any more.
+    was_applied: bool,
+    /// Still in the agency, which has the written request: contesting counts only for what this person takes later. Send it back as saw_document.
+    is_attached: bool,
+    /// What was contested before leaving does not count here: it is asked again.
+    contested_before: bool,
 }
 
 impl From<Vec<CustomerRequest>> for CustomerRequestListResponse {
@@ -107,6 +123,13 @@ impl From<CustomerRequest> for CustomerRequestDto {
             answer: answer.map(Into::into),
             answered_on: answered_at.map(clock::business_date),
             contest_reason: request.contest_reason,
+            block: request.block.map(Into::into),
+            document_kind: request.document_kind.map(Into::into),
+            is_held: request.is_held,
+            was_removed: request.was_removed,
+            was_applied: request.was_applied,
+            is_attached: request.is_attached,
+            contested_before: request.contested_before,
         }
     }
 }
@@ -124,6 +147,9 @@ pub struct AnswerCustomerRequestBody {
     /// Required to contest.
     #[schema(max_length = 500)]
     reason: Option<String>,
+    /// The is_attached the page showed, to contest while is_held or was_removed. false when it is not sent.
+    #[serde(default)]
+    saw_document: bool,
     /// Required when done erases what waits.
     current_password: Option<String>,
 }
@@ -134,6 +160,7 @@ impl AnswerCustomerRequestBody {
             CustomerRequestReplyDto::Done => CustomerRequestReply::Done,
             CustomerRequestReplyDto::Contested => CustomerRequestReply::Contested {
                 reason: self.reason.unwrap_or_default(),
+                saw_document: self.saw_document,
             },
         };
         (reply, self.current_password)
