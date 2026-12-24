@@ -34,7 +34,7 @@ There is no "confirm password" field: "Mostrar senha" does that job.
 | no | `h1` "O cadastro está fechado no momento", "Se você recebeu um convite, abra o link do e-mail neste navegador.", then "Já tem cadastro?" and the button "Entrar", and the support contact when there is an e-mail. No form. With a sign-up in progress, its `Alert` stays below the text |
 | yes | the form, with "Use o e-mail que recebeu o convite." as the help of "E-mail" |
 
-- While the answers are awaited: skeleton, so the form never shows and then leaves. If they fail: the form, without the help; the server refuses by itself.
+- While the answers are awaited: skeleton, so the form never shows and then leaves. If they fail, or take more than 5 seconds: the form, without the help, and they are not asked again; the server refuses by itself.
 - 403 `sign_up_closed` on sending: form alert with the message of the server, and what was typed stays. It says nothing about the e-mail having a login.
 
 ## Layout

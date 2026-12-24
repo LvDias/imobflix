@@ -25,24 +25,24 @@ export function useRefreshSignUp() {
   return () => queryClient.invalidateQueries({ queryKey: signUpKey });
 }
 
-// closed: only whoever opened an invitation in this browser may sign up. On any failure the page shows the form,
-// because the server refuses by itself, so a failure is not tried again.
+async function readSignUpAccess(signal: AbortSignal) {
+  const { data } = await api.GET("/api/sign-ups", { signal });
+  if (!data) return "unknown";
+  if (data.data.open) return "open";
+  const invitation = await api.GET("/api/opened-invitation", { signal });
+  if (invitation.data) return "invited";
+  return invitation.response.status === 404 ? "closed" : "unknown";
+}
+
+// closed: only whoever opened an invitation in this browser may sign up.
+// unknown is an answer, not an error: the page shows the form, because the server refuses by itself. An error would be
+// asked again when the person comes back to the tab, and the form would leave the screen with what was typed.
 export function useSignUpAccess() {
   return useQuery({
     queryKey: ["sign-up", "access"],
     networkMode: "always",
-    retry: false,
-    // What the person is typing never leaves the screen because of a new answer.
     staleTime: Infinity,
-    queryFn: async () => {
-      const { data, error, response } = await api.GET("/api/sign-ups");
-      if (!data) throw new ApiError(response, error);
-      if (data.data.open) return "open";
-      const invitation = await api.GET("/api/opened-invitation");
-      if (invitation.data) return "invited";
-      if (invitation.response.status === 404) return "closed";
-      throw new ApiError(invitation.response, invitation.error);
-    },
+    queryFn: () => readSignUpAccess(AbortSignal.timeout(5_000)).catch(() => "unknown" as const),
   });
 }
 

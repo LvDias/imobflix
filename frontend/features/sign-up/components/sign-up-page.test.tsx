@@ -1,4 +1,5 @@
-import { screen, waitFor } from "@testing-library/react";
+import { focusManager, onlineManager } from "@tanstack/react-query";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -282,6 +283,40 @@ describe("SignUpPage", () => {
     given();
     await openForm();
     expect(screen.queryByText(closedTitle)).not.toBeInTheDocument();
+  });
+
+  it.each([500, 429])("keeps what was typed on coming back to the tab after a %i", async (status) => {
+    let asked = 0;
+    server.use(
+      http.get(urls.signUps, () => {
+        asked += 1;
+        return fail(status);
+      }),
+    );
+    await openForm();
+    await userEvent.type(screen.getByLabelText("Nome completo"), "Ana Exemplo");
+    await userEvent.type(screen.getByLabelText("Senha"), "senhalonga1!");
+    const name = screen.getByLabelText("Nome completo");
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+      onlineManager.setOnline(false);
+      onlineManager.setOnline(true);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    focusManager.setFocused(undefined);
+    expect(name).toBeInTheDocument();
+    expect(name).toHaveValue("Ana Exemplo");
+    expect(screen.getByLabelText("Senha")).toHaveValue("senhalonga1!");
+    expect(asked).toBe(1);
+  });
+
+  it("shows the form after 5 seconds without an answer", async () => {
+    const limit = vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort());
+    server.use(http.get(urls.signUps, () => new Promise<never>(() => {})));
+    await openForm();
+    expect(limit).toHaveBeenCalledWith(5_000);
+    limit.mockRestore();
   });
 
   it("shows the message of the server when it closed meanwhile, and keeps the values", async () => {
