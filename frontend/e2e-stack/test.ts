@@ -96,16 +96,23 @@ export async function signUpOwner(context: BrowserContext, name: string) {
   return person;
 }
 
-/** The same in an agency. Only the second API of the stack creates one. */
+/** Asks the second API of the stack for an agency, the only one that creates them. */
+export async function postAgency<Body = Schemas["WorkspaceResponse"]>(context: BrowserContext, name: string, document: string) {
+  const response = await context.request.post(`${agencyApiUrl}/workspaces`, {
+    headers: { Origin: webUrl },
+    data: { kind: "agency", name, document_type: "cnpj", document },
+  });
+  return { status: response.status(), body: (await response.json()) as Body };
+}
+
+/** The same in an agency. */
 export async function signUpAgency(context: BrowserContext, name: string) {
   const person = newPerson(name);
   await signUp(context, person);
-  const response = await context.request.post(`${agencyApiUrl}/workspaces`, {
-    headers: { Origin: webUrl },
-    data: { kind: "agency", name: person.account, document_type: "cnpj", document: newCnpj() },
-  });
-  expect(response.status(), await response.text()).toBe(201);
-  return person;
+  const cnpj = newCnpj();
+  const { status, body } = await postAgency(context, person.account, cnpj);
+  expect(status, JSON.stringify(body)).toBe(201);
+  return { ...person, cnpj };
 }
 
 export const get = async <Data>(context: BrowserContext, path: string) =>
