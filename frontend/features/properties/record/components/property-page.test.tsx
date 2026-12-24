@@ -7,6 +7,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { server } from "@/test/server";
 import type { Property } from "../../shared/api/use-properties";
 import { broker, flat, list, refuse, renderSignedIn, servePlaces } from "../../shared/test-support";
+import type { DealSlots } from "./deal-slots";
 import { PropertyPage, type ExtraSection } from "./property-page";
 
 const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
@@ -658,5 +659,71 @@ describe("removing", () => {
     await confirm();
     expect(await screen.findByText("Sua alteração não foi salva, porque estes dados mudaram em outro lugar.")).toBeInTheDocument();
     expect(replace).not.toHaveBeenCalled();
+  });
+});
+
+describe("with deals", () => {
+  const show = (counts: { open: number; closed: number }, property: Partial<Property> = {}, permissions = broker) => {
+    const deals: DealSlots = {
+      Create: () => <button type="button">Criar negócio</button>,
+      Counts: ({ children }) => children({ ...counts, total: counts.open + counts.closed }),
+    };
+    const extra: ExtraSection[] = [
+      { id: "negocios", title: "Negócios", place: "side", staysErased: true, Content: ({ title }) => <h2>{title}</h2> },
+    ];
+    saved = { ...flat, ...property };
+    return renderSignedIn(
+      <>
+        <PropertyPage id={flat.id} extra={extra} deals={deals} />
+        <Toaster />
+      </>,
+      permissions,
+    );
+  };
+  const notice = "Este imóvel tem um negócio fechado.";
+
+  it("offers to mark it as sold after a deal was closed", async () => {
+    show({ open: 0, closed: 1 });
+    expect(await screen.findByText(notice)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Marcar como vendido" }));
+    expect(await screen.findByText("Situação alterada para Vendido.")).toBeInTheDocument();
+    expect(sent).toEqual([{ method: "PUT", path: "status", body: { status: "sold", version: 3 } }]);
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+  });
+
+  it("does not offer it with only open deals, nor to who cannot change the property", async () => {
+    const { unmount } = show({ open: 2, closed: 0 });
+    await screen.findByRole("button", { name: "Criar negócio" });
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+    unmount();
+    show({ open: 0, closed: 1 }, {}, ["property:read"]);
+    await screen.findByRole("heading", { level: 1, name: flat.title });
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+  });
+
+  it("says that the open deals do not change with the situation", async () => {
+    show({ open: 2, closed: 0 });
+    await userEvent.click(await screen.findByRole("button", { name: "Mudar situação" }));
+    const text = "2 negócios em andamento usam este imóvel. Eles não mudam.";
+    await userEvent.click(await screen.findByRole("radio", { name: "Reservado" }));
+    expect(screen.queryByText(text)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "Vendido" }));
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it("says that the deals stay when the property is removed", async () => {
+    show({ open: 1, closed: 2 });
+    await userEvent.click(await screen.findByRole("button", { name: "Remover imóvel" }));
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+      "Os 3 negócios ligados continuam, com o texto que já têm.",
+    );
+  });
+
+  it("keeps only the list of deals of an anonymized property", async () => {
+    show({ open: 0, closed: 1 }, { anonymized_at: "2026-12-20T15:00:00Z", status: "off_market" });
+    expect(await screen.findByRole("heading", { level: 2, name: "Negócios" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Criar negócio" })).not.toBeInTheDocument();
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
   });
 });

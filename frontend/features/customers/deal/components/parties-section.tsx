@@ -17,6 +17,7 @@ import { DealSheet } from "./deal-sheet";
 import { EditButton } from "./edit-button";
 import { useFailureReport } from "./failure-report";
 import { personFieldLabel } from "./missing";
+import { IncludeOwners } from "./owners-to-include";
 import { NewPartyForm, PartyRoleForm, toPartyBody, type Customer } from "./party-forms";
 import { useSheet, type SheetControl } from "@/features/customers/shared/components/use-sheet";
 
@@ -50,6 +51,7 @@ export function PartiesSection({
   const [registered, setRegistered] = useState<Customer | null>(null);
   const role = useSheet(headingRef);
   const landingRef = useRef<HTMLElement>(null);
+  const focusRow = (contactId: string) => document.getElementById(rowId(contactId));
   const mainChange = useMainChange(parties);
 
   useEffect(() => {
@@ -93,6 +95,7 @@ export function PartiesSection({
           Adicionar participante
         </Button>
       )}
+      <IncludeOwners deal={deal} headingRef={headingRef} onIncluded={focusRow} />
       <DealSheet title="Adicionar participante" deal={deal} control={adding}>
         {(props) => (
           <NewPartyForm

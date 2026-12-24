@@ -25,6 +25,13 @@ const families: Record<Category, Family> = {
 export const familyOf = (category: Category) => families[category];
 export const areaUnitOf = (category: Category) => (familyOf(category) === "rural" ? "hectare" : "square_meter");
 
+// What a deal takes from the category, as `building_use` in the crate. Change both together.
+export function dealUseOf(category: Category) {
+  const family = familyOf(category);
+  if (family === "commercial") return "commercial";
+  return family === "apartment" || family === "house" ? "residential" : null;
+}
+
 const exceptLand: Family[] = ["apartment", "house", "commercial", "rural"];
 const forLiving: Family[] = ["apartment", "house", "rural"];
 

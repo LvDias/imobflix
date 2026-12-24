@@ -1,0 +1,155 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { toast } from "sonner";
+import { Toaster } from "@/components/ui/sonner";
+import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import type { components } from "@/lib/api/schema";
+import { server } from "@/test/server";
+import { CreateDeal, DealCounts, PropertyDeals } from "./property-deals";
+
+type Card = components["schemas"]["DealCardDto"];
+
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+
+const flat = {
+  id: "0193e0a0-0000-7000-8000-0000000000f1",
+  code: "IM-0042",
+  title: "Apartamento de 3 quartos, Setor Bueno",
+  purpose: "sale" as const,
+  sale_price_cents: 65_000_000,
+};
+const card = (n: number, more: Partial<Card> = {}): Card => ({
+  id: `negocio-${n}`,
+  version: 1,
+  stage_id: "visita",
+  customer: { contact_id: `cliente-${n}`, name: `Cliente ${n}` },
+  value_cents: 35_000_000,
+  labels: [],
+  assignees: [{ id: "membro-ana", name: "Ana Exemplo" }],
+  checklist: { done: 0, total: 0 },
+  is_late: false,
+  possible_duplicate: false,
+  updated_at: "2026-12-20T15:00:00Z",
+  ...more,
+});
+
+let deals: Card[];
+let created: unknown[];
+
+const open = (property: Partial<Parameters<typeof PropertyDeals>[0]["property"]> = {}, enabled = true) =>
+  renderSignedIn(
+    <>
+      <CreateDeal property={{ ...flat, ...property }} />
+      <PropertyDeals id="negocios" title="Negócios" property={{ ...flat, ...property }} />
+      <DealCounts propertyId={flat.id}>
+        {({ open, closed, total }) => <p>{`${open} abertos, ${closed} fechados, ${total} no total`}</p>}
+      </DealCounts>
+      <Toaster />
+    </>,
+    ["customer:read", "customer:write", "property:read"],
+    "individual",
+    enabled,
+  );
+const names = () => screen.getAllByRole("link").map((link) => link.textContent);
+
+afterEach(() => {
+  toast.dismiss();
+});
+
+beforeEach(() => {
+  vi.stubGlobal("requestAnimationFrame", (callback: () => void) => setTimeout(callback));
+  push.mockReset();
+  deals = [];
+  created = [];
+  const bia = { id: "bia", name: "Bia Inventada", whatsapp: "+5562999990000", profiles: [] };
+  server.use(
+    http.get("*/api/deals", ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      const [page, size] = [Number(params.get("page")), Number(params.get("per_page"))];
+      expect(params.get("property_id")).toBe(flat.id);
+      return HttpResponse.json({
+        data: deals.slice((page - 1) * size, page * size),
+        meta: { page, per_page: size, total: deals.length },
+      });
+    }),
+    http.get("*/api/stages", () => HttpResponse.json({ data: [{ id: "visita", name: "Visita", kind: "open" }] })),
+    http.get("*/api/contacts", () => HttpResponse.json({ data: [bia], meta: { page: 1, per_page: 1, total: 1 } })),
+    http.post("*/api/contacts/searches", () =>
+      HttpResponse.json({ data: [bia], meta: { page: 1, per_page: 5, total: 1 } }),
+    ),
+    http.get("*/api/properties/:id/owners", () =>
+      HttpResponse.json({
+        data: { property_version: 1, owners: [{ contact_id: bia.id, name: bia.name, whatsapp: bia.whatsapp, is_removed: false }] },
+      }),
+    ),
+    http.post("*/api/deals", async ({ request }) => {
+      created.push(await request.json());
+      return HttpResponse.json({ data: { id: "novo-negocio" } }, { status: 201 });
+    }),
+  );
+});
+
+it("lists the open ones first, and all of them when asked", async () => {
+  deals = [card(1, { closed_on: "2026-12-01" }), card(2, { loss_reason: "price" }), card(3), card(4), card(5), card(6)];
+  open();
+  await screen.findByText("4 abertos, 1 fechados, 6 no total");
+  expect(names()).toEqual(["Cliente 3", "Cliente 4", "Cliente 5", "Cliente 6", "Cliente 1"]);
+  expect(await screen.findAllByText("Visita · Ana Exemplo")).toHaveLength(5);
+  await userEvent.click(screen.getByRole("button", { name: "Ver todos (6)" }));
+  expect(names()).toHaveLength(6);
+  await waitFor(() => expect(screen.getAllByRole("listitem")[5]).toHaveFocus());
+});
+
+it("counts more than one page of deals", async () => {
+  deals = Array.from({ length: 130 }, (_, index) => card(index));
+  open();
+  expect(await screen.findByText("130 abertos, 0 fechados, 130 no total")).toBeInTheDocument();
+});
+
+it("creates a deal of the property, with its price, and opens it", async () => {
+  open();
+  const region = await screen.findByRole("region", { name: "Negócios" });
+  expect(await within(region).findByText("Nenhum negócio com este imóvel.")).toBeInTheDocument();
+  await userEvent.click(within(region).getByRole("button", { name: "Criar negócio" }));
+  const dialog = await screen.findByRole("dialog", { name: "Novo negócio" });
+  expect(dialog).toHaveTextContent(flat.title);
+  expect(within(dialog).queryByLabelText("Imóvel (opcional)")).not.toBeInTheDocument();
+  expect(within(dialog).getByLabelText("Valor em reais (opcional)")).toHaveValue("650.000,00");
+  await userEvent.type(within(dialog).getByRole("searchbox"), "Bia");
+  await userEvent.click(await within(dialog).findByRole("button", { name: /Bia Inventada/ }));
+  expect(await within(dialog).findByText("Bia Inventada é proprietário deste imóvel.")).toBeInTheDocument();
+  await userEvent.click(within(dialog).getByRole("radio", { name: "Vender" }));
+  expect(within(dialog).queryByText(/é proprietário/)).not.toBeInTheDocument();
+  await userEvent.click(within(dialog).getByRole("radio", { name: "Comprar" }));
+  await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+  await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/negocios/novo-negocio"));
+  expect(created).toEqual([
+    { contact_id: "bia", intent: "buy", source: null, property_id: flat.id, value_cents: 65_000_000 },
+  ]);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("says that there is no deal of a property only for rent", async () => {
+  open({ purpose: "rent" });
+  expect(await screen.findByText("Nenhum negócio com este imóvel.")).toBeInTheDocument();
+  expect(screen.getByText("Negócios de locação ainda não estão disponíveis.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Criar negócio" })).not.toBeInTheDocument();
+});
+
+it("keeps the deals of an anonymized property, without the button of the section", async () => {
+  deals = [];
+  open({ anonymized_at: "2026-12-20T15:00:00Z" });
+  const region = await screen.findByRole("region", { name: "Negócios" });
+  await within(region).findByText("Nenhum negócio com este imóvel.");
+  expect(within(region).queryByRole("button")).not.toBeInTheDocument();
+});
+
+it("fails alone", async () => {
+  server.use(http.get("*/api/deals", () => HttpResponse.json({ error: { code: "error" } }, { status: 500 })));
+  open();
+  expect(await screen.findByText("Não foi possível carregar os negócios deste imóvel.")).toBeInTheDocument();
+  expect(screen.getByText("0 abertos, 0 fechados, 0 no total")).toBeInTheDocument();
+});

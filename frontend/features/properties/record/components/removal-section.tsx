@@ -10,8 +10,26 @@ import { RecordSection } from "@/components/shared/record-section";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import { usePropertyWrites, type Property } from "../../shared/api/use-properties";
+import type { DealSlots } from "./deal-slots";
 
-export function RemovalSection({ property, ...section }: { id: string; title: string; property: Property }) {
+const NoDeals: DealSlots["Counts"] = ({ children }) => children({ open: 0, closed: 0, total: 0 });
+
+function keptDeals(total: number) {
+  if (total === 0) return "";
+  if (total === 1) return "O negócio ligado continua, com o texto que já tem.";
+  return `Os ${total} negócios ligados continuam, com o texto que já têm.`;
+}
+
+export function RemovalSection({
+  property,
+  Deals = NoDeals,
+  ...section
+}: {
+  id: string;
+  title: string;
+  property: Property;
+  Deals: DealSlots["Counts"] | undefined;
+}) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { reload, remove } = usePropertyWrites();
   const { leave } = useBackToList("/imoveis");
@@ -36,25 +54,31 @@ export function RemovalSection({ property, ...section }: { id: string; title: st
 
   return (
     <RecordSection {...section} headingRef={headingRef}>
-      <ConfirmDialog
-        trigger={
-          <Button
-            variant="outline"
-            className="h-11 w-fit text-destructive aria-disabled:opacity-50 md:h-9"
-            aria-disabled={removing}
-            onClick={(event) => {
-              if (removing) event.preventDefault();
-            }}
-          >
-            {removing ? "Removendo…" : "Remover imóvel"}
-          </Button>
-        }
-        title={`Remover ${property.code}?`}
-        description="Ele sai da lista e da busca. Você pode restaurar depois em Imóveis removidos."
-        confirmLabel="Remover imóvel"
-        onConfirm={() => void confirmRemoval()}
-        headingRef={headingRef}
-      />
+      <Deals propertyId={property.id}>
+        {({ total }) => (
+          <ConfirmDialog
+            trigger={
+              <Button
+                variant="outline"
+                className="h-11 w-fit text-destructive aria-disabled:opacity-50 md:h-9"
+                aria-disabled={removing}
+                onClick={(event) => {
+                  if (removing) event.preventDefault();
+                }}
+              >
+                {removing ? "Removendo…" : "Remover imóvel"}
+              </Button>
+            }
+            title={`Remover ${property.code}?`}
+            description={["Ele sai da lista e da busca. Você pode restaurar depois em Imóveis removidos.", keptDeals(total)]
+                  .filter(Boolean)
+                  .join(" ")}
+            confirmLabel="Remover imóvel"
+            onConfirm={() => void confirmRemoval()}
+            headingRef={headingRef}
+          />
+        )}
+      </Deals>
     </RecordSection>
   );
 }

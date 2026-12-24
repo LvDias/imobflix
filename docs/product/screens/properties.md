@@ -216,7 +216,7 @@ After "Negócios", only for who has `property:read` and only when the person own
 
 **"Anonimizar",** customer who owns properties, also removed ones. After the deals, `h3` "Imóveis desta pessoa", two lists, each only if it has items:
 
-- **Nobody else owns it:** "Nestes imóveis não há outro proprietário. Quase tudo é apagado:" and the list (code, title). Under it: "Sai: endereço, bairro, matrícula, título, descrição, áreas, características, condomínio, IPTU, condições de venda e locação e anotações. Fica: código, finalidade, categoria, cidade, preços de venda e de aluguel e negócios. O imóvel vai para Fora do mercado e não pode mais ser editado."
+- **Nobody else owns it:** "Nestes imóveis não há outro proprietário. Quase tudo é apagado:" and the list (code, title). Under it: "Sai: endereço, bairro, matrícula, título, descrição, áreas, características, condomínio, IPTU, condições de venda e locação e anotações. Fica: código, finalidade, categoria, cidade, preços de venda e de aluguel e negócios. O imóvel vai para Fora do mercado e não pode mais ser editado." Then: "Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa."
 - **Another owner stays:** "Estes imóveis têm outro proprietário e continuam como estão. Confira se os textos citam quem pediu:" with links to each.
 - **[confirmar]** The 5 years after a closed deal follow the form of today, "Ainda não é possível anonimizar", with "Esta pessoa era proprietária de um imóvel vendido em {data}." when that is the reason (†).
 

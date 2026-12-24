@@ -26,8 +26,11 @@ import { WhatIsErased } from "./what-is-erased";
 const schema = z.object({ name: z.string().trim().min(1, "O nome não confere.") });
 const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404;
 
-function retentionText({ closed_on, allowed_on }: Retention) {
-  return `Este cliente participou de um negócio fechado em ${formatDay(closed_on)}. Precisamos guardar estes dados até ${formatDay(allowed_on)}.`;
+function retentionText({ closed_on, allowed_on, as_owner }: Retention) {
+  const reason = as_owner
+    ? "Esta pessoa era proprietária de um imóvel vendido em"
+    : "Este cliente participou de um negócio fechado em";
+  return `${reason} ${formatDay(closed_on)}. Precisamos guardar estes dados até ${formatDay(allowed_on)}.`;
 }
 
 type Props = { contact: Person; list?: CustomerList; onExport?: () => void; onAsk?: () => void };

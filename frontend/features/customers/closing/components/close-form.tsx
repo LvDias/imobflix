@@ -24,6 +24,7 @@ import { useCurrentUser } from "@/lib/session";
 import { useClosingWrites, useDealToClose, type Deal, type Missing, type Parties } from "../api/use-closing";
 import { closingSchema, requiredToClose, type ClosingValues } from "../schemas/closing";
 import type { EndingFormProps } from "./ending-sheet";
+import { OwnerNotice } from "./owner-notice";
 import { MissingToClose, type MissingHandle } from "./missing-to-close";
 import { changedByOthers, inClosedSheet, useEnding } from "./use-ending";
 
@@ -124,7 +125,13 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
 
   function finishClosing(values: ClosingValues) {
     const fee = parseMoney(values.fee_typed === "percentage" ? calculatedFee(values) : values.fee_amount_cents) ?? 0;
-    if (fee === 0 || !user?.workspace?.permissions.includes("finance:manage")) return finish("Negócio fechado.");
+    const linked = loaded?.linked_property;
+    const seeProperty = linked &&
+      !linked.is_removed && { label: "Ver imóvel", onClick: () => router.push(`/imoveis/${linked.id}`) };
+    const classNames = { actionButton: "h-11! md:h-9!", cancelButton: "h-11! md:h-9!" };
+    if (fee === 0 || !user?.workspace?.permissions.includes("finance:manage")) {
+      return finish("Negócio fechado.", seeProperty ? { duration: 10_000, action: seeProperty, classNames } : undefined);
+    }
     return finish("Negócio fechado. A comissão vai para o Financeiro, em Comissões, para você revisar.", {
       duration: 10_000,
       action: {
@@ -134,7 +141,8 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
           router.push("/financeiro/comissoes");
         },
       },
-      classNames: { actionButton: "h-11! md:h-9!" },
+      ...(seeProperty && { cancel: seeProperty }),
+      classNames,
     });
   }
 
@@ -186,6 +194,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
     }
   }
 
+  const focusConfirm = () => document.querySelector<HTMLElement>(`button[form="${formId}"]`)?.focus();
   // What the page knows about who is missing is out of date until the changed deal is read again.
   const checking = changing || (!loaded && !query.isError);
   return (
@@ -234,7 +243,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
         onParties={onParties}
         onSaved={() => sayLacking()}
         onTyping={setTypingPeople}
-        focusConfirm={() => document.querySelector<HTMLElement>(`button[form="${formId}"]`)?.focus()}
+        focusConfirm={focusConfirm}
       />
       <div id={`${formId}-erasure`} role="status" className="empty:sr-only">
         {loaded && loaded.erasure_request_ids.length > 0 && (
@@ -257,6 +266,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
           </Alert>
         )}
       </div>
+      {loaded && <OwnerNotice deal={loaded} onParties={onParties} onIncluded={() => afterRedraw(focusConfirm)} />}
       <p className="text-sm text-muted-foreground">
         O valor, os honorários e os participantes ficam bloqueados. Dá para reabrir depois, informando o motivo.
       </p>

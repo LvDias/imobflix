@@ -8,13 +8,14 @@ import { FieldProblem } from "@/components/shared/field-problem";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { InternationalPhoneField } from "@/components/shared/international-phone-field";
-import { parseMoney } from "@/components/shared/money";
+import { formatMoney, parseMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
 import { RadioField } from "@/components/shared/radio-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { findMatches, searchContacts } from "@/features/customers/shared/api/contacts";
+import { useOwnersToInclude } from "@/features/customers/shared/api/use-owners-to-include";
 import { useStartsWithNobody } from "@/features/customers/shared/api/use-no-contacts";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
@@ -26,6 +27,7 @@ import { createDeal } from "../api/use-deals";
 import { newDealSchema } from "../schemas/deal";
 
 type Customer = { id: string; name: string };
+export type FixedProperty = { id: string; code: string; title: string; sale_price_cents?: number | null };
 
 const intents = [
   { value: "buy", label: "Comprar" },
@@ -35,9 +37,12 @@ const apiFields = { contact_id: "contact", value_cents: "value" };
 
 export function NewDealForm({
   customer,
+  property,
   onCreated,
 }: {
   customer: Customer | null;
+  // The deal starts from this one, and takes its title.
+  property?: FixedProperty;
   onCreated: (deal: { id: string }) => Promise<void>;
 }) {
   const [failure, setFailure] = useState<Error>();
@@ -56,12 +61,15 @@ export function NewDealForm({
       intent: "buy",
       source: "",
       property_title: "",
-      value: "",
+      value: property?.sale_price_cents ? formatMoney(property.sale_price_cents) : "",
     },
   });
   const { control, formState, register, setValue, setFocus } = form;
   const { errors, isDirty, isSubmitting } = formState;
   const [contact, registering] = useWatch({ control, name: ["contact", "registering"] });
+  const intent = useWatch({ control, name: "intent" });
+  const { data: owners } = useOwnersToInclude(property?.id);
+  const buysOwn = intent === "buy" && owners?.some(({ contact_id }) => contact_id === contact?.id);
 
   const { getValues, resetField } = form;
   const customerId = customer?.id;
@@ -88,7 +96,7 @@ export function NewDealForm({
           ...(chosen ? { contact_id: chosen.id } : { name, whatsapp, ownership: toOwnership(ownership) }),
           intent,
           source: source || null,
-          property_title: property_title || null,
+          ...(property ? { property_id: property.id } : { property_title: property_title || null }),
           value_cents: parseMoney(value) ?? null,
         });
         await onCreated(deal);
@@ -107,6 +115,13 @@ export function NewDealForm({
       }}
     >
       {failure && <SaveFailure error={failure} />}
+      {property && (
+        <p className="text-sm">
+          Imóvel
+          <span className="block text-base font-semibold wrap-anywhere">{property.title}</span>
+          <span className="text-muted-foreground tabular-nums">{property.code}</span>
+        </p>
+      )}
       {contact && (
         <div className="space-y-2">
           <p className="text-sm">
@@ -127,6 +142,11 @@ export function NewDealForm({
           </Button>
         </div>
       )}
+      {property && (
+        <p role="status" className="text-sm empty:sr-only">
+          {contact && buysOwn && `${contact.name} é proprietário deste imóvel.`}
+        </p>
+      )}
       {!contact && !registering && (
         <Controller
           control={control}
@@ -138,7 +158,7 @@ export function NewDealForm({
               error={errors.contact?.message}
               onPick={({ id, name }) => {
                 choose({ contact: { id, name }, registering: false });
-                requestAnimationFrame(() => setFocus("property_title"));
+                requestAnimationFrame(() => setFocus(property ? "value" : "property_title"));
               }}
               onCreate={(typed) => {
                 choose({ contact: null, registering: true });
@@ -207,10 +227,16 @@ export function NewDealForm({
           </NativeSelect>
         )}
       </FormField>
-      <FormField label="Imóvel (opcional)" error={errors.property_title?.message}>
-        {(field) => <Input {...field} {...register("property_title")} autoComplete="off" />}
-      </FormField>
-      <FormField label="Valor em reais (opcional)" error={errors.value?.message}>
+      {!property && (
+        <FormField label="Imóvel (opcional)" error={errors.property_title?.message}>
+          {(field) => <Input {...field} {...register("property_title")} autoComplete="off" />}
+        </FormField>
+      )}
+      <FormField
+        label="Valor em reais (opcional)"
+        help={property?.sale_price_cents ? "Se ficar vazio, o negócio usa o preço do imóvel." : undefined}
+        error={errors.value?.message}
+      >
         {(field) => <MoneyField {...field} {...register("value")} />}
       </FormField>
       <PossibleMatches

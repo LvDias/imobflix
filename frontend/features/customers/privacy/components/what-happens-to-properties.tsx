@@ -28,6 +28,7 @@ export function WhatHappensToProperties({ id, properties }: { id: string; proper
             <strong className="font-semibold">Fica:</strong> código, finalidade, categoria, cidade, preços de venda e de
             aluguel e negócios. O imóvel vai para Fora do mercado e não pode mais ser editado.
           </p>
+          <p>Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa.</p>
         </div>
       )}
       {kept.length > 0 && (

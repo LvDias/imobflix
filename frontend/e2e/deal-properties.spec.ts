@@ -1,0 +1,237 @@
+import type { Page } from "@playwright/test";
+import type { components } from "../lib/api/schema";
+import { expectAccessible } from "./axe";
+import { expect, owner, test } from "./test";
+
+type Schemas = components["schemas"];
+
+const longName = "Bia Inventada de Sobrenome Bastante Comprido Para Caber";
+const longTitle = "Apartamento de 3 quartos no Residencial Inventado, com título bem comprido para caber em duas linhas";
+const at = "2026-12-20T15:00:00Z";
+const meta = (total: number) => ({ page: 1, per_page: 20, total });
+
+const flat: Schemas["PropertyDto"] = {
+  id: "imovel",
+  version: 1,
+  code: "IM-0042",
+  status: "available",
+  title: longTitle,
+  title_is_manual: true,
+  automatic_title: "Apartamento, Centro",
+  purpose: "sale",
+  category: "apartment",
+  state: "GO",
+  city: "Goiânia",
+  district: "Centro",
+  sale_price_cents: 65_000_000,
+  total_area_unit: "square_meter",
+  guarantees: [],
+  reference_points: [],
+  missing: [],
+  can_manage: true,
+  has_price_history: false,
+  created_at: at,
+  updated_at: at,
+};
+const rented = { ...flat, id: "locacao", code: "IM-0043", title: "Sala para alugar", purpose: "rent", sale_price_cents: null, rent_cents: 250_000 };
+const party = (contact_id: string, name: string, role: Schemas["PartyRoleDto"], is_main = false) => ({
+  contact_id,
+  name,
+  role,
+  is_main,
+  whatsapp: "+5562999990000",
+});
+const start: Schemas["DealDto"] = {
+  id: "negocio",
+  version: 1,
+  stage_id: "visita",
+  property_title: "Ap Bueno 3q",
+  value_cents: 63_000_000,
+  fee: { typed: "amount_cents", amount_cents: 910_000, percentage: "1.4000" },
+  assignees: [{ id: "ana", name: "Ana Exemplo" }],
+  labels: [],
+  leads: [],
+  erasure_request_ids: [],
+  missing: { deal: [], contacts: [] },
+  parties: [party("bia", longName, "buyer", true)],
+  is_late: false,
+  possible_duplicate: false,
+  created_at: at,
+  updated_at: at,
+};
+const stages = [
+  { id: "visita", name: "Visita", kind: "open" },
+  { id: "fechado", name: "Fechado", kind: "closed" },
+  { id: "perdido", name: "Perdido", kind: "lost" },
+];
+
+async function serve(page: Page, { linked = false, closed = 0 } = {}) {
+  let property = flat;
+  let deal: Schemas["DealDto"] = start;
+  const link = (lacks: boolean) => ({ id: flat.id, code: flat.code, is_removed: false, lacks_owner_in_deal: lacks });
+  if (linked) deal = { ...deal, property_title: flat.title, linked_property: link(true) };
+  const cards = Array.from({ length: 6 }, (_, index) => ({
+    id: `negocio-${index}`,
+    version: 1,
+    stage_id: index < closed ? "fechado" : "visita",
+    customer: { contact_id: `c-${index}`, name: index === 5 ? longName : `Cliente ${index}` },
+    property_title: flat.title,
+    value_cents: 99_999_999_999,
+    labels: [],
+    assignees: [{ id: "ana", name: "Ana Exemplo de Nome Comprido" }],
+    checklist: { done: 0, total: 0 },
+    closed_on: index < closed ? "2026-12-20" : null,
+    is_late: false,
+    possible_duplicate: false,
+    updated_at: at,
+  }));
+  const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write", "property:manage"];
+  const user = { ...owner, properties_enabled: true, workspace: { ...owner.workspace, permissions } };
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname.replace("/api/", "");
+    const method = request.method();
+    const reply = (data: unknown, status = 200) => route.fulfill({ status, json: { data } });
+    const list = (data: unknown[]) => route.fulfill({ json: { data, meta: meta(data.length) } });
+    if (path === "me") return reply(user);
+    if (path === "deals/negocio") {
+      if (method === "PATCH") {
+        const { parties, property_id } = request.postDataJSON();
+        deal = { ...deal, version: deal.version + 1 };
+        if (parties) {
+          deal.parties = parties.map(({ contact_id, role }: Schemas["DealPartyBody"]) =>
+            party(contact_id, contact_id === "bia" ? longName : "Rui Inventado", role, contact_id === "bia"),
+          );
+        }
+        const lacks = !deal.parties.some(({ contact_id }) => contact_id === "rui");
+        if (property_id) deal = { ...deal, property_title: flat.title };
+        if (property_id === null) deal = { ...deal, linked_property: null };
+        else if (property_id || deal.linked_property) deal = { ...deal, linked_property: link(lacks) };
+      }
+      return reply(deal);
+    }
+    if (path === "deals/negocio/close") return reply({ id: deal.id, version: 9, stage_id: "fechado" });
+    if (path === "deals" && method === "POST") return reply({ id: "negocio", version: 1, stage_id: "visita" }, 201);
+    if (path === "deals") return list(url.searchParams.get("property_id") ? cards : []);
+    if (path === "deals/negocio/checklist") return reply([]);
+    if (path === "properties") return list(url.searchParams.get("status") === "all" ? [property, rented] : [property]);
+    if (path === "properties/imovel") return reply(property);
+    if (path === "properties/imovel/status") {
+      property = { ...property, status: request.postDataJSON().status, version: property.version + 1 };
+      return reply(property);
+    }
+    if (path === "properties/imovel/owners") {
+      return reply({ property_version: 1, owners: [{ contact_id: "rui", name: "Rui Inventado", whatsapp: "+5562999990000", is_removed: false }] });
+    }
+    if (path === "properties/imovel/registry-number") return reply({ property_version: 1, masked: null });
+    if (path === "stages") return reply(stages);
+    if (path === "contacts") return list([{ id: "bia", name: longName, whatsapp: "+5562999990000", profiles: [] }]);
+    if (["labels", "contact-documents"].includes(path)) return reply([]);
+    if (path.startsWith("finance")) return route.fallback();
+    if (["follow-ups", "members"].includes(path) || /\/(timeline|history)$/.test(path)) return list([]);
+    return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Não encontrado" } } });
+  });
+}
+
+async function open(page: Page, path: string, width: number, colorScheme: "light" | "dark" = "light") {
+  await page.setViewportSize({ width, height: 800 });
+  await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+  await page.goto(path);
+}
+
+const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: true });
+
+for (const width of [360, 768, 1024, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`linking a deal to a property has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await serve(page);
+      await open(page, "/negocios/negocio", width, colorScheme);
+      await button(page, "Ligar a um imóvel").press("Enter");
+      const sheet = page.getByRole("dialog", { name: "Ligar a um imóvel" });
+      await sheet.getByRole("searchbox").fill("ap");
+      await expect(sheet.getByText("Só para locação. Ainda não dá para ligar.")).toBeVisible();
+      await expectAccessible(page, width);
+      await sheet.getByRole("button", { name: /IM-0042/ }).press("Enter");
+      await expect(sheet.getByRole("heading", { name: "O que muda no negócio" })).toBeFocused();
+      await expect(sheet.getByRole("checkbox", { name: "Rui Inventado" })).toBeVisible();
+      await expectAccessible(page, width);
+      await sheet.getByRole("button", { name: "Ligar imóvel" }).press("Enter");
+      await expect(page.getByText("Imóvel ligado ao negócio.")).toBeVisible();
+      await expect(region(page, "Imóvel e valores").getByRole("link", { name: longTitle })).toBeVisible();
+      await expect(button(page, "Incluir proprietário")).toBeVisible();
+      await expectAccessible(page, width);
+    });
+
+    test(`closing without the owner has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await serve(page, { linked: true });
+      await open(page, "/negocios/negocio", width, colorScheme);
+      await openClosing(page);
+      await expect(page.getByText("O proprietário do imóvel não está neste negócio.")).toBeVisible();
+      await expect(page.getByRole("dialog").getByRole("button", { name: "Incluir proprietário" })).toBeVisible();
+      await expectAccessible(page, width);
+    });
+
+    test(`the deals of a property have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await serve(page, { closed: 1 });
+      await open(page, "/imoveis/imovel", width, colorScheme);
+      const deals = region(page, "Negócios");
+      await expect(deals.getByRole("listitem")).toHaveCount(5);
+      await deals.getByRole("button", { name: "Ver todos (6)" }).press("Enter");
+      await expect(deals.getByRole("listitem").last()).toBeFocused();
+      await expect(button(page, "Marcar como vendido")).toBeVisible();
+      await expectAccessible(page, width);
+      await button(page, "Criar negócio").press("Enter");
+      const sheet = page.getByRole("dialog", { name: "Novo negócio" });
+      await expect(sheet.getByLabel("Valor em reais (opcional)")).toHaveValue("650.000,00");
+      await expectAccessible(page, width);
+    });
+  }
+}
+
+async function openClosing(page: Page) {
+  await button(page, /^Fechar negócio/).first().press("Enter");
+}
+
+test("by keyboard, the owner enters before closing, and the closing leads to the property", async ({ page }) => {
+  await serve(page, { linked: true, closed: 1 });
+  await open(page, "/negocios/negocio", 360);
+  await openClosing(page);
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Incluir proprietário" }).press("Enter");
+  await expect(sheet.getByText("O proprietário do imóvel não está neste negócio.")).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: "Fechar negócio" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/^Negócio fechado\./)).toBeVisible();
+  await button(page, "Ver imóvel").press("Enter");
+  await expect(page).toHaveURL("/imoveis/imovel");
+  await button(page, "Marcar como vendido").press("Enter");
+  await expect(page.getByText("Situação alterada para Vendido.")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  await expect(page.getByText("Este imóvel tem um negócio fechado.")).toHaveCount(0);
+});
+
+test("a deal is created from the property and opens", async ({ page }) => {
+  await serve(page);
+  await open(page, "/imoveis/imovel", 1280);
+  await button(page, "Criar negócio").press("Enter");
+  const sheet = page.getByRole("dialog", { name: "Novo negócio" });
+  await sheet.getByRole("searchbox").fill("bia");
+  await sheet.getByRole("button", { name: /^Bia Inventada/ }).press("Enter");
+  await expect(sheet.getByLabel("Valor em reais (opcional)")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/negocios/negocio");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Bia Inventada");
+});
+
+test("taking the property away asks first, and leaves the text", async ({ page }) => {
+  await serve(page, { linked: true });
+  await open(page, "/negocios/negocio", 360);
+  await button(page, "Desligar o imóvel").press("Enter");
+  const dialog = page.getByRole("alertdialog", { name: "Desligar este imóvel?" });
+  await dialog.getByRole("button", { name: "Desligar" }).press("Enter");
+  await expect(page.getByText("Imóvel desligado.")).toBeVisible();
+  await expect(button(page, "Ligar a um imóvel")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Imóvel e valores" })).toBeFocused();
+});

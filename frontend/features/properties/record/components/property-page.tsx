@@ -23,6 +23,7 @@ import { totalAreaField } from "../../shared/details";
 import { hasField } from "../../shared/fields";
 import { formatPlace } from "../../shared/format";
 import { categoryLabels, hasSale, purposeLabels, statuses } from "../../shared/options";
+import type { DealSlots } from "./deal-slots";
 import { FeaturesSection } from "./features-section";
 import { HistorySection } from "./history-section";
 import { LocationSection } from "./location-section";
@@ -30,6 +31,7 @@ import { MissingSection, type MissingItem } from "./missing-section";
 import { PricesSection } from "./prices-section";
 import { PurposeSection } from "./purpose-section";
 import { RemovalSection } from "./removal-section";
+import { SoldNotice } from "./sold-notice";
 import { StatusAction } from "./status-action";
 import { DescriptionSection, NotesSection } from "./text-sections";
 import { useEditors } from "./use-editors";
@@ -58,6 +60,8 @@ export type ExtraSection = {
   place: "side" | { after: SectionName };
   // Without it the section is neither shown nor listed in "Ir para".
   permission?: string;
+  // It stays when the data of the property was erased.
+  staysErased?: boolean;
   // The item of "Falta preencher" for what the section says, with `onMissing`, that it lacks.
   missing?: { label: string; before: MissingField };
   Content: React.ComponentType<{ id: string; title: string; property: Property; onMissing: OnMissing }>;
@@ -75,7 +79,7 @@ const missingLabels: Record<MissingField, string> = {
 };
 const missingOrder: MissingField[] = ["price", "area", "bedrooms", "address", "description"];
 
-export function PropertyPage({ id, extra = [] }: { id: string; extra?: ExtraSection[] }) {
+export function PropertyPage({ id, extra = [], deals }: { id: string; extra?: ExtraSection[]; deals?: DealSlots }) {
   const query = useProperty(id);
   const back = useBackToList("/imoveis");
   const { canWrite } = usePropertyPermissions();
@@ -104,7 +108,15 @@ export function PropertyPage({ id, extra = [] }: { id: string; extra?: ExtraSect
           </Link>
         }
         details={property && <PropertyDetails property={property} />}
-        actions={property && canWrite && !property.anonymized_at && <StatusAction property={property} editor={editorOf("situacao")} />}
+        actions={
+          property &&
+          !property.anonymized_at && (
+            <>
+              {deals && <deals.Create property={property} />}
+              {canWrite && <StatusAction property={property} editor={editorOf("situacao")} Deals={deals?.Counts} />}
+            </>
+          )
+        }
       />
       {gone && (
         <Button asChild className="h-11 md:h-9">
@@ -132,7 +144,8 @@ export function PropertyPage({ id, extra = [] }: { id: string; extra?: ExtraSect
           </AlertDescription>
         </Alert>
       )}
-      {property && <Sections property={property} extra={extra} editorOf={editorOf} />}
+      {property && canWrite && deals && <SoldNotice property={property} Deals={deals.Counts} />}
+      {property && <Sections property={property} extra={extra} Deals={deals?.Counts} editorOf={editorOf} />}
     </div>
   );
 }
@@ -176,10 +189,12 @@ function placeOf(field: MissingField, { category, purpose, sale_price_cents, zip
 function Sections({
   property,
   extra,
+  Deals,
   editorOf,
 }: {
   property: Property;
   extra: ExtraSection[];
+  Deals: DealSlots["Counts"] | undefined;
   editorOf: ReturnType<typeof useEditors>;
 }) {
   const { canWrite } = usePropertyPermissions();
@@ -191,7 +206,7 @@ function Sections({
   }, []);
 
   const allowed = extra.filter(
-    ({ permission }) => !anonymized_at && (!permission || permissions.includes(permission)),
+    ({ permission, staysErased }) => (!anonymized_at || staysErased) && (!permission || permissions.includes(permission)),
   );
   const side = allowed.filter(({ place }) => place === "side");
   function fill(missingField: MissingField, opener: HTMLElement) {
@@ -207,7 +222,7 @@ function Sections({
     ["description", <DescriptionSection key="description" {...editable("description")} />],
     ["notes", canWrite && <NotesSection key="notes" {...editable("notes")} />],
     ["history", <HistorySection key="history" {...sections.history} propertyId={id} />],
-    ["removal", can_manage && <RemovalSection key="removal" {...sections.removal} property={property} />],
+    ["removal", can_manage && <RemovalSection key="removal" {...sections.removal} property={property} Deals={Deals} />],
   ];
   const rows = main
     .filter(([name, content]) => content && (!anonymized_at || staysErased.includes(name)))

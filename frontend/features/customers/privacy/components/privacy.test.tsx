@@ -648,6 +648,9 @@ describe("anonymizing", () => {
     expect(within(kept).getByRole("link")).toHaveAttribute("href", "/imoveis/dos-dois");
     expect(kept).toHaveTextContent("IM-0003, Sala Exemplo (removido)");
     expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Sai: endereço, bairro, matrícula/);
+    expect(
+      screen.getByText("Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa."),
+    ).toBeInTheDocument();
   });
 
   it("does not speak of properties to who has none", async () => {
@@ -698,6 +701,23 @@ describe("anonymizing", () => {
     expect(screen.queryByLabelText(/^Digite/)).not.toBeInTheDocument();
     await press("Entendi");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("says that who owned a property that was sold is kept too", async () => {
+    server.use(
+      http.post("*/api/contacts/:id/anonymize", () =>
+        refuse(409, { code: "retention_period", closed_on: "2026-12-22", allowed_on: "2031-12-22", as_owner: true }),
+      ),
+    );
+    open();
+    await press("Anonimizar");
+    await type();
+    await submit();
+    expect(
+      await screen.findByText(
+        "Esta pessoa era proprietária de um imóvel vendido em 22/12/2026. Precisamos guardar estes dados até 22/12/2031.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("goes to the export and back to its button", async () => {
