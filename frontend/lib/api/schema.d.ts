@@ -196,6 +196,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/broker-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listBrokerRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/broker-requests/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["answerBrokerRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contact-changes/email": {
         parameters: {
             query?: never;
@@ -960,6 +992,38 @@ export interface paths {
         get: operations["getMyDeparture"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/departures/{id}/customers/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["searchKnownCustomers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/departures/{id}/customers/{contact_id}/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordBrokerRequest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3425,6 +3489,14 @@ export interface components {
             field?: string | null;
             message: string;
         };
+        AnswerBrokerRequestBody: {
+            /** @description refused: only an erasure. */
+            answer: components["schemas"]["BrokerRequestAnswerDto"];
+            /** @description Required when done erases. */
+            current_password?: string | null;
+            /** @description Required to refuse. */
+            reason?: string | null;
+        };
         AnswerClosingBody: {
             /** @description The closing_id of every deal that the page showed with is_confirmed false. 409 conflict when they changed. */
             closing_ids: string[];
@@ -3451,6 +3523,8 @@ export interface components {
             current_password?: string | null;
             /** @description Required to contest. */
             reason?: string | null;
+            /** @description The has_arrived the page showed, for done: with one item, nothing is erased in the account of this person. false when it is not sent. */
+            saw_arrival?: boolean;
             /** @description The is_attached the page showed, to contest while is_held or was_removed. false when it is not sent. */
             saw_document?: boolean;
         };
@@ -3637,6 +3711,34 @@ export interface components {
         };
         BookResponse: {
             data: components["schemas"]["BookDto"];
+        };
+        /** @enum {string} */
+        BrokerRequestAnswerDto: "done" | "refused";
+        BrokerRequestDto: {
+            /** @description Who left and recorded it. */
+            broker_name?: string | null;
+            /** Format: uuid */
+            contact_id: string;
+            /** @description The first name and the last initial, as who left knew them. */
+            customer_name: string;
+            /** Format: uuid */
+            departure_id: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Without an answer for 10 days. Nothing is erased because of it. */
+            is_late: boolean;
+            kind: components["schemas"]["CustomerRequestKindDto"];
+            /** Format: date */
+            left_on: string;
+            /** @description What to correct. */
+            note?: string | null;
+            /** @description left: done erases only the copy of the agency. held: done erases everything. removed: erased in the list of the removed ones, which ends this request. */
+            place: components["schemas"]["CustomerPlaceDto"];
+            /** Format: date */
+            recorded_on: string;
+        };
+        BrokerRequestListResponse: {
+            data: components["schemas"]["BrokerRequestDto"][];
         };
         BudgetDto: {
             /** Format: uuid */
@@ -4527,6 +4629,8 @@ export interface components {
             permissions: string[];
             role: string;
         };
+        /** @enum {string} */
+        CustomerPlaceDto: "left" | "held" | "removed";
         /** @enum {string} */
         CustomerRequestAnswerDto: "done" | "contested" | "expired" | "cancelled";
         CustomerRequestDto: {
@@ -5425,6 +5529,15 @@ export interface components {
             changed_at?: string | null;
             value: unknown;
         };
+        KnownCustomerDto: {
+            /** Format: uuid */
+            contact_id: string;
+            /** @description The first name and the last initial, as this person knew them. */
+            name: string;
+        };
+        KnownCustomerListResponse: {
+            data: components["schemas"]["KnownCustomerDto"][];
+        };
         /** @enum {string} */
         LabelColorDto: "gray" | "red" | "orange" | "mustard" | "green" | "blue" | "purple" | "pink";
         LabelDto: {
@@ -5893,7 +6006,7 @@ export interface components {
             occurred_at: string;
         };
         /** @enum {string} */
-        OwnerNoticeKindDto: "contact_edited" | "contact_merged" | "contact_assigned" | "contact_exported" | "deal_edited" | "deal_moved" | "deal_closed" | "deal_lost" | "deal_reopened" | "request_opened" | "request_accepted" | "request_refused" | "request_cancelled" | "erasure_requested" | "erasure_contested" | "erasure_attached" | "erasure_cancelled" | "erasure_applied" | "erasure_fallen" | "erasure_term_ending" | "erasure_question" | "erasure_retained";
+        OwnerNoticeKindDto: "contact_edited" | "contact_merged" | "contact_assigned" | "contact_exported" | "deal_edited" | "deal_moved" | "deal_closed" | "deal_lost" | "deal_reopened" | "request_opened" | "request_accepted" | "request_refused" | "request_cancelled" | "erasure_requested" | "erasure_contested" | "erasure_attached" | "erasure_cancelled" | "erasure_applied" | "erasure_fallen" | "erasure_term_ending" | "erasure_question" | "erasure_retained" | "customer_request";
         OwnerNoticeListResponse: {
             data: components["schemas"]["OwnerNoticeDto"][];
             meta: components["schemas"]["PageMeta"];
@@ -6380,6 +6493,11 @@ export interface components {
             /** Format: int64 */
             unpaired_count: number;
             withdrawal: components["schemas"]["ReconciliationTotalDto"];
+        };
+        RecordBrokerRequestBody: {
+            kind: components["schemas"]["CustomerRequestKindDto"];
+            /** @description What to correct, without the new value. Required for a correction, and refused for an erasure. */
+            note?: string | null;
         };
         RecordCommissionBody: {
             commission: components["schemas"]["FeeBody"];
@@ -6893,6 +7011,10 @@ export interface components {
             per_page?: number | null;
         };
         SearchDepartedCustomerBody: {
+            /** @description A whole CPF, CNPJ or WhatsApp. */
+            number: string;
+        };
+        SearchKnownCustomerBody: {
             /** @description A whole CPF, CNPJ or WhatsApp. */
             number: string;
         };
@@ -8600,6 +8722,122 @@ export interface operations {
             };
             /** @description Not found in this workspace */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listBrokerRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What people who left recorded that a customer asked for, still without an answer, the oldest first. At most 500 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokerRequestListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Only owner and admin of an agency, on the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    answerBrokerRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerBrokerRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Recorded, once. done to an erasure cannot be undone: of who left it erases only the copy of the agency, now or as soon as the package is checked and no closed deal keeps it; of who is held it erases everything, in the next run of the routine, without a term to contest */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Only owner and admin of an agency, on the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a request of this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused, with the message to show: already answered, or a removed customer, erased in the list of the removed ones */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field answer, reason or current_password */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many wrong passwords */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12117,6 +12355,138 @@ export interface operations {
             };
         };
     };
+    searchKnownCustomers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchKnownCustomerBody"];
+            };
+        };
+        responses: {
+            /** @description The customers this person brought to the agency they left, by a number they filled in. A number the agency wrote later finds nobody. Empty is the same for who was never theirs and who is not there any more. It never says whether the customer went, stayed or was removed. The agency does not learn of the search */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnownCustomerListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a departure of this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field number: only a part of it */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 30 searches in an hour, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    recordBrokerRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                contact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordBrokerRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Sent to owner and admin of the agency, who decide. The answer is the same when it is repeated, and it says nothing of where the customer is */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a departure of this person, or not a customer of theirs in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused, with the message to show: this page already asks them about erasing this customer */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field note */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 30 requests in a day, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     answerCommission: {
         parameters: {
             query?: never;
@@ -12320,7 +12690,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: already answered, done for a customer who is already in the account of this person, or it is late to contest. conflict: the written request arrived after the page was read */
+            /** @description refused, with the message to show: already answered, done for a customer who is already in the account of this person, or it is late to contest. conflict: the written request, or the customer in the account of this person, arrived after the page was read */
             409: {
                 headers: {
                     [name: string]: unknown;
