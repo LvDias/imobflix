@@ -5,8 +5,9 @@ import { ArrowLeft, Building2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { parseAsInteger, useQueryState } from "nuqs";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useBackToList } from "@/components/shared/back-to-list";
 import { formatDay, localDateTime } from "@/components/shared/dates";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
@@ -30,11 +31,19 @@ const focusTitle = () => headingRef.current?.focus();
 
 export function RemovedPropertiesPage() {
   const [pagina, setPagina] = useQueryState("pagina", parseAsInteger.withDefault(1));
+  const back = useBackToList("/imoveis");
   const page = Math.max(1, pagina);
   const query = useRemovedProperties(page);
   const total = query.data?.meta.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / removedPerPage));
   const properties = query.data?.data ?? [];
+
+  // Restoring the only one of the last page leaves that page without rows.
+  const beyondEnd = Boolean(query.data) && !query.isPlaceholderData && page > totalPages;
+
+  useEffect(() => {
+    if (beyondEnd) void setPagina(totalPages === 1 ? null : totalPages, { history: "replace" });
+  }, [beyondEnd, setPagina, totalPages]);
 
   function goTo(next: number) {
     void setPagina(next === 1 ? null : next, { history: "push" });
@@ -53,6 +62,7 @@ export function RemovedPropertiesPage() {
         before={
           <Link
             href="/imoveis"
+            onClick={back.onClick}
             className="inline-flex h-11 items-center gap-1 rounded-md text-sm text-primary underline md:h-auto"
           >
             <ArrowLeft className="size-4" aria-hidden />
@@ -60,7 +70,7 @@ export function RemovedPropertiesPage() {
           </Link>
         }
       />
-      {query.isPending && <LoadingRows rows={6} />}
+      {(query.isPending || (total > 0 && properties.length === 0)) && <LoadingRows rows={6} />}
       {query.isLoadingError && (
         <ErrorState
           description="Não foi possível carregar os imóveis removidos."
@@ -78,18 +88,6 @@ export function RemovedPropertiesPage() {
           icon={Building2}
           title="Nenhum imóvel removido"
           description="Se você remover um imóvel, ele aparece aqui."
-        />
-      )}
-      {total > 0 && properties.length === 0 && (
-        <EmptyState
-          icon={Building2}
-          title="Esta página não existe"
-          description="A lista tem menos páginas do que o endereço pede."
-          action={
-            <Button variant="outline" className="h-11 md:h-9" onClick={() => goTo(1)}>
-              Ir para a primeira página
-            </Button>
-          }
         />
       )}
       {properties.length > 0 && (

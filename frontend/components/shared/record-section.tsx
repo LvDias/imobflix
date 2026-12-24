@@ -53,7 +53,9 @@ export function SectionJump({ sections }: { sections: { id: string; title: strin
             <Button
               variant="outline"
               className="h-11 md:h-9"
-              onClick={() => shownElement(`#${chosen}`)?.focus()}
+              onClick={() => {
+                if (chosen) shownElement(`#${chosen}`)?.focus();
+              }}
             >
               Ir<span className="sr-only"> para a seção</span>
             </Button>
