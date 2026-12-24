@@ -20,6 +20,18 @@ export function useCurrentSignUp() {
   });
 }
 
+export function useTermsInForce() {
+  return useQuery({
+    queryKey: ["terms"],
+    networkMode: "always",
+    queryFn: async () => {
+      const { data, response } = await api.GET("/api/terms");
+      if (!data) throw new ApiError(response);
+      return data.data.version;
+    },
+  });
+}
+
 export function useRefreshSignUp() {
   const queryClient = useQueryClient();
   return () => queryClient.invalidateQueries({ queryKey: signUpKey });

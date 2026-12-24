@@ -29,9 +29,10 @@ beforeEach(() => {
   push.mockReset();
   vi.mocked(replaceDocument).mockReset();
   saveSignUpDraft({ name: "", email: "", phone: "" });
-  server.use(...signedOut(), http.get(urls.current, () => fail(401)));
+  server.use(...signedOut(), http.get(urls.current, () => fail(401)), termsInForce(legalVersion.number));
 });
 
+const termsInForce = (version: string) => http.get(urls.terms, () => HttpResponse.json({ data: { version } }));
 const submit = () => userEvent.click(screen.getByRole("button", { name: "Continuar" }));
 const terms = () => screen.getByRole("checkbox", { name: /^Li e aceito/ });
 const marketing = () => screen.getByRole("checkbox", { name: "Quero receber novidades e ofertas do Imobflix" });
@@ -180,6 +181,67 @@ describe("SignUpPage", () => {
     await submit();
     await waitFor(() => expect(checkbox()).toHaveAccessibleDescription(expect.stringContaining(message)));
     expect(checkbox()).toHaveFocus();
+  });
+
+  it("sends nothing when the version in force is not the one on the page", async () => {
+    server.use(termsInForce("9.9"));
+    const bodies = acceptSignUp();
+    renderPage(<SignUpPage />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Os termos mudaram. Recarregue a página, leia de novo e aceite.");
+    expect(alert.parentElement).not.toHaveFocus();
+    await fill();
+    await submit();
+    await waitFor(() => expect(alert.parentElement).toHaveFocus());
+    expect(screen.getByLabelText("Senha")).toHaveValue("senhalonga1!");
+    expect(bodies).toHaveLength(0);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("waits for the version in force before sending", async () => {
+    let answer = () => {};
+    const wait = new Promise<void>((resolve) => (answer = resolve));
+    let reads = 0;
+    server.use(
+      http.get(urls.terms, async () => {
+        reads++;
+        await wait;
+        return HttpResponse.json({ data: { version: legalVersion.number } });
+      }),
+    );
+    const bodies = acceptSignUp();
+    renderPage(<SignUpPage />);
+    await fill();
+    await submit();
+    expect(await screen.findByRole("button", { name: "Enviando…" })).toBeInTheDocument();
+    expect(bodies).toHaveLength(0);
+    answer();
+    await waitFor(() => expect(bodies).toEqual([expect.objectContaining({ terms_version: legalVersion.number })]));
+    expect(reads).toBe(1);
+  });
+
+  it.each([
+    ["500", () => fail(500)],
+    ["no network", () => HttpResponse.error()],
+  ])("offers to read the version again after %s, sends nothing and keeps the values", async (_, response) => {
+    server.use(http.get(urls.terms, response));
+    const bodies = acceptSignUp();
+    renderPage(<SignUpPage />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível conferir a versão dos termos.");
+    await fill();
+    await submit();
+    await waitFor(() => expect(screen.getByRole("alert").parentElement).toHaveFocus());
+    expect(bodies).toHaveLength(0);
+
+    server.use(termsInForce(legalVersion.number));
+    await userEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() => expect(terms()).toHaveFocus());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(terms()).toBeChecked();
+    expect(screen.getByLabelText("Nome completo")).toHaveValue(" Ana Exemplo ");
+    expect(screen.getByLabelText("Senha")).toHaveValue("senhalonga1!");
+    await submit();
+    await waitFor(() => expect(bodies).toEqual([expect.objectContaining({ terms_version: legalVersion.number })]));
   });
 
   it("ignores a second submit while sending", async () => {

@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ExternalLink, Info } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { CheckboxRow } from "@/components/shared/checkbox-row";
@@ -17,11 +17,12 @@ import { passwordError } from "@/components/shared/password-rules";
 import { PhoneField } from "@/components/shared/phone-field";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
 import { legalVersion, marketingConsentText } from "@/lib/legal";
 import { replaceDocument, useCurrentUser } from "@/lib/session";
-import { useCreateSignUp, useCurrentSignUp } from "../api/use-sign-up";
+import { useCreateSignUp, useCurrentSignUp, useTermsInForce } from "../api/use-sign-up";
 import { FreshOnReturn } from "./fresh-on-return";
 import { linkClass } from "./link-class";
 import { phoneSchema } from "./phone-schema";
@@ -100,19 +101,30 @@ function SignUpForm({ creation }: { creation: ReturnType<typeof useCreateSignUp>
   const router = useRouter();
   const interactive = useSyncExternalStore(subscribeNever, () => true, () => false);
   const { mutateAsync, isPending, isSuccess, error } = creation;
-  const { control, formState, handleSubmit, register, setError } = useForm({
+  const terms = useTermsInForce();
+  const termsProblem = useRef<HTMLDivElement>(null);
+  const { control, formState, handleSubmit, register, setError, setFocus } = useForm({
     resolver: zodResolver(schema),
     defaultValues: { ...readSignUpDraft(), password: "", terms: false, marketing_consent: false },
   });
-  const { errors } = formState;
+  const { errors, isSubmitting } = formState;
   const password = useWatch({ control, name: "password" });
   const field = error instanceof ApiError ? formFields.safeParse(error.detail?.field).data : undefined;
 
-  const submit = handleSubmit(async (values) => {
+  const retryTerms = async () => {
+    if ((await terms.refetch()).isSuccess) setFocus("terms");
+  };
+
+  const submit = async (values: z.output<typeof schema>) => {
+    const inForce = terms.data ?? (await terms.refetch()).data;
+    if (inForce !== legalVersion.number) {
+      termsProblem.current?.focus();
+      return;
+    }
     try {
       await mutateAsync({
         ...values,
-        terms_version: legalVersion.number,
+        terms_version: inForce,
         marketing_consent_version: legalVersion.number,
       });
     } catch (failure) {
@@ -123,10 +135,10 @@ function SignUpForm({ creation }: { creation: ReturnType<typeof useCreateSignUp>
     }
     saveSignUpDraft({ name: values.name, email: values.email, phone: values.phone });
     router.push("/cadastro/verificacao");
-  });
+  };
 
   return (
-    <form noValidate method="post" onSubmit={submit}>
+    <form noValidate method="post" onSubmit={(event) => void handleSubmit(submit)(event)}>
       <fieldset disabled={!interactive} className="space-y-6">
         {error && !field && (
           <div ref={focusOnMount} tabIndex={-1}>
@@ -188,6 +200,25 @@ function SignUpForm({ creation }: { creation: ReturnType<typeof useCreateSignUp>
               Versão {legalVersion.number}, de {legalVersion.date}.
             </p>
           </div>
+          <div ref={termsProblem} tabIndex={-1}>
+            {terms.data === undefined && terms.errorUpdateCount > 0 && (
+              <FormAlert>
+                <p>Não foi possível conferir a versão dos termos. O que você digitou continua aqui.</p>
+                <Button
+                  variant="outline"
+                  type="button"
+                  className="mt-2 h-11 text-foreground aria-disabled:opacity-50 md:h-9"
+                  aria-disabled={terms.isFetching}
+                  onClick={terms.isFetching ? undefined : retryTerms}
+                >
+                  {terms.isFetching ? "Tentando…" : "Tentar de novo"}
+                </Button>
+              </FormAlert>
+            )}
+            {terms.data !== undefined && terms.data !== legalVersion.number && (
+              <FormAlert>Os termos mudaram. Recarregue a página, leia de novo e aceite.</FormAlert>
+            )}
+          </div>
         </div>
         <Controller
           control={control}
@@ -203,7 +234,7 @@ function SignUpForm({ creation }: { creation: ReturnType<typeof useCreateSignUp>
             />
           )}
         />
-        <SubmitButton pending={isPending || isSuccess} pendingLabel="Enviando…">
+        <SubmitButton pending={isSubmitting || isPending || isSuccess} pendingLabel="Enviando…">
           Continuar
         </SubmitButton>
       </fieldset>

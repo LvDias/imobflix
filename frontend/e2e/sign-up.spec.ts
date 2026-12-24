@@ -1,5 +1,6 @@
 import type { Page, Route } from "@playwright/test";
 import type { components } from "../lib/api/schema";
+import { legalVersion } from "../lib/legal";
 import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
 
@@ -25,6 +26,7 @@ async function mockApi(page: Page, { waitSeconds = 60, invitation = 404 } = {}) 
     current: undefined as SignUp | undefined,
     signedIn: false,
     phoneInUse: false,
+    terms: legalVersion.number as string | undefined,
     signUps: [] as components["schemas"]["CreateSignUpBody"][],
   };
   const answer = (route: Route, status = 200) => route.fulfill({ status, json: { data: api.current } });
@@ -34,6 +36,9 @@ async function mockApi(page: Page, { waitSeconds = 60, invitation = 404 } = {}) 
       : refuse(route, 401),
   );
   await page.route("**/api/sessions/refresh", (route) => refuse(route, 401));
+  await page.route("**/api/terms", (route) =>
+    api.terms ? route.fulfill({ json: { data: { version: api.terms } } }) : refuse(route, 404),
+  );
   await page.route("**/api/opened-invitation", (route) => route.fulfill({ status: invitation, json: {} }));
   await page.route("**/api/sign-ups", (route) => {
     const body = route.request().postDataJSON();
@@ -126,6 +131,35 @@ for (const width of [360, 1280]) {
       await expectAccessible(page, width);
     });
   }
+}
+
+for (const width of [360, 1280]) {
+  test(`a sign-up waits for terms this page can show, at ${width}px`, async ({ page }) => {
+    const api = await mockApi(page);
+    api.terms = undefined;
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/cadastro");
+    await fillSignUp(page);
+    await submit(page);
+    const retry = page.getByRole("button", { name: "Tentar de novo" });
+    await expect(retry).toBeVisible();
+    await expectAccessible(page, width);
+
+    api.terms = "9.9";
+    await retry.click();
+    await expect(page.getByText("Os termos mudaram. Recarregue a página, leia de novo e aceite.")).toBeVisible();
+    await submit(page);
+    await expectAccessible(page, width);
+    await expect(page.getByLabel("Senha", { exact: true })).toHaveValue("senhalonga1!");
+    expect(api.signUps).toEqual([]);
+
+    api.terms = legalVersion.number;
+    await page.reload();
+    await fillSignUp(page);
+    await submit(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Confirme seu e-mail e seu celular" })).toBeVisible();
+    expect(api.signUps).toMatchObject([{ terms_version: legalVersion.number }]);
+  });
 }
 
 test("main buttons and checkbox rows are 44px tall at 360px and the secondary ones stack", async ({ page }) => {
