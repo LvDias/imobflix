@@ -11,7 +11,8 @@ export function failureText(error: Error) {
   if (!(error instanceof ApiError)) return submitFailed;
   if (error.status === 403) return actionForbidden;
   if (error.status === 404) return recordGone;
-  if (error.status === 422 || error.detail?.code === "refused") return error.detail?.message ?? serverFailed;
+  const saysWhy = error.status === 422 || ["refused", "body_too_slow", "server_busy"].includes(error.detail?.code ?? "");
+  if (saysWhy) return error.detail?.message ?? serverFailed;
   if (error.status !== 429) return serverFailed;
   if (error.detail && error.detail.code !== "rate_limited") return error.detail.message;
   return tooManyAttempts(error.retryAfter);

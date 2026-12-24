@@ -31,9 +31,19 @@ Error types live only in `shared_kernel`, built with `thiserror`. The API respon
 | Anonymizing someone in a deal closed less than 5 years ago (`retention_period`): `error.closed_on` and `error.allowed_on` | 409 |
 | Temporary limit (`rate_limited`), daily limit (`daily_limit_reached`), spending ceiling (`sending_unavailable`) | 429 |
 | A limit with a code and a text of its own (`LimitReached`) | 429 with `retry_after`; 409 without it, when waiting does not help, as `photo_space_full` (the account) and `photo_server_full` (the server) |
+| The body did not arrive in time (`body_too_slow`) | 408 |
 | External service failed | 502 |
+| Too many bodies arriving at the same time in the API (`server_busy`) | 503 |
 
-Every 429 variant takes `retry_after` (`time::Duration`) and the response carries `Retry-After` in whole seconds, rounded up, never below 1.
+Bodies (`app/src/bodies.rs`), for every route, also the ones that enter later:
+
+- 256 KB, unless the route sets its own `DefaultBodyLimit`: the files, the form of a site (16 KB) and the confirmation of a statement (2 MB). A longer one answers 422.
+- 20 seconds from the first to the last byte. The files, and the confirmation of a statement, have `FILE_UPLOAD_SECONDS` and a place in `FILE_ROUTES` instead.
+- A small body, up to 16 KB with `Content-Length`: 10,000 at the same time in the API. A larger one, or one that does not say its size: 30 per IP address (429 `rate_limited`) and 400 in all.
+- The place is held only until the body arrived. A refusal that does not need the body, like 401, comes first.
+- The requests that the tools of the assistant make inside the API are not counted: the question already was.
+
+Every 429 variant, and `server_busy`, takes `retry_after` (`time::Duration`) and the response carries `Retry-After` in whole seconds, rounded up, never below 1.
 
 Internal errors return 500 with a generic message; details go to `tracing`, never to the client, and never with personal data.
 

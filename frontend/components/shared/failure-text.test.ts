@@ -15,6 +15,12 @@ it("blames the connection only when no answer came", () => {
   expect(failureText(new TypeError("Failed to fetch"))).toMatch(/Verifique sua conexão/);
 });
 
+it("shows the reason of the server when the sending took too long or there are too many", () => {
+  for (const error of [refused(408, "body_too_slow"), refused(503, "server_busy")]) {
+    expect(failureText(error)).toBe("Registro não encontrado.");
+  }
+});
+
 it("says that nothing was saved because the terms changed, also when the form only read something first", () => {
   for (const error of [refused(403, "terms_outdated"), new TermsOutdatedError("Refused")]) {
     expect(failureText(error)).toBe("Nada foi salvo. Os Termos de uso mudaram. Aceite a versão nova e salve de novo.");

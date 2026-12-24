@@ -68,10 +68,12 @@ pub fn router(context: &FinanceContext) -> Router {
         )
         .route(
             "/finance/books/{book_id}/statement-imports/{id}/confirmation",
-            post(confirm_statement_import),
+            post(confirm_statement_import).layer(DefaultBodyLimit::max(MAX_CONFIRMATION_BYTES)),
         )
         .with_state(state)
 }
+
+const MAX_CONFIRMATION_BYTES: usize = 2 * 1024 * 1024;
 
 fn ids<T>(path: Result<Path<T>, PathRejection>) -> Result<T, UseCaseError> {
     path.map(|Path(ids)| ids)

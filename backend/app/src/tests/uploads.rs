@@ -53,6 +53,7 @@ fn every_route_that_takes_a_file_has_the_limits() {
     }
     let mut limited: Vec<(String, String)> = uploads::FILE_ROUTES
         .iter()
+        .filter(|(_, path, _)| *path != uploads::STATEMENT_CONFIRMATION)
         .map(|(method, path, _)| (method.to_string(), path.to_string()))
         .collect();
     taking_files.sort();

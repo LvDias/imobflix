@@ -11,7 +11,9 @@ use uuid::Uuid;
 
 const PROPERTY_PHOTOS: &str = "/api/properties/{id}/photos";
 const STATEMENTS: &str = "/api/finance/books/{book_id}/statement-imports";
-pub const FILE_ROUTES: [(&str, &str, Option<&str>); 7] = [
+pub const STATEMENT_CONFIRMATION: &str =
+    "/api/finance/books/{book_id}/statement-imports/{id}/confirmation";
+pub const FILE_ROUTES: [(&str, &str, Option<&str>); 8] = [
     ("POST", "/api/contact-documents", Some("customer:document")),
     (
         "POST",
@@ -25,6 +27,7 @@ pub const FILE_ROUTES: [(&str, &str, Option<&str>); 7] = [
     ),
     ("POST", PROPERTY_PHOTOS, Some("property:write")),
     ("POST", STATEMENTS, Some("finance:access")),
+    ("POST", STATEMENT_CONFIRMATION, Some("finance:access")),
     ("PUT", "/api/profile/photo", None),
     ("PUT", "/api/profile/creci-card", None),
 ];
@@ -154,7 +157,7 @@ async fn before_the_body(
     );
     let limits = match path {
         PROPERTY_PHOTOS => vec![(of_photos, person.as_str())],
-        STATEMENTS => Vec::new(),
+        STATEMENTS | STATEMENT_CONFIRMATION => Vec::new(),
         _ => vec![
             (per_person, person.as_str()),
             (per_account, account.as_str()),
@@ -172,6 +175,10 @@ async fn before_the_body(
                 "O envio demorou demais. Tente de novo com uma internet melhor ou um arquivo menor.",
             )
         })
+}
+
+pub fn is_file(request: &Request) -> bool {
+    file_route(request).is_some()
 }
 
 fn file_route(request: &Request) -> Option<(&'static str, Option<&'static str>)> {
