@@ -364,6 +364,16 @@ const sendFile = async (context: BrowserContext, owner: { contact_id: string } |
     data: Buffer.from("%PDF-1.7"),
   });
 
+async function authorize(context: BrowserContext, property: string, signer: string, given_to: string) {
+  const terms = { purpose: "sale", signer_ids: [signer], given_to, is_exclusive: false, starts_on: today, has_no_end: true };
+  const response = await context.request.post(`${webUrl}/api/properties/${property}/authorizations?action_id=${randomUUID()}`, {
+    headers: { Origin: webUrl, ...(await shownAccount(context)) },
+    multipart: { terms: JSON.stringify(terms) },
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  return ((await response.json()) as Schemas["PropertyAuthorizationResponse"]).data.id;
+}
+
 /** One record of each kind in the active account, with its mark in every text. */
 async function fillAccount(context: BrowserContext, mark: string): Promise<Account> {
   const { workspace, workspaces } = await me(context);
@@ -378,7 +388,7 @@ async function fillAccount(context: BrowserContext, mark: string): Promise<Accou
   });
   const deal = await create("/deals", { contact_id: contact, intent: "buy", property_title: `Casa ${mark}`, value_cents: 30_000_000 });
   const guest = `${mark.toLowerCase()}.${newPerson("X").email}`;
-  const ids = {
+  const ids: Record<string, string> = {
     contacts: contact,
     deals: deal,
     "follow-ups": await create("/follow-ups", { action: `Ligar ${mark}`, due_on: today, assignee_id: member.id, contact_id: contact }),
@@ -402,6 +412,7 @@ async function fillAccount(context: BrowserContext, mark: string): Promise<Accou
   };
   if (ids.properties) {
     await send(context, "PUT", `/properties/${ids.properties}/owners`, { version: 1, contact_ids: [contact] });
+    ids.authorizations = await authorize(context, ids.properties, contact, `Corretora ${mark}`);
   }
   await send(context, "POST", `/deals/${deal}/checklist`, { text: `Item ${mark}` });
   const book = await createBook(context, `Livro ${mark}`, "business");
@@ -442,7 +453,8 @@ function readings({ ids, book, personal }: Account) {
     if (!("get" in methods) || ofThePerson.test(template)) return [];
     // The entry of the account was not paid with a card, so it has no invoice.
     const known = !template.endsWith("/invoice") && Object.entries(ids).find(([kind]) => template.includes(`/${kind}/{id}`));
-    const path = template.replace("/api", "").replace("{book_id}", book).replace("{contact_id}", ids.contacts).replace("{id}", known ? known[1] : "{id}");
+    const path = template.replace("/api", "").replace("{book_id}", book).replace("{contact_id}", ids.contacts)
+      .replace("{authorization_id}", ids.authorizations ?? "{authorization_id}").replace("{id}", known ? known[1] : "{id}");
     if (path.includes("{")) {
       missing.push(template);
       return [];
