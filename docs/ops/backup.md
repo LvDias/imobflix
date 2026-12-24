@@ -65,6 +65,8 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
 ## Restore
 
+**If people used the system after the copy, and the current database can be read or a newer copy exists, follow `restore-after-changes.md` instead:** it keeps what must not go back. The steps below are for the other cases.
+
 **First empty `KEEP_DAYS` in `backup.env`, or the next run may delete the copy you need;** put the number back only after the restore is checked. Then, if the site still answers, run `./backup.sh` to keep the current state, and write down the ID of the copy you want, because `latest` is now the current state.
 
 1. Get the copy. `latest` is the last one; for another, use its ID from `./backup.sh snapshots`:
@@ -127,6 +129,15 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    ```
 
    The customers that had come back are shown with the account (`workspace_id`) and their `id`: keep this for step 8. **With an `ERROR`, nothing was applied: do not open the site, ask for help.** **On a new server, or if the old database cannot be read, the list is empty or missing:** ask every account who was erased and who left before opening.
+
+   **The proof of who accepted the terms after the copy is only in the database put aside** (`auth.terms_acceptances`), and step 9 deletes it. Save it now:
+
+   ```
+   umask 077
+   docker exec <postgres container> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix_before -c "COPY (SELECT a.user_id, u.email, a.version, a.accepted_at FROM auth.terms_acceptances a JOIN auth.users u ON u.id = a.user_id ORDER BY a.accepted_at) TO STDOUT WITH (FORMAT csv, HEADER)" > terms-acceptances-<date>.csv
+   ```
+
+   It holds personal data: encrypt it and keep it with the backups. If the table does not exist, the version in use is from before it and there is nothing to save. After the restore, whoever accepted a version later than the copy is asked again, and the new acceptance has the new date: the file is the only proof of the first one.
 5. End the sessions and cancel the pending invitations, because old ones would work again:
 
    ```

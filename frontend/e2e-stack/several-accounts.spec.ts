@@ -422,7 +422,7 @@ async function fillAccount(context: BrowserContext, mark: string): Promise<Accou
   };
 }
 
-const ofThePerson = /^\/api\/(health|me|marketing-consent|opened-invitation|profile|sessions|sign-ups|two-factor)(\/|$)/;
+const ofThePerson = /^\/api\/(health|me|marketing-consent|opened-invitation|profile|sessions|sign-ups|terms|two-factor)(\/|$)/;
 
 /** Every reading of an account in the contract, with the records of the given one in the address. */
 function readings({ ids, book, personal }: Account) {

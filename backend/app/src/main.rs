@@ -18,6 +18,7 @@ mod owner_notice_mailer;
 mod passwords;
 mod personal_books;
 mod storage;
+mod terms_routes;
 mod uploads;
 
 use std::error::Error;
@@ -118,6 +119,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         site_form_limits: SiteFormLimits::default(),
     };
     tokio::spawn(auth::send_notices(auth.clone()));
+    tokio::spawn(auth::announce_terms(auth.clone()));
     tokio::spawn(auth::clean_up(auth.clone()));
     tokio::spawn(customers::clean_up(customers.clone()));
     tokio::spawn(customers::apply_erasures(customers.clone()));

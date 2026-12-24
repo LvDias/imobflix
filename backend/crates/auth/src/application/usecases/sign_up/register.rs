@@ -11,7 +11,7 @@ use crate::application::usecases::invitation::InvitationToken;
 use crate::application::usecases::invitation::open::{
     OpenInvitationRequest, OpenInvitationUseCase,
 };
-use crate::enterprise::entities::{SignUp, SignUpData};
+use crate::enterprise::entities::{SignUp, SignUpData, TermsSchedule};
 use crate::enterprise::value_objects::{ContactAddress, Email, Password};
 
 pub struct RegisterSignUpRequest {
@@ -36,13 +36,19 @@ pub struct RegisterSignUpUseCase {
     delivery: Arc<CodeDelivery>,
     password_hasher: Arc<dyn PasswordHasher>,
     only_invited: Option<OpenInvitationUseCase>,
+    terms: TermsSchedule,
 }
 
 impl RegisterSignUpUseCase {
-    pub fn new(delivery: Arc<CodeDelivery>, password_hasher: Arc<dyn PasswordHasher>) -> Self {
+    pub fn new(
+        delivery: Arc<CodeDelivery>,
+        password_hasher: Arc<dyn PasswordHasher>,
+        terms: TermsSchedule,
+    ) -> Self {
         Self {
             delivery,
             password_hasher,
+            terms,
             only_invited: None,
         }
     }
@@ -74,6 +80,7 @@ impl RegisterSignUpUseCase {
                 marketing_consent: request.marketing_consent,
                 marketing_consent_version: &request.marketing_consent_version,
             },
+            self.terms.in_force(clock::business_date(now)),
             now,
         )?;
         if invited.is_some_and(|email| email.normalized() != sign_up.email().normalized()) {

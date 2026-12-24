@@ -3,7 +3,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { legalVersion } from "@/lib/legal";
+import { legalVersion, marketingConsentVersion } from "@/lib/legal";
 import { replaceDocument } from "@/lib/session";
 import { server } from "@/test/server";
 import { saveSignUpDraft } from "./sign-up-draft";
@@ -35,8 +35,15 @@ beforeEach(() => {
   push.mockReset();
   vi.mocked(replaceDocument).mockReset();
   saveSignUpDraft({ name: "", email: "", phone: "" });
-  server.use(...signedOut(), http.get(urls.current, () => fail(401)), ...access(true, 404));
+  server.use(
+    ...signedOut(),
+    http.get(urls.current, () => fail(401)),
+    ...access(true, 404),
+    termsInForce(legalVersion.number),
+  );
 });
+
+const termsInForce = (version: string) => http.get(urls.terms, () => HttpResponse.json({ data: { version } }));
 
 const openForm = async () => {
   renderPage(<SignUpPage />);
@@ -128,7 +135,7 @@ describe("SignUpPage", () => {
         terms: true,
         terms_version: legalVersion.number,
         marketing_consent: false,
-        marketing_consent_version: legalVersion.number,
+        marketing_consent_version: marketingConsentVersion,
       },
     ]);
   });
@@ -190,6 +197,80 @@ describe("SignUpPage", () => {
     await submit();
     await waitFor(() => expect(checkbox()).toHaveAccessibleDescription(expect.stringContaining(message)));
     expect(checkbox()).toHaveFocus();
+  });
+
+  it("sends nothing when the version in force is not the one on the page", async () => {
+    server.use(termsInForce("9.9"));
+    const bodies = acceptSignUp();
+    await openForm();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Os termos mudaram. Recarregue a página, leia de novo e aceite. Você vai precisar preencher de novo.",
+    );
+    expect(alert.parentElement).not.toHaveFocus();
+    await fill();
+    await submit();
+    await waitFor(() => expect(alert.parentElement).toHaveFocus());
+    expect(screen.getByLabelText("Senha")).toHaveValue("senhalonga1!");
+    expect(bodies).toHaveLength(0);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("waits for the version in force before sending", async () => {
+    let answer = () => {};
+    const wait = new Promise<void>((resolve) => (answer = resolve));
+    let reads = 0;
+    server.use(
+      http.get(urls.terms, async () => {
+        reads++;
+        await wait;
+        return HttpResponse.json({ data: { version: legalVersion.number } });
+      }),
+    );
+    const bodies = acceptSignUp();
+    await openForm();
+    await fill();
+    await submit();
+    expect(await screen.findByRole("button", { name: "Enviando…" })).toBeInTheDocument();
+    expect(bodies).toHaveLength(0);
+    answer();
+    await waitFor(() => expect(bodies).toEqual([expect.objectContaining({ terms_version: legalVersion.number })]));
+    expect(reads).toBe(1);
+  });
+
+  it.each([
+    ["500", () => fail(500)],
+    ["no network", () => HttpResponse.error()],
+  ])("offers to read the version again after %s, sends nothing and keeps the values", async (_, response) => {
+    server.use(http.get(urls.terms, response));
+    const bodies = acceptSignUp();
+    renderPage(<SignUpPage />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível conferir a versão dos termos.");
+    await fill();
+    await submit();
+    await waitFor(() => expect(screen.getByRole("alert").parentElement).toHaveFocus());
+    expect(bodies).toHaveLength(0);
+
+    server.use(termsInForce(legalVersion.number));
+    await userEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(terms()).toHaveFocus());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(terms()).toBeChecked();
+    expect(screen.getByLabelText("Nome completo")).toHaveValue(" Ana Exemplo ");
+    expect(screen.getByLabelText("Senha")).toHaveValue("senhalonga1!");
+    await submit();
+    await waitFor(() => expect(bodies).toEqual([expect.objectContaining({ terms_version: legalVersion.number })]));
+  });
+
+  it("moves to the notice, not to the box, when the version read again is another one", async () => {
+    server.use(http.get(urls.terms, () => fail(500)));
+    renderPage(<SignUpPage />);
+    const retry = await screen.findByRole("button", { name: "Tentar novamente" });
+    server.use(termsInForce("9.9"));
+    await userEvent.click(retry);
+    const alert = await screen.findByText(/^Os termos mudaram/);
+    await waitFor(() => expect(alert.closest("[tabindex='-1']")).toHaveFocus());
+    expect(terms()).not.toHaveFocus();
   });
 
   it("ignores a second submit while sending", async () => {

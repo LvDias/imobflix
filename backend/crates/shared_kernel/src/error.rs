@@ -35,6 +35,8 @@ pub enum UseCaseError {
     WorkspaceChanged,
     #[error("invitation changed")]
     InvitationChanged,
+    #[error("terms outdated")]
+    TermsOutdated,
     #[error("agency unavailable")]
     AgencyUnavailable,
     #[error("sign-up closed")]
@@ -98,6 +100,7 @@ impl UseCaseError {
             UseCaseError::Unauthorized => StatusCode::UNAUTHORIZED,
             UseCaseError::Forbidden
             | UseCaseError::WorkspaceRequired
+            | UseCaseError::TermsOutdated
             | UseCaseError::AgencyUnavailable
             | UseCaseError::SignUpClosed
             | UseCaseError::WorkspaceChoiceRequired => StatusCode::FORBIDDEN,
@@ -184,6 +187,11 @@ impl UseCaseError {
             UseCaseError::InvitationChanged => (
                 "invitation_changed",
                 "Outro convite foi aberto em outra aba. Confira o convite antes de aceitar.".into(),
+                None,
+            ),
+            UseCaseError::TermsOutdated => (
+                "terms_outdated",
+                "Os Termos de uso e a Política de privacidade mudaram. Aceite a versão nova para continuar.".into(),
                 None,
             ),
             UseCaseError::AgencyUnavailable => (
@@ -362,6 +370,12 @@ mod tests {
                 409,
                 "invitation_changed",
                 "Outro convite foi aberto em outra aba. Confira o convite antes de aceitar.",
+            ),
+            (
+                UseCaseError::TermsOutdated,
+                403,
+                "terms_outdated",
+                "Os Termos de uso e a Política de privacidade mudaram. Aceite a versão nova para continuar.",
             ),
             (
                 UseCaseError::AgencyUnavailable,
