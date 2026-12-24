@@ -1,9 +1,11 @@
 use shared_kernel::{Actor, OutboxEvent, UseCaseError, clock, outbox};
 use sqlx::PgConnection;
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::application::audit::{ContactAtDeparture, contact_departed};
+use crate::application::queries::DealHold;
+use crate::enterprise::entities::Deal;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HoldEnd {
@@ -67,8 +69,52 @@ pub async fn refuse_after_the_term(
     Ok(())
 }
 
+/// Of a customer `l` and a deal `$2`: no other deal of the same departure holds them, and there is
+/// still somebody to go.
+const NOTHING_ELSE_HOLDS: &str = "l.left_at IS NULL \
+     AND EXISTS (SELECT FROM customers.contacts c WHERE c.workspace_id = l.workspace_id \
+     AND c.id = l.contact_id AND c.anonymized_at IS NULL) \
+     AND NOT EXISTS (SELECT FROM customers.departure_deals h JOIN customers.deal_parties p \
+     ON p.workspace_id = h.workspace_id AND p.deal_id = h.deal_id \
+     WHERE h.departure_id = l.departure_id AND h.status = 'held' AND h.deal_id <> $2 \
+     AND p.contact_id = l.contact_id)";
+
+pub async fn of_deal(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    deal_id: Uuid,
+) -> Result<Option<DealHold>, UseCaseError> {
+    let row: Option<(Date, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT min(k.held_until), bool_or(EXISTS (SELECT FROM customers.departure_contacts l \
+         WHERE l.departure_id = k.departure_id AND {NOTHING_ELSE_HOLDS})) \
+         FROM customers.departure_deals k \
+         WHERE k.workspace_id = $1 AND k.deal_id = $2 AND k.status = 'held' HAVING count(*) > 0"
+    )))
+    .bind(workspace_id)
+    .bind(deal_id)
+    .fetch_optional(conn)
+    .await?;
+    Ok(row.map(|(until, customer_leaves)| DealHold {
+        until,
+        customer_leaves,
+    }))
+}
+
+pub async fn refuse_removal(conn: &mut PgConnection, deal: &Deal) -> Result<(), UseCaseError> {
+    if of_deal(conn, deal.workspace_id(), deal.id())
+        .await?
+        .is_some()
+    {
+        return Err(UseCaseError::Refused(
+            "Este negócio está retido e não pode ser removido. Para encerrar a retenção, marque como perdido."
+                .into(),
+        ));
+    }
+    Ok(())
+}
+
 /// The caller took `hold_customers` and then the deal. `departure_id`: only the hold of this one,
-/// unless the deal leaves, which ends every other. Nothing happens to a deal that is not held.
+/// unless the deal leaves, which ends every other. Nothing happens to a deal that is not held. Whether a customer left.
 pub async fn end(
     conn: &mut PgConnection,
     actor: &Actor,
@@ -76,7 +122,7 @@ pub async fn end(
     departure_id: Option<Uuid>,
     how: HoldEnd,
     now: OffsetDateTime,
-) -> Result<(), UseCaseError> {
+) -> Result<bool, UseCaseError> {
     let workspace_id = actor.workspace_id();
     // Who was erased during the hold does not go, and a removed deal has nothing to go.
     let held: Vec<(Uuid, bool)> = sqlx::query_as(
@@ -105,7 +151,7 @@ pub async fn end(
         .filter(|id| leaves_with.is_some() || is_ending(*id))
         .collect();
     if ending.is_empty() {
-        return Ok(());
+        return Ok(false);
     }
     sqlx::query(
         "UPDATE customers.departure_deals SET ended_as = $4, ended_at = $5, status = CASE \
@@ -131,28 +177,27 @@ pub async fn end(
         .execute(&mut *conn)
         .await?;
     }
-    let events = let_customers_go(conn, actor, &ending, now).await?;
-    outbox::publish_all(conn, &events).await
+    let events = let_customers_go(conn, actor, deal_id, &ending, now).await?;
+    outbox::publish_all(conn, &events).await?;
+    Ok(!events.is_empty())
 }
 
 /// Everyone of these departures whom no deal holds any more.
 async fn let_customers_go(
     conn: &mut PgConnection,
     actor: &Actor,
+    deal_id: Uuid,
     departure_ids: &[Uuid],
     now: OffsetDateTime,
 ) -> Result<Vec<OutboxEvent>, UseCaseError> {
     let workspace_id = actor.workspace_id();
-    let going: Vec<Uuid> = sqlx::query_scalar(
-        "UPDATE customers.departure_contacts l SET left_at = $3 FROM customers.contacts c \
-         WHERE l.workspace_id = $1 AND l.departure_id = ANY ($2) AND l.left_at IS NULL \
-         AND c.workspace_id = l.workspace_id AND c.id = l.contact_id AND c.anonymized_at IS NULL \
-         AND NOT EXISTS (SELECT FROM customers.departure_deals h JOIN customers.deal_parties p \
-         ON p.workspace_id = h.workspace_id AND p.deal_id = h.deal_id \
-         WHERE h.departure_id = l.departure_id AND h.status = 'held' AND p.contact_id = l.contact_id) \
-         RETURNING l.contact_id",
-    )
+    let going: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "UPDATE customers.departure_contacts l SET left_at = $4 \
+         WHERE l.workspace_id = $1 AND l.departure_id = ANY ($3) AND {NOTHING_ELSE_HOLDS} \
+         RETURNING l.contact_id"
+    )))
     .bind(workspace_id)
+    .bind(deal_id)
     .bind(departure_ids)
     .bind(now)
     .fetch_all(&mut *conn)

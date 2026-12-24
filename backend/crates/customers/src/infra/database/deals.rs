@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::owner_notices::{self, Notice};
 use super::scope::{sees_contact, sees_deal};
-use super::{activities, contacts, hold_facts, stored};
+use super::{activities, contacts, departure_hold, hold_facts, stored};
 use crate::application::audit::changed_deal_fields;
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
@@ -453,6 +453,7 @@ pub async fn remove(
     if let Some(main) = deal.main_contact_id()
         && contacts::is_brought_by_another(conn, scope, main).await?
     {
+        departure_hold::refuse_removal(conn, deal).await?;
         return Err(UseCaseError::Refused(
             "O cliente deste negócio foi trazido por outra pessoa. Só ela pode remover.".into(),
         ));
@@ -470,6 +471,8 @@ pub async fn remove(
     if removed.rows_affected() == 0 {
         return Err(UseCaseError::Conflict("deal".into()));
     }
+    // With the deal locked: a departure at this instant already wrote its list, or waits.
+    departure_hold::refuse_removal(conn, deal).await?;
     let by = scope.agency_member_id();
     hold_facts::end_all(conn, deal.workspace_id(), &[deal.id()], by, now).await
 }

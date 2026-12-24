@@ -23,6 +23,8 @@ pub struct DealOutcome<'a> {
     pub checked_contacts: Vec<(Uuid, i64)>,
     pub events: &'a [OutboxEvent],
     pub requests: Option<RequestsToErase<'a>>,
+    /// Whoever asked read that the customer leaves the agency. Asked for only when one does.
+    pub confirms_departure: bool,
 }
 
 /// Closing holds the open requests to erase the people of the deal, or asks about them.

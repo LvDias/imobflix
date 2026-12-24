@@ -17,7 +17,7 @@ use crate::application::queries::{
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Address, DealParty, PartyIdentity};
 use crate::enterprise::value_objects::{ContactType, StageKind, WhatsApp};
-use crate::infra::database::{deals, leads};
+use crate::infra::database::{deals, departure_hold, leads};
 
 const LAST_MOVEMENT: &str = "greatest(d.created_at, \
      (SELECT max(a.occurred_at) FROM customers.activities a \
@@ -477,6 +477,7 @@ impl DealQuery for PostgresDealQuery {
             leads,
             created_at,
             erasure_request_ids,
+            hold: departure_hold::of_deal(&mut conn, workspace_id, id).await?,
         }))
     }
 }

@@ -353,6 +353,18 @@ pub struct DealDto {
     updated_at: OffsetDateTime,
     /// The open requests to erase a customer of this deal that closing it holds for 5 years. Not empty: warn before the reader closes it, and send the ids back in the closing.
     erasure_request_ids: Vec<Uuid>,
+    /// Only while the deal stays because of a broker who left the agency.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hold: Option<DealHoldDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct DealHoldDto {
+    /// The last day the deal can close. The day after, it is not held any more.
+    #[serde(with = "iso_date")]
+    until: Date,
+    /// Closing it or marking it lost takes a customer out of the agency: warn, and send confirms_departure.
+    customer_leaves: bool,
 }
 
 impl From<DealView> for DealDto {
@@ -406,6 +418,10 @@ impl From<DealView> for DealDto {
             created_at: detail.created_at,
             updated_at: card.card.updated_at,
             erasure_request_ids: detail.erasure_request_ids,
+            hold: detail.hold.map(|hold| DealHoldDto {
+                until: hold.until,
+                customer_leaves: hold.customer_leaves,
+            }),
         }
     }
 }

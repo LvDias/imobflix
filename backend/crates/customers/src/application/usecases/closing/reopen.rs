@@ -98,6 +98,7 @@ impl ReopenDealUseCase {
                 shown: Vec::new(),
                 audit: &audit,
             }),
+            confirms_departure: false,
         };
         self.deal_repository
             .conclude(actor.into(), outcome, actor.user_id())

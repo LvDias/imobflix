@@ -145,6 +145,16 @@ pub struct DealDetail {
     pub created_at: OffsetDateTime,
     /// Closing it, the reader confirms that the data of somebody asked to be erased stays.
     pub erasure_request_ids: Vec<Uuid>,
+    pub hold: Option<DealHold>,
+}
+
+/// The deal stays because of a broker who left the agency.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DealHold {
+    /// The last day.
+    pub until: Date,
+    /// Ending the hold takes a customer out of the agency: no other deal holds them.
+    pub customer_leaves: bool,
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]

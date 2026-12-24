@@ -25,6 +25,8 @@ pub struct CloseDealBody {
     closed_on: Option<Date>,
     /// The erasure_request_ids of the deal that the page warned about. A request left out is asked about instead of held.
     erasure_request_ids: Option<Vec<Uuid>>,
+    /// Only while a broker who left holds the deal, and hold.customer_leaves is true: the reader was told that the customer leaves the agency. Without it, 422 and nothing changes.
+    confirms_departure: Option<bool>,
 }
 
 impl CloseDealBody {
@@ -37,6 +39,7 @@ impl CloseDealBody {
             fee: self.fee.map(TryInto::try_into).transpose()?,
             closed_on: self.closed_on,
             erasure_request_ids: self.erasure_request_ids.unwrap_or_default(),
+            confirms_departure: self.confirms_departure.unwrap_or_default(),
         })
     }
 }
@@ -48,6 +51,8 @@ pub struct LoseDealBody {
     reason: LossReasonDto,
     #[schema(max_length = 2000)]
     text: Option<String>,
+    /// Only while a broker who left holds the deal, and hold.customer_leaves is true: the reader was told that the customer leaves the agency. Without it, 422 and nothing changes.
+    confirms_departure: Option<bool>,
 }
 
 impl LoseDealBody {
@@ -57,6 +62,7 @@ impl LoseDealBody {
             version: self.version,
             reason: self.reason.into(),
             text: self.text,
+            confirms_departure: self.confirms_departure.unwrap_or_default(),
         }
     }
 }

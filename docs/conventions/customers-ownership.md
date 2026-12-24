@@ -202,6 +202,8 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - Closed in time, the deal stays, also when it is reopened later. Lost or expired, it leaves if it followed the broker at the departure (`follows_the_broker`), and stays if it is of the agency.
 - A customer leaves when no other deal of the same departure holds them, in the same transaction. `left_at` is the time of that moment.
 - **Locks:** customers, then the stage, the deal and `departure_deals`, as in every write of a deal. That is what gives a closing and the end of the term at the same instant one result.
+- **Confirmation:** closing or losing a held deal that takes a customer out of the agency needs `confirms_departure`; without it, 422 and nothing changes. The deal says so before, in `hold.customer_leaves`. When every customer stays, nothing is asked.
+- **During the hold** (409): removing the customer, the deal or a file of the broker, emptying a block, merging, anonymizing without a request, and a request to change who brought them.
 - What each deal became is in `status` (`left`, `closed`, `stayed`), and why in `ended_as`.
 
 ## A customer who left, in the deals that stay

@@ -588,6 +588,7 @@ async fn two_closings_of_the_same_version_store_and_publish_only_the_first(pool:
             checked_contacts: Vec::new(),
             events: &events,
             requests: None,
+            confirms_departure: false,
         };
         scene
             .repository

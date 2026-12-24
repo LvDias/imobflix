@@ -3,6 +3,6 @@ mod deal_query;
 pub mod fakes;
 
 pub use deal_query::{
-    AssigneeFilter, BoardPage, CardLabel, DealCard, DealDetail, DealFilter, DealQuery, DealSort,
-    MissingParty, MissingToClose, NextAction, PartyDetail, SourceFilter,
+    AssigneeFilter, BoardPage, CardLabel, DealCard, DealDetail, DealFilter, DealHold, DealQuery,
+    DealSort, MissingParty, MissingToClose, NextAction, PartyDetail, SourceFilter,
 };
