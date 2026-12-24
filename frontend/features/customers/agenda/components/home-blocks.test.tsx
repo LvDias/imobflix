@@ -179,6 +179,7 @@ describe("Início", () => {
       status: "open",
       contact_id: "bia",
       contact_name: `Cliente ${day}`,
+      is_contact_removed: day === 5,
       broker_id: "membro-ana",
       requested_by_id: "membro-ana",
       created_at: "2026-12-29T15:00:00Z",
@@ -194,9 +195,12 @@ describe("Início", () => {
     );
     renderSignedIn(<HomePage entries={entries} start={<ErasuresBlock />} />, [permission], "agency");
     const block = within(await screen.findByRole("region", { name: "Pedidos para apagar dados (7)" }));
-    expect(block.getAllByRole("link", { name: /^Cliente/ }).map(({ textContent }) => textContent)).toEqual(
+    expect(block.getAllByText(/^Cliente/).map(({ textContent }) => textContent)).toEqual(
       [3, 4, 5, 6, 7].map((day) => `Cliente ${day}`),
     );
+    // The record of a removed customer no longer opens.
+    expect(block.queryByRole("link", { name: "Cliente 5" })).not.toBeInTheDocument();
+    expect(block.getByRole("link", { name: "Cliente 4" })).toBeInTheDocument();
   });
 
   it("names the customer in the link of a deal without a property", async () => {

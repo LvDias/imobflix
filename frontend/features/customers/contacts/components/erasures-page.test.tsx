@@ -17,6 +17,7 @@ const row = (id: string, over: Partial<ErasureRequest> = {}): ErasureRequest => 
   status: "open",
   contact_id: "bia",
   contact_name: "Bia Inventada",
+  is_contact_removed: false,
   broker_id: "caio",
   requested_by_id: "ana",
   created_at: "2026-12-29T15:00:00Z",
@@ -93,6 +94,14 @@ describe("requests to erase", () => {
     expect(fifth).toHaveTextContent("Encerrado em 05/01/2027, porque o pedido escrito não foi anexado até 04/01/2027.");
     expect(screen.queryByRole("button", { name: /pedido/i })).not.toBeInTheDocument();
     expect(asked).toEqual([null]);
+  });
+
+  it("names a removed customer without a link, because the record no longer opens", async () => {
+    rows = [row("1", { is_contact_removed: true })];
+    open();
+    const [item] = await items();
+    expect(item).toHaveTextContent("Bia Inventada");
+    expect(within(item).queryByRole("link", { name: "Bia Inventada" })).not.toBeInTheDocument();
   });
 
   it("speaks to the broker, who may contest without seeing the customer any more", async () => {

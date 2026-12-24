@@ -44,6 +44,7 @@ function request(situation: string, isBroker: boolean): Erasure {
     id: situation,
     contact_id: bia.id,
     contact_name: bia.name,
+    is_contact_removed: false,
     broker_id: caio.id,
     requested_by_id: ana.id,
     reason,

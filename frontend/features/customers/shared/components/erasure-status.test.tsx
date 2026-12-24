@@ -7,6 +7,7 @@ import { member, renderSignedIn, serveMembers } from "./test-support";
 const request: ErasureRequest = {
   id: "pedido",
   status: "open",
+  is_contact_removed: false,
   contact_id: "bia",
   broker_id: "caio",
   requested_by_id: "ana",

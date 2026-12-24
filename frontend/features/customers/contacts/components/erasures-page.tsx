@@ -200,7 +200,8 @@ function Item({ request, onAct }: { request: ErasureRequest; onAct: ActOnErasure
   );
 }
 
-function Customer({ request: { status, contact_id, contact_name, can_contest, block, document_id } }: { request: ErasureRequest }) {
+function Customer({ request: { status, contact_id, contact_name, is_contact_removed, can_contest, block, document_id } }: { request: ErasureRequest }) {
+  if (contact_name && is_contact_removed) return <p className="wrap-anywhere">{contact_name}</p>;
   if (contact_name) {
     return (
       <Link

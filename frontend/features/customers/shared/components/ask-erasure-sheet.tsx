@@ -43,6 +43,8 @@ type Asked = {
   brokerId?: string;
   // Without it, the whole customer; `children` then says what is erased.
   item?: { target: ErasureTarget; name: string };
+  // Out of the lists: there is no record to open, merge or remove.
+  isRemoved?: boolean;
   children?: (id: string, deals: Preview["deals_with_other_people"]) => React.ReactNode;
 };
 
@@ -52,7 +54,8 @@ const schema = z.object({
   current_password: z.string().min(1, requiredField),
 });
 
-const unconfirmed = "Não deu para confirmar se o pedido foi enviado. Confira na ficha antes de tentar de novo.";
+const unconfirmed = (isRemoved?: boolean) =>
+  `Não deu para confirmar se o pedido foi enviado. Confira ${isRemoved ? "em Pedidos para apagar dados" : "na ficha"} antes de tentar de novo.`;
 // The API refuses another request without the document after one that was contested and did not erase.
 const needsDocument = (requests: ErasureRequest[]) =>
   requests.some(({ status, contested_at }) => contested_at && (status === "fallen" || status === "cancelled"));
@@ -65,7 +68,7 @@ export function AskErasureSheet({ control, ...asked }: Asked & { control: SheetC
         key={JSON.stringify(asked.item?.target)}
         {...asked}
         onDone={(id) => {
-          landOn(() => document.getElementById(erasureHeadingId(id)));
+          if (!asked.isRemoved) landOn(() => document.getElementById(erasureHeadingId(id)));
           sheet.onOpenChange(false);
         }}
       />
@@ -120,6 +123,7 @@ function AskForm({
   contact,
   brokerId,
   item,
+  isRemoved,
   children,
   preview,
   fileRequired,
@@ -136,7 +140,7 @@ function AskForm({
 }) {
   const id = useId();
   const { ask } = useErasureWrites();
-  const saidLate = useLateFailure(unconfirmed);
+  const saidLate = useLateFailure(unconfirmed(isRemoved));
   const [failure, setFailure] = useState<Error>();
   const [progress, setProgress] = useState(0);
   const form = useForm({
@@ -186,7 +190,7 @@ function AskForm({
       {failure &&
         (isUnconfirmed(failure) ? (
           <div ref={focusOnMount} tabIndex={-1}>
-            <FormAlert>{unconfirmed}</FormAlert>
+            <FormAlert>{unconfirmed(isRemoved)}</FormAlert>
           </div>
         ) : (
           <SaveFailure error={failure} />
@@ -216,7 +220,7 @@ function AskForm({
                 : `Se não houver contestação, os dados são apagados depois ${afterTerm}.`}{" "}
               <strong className="font-semibold">Não dá para desfazer.</strong>
             </p>
-            <p>Até lá, o cadastro não pode ser unido nem removido.</p>
+            {!isRemoved && <p>Até lá, o cadastro não pode ser unido nem removido.</p>}
           </AlertDescription>
         </Alert>
       </div>

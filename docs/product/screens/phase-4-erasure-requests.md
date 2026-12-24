@@ -143,7 +143,7 @@ Button "Anexar" / "Enviando… {N}%", destructive in the first case of 2. Succes
 
 **Layout:** "← Clientes"; `h1`; description "Pedidos feitos em nome do cliente. Nada é apagado antes do prazo de cada um."; tabs; `NativeSelect` "Situação" (`?situacao=`): "Em aberto" (default), "Dados apagados", "Cancelados", "Encerrados sem documento", "Todos". 20 per page, `Pagination`, API order.
 
-A `<ul>` in one `Card` at every width, as in "Avisos"; at 1280 px the buttons go to the right of the text. Each item: `h2` "Apagar {o que}"; the customer (underlined link to the record; `contact_name: null`: nothing in applied whole-customer requests, else "Cliente que você não atende mais", muted, no link); the texts of section 3; the buttons.
+A `<ul>` in one `Card` at every width, as in "Avisos"; at 1280 px the buttons go to the right of the text. Each item: `h2` "Apagar {o que}"; the customer (underlined link to the record, or plain text with `is_contact_removed`, also in Início; `contact_name: null`: nothing in applied whole-customer requests, else "Cliente que você não atende mais", muted, no link); the texts of section 3; the buttons.
 
 | Status | Text |
 |---|---|

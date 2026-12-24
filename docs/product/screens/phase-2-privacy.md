@@ -61,6 +61,7 @@ For when a person who was removed asks for their data, or asks to erase it. Owne
 - 20 per page, last removed first. The name is not a link: the record no longer opens. ≥ md: table "Nome", "WhatsApp" ("final 1234"), "Removido em" and the buttons "Exportar dados" and "Anonimizar". 360 px: cards. The accessible name of each button says the person and the end of the WhatsApp, or the day of the removal when there is none.
 - **Empty:** "Nenhum cliente removido", "Quando alguém remover um cliente, ele aparece aqui.". **Nothing found:** "Nenhum cliente removido com esta busca", "Se ele foi unido a outro cadastro, procure em Clientes.", "Limpar busca". **Error:** "Não foi possível carregar os clientes removidos.".
 - The two sheets are the ones above, with these differences: anonymizing returns to this list; a 404 says "Não encontramos este cliente. Os dados dele podem já ter sido apagados." and the list is read again; the export has no "Arquivos desta pessoa".
+- **Brought by somebody else** (`takes_a_request`): "Pedir para apagar" in place of "Anonimizar", with the sheet of `phase-4-erasure-requests.md`. It leaves out "Até lá, o cadastro não pode ser unido nem removido.", and after a lost answer it points to "Pedidos para apagar dados", because the record no longer opens.
 
 ## States
 

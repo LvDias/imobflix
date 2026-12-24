@@ -18,6 +18,7 @@ const bia: RemovedContact = {
   whatsapp_last_digits: "1234",
   // Already the next day in UTC.
   removed_at: "2026-12-24T01:00:00Z",
+  takes_a_request: false,
 };
 const caio: RemovedContact = { ...bia, id: "0193e0a0-0000-7000-8000-0000000000c1", name: "Caio Exemplo", whatsapp_last_digits: null };
 
@@ -97,6 +98,41 @@ it("anonymizes and comes back to this list", async () => {
   await userEvent.type(await screen.findByLabelText("Digite Bia Inventada para confirmar"), "bia inventada");
   await press("Anonimizar");
   await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/clientes/removidos", "Dados apagados."));
+});
+
+it("asks, instead of erasing, for the customer that someone else brought", async () => {
+  people = [bia, { ...caio, takes_a_request: true }];
+  const sent = vi.fn(() => HttpResponse.error());
+  const erased = vi.fn(() => new HttpResponse(null, { status: 204 }));
+  server.use(
+    http.get("*/api/contacts/:id/anonymize", () =>
+      HttpResponse.json({ data: { contest_until: "2027-01-03", deals_with_other_people: [] } }),
+    ),
+    http.get("*/api/erasure-requests", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 20, total: 0 } })),
+    http.post("*/api/contacts/:id/erasure-requests", sent),
+    http.post("*/api/contacts/:id/anonymize", erased),
+  );
+  open();
+  expect(await screen.findByRole("button", { name: "Anonimizar Bia Inventada, WhatsApp final 1234" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Anonimizar Caio/ })).not.toBeInTheDocument();
+  const opener = "Pedir para apagar dados de Caio Exemplo, removido em 23/12/2026";
+  await press(opener);
+  const sheet = within(await screen.findByRole("dialog", { name: "Pedir para apagar dados" }));
+  expect(await sheet.findByText(/pode contestar até o fim do dia 03\/01\/2027/)).toBeInTheDocument();
+  expect(sheet.queryByText(/não pode ser unido nem removido/)).not.toBeInTheDocument();
+  await userEvent.type(sheet.getByLabelText("Motivo"), "Pediu por e-mail");
+  await userEvent.type(sheet.getByLabelText("Senha atual"), "senha inventada");
+  await press("Enviar pedido");
+  expect(await sheet.findByText(/Confira em Pedidos para apagar dados antes de tentar de novo/)).toBeInTheDocument();
+  server.use(
+    http.post("*/api/contacts/:id/erasure-requests", () => HttpResponse.json({ data: { id: "pedido" } }, { status: 201 })),
+  );
+  await userEvent.type(sheet.getByLabelText("Senha atual"), "senha inventada");
+  await press("Enviar pedido");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("button", { name: opener })).toHaveFocus());
+  expect(sent).toHaveBeenCalledOnce();
+  expect(erased).not.toHaveBeenCalled();
 });
 
 it("reads the list again after finding out that the person was already erased", async () => {

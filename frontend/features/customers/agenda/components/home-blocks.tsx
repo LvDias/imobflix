@@ -96,7 +96,9 @@ export function ErasuresBlock() {
           <li key={request.id} className="space-y-1 py-3 text-sm wrap-anywhere">
             <p className="font-semibold">Apagar {erasedItem(request)}</p>
             <p>
-              {request.contact_name ? (
+              {request.contact_name && request.is_contact_removed ? (
+                request.contact_name
+              ) : request.contact_name ? (
                 <Link
                   href={`/clientes/${request.contact_id}`}
                   className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
