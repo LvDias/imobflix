@@ -509,6 +509,21 @@ describe("parties", () => {
     await waitFor(() => expect(document.getElementById(`participante-${dora.contact_id}`)).toHaveFocus());
   });
 
+  it("keeps the person typed for a new participant after a look at the search", async () => {
+    server.use(http.get("*/api/contacts", () => list([])));
+    open();
+    const dialog = within(await add());
+    await userEvent.click(dialog.getByRole("button", { name: "Cadastrar novo cliente" }));
+    await userEvent.type(dialog.getByLabelText("Nome"), "Maria Souza");
+    await userEvent.type(dialog.getByLabelText("WhatsApp"), "11912345678");
+    const { value } = dialog.getByLabelText<HTMLInputElement>("WhatsApp");
+    await userEvent.click(dialog.getByRole("button", { name: "Buscar cliente cadastrado" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Cadastrar novo cliente" }));
+    expect(dialog.getByLabelText("Nome")).toHaveValue("Maria Souza");
+    expect(value).not.toBe("");
+    expect(dialog.getByLabelText("WhatsApp")).toHaveValue(value);
+  });
+
   it("in an agency, asks who brought the new customer", async () => {
     const registered: unknown[] = [];
     server.use(

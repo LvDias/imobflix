@@ -483,6 +483,29 @@ describe("DealsPage", () => {
     expect(bodies[2]).toMatchObject({ name: "Dora Nova", ownership: "agency" });
   });
 
+  it("keeps the person typed in a new deal after a look at the search", async () => {
+    server.use(
+      http.get("*/api/contacts", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 5, total: 7 } })),
+    );
+    open("?novo=1");
+    const sheet = within(await screen.findByRole("dialog", { name: "Novo negócio" }));
+    await userEvent.click(await sheet.findByRole("button", { name: "Cadastrar novo cliente" }));
+    await fill(sheet.getByLabelText("Nome"), "Maria Souza");
+    await fill(sheet.getByLabelText("WhatsApp"), "11912345678");
+    const { value } = sheet.getByLabelText<HTMLInputElement>("WhatsApp");
+    await userEvent.click(sheet.getByRole("button", { name: "Buscar cliente cadastrado" }));
+    await userEvent.click(await sheet.findByRole("button", { name: "Cadastrar novo cliente" }));
+    expect(sheet.getByLabelText("Nome")).toHaveValue("Maria Souza");
+    expect(value).not.toBe("");
+    expect(sheet.getByLabelText("WhatsApp")).toHaveValue(value);
+    // A name typed in the search is newer, so it still comes along.
+    await userEvent.click(sheet.getByRole("button", { name: "Buscar cliente cadastrado" }));
+    await userEvent.type(await sheet.findByRole("searchbox"), "Maria Lima");
+    await userEvent.click(sheet.getByRole("button", { name: "Cadastrar novo cliente" }));
+    expect(sheet.getByLabelText("Nome")).toHaveValue("Maria Lima");
+    expect(sheet.getByLabelText("WhatsApp")).toHaveValue(value);
+  });
+
   it("uses the record of someone already registered, and says when the filters hide the card", async () => {
     let body: unknown;
     server.use(

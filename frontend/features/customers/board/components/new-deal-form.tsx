@@ -142,8 +142,9 @@ export function NewDealForm({
               }}
               onCreate={(typed) => {
                 choose({ contact: null, registering: true });
-                setValue("name", typed.name, { shouldDirty: true });
-                setValue("whatsapp", typed.whatsapp, { shouldDirty: true });
+                // Coming back from the search with nothing there keeps what was typed here.
+                if (typed.name) setValue("name", typed.name, { shouldDirty: true });
+                if (typed.whatsapp) setValue("whatsapp", typed.whatsapp, { shouldDirty: true });
                 requestAnimationFrame(() => setFocus(typed.name ? "whatsapp" : "name"));
               }}
             />
