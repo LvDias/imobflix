@@ -74,7 +74,7 @@ Access layout. Opening the link accepts nothing.
 | Expired, used, cancelled or invalid | "Este convite não vale mais", "Peça um novo a quem convidou você." One text for all |
 | Loading / error | skeleton / shared error state |
 
-After accepting: a Corretor goes to the profile (as in `workspace-creation.md`); the other roles go to `/`, toast "Agora você participa da conta {conta}."
+After accepting: a Corretor goes to the profile (`/configuracoes/perfil?etapa=identificacao`); the other roles go to `/`, toast "Agora você participa da conta {conta}."
 
 ## Keyboard and screen readers
 

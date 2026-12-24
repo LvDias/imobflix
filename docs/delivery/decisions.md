@@ -6,7 +6,7 @@ Newest first. Each entry: date, decision, who decided, why. Overrides `docs/prod
 
 Assumed by Maestro, Luan may revisit. The texts are in the files of `docs/product/screens`.
 
-- **The first use leads somewhere.** After creating the account the person goes to Início, not to the profile. With no customer, Início shows only the first step, with book and profile as smaller invitations. "Cadastrar novo cliente" is always there in the search of a new deal.
+- **The first use leads somewhere.** After creating the account the person goes to Início, which leads to the first customer (#148), and not to the profile. The profile stays in Configurações. #114 still has the old way and follows this one when it is merged. With no customer, Início shows only the first step, with book and profile as smaller invitations. "Cadastrar novo cliente" is always there in the search of a new deal.
 - **What cannot be undone says so,** before the confirmation, and so does what would be refused. The verbs stay: "Excluir" in Financeiro, "Remover" in customers.
 - **On the phone, a page that is not ready never takes a direct place.** Financeiro is the fourth button until Imóveis is turned on.
 - **Agenda is in the menu:** after Negócios in the side bar, inside "Mais" on the phone. It is used every day and had no marked item.
