@@ -42,6 +42,24 @@ UPDATE customers.contacts SET assignee_member_id = id('m', 9), version = 2 WHERE
 UPDATE customers.deals SET description = NULL WHERE id = id('d', 2);
 UPDATE customers.deal_assignees SET user_id = id('u', 2) WHERE deal_id = id('d', 2);
 UPDATE customers.activities SET deleted_at = now() WHERE id = id('v', 1);
+INSERT INTO customers.activities (id, workspace_id, deal_id, kind, body, occurred_at, created_at, updated_at)
+VALUES (id('v', 3), id('a', 1), id('d', 3), 'proposal', 'new', now(), now(), now());
+INSERT INTO customers.hold_facts (id, workspace_id, deal_id, member_id, reason, activity_id, recorded_at, ended_at, ended_by_member_id)
+VALUES (id('h', 1), id('a', 1), id('d', 3), id('m', 3), 'proposal', id('v', 3), now(), NULL, NULL),
+       (id('h', 2), id('a', 1), id('d', 2), id('m', 3), 'documentation', NULL, now(), now(), id('m', 1));
+INSERT INTO customers.ownership_requests (id, workspace_id, contact_id, from_member_id, to_member_id, side, requested_by_member_id, reason, status, created_at, answered_at, answered_by_member_id)
+VALUES (id('q', 1), id('a', 1), id('c', 5), id('m', 3), NULL, 'broker', id('m', 3), 'why', 'refused', now(), now(), id('m', 1)),
+       (id('q', 2), id('a', 1), id('c', 5), id('m', 3), NULL, 'agency', id('m', 1), NULL, 'open', now(), NULL, NULL);
+INSERT INTO customers.erasure_requests (id, workspace_id, contact_id, target, broker_member_id, requested_by_member_id, requested_by_user_id, reason, status, created_at, contest_until, contested_at, contested_by_member_id, contest_reason, attach_until, attachment_key, attachment_sha256, attached_at, attached_by_member_id, closed_at)
+VALUES (id('er', 1), id('a', 1), id('c', 5), 'contact', id('m', 3), id('m', 1), id('u', 1), 'asked', 'open', now(), current_date, now(), id('m', 3), 'no', current_date + 10, NULL, NULL, NULL, NULL, NULL),
+       (id('er', 2), id('a', 1), id('c', 5), 'contact', id('m', 3), id('m', 1), id('u', 1), 'asked', 'applied', now(), current_date, NULL, NULL, NULL, NULL, 'erasure-requests/a.pdf', decode(repeat('07', 32), 'hex'), now(), id('m', 1), now());
+INSERT INTO customers.erasure_request_emails (id, workspace_id, contact_id, member_id, day, next_attempt_at, sent_at)
+VALUES (id('ee', 1), id('a', 1), id('c', 5), id('m', 3), current_date, now(), now());
+INSERT INTO customers.owner_notices (id, workspace_id, member_id, contact_id, deal_id, kind, actor_member_id, fields, previous_value, occurred_at)
+VALUES (id('n', 1), id('a', 1), id('m', 3), id('c', 5), id('d', 2), 'deal_moved', id('m', 1), '{}', NULL, now()),
+       (id('n', 2), id('a', 1), id('m', 3), id('c', 5), NULL, 'contact_edited', id('m', 1), '{whatsapp}', 'secret', now());
+INSERT INTO customers.owner_notice_emails (id, workspace_id, member_id, day, attempts, next_attempt_at, sent_at)
+VALUES (id('ne', 1), id('a', 1), id('m', 3), current_date, 1, now(), now());
 UPDATE customers.follow_ups SET deleted_at = now() WHERE id = id('w', 1);
 UPDATE customers.deal_checklist_items SET deleted_at = now() WHERE id = id('k', 1);
 UPDATE customers.contact_documents SET deleted_at = now(), file_name = '' WHERE id = id('b', 1);

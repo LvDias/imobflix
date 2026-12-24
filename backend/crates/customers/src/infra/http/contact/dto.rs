@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{
     BirthdayContact, ContactMatch, ContactOrigin, ContactRecord, ContactSummary, LabelTag,
-    RepeatedContact,
+    OpenOwnershipRequest, RepeatedContact,
 };
 use crate::application::usecases::contact::ContactChanges;
 use crate::application::usecases::contact::list_matches::ListContactMatchesRequest;
@@ -110,7 +110,7 @@ struct ContactDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "Only in an agency. The ids are of members. changed_by_others comes only to who brought the customer, never with the value. repeated comes only to owner and admin, from getContact and updateContact: other contacts with the same CPF or CNPJ"
+    description = "Only in an agency. The ids are of members. changed_by_others comes only to who brought the customer, never with the value. repeated comes only to owner and admin, from getContact and updateContact: other contacts with the same CPF or CNPJ. open_request comes only to owner, admin and the broker of the request"
 )]
 struct ContactOriginDto {
     ownership: OwnershipDto,
@@ -119,6 +119,33 @@ struct ContactOriginDto {
     changed_by_others: Vec<ChangedDataDto>,
     #[serde(skip_serializing_if = "Option::is_none")]
     repeated: Option<Vec<RepeatedContactDto>>,
+    open_request: Option<OpenOwnershipRequestDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct OpenOwnershipRequestDto {
+    id: Uuid,
+    to: OwnershipDto,
+    requested_by_id: Uuid,
+    reason: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    created_at: OffsetDateTime,
+    can_answer: bool,
+    can_cancel: bool,
+}
+
+impl From<OpenOwnershipRequest> for OpenOwnershipRequestDto {
+    fn from(request: OpenOwnershipRequest) -> Self {
+        Self {
+            id: request.id,
+            to: request.to.into(),
+            requested_by_id: request.requested_by,
+            reason: request.reason,
+            created_at: request.created_at,
+            can_answer: request.can_answer,
+            can_cancel: request.can_cancel,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -156,6 +183,7 @@ impl From<ContactOrigin> for ContactOriginDto {
             ownership: origin.ownership.into(),
             owner_id: origin.owner_member_id,
             assignee_id: origin.assignee_member_id,
+            open_request: origin.open_request.map(Into::into),
             repeated: origin
                 .repeated
                 .map(|contacts| contacts.into_iter().map(Into::into).collect()),

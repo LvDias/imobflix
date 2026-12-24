@@ -3,11 +3,14 @@ mod checklist_repository;
 mod contact_document_repository;
 mod contact_repository;
 mod deal_repository;
+mod erasure_request_repository;
 mod follow_up_repository;
 mod label_repository;
 mod lead_form_repository;
 mod lead_repository;
+mod owner_notice_repository;
 mod ownership_repository;
+mod ownership_request_repository;
 mod privacy_repository;
 mod site_lead_repository;
 mod stage_repository;
@@ -17,20 +20,31 @@ pub use checklist_repository::ChecklistRepository;
 pub use contact_document_repository::{ContactDocumentRepository, DocumentOwner, MAX_DOCUMENTS};
 pub use contact_repository::{
     BirthdayContact, CONTACT_IN_USE, ContactFilter, ContactMatch, ContactOrigin, ContactRecord,
-    ContactRepository, ContactSummary, ContactTerm, LabelTag, MATCH_LIMIT, RepeatedContact,
+    ContactRepository, ContactSummary, ContactTerm, LabelTag, MATCH_LIMIT, OpenOwnershipRequest,
+    RepeatedContact,
 };
 pub use deal_repository::{DealOutcome, DealRepository, NewCard};
+pub use erasure_request_repository::{
+    ErasureAnswer, ErasureAttachment, ErasureChange, ErasureRequestAudit, ErasureRequestFilter,
+    ErasureRequestRepository, ListedErasure, NewErasureRequest, OpenErasure, SettledAudit,
+    SettledErasure,
+};
 pub use follow_up_repository::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
 };
 pub use label_repository::{AssignmentAudit, LabelRepository, LabelTarget, LabelUsage};
 pub use lead_form_repository::LeadFormRepository;
 pub use lead_repository::LeadRepository;
+pub use owner_notice_repository::{NoticeReader, OwnerNoticeRepository};
 pub use ownership_repository::{AssignmentOfContactAudit, OwnershipRepository, OwnershipReview};
+pub use ownership_request_repository::{
+    ListedOwnershipRequest, NewOwnershipRequest, OwnershipAnswer, OwnershipRequestFilter,
+    OwnershipRequestRepository, RequestAudit, RequestStep,
+};
 pub use privacy_repository::{
     AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, Exported, ExportedActivity,
-    ExportedDeal, ExportedFollowUp, KeptValue, MergeResult, PrivacyRepository, RemovedContact,
-    SharedDeal,
+    ExportedDeal, ExportedErasureRequest, ExportedFollowUp, ExportedOwnershipRequest,
+    ExportedPreviousContact, KeptValue, MergeResult, PrivacyRepository, RemovedContact, SharedDeal,
 };
 pub use site_lead_repository::{
     Arrival, ContactConsent, SiteLead, SiteLeadRepository, SiteSubmission,

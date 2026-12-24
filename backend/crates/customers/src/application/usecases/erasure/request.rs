@@ -1,0 +1,87 @@
+use std::sync::Arc;
+
+use shared_kernel::{Actor, Storage, UseCaseError, clock};
+use time::Date;
+use uuid::Uuid;
+
+use super::{MAX_REASON, authorize_manager, store};
+use crate::application::audit::erasure_request_event;
+use crate::application::ports::PasswordCheck;
+use crate::application::repositories::traits::{
+    ErasureRequestRepository, NewErasureRequest, OpenErasure,
+};
+use crate::enterprise::entities::{ErasureStatus, ErasureTarget};
+use crate::enterprise::value_objects::{retention, text};
+
+pub struct RequestErasureRequest {
+    pub contact_id: Uuid,
+    pub target: ErasureTarget,
+    pub reason: String,
+    pub current_password: String,
+    pub ip_subject: String,
+    pub file: Option<Vec<u8>>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum ErasureAttempt {
+    Opened(Uuid),
+    Retained { closed_on: Date, allowed_on: Date },
+}
+
+pub struct RequestErasureResponse {
+    pub data: ErasureAttempt,
+}
+
+pub struct RequestErasureUseCase {
+    pub requests: Arc<dyn ErasureRequestRepository>,
+    pub passwords: Arc<dyn PasswordCheck>,
+    pub storage: Arc<dyn Storage>,
+}
+
+impl RequestErasureUseCase {
+    pub async fn handle(
+        &self,
+        actor: &Actor,
+        request: RequestErasureRequest,
+    ) -> Result<RequestErasureResponse, UseCaseError> {
+        authorize_manager(actor)?;
+        let reason = text::required(
+            "reason",
+            request.reason,
+            MAX_REASON,
+            "Diga por que os dados serão apagados.",
+        )?;
+        self.passwords
+            .check(
+                actor.user_id(),
+                &request.current_password,
+                &request.ip_subject,
+            )
+            .await?;
+        let attachment = match request.file {
+            Some(bytes) => Some(store(self.storage.as_ref(), actor.workspace_id(), bytes).await?),
+            None => None,
+        };
+        let audit = |change| erasure_request_event(actor, ErasureStatus::Open.as_str(), change);
+        let new = NewErasureRequest {
+            author_id: actor.user_id(),
+            contact_id: request.contact_id,
+            target: request.target,
+            reason: &reason,
+            attachment,
+        };
+        let opened = self
+            .requests
+            .open(actor.into(), new, clock::now(), &audit)
+            .await?;
+        let data = match opened {
+            OpenErasure::Opened(id) => ErasureAttempt::Opened(id),
+            OpenErasure::Retained { closed_on } => ErasureAttempt::Retained {
+                closed_on,
+                allowed_on: retention::may_erase_from(closed_on),
+            },
+        };
+
+        Ok(RequestErasureResponse { data })
+    }
+}

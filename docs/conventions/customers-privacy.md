@@ -12,12 +12,12 @@ All need `customer:manage` (owner and admin) and the web channel. In an agency, 
 | `POST /contacts/{id}/exports` | none; also needs `customer:document` | everything kept about the person, as JSON; the browser saves the file |
 | `GET /contacts/{id}/anonymize` | none | `deals_with_other_people` (`id`, `property_title`, `is_removed`), to show before confirming |
 | `POST /contacts/{id}/anonymize` | `name`, typed to confirm | 204 |
-| `GET /contacts/removed` | query `text` (name or WhatsApp), `page`, `per_page` | `id`, `name`, `whatsapp_last_digits`, `removed_at`; the last removed first |
+| `GET /contacts/removed` | query `text` (name or WhatsApp), `page`, `per_page` | `id`, `name`, `whatsapp_last_digits`, `removed_at`, `takes_a_request` (another person brought the customer), `has_open_request` (one about the whole customer is open); the last removed first |
 
 - **Merge:** 409 `conflict` when one of them changed after the comparison; 422 on `document` when the CPF or CNPJ differ; 422 `opposite_sides`, with `error.deal`, when one buys and the other sells in the same deal.
 - **Anonymize:** 422 on `name` when it is another name (case, accents and spaces do not matter); 409 `retention_period`, with `closed_on` and `allowed_on`, when the person is in a deal closed less than 5 years ago. The date is checked before the name. A reopened deal has no close date anymore, so its 5 years count from the day of its last closing in the history (`deal_closed`): the day it was registered, never earlier than the real one. Who left the deal after a closing (`party_removed`) is held by that closing too.
 - After anonymizing, `GET /contacts/{id}` answers `Pessoa removida` with `anonymized_on`, and every other route of the contact answers 404. After a merge, the old link answers 404.
-- **Removed from the list:** "Remover" only hides a customer. Export and both routes of anonymizing accept a removed one, with every rule above; every other route answers 404, and nothing brings it back. The list has only what is needed to find the person, without the anonymized and the merged ones: a merged record goes with the one that stayed. `files_of_removed_deals` in the export counts the files that are still stored but that no route opens.
+- **Removed from the list:** "Remover" only hides a customer. Export and both routes of anonymizing accept a removed one, with every rule above, and `POST /contacts/{id}/erasure-requests` too; every other route answers 404, and nothing brings it back. The list has only what is needed to find the person, without the anonymized and the merged ones: a merged record goes with the one that stayed. `files_of_removed_deals` in the export counts the files that are still stored but that no route opens.
 
 ## Every table of `customers` with data of the person
 
@@ -39,6 +39,11 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `deal_parties` | moves; the strongest role stays | role of the person | stays, pointing to `Pessoa removida` |
 | `deals` | version goes up | property, stage, value, dates; loss reason and texts only with nobody else in it | with nobody else: `description`, `contract_url` and `external_reference` erased. Property, amounts and dates stay |
 | `deal_checklist_items` | no | only with nobody else in the deal | same rule: text erased and removed |
+| `hold_facts` (`customers-ownership.md`) | no | no data of the person | ended, in the deals that are erased |
+| `ownership_requests` (`customers-ownership.md`) | moves; refused while one is open | destination, state, reason and date, without who asked | the open one is cancelled; `reason` erased, also in the merged ones |
+| `erasure_requests` (`customers-ownership.md`) | moves; refused while one is open | item, state, both reasons and date, without who asked or contested | `reason` and `contest_reason` erased; other open ones are cancelled; the written request of the person stays as proof in the applied one |
+| `erasure_request_emails` | nothing: only when an e-mail went out | no | no |
+| `owner_notices` (`customers-ownership.md`) | moves | the replaced name, WhatsApp and e-mail, and when | `previous_value` erased, also in the merged ones |
 | `stages`, `labels`, `deal_labels`, `deal_assignees` | no | stage name | no data of the person |
 
 Rows already removed are treated too. Outside `customers`, the outbox and the audit only ever had masked values, and keep them.

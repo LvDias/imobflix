@@ -130,6 +130,45 @@ CALL pg_temp.copy_rows('customers.contact_documents', '{workspace_id,contact_id,
 CALL pg_temp.copy_rows('customers.leads', '{workspace_id,contact_id,deal_id}',
     'w.deleted_at IS NOT NULL OR w.contact_id IN (SELECT id FROM was_customers.contacts WHERE anonymized_at IS NOT NULL)');
 CALL pg_temp.copy_rows('customers.activities', '{workspace_id,contact_id,deal_id}', 'w.body IS NULL OR w.deleted_at IS NOT NULL');
+-- What holds a deal at a departure. A version from before this table has no place for it.
+DO $$ BEGIN
+    IF to_regclass('customers.hold_facts') IS NOT NULL THEN
+        DELETE FROM customers.hold_facts;
+        INSERT INTO customers.hold_facts (id, workspace_id, deal_id, member_id, reason, activity_id, recorded_at, ended_at, ended_by_member_id)
+        SELECT w.id, w.workspace_id, w.deal_id, w.member_id, w.reason, a.id, w.recorded_at, w.ended_at, w.ended_by_member_id
+          FROM was_customers.hold_facts w JOIN customers.deals d ON d.id = w.deal_id
+          LEFT JOIN customers.activities a ON a.id = w.activity_id;
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF to_regclass('customers.ownership_requests') IS NOT NULL THEN
+        DELETE FROM customers.ownership_requests;
+        INSERT INTO customers.ownership_requests
+        SELECT w.* FROM was_customers.ownership_requests w JOIN customers.contacts c ON c.id = w.contact_id;
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF to_regclass('customers.owner_notices') IS NOT NULL THEN
+        DELETE FROM customers.owner_notices;
+        INSERT INTO customers.owner_notices
+            (id, workspace_id, member_id, contact_id, deal_id, kind, actor_member_id, fields, removed_user_ids, previous_value, occurred_at, seen_at, emailed_on)
+        SELECT w.id, w.workspace_id, w.member_id, w.contact_id, d.id, w.kind, w.actor_member_id, w.fields, w.removed_user_ids, w.previous_value, w.occurred_at, w.seen_at, w.emailed_on
+          FROM was_customers.owner_notices w JOIN customers.contacts c ON c.id = w.contact_id
+          LEFT JOIN customers.deals d ON d.id = w.deal_id;
+        DELETE FROM customers.owner_notice_emails;
+        INSERT INTO customers.owner_notice_emails SELECT * FROM was_customers.owner_notice_emails;
+    END IF;
+END $$;
+-- Requests of a person to be erased, with their terms: an answer given after the backup stays given.
+DO $$ BEGIN
+    IF to_regclass('customers.erasure_requests') IS NOT NULL THEN
+        DELETE FROM customers.erasure_requests;
+        INSERT INTO customers.erasure_requests
+        SELECT w.* FROM was_customers.erasure_requests w JOIN customers.contacts c ON c.id = w.contact_id;
+        DELETE FROM customers.erasure_request_emails;
+        INSERT INTO customers.erasure_request_emails SELECT * FROM was_customers.erasure_request_emails;
+    END IF;
+END $$;
 CALL pg_temp.copy_rows('customers.follow_ups', '{workspace_id,contact_id,deal_id}', $$w.action = '' OR w.deleted_at IS NOT NULL$$);
 CALL pg_temp.copy_rows('customers.deal_checklist_items', '{workspace_id,deal_id}', $$w.text = '' OR w.deleted_at IS NOT NULL$$);
 CALL pg_temp.keep_empty('customers.lead_submissions', '{page_url}', 'lead_id');
@@ -169,6 +208,9 @@ UNION ALL
 SELECT 'form created after the backup', w.id FROM was_customers.lead_forms w
  WHERE NOT EXISTS (SELECT 1 FROM customers.lead_forms t WHERE t.id = w.id)
 UNION ALL
+SELECT 'written request to erase a person, check that the file is there', w.id FROM was_customers.erasure_requests w
+ WHERE w.attachment_key IS NOT NULL
+UNION ALL
 SELECT 'customer edited after the backup', id FROM edited_contacts
 UNION ALL
 SELECT 'customer of a membership that was lost', t.id FROM customers.contacts t
@@ -184,6 +226,28 @@ SELECT DISTINCT 'person taken out of a deal after the backup', t.deal_id FROM cu
 UNION ALL
 SELECT 'deal left without anyone', d.id FROM customers.deals d
  WHERE d.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM customers.deal_parties p WHERE p.deal_id = d.id);
+
+-- The requests of a customer, with what it takes to ask again: every one to erase, and the lost ones to change
+-- who brought the customer. No name, document or reason: this list is read on the screen of the server.
+CREATE TEMP TABLE kept_requests (id uuid) ON COMMIT DROP;
+DO $$ BEGIN
+    IF to_regclass('customers.erasure_requests') IS NOT NULL THEN
+        INSERT INTO kept_requests SELECT id FROM customers.erasure_requests;
+    END IF;
+    IF to_regclass('customers.ownership_requests') IS NOT NULL THEN
+        INSERT INTO kept_requests SELECT id FROM customers.ownership_requests;
+    END IF;
+END $$;
+SELECT 'erase ' || CASE w.target WHEN 'contact' THEN 'the customer' WHEN 'block' THEN w.block ELSE 'file ' || w.document_id END AS request,
+       CASE WHEN w.id IN (SELECT id FROM kept_requests) THEN 'kept' ELSE 'lost' END AS result, w.status,
+       CASE WHEN w.attachment_key IS NULL THEN 'no' ELSE 'yes' END AS written_request,
+       w.workspace_id AS account, w.contact_id AS customer, w.requested_by_member_id AS asked_by, w.created_at AS asked_at
+  FROM was_customers.erasure_requests w
+UNION ALL
+SELECT CASE WHEN w.to_member_id IS NULL THEN 'customer to the agency' ELSE 'customer to broker ' || w.to_member_id END,
+       'lost', w.status, 'no', w.workspace_id, w.contact_id, w.requested_by_member_id, w.created_at
+  FROM was_customers.ownership_requests w WHERE w.id NOT IN (SELECT id FROM kept_requests)
+ ORDER BY account, customer, asked_at, request;
 
 DROP SCHEMA was_auth, was_audit, was_customers, was_finance, was_kernel CASCADE;
 DROP SERVER was CASCADE;

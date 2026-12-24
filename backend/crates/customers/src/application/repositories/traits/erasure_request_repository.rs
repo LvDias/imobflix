@@ -1,0 +1,160 @@
+use async_trait::async_trait;
+use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
+use time::{Date, OffsetDateTime};
+use uuid::Uuid;
+
+use super::Erased;
+use crate::application::ports::{ErasureEmail, OwnerNoticeEmail};
+use crate::application::scope::Scope;
+use crate::enterprise::entities::{ErasureStatus, ErasureTarget, ErasureTerms};
+use crate::enterprise::value_objects::DocumentKind;
+
+/// The written request of the person concerned, already in the bucket.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ErasureAttachment {
+    pub storage_key: String,
+    pub sha256: [u8; 32],
+}
+
+pub struct NewErasureRequest<'a> {
+    pub author_id: Uuid,
+    pub contact_id: Uuid,
+    pub target: ErasureTarget,
+    pub reason: &'a str,
+    pub attachment: Option<ErasureAttachment>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenErasure {
+    Opened(Uuid),
+    Retained { closed_on: Date },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ErasureAnswer {
+    Contest {
+        reason: String,
+        /// What the broker read: with the document there, contesting stops nothing.
+        saw_document: bool,
+    },
+    Attach(ErasureAttachment),
+    Cancel,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ErasureChange {
+    pub request_id: Uuid,
+    pub contact_id: Uuid,
+    pub target: ErasureTarget,
+}
+
+pub type ErasureRequestAudit<'a> =
+    &'a (dyn Fn(ErasureChange) -> Result<OutboxEvent, UseCaseError> + Send + Sync);
+
+/// What the routine did to one request, for the audit and the bucket.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettledErasure {
+    pub workspace_id: Uuid,
+    pub asked_by: Uuid,
+    pub change: ErasureChange,
+    pub status: ErasureStatus,
+    pub erased: Erased,
+}
+
+pub type SettledAudit<'a> =
+    &'a (dyn Fn(&SettledErasure) -> Result<OutboxEvent, UseCaseError> + Send + Sync);
+
+#[derive(Clone, Copy, Default)]
+pub struct ErasureRequestFilter {
+    pub status: Option<ErasureStatus>,
+    pub contact_id: Option<Uuid>,
+    /// The reader can still contest it, or it was contested and waits for their document.
+    pub is_answerable: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListedErasure {
+    pub id: Uuid,
+    pub contact_id: Uuid,
+    /// None when the reader does not see the customer now, and then both reasons are None too.
+    pub contact_name: Option<String>,
+    pub is_contact_removed: bool,
+    pub target: ErasureTarget,
+    pub status: ErasureStatus,
+    pub broker_member_id: Uuid,
+    pub requested_by: Uuid,
+    pub reason: Option<String>,
+    pub created_at: OffsetDateTime,
+    pub terms: ErasureTerms,
+    pub contested_at: Option<OffsetDateTime>,
+    pub contest_reason: Option<String>,
+    pub attached_at: Option<OffsetDateTime>,
+    pub attached_by: Option<Uuid>,
+    pub retained_until: Option<Date>,
+    pub closed_at: Option<OffsetDateTime>,
+    pub closed_by: Option<Uuid>,
+    pub document_kind: Option<DocumentKind>,
+}
+
+#[async_trait]
+pub trait ErasureRequestRepository: Send + Sync {
+    async fn open(
+        &self,
+        scope: Scope,
+        request: NewErasureRequest<'_>,
+        now: OffsetDateTime,
+        audit: ErasureRequestAudit<'_>,
+    ) -> Result<OpenErasure, UseCaseError>;
+
+    /// Answers as attaching now would, before the file is stored.
+    async fn check_attachment(
+        &self,
+        scope: Scope,
+        id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<ErasureTerms, UseCaseError>;
+
+    async fn answer(
+        &self,
+        scope: Scope,
+        id: Uuid,
+        answer: ErasureAnswer,
+        now: OffsetDateTime,
+        audit: ErasureRequestAudit<'_>,
+    ) -> Result<(), UseCaseError>;
+
+    async fn list(
+        &self,
+        scope: Scope,
+        filter: ErasureRequestFilter,
+        page: PageRequest,
+        now: OffsetDateTime,
+    ) -> Result<(Vec<ListedErasure>, u64), UseCaseError>;
+
+    /// The key of the written request, once its opening is in the audit.
+    async fn open_attachment(
+        &self,
+        scope: Scope,
+        id: Uuid,
+        audit: ErasureRequestAudit<'_>,
+    ) -> Result<String, UseCaseError>;
+
+    /// The next e-mail of its own to send now, held for a while against another process.
+    async fn claim_email(&self, now: OffsetDateTime) -> Result<Option<ErasureEmail>, UseCaseError>;
+
+    async fn email_sent(
+        &self,
+        email: &OwnerNoticeEmail,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError>;
+
+    async fn list_due(&self, now: OffsetDateTime) -> Result<Vec<Uuid>, UseCaseError>;
+
+    /// None when there was nothing to do: another process did it, or it is not time any more.
+    async fn settle(
+        &self,
+        id: Uuid,
+        now: OffsetDateTime,
+        audit: SettledAudit<'_>,
+    ) -> Result<Option<SettledErasure>, UseCaseError>;
+}
