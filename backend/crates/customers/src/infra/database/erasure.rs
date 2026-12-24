@@ -392,7 +392,6 @@ pub async fn erase_contact(
     Ok(())
 }
 
-/// What waits for the broker who left. The files leave the bucket with the leftovers of the departure.
 pub async fn erase_what_may_be_of(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -412,6 +411,7 @@ pub async fn erase_what_may_be_of(
     Ok(())
 }
 
+/// What waits for the broker who left. The files leave the bucket with the leftovers of the departure.
 pub async fn erase_package(
     conn: &mut PgConnection,
     workspace_id: Uuid,

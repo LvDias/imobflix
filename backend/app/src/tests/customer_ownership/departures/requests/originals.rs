@@ -449,9 +449,9 @@ async fn after_the_term_the_document_finds_who_left_until_the_90th_day(pool: PgP
     asked.copy().await;
     asked.originals(31).await;
     let uri = asked.found(CPFS[0]).await;
-    let is_the_number = "SELECT (document_hash IS NOT NULL AND position('52998224725' IN document_hash::text) = 0)::text \
+    let is_a_hash = "SELECT (octet_length(document_hash) = 32 AND document_hash <> convert_to('52998224725', 'UTF8'))::text \
                          FROM customers.departure_contacts";
-    assert_eq!(text(&asked.pool, is_the_number).await, "true");
+    assert_eq!(text(&asked.pool, is_a_hash).await, "true");
     let correction = json!({ "kind": "correction", "note": "O telefone" });
     let ask = async || {
         let (status, _) = call(

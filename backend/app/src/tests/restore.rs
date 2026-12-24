@@ -551,7 +551,7 @@ async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_ba
     let hidden = run(&pool, hide.trim_start_matches("-c \"")).await;
     let hidden: Vec<String> = hidden.iter().map(|row| row.get(0)).collect();
     let asked: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id('c', n) FROM unnest(ARRAY[31, 36, 38, 41, 42, 43, 44, 54]) n",
+        "SELECT id('c', n) FROM unnest(ARRAY[31, 35, 36, 38, 41, 42, 43, 44, 54]) n",
     )
     .fetch_all(&pool)
     .await
@@ -563,12 +563,24 @@ async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_ba
             "{hidden:?}"
         );
     }
+    let lost = command_between("SELECT format('SELECT ''asked after", "\" \\");
+    let mut again: Vec<Uuid> = Vec::new();
+    for line in run(&pool, lost).await {
+        let shown = run(&restored, &line.get::<String, _>(0)).await;
+        again.extend(shown.iter().map(|row| row.get::<Uuid, _>("contact_id")));
+    }
+    let of_35: Uuid = sqlx::query_scalar("SELECT id('c', 35)")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(again, [of_35], "the request to record again");
+
     let files = command_between("SELECT DISTINCT d.workspace_id || '/'", "\n   SQL");
     let files = run(&pool, files).await;
     let mut files: Vec<String> = files.iter().map(|row| row.get(0)).collect();
     files.sort();
     let expected: Vec<String> = sqlx::query_scalar(
-        "SELECT id('a', 1) || '/key-' || n FROM unnest(ARRAY[32, 33, 34, 35, 37, 39, 40]) n",
+        "SELECT id('a', 1) || '/key-' || n FROM unnest(ARRAY[32, 33, 34, 37, 39, 40]) n",
     )
     .fetch_all(&pool)
     .await

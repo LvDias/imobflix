@@ -43,3 +43,7 @@ INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contac
     recorded_by_user_id, created_at, answer_until, told_at, copy_erased_at, answer, answered_at, contest_reason)
 VALUES (id('r', 4), id('a', 1), id('x', 1), id('c', 41), 'erasure', NULL, id('m', 1), id('u', 1), now(), current_date + 3, now(), now(), 'contested', now(), 'x'),
        (id('r', 5), id('a', 1), id('x', 1), id('c', 42), 'erasure', '\x05', id('m', 1), id('u', 1), now(), current_date - 3, now(), now(), NULL, NULL, NULL);
+-- 35 asked too, and the broker answered: the backup has the copy already erased by the term, and not the request.
+INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contact_id, kind, recorded_by_member_id, recorded_by_user_id,
+    created_at, answer_until, told_at, copy_erased_at, answer, answered_at)
+VALUES (id('r', 6), id('a', 1), id('x', 1), id('c', 35), 'erasure', id('m', 1), id('u', 1), now(), current_date + 3, now(), now(), 'done', now());
