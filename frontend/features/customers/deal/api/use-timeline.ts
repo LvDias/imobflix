@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { answer } from "@/features/customers/shared/api/answer";
 import { joinPages, pages } from "@/features/customers/shared/api/pages";
 import type { SaveActivity } from "@/features/customers/shared/components/activity-sheet";
@@ -26,12 +27,19 @@ export function useTimelineWrites(dealId: string) {
   const queryClient = useQueryClient();
 
   async function saved(request: Promise<unknown>) {
-    await request;
+    const timelines = { queryKey: ["customers", "timeline"] };
+    try {
+      await request;
+    } catch (error) {
+      // It may have been saved: the timeline shows whether it was.
+      if (error instanceof Error && isUnconfirmed(error)) void queryClient.invalidateQueries(timelines);
+      throw error;
+    }
     void queryClient.invalidateQueries({
       queryKey: ["customers"],
       predicate: ({ queryKey: [, area] }) => area !== "timeline",
     });
-    await queryClient.invalidateQueries({ queryKey: ["customers", "timeline"] });
+    await queryClient.invalidateQueries(timelines);
   }
 
   return {

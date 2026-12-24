@@ -3,7 +3,8 @@
 import { Plus } from "lucide-react";
 import { createContext, use, useRef, useState } from "react";
 import { toast } from "sonner";
-import { FormSheet } from "@/components/shared/form-sheet";
+import { FormSheet, isUnconfirmed } from "@/components/shared/form-sheet";
+import { maybeRegistered } from "@/components/shared/messages";
 import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
@@ -199,7 +200,16 @@ function NewFollowUpForm({
   ...props
 }: Pick<React.ComponentProps<typeof FollowUpForm>, "fixed" | "start" | "onSaved"> & { source: FollowUpSource }) {
   const actionId = useActionId();
-  return <FollowUpForm {...props} source={source} onSave={(values) => source.create(values, actionId(values))} />;
+  async function create(values: FollowUpValues) {
+    try {
+      await source.create(values, actionId(values));
+    } catch (error) {
+      // The notice asks to check the list, which has to show what was saved.
+      if (error instanceof Error && isUnconfirmed(error)) void source.reload();
+      throw error;
+    }
+  }
+  return <FollowUpForm {...props} source={source} unconfirmed={maybeRegistered} onSave={create} />;
 }
 
 export function NewFollowUpButton(props: Omit<React.ComponentProps<typeof Button>, "children" | "onClick">) {

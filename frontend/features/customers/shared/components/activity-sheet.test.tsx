@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
@@ -97,11 +98,31 @@ describe("ActivitySheet", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
-  it("says that it failed after being discarded", async () => {
+  it.each([
+    ["no answer", new TypeError("Failed to fetch")],
+    ["an error of the server", refusal(503)],
+  ])("after being discarded, says that it may have been saved (%s)", async (_, error) => {
     const { held, release } = heldRequest();
-    await start(() => held.then(() => Promise.reject(new Error("rede"))));
+    await start(() => held.then(() => Promise.reject(error)));
     await userEvent.type(screen.getByLabelText("Detalhes (opcional)"), "Ligou de volta");
-    await expectFailureAfterDiscarding(screen.getByRole("dialog"), { title: "Registrar contato", release });
+    const unconfirmed = "Não deu para confirmar se foi salvo. Confira antes de registrar de novo.";
+    await expectFailureAfterDiscarding(screen.getByRole("dialog"), { title: "Registrar contato", release, unconfirmed });
+  });
+
+  it("after being discarded, gives the reason of a refusal", async () => {
+    const { held, release } = heldRequest();
+    const notice = vi.spyOn(toast, "error");
+    await start(() => held.then(() => Promise.reject(refusal(422, "occurred_at", "Use uma data que já passou."))));
+    await save();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    release();
+    await waitFor(() =>
+      expect(notice).toHaveBeenCalledExactlyOnceWith("Use uma data que já passou.", {
+        description: "O envio de “Registrar contato” falhou depois que você fechou.",
+      }),
+    );
+    notice.mockRestore();
   });
 
   it("puts what the API refuses on the field", async () => {

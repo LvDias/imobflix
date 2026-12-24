@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
@@ -77,6 +78,15 @@ function Example({
 const press = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
 const item = (action: string) => screen.getByText(action).closest("li");
 const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+async function fillNew() {
+  await press("Novo follow-up");
+  await userEvent.type(await screen.findByLabelText("O que fazer?"), "Ligar");
+  await press("Amanhã");
+  expect(await screen.findByRole("radio", { name: "Ana Exemplo (você)" })).toBeChecked();
+  await screen.findByRole("option", { name: "Casa Exemplo" });
+  return screen.getByRole("dialog");
+}
 
 describe("follow-ups", () => {
   beforeEach(() => {
@@ -170,18 +180,11 @@ describe("follow-ups", () => {
       if (codes.length < 4) throw new TypeError("Failed to fetch");
     });
     renderSignedIn(<Example change={{ create }} fixed={{ contact: bia }} />);
-    const fill = async () => {
-      await press("Novo follow-up");
-      await userEvent.type(await screen.findByLabelText("O que fazer?"), "Ligar");
-      await press("Amanhã");
-      expect(await screen.findByRole("radio", { name: "Ana Exemplo (você)" })).toBeChecked();
-      await screen.findByRole("option", { name: "Casa Exemplo" });
-    };
     const save = async (times: number) => {
       await press("Salvar");
       await waitFor(() => expect(create).toHaveBeenCalledTimes(times));
     };
-    await fill();
+    await fillNew();
     await save(1);
     await screen.findByRole("button", { name: "Salvar" });
     await save(2);
@@ -192,7 +195,7 @@ describe("follow-ups", () => {
     await save(4);
     await closed();
     // A new form is another follow-up, even with the same words.
-    await fill();
+    await fillNew();
     await save(5);
     await closed();
     expect(codes[1]).toBe(codes[0]);
@@ -467,6 +470,40 @@ describe("follow-ups", () => {
     if (action === "Editar") await userEvent.type(within(sheet).getByLabelText("O que fazer?"), " baixa");
     if (action === "Passar") await userEvent.click(await within(sheet).findByRole("radio", { name: /Ana Exemplo/ }));
     await expectFailureAfterDiscarding(sheet, { send, asks, title, release });
+  });
+
+  it.each([
+    ["no answer", new TypeError("Failed to fetch")],
+    ["an error of the server", refusal(503)],
+  ])("says that a discarded new one may have been saved, and reads the list again (%s)", async (_, error) => {
+    const { held, release } = heldRequest();
+    const reload = vi.fn(async () => {});
+    renderSignedIn(<Example change={{ reload, create: () => held.then(() => Promise.reject(error)) }} fixed={{ contact: bia }} />);
+    const sheet = await fillNew();
+    const unconfirmed = "Não deu para confirmar se foi salvo. Confira antes de registrar de novo.";
+    await expectFailureAfterDiscarding(sheet, { title: "Novo follow-up", release, unconfirmed });
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("gives the reason when a discarded new one was refused", async () => {
+    const { held, release } = heldRequest();
+    const reload = vi.fn(async () => {});
+    const create = () => held.then(() => Promise.reject(refusal(422, "due_on", "Escolha outra data.")));
+    const notice = vi.spyOn(toast, "error");
+    renderSignedIn(<Example change={{ reload, create }} fixed={{ contact: bia }} />);
+    await fillNew();
+    await press("Salvar");
+    await userEvent.keyboard("{Escape}");
+    await press("Descartar");
+    await closed();
+    release();
+    await waitFor(() =>
+      expect(notice).toHaveBeenCalledExactlyOnceWith("Escolha outra data.", {
+        description: "O envio de “Novo follow-up” falhou depois que você fechou.",
+      }),
+    );
+    expect(reload).not.toHaveBeenCalled();
+    notice.mockRestore();
   });
 
   it("stays open when the network fails", async () => {

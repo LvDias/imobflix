@@ -45,6 +45,7 @@ export function FollowUpForm({
   fixed,
   start,
   keepsNobody = false,
+  unconfirmed,
   onSave,
   onSaved,
   onGone,
@@ -53,6 +54,8 @@ export function FollowUpForm({
   fixed?: Pick<FollowUpStart, "contact" | "deal">;
   start: FollowUpStart;
   keepsNobody?: boolean;
+  // As in `useLateFailure`.
+  unconfirmed?: string;
   onSave: (values: FollowUpValues) => Promise<unknown>;
   onSaved: () => void;
   onGone?: (error: unknown) => Promise<void>;
@@ -60,7 +63,7 @@ export function FollowUpForm({
   const { id: currentMemberId, isPending: membersArriving } = useCurrentMember();
   const [contact, setContact] = useState(start.contact);
   const [failure, setFailure] = useState<Error>();
-  const saidLate = useLateFailure();
+  const saidLate = useLateFailure(unconfirmed);
   const form = useForm({
     resolver: zodResolver(keepsNobody ? unassignedSchema : followUpSchema),
     defaultValues: {

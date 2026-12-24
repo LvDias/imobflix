@@ -21,6 +21,8 @@ It is a button and not a checkbox, because it opens a step.
 
 A past date is accepted, with the note "Esta data já passou. O follow-up vai aparecer como atrasado.". Toast "Follow-up salvo.".
 
+† A new follow-up discarded while sending, when it is not known whether it was saved (no answer, or an error of the server): the toast is "Não deu para confirmar se foi salvo. Confira antes de registrar de novo.", and the lists are read again. A refusal keeps the text of `FormSheet`, with its reason. "Registrar contato" does the same.
+
 **Concluir** (`FormSheet`): "Como foi? (opcional)", radios for the kind of record ("Ligação", "Mensagem", "Visita", "Anotação", the last by default) shown once something is typed, and the checkbox "Criar o próximo follow-up". "Concluir" saves; ticked, the new follow-up sheet opens with customer, deal and person already filled. The item leaves the list: toast "Follow-up concluído.". Closing the second sheet does not undo the first.
 
 **Remover:** `ConfirmDialog` "Remover este follow-up?". 404 (someone already completed or removed it): "Este follow-up já foi concluído ou removido." 409 (someone changed it or handed it over in the meantime): "Outra pessoa alterou ou concluiu este follow-up. Confira e tente de novo." In both, in every action, the list reloads.

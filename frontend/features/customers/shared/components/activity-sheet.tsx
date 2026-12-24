@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { DateField } from "@/components/shared/date-field";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { maybeRegistered } from "@/components/shared/messages";
 import { formatMoney, parseMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
 import { RadioField } from "@/components/shared/radio-field";
@@ -75,7 +76,7 @@ function ActivityForm({
 }) {
   const [start] = useState(() => localDateTime(saved?.occurred_at));
   const [failure, setFailure] = useState<Error>();
-  const saidLate = useLateFailure();
+  const saidLate = useLateFailure(saved ? undefined : maybeRegistered);
   const actionId = useActionId();
   const form = useForm({
     resolver: zodResolver(activitySchema),
