@@ -6,6 +6,7 @@ pub mod deals;
 mod erasure;
 mod hold_facts;
 pub mod leads;
+mod membership;
 mod owner_notices;
 mod ownership_requests;
 pub mod places;

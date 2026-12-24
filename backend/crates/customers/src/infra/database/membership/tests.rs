@@ -1,0 +1,111 @@
+use shared_kernel::Actor;
+
+use super::*;
+use crate::test_support::{actor, broker};
+
+async fn end(pool: &PgPool, member: &Actor) {
+    sqlx::query(
+        "INSERT INTO customers.departures (id, workspace_id, member_id, user_id, ended_by_member_id, left_at) \
+         VALUES ($1, $2, $3, $4, $3, now())",
+    )
+    .bind(Uuid::now_v7())
+    .bind(member.workspace_id())
+    .bind(member.agency_member_id())
+    .bind(member.user_id())
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn who_left_neither_writes_nor_receives_and_others_go_on(pool: PgPool) {
+    let workspace_id = Uuid::now_v7();
+    let [bia, caio] = [broker(workspace_id), broker(workspace_id)];
+    let left = bia.agency_member_id().unwrap();
+    begin(&pool, (&bia).into(), &[]).await.unwrap();
+    end(&pool, &bia).await;
+
+    let refused = begin(&pool, (&bia).into(), &[]).await.unwrap_err();
+    assert_eq!(refused.status(), 403);
+    let refused = begin(&pool, (&caio).into(), &[left]).await.unwrap_err();
+    assert_eq!(refused.status(), 409);
+    begin(&pool, (&caio).into(), &[]).await.unwrap();
+    let individual = actor(workspace_id, &[]);
+    begin(&pool, (&individual).into(), &[]).await.unwrap();
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn writes_share_the_lock_and_wait_for_a_departure_under_way(pool: PgPool) {
+    let bia = broker(Uuid::now_v7());
+    let member_id = bia.agency_member_id().unwrap();
+    let first = begin(&pool, (&bia).into(), &[]).await.unwrap();
+    let second = begin(&pool, (&bia).into(), &[]).await.unwrap();
+    drop((first, second));
+
+    let mut departure = pool.begin().await.unwrap();
+    hold_alone(&mut departure, member_id).await.unwrap();
+    let leave = async {
+        for _ in 0..1_000 {
+            let waiting: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM pg_stat_activity \
+                 WHERE datname = current_database() AND wait_event_type = 'Lock'",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            if waiting == 1 {
+                end(&pool, &bia).await;
+                departure.commit().await.unwrap();
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("the write did not wait for the departure");
+    };
+    let (written, ()) = tokio::join!(begin(&pool, (&bia).into(), &[]), leave);
+    assert_eq!(written.unwrap_err().status(), 403);
+}
+
+/// Each one says why it can go without the lock of a membership (ADR 0003).
+const WITHOUT_THE_LOCK: [(&str, &str); 9] = [
+    // Nobody signed in takes part.
+    ("postgres_erasure_request_repository.rs", "email_sent"),
+    ("postgres_erasure_request_repository.rs", "settle"),
+    ("postgres_owner_notice_repository.rs", "email_sent"),
+    ("postgres_site_lead_repository.rs", "receive"),
+    // Creates the stages of a new account.
+    ("postgres_stage_repository.rs", "list"),
+    // One snapshot, and the customer locked in it.
+    ("postgres_privacy_repository.rs", "export"),
+    // Read only.
+    ("postgres_departure_repository.rs", "snapshot"),
+    ("postgres_departure_repository.rs", "contact"),
+    ("membership.rs", "begin"),
+];
+
+#[test]
+fn every_other_transaction_of_the_module_takes_the_lock() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/src/infra/database");
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|extension| extension != "rs") {
+            continue;
+        }
+        let name = path.file_name().unwrap().to_str().unwrap().to_string();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let mut function = String::new();
+        for line in text.lines().take_while(|line| *line != "mod tests {") {
+            if let Some((_, rest)) = line.split_once("async fn ") {
+                function = rest.split(['(', '<']).next().unwrap().to_string();
+            }
+            if line.contains(".begin()") || line.contains(".begin_with(") {
+                found.push((name.clone(), function.clone()));
+            }
+        }
+    }
+    let mut expected = WITHOUT_THE_LOCK.map(|(file, function)| (file.into(), function.into()));
+    found.sort();
+    expected.sort();
+    assert_eq!(found, expected);
+}

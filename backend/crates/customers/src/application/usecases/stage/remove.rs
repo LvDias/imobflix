@@ -41,7 +41,7 @@ impl RemoveStageUseCase {
             .ok_or(UseCaseError::NotFound("stage"))?;
         let event = stage_event(actor, AuditAction::Deleted, Some(&stage), &stage)?;
         self.stage_repository
-            .save(&before, &after, &[event])
+            .save(actor.into(), &before, &after, &[event])
             .await?;
 
         Ok(RemoveStageResponse { data: stage })

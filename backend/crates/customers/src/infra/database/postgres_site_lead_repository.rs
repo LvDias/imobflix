@@ -4,6 +4,7 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::membership;
 use super::scope::{sees_contact, sees_deal};
 use super::{activities, contacts, deals, leads, places, stages};
 use crate::application::repositories::traits::{
@@ -235,7 +236,7 @@ impl SiteLeadRepository for PostgresSiteLeadRepository {
         event: &OutboxEvent,
     ) -> Result<(), UseCaseError> {
         let workspace_id = scope.workspace_id();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         let sees = sees_deal("d", 3);
         let was_marked: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT d.possible_duplicate FROM customers.deals d WHERE d.workspace_id = $1 \

@@ -761,12 +761,25 @@ async fn a_save_that_started_before_the_erasure_brings_nothing_back(pool: PgPool
     anonymize(&repository, &ana, NOW).await.unwrap();
 
     for (before, after, audit) in &records {
-        let refused = activities.update(None, before, after, audit).await;
+        let refused = activities
+            .update(
+                Scope::everything_in(before.workspace_id()),
+                None,
+                before,
+                after,
+                audit,
+            )
+            .await;
         assert_eq!(refused.unwrap_err().status(), 409);
     }
     let changed = lead.item.updated(lead.item.data().clone()).unwrap();
     let refused = leads_repository
-        .update(&lead.item, &changed, &records[0].2)
+        .update(
+            Scope::everything_in(changed.workspace_id()),
+            &lead.item,
+            &changed,
+            &records[0].2,
+        )
         .await;
     assert_eq!(refused.unwrap_err().status(), 409);
     let found = leads_repository

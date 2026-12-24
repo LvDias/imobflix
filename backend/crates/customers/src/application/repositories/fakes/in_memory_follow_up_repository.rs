@@ -150,7 +150,12 @@ impl FollowUpRepository for InMemoryFollowUpRepository {
         Ok(())
     }
 
-    async fn remove(&self, follow_up: &FollowUp, event: &OutboxEvent) -> Result<(), UseCaseError> {
+    async fn remove(
+        &self,
+        _: Scope,
+        follow_up: &FollowUp,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         let position = self.open_position(follow_up)?;
         self.follow_ups.lock().unwrap().remove(position);
         self.events.lock().unwrap().push(event.clone());

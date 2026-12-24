@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use super::activities;
 use super::hold_facts;
+use super::membership;
 use super::scope::push_sees_target;
 use super::targets::{self, visible};
 use crate::application::repositories::traits::{
@@ -212,6 +213,10 @@ fn push_matching(query: &mut QueryBuilder<Postgres>, scope: Scope, filter: &Foll
     }
 }
 
+fn receiver(assignee: Option<Scope>) -> Option<Uuid> {
+    assignee.and_then(|assignee| assignee.agency_member_id())
+}
+
 #[async_trait]
 impl FollowUpRepository for PostgresFollowUpRepository {
     async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<FollowUpRecord>, UseCaseError> {
@@ -250,7 +255,7 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         event: &OutboxEvent,
     ) -> Result<FollowUpRecord, UseCaseError> {
         let (workspace_id, data) = (follow_up.workspace_id(), follow_up.data());
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, receiver(assignee).as_slice()).await?;
         targets::hold(&mut tx, scope, Some(data.contact_id), data.deal_id).await?;
         require_party(&mut tx, workspace_id, data).await?;
         require_seen_by(&mut tx, assignee, data).await?;
@@ -286,7 +291,7 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         event: &OutboxEvent,
     ) -> Result<FollowUpRecord, UseCaseError> {
         let (workspace_id, old, new) = (after.workspace_id(), before.data(), after.data());
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, receiver(assignee).as_slice()).await?;
         if (old.contact_id, old.deal_id) != (new.contact_id, new.deal_id) {
             targets::hold(&mut tx, scope, Some(new.contact_id), new.deal_id).await?;
             require_party(&mut tx, workspace_id, new).await?;
@@ -332,7 +337,7 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         events: &[OutboxEvent],
     ) -> Result<(), UseCaseError> {
         let (workspace_id, data) = (completed.workspace_id(), completed.data());
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         if result.is_some() {
             let contact_id = data.deal_id.is_none().then_some(data.contact_id);
             targets::hold(
@@ -369,8 +374,13 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         Ok(())
     }
 
-    async fn remove(&self, follow_up: &FollowUp, event: &OutboxEvent) -> Result<(), UseCaseError> {
-        let mut tx = self.pool.begin().await?;
+    async fn remove(
+        &self,
+        scope: Scope,
+        follow_up: &FollowUp,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError> {
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         let removed = sqlx::query(
             "UPDATE customers.follow_ups SET deleted_at = now(), updated_at = now() \
              WHERE workspace_id = $1 AND id = $2 AND completed_at IS NULL AND deleted_at IS NULL",

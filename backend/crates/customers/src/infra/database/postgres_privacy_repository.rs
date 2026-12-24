@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use super::contacts::STILL_STORED;
 use super::erasure::{ONLY_PERSON, erase, last_closing, lock_deals, refuse_open_erasure};
+use super::membership;
 use super::owner_notices::{self, Notice};
 use super::ownership_requests::{Cancelled, add_history};
 use super::postgres_contact_document_repository::ContactDocumentRow;
@@ -133,6 +134,15 @@ async fn move_to(
     Ok(())
 }
 
+const SERIALIZATION_FAILURE: &str = "40001";
+
+fn changed_meanwhile(error: sqlx::Error) -> UseCaseError {
+    match error.as_database_error().and_then(|error| error.code()) {
+        Some(code) if code == SERIALIZATION_FAILURE => UseCaseError::Conflict("contact".into()),
+        _ => error.into(),
+    }
+}
+
 #[async_trait]
 impl PrivacyRepository for PostgresPrivacyRepository {
     async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<Contact>, UseCaseError> {
@@ -158,7 +168,18 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         let (workspace_id, kept_id, removed_id) =
             (before.workspace_id(), before.id(), removed.id());
         let now = clock::now();
-        let mut tx = self.pool.begin().await?;
+        // Read again under the locks: a change of either raises the version, checked below.
+        let receivers: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT member_id FROM customers.contacts, \
+             LATERAL (VALUES (owner_member_id), (assignee_member_id)) receiver (member_id) \
+             WHERE workspace_id = $1 AND id IN ($2, $3) AND member_id IS NOT NULL",
+        )
+        .bind(workspace_id)
+        .bind(kept_id)
+        .bind(removed_id)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut tx = membership::begin(&self.pool, scope, &receivers).await?;
         lock_unchanged(&mut tx, workspace_id, [before, removed]).await?;
         ownership_requests::refuse_open(&mut tx, workspace_id, [kept_id, removed_id]).await?;
         refuse_open_erasure(&mut tx, workspace_id, &[kept_id, removed_id], true).await?;
@@ -252,6 +273,15 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             .pool
             .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ")
             .await?;
+        // A departure that committed meanwhile fails this lock instead of being exported.
+        sqlx::query(
+            "SELECT 1 FROM customers.contacts WHERE workspace_id = $1 AND id = $2 FOR SHARE",
+        )
+        .bind(workspace_id)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(changed_meanwhile)?;
         let contact = contacts::find_even_removed(&mut tx, &self.encryption, scope, id)
             .await?
             .ok_or(UseCaseError::NotFound("contact"))?;
@@ -541,7 +571,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         audit: ErasureAudit<'_>,
     ) -> Result<AnonymizeResult, UseCaseError> {
         let workspace_id = scope.workspace_id();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         let sees = sees_contact("contacts", 4);
         let same_name: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT name_key = customers.search_key($3) FROM customers.contacts \

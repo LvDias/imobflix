@@ -118,6 +118,7 @@ pub struct ContactFilter {
 pub trait ContactRepository: Send + Sync {
     async fn register(
         &self,
+        scope: Scope,
         contact: &Contact,
         origin: Option<Origin>,
         audit: OutboxEvent,

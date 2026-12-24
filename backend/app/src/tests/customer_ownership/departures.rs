@@ -332,3 +332,87 @@ async fn every_list_of_the_preview_stops_and_says_the_total(pool: PgPool) {
     assert_eq!(customer["closed_deals"].as_array().unwrap().len(), 20);
     assert_eq!(customer["closed_deals_total"], 21);
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_membership_that_ended_writes_nothing_and_receives_nothing(pool: PgPool) {
+    let router = router(app_role_pool(&pool).await);
+    let (workspace_id, [ana, bia, caio]) = agency(&pool).await;
+    let of_ana = ana.sign_in(&router).await;
+    let of_bia = bia.sign_in(&router).await;
+    let bia_id = member_of(&pool, &bia).await;
+    let brought = register(&router, &of_bia, "Cliente da Bia", Some("me")).await;
+    let agencys = register(&router, &of_ana, "Cliente da imobiliária", Some("agency")).await;
+    let offered = register(&router, &of_ana, "Cliente oferecido", Some("agency")).await;
+    let offered_uri = format!("/api/contacts/{offered}");
+    let give = json!({ "assignee_id": bia_id });
+    let give = with_version(&router, &of_ana, &offered_uri, give).await;
+    let uri = format!("{offered_uri}/assignee");
+    let (status, answer) = call(&router, &of_ana, "PUT", &uri, give).await;
+    assert_eq!(status, 200, "{answer}");
+    let ask = format!("{offered_uri}/ownership-requests");
+    let request = create(&router, &of_bia, &ask, json!({ "reason": "Fui eu" })).await;
+    let sale = json!({ "contact_id": agencys, "property_title": "Casa" });
+    let sale = create(&router, &of_ana, "/api/deals", sale).await;
+
+    // The row of the departure alone: the membership in auth is still active.
+    sqlx::query(
+        "INSERT INTO customers.departures (id, workspace_id, member_id, user_id, ended_by_member_id, left_at) \
+         VALUES ($1, $2, $3, $4, $3, now())",
+    )
+    .bind(Uuid::now_v7())
+    .bind(workspace_id)
+    .bind(bia_id)
+    .bind(bia.user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let before = snapshot(&pool).await;
+
+    let brought_uri = format!("/api/contacts/{brought}");
+    let agencys_uri = format!("/api/contacts/{agencys}");
+    let sale_uri = format!("/api/deals/{sale}");
+    let own = with_version(&router, &of_bia, &brought_uri, json!({ "profession": "x" })).await;
+    let to_bia = json!({ "assignee_id": bia_id });
+    let to_bia = with_version(&router, &of_ana, &agencys_uri, to_bia).await;
+    let sell = json!({ "assignee_ids": [bia_id] });
+    let sell = with_version(&router, &of_ana, &sale_uri, sell).await;
+    let accept = with_version(&router, &of_ana, &offered_uri, json!({})).await;
+    let task = json!({
+        "action": "x", "due_on": "2027-01-10", "assignee_id": bia_id, "contact_id": offered,
+    });
+    let new = json!({ "name": "Novo", "whatsapp": "62999990000", "ownership": "me" });
+    let tries = [
+        (&of_bia, "PATCH", brought_uri, own, 403),
+        (
+            &of_bia,
+            "POST",
+            "/api/deals".into(),
+            json!({ "contact_id": brought }),
+            403,
+        ),
+        (&of_bia, "POST", "/api/contacts".into(), new, 403),
+        (
+            &of_ana,
+            "PUT",
+            format!("{agencys_uri}/assignee"),
+            to_bia,
+            409,
+        ),
+        (&of_ana, "PATCH", sale_uri, sell, 409),
+        (&of_ana, "POST", "/api/follow-ups".into(), task, 409),
+        (
+            &of_ana,
+            "POST",
+            format!("/api/ownership-requests/{request}/accept"),
+            accept,
+            409,
+        ),
+    ];
+    for (session, method, uri, body, expected) in tries {
+        let (status, answer) = call(&router, session, method, &uri, body).await;
+        assert_eq!(status, expected, "{method} {uri} {answer}");
+    }
+    assert_eq!(snapshot(&pool).await, before);
+    let of_caio = caio.sign_in(&router).await;
+    register(&router, &of_caio, "Cliente do Caio", Some("me")).await;
+}

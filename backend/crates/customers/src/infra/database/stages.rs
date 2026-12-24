@@ -255,7 +255,16 @@ mod tests {
                 let repository = PostgresStageRepository::new(pool.clone());
                 let (before, event) = (before.clone(), saved(&before.stages()[0]));
                 let (after, _) = before.added(format!("Etapa {index}")).unwrap();
-                tokio::spawn(async move { repository.save(&before, &after, &[event]).await })
+                tokio::spawn(async move {
+                    repository
+                        .save(
+                            Scope::everything_in(before.workspace_id()),
+                            &before,
+                            &after,
+                            &[event],
+                        )
+                        .await
+                })
             })
             .collect();
         let mut added = 0;
@@ -270,12 +279,28 @@ mod tests {
         let before = read(workspace_id).await;
         assert_eq!(before.stages().len(), 8);
         let shorter = before.without(before.stages()[1].id()).unwrap();
-        repository.save(&before, &shorter, &[event]).await.unwrap();
+        repository
+            .save(
+                Scope::everything_in(before.workspace_id()),
+                &before,
+                &shorter,
+                &[event],
+            )
+            .await
+            .unwrap();
         assert_eq!(read(workspace_id).await, shorter);
         let mut ids: Vec<Uuid> = shorter.stages()[1..5].iter().map(Stage::id).collect();
         ids.reverse();
         let reordered = shorter.reordered(&ids).unwrap();
-        repository.save(&shorter, &reordered, &[]).await.unwrap();
+        repository
+            .save(
+                Scope::everything_in(shorter.workspace_id()),
+                &shorter,
+                &reordered,
+                &[],
+            )
+            .await
+            .unwrap();
         assert_eq!(read(workspace_id).await, reordered);
         let stolen = other.stages()[1].clone();
         let mut conn = pool.acquire().await.unwrap();
@@ -303,7 +328,15 @@ mod tests {
         let before = Funnel::restore(workspace_id, repository.list(workspace_id).await.unwrap());
         for name in ["VISITA", "novo", "Documentacao"] {
             let (after, _) = before.added(name.into()).unwrap();
-            let error = repository.save(&before, &after, &[]).await.unwrap_err();
+            let error = repository
+                .save(
+                    Scope::everything_in(before.workspace_id()),
+                    &before,
+                    &after,
+                    &[],
+                )
+                .await
+                .unwrap_err();
             assert_eq!(error.status().as_u16(), 422);
             assert_eq!(error.body().error.field.as_deref(), Some("name"));
         }
@@ -322,7 +355,15 @@ mod tests {
                 .execute(&pool)
                 .await
                 .unwrap();
-            let error = repository.save(&before, &after, &[]).await.unwrap_err();
+            let error = repository
+                .save(
+                    Scope::everything_in(before.workspace_id()),
+                    &before,
+                    &after,
+                    &[],
+                )
+                .await
+                .unwrap_err();
             assert_eq!(error.status().as_u16(), 409);
             assert_eq!(error.body().error.message, message);
         }
@@ -330,6 +371,14 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
-        repository.save(&before, &after, &[]).await.unwrap();
+        repository
+            .save(
+                Scope::everything_in(before.workspace_id()),
+                &before,
+                &after,
+                &[],
+            )
+            .await
+            .unwrap();
     }
 }

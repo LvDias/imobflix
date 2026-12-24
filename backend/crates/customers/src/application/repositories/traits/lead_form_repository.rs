@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use uuid::Uuid;
 
+use crate::application::scope::Scope;
 use crate::enterprise::entities::LeadForm;
 
 #[async_trait]
@@ -20,10 +21,16 @@ pub trait LeadFormRepository: Send + Sync {
         page: PageRequest,
     ) -> Result<(Vec<LeadForm>, u64), UseCaseError>;
 
-    async fn insert(&self, form: &LeadForm, event: &OutboxEvent) -> Result<(), UseCaseError>;
+    async fn insert(
+        &self,
+        scope: Scope,
+        form: &LeadForm,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError>;
 
     async fn update(
         &self,
+        scope: Scope,
         before: &LeadForm,
         after: &LeadForm,
         event: &OutboxEvent,

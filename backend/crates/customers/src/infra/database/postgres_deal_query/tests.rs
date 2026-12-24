@@ -32,6 +32,7 @@ async fn change(pool: &PgPool, deal: &Deal, data: DealData) -> Deal {
     PostgresDealRepository::new(pool.clone(), encryption())
         .update(
             Scope::everything_in(deal.workspace_id()),
+            &[],
             deal,
             &after,
             writer.user_id(),

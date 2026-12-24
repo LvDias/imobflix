@@ -87,6 +87,7 @@ impl DealRepository for InMemoryDealRepository {
     async fn update(
         &self,
         _scope: Scope,
+        _: &[Uuid],
         before: &Deal,
         after: &Deal,
         _author_id: Uuid,

@@ -4,6 +4,7 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::membership;
 use super::scope::{sees_contact, sees_deal};
 use super::{contacts, deals, stored, targets};
 use crate::application::repositories::traits::{
@@ -168,7 +169,7 @@ impl ContactDocumentRepository for PostgresContactDocumentRepository {
         scope: Scope,
         document: &ContactDocument,
     ) -> Result<(), UseCaseError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         hold_room(&mut tx, scope, document).await?;
         tx.rollback().await?;
         Ok(())
@@ -180,7 +181,7 @@ impl ContactDocumentRepository for PostgresContactDocumentRepository {
         document: &ContactDocument,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         hold_room(&mut tx, scope, document).await?;
         let data = document.data();
         sqlx::query(
@@ -248,7 +249,7 @@ impl ContactDocumentRepository for PostgresContactDocumentRepository {
 
     async fn remove(&self, scope: Scope, id: Uuid, audit: OutboxEvent) -> Result<(), UseCaseError> {
         let workspace_id = scope.workspace_id();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         if let Some(member_id) = scope.agency_member_id() {
             refuse_file_of_owner(&mut tx, workspace_id, id, member_id).await?;
         }

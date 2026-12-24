@@ -39,6 +39,7 @@ pub trait ActivityRepository: Send + Sync {
 
     async fn update(
         &self,
+        scope: Scope,
         author_member_id: Option<Uuid>,
         before: &Activity,
         after: &Activity,
@@ -47,6 +48,7 @@ pub trait ActivityRepository: Send + Sync {
 
     async fn remove(
         &self,
+        scope: Scope,
         author_member_id: Option<Uuid>,
         activity: &Activity,
         event: &OutboxEvent,

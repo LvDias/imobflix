@@ -72,6 +72,12 @@ const DECIDED: &[Decided] = &[
         stays: "closed_on closing_id contract_url created_at deleted_at description external_reference fee_cents fee_percentage id position possible_duplicate transferred_at updated_at version workspace_id",
     },
     Decided {
+        table: "departures",
+        goes: "",
+        goes_with_a_fact: "",
+        stays: "ended_by_member_id id left_at member_id user_id workspace_id",
+    },
+    Decided {
         table: "erasure_request_emails",
         goes: "",
         goes_with_a_fact: "",
