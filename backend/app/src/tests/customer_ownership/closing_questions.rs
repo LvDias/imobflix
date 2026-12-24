@@ -576,5 +576,23 @@ async fn an_answer_after_the_days_to_contest_says_at_once_until_when_the_data_is
         days_later(&app, 1).await;
         assert_eq!(told(&pool, "erasure_retained").await, notices, "only once");
         assert!(!is_erased(&pool, contact).await);
+        if is_contested {
+            continue;
+        }
+
+        // The other answer, about a new closing or changing the no, keeps the same date.
+        if keeps_data {
+            let third = sale_of(&router, &of_bia, contact).await;
+            close(&router, &of_bia, third).await;
+        }
+        let ids = unanswered(&read(&router, &of_ana).await);
+        assert_eq!(ids.len(), 1);
+        let body = json!({
+            "keeps_data": !keeps_data, "closing_ids": ids, "current_password": PASSWORD,
+        });
+        assert_eq!(answer(&router, &of_ana, request, body).await.0, 204);
+        let seen = read(&router, &of_ana).await;
+        assert_eq!(seen["retained_until"], json!(kept), "{seen}");
+        assert_eq!(told(&pool, "erasure_retained").await, notices, "same date");
     }
 }
