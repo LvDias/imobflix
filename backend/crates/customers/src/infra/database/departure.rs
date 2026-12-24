@@ -144,7 +144,7 @@ pub async fn depart(
     .bind(now)
     .execute(&mut *conn)
     .await?;
-    let mut events = end_assignments(conn, actor, leaver, &left_deals, &mine, now).await?;
+    let mut events = end_assignments(conn, actor, leaver, &mine, now).await?;
     let cancelled = cancel_ownership_requests(conn, workspace_id, leaver.member_id, now).await?;
     end_notices(conn, workspace_id, leaver.member_id).await?;
     let requests = departure_requests::Leaving {
@@ -201,8 +201,9 @@ pub async fn depart(
     Ok(departure_id)
 }
 
-/// The order of every other write: the customers, the stages and then the deals, each by id. Who
-/// moves a card holds the stage before its deals, so the two never wait for each other.
+/// The order of every other write: the customers and then the deals, each by id. The stages, which come
+/// between them, are skipped: the kind of a stage never changes, and nobody waits for one while holding a
+/// deal (ADR 0003). So the cards of the others move during a departure.
 async fn lock_records(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -219,9 +220,6 @@ async fn lock_records(
              AND r.status = 'open' AND r.broker_member_id = $2)) \
              ORDER BY c.id FOR NO KEY UPDATE"
         ),
-        "SELECT FROM customers.stages WHERE workspace_id = $1 AND $2::uuid IS NOT NULL \
-         AND $3::uuid IS NOT NULL ORDER BY id FOR SHARE"
-            .into(),
         format!("SELECT FROM customers.deals d WHERE {deals} ORDER BY d.id FOR NO KEY UPDATE"),
     ] {
         sqlx::query(sqlx::AssertSqlSafe(sql))
@@ -499,7 +497,6 @@ async fn end_assignments(
     conn: &mut PgConnection,
     actor: &Actor,
     leaver: Leaver,
-    left_deals: &[Uuid],
     mine: &[Uuid],
     now: OffsetDateTime,
 ) -> Result<Vec<OutboxEvent>, UseCaseError> {
@@ -542,19 +539,15 @@ async fn end_assignments(
     .bind(leaver.user_id)
     .fetch_all(&mut *conn)
     .await?;
-    let left: HashSet<&Uuid> = left_deals.iter().collect();
-    let staying: Vec<Uuid> = deal_ids
-        .into_iter()
-        .filter(|id| !left.contains(id))
-        .collect();
-    sqlx::query(
+    // One that left, now or with somebody else before, is nobody's to edit here, and was not locked.
+    let staying: Vec<Uuid> = sqlx::query_scalar(
         "UPDATE customers.deals SET version = version + 1, updated_at = $3 \
-         WHERE workspace_id = $1 AND id = ANY ($2)",
+         WHERE workspace_id = $1 AND id = ANY ($2) AND transferred_at IS NULL RETURNING id",
     )
     .bind(workspace_id)
-    .bind(&staying)
+    .bind(deal_ids)
     .bind(now)
-    .execute(&mut *conn)
+    .fetch_all(&mut *conn)
     .await?;
     for deal_id in staying {
         let data = ActivityData {

@@ -1,3 +1,4 @@
+mod cards;
 mod requests;
 mod start;
 
@@ -533,6 +534,19 @@ async fn leave(
     member_id: Uuid,
     version: &str,
 ) -> Result<(), UseCaseError> {
+    let departure = start_leaving(pool, workspace_id, author, member_id, version).await?;
+    departure.commit().await?;
+    Ok(())
+}
+
+/// With everything written and the locks still held.
+async fn start_leaving(
+    pool: &PgPool,
+    workspace_id: Uuid,
+    author: &Person,
+    member_id: Uuid,
+    version: &str,
+) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, UseCaseError> {
     let sees_all: bool =
         sqlx::query_scalar("SELECT role <> 'broker' FROM auth.members WHERE user_id = $1")
             .bind(author.user_id)
@@ -547,8 +561,7 @@ async fn leave(
     let encryption = Encryption::from_hex(&"01".repeat(32)).unwrap();
     let mut tx = pool.begin().await?;
     crate::departures::depart(&mut tx, &encryption, &actor, member_id, version).await?;
-    tx.commit().await?;
-    Ok(())
+    Ok(tx)
 }
 
 fn version(preview: &Value) -> &str {
@@ -1263,54 +1276,6 @@ async fn a_held_customer_is_never_merged_and_who_left_is_as_nobody(pool: PgPool)
         refuses(&of_caio, action, [of_colleague, held], message).await;
     }
     assert_eq!(snapshot(&pool).await, before);
-}
-
-/// Both need the stage and the deal: the one who moves the card is first in line for the stage.
-#[sqlx::test(migrations = false)]
-async fn a_departure_and_a_card_moved_at_the_same_time_never_stop_each_other(pool: PgPool) {
-    let app = app_role_pool(&pool).await;
-    let router = router(app.clone());
-    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
-    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
-    let bia_id = member_of(&pool, &bia).await;
-    let contact = register(&router, &of_bia, "Cliente que vai", Some("me")).await;
-    let deal = create(
-        &router,
-        &of_bia,
-        "/api/deals",
-        json!({ "contact_id": contact }),
-    )
-    .await;
-    let [_, documentation] = stages_of(&router, &of_ana).await;
-    let mine = preview(&router, &of_bia, "").await;
-    let uri = format!("/api/deals/{deal}");
-    let place = json!({ "stage_id": documentation, "place": "first" });
-    let place = with_version(&router, &of_ana, &uri, place).await;
-
-    let mut stage = pool.begin().await.unwrap();
-    sqlx::query("SELECT 1 FROM customers.stages WHERE id = $1 FOR UPDATE")
-        .bind(documentation)
-        .execute(&mut *stage)
-        .await
-        .unwrap();
-    let place_uri = format!("{uri}/place");
-    let moved = call(&router, &of_ana, "POST", &place_uri, place);
-    let left = async {
-        wait_for_locks(&pool, 1).await;
-        leave(&app, workspace_id, &bia, bia_id, version(&mine)).await
-    };
-    let release = async {
-        wait_for_locks(&pool, 2).await;
-        stage.commit().await.unwrap();
-    };
-    let ((status, answer), left, ()) = tokio::join!(moved, left, release);
-    assert_eq!(status, 200, "{answer}");
-    assert!(matches!(left, Err(UseCaseError::Conflict(_))), "{left:?}");
-
-    let mine = preview(&router, &of_bia, "").await;
-    leave(&app, workspace_id, &bia, bia_id, version(&mine))
-        .await
-        .unwrap();
 }
 
 /// A deal of `broker` closed after `manager` asked to erase: the customer, the request and the "yes".
