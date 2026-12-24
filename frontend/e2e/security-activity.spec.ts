@@ -9,6 +9,7 @@ const kinds = [
   "session_started", "session_ended", "all_sessions_ended", "session_ended_token_reused", "password_changed",
   "password_recovered", "two_factor_enabled", "two_factor_disabled", "recovery_code_used", "email_changed",
   "phone_changed", "profile_changed", "bank_details_changed", "profile_revealed", "marketing_consent_granted", "marketing_consent_withdrawn",
+  "data_downloaded",
 ] satisfies SecurityEvent["event"][];
 const events = kinds.map((event, index) => ({
   id: `0193e0a0-0000-7000-8000-${String(index).padStart(12, "0")}`,

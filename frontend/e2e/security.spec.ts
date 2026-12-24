@@ -26,6 +26,7 @@ async function mockSecurity(context: BrowserContext) {
     twoFactor: { enabled: false, recovery_codes_left: 0 },
     sessions: [session(1, { device: "Chrome no Windows", mobile: false, current: true }), session(2), session(3, { device: null })],
     total: 0,
+    dataCopyAt: null as string | null,
   };
   await context.route("**/api/sessions?**", (route) =>
     route.fulfill({
@@ -53,12 +54,23 @@ async function mockSecurity(context: BrowserContext) {
       json: { data: body ? { ...body, granted_at: "2026-12-22T15:00:00Z" } : { granted: false } },
     });
   });
+  await context.route("**/api/assistant/conversations?*", (route) =>
+    route.fulfill({ json: { data: [], meta: { page: 1, per_page: 1, total: 2 } } }),
+  );
+  await context.route("**/api/me/data-copy", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: { data: { available_at: api.dataCopyAt } } })
+      : route.fulfill({ contentType: "application/zip", body: "PK" }),
+  );
   await context.route("**/api/contact-changes/*", (route) => refuse(route, 502, "external_service_error"));
   return api;
 }
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const heading = (page: Page, name: string | RegExp) => page.getByRole("heading", { name });
+
+const shot = (page: Page, name: string) =>
+  process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true }) : undefined;
 
 async function openPage(page: Page, width = 360, colorScheme: "light" | "dark" = "light") {
   await page.setViewportSize({ width, height: 800 });
@@ -113,6 +125,22 @@ for (const width of [360, 1280]) {
       await button(page, "Desativar").click();
       await button(page, "Usar um código de recuperação").click();
       await expectAccessible(page, width);
+
+      await button(page, "Baixar meus dados").click();
+      await expect(page.getByLabel("Senha atual")).toBeFocused();
+      await expect(page.getByText(/^As conversas da Ajuda com IA não vão/)).toBeVisible();
+      await button(page, "Baixar arquivo").click();
+      await expect(page.getByText("Preencha este campo.")).toHaveCount(2);
+      await expectAccessible(page, width);
+      await shot(page, `own-data-${width}-${colorScheme}`);
+      await button(page, "Cancelar").click();
+      await expect(button(page, "Baixar meus dados")).toBeFocused();
+      api.dataCopyAt = "2026-12-25T17:05:00Z";
+      await button(page, "Baixar meus dados").click();
+      await expect(page.getByText("Disponível a partir de 25/12/2026 14:05.")).toBeVisible();
+      await expectAccessible(page, width);
+      await shot(page, `own-data-held-${width}-${colorScheme}`);
+      await button(page, "Fechar").click();
 
       await button(page, "Encerrar todas as sessões").click();
       await expect(button(page, "Cancelar").last()).toBeFocused();
@@ -251,4 +279,17 @@ test("buttons are 44px tall and full width at 360px", async ({ page, context }) 
   }
   await button(page, "Alterar senha").click();
   expect(await button(page, "Cancelar").boundingBox()).toMatchObject({ height: 44, width: 294 });
+});
+
+test("the copy of the own data is saved as a file, and nothing of it stays in the address", async ({ page, context }) => {
+  await mockSecurity(context);
+  await openPage(page);
+  await button(page, "Baixar meus dados").click();
+  await page.getByLabel("Senha atual").fill("senha");
+  const saved = page.waitForEvent("download");
+  await page.keyboard.press("Enter");
+  expect((await saved).suggestedFilename()).toBe("meus-dados-imobflix.zip");
+  await expect(page.getByText("Arquivo baixado. Avisamos no seu e-mail.")).toBeVisible();
+  await expect(button(page, "Baixar meus dados")).toBeFocused();
+  await expect(page).toHaveURL("/configuracoes/seguranca");
 });

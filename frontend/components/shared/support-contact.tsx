@@ -1,8 +1,8 @@
-export function SupportContact() {
+export function SupportContact({ inSentence = false }: { inSentence?: boolean }) {
   const email = process.env.NEXT_PUBLIC_SUPPORT_EMAIL;
   return (
     <>
-      Fale com o{" "}
+      {inSentence ? "fale" : "Fale"} com o{" "}
       {email ? (
         <a href={`mailto:${email}`} className="text-primary underline">
           suporte

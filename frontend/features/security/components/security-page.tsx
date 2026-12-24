@@ -9,11 +9,12 @@ import { Card } from "@/components/ui/card";
 import { securityFormKey } from "../api/use-security";
 import { ContactCard } from "./contact-card";
 import { MarketingCard } from "./marketing-card";
+import { OwnDataCard } from "./own-data-card";
 import { PasswordCard } from "./password-card";
 import { SessionsCard } from "./sessions-card";
 import { TwoFactorCard } from "./two-factor-card";
 
-type FormName = "email" | "phone" | "password" | "two-factor";
+type FormName = "email" | "phone" | "password" | "two-factor" | "own-data";
 
 export type Forms = { open: FormName | null; locked: boolean; show: (name: FormName | null) => void };
 
@@ -25,13 +26,22 @@ export function SecurityPage({ children }: { children?: React.ReactNode }) {
   return (
     <div className="max-w-2xl space-y-6">
       <PageHeader title="Segurança" before={<SettingsBackLink />} />
-      <Cards key={visit} codes={codes} onCodes={setCodes} />
-      {children}
+      <Cards key={visit} codes={codes} onCodes={setCodes}>
+        {children}
+      </Cards>
     </div>
   );
 }
 
-function Cards({ codes, onCodes }: { codes: string[] | null; onCodes: (codes: string[] | null) => void }) {
+function Cards({
+  codes,
+  onCodes,
+  children,
+}: {
+  codes: string[] | null;
+  onCodes: (codes: string[] | null) => void;
+  children: React.ReactNode;
+}) {
   const [open, show] = useState<FormName | null>(null);
   const sending = useIsMutating({ mutationKey: securityFormKey }) > 0;
   const forms = { open, show, locked: sending || codes !== null };
@@ -54,6 +64,8 @@ function Cards({ codes, onCodes }: { codes: string[] | null; onCodes: (codes: st
           Ver atividade
         </Link>
       </Card>
+      {children}
+      <OwnDataCard forms={forms} />
     </>
   );
 }
