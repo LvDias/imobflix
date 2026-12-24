@@ -125,6 +125,13 @@ curl -s -o /dev/null -w '%{http_code}\n' https://files.example.com/rustfs/admin/
    ```
 
    Three lines, each with two numbers. If any number is below 20,000, nothing stops now: write them down and tell the Maestro, before the first real customer.
+8. **One container for each volume, after every Deploy.** A service that changed its name, or a container left from before, may go on running on the same volume, and two Postgres on one volume can corrupt the database. Not while a backup runs: it also opens the volume of the files. With only `<project>` changed (`next-deploy.md`, top), this only reads:
+
+   ```
+   for volume in postgres-data rustfs-data evolution-postgres-data evolution-instances; do echo "$volume: $(docker ps --filter volume=<project>_$volume --format '{{.Names}}={{.Label "com.docker.compose.service"}}' | xargs)"; done
+   ```
+
+   Four lines, **each with exactly one container**, as `<name>=<service>`. The services are `imobflix-postgres`, `imobflix-rustfs`, `imobflix-evolution-postgres` and `imobflix-evolution`, in this order. With no container, `<project>` is wrong or the service is not running. **With two, do not press Deploy again and remove nothing.** Stop the one of another service, with `docker stop <name>`, and repeat. If both are of the right service, or if the two were Postgres, ask for help before anybody uses the site.
 
 ## 5. Tell Caddy which address is EasyPanel's
 
@@ -152,15 +159,15 @@ If the address in step 1 is a gateway (it ends in `.1`) and not Traefik's, stop 
 ## 6. Update
 
 1. Read the PRs since the last deploy for new variables and migrations. Write down the commit that is on the air. For the next one, this is done: follow `next-deploy.md`.
-2. Back up (section 8), and wait until it **finishes**. Never deploy while the database is being copied, nor with somebody using the site: a migration may find a table busy, which keeps the site down for longer or stops the update.
-3. Press **Deploy**. The site is unavailable for about 30 seconds while the containers change, or up to some 3 minutes if a table is busy. If `imobflix-migrate` or `imobflix-rustfs-key` fails, **the site stays down until a new deploy works**: read that service's log.
+2. Back up (section 8), and wait until it **finishes**. Never deploy while the database is being copied, nor with somebody using the site: a migration may find a table busy, which keeps the site down for longer or stops the update. The backup also pauses the storage of the files: before the Deploy, wait until `docker inspect -f '{{.State.Health.Status}}' <rustfs container>` answers `healthy`.
+3. Press **Deploy**. The site is unavailable while the containers change: about 1 second when only the API and the site are created again, about 30 when all of them are, or up to some 3 minutes if a table is busy. If `imobflix-migrate` or `imobflix-rustfs-key` fails, **the site stays down until a new deploy works**: read that service's log.
    - `imobflix-migrate` still running, with `attempt N: a table is busy` in the log: wait. It tries again by itself for up to 2 minutes, with one line for each attempt. Nobody presses **Deploy** meanwhile.
    - `imobflix-migrate` stopped with `lock timeout`: the table stayed busy. Press **Deploy** again, on the same version. It is not known whether EasyPanel cuts a service that takes 2 minutes: if it does, treat it as stopped with an error.
    - Any other error: do not try again. Save the log and ask for help.
    - After `imobflix-migrate` fails, never deploy the previous code by itself: the migrations before the one that failed stay applied, and it refuses the database (`VersionMissing`).
 
    Rehearsed with `docker compose`. How EasyPanel does it inside was not tested.
-4. Repeat checks 1 to 4.
+4. Repeat checks 1 to 4, and check 8.
 
 **When an update, or going back, renames a service** (as the `imobflix-` prefix did), the old container may keep running: two Postgres then write to the same volume, which can corrupt the database, and the new Caddy fails with `Address already in use`. Before pressing **Deploy**, back up and stop the service in EasyPanel, and confirm with `docker ps` that none of its containers is left running.
 
