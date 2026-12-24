@@ -1,13 +1,10 @@
-use std::time::Duration;
-
 use assistant::{
     AssistantContext, Author, Consultation, ConversationRepository, LinkedRecord, Message,
     RecordKind, Stored, Writer,
 };
-use tokio::time::sleep;
 
 use super::assistant_locks::{contexts, turn_personal_books};
-use super::customer_ownership::{agency, member_of, register};
+use super::customer_ownership::{agency, member_of, register, wait_for_a_lock, wait_for_locks};
 use super::*;
 use crate::assistant_members::AuthAssistantMembers;
 use crate::assistant_records::AccountRecords;
@@ -302,7 +299,7 @@ async fn an_answer_that_waited_for_an_anonymization_or_an_erasure_is_not_stored(
     let erased = desk.start(mine, &link).await;
     let waited = hold().await;
     let (answer, ()) = tokio::join!(desk.answer(mine, erased), async {
-        sleep(Duration::from_millis(300)).await;
+        wait_for_a_lock(&pool).await;
         assert!(desk.repository.erase(mine, erased).await.unwrap());
         waited.rollback().await.unwrap();
     });
@@ -312,7 +309,7 @@ async fn an_answer_that_waited_for_an_anonymization_or_an_erasure_is_not_stored(
     let linked = desk.start(mine, &link).await;
     let mut anonymization = hold().await;
     let (answer, ()) = tokio::join!(desk.answer(mine, linked), async {
-        sleep(Duration::from_millis(300)).await;
+        wait_for_a_lock(&pool).await;
         sqlx::query(ANONYMIZE)
             .bind([contact])
             .execute(&mut *anonymization)
@@ -554,7 +551,6 @@ async fn the_real_anonymization_and_merge_wait_for_an_answer_and_the_answer_for_
         sqlx::raw_sql(sql).execute(&mut *tx).await.unwrap();
         tx
     };
-    let pause = || sleep(Duration::from_millis(400));
     const PUBLISHING: &str = "LOCK TABLE kernel.outbox IN SHARE MODE";
     const STORING: &str = "LOCK TABLE assistant.messages IN SHARE MODE";
 
@@ -577,18 +573,18 @@ async fn the_real_anonymization_and_merge_wait_for_an_answer_and_the_answer_for_
         let held = hold(if change_is_first { PUBLISHING } else { STORING }).await;
         let changing = async {
             if !change_is_first {
-                pause().await;
+                wait_for_a_lock(&pool).await;
             }
             call(&web, &session, "POST", &uri, body).await
         };
         let answering = async {
             if change_is_first {
-                pause().await;
+                wait_for_a_lock(&pool).await;
             }
             desk.answer(mine, id).await
         };
         let ((code, changed), answer, ()) = tokio::join!(changing, answering, async {
-            sleep(Duration::from_millis(1000)).await;
+            wait_for_locks(&pool, 2).await;
             held.rollback().await.unwrap();
         });
         let case = format!("merges {merges}, change first {change_is_first}: {changed}");
@@ -622,7 +618,7 @@ async fn a_customer_linked_while_the_answer_waits_counts_too(pool: PgPool) {
         .await
         .unwrap();
     let (answer, ()) = tokio::join!(desk.answer(mine, id), async {
-        sleep(Duration::from_millis(300)).await;
+        wait_for_a_lock(&pool).await;
         desk.link(mine, id, &[link]).await;
         held.rollback().await.unwrap();
     });
