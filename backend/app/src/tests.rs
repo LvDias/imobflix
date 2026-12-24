@@ -48,6 +48,7 @@ mod person_record;
 mod properties;
 mod property_owners;
 mod restore;
+mod restore_owners;
 mod site_forms;
 mod terms;
 mod uploads;

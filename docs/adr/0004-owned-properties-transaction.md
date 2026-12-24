@@ -1,6 +1,6 @@
 # ADR 0004: One transaction for a customer and the properties they own
 
-- **Status:** Proposed. Waits for the Maestro and `security-qa`
+- **Status:** Accepted by the Maestro and security-qa
 - **Date:** 2026-12-24
 - **Phase:** Properties, P1b
 - **Spec:** `docs/product/properties.md`, criteria 15 and 19 to 21
@@ -23,7 +23,7 @@ These writes, and only these, use both schemas in one Postgres transaction.
 - Neither module knows the other. Each declares a port that receives the open connection, and `app` connects them. Each module still writes only in its own schema.
 - **`customers::OwnedProperties`** (`app/src/owned_properties.rs`): `owns_any`, `list`, `export`, `move_owner`, `erase_owner`. The transaction of `customers` calls it. It is always connected, also with `PROPERTIES_ENABLED` off, because what was stored before is still erased.
 - **`properties::OwnerLock`** (`app/src/property_owners.rs`): the transaction of `properties` calls it before adding an owner. It holds the customer (`FOR SHARE`) and refuses one who was removed, merged or anonymized.
-- **Order of the locks, for every write:** customers by id, then deals by id, then properties by id. A write that does not touch an owner takes only the property.
+- **Order of the locks, for every write (it completes ADR 0003):** memberships, customers by id, stages, deals by id, properties by id and, last, the rows of `auth.members`. A write takes only the ones it needs, never one that comes before another it already holds.
 - **Every one of these writes moves the version of the property,** so a form opened before cannot write the address back.
 - An anonymized property has `anonymized_at` and takes no change but the removal (409).
 
@@ -36,5 +36,6 @@ Between the commit and the event, the address and the registry number of a perso
 - Both schemas must stay in the same database while this holds.
 - **A new column or table of `properties` has to be decided:** `every_column_was_looked_at_by_the_erasure_of_an_owner` and `every_other_table_was_looked_at_by_the_erasure_of_an_owner` fail until it is. A new field of `PropertyData` is erased unless `Property::anonymized` keeps it.
 - Photos and files (P2) are in the bucket: their keys go back to `customers` with the ones of the customer's files, and are deleted after the commit.
-- P1c links deals to properties. Whoever writes both follows the same order: customers, deals, properties.
+- P1c links deals to properties. Whoever writes both follows the same order.
 - Another write that crosses modules still goes through an event, or needs its own ADR.
+- Properties are closed to agencies. Before they open, the departure of a broker has to decide what happens to a property whose owner leaves with them, and to the link.

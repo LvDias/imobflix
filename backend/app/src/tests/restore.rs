@@ -4,9 +4,9 @@ use sqlx::{Column, Row};
 use super::terms::{ANNOUNCED, auth_sending};
 use super::*;
 
-const KEEP: &str = include_str!("../../../../docs/ops/restore-keep.sql");
+pub(super) const KEEP: &str = include_str!("../../../../docs/ops/restore-keep.sql");
 const GUIDE: &str = include_str!("../../../../docs/ops/restore-after-changes.md");
-const BACKUP: &str = include_str!("../../../../docs/ops/backup.md");
+pub(super) const BACKUP: &str = include_str!("../../../../docs/ops/backup.md");
 const COLUMNS: &str = "SELECT table_schema || '.' || table_name || ': ' \
      || string_agg(column_name, ' ' ORDER BY column_name COLLATE \"C\") \
      FROM information_schema.columns \
@@ -28,7 +28,7 @@ pub(super) async fn migrate_to_one_account(pool: &PgPool) {
     finance::migrate(pool).await.unwrap();
 }
 
-async fn run(pool: &PgPool, sql: &str) -> Vec<sqlx::postgres::PgRow> {
+pub(super) async fn run(pool: &PgPool, sql: &str) -> Vec<sqlx::postgres::PgRow> {
     sqlx::raw_sql(sqlx::AssertSqlSafe(sql.to_string()))
         .fetch_all(pool)
         .await

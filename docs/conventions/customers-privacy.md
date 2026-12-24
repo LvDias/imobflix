@@ -26,7 +26,10 @@ The export also brings what was removed and is still stored, with `is_removed: t
 
 The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fails when a table or column is created. Decide the three columns below, change the repository, this list and the list of the test.
 
-**The properties the person owns** are in another module and follow in the same transaction (`docs/adr/0004-owned-properties-transaction.md`): a merge moves them, the export brings them with the registry number and without a word about another owner, and anonymizing empties the ones that nobody else owns. Its own tests look at the columns of `properties`. A customer who owns a property that was not removed cannot be removed (409 `refused`).
+**The properties the person owns** are in another module and follow in the same transaction (`docs/adr/0004-owned-properties-transaction.md`): a merge moves them, the export brings them with the registry number and without a word about another owner, and anonymizing empties the ones that nobody else owns. Its own tests look at the columns of `properties`. A customer who owns a property that was not removed cannot be removed (409 `refused`). Two limits:
+
+- The description and the private notes of a property with two owners go in the export of each one, and may name the other. The screen says to review them before handing the file over [to confirm with the lawyer].
+- With `PROPERTIES_ENABLED` off after being used, the owner of a property still cannot be removed, and nobody can open the property to take them out. They can be anonymized.
 
 | Table | Merge | Export | Anonymize |
 |---|---|---|---|
