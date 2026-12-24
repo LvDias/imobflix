@@ -19,6 +19,7 @@ use crate::test_support::{Catalog, actor, member, owner};
 pub struct Scene {
     pub desk: EntryDesk,
     pub entries: Arc<InMemoryEntryRepository>,
+    pub invoices: Arc<InMemoryInvoiceRepository>,
     pub company: Catalog,
     pub personal: Catalog,
     pub owner: Actor,
@@ -48,14 +49,16 @@ impl Scene {
             company.book.clone(),
             personal.book.clone(),
         ]));
+        let invoices = Arc::new(InMemoryInvoiceRepository::over(entries.clone()));
         Self {
             desk: EntryDesk::new(
                 BookAccess::new(books, members),
                 entries.clone(),
                 entries.clone(),
-                Arc::new(InMemoryInvoiceRepository::over(entries.clone())),
+                invoices.clone(),
             ),
             entries,
+            invoices,
             company,
             personal,
             owner,

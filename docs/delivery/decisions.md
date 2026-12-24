@@ -417,6 +417,7 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
   - A purchase in installments takes one invoice per part, without skipping any, counted from that of the first part. The dates stay as F8 says. Before, a purchase after the closing day could put two parts in the February invoice and none in the next.
   - Purchases saved before this are not touched, by migration or by code. Who has two parts in the same invoice moves the later ones, one by one, to the next invoice in the entry. In a paid invoice, the payment has to be undone first.
   - Known limit: changing the closing day of the card, or the date or card of one part, does not place the parts again, so two may meet in one invoice. They are moved by hand.
+  - Known limit: when the closing day changed after the purchase, a part may fall in an invoice that closes before its date. Closing on the 1st until 14/02 and on the 16th after it, bought on 01/01: the part of 01/03 is in the invoice of 16/02, because the change makes a short invoice and none is skipped.
   - An invoice that closed with nothing in it has no state.
   - Two payments of the same invoice are undone one at a time.
   - The payment settles an entry paired with another book even for who does not open that book: only the side of the card changes.

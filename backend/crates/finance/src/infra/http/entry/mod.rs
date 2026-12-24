@@ -122,7 +122,7 @@ async fn list_entries(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No finance access", body = ErrorBody),
         (status = 404, description = "Not a book this person can open, or an entry of this action_id is no longer in it", body = ErrorBody),
-        (status = 409, description = "Something chosen was removed meanwhile", body = ErrorBody),
+        (status = 409, description = "Something chosen was removed meanwhile, or the card changed", body = ErrorBody),
         (status = 422, description = "Invalid field", body = ErrorBody),
     )
 )]

@@ -129,8 +129,8 @@ mod tests {
 
     use super::*;
     use crate::application::usecases::entry::scene::{Scene, field, status};
-    use crate::enterprise::entities::BookRecord;
-    use crate::enterprise::value_objects::{EntryGroup, EntryStatus};
+    use crate::enterprise::entities::{BillingDays, BookRecord, PreviousBillingDays};
+    use crate::enterprise::value_objects::{BillingDay, EntryGroup, EntryStatus};
     use crate::test_support::{card, cents, owner};
 
     #[tokio::test]
@@ -217,9 +217,18 @@ mod tests {
 
     #[tokio::test]
     async fn card_installments_take_one_invoice_each_without_skipping_any() {
-        for (closing, bought, dates, invoices) in [
+        let day = |field, day| BillingDay::new(field, day).unwrap();
+        let until_february_14 = PreviousBillingDays {
+            valid_until: date!(2027 - 02 - 14),
+            days: BillingDays {
+                closing: day("closing_day", 1),
+                due: day("due_day", 10),
+            },
+        };
+        for (closing, previous, bought, dates, invoices) in [
             (
                 28,
+                None,
                 date!(2027 - 01 - 30),
                 vec![
                     date!(2027 - 01 - 30),
@@ -234,6 +243,7 @@ mod tests {
             ),
             (
                 30,
+                None,
                 date!(2027 - 01 - 31),
                 vec![
                     date!(2027 - 01 - 31),
@@ -246,6 +256,21 @@ mod tests {
                     date!(2027 - 03 - 30),
                     date!(2027 - 04 - 30),
                     date!(2027 - 05 - 30),
+                ],
+            ),
+            (
+                16,
+                Some(until_february_14),
+                date!(2027 - 01 - 01),
+                vec![
+                    date!(2027 - 01 - 01),
+                    date!(2027 - 02 - 01),
+                    date!(2027 - 03 - 01),
+                ],
+                vec![
+                    date!(2027 - 01 - 01),
+                    date!(2027 - 02 - 01),
+                    date!(2027 - 02 - 16),
                 ],
             ),
         ] {
@@ -262,13 +287,15 @@ mod tests {
             );
             book.cards = vec![card.clone()];
             scene.entries.set_catalog(book);
+            let previous: Vec<_> = previous.map(|days| (card.id(), days)).into_iter().collect();
+            scene.invoices.set_previous_days(previous.clone());
             let data = EntryData {
                 date: bought,
                 ..scene.company.card_entry()
             };
             let count = u16::try_from(dates.len()).unwrap();
             let created = scene.register(data, Some(count)).await.unwrap();
-            let calendar = calendar_of(&card, &[]);
+            let calendar = calendar_of(&card, &previous);
             let closings: Vec<_> = created
                 .iter()
                 .map(|part| calendar.invoice_of(scene.entries.billed_on(&part.entry)))
