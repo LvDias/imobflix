@@ -264,6 +264,12 @@ async fn losing_the_customer_closes_it_and_an_anonymization_never_opens_it_again
     let came_back = [conversations[2].0.member_id, Uuid::now_v7()];
     change(
         &pool,
+        "DELETE FROM auth.rule_acceptances WHERE member_id = ANY ($1)",
+        &came_back,
+    )
+    .await;
+    change(
+        &pool,
         "UPDATE auth.members SET id = $1[2] WHERE id = $1[1]",
         &came_back,
     )

@@ -73,12 +73,20 @@ const TREATED: &[(&str, &str)] = &[
         "closed_on closing_id contract_url created_at deleted_at description development due_on external_reference fee_cents fee_percentage floor_plan id loss_reason position possible_duplicate property_title property_type property_use stage_id transferred_at updated_at value_cents version workspace_id",
     ),
     (
+        "departure_commissions",
+        "amount_cents answer answered_at deal_id departure_id id percentage recorded_at recorded_by_member_id workspace_id",
+    ),
+    (
         "departure_contacts",
         "contact_id departure_id left_at workspace_id",
     ),
     (
+        "departure_contests",
+        "amount_cents answer answered_at answered_by_member_id contested_at deal_id departure_id percentage reason workspace_id",
+    ),
+    (
         "departure_deals",
-        "deal_id departure_id held_by_documentation held_by_proposal held_until status was_seen workspace_id",
+        "deal_id departure_id ended_as ended_at follows_the_broker held_by_documentation held_by_proposal held_until status was_seen workspace_id",
     ),
     (
         "departure_fields",
@@ -107,6 +115,10 @@ const TREATED: &[(&str, &str)] = &[
     (
         "departure_packages",
         "arrived_at checked_at contact_id content departure_id documents_erased_on erased_at erased_blocks id refused_since told_days warned_on workspace_id",
+    ),
+    (
+        "departure_settlements",
+        "contestable_as contestable_on deal_id departure_id property_title takes_commission was_seen workspace_id",
     ),
     (
         "departure_wait_emails",

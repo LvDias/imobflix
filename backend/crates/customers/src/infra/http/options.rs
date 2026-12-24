@@ -3,9 +3,9 @@ use time::Date;
 use utoipa::ToSchema;
 
 use crate::application::usecases::departure::customers::DepartureGroup;
-use crate::application::usecases::departure::preview::{ContestReason, HoldEnd};
+use crate::application::usecases::departure::preview::HoldEnd;
 use crate::enterprise::entities::{
-    DataBlock, ErasureStatus, HoldReason, OwnerNoticeKind, RequestStatus, StayReason,
+    ContestReason, DataBlock, ErasureStatus, HoldReason, OwnerNoticeKind, RequestStatus, StayReason,
 };
 use crate::enterprise::value_objects::{
     ContactProfile, ContactType, DocumentKind, LabelColor, LeadIntent, LeadSource, LegalBasis,

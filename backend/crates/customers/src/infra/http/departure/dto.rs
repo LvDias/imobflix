@@ -11,6 +11,7 @@ use crate::application::usecases::departure::customers::ListDepartureCustomersRe
 use crate::application::usecases::departure::preview::{
     Amount, ContestableDeal, DealShown, HeldCustomer, HeldDeal, PreviewDepartureResponse,
 };
+use crate::application::usecases::departure::release::ReleaseHoldRequest;
 use crate::infra::http::options::{
     ContestReasonDto, DataBlockDto, DepartureGroupDto, DocumentKindDto, HoldEndDto, HoldReasonDto,
     StayReasonDto, iso_date,
@@ -387,6 +388,23 @@ impl From<GetDepartureCustomerResponse> for DepartureCustomerResponse {
                 stays,
                 has_mixed_deal: response.has_mixed_deal,
             },
+        }
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ReleaseDealBody {
+    version: i64,
+    /// Needed when hold.customer_leaves or hold.deal_leaves is true: the reader was told what leaves the agency.
+    confirms_departure: Option<bool>,
+}
+
+impl ReleaseDealBody {
+    pub fn into_request(self, deal_id: Uuid) -> ReleaseHoldRequest {
+        ReleaseHoldRequest {
+            deal_id,
+            version: self.version,
+            confirms_departure: self.confirms_departure.unwrap_or_default(),
         }
     }
 }

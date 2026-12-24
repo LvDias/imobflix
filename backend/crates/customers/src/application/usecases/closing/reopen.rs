@@ -85,6 +85,7 @@ impl ReopenDealUseCase {
         ];
         let audit = |change| erasure_request_event(actor, "deal_reopened", change);
         let outcome = DealOutcome {
+            actor,
             before: &before,
             after: &after,
             change: HistoryChange::DealReopened {
@@ -97,6 +98,7 @@ impl ReopenDealUseCase {
                 shown: Vec::new(),
                 audit: &audit,
             }),
+            confirms_departure: false,
         };
         self.deal_repository
             .conclude(actor.into(), outcome, actor.user_id())

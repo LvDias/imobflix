@@ -68,7 +68,7 @@ pub fn router(context: &CustomersContext) -> Router {
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No deal:close or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "conflict: the deal or the data of who buys changed meanwhile, or the closing already arrived; refused: it is already closed, or lost", body = ErrorBody),
+        (status = 409, description = "conflict: the deal or the data of who buys changed meanwhile, or the closing already arrived; refused: it is already closed, or lost, or a broker left and the term of the hold passed", body = ErrorBody),
         (status = 422, description = "closing_incomplete, with everything that is missing by deal and by contact, or an invalid field", body = CloseDealErrorBody),
     )
 )]
@@ -103,7 +103,7 @@ async fn close_deal(
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
         (status = 409, description = "conflict: changed by someone else meanwhile; refused: it is closed, or already lost", body = ErrorBody),
-        (status = 422, description = "No reason, or no text for the reason other", body = ErrorBody),
+        (status = 422, description = "No reason, no text for the reason other, or a customer who leaves without the confirmation", body = ErrorBody),
     )
 )]
 async fn lose_deal(

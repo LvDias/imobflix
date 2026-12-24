@@ -79,6 +79,7 @@ impl Scene {
                 },
                 name: "Ana Inventada".into(),
                 whatsapp: WhatsApp::parse("62900000001").ok(),
+                left_on: None,
                 version: 4,
                 first_contact_on: today() - Duration::days(84),
                 identity: identity.clone(),
@@ -123,6 +124,7 @@ impl Scene {
             leads: Vec::new(),
             created_at: clock::now(),
             erasure_request_ids: Vec::new(),
+            hold: None,
         };
         let query = InMemoryDealQuery::default().with_detail(detail);
         CloseDealUseCase::new(
@@ -142,6 +144,7 @@ impl Scene {
             fee: Some(Fee::Percentage(FeePercentage::parse("2.6").unwrap())),
             closed_on: Some(today()),
             erasure_request_ids: Vec::new(),
+            confirms_departure: false,
         }
     }
 }
@@ -354,6 +357,7 @@ async fn losing_needs_a_reason_and_only_the_other_one_has_a_text() {
             version,
             reason,
             text: text.map(String::from),
+            confirms_departure: false,
         };
         let result = LoseDealUseCase::new(scene.stages.clone(), deals.clone())
             .handle(&who, request)

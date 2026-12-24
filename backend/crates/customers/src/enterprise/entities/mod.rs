@@ -25,8 +25,8 @@ pub use contact_document::{ContactDocument, ContactDocumentData};
 pub use data_block::DataBlock;
 pub use deal::{Closing, Deal, DealData, DealEnding, DealParty, Property};
 pub use departure::{
-    BlockAtDeparture, BlockFate, DealAtDeparture, DealFate, DealOfFile, FileAtDeparture, HoldFact,
-    HoldReason, StayReason, still_counts,
+    BlockAtDeparture, BlockFate, ContestReason, DealAtDeparture, DealFate, DealOfFile,
+    FileAtDeparture, HoldFact, HoldReason, StayReason, still_counts,
 };
 pub use departure_history::{EntryAtDeparture, EntryFate};
 pub use erasure_request::{

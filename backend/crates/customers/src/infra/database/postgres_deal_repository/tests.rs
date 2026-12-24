@@ -579,6 +579,7 @@ async fn two_closings_of_the_same_version_store_and_publish_only_the_first(pool:
             serde_json::json!({ "closing_id": closing.id }),
         )];
         let outcome = DealOutcome {
+            actor: &scene.writer,
             before: &deal,
             after: &after,
             change: HistoryChange::DealClosed {
@@ -587,6 +588,7 @@ async fn two_closings_of_the_same_version_store_and_publish_only_the_first(pool:
             checked_contacts: Vec::new(),
             events: &events,
             requests: None,
+            confirms_departure: false,
         };
         scene
             .repository

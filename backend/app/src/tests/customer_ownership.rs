@@ -54,6 +54,17 @@ pub(super) async fn agency(pool: &PgPool) -> (Uuid, [Person; 3]) {
         .await
         .unwrap();
     }
+    // As the acceptance of the invitation does; the owner accepts nothing.
+    sqlx::query(
+        "INSERT INTO auth.rule_acceptances (id, workspace_id, member_id, workspace_name, \
+         text_version, hold_days, accepted_at) \
+         SELECT gen_random_uuid(), $1, id, 'Imobiliária Inventada', 1, 90, '2026-01-01' \
+         FROM auth.members WHERE workspace_id = $1 AND role <> 'owner'",
+    )
+    .bind(workspace_id)
+    .execute(pool)
+    .await
+    .unwrap();
     (workspace_id, people)
 }
 
@@ -462,6 +473,12 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
         ),
         (
             "POST",
+            "/api/deals/{id}/release",
+            at("/api/deals/{id}/release", deal),
+            versioned(json!({})),
+        ),
+        (
+            "POST",
             "/api/deals/{id}/place",
             at("/api/deals/{id}/place", deal),
             versioned(json!({ "stage_id": stage, "place": "first" })),
@@ -741,6 +758,7 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
                     "/attachment",
                     "/reveals",
                     "/closing-answer",
+                    "/release",
                 ];
                 ends.iter()
                     .chain(&manager_only)

@@ -318,7 +318,8 @@ async fn a_version_without_departures_is_refused_only_after_someone_left(pool: P
     run(&pool, include_str!("restore/backup.sql")).await;
     let keep = KEEP.replace("imobflix_before", &current);
     let (name, restored) = restored_database(&pool).await;
-    let tables = "DROP TABLE customers.arrivals, customers.departure_wait_emails, customers.departure_package_files, customers.departure_package_fields, \
+    let tables = "DROP TABLE customers.departure_contests, customers.departure_commissions, customers.departure_settlements, \
+                  customers.arrivals, customers.departure_wait_emails, customers.departure_package_files, customers.departure_package_fields, \
                   customers.departure_package_deals, customers.departure_packages, \
                   customers.departure_follow_ups, customers.departure_files, customers.departure_fields, \
                   customers.departure_deals, customers.departure_contacts, customers.departures";
@@ -507,6 +508,7 @@ async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
             "deal left without anyone",
             "deal of a broker who left, created after the backup",
             "file of a broker who left, sent after the backup",
+            "held deal closed after the backup",
             "membership to invite again",
             "person signed up after the backup",
             "person taken out of a deal after the backup",

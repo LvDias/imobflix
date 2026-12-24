@@ -854,6 +854,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/deals/{id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["releaseDeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/deals/{id}/reopen": {
         parameters: {
             query?: never;
@@ -3836,6 +3852,8 @@ export interface components {
         CloseDealBody: {
             /** Format: date */
             closed_on?: string | null;
+            /** @description Only while a broker who left holds the deal, and hold.customer_leaves is true: the reader was told that the customer leaves the agency. Without it, 422 and nothing changes. */
+            confirms_departure?: boolean | null;
             /** @description The erasure_request_ids of the deal that the page warned about. A request left out is asked about instead of held. */
             erasure_request_ids?: string[] | null;
             fee?: components["schemas"]["FeeBody"] | null;
@@ -4049,6 +4067,7 @@ export interface components {
             external_reference?: string | null;
             /** Format: date */
             first_contact_on: string;
+            hold?: components["schemas"]["ContactHoldDto"] | null;
             /** Format: uuid */
             id: string;
             labels: components["schemas"]["LabelTagDto"][];
@@ -4090,6 +4109,14 @@ export interface components {
         };
         ContactExportResponse: {
             data: components["schemas"]["ContactExportDto"];
+        };
+        ContactHoldDto: {
+            broker_name?: string | null;
+            /**
+             * Format: date
+             * @description The last day. After it, or before if the deal ends, the customer goes to the broker.
+             */
+            until: string;
         };
         ContactListResponse: {
             data: components["schemas"]["ContactSummaryDto"][];
@@ -4340,6 +4367,11 @@ export interface components {
             customer: components["schemas"]["CardCustomerDto"];
             /** Format: date */
             due_on?: string | null;
+            /**
+             * Format: date
+             * @description Only while the deal stays because of a broker who left the agency: the last day.
+             */
+            held_until?: string | null;
             /** Format: uuid */
             id: string;
             is_late: boolean;
@@ -4384,6 +4416,7 @@ export interface components {
             external_reference?: string | null;
             fee?: components["schemas"]["FeeDto"] | null;
             floor_plan?: string | null;
+            hold?: components["schemas"]["DealHoldDto"] | null;
             /** Format: uuid */
             id: string;
             is_late: boolean;
@@ -4407,6 +4440,24 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        DealHoldDto: {
+            /** @description Who left the agency. */
+            broker_name?: string | null;
+            /** @description Closing it, marking it lost or releasing it takes a customer out of the agency: warn, and send confirms_departure. */
+            customer_leaves: boolean;
+            /**
+             * @description Marking it lost, releasing it or the end of the term takes the deal out of the agency, also when the customer
+             *     stays for another held deal: warn, and send confirms_departure. Closing never does.
+             */
+            deal_leaves: boolean;
+            /** @description The customers of this deal who leave the agency when its hold ends. */
+            leaving_contact_ids: string[];
+            /**
+             * Format: date
+             * @description The last day the deal can close. The day after, it is not held any more.
+             */
+            until: string;
+        };
         DealLinkDto: {
             /** Format: uuid */
             id: string;
@@ -4427,6 +4478,11 @@ export interface components {
             /** Format: uuid */
             contact_id: string;
             is_main: boolean;
+            /**
+             * Format: date
+             * @description When this customer left the agency with the broker who brought them. Null for everybody else.
+             */
+            left_on?: string | null;
             name: string;
             role: components["schemas"]["PartyRoleDto"];
             whatsapp?: string | null;
@@ -5306,6 +5362,8 @@ export interface components {
         };
         /** @description text is required for the reason other, and refused for the rest */
         LoseDealBody: {
+            /** @description Only while a broker who left holds the deal, and hold.customer_leaves or hold.deal_leaves is true: the reader was told what leaves the agency. Without it, 422 and nothing changes. */
+            confirms_departure?: boolean | null;
             reason: components["schemas"]["LossReasonDto"];
             text?: string | null;
             /** Format: int64 */
@@ -6304,6 +6362,12 @@ export interface components {
         };
         RegisteredStatementResponse: {
             data: components["schemas"]["RegisteredStatementDto"];
+        };
+        ReleaseDealBody: {
+            /** @description Needed when hold.customer_leaves or hold.deal_leaves is true: the reader was told what leaves the agency. */
+            confirms_departure?: boolean | null;
+            /** Format: int64 */
+            version: number;
         };
         RemovedContactDto: {
             /** @description There already is an open request to erase the whole customer: another one is refused. */
@@ -10683,7 +10747,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused: a closed deal must be reopened first, or in an agency someone else brought its customer; conflict: changed by someone else meanwhile */
+            /** @description refused: a closed deal must be reopened first, in an agency someone else brought its customer, or a broker who left holds it; conflict: changed by someone else meanwhile */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11058,7 +11122,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: the deal or the data of who buys changed meanwhile, or the closing already arrived; refused: it is already closed, or lost */
+            /** @description conflict: the deal or the data of who buys changed meanwhile, or the closing already arrived; refused: it is already closed, or lost, or a broker left and the term of the hold passed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11200,7 +11264,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description No reason, or no text for the reason other */
+            /** @description No reason, no text for the reason other, or a customer who leaves without the confirmation */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -11320,6 +11384,75 @@ export interface operations {
             };
             /** @description Not found in this workspace */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    releaseDeal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseDealBody"];
+            };
+        };
+        responses: {
+            /** @description Not held any more. It left the agency with the customer the broker brought, or stayed when it is of the agency */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Only owner and admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: no broker who left holds it; conflict: changed by someone else meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The deal or a customer leaves and confirms_departure did not come */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

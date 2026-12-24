@@ -44,8 +44,12 @@ SELECT what FROM (VALUES
 ('what goes is the list of the departure', (SELECT array_agg(contact_id = id('c', 10) ORDER BY contact_id = id('c', 10)) FROM customers.departure_contacts) = '{f,f,t}'
     AND (SELECT array_agg(block || ' ' || (value IS NOT NULL)::text ORDER BY block) FROM customers.departure_fields) = ARRAY['email true', 'name false', 'whatsapp true']
     AND (SELECT array_agg(document_id) FROM customers.departure_files) = ARRAY[id('b', 2)]
-    AND (SELECT array_agg(status || ' ' || (held_until IS NOT NULL)::text ORDER BY status) FROM customers.departure_deals) = ARRAY['held true', 'left false']
+    AND (SELECT array_agg(status || ' ' || (held_until IS NOT NULL)::text ORDER BY status) FROM customers.departure_deals) = ARRAY['closed true', 'held true', 'left false']
+    AND (SELECT follows_the_broker FROM customers.departure_deals WHERE deal_id = id('d', 7))
     AND (SELECT array_agg(follow_up_id) FROM customers.departure_follow_ups) = ARRAY[id('w', 2)]),
+('the commission and the contest are as they are now, also of a deal the backup does not have',
+    (SELECT array_agg(deal_id) FROM customers.departure_commissions WHERE answer = 'accepted' AND percentage = 2.5) = ARRAY[id('d', 8)]
+    AND (SELECT array_agg(reason) FROM customers.departure_contests) = ARRAY['new']),
 ('what waits for the broker is whole, also of a customer the backup does not have',
     (SELECT array_agg(content ORDER BY content) FROM customers.departure_packages WHERE content IS NOT NULL) = ARRAY['\x01', '\x02']::bytea[]
     AND (SELECT array_agg(storage_key) FROM customers.departure_package_files) = ARRAY['package-1']

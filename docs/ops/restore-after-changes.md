@@ -143,6 +143,7 @@ It ends with a list of what needs a person:
 | customer edited after the backup | a corrected value went back to the old one: check it in the copy |
 | customer of a membership that was lost | only owner and admin see it: choose who attends it |
 | person taken out of a deal after the backup | they are back in that deal, and who attends it sees their name again: take them out |
+| held deal closed after the backup | it is open again and its customer already left: check it against the copy of step 4 and record the closing by hand |
 | deal left without anyone | the person in it was removed: remove the deal or add the right person |
 | `written request to erase a person, check that the file is there` | the file is in the bucket, which the backup of the database does not bring. Open it in the request. If it is gone, ask the agency for it again. If the list of requests below says that the request is `lost`, there is nothing to open: the agency asks again |
 

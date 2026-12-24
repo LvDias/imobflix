@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, UseCaseError};
+use shared_kernel::{Actor, OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
 use super::ErasureRequestAudit;
@@ -16,12 +16,15 @@ pub struct NewCard {
 }
 
 pub struct DealOutcome<'a> {
+    pub actor: &'a Actor,
     pub before: &'a Deal,
     pub after: &'a Deal,
     pub change: HistoryChange,
     pub checked_contacts: Vec<(Uuid, i64)>,
     pub events: &'a [OutboxEvent],
     pub requests: Option<RequestsToErase<'a>>,
+    /// Whoever asked read that the customer leaves the agency. Asked for only when one does.
+    pub confirms_departure: bool,
 }
 
 /// Closing holds the open requests to erase the people of the deal, or asks about them.

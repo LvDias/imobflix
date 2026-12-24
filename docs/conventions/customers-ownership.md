@@ -187,12 +187,27 @@ With a row there, keep the new indexes or restore the backup made before the dep
 
 - What goes, waits or stays is decided in `enterprise/entities/departure.rs`, and `usecases/departure::Plan` puts a whole account together. The departure itself must use the same two, so that it does what was shown.
 - One `REPEATABLE READ` transaction reads everything. `version` is a hash of it, with the day and the days accepted.
-- `held_until` counts from the rule this person accepted, never from the one the agency has now.
+- `held_until` counts from the rule this person accepted, never from the one the agency has now. A held deal always has it (CHECK): without an acceptance on record, which no path of the API allows, the whole departure is refused (409) and nothing changes.
 - The person is never told what they could not already see: a deal they do not open has no title, and what stays without them seeing it is left out.
 - Without `customer:read_all`, a deal the person does not open is not counted nor listed among those that go: a count would already say that a colleague has a deal with their customer.
 - **Known limit:** `version` also changes when a deal the person does not open changes, or when a colleague attaches a file to it or to the customer. It says neither which nor what, and confirming the departure needs it.
 - The lists have limits (100 deals held, 100 to contest, 100 held customers with 20 other deals each, 20 closed deals per customer) and come with the total. The other deals of a held customer come once per customer, never once per held deal.
 - The owner has no departure (403). Owner and admin see the summary of someone else, not the customers one by one.
+
+## The end of a hold
+
+`infra/database/departure_hold.rs`, turned off: nobody leaves an agency yet, and nothing starts the routine.
+
+- A hold ends when the deal is closed or lost, when owner or admin release it (`POST /deals/{id}/release`), or the day after `held_until` (`ExpireHoldsUseCase`). Moving the deal, or changing the proposal, ends nothing. After the last day the deal no longer closes, even if the routine has not run.
+- Closed in time, the deal stays, also when it is reopened later. Lost, released or expired, it leaves if it followed the broker at the departure (`follows_the_broker`), and stays if it is of the agency.
+- A customer leaves when no other deal of the same departure holds them, in the same transaction. `left_at` is the time of that moment.
+- **Locks:** customers, then the stage, the deal and `departure_deals`, as in every write of a deal. That is what gives a closing and the end of the term at the same instant one result.
+- **Confirmation:** closing, losing or releasing a held deal that takes a customer or the deal itself out of the agency needs `confirms_departure`; without it, 422 and nothing changes. The deal says so before, in `hold.customer_leaves` (who, in `leaving_contact_ids`) and `hold.deal_leaves`. With two held deals of the same customer, losing one takes only that deal. Closing never takes the deal. When everything stays, nothing is asked.
+- **Shown:** `held_until` in the board and in the list; `hold` in the deal and in the customer, with the last day and the name of who left. Everybody who opens the deal or the customer sees it.
+- **Another deal** (409): a held customer enters no other deal, neither a new one nor one that exists. The exception is what the person sends by the form of the site: it never finds the customer of a broker, so it registers a new one, of the agency, with a deal of their own.
+- **During the hold** (409): removing the customer, the deal or a file of the broker, emptying a block, merging, anonymizing without a request, and a request to change who brought them.
+- **Known limits:** `hold.customer_leaves` false may tell that the customer has another held deal, which the reader does not see. And a departure recorded between `hold_customers` and the lock of the deal may make Postgres refuse one of the two: the person repeats it.
+- What each deal became is in `status` (`left`, `closed`, `stayed`), and why in `ended_as`.
 
 ## A customer who left, in the deals that stay
 

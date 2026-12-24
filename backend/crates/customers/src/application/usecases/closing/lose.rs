@@ -14,6 +14,7 @@ pub struct LoseDealRequest {
     pub version: i64,
     pub reason: LossReason,
     pub text: Option<String>,
+    pub confirms_departure: bool,
 }
 
 pub struct LoseDealResponse {
@@ -96,6 +97,7 @@ impl LoseDealUseCase {
             &after,
         )?];
         let outcome = DealOutcome {
+            actor,
             before: &before,
             after: &after,
             change: HistoryChange::DealLost {
@@ -105,6 +107,7 @@ impl LoseDealUseCase {
             checked_contacts: Vec::new(),
             events: &events,
             requests: None,
+            confirms_departure: request.confirms_departure,
         };
         self.deal_repository
             .conclude(actor.into(), outcome, actor.user_id())

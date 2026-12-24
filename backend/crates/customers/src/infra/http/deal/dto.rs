@@ -117,6 +117,10 @@ pub struct DealCardDto {
     assignees: Vec<AssigneeDto>,
     checklist: ChecklistCountDto,
     possible_duplicate: bool,
+    /// Only while the deal stays because of a broker who left the agency: the last day.
+    #[schema(format = Date)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    held_until: Option<String>,
     is_late: bool,
     #[schema(example = 9)]
     stopped_days: Option<i64>,
@@ -149,6 +153,7 @@ impl From<CardView> for DealCardDto {
                 total: card.checklist_total,
             },
             possible_duplicate: card.possible_duplicate,
+            held_until: card.held_until.map(|date| date.to_string()),
             is_late: view.is_late,
             stopped_days: view.stopped_days,
             updated_at: card.updated_at,
@@ -224,6 +229,10 @@ struct DealPartyDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     access: Option<PartyAccessDto>,
     is_main: bool,
+    /// When this customer left the agency with the broker who brought them. Null for everybody else.
+    #[serde(with = "iso_date::option")]
+    #[schema(value_type = Option<String>, format = Date)]
+    left_on: Option<Date>,
 }
 
 #[derive(Clone, Copy, Serialize, ToSchema)]
@@ -353,6 +362,25 @@ pub struct DealDto {
     updated_at: OffsetDateTime,
     /// The open requests to erase a customer of this deal that closing it holds for 5 years. Not empty: warn before the reader closes it, and send the ids back in the closing.
     erasure_request_ids: Vec<Uuid>,
+    /// Only while the deal stays because of a broker who left the agency.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hold: Option<DealHoldDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct DealHoldDto {
+    /// The last day the deal can close. The day after, it is not held any more.
+    #[serde(with = "iso_date")]
+    until: Date,
+    /// Who left the agency.
+    broker_name: Option<String>,
+    /// Closing it, marking it lost or releasing it takes a customer out of the agency: warn, and send confirms_departure.
+    customer_leaves: bool,
+    /// The customers of this deal who leave the agency when its hold ends.
+    leaving_contact_ids: Vec<Uuid>,
+    /// Marking it lost, releasing it or the end of the term takes the deal out of the agency, also when the customer
+    /// stays for another held deal: warn, and send confirms_departure. Closing never does.
+    deal_leaves: bool,
 }
 
 impl From<DealView> for DealDto {
@@ -364,6 +392,7 @@ impl From<DealView> for DealDto {
             shows_fee,
             shows_contract,
             is_in_agency,
+            hold,
         } = view;
         let days_to_close = detail.days_to_close();
         let (closed_on, loss_reason) = ended(detail.deal.data().ending);
@@ -376,6 +405,7 @@ impl From<DealView> for DealDto {
             whatsapp: detail.whatsapp.map(|value| value.as_e164().to_string()),
             access: is_in_agency.then(|| detail.has_full_access.into()),
             is_main: main == Some(detail.party.contact_id),
+            left_on: detail.left_on,
         };
         Self {
             id: detail.deal.id(),
@@ -406,6 +436,13 @@ impl From<DealView> for DealDto {
             created_at: detail.created_at,
             updated_at: card.card.updated_at,
             erasure_request_ids: detail.erasure_request_ids,
+            hold: hold.zip(detail.hold).map(|(shown, hold)| DealHoldDto {
+                until: shown.until,
+                broker_name: shown.broker_name,
+                customer_leaves: hold.customer_leaves,
+                leaving_contact_ids: hold.leaving_contact_ids,
+                deal_leaves: hold.deal_leaves,
+            }),
         }
     }
 }

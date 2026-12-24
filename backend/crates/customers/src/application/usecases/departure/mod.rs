@@ -4,7 +4,9 @@ pub mod clean_up;
 pub mod copy;
 pub mod customer;
 pub mod customers;
+pub mod expire;
 pub mod preview;
+pub mod release;
 pub mod tell;
 pub mod wait;
 
@@ -43,6 +45,23 @@ async fn copy_checked(
         ));
     }
     Ok(Some(sha256.as_ref().to_vec()))
+}
+
+/// Shown to who works on what a broker who left still holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HoldShown {
+    pub until: Date,
+    pub broker_name: Option<String>,
+}
+
+impl HoldShown {
+    pub fn new(until: Date, user_id: Uuid, members: &[Member]) -> Self {
+        let broker = members.iter().find(|member| member.user_id == user_id);
+        Self {
+            until,
+            broker_name: broker.map(|member| member.name.clone()),
+        }
+    }
 }
 
 /// Without `member_id`, or with their own, who asks. The owner never leaves.

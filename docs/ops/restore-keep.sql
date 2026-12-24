@@ -275,12 +275,17 @@ DO $$ BEGIN
             DELETE FROM customers.departure_packages;
             DELETE FROM customers.departure_follow_ups;
         END IF;
+        IF to_regclass('customers.departure_settlements') IS NOT NULL THEN
+            DELETE FROM customers.departure_contests;
+            DELETE FROM customers.departure_commissions;
+            DELETE FROM customers.departure_settlements;
+        END IF;
         DELETE FROM customers.departure_files;
         DELETE FROM customers.departure_fields;
         DELETE FROM customers.departure_deals;
         DELETE FROM customers.departure_contacts;
         DELETE FROM customers.departures;
-        INSERT INTO customers.departures SELECT * FROM was_customers.departures;
+        CALL pg_temp.replace_rows('customers.departures');
         INSERT INTO customers.departure_contacts
         SELECT w.* FROM was_customers.departure_contacts w JOIN customers.contacts c ON c.id = w.contact_id;
         INSERT INTO customers.departure_fields
@@ -288,10 +293,13 @@ DO $$ BEGIN
         INSERT INTO customers.departure_files
         SELECT w.* FROM was_customers.departure_files w JOIN customers.contacts c ON c.id = w.contact_id
           JOIN customers.contact_documents d ON d.id = w.document_id;
-        INSERT INTO customers.departure_deals
-        SELECT w.* FROM was_customers.departure_deals w JOIN customers.deals d ON d.id = w.deal_id;
+        CALL pg_temp.replace_rows('customers.departure_deals', 'w.deal_id IN (SELECT id FROM customers.deals)');
     END IF;
 END $$;
+-- Whole, also of a deal the backup does not have.
+CALL pg_temp.replace_rows('customers.departure_settlements');
+CALL pg_temp.replace_rows('customers.departure_commissions');
+CALL pg_temp.replace_rows('customers.departure_contests');
 CALL pg_temp.replace_rows('customers.departure_follow_ups', 'w.follow_up_id IN (SELECT id FROM customers.follow_ups)');
 -- Whole, also of a customer the backup does not have: the package does not depend on the original.
 CALL pg_temp.replace_rows('customers.departure_packages');
@@ -412,6 +420,10 @@ SELECT DISTINCT 'person taken out of a deal after the backup', t.deal_id FROM cu
   JOIN was_customers.contacts wc ON wc.id = c.id
  WHERE d.deleted_at IS NULL AND c.deleted_at IS NULL AND wc.merged_into_id IS NULL AND NOT EXISTS (
     SELECT 1 FROM was_customers.deal_parties w WHERE w.deal_id = t.deal_id AND w.contact_id = t.contact_id)
+UNION ALL
+SELECT 'held deal closed after the backup', w.deal_id FROM was_customers.departure_deals w
+  JOIN was_customers.deals wd ON wd.id = w.deal_id JOIN customers.deals d ON d.id = w.deal_id
+ WHERE w.status = 'closed' AND wd.closing_id IS NOT NULL AND d.closing_id IS NULL
 UNION ALL
 SELECT 'deal left without anyone', d.id FROM customers.deals d
  WHERE d.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM customers.deal_parties p WHERE p.deal_id = d.id);

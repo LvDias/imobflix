@@ -25,6 +25,7 @@ pub struct CloseDealRequest {
     pub fee: Option<Fee>,
     pub closed_on: Option<Date>,
     pub erasure_request_ids: Vec<Uuid>,
+    pub confirms_departure: bool,
 }
 
 pub enum ClosingAttempt {
@@ -155,6 +156,7 @@ impl CloseDealUseCase {
         let people = self.members.list(workspace_id).await?.into();
         let audit = |change| erasure_request_event(actor, "deal_closed", change);
         let outcome = DealOutcome {
+            actor,
             before,
             after: &after,
             change: HistoryChange::DealClosed { sale_value_cents },
@@ -168,6 +170,7 @@ impl CloseDealUseCase {
                 shown: request.erasure_request_ids,
                 audit: &audit,
             }),
+            confirms_departure: request.confirms_departure,
         };
         self.deal_repository
             .conclude(actor.into(), outcome, actor.user_id())

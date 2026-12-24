@@ -11,6 +11,7 @@ use crate::application::scope::Scope;
 use crate::enterprise::entities::{Deal, HistoryChange};
 use crate::enterprise::value_objects::Placement;
 use crate::infra::database::deals::{self, DealUpdate};
+use crate::infra::database::departure_hold::{self, HoldEnd};
 use crate::infra::database::postgres_erasure_request_repository::changes_of;
 use crate::infra::database::{contacts, erasure_closings, leads, places};
 
@@ -153,14 +154,28 @@ impl DealRepository for PostgresDealRepository {
         author_id: Uuid,
     ) -> Result<(), UseCaseError> {
         let DealOutcome {
+            actor,
             before,
             after,
             change,
             checked_contacts,
             events,
             requests,
+            confirms_departure,
         } = outcome;
+        let ends_as = match change {
+            HistoryChange::DealClosed { .. } => Some(HoldEnd::Closed),
+            HistoryChange::DealLost { .. } => Some(HoldEnd::Lost),
+            _ => None,
+        };
         let mut tx = membership::begin(&self.pool, scope, &[]).await?;
+        if ends_as.is_some() {
+            departure_hold::hold_customers(&mut tx, before.workspace_id(), before.id()).await?;
+        }
+        if ends_as == Some(HoldEnd::Closed) {
+            let deal = (before.workspace_id(), before.id());
+            departure_hold::refuse_after_the_term(&mut tx, deal, clock::now()).await?;
+        }
         if requests.is_some() {
             erasure_closings::hold_contacts(&mut tx, before.workspace_id(), before.id()).await?;
         }
@@ -204,6 +219,11 @@ impl DealRepository for PostgresDealRepository {
             for change in changes_of(&mut tx, &ids).await? {
                 outbox::publish(&mut tx, &audit(change)?).await?;
             }
+        }
+        if let Some(how) = ends_as {
+            let left =
+                departure_hold::end(&mut tx, actor, before.id(), None, how, clock::now()).await?;
+            departure_hold::refuse_unconfirmed(left, confirms_departure)?;
         }
         tx.commit().await?;
         Ok(())
