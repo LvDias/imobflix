@@ -5,6 +5,7 @@ use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::closing_owners;
 use super::hold_facts;
 use super::owned_properties::OwnedProperties;
 use super::owner_notices::tell_member;
@@ -72,7 +73,8 @@ fn counts(is_same: &str) -> String {
     )
 }
 
-/// The day the last deal of this person closed, also of deals they were taken out of afterwards.
+/// The day the last deal of this person closed, also of deals they were taken out of afterwards
+/// and of properties they owned at the time.
 pub async fn last_closing(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -90,6 +92,7 @@ pub async fn last_closing(
     let of_deal = counts("h.closing_id = d.closing_id");
     let of_record = counts("h.deal_id = a.deal_id AND h.recorded_at = a.occurred_at");
     let of_past = counts("h.deal_id = closed.deal_id AND h.recorded_at = closed.occurred_at");
+    let of_owner = closing_owners::days_of(3);
     Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT max(day) FROM ( \
              SELECT coalesce(CASE WHEN {of_deal} THEN d.closed_on END, (SELECT max(a.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date \
@@ -102,7 +105,8 @@ pub async fn last_closing(
              AND closed.deal_id = gone.deal_id AND closed.kind = 'deal_closed' \
              AND closed.occurred_at <= gone.occurred_at \
              AND ($5 IS NULL OR closed.occurred_at <= $5) AND {of_past} \
-             WHERE gone.workspace_id = $1 AND gone.contact_id = $3 AND gone.kind = 'party_removed') AS closings"
+             WHERE gone.workspace_id = $1 AND gone.contact_id = $3 AND gone.kind = 'party_removed' \
+             UNION ALL {of_owner}) AS closings"
         )))
         .bind(workspace_id)
         .bind(deal_ids)

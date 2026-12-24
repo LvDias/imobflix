@@ -60,7 +60,7 @@ fn command_of(guide: &str) -> &str {
     &guide[start..end]
 }
 
-async fn empty_database(pool: &PgPool) -> (String, PgPool) {
+pub(super) async fn empty_database(pool: &PgPool) -> (String, PgPool) {
     let name = format!("restored_{}", Uuid::now_v7().simple());
     run(pool, &format!("CREATE DATABASE {name}")).await;
     let options = (*pool.connect_options()).clone().database(&name);

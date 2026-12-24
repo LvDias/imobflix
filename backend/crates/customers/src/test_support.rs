@@ -140,6 +140,8 @@ pub fn registered_property() -> RegisteredProperty {
         version: 3,
         code: "IM-0001".into(),
         is_removed: false,
+        is_anonymized: false,
+        owner_ids: Vec::new(),
         is_for_sale: true,
         title: "Apartamento de 3 quartos, Setor Bueno".into(),
         property_use: Some(PropertyUse::Residential),

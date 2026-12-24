@@ -163,4 +163,26 @@ impl PropertyLock for InMemoryPropertyDirectory {
             Err(UseCaseError::Conflict("property".into()))
         }
     }
+
+    async fn owners(
+        &self,
+        _: &mut PgConnection,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Vec<Uuid>, UseCaseError> {
+        let found = self
+            .properties
+            .iter()
+            .find(|(of, property)| *of == workspace_id && property.id == id);
+        Ok(found.map_or_else(Vec::new, |(_, property)| property.owner_ids.clone()))
+    }
+
+    async fn hold_owners(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Vec<Uuid>, UseCaseError> {
+        self.owners(conn, workspace_id, id).await
+    }
 }

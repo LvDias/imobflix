@@ -316,11 +316,17 @@ struct LinkedPropertyDto {
     #[schema(example = "IM-0042")]
     code: String,
     is_removed: bool,
+    /// The property has owners and none of them is in the deal. Closing it like this is allowed, after a warning.
+    lacks_owner_in_deal: bool,
 }
 
-impl From<RegisteredProperty> for LinkedPropertyDto {
-    fn from(property: RegisteredProperty) -> Self {
+impl LinkedPropertyDto {
+    fn new(property: RegisteredProperty, parties: &[DealParty]) -> Self {
         Self {
+            lacks_owner_in_deal: !property.owner_ids.is_empty()
+                && !parties
+                    .iter()
+                    .any(|party| property.owner_ids.contains(&party.contact_id)),
             id: property.id,
             code: property.code,
             is_removed: property.is_removed,
@@ -401,7 +407,8 @@ impl From<DealView> for DealDto {
             id: detail.deal.id(),
             version: detail.deal.version(),
             stage_id: data.stage_id,
-            linked_property: linked_property.map(Into::into),
+            linked_property: linked_property
+                .map(|property| LinkedPropertyDto::new(property, &data.parties)),
             property_title: data.property.title,
             development: data.property.development,
             floor_plan: data.property.floor_plan,

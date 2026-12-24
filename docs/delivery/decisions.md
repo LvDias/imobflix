@@ -239,7 +239,9 @@ Taken by the developer of the task; reversible:
 - **Linking replaces title, use and type, also when they were typed.** A lot or a rural property leaves the use empty. Development and floor plan stay as they are, because a registered property does not have them yet.
 - **Taking the link away keeps the copied text.** Linking the same property again needs the link to be taken away first.
 - **A property for sale and for rent copies the sale price.**
-- **A property of any status may be linked:** the broker may be recording a deal that already happened.
+- **A property of any status may be linked:** the broker may be recording a deal that already happened. One emptied with an anonymized owner may not.
+- **Who owned a property when a deal linked to it closed is recorded in `customers.closing_owners`,** and never leaves by reopening the deal or by leaving the property. After reopening, the 5 years count from the day the closing was recorded, as for a party of the deal.
+- **For P3:** a closing recorded while there is a request to erase asks somebody else to confirm it only about the parties of the deal. Properties are closed to agencies, so today no owner has such a request. Before they open, the question has to reach the owners too.
 
 ## 2026-12-23 — Rule of the agency (T4)
 

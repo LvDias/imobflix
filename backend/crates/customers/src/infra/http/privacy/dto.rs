@@ -100,7 +100,7 @@ pub struct AnonymizeContactBody {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "closed_on and allowed_on come only with the code retention_period; every other 409 has the usual shape"
+    description = "closed_on, allowed_on and as_owner come only with the code retention_period; every other 409 has the usual shape"
 )]
 pub struct AnonymizeContactErrorBody {
     error: AnonymizeContactErrorDetail,
@@ -118,10 +118,13 @@ struct AnonymizeContactErrorDetail {
     #[serde(with = "iso_date")]
     #[schema(required = false)]
     allowed_on: Date,
+    /// The deal was of a property that was theirs, who may not have been in it.
+    #[schema(required = false)]
+    as_owner: bool,
 }
 
 impl AnonymizeContactErrorBody {
-    pub fn retained(closed_on: Date, allowed_on: Date) -> Self {
+    pub fn retained(closed_on: Date, allowed_on: Date, as_owner: bool) -> Self {
         Self {
             error: AnonymizeContactErrorDetail {
                 code: "retention_period",
@@ -129,6 +132,7 @@ impl AnonymizeContactErrorBody {
                 field: None,
                 closed_on,
                 allowed_on,
+                as_owner,
             },
         }
     }
@@ -438,6 +442,16 @@ pub struct ContactExportDto {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     properties: Vec<ExportedDto<ExportedPropertyDto>>,
+    /// The closings of a deal about a property that was theirs at the time, which keep the data for 5 years.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    closings_as_owner: Vec<ExportedOwnerClosingDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ExportedOwnerClosingDto {
+    #[serde(with = "iso_date")]
+    closed_on: Date,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -616,6 +630,11 @@ impl From<ContactExport> for ContactExportResponse {
                 kept_values: export.kept_values.into_iter().map(Into::into).collect(),
                 files_of_removed_deals: export.files_of_removed_deals,
                 properties: exported(export.properties, Into::into),
+                closings_as_owner: export
+                    .closings_as_owner
+                    .into_iter()
+                    .map(|closed_on| ExportedOwnerClosingDto { closed_on })
+                    .collect(),
                 previous_contacts: export
                     .previous_contacts
                     .into_iter()

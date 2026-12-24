@@ -26,6 +26,7 @@ impl PropertyDirectory for PropertiesOfDeals {
             version: property.version,
             code: property.code,
             is_removed: property.is_removed,
+            is_anonymized: property.is_anonymized,
             is_for_sale: property.is_for_sale,
             title: property.title,
             property_use: property
@@ -36,6 +37,7 @@ impl PropertyDirectory for PropertiesOfDeals {
                 }),
             property_type: property.category.into(),
             sale_price_cents: property.sale_price_cents,
+            owner_ids: property.owner_ids,
         }))
     }
 }
@@ -50,5 +52,24 @@ impl PropertyLock for PropertiesOfDeals {
         version: i64,
     ) -> Result<(), UseCaseError> {
         properties::hold_property(conn, workspace_id, id, version).await
+    }
+
+    /// Also with `PROPERTIES_ENABLED` off, as what was stored still belongs to someone.
+    async fn owners(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Vec<Uuid>, UseCaseError> {
+        properties::property_owners(conn, workspace_id, id).await
+    }
+
+    async fn hold_owners(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Vec<Uuid>, UseCaseError> {
+        properties::hold_property_owners(conn, workspace_id, id).await
     }
 }

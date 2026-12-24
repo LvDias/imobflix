@@ -19,6 +19,13 @@ const DECIDED: &[Decided] = &[
         goes_on_a_condition: "",
         stays: "author_id contact_id created_at deal_id deleted_at id updated_at version workspace_id",
     },
+    // Only of properties, which an agency does not have yet.
+    Decided {
+        table: "closing_owners",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "closing_id contact_id deal_id recorded_at workspace_id",
+    },
     Decided {
         table: "contact_data_facts",
         goes: "",

@@ -9,7 +9,9 @@ pub use enterprise::value_objects::BuildingUse;
 pub use infra::database::ownership::{
     OwnedProperty, OwnedPropertyData, erase_owner, export_owned, list_owned, move_owner, owns_any,
 };
-pub use infra::database::{DealCopy, OwnerLock, deal_copy, hold_property};
+pub use infra::database::{
+    DealCopy, OwnerLock, deal_copy, hold_property, hold_property_owners, property_owners,
+};
 pub use infra::http::{ApiDoc, router};
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {

@@ -61,10 +61,11 @@ These functions take a connection, so that an area composes them in its own tran
 
 - **`property_id` in `POST /deals` and `PATCH /deals/{id}`** copies title, use and type, and the price only into an empty value. A field sent in the same request wins over the copy. Sending the id the deal already has copies nothing again; `null` takes the link away and keeps the text.
 - **It is a copy.** Changing, removing or anonymizing the property rewrites no deal, and closing or reopening a deal changes no property. In a closed deal the link is locked with the rest of the property (409 `refused`).
-- **Refused with 422 on `property_id`,** with the same words, when the property is of another account, removed or does not exist, and in an agency or with properties turned off. One only for rent has its own words. Without `property:read`: 403.
-- `GET /deals/{id}` has `linked_property` (`id`, `code`, `is_removed`), null for who does not see properties.
+- **Refused with 422 on `property_id`,** with the same words, when the property is of another account, removed, emptied with an anonymized owner or does not exist, and in an agency or with properties turned off. One only for rent has its own words. Without `property:read`: 403.
+- `GET /deals/{id}` has `linked_property` (`id`, `code`, `is_removed`, `lacks_owner_in_deal`), null for who does not see properties, and also when the property is not in the database, as after a restore.
 - **The deals of a property** are `GET /deals?property_id=`, with the scope of every list of deals. With `stage_id` of the closed stage, `meta.total` says whether one closed.
-- The owner of the property never enters the deal by itself.
+- The owner of the property never enters the deal by itself. `lacks_owner_in_deal` says that the property has owners and none is in the deal: closing it warns and does not block.
+- **Closing records who owns the property at that moment** (`closing_owners`), and keeps their data for 5 years (`customers-privacy.md`), also with `PROPERTIES_ENABLED` off. The owners are held with the other contacts, before the deal. If they changed meanwhile, 409 `conflict` and nothing is closed.
 - `customers` knows `properties` only by `PropertyDirectory` and `PropertyLock`, implemented in `app/src/deal_properties.rs`. The lock is taken after the contacts and the deal, at the version that was copied: if the property changed meanwhile, 409 `conflict` and nothing is written.
 
 ## Files (C4)

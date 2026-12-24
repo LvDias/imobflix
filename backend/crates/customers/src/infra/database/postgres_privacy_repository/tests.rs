@@ -42,6 +42,10 @@ const TREATED: &[(&str, &str)] = &[
         "amount_cents author_id body contact_id created_at deal_id deleted_at details id kind occurred_at updated_at version workspace_id",
     ),
     (
+        "closing_owners",
+        "closing_id contact_id deal_id recorded_at workspace_id",
+    ),
+    (
         "contact_data_facts",
         "block contact_id kept_value member_id recorded_at replaced_at workspace_id",
     ),
@@ -711,7 +715,13 @@ async fn a_closing_holds_the_data_for_five_years_also_through_a_merge(pool: PgPo
     let last_day = datetime!(2031-12-22 02:59 UTC);
     for now in [NOW, last_day] {
         let refused = anonymize(&repository, &kept, now).await.unwrap();
-        assert_eq!(refused, AnonymizeResult::Retained { closed_on });
+        assert_eq!(
+            refused,
+            AnonymizeResult::Retained {
+                closed_on,
+                as_owner: false
+            }
+        );
     }
     assert_eq!(dump(&pool, workspace_id).await, before);
 
@@ -1062,7 +1072,13 @@ async fn a_reopened_deal_still_holds_the_data_from_its_last_closing(pool: PgPool
 
     let closed_on = date!(2026 - 12 - 22);
     let refused = anonymize(&repository, &ana, NOW).await.unwrap();
-    assert_eq!(refused, AnonymizeResult::Retained { closed_on });
+    assert_eq!(
+        refused,
+        AnonymizeResult::Retained {
+            closed_on,
+            as_owner: false
+        }
+    );
     let allowed = datetime!(2031-12-22 03:00 UTC);
     let done = anonymize(&repository, &ana, allowed).await.unwrap();
     assert!(matches!(done, AnonymizeResult::Anonymized(_)));

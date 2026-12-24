@@ -40,6 +40,7 @@ mod assistant_locks;
 mod assistant_reading;
 mod assistant_settings;
 mod busy_tables;
+mod closing_owners;
 mod commissions;
 mod customer_labels;
 mod customer_ownership;

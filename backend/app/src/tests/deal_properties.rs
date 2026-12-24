@@ -3,7 +3,7 @@ use super::*;
 
 const BEFORE_THE_LINK: i64 = 20261225120000;
 
-async fn deal(router: &Router, session: &str, body: Value) -> (u16, Value) {
+pub(super) async fn deal(router: &Router, session: &str, body: Value) -> (u16, Value) {
     call(router, session, "POST", "/api/deals", body).await
 }
 
@@ -11,13 +11,22 @@ async fn change(router: &Router, session: &str, uri: &str, body: Value) -> (u16,
     call(router, session, "PATCH", uri, body).await
 }
 
-async fn read(router: &Router, session: &str, uri: &str) -> Value {
+pub(super) async fn read(router: &Router, session: &str, uri: &str) -> Value {
     let (status, answer) = get_as(router, session, uri).await;
     assert_eq!(status, 200, "{uri}: {answer}");
     answer
 }
 
-fn buyer() -> Value {
+pub(super) fn close(deal: &str, version: i64) -> (&'static str, String, Value) {
+    let body = json!({
+        "version": version, "property_title": "Apartamento de 3 quartos, Setor Bueno",
+        "sale_value_cents": 34_000_000, "fee": { "amount_cents": 910_000 },
+        "closed_on": "2026-12-20",
+    });
+    ("POST", format!("{deal}/close"), body)
+}
+
+pub(super) fn buyer() -> Value {
     json!({
         "name": "Cliente Inventado", "whatsapp": "62900000009", "rg": "1234567",
         "document": { "type": "cpf", "value": "39053344705" },
@@ -47,7 +56,8 @@ async fn from_the_registration_of_a_flat_to_its_sale(pool: PgPool) {
     assert_eq!(status, 201, "{created}");
     let uri = format!("/api/deals/{}", created["data"]["id"].as_str().unwrap());
     let copied = read(&router, &session, &uri).await["data"].clone();
-    let link = json!({ "id": flat, "code": "IM-0001", "is_removed": false });
+    let link =
+        json!({ "id": flat, "code": "IM-0001", "is_removed": false, "lacks_owner_in_deal": true });
     assert_eq!(copied["linked_property"], link);
     assert_eq!(
         copied["property_title"],
@@ -71,12 +81,8 @@ async fn from_the_registration_of_a_flat_to_its_sale(pool: PgPool) {
     assert_eq!(status, 200, "{answer}");
     assert_eq!(read(&router, &session, &uri).await["data"], copied);
 
-    let close = json!({
-        "version": 1, "property_title": copied["property_title"], "sale_value_cents": 34_000_000,
-        "fee": { "amount_cents": 910_000 }, "closed_on": "2026-12-20",
-    });
-    let closing = format!("{uri}/close");
-    let (status, answer) = call(&router, &session, "POST", &closing, close).await;
+    let (method, closing, body) = close(&uri, 1);
+    let (status, answer) = call(&router, &session, method, &closing, body).await;
     assert_eq!(status, 200, "{answer}");
     let closed = read(&router, &session, &uri).await["data"].clone();
     assert_eq!(closed["linked_property"], link);
@@ -212,50 +218,186 @@ async fn turned_off_or_in_an_agency_a_deal_has_no_registered_property(pool: PgPo
     assert_eq!(seen["linked_property"]["id"], *mine);
 }
 
-#[sqlx::test(migrations = false)]
-async fn a_property_changed_while_it_is_being_linked_is_not_copied(pool: PgPool) {
-    let app = app_role_pool(&pool).await;
-    let router = router(app.clone());
-    let session = Person::ana(&pool).await.sign_in(&router).await;
-    let flat = property(&router, &session, json!({})).await;
-    let card = json!({ "name": "Ana Cliente", "whatsapp": "62900000009" });
-    let (_, created) = deal(&router, &session, card).await;
-    let uri = format!("/api/deals/{}", created["data"]["id"].as_str().unwrap());
+/// What happens to a property while a deal is being linked to it.
+#[derive(Clone, Copy, Debug)]
+enum Change {
+    Edited,
+    Removed,
+    Anonymized,
+}
 
-    let mut erasing = pool.begin().await.unwrap();
-    sqlx::query("UPDATE properties.properties SET title = 'Imóvel', version = version + 1")
-        .execute(&mut *erasing)
-        .await
-        .unwrap();
-    let link = {
-        let (router, session, uri) = (router.clone(), session.clone(), uri.clone());
-        let body = json!({ "version": 1, "property_id": flat });
-        tokio::spawn(async move { change(&router, &session, &uri, body).await })
-    };
+pub(super) type Call = tokio::task::JoinHandle<(u16, Value)>;
+
+pub(super) fn spawn(
+    router: &Router,
+    session: &str,
+    method: &'static str,
+    uri: String,
+    body: Value,
+) -> Call {
+    let (router, session) = (router.clone(), session.to_string());
+    tokio::spawn(async move { call(&router, &session, method, &uri, body).await })
+}
+
+/// Until this many queries like this one wait for a lock.
+pub(super) async fn wait_for(pool: &PgPool, query: &str, expected: i64) {
     let waiting = "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() \
-                   AND wait_event_type = 'Lock' AND query LIKE '%properties.properties%FOR SHARE'";
+                   AND wait_event_type = 'Lock' AND query LIKE $1";
     for _ in 0..100 {
-        let count: i64 = sqlx::query_scalar(waiting).fetch_one(&pool).await.unwrap();
-        if count > 0 {
-            break;
+        let count: i64 = sqlx::query_scalar(waiting)
+            .bind(query)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        if count == expected {
+            return;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert!(!link.is_finished());
-    erasing.commit().await.unwrap();
+    panic!("nobody waits for {query}");
+}
 
-    let (status, answer) = link.await.unwrap();
-    assert_eq!(
-        (status, &answer["error"]["code"]),
-        (409, &json!("conflict"))
-    );
-    let seen = read(&router, &session, &uri).await["data"].clone();
-    assert_eq!(seen["linked_property"], Value::Null);
-    assert_eq!(
-        (&seen["version"], &seen["property_title"]),
-        (&json!(1), &Value::Null)
-    );
+#[sqlx::test(migrations = false)]
+async fn a_link_and_a_change_of_its_property_wait_for_each_other(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    for (round, (what, link_is_first)) in [Change::Edited, Change::Removed, Change::Anonymized]
+        .into_iter()
+        .flat_map(|what| [(what, false), (what, true)])
+        .enumerate()
+    {
+        let case = format!("{what:?}, link first: {link_is_first}");
+        let owner = json!({ "name": "Rui Inventado", "whatsapp": format!("6290000001{round}") });
+        let owner = contact(&router, &session, owner).await;
+        let flat = property(&router, &session, json!({})).await;
+        let set = set_owners(&router, &session, &flat, (1, &[&owner])).await;
+        assert_eq!(set.0, 200, "{case} {}", set.1);
+        let card = json!({ "name": "Ana Cliente", "whatsapp": format!("6290000002{round}") });
+        let (_, created) = deal(&router, &session, card).await;
+        let uri = format!("/api/deals/{}", created["data"]["id"].as_str().unwrap());
+
+        let linking = || {
+            let body = json!({ "version": 1, "property_id": flat });
+            spawn(&router, &session, "PATCH", uri.clone(), body)
+        };
+        let of_flat = format!("/api/properties/{flat}");
+        let changing = || match what {
+            Change::Edited => {
+                let mut body = properties::body();
+                body["version"] = json!(2);
+                body["district"] = json!("Centro");
+                spawn(&router, &session, "PATCH", of_flat.clone(), body)
+            }
+            Change::Removed => {
+                let uri = format!("{of_flat}?version=2");
+                spawn(&router, &session, "DELETE", uri, Value::Null)
+            }
+            Change::Anonymized => {
+                let uri = format!("/api/contacts/{owner}/anonymize");
+                let body = json!({ "name": "Rui Inventado" });
+                spawn(&router, &session, "POST", uri, body)
+            }
+        };
+        // Every write ends in the outbox: the first one stops there, still holding the property.
+        let mut outbox = pool.begin().await.unwrap();
+        sqlx::query("LOCK TABLE kernel.outbox IN EXCLUSIVE MODE")
+            .execute(&mut *outbox)
+            .await
+            .unwrap();
+        let first = if link_is_first { linking() } else { changing() };
+        wait_for(&pool, "%INSERT INTO kernel.outbox%", 1).await;
+        let second = if link_is_first { changing() } else { linking() };
+        wait_for(&pool, "%properties.properties%", 1).await;
+        outbox.commit().await.unwrap();
+        let (first, second) = (first.await.unwrap(), second.await.unwrap());
+
+        let (link, changed) = if link_is_first {
+            (first, second)
+        } else {
+            (second, first)
+        };
+        assert!([200, 204].contains(&changed.0), "{case} {changed:?}");
+        let seen = read(&router, &session, &uri).await["data"].clone();
+        if link_is_first {
+            assert_eq!(link.0, 200, "{case} {link:?}");
+            let is_removed = matches!(what, Change::Removed);
+            assert_eq!(seen["linked_property"]["id"], *flat, "{case}");
+            assert_eq!(seen["linked_property"]["is_removed"], is_removed, "{case}");
+            assert_eq!(seen["property_title"], "Apartamento, Setor Bueno", "{case}");
+        } else {
+            let code = &link.1["error"]["code"];
+            assert_eq!((link.0, code), (409, &json!("conflict")), "{case}");
+            assert_eq!(seen["linked_property"], Value::Null, "{case}");
+            let untouched = (&seen["version"], &seen["property_title"]);
+            assert_eq!(untouched, (&json!(1), &Value::Null), "{case}");
+        }
+
+        let version = seen["version"].clone();
+        let body = json!({ "version": version, "property_id": null });
+        let unlinked = change(&router, &session, &uri, body).await;
+        assert_eq!(unlinked.0, 200, "{case} {}", unlinked.1);
+        let version = read(&router, &session, &uri).await["data"]["version"].clone();
+        let body = json!({ "version": version, "property_id": flat });
+        let again = change(&router, &session, &uri, body).await;
+        let expected = if matches!(what, Change::Edited) {
+            200
+        } else {
+            422
+        };
+        assert_eq!(again.0, expected, "{case} {}", again.1);
+    }
     app.close().await;
+}
+
+/// The rows of the deal come back and the property does not: a deal has no foreign key to it.
+#[sqlx::test(migrations = false)]
+async fn after_going_back_a_deal_opens_without_the_property_that_did_not_come(pool: PgPool) {
+    let (current, before) = restore::empty_database(&pool).await;
+    migrate(&before).await.unwrap();
+    let ana = Person::ana(&before).await;
+    let session = ana.sign_in(&router(before.clone())).await;
+    let flat = property(&router(before.clone()), &session, json!({})).await;
+    let card = json!({ "name": "Ana Cliente", "whatsapp": "62900000009", "property_id": flat });
+    let (status, created) = deal(&router(before.clone()), &session, card).await;
+    assert_eq!(status, 201, "{created}");
+    let uri = format!("/api/deals/{}", created["data"]["id"].as_str().unwrap());
+    before.close().await;
+
+    let restored = format!("restored_{}", Uuid::now_v7().simple());
+    restore::run(
+        &pool,
+        &format!("CREATE DATABASE {restored} TEMPLATE {current}"),
+    )
+    .await;
+    let options = (*pool.connect_options()).clone().database(&restored);
+    let after = PgPoolOptions::new().connect_with(options).await.unwrap();
+    let gone = "DELETE FROM properties.price_changes; DELETE FROM properties.history; \
+                DELETE FROM properties.owners; DELETE FROM properties.properties;";
+    restore::run(&after, gone).await;
+    restore::run(&after, &restore::KEEP.replace("imobflix_before", &current)).await;
+
+    let back = router(after.clone());
+    let session = ana.sign_in(&back).await;
+    let seen = read(&back, &session, &uri).await["data"].clone();
+    assert_eq!(seen["linked_property"], Value::Null);
+    assert_eq!(seen["property_title"], "Apartamento, Setor Bueno");
+    let deals = read(&back, &session, "/api/deals").await;
+    assert_eq!(deals["meta"]["total"], 1);
+    let deals = read(&back, &session, &format!("/api/deals?property_id={flat}")).await;
+    assert_eq!(deals["meta"]["total"], 1);
+    let edited = json!({ "version": 1, "description": "Texto", "property_id": flat });
+    let edited = change(&back, &session, &uri, edited).await;
+    assert_eq!(edited.0, 200, "{}", edited.1);
+    let other = property(&back, &session, json!({ "district": "Centro" })).await;
+    let relinked = json!({ "version": 2, "property_id": other });
+    let relinked = change(&back, &session, &uri, relinked).await;
+    assert_eq!(relinked.0, 200, "{}", relinked.1);
+    let seen = read(&back, &session, &uri).await["data"].clone();
+    assert_eq!(seen["linked_property"]["id"], *other);
+    after.close().await;
+    restore::run(&pool, &format!("DROP DATABASE {restored} WITH (FORCE)")).await;
+    restore::run(&pool, &format!("DROP DATABASE {current} WITH (FORCE)")).await;
 }
 
 #[sqlx::test(migrations = false)]
