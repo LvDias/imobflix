@@ -893,7 +893,7 @@ async fn a_customer_removed_before_the_departure_is_anonymized_without_a_request
     let contest = json!({ "reason": "Ela não pediu", "is_attached": false });
     let (status, answer) = call(&router, &of_bia, "POST", &uri, contest).await;
     assert_eq!(status, 204, "{answer}");
-    let item = [fields[0], fields[1], ("block", b"profession")];
+    let item: [(&str, &[u8]); 3] = [fields[0], fields[1], ("block", b"profession")];
     let (status, answer) = erasure_requests::ask_to_erase(&router, &of_ana, of_item, &item).await;
     assert_eq!(status, 201, "{answer}");
     let anonymize = async |contact: Uuid, name: &str| {
@@ -1204,7 +1204,7 @@ async fn a_departure_and_a_card_moved_at_the_same_time_never_stop_each_other(poo
         .unwrap();
 }
 
-/// Broker of the request, who asked for it, and the closing that waits for an answer.
+/// A deal of `broker` closed after `manager` asked to erase: the customer, the request and the "yes".
 async fn open_question(router: &Router, broker: &str, manager: &str) -> (Uuid, Uuid, Value) {
     let contact = closing_questions::complete(router, broker, "52998224725").await;
     let sale = closing_questions::sale_of(router, broker, contact).await;
@@ -1293,11 +1293,9 @@ async fn the_last_person_who_can_answer_never_leaves_before_the_answer(pool: PgP
         release
     );
     let refused = [&first, &second].map(|left| matches!(left, Err(UseCaseError::Refused(_))));
-    let left = [&first, &second].map(|left| left.is_ok());
-    assert!(
-        refused != left && refused[0] != refused[1],
-        "{first:?} {second:?}"
-    );
+    let has_left = [&first, &second].map(|left| left.is_ok());
+    assert_ne!(refused[0], refused[1], "{first:?} {second:?}");
+    assert_eq!(has_left, refused.map(|refused| !refused));
 }
 
 #[sqlx::test(migrations = false)]

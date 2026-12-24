@@ -30,7 +30,7 @@ use crate::enterprise::entities::{
 };
 use crate::enterprise::value_objects::{DocumentKind, retention};
 
-const NOT_NEEDED: &str = "Este apagamento não precisa de pedido. Faça direto na ficha.";
+const NOT_NEEDED: &str = "Este apagamento não precisa de pedido. Faça direto na ficha ou, se o cliente foi removido, em Clientes removidos.";
 const BROKER_LEFT: &str =
     "Quem trouxe este cliente saiu da imobiliária. Ainda não dá para abrir este pedido.";
 const ANOTHER_IS_OPEN: &str =
