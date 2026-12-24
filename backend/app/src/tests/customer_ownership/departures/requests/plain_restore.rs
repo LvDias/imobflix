@@ -103,6 +103,14 @@ impl Asked {
         shown.collect()
     }
 
+    /// The first line of step 4.
+    async fn hides_who_was_erased(&self, current: &Asked) {
+        let hide = command_between("-c \"SELECT format('UPDATE customers.contacts", "\" \\");
+        for line in run(&current.pool, hide.trim_start_matches("-c \"")).await {
+            run(&self.pool, &line.get::<String, _>(0)).await;
+        }
+    }
+
     async fn dropped(self, current: &Asked) {
         let name = self.pool.connect_options();
         let name = name.get_database().unwrap();
@@ -339,10 +347,7 @@ async fn who_was_held_in_the_copy_is_erased_again_among_the_removed(pool: PgPool
     left.agency_settles(1).await;
     assert_eq!(current.copies().await, "agency false, waits 0");
 
-    let hide = command_between("-c \"SELECT format('UPDATE customers.contacts", "\" \\");
-    for line in run(&current.pool, hide.trim_start_matches("-c \"")).await {
-        run(&restored.pool, &line.get::<String, _>(0)).await;
-    }
+    restored.hides_who_was_erased(current).await;
     let contact = left.contact;
     let expected = [
         format!("erased, held in the copy {contact}"),
@@ -362,4 +367,139 @@ async fn who_was_held_in_the_copy_is_erased_again_among_the_removed(pool: PgPool
     erasure_requests::days_later(&restored.app, 11).await;
     assert_eq!(restored.copies().await, "agency false, waits 0");
     restored.dropped(current).await;
+}
+
+/// The request was made and agreed after the copy, so who left records it again.
+#[sqlx::test(migrations = false)]
+async fn who_was_erased_by_a_request_passed_on_is_erased_again_by_another(pool: PgPool) {
+    let current = Asked::begin(pool, 1).await;
+    current.copy().await;
+    let restored = current.backup().await;
+    let contact = "SELECT contact_id::text FROM customers.departure_contacts";
+    let contact = text(&current.pool, contact).await;
+    current.is_agreed(&contact).await;
+    current.broker_requests(0).await;
+    assert_eq!(current.copies().await, "agency false, waits 1");
+
+    restored.hides_who_was_erased(&current).await;
+    let expected = [
+        format!("erased, passed on by the broker {contact}"),
+        "CHECKED".to_owned(),
+    ];
+    assert_eq!(restored.checks_who_left(&current).await, expected);
+    assert_eq!(restored.copies().await, "agency true, waits 1");
+    restored.is_agreed(&contact).await;
+    restored.broker_requests(0).await;
+    assert_eq!(restored.copies().await, "agency false, waits 1");
+    restored.dropped(&current).await;
+}
+
+/// Answered after the copy, before the package that the erasure waits for.
+#[sqlx::test(migrations = false)]
+async fn who_was_still_to_be_erased_in_the_agency_is_shown(pool: PgPool) {
+    let current = Asked::begin(pool, 1).await;
+    let restored = current.backup().await;
+    current.ask_to_erase(CPFS[0]).await;
+    let done = json!({ "answer": "done", "current_password": PASSWORD });
+    let (status, answer) = current.answer(&current.people[1], done).await;
+    assert_eq!(status, 204, "{answer}");
+    assert_eq!(current.copies().await, "agency true, waits 0");
+
+    let contact = "SELECT contact_id::text FROM customers.departure_contacts";
+    let contact = text(&current.pool, contact).await;
+    let expected = [
+        format!("not erased yet, asked in the agency {contact}"),
+        "CHECKED".to_owned(),
+    ];
+    assert_eq!(restored.checks_who_left(&current).await, expected);
+    restored.ask_to_erase(CPFS[0]).await;
+    restored.dropped(&current).await;
+}
+
+/// Released and answered after the copy, before the routine of the agency.
+#[sqlx::test(migrations = false)]
+async fn who_was_held_in_the_copy_and_still_to_be_erased_is_shown(pool: PgPool) {
+    let before = Before {
+        is_held: true,
+        ..Before::default()
+    };
+    let left = Left::begin(pool, before).await;
+    let current = &left.asked;
+    let restored = current.backup().await;
+    let (status, answer) = left.release().await;
+    assert_eq!(status, 204, "{answer}");
+    let done = json!({ "answer": "done", "current_password": PASSWORD });
+    let (status, answer) = current.answer(left.bia(), done).await;
+    assert_eq!(status, 204, "{answer}");
+    assert_eq!(current.copies().await, "agency true, waits 0");
+
+    let contact = left.contact;
+    let expected = [
+        format!("not erased yet, held in the copy {contact}"),
+        "CHECKED".to_owned(),
+    ];
+    assert_eq!(restored.checks_who_left(current).await, expected);
+    // Still in Clientes, where the agency asks again.
+    run(&restored.pool, close_what_nobody_can_check()).await;
+    let (status, answer) =
+        erasure_requests::ask_to_erase(&restored.router, &restored.of_ana, contact, &fields(None))
+            .await;
+    assert_eq!(status, 201, "{answer}");
+    restored.dropped(current).await;
+}
+
+/// In the copy one of the two had already arrived. The other one was erased later, while waiting.
+#[sqlx::test(migrations = false)]
+async fn a_deal_that_had_arrived_in_the_copy_is_emptied_with_the_last_who_waits(pool: PgPool) {
+    let (current, arrived, number) = two_of_a_deal(pool).await;
+    // Without the file, the arrival of who has it fails and runs again later.
+    let (folder, key): (Uuid, String) = sqlx::query_as(
+        "SELECT p.departure_id, f.storage_key FROM customers.departure_package_files f \
+         JOIN customers.departure_packages p ON p.id = f.package_id",
+    )
+    .fetch_one(&current.pool)
+    .await
+    .unwrap();
+    let storage = &current.context.storage;
+    let bytes = storage.read(folder, &key).await.unwrap().unwrap();
+    storage.delete(folder, &key).await.unwrap();
+    current.arrive().await;
+    storage
+        .put(folder, &key, bytes, "application/pdf")
+        .await
+        .unwrap();
+    let who = "SELECT p.contact_id::text FROM customers.arrivals a \
+         JOIN customers.departure_packages p ON p.id = a.package_id";
+    assert_eq!(text(&current.pool, who).await, arrived.to_string());
+    let deals = "SELECT format('%s with content, %s arrived', count(content), count(arrived_as)) \
+         FROM customers.departure_package_deals";
+    assert_eq!(
+        text(&current.pool, deals).await,
+        "1 with content, 1 arrived"
+    );
+    let restored = current.backup().await;
+
+    let other = CPFS[usize::from(number == CPFS[0])];
+    current.ask_to_erase(other).await;
+    let done = json!({ "answer": "done", "current_password": PASSWORD });
+    let (status, answer) = current.answer(&current.people[1], done).await;
+    assert_eq!(status, 204, "{answer}");
+    assert_eq!(
+        text(&restored.pool, deals).await,
+        "1 with content, 1 arrived"
+    );
+    for _ in 0..2 {
+        restored.checks_who_left(&current).await;
+        assert_eq!(
+            text(&restored.pool, deals).await,
+            "0 with content, 1 arrived"
+        );
+    }
+    assert_eq!(
+        text(&current.pool, deals).await,
+        "0 with content, 1 arrived"
+    );
+    restored.arrive().await;
+    assert_eq!(text(&restored.pool, ARRIVED).await, "1");
+    restored.dropped(&current).await;
 }
