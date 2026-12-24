@@ -6,26 +6,27 @@ import { useId, useRef } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { Button } from "@/components/ui/button";
-import { isLate } from "@/features/customers/shared/components/dates";
 import { FollowUpItem } from "@/features/customers/shared/components/follow-up-item";
 import { NewFollowUpButton, type FollowUp } from "@/features/customers/shared/components/follow-ups";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { useHasNoContacts } from "@/features/customers/shared/api/use-no-contacts";
 import { useCurrentUser } from "@/lib/session";
-import type { useFollowUpsUntilToday, useNextFollowUps } from "../api/use-agenda";
+import type { useLateFollowUps, useNextFollowUps, useTodayFollowUps } from "../api/use-agenda";
 import { listClass } from "@/features/customers/shared/components/list-class";
 import { LoadMore } from "@/features/customers/shared/components/load-more";
 
 export function FollowUpsView({
-  untilToday,
+  late,
+  today,
   next,
   filtered,
   unassigned,
   inAgency,
   onShowMine,
 }: {
-  untilToday: ReturnType<typeof useFollowUpsUntilToday>;
+  late: ReturnType<typeof useLateFollowUps>;
+  today: ReturnType<typeof useTodayFollowUps>;
   next: ReturnType<typeof useNextFollowUps>;
   filtered: boolean;
   unassigned: boolean;
@@ -33,14 +34,17 @@ export function FollowUpsView({
   onShowMine: () => void;
 }) {
   const viewRef = useRef<HTMLElement>(null);
-  const retrying = untilToday.isFetching || next.isFetching;
-  const failed = untilToday.isLoadingError || next.isLoadingError;
-  const loaded = untilToday.data && next.data && { due: untilToday.data, next: next.data };
+  const queries = [late, today, next];
+  const retrying = queries.some(({ isFetching }) => isFetching);
+  const failed = queries.some(({ isLoadingError }) => isLoadingError);
+  const outdated =
+    today.isRefetchError || [late, next].some((query) => query.isRefetchError && !query.isFetchNextPageError);
+  const loaded = late.data && today.data && next.data && { late: late.data, today: today.data, next: next.data };
+  const total = loaded ? loaded.late.total + loaded.today.length + loaded.next.total : 0;
 
   function retry() {
     viewRef.current?.focus();
-    if (untilToday.isError) void untilToday.refetch();
-    if (next.isError) void next.refetch();
+    for (const query of queries) if (query.isError) void query.refetch();
   }
 
   return (
@@ -49,25 +53,33 @@ export function FollowUpsView({
       {!loaded && failed && (
         <ErrorState description="Não foi possível carregar sua agenda." retrying={retrying} onRetry={retry} />
       )}
-      {loaded && (untilToday.isRefetchError || (next.isRefetchError && !next.isFetchNextPageError)) && (
+      {loaded && outdated && (
         <LoadFailure retrying={retrying} onRetry={retry}>
           Não foi possível atualizar sua agenda.
         </LoadFailure>
       )}
-      {loaded && loaded.due.length + loaded.next.total === 0 && <NoFollowUps filtered={filtered} onShowMine={onShowMine} />}
-      {loaded && loaded.due.length + loaded.next.total > 0 && (
+      {loaded && total === 0 && <NoFollowUps filtered={filtered} onShowMine={onShowMine} />}
+      {loaded && total > 0 && (
         <>
           {unassigned && (
             <p className="text-sm text-muted-foreground">
               Estes follow-ups eram de quem saiu da conta{inAgency && " ou deixou de ver o cliente ou o negócio"}.
             </p>
           )}
-          <Group title="Atrasados" items={loaded.due.filter(isLate)} viewRef={viewRef} handOver={unassigned} />
+          <Group
+            title="Atrasados"
+            items={loaded.late.rows}
+            total={loaded.late.total}
+            query={late}
+            more="Carregar mais atrasados"
+            viewRef={viewRef}
+            handOver={unassigned}
+          />
           <Group
             title="Hoje"
-            items={loaded.due.filter((followUp) => !isLate(followUp))}
+            items={loaded.today.filter(({ id }) => !loaded.late.rows.some((row) => row.id === id))}
             empty="Nada para hoje."
-            staysWhenEmpty={loaded.due.length + loaded.next.total > 1}
+            staysWhenEmpty={total > 1}
             viewRef={viewRef}
             handOver={unassigned}
           />
@@ -135,6 +147,7 @@ function Group({
   empty,
   staysWhenEmpty = false,
   query,
+  more = "Carregar mais",
   viewRef,
   handOver,
 }: {
@@ -144,6 +157,7 @@ function Group({
   empty?: string;
   staysWhenEmpty?: boolean;
   query?: React.ComponentProps<typeof LoadMore>["query"];
+  more?: string;
   viewRef: React.RefObject<HTMLElement | null>;
   handOver: boolean;
 }) {
@@ -171,7 +185,7 @@ function Group({
       )}
       {query && (
         <LoadMore query={query} listRef={listRef}>
-          Carregar mais
+          {more}
         </LoadMore>
       )}
     </section>

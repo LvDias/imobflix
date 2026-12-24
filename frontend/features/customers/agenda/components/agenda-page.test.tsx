@@ -32,6 +32,12 @@ function open(
 
 const press = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
 const group = (name: string) => screen.findByRole("region", { name });
+const many = (count: number, name: string, days: number) =>
+  Array.from({ length: count }, (_, index) => followUp(`${name}-${index}`, days));
+const actionsOf = (region: HTMLElement) =>
+  within(region)
+    .getAllByRole("listitem")
+    .map((row) => row.querySelector("p")?.textContent);
 const drop = (id: unknown) => {
   rows = rows.filter((row) => row.id !== id);
 };
@@ -78,12 +84,104 @@ describe("AgendaPage", () => {
     expect(screen.getByRole("link", { name: "Cadastrar cliente" })).toHaveAttribute("href", "/clientes?novo=1");
   });
 
-  it("brings late and today whole", async () => {
-    rows = Array.from({ length: 101 }, (_, index) => followUp(`velho-${index}`, -2));
+  it("brings today whole, however many", async () => {
+    rows = many(101, "hoje", 0);
     serveFollowUps(() => rows);
     open();
-    expect(within(await group("Atrasados (101)")).getAllByRole("listitem")).toHaveLength(101);
-    expect(screen.getByText("Nada para hoje.")).toBeInTheDocument();
+    expect(within(await group("Hoje (101)")).getAllByRole("listitem")).toHaveLength(101);
+  });
+
+  it("brings late in pages of 20, with the whole number, without hiding today", async () => {
+    rows = [...many(45, "velho", -2), followUp("hoje", 0)];
+    const asked = serveFollowUps(() => rows);
+    open();
+    const late = await group("Atrasados (45)");
+    expect(within(late).getAllByRole("listitem")).toHaveLength(20);
+    expect(within(await group("Hoje (1)")).getByText("Ação hoje")).toBeInTheDocument();
+    expect(asked.filter((query) => query.get("when") === "late")).toHaveLength(1);
+    await press("Carregar mais atrasados");
+    await waitFor(() => expect(within(late).getAllByRole("listitem")[20]).toHaveFocus());
+    await press("Carregar mais atrasados");
+    await waitFor(() => expect(actionsOf(late)).toEqual(rows.slice(0, 45).map(({ action }) => action)));
+    expect(screen.queryByRole("button", { name: "Carregar mais atrasados" })).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "De quem" }), "Todos");
+    expect(await screen.findByText("46 follow-ups.")).toHaveAttribute("role", "status");
+  });
+
+  it("keeps the number and the pages right after completing a late one", async () => {
+    rows = many(45, "velho", -2);
+    serveFollowUps(() => rows);
+    server.use(
+      http.post("*/api/follow-ups/:id/complete", ({ params }) => {
+        drop(params.id);
+        return HttpResponse.json({ data: followUp("velho-3", -2) });
+      }),
+    );
+    open();
+    await group("Atrasados (45)");
+    await press("Carregar mais atrasados");
+    await screen.findByText("Ação velho-39");
+    await press("Concluir: Ação velho-3");
+    await screen.findByRole("dialog");
+    await press("Concluir");
+    const late = await group("Atrasados (44)");
+    expect(actionsOf(late)).toEqual(rows.slice(0, 40).map(({ action }) => action));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await press("Carregar mais atrasados");
+    await waitFor(() => expect(actionsOf(late)).toEqual(rows.map(({ action }) => action)));
+  });
+
+  it("moves a postponed late one to next, and the pages of late follow", async () => {
+    rows = many(25, "velho", -2);
+    serveFollowUps(() => rows);
+    server.use(
+      http.put("*/api/follow-ups/:id", async ({ request, params }) => {
+        const { due_on } = (await request.json()) as { due_on: string };
+        rows = rows.map((row) => (row.id === params.id ? { ...row, due_on } : row));
+        return HttpResponse.json({ data: rows[0] });
+      }),
+    );
+    open();
+    await group("Atrasados (25)");
+    await press("Editar: Ação velho-0");
+    await screen.findByRole("dialog");
+    await press("Amanhã");
+    await press("Salvar");
+    const late = await group("Atrasados (24)");
+    expect(within(await group("Próximos (1)")).getByText("Ação velho-0")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await press("Carregar mais atrasados");
+    await waitFor(() => expect(actionsOf(late)).toEqual(rows.slice(1).map(({ action }) => action)));
+  });
+
+  it.each(["is still arriving", "failed"])("skips no late one when the reading after a removal %s", async (state) => {
+    rows = many(45, "velho", -2);
+    let arrive = () => {};
+    let after: Promise<void> | undefined;
+    serveFollowUps(() => rows);
+    server.use(
+      http.get("*/api/follow-ups", async ({ request }) => {
+        if (!after || new URL(request.url).searchParams.get("when") !== "late") return;
+        await after;
+        if (state === "failed") return HttpResponse.json({}, { status: 404 });
+      }),
+      http.delete("*/api/follow-ups/:id", ({ params }) => {
+        drop(params.id);
+        after = state === "failed" ? Promise.resolve() : new Promise((resolve) => (arrive = resolve));
+        return HttpResponse.json({ data: followUp("velho-0", -2) });
+      }),
+    );
+    open();
+    const late = await group("Atrasados (45)");
+    await press("Remover: Ação velho-0");
+    await press("Remover");
+    if (state === "failed") await screen.findByText("Não foi possível atualizar sua agenda.");
+    else await waitFor(() => expect(after).toBeDefined());
+    if (state === "failed") after = undefined;
+    await press("Carregar mais atrasados");
+    arrive();
+    await waitFor(() => expect(actionsOf(late)).toEqual(rows.slice(0, 40).map(({ action }) => action)));
+    expect(await group("Atrasados (44)")).toBeInTheDocument();
   });
 
   it("brings next in pages of 20 with the focus on the first new one", async () => {
@@ -298,7 +396,9 @@ describe("AgendaPage", () => {
     let fails = true;
     server.use(
       http.get("*/api/follow-ups", ({ request }) =>
-        fails ? HttpResponse.json({}, { status: 500 }) : pageOf(request, [followUp("hoje", 0)]),
+        fails
+          ? HttpResponse.json({}, { status: 500 })
+          : pageOf(request, request.url.includes("when=today") ? [followUp("hoje", 0)] : []),
       ),
     );
     open("", ["customer:read"]);

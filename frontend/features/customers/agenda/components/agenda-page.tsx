@@ -11,7 +11,13 @@ import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up
 import { useAllMembers } from "@/features/customers/shared/api/use-members";
 import { FollowUpProvider, NewFollowUpButton } from "@/features/customers/shared/components/follow-ups";
 import { isInAgency, useCurrentUser } from "@/lib/session";
-import { useBirthdays, useFollowUpsUntilToday, useNextFollowUps, useUnassignedCount } from "../api/use-agenda";
+import {
+  useBirthdays,
+  useLateFollowUps,
+  useNextFollowUps,
+  useTodayFollowUps,
+  useUnassignedCount,
+} from "../api/use-agenda";
 import { BirthdaysView } from "./birthdays-view";
 import { FollowUpsView } from "./follow-ups-view";
 import { ResultMessage } from "@/features/customers/shared/components/result-message";
@@ -66,10 +72,11 @@ function Agenda({ managesOthers, inAgency }: { managesOthers: boolean; inAgency:
   const assignee = assignees.has(person) ? assignees.get(person) : person;
 
   const showsBirthdays = ver === "aniversarios";
-  const untilToday = useFollowUpsUntilToday(assignee, !showsBirthdays);
+  const late = useLateFollowUps(assignee, !showsBirthdays);
+  const today = useTodayFollowUps(assignee, !showsBirthdays);
   const next = useNextFollowUps(assignee, !showsBirthdays);
   const birthdays = useBirthdays(showsBirthdays);
-  const followUps = untilToday.data && next.data && untilToday.data.length + next.data.total;
+  const followUps = late.data && today.data && next.data && late.data.total + today.data.length + next.data.total;
   const result = showsBirthdays
     ? birthdays.data && resultText(birthdays.data.length, "aniversário", "aniversários")
     : followUps === undefined
@@ -127,7 +134,8 @@ function Agenda({ managesOthers, inAgency }: { managesOthers: boolean; inAgency:
               </FormField>
             </div>
             <FollowUpsView
-              untilToday={untilToday}
+              late={late}
+              today={today}
               next={next}
               filtered={person !== mine && person !== everyone}
               unassigned={person === unassigned}
