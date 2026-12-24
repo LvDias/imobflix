@@ -378,7 +378,7 @@ pub struct DealHoldDto {
     customer_leaves: bool,
     /// The customers of this deal who leave the agency when its hold ends.
     leaving_contact_ids: Vec<Uuid>,
-    /// Someone who is no longer in the deal leaves the agency too. Who is not said.
+    /// Someone who is not in this deal leaves the agency too. Who is not said.
     leaves_outside_deal: bool,
     /// Marking it lost, releasing it or the end of the term takes the deal out of the agency, also when the customer
     /// stays for another held deal: warn, and send confirms_deal_leaves. Closing never does.

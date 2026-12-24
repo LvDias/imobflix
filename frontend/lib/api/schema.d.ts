@@ -4545,7 +4545,7 @@ export interface components {
              *     stays for another held deal: warn, and send confirms_deal_leaves. Closing never does.
              */
             deal_leaves: boolean;
-            /** @description Someone who is no longer in the deal leaves the agency too. Who is not said. */
+            /** @description Someone who is not in this deal leaves the agency too. Who is not said. */
             leaves_outside_deal: boolean;
             /** @description The customers of this deal who leave the agency when its hold ends. */
             leaving_contact_ids: string[];
