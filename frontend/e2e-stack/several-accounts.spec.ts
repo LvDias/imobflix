@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import openapi from "../openapi.json" with { type: "json" };
 import { createBook, createEntry } from "./finance";
-import { agencyApiUrl, databaseDump, newCnpj, newCpf, takeMail, webUrl } from "./stack";
+import { agencyApiUrl, databaseDump, emailLink, newCnpj, newCpf, takeMail, webUrl } from "./stack";
 import {
   auditRecords,
   button,
@@ -210,7 +210,8 @@ test("who has an account joins an agency and stays where they were, and the agen
   expect(message).toContain(ana.account);
   expect(message).not.toContain(bruno.account);
 
-  await page.goto(/http:\/\/\S+#token=\S+/.exec(message)![0]);
+  const link = /http:\/\/\S+#token=\S+/.exec(message)![0];
+  await page.goto(link);
   const box = page.getByRole("checkbox", { name: /^Li e aceito esta regra\./ });
   await expect(box).not.toBeChecked();
   await button(page, "Aceitar convite").click();
@@ -232,7 +233,21 @@ test("who has an account joins an agency and stays where they were, and the agen
   // Pressed again, as after an answer that was lost.
   const again = lateTab.waitForResponse("**/api/opened-invitation/accept");
   await button(lateTab, "Aceitar convite").click();
-  expect((await again).ok()).toBe(false);
+  expect((await again).status()).toBe(409);
+  await expect(lateTab.getByText("Você já participa desta conta. Ela aparece na sua lista de contas.")).toBeVisible();
+  await lateTab.reload();
+  await expect(heading(lateTab, "Você já aceitou este convite")).toBeVisible();
+  await lateTab.goto("/");
+  await lateTab.goto(link);
+  await expect(heading(lateTab, "Você já aceitou este convite")).toBeVisible();
+  await button(lateTab, "Ir para o Início").click();
+  await expect(switcher(lateTab)).toHaveAccessibleName(new RegExp(`^Conta ativa: ${bruno.account},`));
+  // Nobody else learns that it was accepted, not even who sent it.
+  for (const stranger of [context, await newContext()]) {
+    const theirs = await stranger.newPage();
+    await theirs.goto(link);
+    await expect(heading(theirs, "Este convite não vale mais")).toBeVisible();
+  }
   expect(await activeId(own)).toBe(individual);
   expect(await accountNames(own)).toEqual([ana.account, bruno.account].toSorted());
 
@@ -249,6 +264,62 @@ test("who has an account joins an agency and stays where they were, and the agen
   expect(seen).toContain(bruno.name);
   for (const secret of [bruno.account, individual]) expect(seen).not.toContain(secret);
   expect(together(agency, individual)).toEqual([]);
+});
+
+test("with two invitations open, only the one on the screen is accepted", async ({ context, newContext }) => {
+  const [first, second] = [context, await newContext()];
+  const [ana, davi] = [await signUpAgency(first, "Ana"), await signUpAgency(second, "Davi")];
+  const own = await newContext();
+  const bruno = await signUpOwner(own, "Bruno");
+  const individual = (await activeId(own))!;
+  const boxOf = (page: Page) => page.getByRole("checkbox", { name: /^Li e aceito esta regra\./ });
+  const links: string[] = [];
+  for (const owner of [first, second]) {
+    await send(owner, "POST", "/invitations", { email: bruno.email, role: "broker" });
+    links.push(await emailLink(bruno.email, invited));
+  }
+  const show = async (link: string, account: string) => {
+    const tab = await own.newPage();
+    await tab.goto(link);
+    await expect(heading(tab, `Convite para ${account}`)).toBeVisible();
+    return tab;
+  };
+  const ofAna = [await show(links[0], ana.account), await show(links[0], ana.account), await show(links[0], ana.account)];
+  const [accepting, leaving, late] = ofAna;
+  await show(links[1], davi.account);
+  for (const tab of ofAna) await boxOf(tab).check();
+  const kept = async () => (await get<Schemas["OpenedInvitationDto"]>(own, "/opened-invitation")).workspace_name;
+
+  for (const [tab, name, notice] of [
+    [leaving, "Agora não", "Nada foi recusado."],
+    [accepting, "Aceitar convite", "Nada foi aceito."],
+  ] as const) {
+    await expect(heading(tab, `Convite para ${ana.account}`)).toBeVisible();
+    await button(tab, name).click();
+    await expect(heading(tab, `Convite para ${davi.account}`)).toBeVisible();
+    await expect(tab.getByRole("alert").filter({ hasText: notice })).toContainText(`agora mostra o da conta ${davi.account}.`);
+    await expect(boxOf(tab)).not.toBeChecked();
+    expect(await accountNames(own)).toEqual([bruno.account]);
+    expect(await kept()).toBe(davi.account);
+  }
+  await button(accepting, "Aceitar convite").click();
+  await expect(accepting.getByText("Marque a caixa para aceitar o convite.")).toBeVisible();
+  expect(await accountNames(own)).toEqual([bruno.account]);
+  await boxOf(accepting).check();
+  await button(accepting, "Aceitar convite").click();
+  await expect(heading(accepting, "Convite aceito")).toBeVisible();
+
+  // The page left with the first one does not say that it was accepted.
+  await button(late, "Aceitar convite").click();
+  await expect(heading(late, "Nada foi aceito")).toBeVisible();
+  expect(await accountNames(own)).toEqual([bruno.account, davi.account].toSorted());
+  expect(await activeId(own)).toBe(individual);
+  expect(await get<unknown[]>(first, "/members")).toHaveLength(1);
+  const again = await show(links[0], ana.account);
+  await boxOf(again).check();
+  await button(again, "Aceitar convite").click();
+  await expect(heading(again, "Convite aceito")).toBeVisible();
+  expect(await accountNames(own)).toEqual([ana.account, bruno.account, davi.account].toSorted());
 });
 
 test("who loses the account in use chooses the next one, even when only one is left", async ({ context, newContext }) => {
