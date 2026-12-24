@@ -3,6 +3,7 @@ import { answer } from "@/features/customers/shared/api/answer";
 import { keptForReturn } from "@/features/customers/shared/api/kept-for-return";
 import { placeDeal, type DealPlace } from "@/features/customers/shared/api/place-deal";
 import { confirmsLeaving } from "@/features/customers/shared/components/hold";
+import { rememberOwnParticipants } from "@/features/customers/shared/api/use-lost-participants";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
@@ -46,7 +47,12 @@ export function useDealWrites(id: string) {
 
   return {
     update: (version: number, change: DealChange) =>
-      saved(answer(api.PATCH("/api/deals/{id}", { params: { path: { id } }, body: { ...change, version } }))),
+      saved(
+        answer(api.PATCH("/api/deals/{id}", { params: { path: { id } }, body: { ...change, version } })).then((deal) => {
+          if (change.parties) rememberOwnParticipants(id);
+          return deal;
+        }),
+      ),
     updateLead: ({ id: leadId, version }: Lead, change: LeadChange) =>
       saved(answer(api.PATCH("/api/leads/{id}", { params: { path: { id: leadId } }, body: { ...change, version } }))),
     changeLabels: (change: { add: string[]; remove: string[] }) =>

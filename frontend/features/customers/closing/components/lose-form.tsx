@@ -13,6 +13,7 @@ import { lossReasonLabels } from "@/features/customers/shared/components/history
 import { confirmsLeaving, isLeavingRefusal, leavingKey, LeavingWarning, useLeavingChanges } from "@/features/customers/shared/components/hold";
 import { deliveredText, departureText } from "@/features/customers/shared/components/hold-texts";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
+import { useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
 import { useClosingWrites, useDealToEnd } from "../api/use-closing";
 import { lossSchema } from "../schemas/closing";
 import type { EndingFormProps } from "./ending-sheet";
@@ -31,6 +32,10 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const reads = isHeld || wasRefused;
   const query = useDealToEnd(deal.id, reads);
   const loaded = reads ? query.data : undefined;
+  useLostParticipants(loaded, query.dataUpdatedAt, () => {
+    onFinished();
+    return true;
+  });
   const hold = loaded?.hold;
   const held = loaded && hold ? { ...loaded, hold } : undefined;
   const leaving = held && departureText(held, "na hora");

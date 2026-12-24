@@ -17,6 +17,7 @@ import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure"
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { useAfterRedraw } from "@/components/shared/focus-next";
+import { useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { confirmsLeaving, isLeavingRefusal, leavingKey, LeavingWarning, useLeavingChanges } from "@/features/customers/shared/components/hold";
 import { capitalized, deliveredText, whoLeaves } from "@/features/customers/shared/components/hold-texts";
@@ -67,6 +68,10 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const { canRead } = usePropertyAccess();
   const query = useDealToEnd(deal.id);
   const loaded = query.data;
+  useLostParticipants(loaded, query.dataUpdatedAt, () => {
+    onFinished();
+    return true;
+  });
   const version = useRef<number>(undefined);
   const missingRef = useRef<MissingHandle>(null);
   const afterRedraw = useAfterRedraw();

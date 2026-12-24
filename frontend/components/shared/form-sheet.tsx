@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,6 +22,8 @@ import { TermsChanged } from "./terms-watch";
 
 // Next keeps the pages left behind in the document, with their sheets: this tells of which page a sheet is.
 export const SheetPage = createContext<string | undefined>(undefined);
+// A new number closes every sheet of the page, without asking about what was typed.
+export const SheetsClosed = createContext(0);
 const DirtyRef = createContext<React.RefObject<boolean>>({ current: false });
 const SheetState = createContext({ open: true, asking: false, title: "" });
 
@@ -106,6 +108,13 @@ export function FormSheet({
   const titleRef = useRef<HTMLHeadingElement>(null);
   const dirty = useRef(false);
   const [asking, setAsking] = useState(false);
+  const closed = useContext(SheetsClosed);
+  const seen = useRef(closed);
+  const close = useEffectEvent(() => {
+    if (seen.current !== closed && open) onOpenChange(false);
+    seen.current = closed;
+  });
+  useEffect(() => close(), [closed]);
   // A save that finishes behind the question closes the sheet: the next opening must not ask.
   if (!open && asking) setAsking(false);
   return (

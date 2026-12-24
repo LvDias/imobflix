@@ -475,6 +475,84 @@ test.describe("the page left behind", () => {
     });
   }
 
+  const changed = (page: Page) =>
+    page.locator("[data-sonner-toast]").filter({ hasText: "Um participante deste negócio mudou. Confira antes de continuar." });
+
+  for (const [what, parties] of [
+    ["left the deal", openDeal.parties.slice(0, 1)],
+    ["was anonymized", openDeal.parties.map((party) => (party.is_main ? party : { ...party, name: "Pessoa removida", whatsapp: null }))],
+    ["left with the broker", openDeal.parties.map((party) => (party.is_main ? party : { ...party, left_on: "2026-12-23" }))],
+  ] as const) {
+    for (const path of [`/negocios/${id}`, "/negocios"]) {
+      test(`${path === "/negocios" ? "board" : "deal"}: closing goes away when a participant ${what} meanwhile`, async ({ page }) => {
+        await serve(page);
+        let isChanged = false;
+        await page.route(`**/api/deals/${id}`, (route) =>
+          isChanged ? route.fulfill({ json: { data: { ...openDeal, parties } } }) : route.fallback(),
+        );
+        await open(page, path, 1280);
+        if (path === "/negocios") await sendTo(page, "Fechado");
+        else await button(page, "Fechar negócio").click();
+        await sheet(page).getByLabel("Honorários em reais").fill("9100");
+        await goTo(page, "/configuracoes/perfil");
+        isChanged = true;
+        await page.goBack();
+        await expect(changed(page)).toHaveCount(1);
+        await expect(sheet(page)).toHaveCount(0);
+        expect(await page.locator("input").evaluateAll((all) => all.some((one) => (one as HTMLInputElement).value === "9.100,00"))).toBe(false);
+        await expect(changed(page)).not.toContainText(caio.name);
+      });
+    }
+  }
+
+  for (const [opener, field] of [
+    ["Editar Imóvel e valores", "Título do imóvel (opcional)"],
+    ["Adicionar participante", undefined],
+    ["Novo follow-up", "O que fazer?"],
+    ["Registrar contato", "Detalhes (opcional)"],
+  ] as const) {
+    test(`deal: "${opener}" goes away when a participant left meanwhile, and the comment stays`, async ({ page }) => {
+      await serve(page);
+      let isChanged = false;
+      const parties = openDeal.parties.slice(0, 1);
+      await page.route(`**/api/deals/${id}`, (route) =>
+        isChanged ? route.fulfill({ json: { data: { ...openDeal, parties } } }) : route.fallback(),
+      );
+      await open(page, `/negocios/${id}`, 1280);
+      await button(page, "Comentar").click();
+      const comment = page.getByRole("textbox", { name: "Escreva um comentário" });
+      await comment.fill("Comentário digitado");
+      await button(page, opener).click();
+      if (field) await sheet(page).getByLabel(field, { exact: true }).fill("Texto digitado");
+      await goTo(page, "/configuracoes/perfil");
+      isChanged = true;
+      await page.goBack();
+      await expect(changed(page)).toHaveCount(1);
+      await expect(sheet(page)).toHaveCount(0);
+      await expect(comment).toHaveValue("Comentário digitado");
+    });
+  }
+
+  test("deal: the sheet stays when nobody left", async ({ page }) => {
+    await serve(page);
+    let isChanged = false;
+    const parties = [...openDeal.parties, { ...caio, contact_id: uuid("b3"), name: "Davi Teste", role: "guarantor", is_main: false }];
+    await page.route(`**/api/deals/${id}`, (route) =>
+      isChanged ? route.fulfill({ json: { data: { ...openDeal, version: 2, parties } } }) : route.fallback(),
+    );
+    await open(page, `/negocios/${id}`, 1280);
+    await button(page, "Fechar negócio").click();
+    await sheet(page).getByLabel("Honorários em reais").fill("9100");
+    await goTo(page, "/configuracoes/perfil");
+    isChanged = true;
+    const read = page.waitForResponse((response) => response.url().endsWith(`/api/deals/${id}`));
+    await page.goBack();
+    await read;
+    await page.waitForTimeout(500);
+    await expect(sheet(page).getByLabel("Honorários em reais")).toHaveValue("9.100,00");
+    await expect(changed(page)).toHaveCount(0);
+  });
+
   for (const [what, path, status, code] of [
     ["the deal", `deals/${id}`, 403, "forbidden"],
     ["who buys", `contacts/${bia.contact_id}`, 404, "not_found"],

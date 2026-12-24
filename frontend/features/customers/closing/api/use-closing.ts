@@ -3,6 +3,7 @@ import { useState } from "react";
 import { answer } from "@/features/customers/shared/api/answer";
 import { keptForReturn } from "@/features/customers/shared/api/kept-for-return";
 import { refusalOf } from "@/features/customers/shared/api/use-refused-record";
+import { rememberOwnParticipants } from "@/features/customers/shared/api/use-lost-participants";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
@@ -33,7 +34,7 @@ function useSinceOpening<Data>(queryKey: string[], read: (signal: AbortSignal) =
   });
   // What the API refuses now is not shown from an earlier reading.
   const isCurrent = dataUpdatedAt >= openedAt && !refusalOf(error);
-  return { data: isCurrent ? data : undefined, isError, isFetching, refetch };
+  return { data: isCurrent ? data : undefined, dataUpdatedAt, isError, isFetching, refetch };
 }
 
 export const useDealToEnd = (id: string, enabled?: boolean) =>
@@ -79,8 +80,11 @@ export function useClosingWrites(dealId: string) {
     close: (body: Schemas["CloseDealBody"]) => closeDeal(dealId, body),
     lose: (body: Schemas["LoseDealBody"]) => answer(api.POST("/api/deals/{id}/lose", { params: { path }, body })),
     reopen: (body: Schemas["ReopenDealBody"]) => answer(api.POST("/api/deals/{id}/reopen", { params: { path }, body })),
-    changeParties: (version: number, parties: Parties) =>
-      answer(api.PATCH("/api/deals/{id}", { params: { path }, body: { version, parties } })),
+    async changeParties(version: number, parties: Parties) {
+      const deal = await answer(api.PATCH("/api/deals/{id}", { params: { path }, body: { version, parties } }));
+      rememberOwnParticipants(dealId);
+      return deal;
+    },
     reload: () => queryClient.fetchQuery({ queryKey, queryFn: ({ signal }) => readDeal(dealId, signal), staleTime: 0 }),
     missing: () => queryClient.getQueryData<Deal>(queryKey)?.missing,
     keepMissing: (missing: Missing) =>

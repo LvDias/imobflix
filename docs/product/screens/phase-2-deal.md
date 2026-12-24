@@ -90,6 +90,7 @@ Last on the page, for open and lost deals. `ConfirmDialog`: "Remover este negóc
 ## States
 
 - **Loading:** skeleton of the header and four blocks. **404:** shared.
+- **A participant left the deal or was anonymized while the page was behind:** on the first reading after coming back, the open sheets of the deal close, with what was typed, and a notice that stays says "Um participante deste negócio mudou. Confira antes de continuar.", with no name. The same for closing or losing from the board. It never happens for a change made in this tab, nor for a reading with the page in sight. The comment and the description stay.
 - **Error:** the main request failing takes the page's error state, "Não foi possível carregar este negócio."; timeline, follow-ups and files fail on their own.
 - **Saving:** only the section being saved is busy. **409:** shared pattern, only in that section.
 - The page refreshes when the window gets the focus back, never over an open form.
