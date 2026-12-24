@@ -17,6 +17,9 @@ const MAX_REASON: usize = 500;
 /// The agency answers late from this day on. Nothing is erased because of it [to confirm: LGPD, art. 18].
 const DAYS_TO_ANSWER: Duration = Duration::days(10);
 
+/// How long the reason of a no is kept when the customer is already erased [to confirm with the lawyer].
+const DAYS_OF_A_REASON: Duration = Duration::days(90);
+
 const SEARCHES_PER_PERSON: Limit = Limit {
     scope: "customers.own_searches_per_user",
     max: 30,
@@ -156,8 +159,12 @@ impl BrokerRequestUseCase {
         Ok(())
     }
 
-    /// Reminds owner and admin, and takes from the agency the copies it could not lose when it said yes.
+    /// Ends what has nothing left to answer, reminds owner and admin, and takes from the agency the copies it
+    /// could not lose when it said yes.
     pub async fn handle(&self, now: OffsetDateTime) -> Result<(), UseCaseError> {
+        if let Err(error) = self.end_after_the_term(now).await {
+            tracing::error!(%error, "requests of customers erased by the term were not ended, will retry");
+        }
         if let Err(error) = self.remind(now).await {
             tracing::error!(%error, "requests of customers were not reminded, will retry");
         }
@@ -172,6 +179,19 @@ impl BrokerRequestUseCase {
                 Err(error) => {
                     tracing::error!(%request_id, %error, "a confirmed request of a customer was not applied, will retry");
                 }
+            }
+        }
+        Ok(())
+    }
+
+    async fn end_after_the_term(&self, now: OffsetDateTime) -> Result<(), UseCaseError> {
+        self.requests
+            .forget_refusals(now - DAYS_OF_A_REASON)
+            .await?;
+        for due in self.requests.open_after_the_term().await? {
+            let request_id = due.request_id;
+            if let Err(error) = self.requests.end_if_not_named(due, now).await {
+                tracing::error!(%request_id, %error, "a request of a customer erased by the term was not checked, will retry");
             }
         }
         Ok(())

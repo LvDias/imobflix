@@ -21,6 +21,14 @@ pub trait OwnedProperties: Send + Sync {
         contact_id: Uuid,
     ) -> Result<bool, UseCaseError>;
 
+    /// An owner, or who gave an authorization, also of a removed property.
+    async fn is_named(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        contact_id: Uuid,
+    ) -> Result<bool, UseCaseError>;
+
     async fn list(
         &self,
         conn: &mut PgConnection,

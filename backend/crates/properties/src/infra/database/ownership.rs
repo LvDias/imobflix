@@ -108,6 +108,22 @@ pub async fn owns_any(
     .await?)
 }
 
+/// An owner, or who gave an authorization, also of a removed property.
+pub async fn is_named(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<bool, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM properties.owners WHERE workspace_id = $1 AND contact_id = $2) \
+         OR EXISTS (SELECT 1 FROM properties.authorization_signers WHERE workspace_id = $1 AND contact_id = $2)",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_one(conn)
+    .await?)
+}
+
 /// The removed ones too, by code.
 pub async fn list_owned(
     conn: &mut PgConnection,

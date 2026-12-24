@@ -235,6 +235,10 @@ impl OwnedProperties for NoProperties {
         Ok(false)
     }
 
+    async fn is_named(&self, _: &mut PgConnection, _: Uuid, _: Uuid) -> Result<bool, UseCaseError> {
+        Ok(false)
+    }
+
     async fn list(
         &self,
         _: &mut PgConnection,
