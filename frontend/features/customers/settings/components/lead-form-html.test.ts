@@ -9,7 +9,7 @@ const origin = "https://app.exemplo.com.br";
 
 it("has the address, the version and no blank line or &&", () => {
   const html = leadFormHtml(form, origin);
-  expect(html).toContain(`data-url="${origin}/api/public/lead-forms/${key}/leads" data-version="3"`);
+  expect(html).toContain(`<form method="post" data-url="${origin}/api/public/lead-forms/${key}/leads" data-version="3"`);
   expect(html).toContain("consent_version: Number(form.dataset.version)");
   expect(html).toContain(String.raw`.replace(/[.,]\d{1,2}$/, "").replace(/\D/g, "")`);
   expect(html).not.toMatch(/\n\s*\n|&&|__|\$\{/);
