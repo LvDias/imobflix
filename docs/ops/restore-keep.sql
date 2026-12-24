@@ -43,6 +43,17 @@ DO $$ BEGIN
             RAISE EXCEPTION 'customers wait for a broker who left: restore a version that has customers.departure_packages';
         END IF;
     END IF;
+    -- Answered or not: without the row, the customer comes back and nobody knows that they asked to be erased.
+    IF to_regclass('customers.departure_requests') IS NULL AND to_regclass('was_customers.departure_requests') IS NOT NULL THEN
+        IF EXISTS (SELECT 1 FROM was_customers.departure_requests WHERE kind = 'erasure') THEN
+            RAISE EXCEPTION 'a customer who left asked to be erased: restore a version that has customers.departure_requests';
+        END IF;
+    END IF;
+    IF to_regclass('customers.broker_requests') IS NULL AND to_regclass('was_customers.broker_requests') IS NOT NULL THEN
+        IF EXISTS (SELECT 1 FROM was_customers.broker_requests WHERE kind = 'erasure') THEN
+            RAISE EXCEPTION 'who left passed on a request to erase a customer: restore a version that has customers.broker_requests';
+        END IF;
+    END IF;
 END $$;
 -- The same for what a table says in a column that the version of the backup does not have: it would be lost in silence.
 DO $$ DECLARE
@@ -376,7 +387,9 @@ DO $$ BEGIN
             (id, workspace_id, member_id, contact_id, deal_id, kind, actor_member_id, fields, removed_user_ids, previous_value, occurred_at, seen_at, emailed_on)
         SELECT w.id, w.workspace_id, w.member_id, w.contact_id, d.id, w.kind, w.actor_member_id, w.fields, w.removed_user_ids, w.previous_value, w.occurred_at, w.seen_at, w.emailed_on
           FROM was_customers.owner_notices w JOIN customers.contacts c ON c.id = w.contact_id
-          LEFT JOIN customers.deals d ON d.id = w.deal_id;
+          LEFT JOIN customers.deals d ON d.id = w.deal_id
+         -- A version from before what who left passes on refuses its notice.
+         WHERE w.kind <> 'customer_request' OR to_regclass('customers.broker_requests') IS NOT NULL;
         DELETE FROM customers.owner_notice_emails;
         INSERT INTO customers.owner_notice_emails SELECT * FROM was_customers.owner_notice_emails;
     END IF;

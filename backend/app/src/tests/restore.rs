@@ -463,8 +463,11 @@ async fn a_version_without_departures_is_refused_only_after_someone_left(pool: P
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
 
-/// The version before the requests of who left: some of its tables have fewer columns than the current ones.
-async fn migrate_to_before_the_departure_requests(pool: &PgPool) {
+/// The last migration of the customers before each of these tables: some of the others have fewer columns there.
+const BEFORE_DEPARTURE_REQUESTS: i64 = 20261226100700;
+const BEFORE_BROKER_REQUESTS: i64 = 20261226101000;
+
+async fn migrate_customers_to(pool: &PgPool, version: i64) {
     shared_kernel::migrate(pool).await.unwrap();
     audit::migrate(pool).await.unwrap();
     auth::migrate(pool).await.unwrap();
@@ -472,13 +475,101 @@ async fn migrate_to_before_the_departure_requests(pool: &PgPool) {
     let mut customers = sqlx::migrate!("../crates/customers/migrations");
     customers.create_schema("customers");
     customers.dangerous_set_table_name("customers._sqlx_migrations");
-    customers.run_to(20261226100700, pool).await.unwrap();
+    customers.run_to(version, pool).await.unwrap();
     finance::migrate(pool).await.unwrap();
     assistant::migrate(pool).await.unwrap();
     let mut properties = sqlx::migrate!("../crates/properties/migrations");
     properties.create_schema("properties");
     properties.dangerous_set_table_name("properties._sqlx_migrations");
     properties.run_to(20261225110000, pool).await.unwrap();
+}
+
+/// Empties the columns that a version from before them refuses to lose.
+const SAYS_NOTHING_NEW: &str = "UPDATE customers.departure_contacts SET original_erased_at = NULL, document_hash = NULL; \
+     UPDATE customers.erasure_requests SET departed_at = NULL, agreed_at = NULL";
+
+/// Going back to a version without `table` is refused while a request to erase is there, whatever its answer.
+async fn refuses_to_lose_a_request_to_erase(pool: PgPool, table: &str, version: i64) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let keep = KEEP.replace("imobflix_before", &current);
+    let (name, restored) = empty_database(&pool).await;
+    migrate_customers_to(&restored, version).await;
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+    }
+    run(&pool, include_str!("restore/after.sql")).await;
+    run(&pool, SAYS_NOTHING_NEW).await;
+    if table == "departure_requests" {
+        run(&pool, "DELETE FROM customers.broker_requests").await;
+    }
+    run(
+        &pool,
+        &format!("DELETE FROM customers.{table} WHERE contact_id <> id('c', 12)"),
+    )
+    .await;
+    run(
+        &pool,
+        "INSERT INTO customers.owner_notices (id, workspace_id, member_id, contact_id, kind, fields, occurred_at) \
+         VALUES (id('n', 3), id('a', 1), id('m', 3), id('c', 5), 'customer_request', '{}', now())",
+    )
+    .await;
+
+    let notices = "SELECT id FROM customers.owner_notices ORDER BY id";
+    let before: Vec<Uuid> = sqlx::query_scalar(notices)
+        .fetch_all(&restored)
+        .await
+        .unwrap();
+    let done = format!(
+        "UPDATE customers.{table} SET answer = 'done', answered_at = now(), customer_name = NULL"
+    );
+    for answer in ["SELECT 1", &done] {
+        run(&pool, answer).await;
+        let mut connection = restored.acquire().await.unwrap().detach();
+        let refused = sqlx::raw_sql(sqlx::AssertSqlSafe(keep.clone()))
+            .execute(&mut connection)
+            .await
+            .unwrap_err();
+        drop(connection);
+        assert!(
+            refused.to_string().contains(&format!("customers.{table}")),
+            "{refused}"
+        );
+        let after: Vec<Uuid> = sqlx::query_scalar(notices)
+            .fetch_all(&restored)
+            .await
+            .unwrap();
+        assert_eq!(after, before);
+    }
+
+    // A correction is lost, and the guide says so.
+    run(
+        &pool,
+        &format!("UPDATE customers.{table} SET kind = 'correction'"),
+    )
+    .await;
+    run(&restored, &keep).await;
+    let kept: Vec<String> =
+        sqlx::query_scalar("SELECT kind FROM customers.owner_notices ORDER BY kind")
+            .fetch_all(&restored)
+            .await
+            .unwrap();
+    assert_eq!(kept, ["contact_edited", "deal_moved"]);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_version_without_departure_requests_is_refused_after_one_to_erase(pool: PgPool) {
+    refuses_to_lose_a_request_to_erase(pool, "departure_requests", BEFORE_DEPARTURE_REQUESTS).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_version_without_broker_requests_is_refused_after_one_to_erase(pool: PgPool) {
+    refuses_to_lose_a_request_to_erase(pool, "broker_requests", BEFORE_BROKER_REQUESTS).await;
 }
 
 #[sqlx::test(migrations = false)]
@@ -492,14 +583,18 @@ async fn a_version_with_fewer_columns_is_refused_only_when_one_of_them_says_some
         .unwrap();
     let keep = KEEP.replace("imobflix_before", &current);
     let (name, restored) = empty_database(&pool).await;
-    migrate_to_before_the_departure_requests(&restored).await;
+    migrate_customers_to(&restored, BEFORE_DEPARTURE_REQUESTS).await;
     for database in [&pool, &restored] {
         run(database, include_str!("restore/backup.sql")).await;
     }
     run(&pool, include_str!("restore/after.sql")).await;
-    let empty = "UPDATE customers.departure_contacts SET original_erased_at = NULL, document_hash = NULL; \
-                 UPDATE customers.erasure_requests SET departed_at = NULL, agreed_at = NULL";
+    let empty = SAYS_NOTHING_NEW;
     run(&pool, empty).await;
+    run(
+        &pool,
+        "DELETE FROM customers.departure_requests; DELETE FROM customers.broker_requests",
+    )
+    .await;
 
     for (column, fill) in [
         (
@@ -977,6 +1072,7 @@ async fn every_column_was_considered_in_the_way_back(pool: PgPool) {
     let known: Vec<&str> = include_str!("restore/columns.txt").lines().collect();
     assert_eq!(
         columns, known,
-        "decide what docs/ops/restore-keep.sql does with it, then update restore/columns.txt"
+        "decide what docs/ops/restore-keep.sql does with it, then update restore/columns.txt; \
+         if its table is already in production, decide whether the column enters the refusal at the top of the script"
     );
 }
