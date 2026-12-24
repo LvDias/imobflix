@@ -1,5 +1,6 @@
 use sqlx::Row;
 
+use super::terms::{ANNOUNCED, auth_sending};
 use super::*;
 
 const KEEP: &str = include_str!("../../../../docs/ops/restore-keep.sql");
@@ -46,13 +47,82 @@ async fn going_back_reopens_nothing_that_was_closed_since_the_backup(pool: PgPoo
     }
 }
 
-async fn restored_database(pool: &PgPool) -> (String, PgPool) {
+async fn empty_database(pool: &PgPool) -> (String, PgPool) {
     let name = format!("restored_{}", Uuid::now_v7().simple());
     run(pool, &format!("CREATE DATABASE {name}")).await;
     let options = (*pool.connect_options()).clone().database(&name);
     let restored = PgPoolOptions::new().connect_with(options).await.unwrap();
+    (name, restored)
+}
+
+async fn restored_database(pool: &PgPool) -> (String, PgPool) {
+    let (name, restored) = empty_database(pool).await;
     migrate_to_one_account(&restored).await;
     (name, restored)
+}
+
+#[sqlx::test(migrations = false)]
+async fn going_back_loses_no_acceptance_of_the_terms_and_tells_nobody_twice(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    // At the backup, 1 had accepted the first version, and the e-mail to 2 was waiting.
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(
+            database,
+            "INSERT INTO auth.terms_acceptances VALUES (id('u', 1), '0.1', '2026-01-01T12:00Z'); \
+             INSERT INTO auth.terms_emails VALUES (id('e', 2), id('u', 2), '1.0', '2026-01-02T12:00Z', NULL)",
+        )
+        .await;
+    }
+    // Since then 1 accepted the new one, 2 and 3 were told, and 3 saw a notice. Nobody told 4 yet, and 5 is new.
+    run(
+        &pool,
+        "INSERT INTO auth.users (id, name, email, email_normalized, phone, password_hash, email_verified_at, phone_verified_at, created_at, updated_at) \
+         VALUES (id('u', 5), 'Pessoa 5', 'p5@example.com', 'p5@example.com', '+5562900000005', 'new', now(), now(), now(), now()); \
+         INSERT INTO auth.terms_acceptances VALUES (id('u', 1), '1.0', '2026-01-03T12:00Z'), (id('u', 5), '1.0', '2026-01-03T12:00Z'); \
+         INSERT INTO auth.terms_notices VALUES (id('u', 3), '0.2', '2026-01-04T12:00Z'); \
+         UPDATE auth.terms_emails SET sent_at = '2026-01-05T12:00Z'; \
+         INSERT INTO auth.terms_emails VALUES (id('e', 3), id('u', 3), '1.0', '2026-01-05T12:00Z', '2026-01-05T12:00Z')",
+    )
+    .await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let rows = async |database: &PgPool| -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT line FROM (SELECT user_id, 'accepted ' || t::text AS line FROM auth.terms_acceptances t \
+             UNION ALL SELECT user_id, 'seen ' || t::text FROM auth.terms_notices t \
+             UNION ALL SELECT user_id, 'told ' || t::text FROM auth.terms_emails t) kept \
+             WHERE user_id <> id('u', 5) ORDER BY line",
+        )
+        .fetch_all(database)
+        .await
+        .unwrap()
+    };
+    let kept = rows(&restored).await;
+    assert_eq!(kept.len(), 5);
+    assert_eq!(kept, rows(&pool).await);
+
+    let emails = Arc::new(InMemoryEmailGateway::default());
+    let job = tokio::spawn(auth::announce_terms(auth_sending(
+        &restored,
+        ANNOUNCED,
+        emails.clone(),
+    )));
+    // One a second: long enough for a second e-mail to leave, if there were one.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    job.abort();
+    let _ = job.await;
+    let sent: Vec<String> = emails.sent().into_iter().map(|email| email.to).collect();
+    assert_eq!(sent, ["p4@example.com"]);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
 }
 
 #[sqlx::test(migrations = false)]
