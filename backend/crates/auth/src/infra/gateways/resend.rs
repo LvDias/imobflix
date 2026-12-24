@@ -130,7 +130,7 @@ mod tests {
             id: Uuid::now_v7(),
             to: "ana@example.com".into(),
             subject: "Seu código de verificação".into(),
-            text: "Seu código é 123456.".into(),
+            text: "Seu código é 12345678.".into(),
         }
     }
 
@@ -169,7 +169,7 @@ mod tests {
                 "from": "Imobflix <no-reply@mail.example.com>",
                 "to": ["ana@example.com"],
                 "subject": "Seu código de verificação",
-                "text": "Seu código é 123456.",
+                "text": "Seu código é 12345678.",
             })
         );
     }
@@ -233,7 +233,7 @@ mod tests {
 
         assert_eq!(result.unwrap_err().status().as_u16(), 502);
         assert_eq!(logs.matches("Resend did not answer").count(), 3, "{logs}");
-        for secret in ["ana@", "123456", "re_invented"] {
+        for secret in ["ana@", "12345678", "re_invented"] {
             assert!(!logs.contains(secret), "{secret} in {logs}");
         }
     }
@@ -281,7 +281,7 @@ mod tests {
 
         assert!(logs.contains("Resend refused the e-mail"), "{logs}");
         assert!(logs.contains("Resend accepted the e-mail"), "{logs}");
-        for secret in ["ana@", "123456", "re_invented"] {
+        for secret in ["ana@", "12345678", "re_invented"] {
             assert!(!logs.contains(secret), "{secret} in {logs}");
         }
     }
