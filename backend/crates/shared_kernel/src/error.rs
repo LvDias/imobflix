@@ -273,6 +273,8 @@ impl From<sqlx::Error> for UseCaseError {
             };
         }
         if code.is_some_and(|code| code == LOCK_NOT_AVAILABLE) {
+            // A 409 is not logged, and a lock that never ends would refuse everybody in silence.
+            tracing::warn!(%error, "a wait for a lock ran out");
             return UseCaseError::Refused(
                 "Estes dados estão em uso agora, e nada mudou. Espere um pouco e tente de novo."
                     .into(),

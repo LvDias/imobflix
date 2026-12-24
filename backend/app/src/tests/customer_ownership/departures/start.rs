@@ -306,45 +306,8 @@ async fn without_the_locks_in_time_nothing_changes_and_the_code_still_serves(poo
     started(&router, &of_bia, leaves).await;
 }
 
-#[sqlx::test(migrations = false)]
-async fn an_admin_removes_only_so_many_in_a_day_and_the_owner_has_no_ceiling(pool: PgPool) {
-    let app = app_role_pool(&pool).await;
-    let limits = AuthLimits {
-        removals_per_admin: RateLimit::daily("removals_per_admin", 1),
-        departures_per_user: RateLimit::rolling("departures_per_user", 3, time::Duration::HOUR),
-        ..AuthLimits::default()
-    };
-    let router = departing(&app, limits);
-    let (workspace_id, [ana, bia, caio]) = agency(&pool).await;
-    let [of_ana, of_bia, of_caio] = [
-        ana.sign_in(&router).await,
-        bia.sign_in(&router).await,
-        caio.sign_in(&router).await,
-    ];
-    let [bia_id, caio_id] = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
-    let role = json!({ "role": "admin" });
-    let (status, answer) = call(
-        &router,
-        &of_ana,
-        "PATCH",
-        &format!("/api/members/{caio_id}"),
-        role,
-    )
-    .await;
-    assert_eq!(status, 200, "{answer}");
-
-    for expected in [422, 422, 422, 429] {
-        let wrong = body(None, "outra", "outrasenha2?", None);
-        assert_eq!(refused(&router, &of_bia, wrong).await.0, expected);
-    }
-
-    let of_leaver = preview(&router, &of_caio, &format!("?member_id={bia_id}")).await;
-    let outdated = body(Some(bia_id), "outra", PASSWORD, None);
-    assert_eq!(refused(&router, &of_caio, outdated).await.0, 409);
-    let removes = body(Some(bia_id), version(&of_leaver), PASSWORD, None);
-    started(&router, &of_caio, removes).await;
-
-    // Who comes back has a new membership.
+/// Who comes back has a new membership.
+async fn comes_back(pool: &PgPool, workspace_id: Uuid, person: &Person) -> Uuid {
     let back = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO auth.members (id, workspace_id, user_id, role, kind, created_at, updated_at) \
@@ -352,8 +315,8 @@ async fn an_admin_removes_only_so_many_in_a_day_and_the_owner_has_no_ceiling(poo
     )
     .bind(back)
     .bind(workspace_id)
-    .bind(bia.user_id)
-    .execute(&pool)
+    .bind(person.user_id)
+    .execute(pool)
     .await
     .unwrap();
     sqlx::query(
@@ -364,29 +327,118 @@ async fn an_admin_removes_only_so_many_in_a_day_and_the_owner_has_no_ceiling(poo
     .bind(Uuid::now_v7())
     .bind(workspace_id)
     .bind(back)
-    .execute(&pool)
+    .execute(pool)
     .await
     .unwrap();
-    let query = format!("?member_id={back}");
-    let of_leaver = preview(&router, &of_caio, &query).await;
-    let removes = body(Some(back), version(&of_leaver), PASSWORD, None);
+    back
+}
+
+async fn promote(router: &Router, session: &str, member_id: Uuid) {
+    let uri = format!("/api/members/{member_id}");
+    let (status, answer) = call(router, session, "PATCH", &uri, json!({ "role": "admin" })).await;
+    assert_eq!(status, 200, "{answer}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_admin_removes_only_so_many_in_a_day_and_the_owner_has_no_ceiling(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let limits = AuthLimits {
+        removals_per_admin: RateLimit::daily("removals_per_admin", 1),
+        ..AuthLimits::default()
+    };
+    let router = departing(&app, limits);
+    let (workspace_id, [ana, bia, caio]) = agency(&pool).await;
+    let [of_ana, of_caio] = [ana.sign_in(&router).await, caio.sign_in(&router).await];
+    let [bia_id, caio_id] = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
+    promote(&router, &of_ana, caio_id).await;
+    let removes = async |session: &str, member: Uuid| {
+        let of_leaver = preview(&router, session, &format!("?member_id={member}")).await;
+        body(Some(member), version(&of_leaver), PASSWORD, None)
+    };
+
+    // A removal that did not happen does not count.
+    let outdated = body(Some(bia_id), "outra", PASSWORD, None);
+    assert_eq!(refused(&router, &of_caio, outdated).await.0, 409);
+    started(&router, &of_caio, removes(&of_caio, bia_id).await).await;
+    let back = comes_back(&pool, workspace_id, &bia).await;
     assert_eq!(
-        refused(&router, &of_caio, removes).await,
+        refused(&router, &of_caio, removes(&of_caio, back).await).await,
         refusal(429, "daily_limit_reached", None)
     );
     assert!(is_active(&pool, back).await);
+
+    started(&router, &of_ana, removes(&of_ana, back).await).await;
+    let back = comes_back(&pool, workspace_id, &bia).await;
+    started(&router, &of_ana, removes(&of_ana, back).await).await;
+
     // The ceiling is about removing others.
     let mine = preview(&router, &of_caio, "").await;
-    let of_leaver = preview(&router, &of_ana, &query).await;
-    let removes = body(Some(back), version(&of_leaver), PASSWORD, None);
-    started(&router, &of_ana, removes).await;
-    let fourth = refused(
+    started(
         &router,
         &of_caio,
         body(None, version(&mine), PASSWORD, None),
     )
     .await;
-    assert_eq!(fourth, refusal(429, "rate_limited", None));
+    assert!(!is_active(&pool, caio_id).await);
+}
+
+#[sqlx::test(migrations = false)]
+async fn every_attempt_counts_for_who_confirms(pool: PgPool) {
+    let limits = AuthLimits::default();
+    assert_eq!(limits.departures_per_user.max, 10);
+    assert_eq!(limits.removals_per_admin.max, 10);
+    let app = app_role_pool(&pool).await;
+    let limits = AuthLimits {
+        departures_per_user: RateLimit::rolling("departures_per_user", 2, time::Duration::HOUR),
+        ..limits
+    };
+    let router = departing(&app, limits);
+    let (_, [_, bia, caio]) = agency(&pool).await;
+    let [of_bia, of_caio] = [bia.sign_in(&router).await, caio.sign_in(&router).await];
+    let outdated = body(None, "outra", PASSWORD, None);
+    for (session, expected) in [
+        (&of_bia, refusal(409, "conflict", None)),
+        (&of_bia, refusal(409, "conflict", None)),
+        (&of_bia, refusal(429, "rate_limited", None)),
+        (&of_caio, refusal(409, "conflict", None)),
+    ] {
+        assert_eq!(refused(&router, session, outdated.clone()).await, expected);
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_admin_who_loses_the_role_during_the_wait_removes_nobody(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = departing(&app, AuthLimits::default());
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let [of_ana, of_bia, of_caio] = [
+        ana.sign_in(&router).await,
+        bia.sign_in(&router).await,
+        caio.sign_in(&router).await,
+    ];
+    let [bia_id, caio_id] = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
+    promote(&router, &of_ana, caio_id).await;
+    let contact = register(&router, &of_bia, "Cliente que vai", Some("me")).await;
+    let of_leaver = preview(&router, &of_caio, &format!("?member_id={bia_id}")).await;
+    let removes = body(Some(bia_id), version(&of_leaver), PASSWORD, None);
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM customers.contacts WHERE id = $1 FOR UPDATE")
+        .bind(contact)
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let loses_the_role = async {
+        wait_for_locks(&pool, 1).await;
+        sqlx::query("UPDATE auth.members SET role = 'broker' WHERE id = $1")
+            .bind(caio_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        held.commit().await.unwrap();
+    };
+    let (answer, ()) = tokio::join!(refused(&router, &of_caio, removes), loses_the_role);
+    assert_eq!(answer, refusal(403, "forbidden", None));
+    assert!(departures(&pool).await.is_empty() && is_active(&pool, bia_id).await);
 }
 
 #[sqlx::test(migrations = false)]
@@ -433,10 +485,7 @@ async fn who_left_the_owner_and_the_admins_are_told_at_the_address_of_that_day(p
         caio.sign_in(&router).await,
     ];
     let caio_id = member_of(&pool, &caio).await;
-    let role = json!({ "role": "admin" });
-    let uri = format!("/api/members/{caio_id}");
-    let (status, answer) = call(&router, &of_ana, "PATCH", &uri, role).await;
-    assert_eq!(status, 200, "{answer}");
+    promote(&router, &of_ana, caio_id).await;
     register(&router, &of_bia, "Cliente Reservado", Some("me")).await;
     let sent = async || {
         // The routine never ends by itself.
