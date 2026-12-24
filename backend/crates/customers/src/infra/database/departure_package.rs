@@ -522,12 +522,16 @@ mod tests {
     use shared_kernel::clock;
     use sqlx::PgPool;
 
-    use super::super::PostgresOriginalTermRepository;
     use super::super::erasure::{Cause, Reach, erase, erase_contact};
+    use super::super::{PostgresOriginalTermRepository, PostgresPrivacyRepository};
     use super::*;
-    use crate::application::repositories::traits::{Arriving, OriginalTermRepository};
+    use crate::application::audit::contact_anonymized;
+    use crate::application::repositories::traits::{
+        AnonymizeResult, Arriving, Erased, OriginalTermRepository, PrivacyRepository,
+    };
+    use crate::application::scope::Scope;
     use crate::enterprise::entities::{Contact, Deal};
-    use crate::test_support::{encryption, insert_contact, insert_deal};
+    use crate::test_support::{actor, encryption, insert_contact, insert_deal};
 
     struct Left {
         workspace_id: Uuid,
@@ -668,6 +672,47 @@ mod tests {
                 .execute(pool)
                 .await
                 .unwrap();
+        }
+
+        /// Both copied, and what may be of either of them only with Bia: a follow-up of the deal and the file
+        /// without a name.
+        async fn copy_with_the_rest_in_bia(&self, pool: &PgPool) {
+            sqlx::query(
+                "INSERT INTO customers.follow_ups (id, workspace_id, contact_id, deal_id, assignee_id, action, \
+                 due_on, created_at, updated_at) SELECT gen_random_uuid(), $1, $2, deal_id, $4, action, now()::date, now(), now() \
+                 FROM (VALUES ($3, 'Do negócio'), (NULL, 'Da Bia')) one (deal_id, action)",
+            )
+            .bind(self.workspace_id)
+            .bind(self.bia.id())
+            .bind(self.deal.id())
+            .bind(self.broker)
+            .execute(pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO customers.departure_follow_ups (workspace_id, departure_id, follow_up_id) \
+                 SELECT $1, $2, id FROM customers.follow_ups WHERE workspace_id = $1",
+            )
+            .bind(self.workspace_id)
+            .bind(self.departure_id)
+            .execute(pool)
+            .await
+            .unwrap();
+            self.copy(pool, &self.ana).await;
+            self.forgets_the_files(pool).await;
+            self.copy(pool, &self.bia).await;
+        }
+
+        /// What arrived in the individual account `own_id`: the follow-ups and how many files were missing.
+        async fn arrived_in(&self, pool: &PgPool, own_id: Uuid) -> (Vec<String>, i64) {
+            sqlx::query_as(
+                "SELECT (SELECT array_agg(action ORDER BY action) FROM customers.follow_ups WHERE workspace_id = $1), \
+                 (SELECT sum(cardinality(missing_files)) FROM customers.arrivals WHERE workspace_id = $1)",
+            )
+            .bind(own_id)
+            .fetch_one(pool)
+            .await
+            .unwrap()
         }
 
         async fn copied(&self, pool: &PgPool) -> i64 {
@@ -1336,36 +1381,7 @@ mod tests {
         for state in ["there", "erased", "merged", "restored"] {
             let left = left(&pool).await;
             let own_id = Uuid::now_v7();
-            let follow_up = Uuid::now_v7();
-            sqlx::query(
-                "INSERT INTO customers.follow_ups (id, workspace_id, contact_id, deal_id, assignee_id, action, \
-                 due_on, created_at, updated_at) SELECT id, $2, $3, deal_id, $5, action, now()::date, now(), now() \
-                 FROM (VALUES ($1, $4, 'Do negócio'), (gen_random_uuid(), NULL, 'Da Bia')) one (id, deal_id, action)",
-            )
-            .bind(follow_up)
-            .bind(left.workspace_id)
-            .bind(left.bia.id())
-            .bind(left.deal.id())
-            .bind(left.broker)
-            .execute(&pool)
-            .await
-            .unwrap();
-            sqlx::query(
-                "INSERT INTO customers.departure_follow_ups (workspace_id, departure_id, follow_up_id) \
-                 SELECT $1, $2, id FROM customers.follow_ups WHERE workspace_id = $1",
-            )
-            .bind(left.workspace_id)
-            .bind(left.departure_id)
-            .execute(&pool)
-            .await
-            .unwrap();
-            left.copy(&pool, &left.ana).await;
-            // The file with no name goes with Bia.
-            sqlx::query("DELETE FROM customers.departure_package_files")
-                .execute(&pool)
-                .await
-                .unwrap();
-            left.copy(&pool, &left.bia).await;
+            left.copy_with_the_rest_in_bia(&pool).await;
 
             let mut conn = pool.acquire().await.unwrap();
             left.arrive(&mut conn, &left.ana, own_id).await;
@@ -1392,14 +1408,7 @@ mod tests {
                 .unwrap();
             left.arrive(&mut conn, &left.bia, own_id).await;
 
-            let (follow_ups, missing): (Vec<String>, i64) = sqlx::query_as(
-                "SELECT (SELECT array_agg(action ORDER BY action) FROM customers.follow_ups WHERE workspace_id = $1), \
-                 (SELECT sum(cardinality(missing_files)) FROM customers.arrivals WHERE workspace_id = $1)",
-            )
-            .bind(own_id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+            let (follow_ups, missing) = left.arrived_in(&pool, own_id).await;
             let expected = if state == "there" {
                 (vec!["Da Bia", "Do negócio"], 1)
             } else {
@@ -1407,6 +1416,71 @@ mod tests {
             };
             let follow_ups: Vec<&str> = follow_ups.iter().map(String::as_str).collect();
             assert_eq!((follow_ups, missing), expected, "{state}");
+        }
+    }
+
+    /// The same, at the same instant: the second one waits for the first.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn an_erasure_there_and_the_arrival_of_another_customer_wait_for_each_other(
+        pool: PgPool,
+    ) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        for erases_first in [true, false] {
+            let left = left(&pool).await;
+            let own_id = Uuid::now_v7();
+            left.copy_with_the_rest_in_bia(&pool).await;
+            let mut conn = pool.acquire().await.unwrap();
+            left.arrive(&mut conn, &left.ana, own_id).await;
+            let (ana_there, deal_there): (Uuid, Uuid) = sqlx::query_as(
+                "SELECT contact_id, deal_id FROM customers.deal_parties WHERE workspace_id = $1",
+            )
+            .bind(own_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            let mut first = pool.begin().await.unwrap();
+            if erases_first {
+                let cause = Cause::Request {
+                    reach: Reach::Everything,
+                    knows_already: &[],
+                };
+                let deals = [deal_there];
+                erase(&mut first, own_id, ana_there, &deals, cause, clock::now())
+                    .await
+                    .unwrap();
+                let arrive = async {
+                    let mut tx = pool.begin().await.unwrap();
+                    left.arrive(&mut tx, &left.bia, own_id).await;
+                    tx.commit().await.unwrap();
+                };
+                tokio::join!(arrive, commit_when_awaited(&pool, first));
+            } else {
+                left.arrive(&mut first, &left.bia, own_id).await;
+                let repository = PostgresPrivacyRepository::new(pool.clone(), encryption());
+                let author = actor(own_id, &[]);
+                let audit = |erased: &Erased| contact_anonymized(&author, ana_there, erased);
+                let (scope, name) = (Scope::everything_in(own_id), "Ana Inventada");
+                let anonymize = repository.anonymize(scope, ana_there, name, clock::now(), &audit);
+                let (result, ()) = tokio::join!(anonymize, commit_when_awaited(&pool, first));
+                assert!(matches!(result.unwrap(), AnonymizeResult::Anonymized(_)));
+            }
+
+            let names: Vec<String> = sqlx::query_scalar(
+                "SELECT name FROM customers.contacts WHERE workspace_id = $1 ORDER BY name",
+            )
+            .bind(own_id)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            assert_eq!(names, ["Bia Inventada", "Pessoa removida"]);
+            let arrived = left.arrived_in(&pool, own_id).await;
+            // Who arrived before the erasure has what a deal of two people keeps with the other one.
+            let expected = if erases_first {
+                (vec!["Da Bia".to_owned()], 0)
+            } else {
+                (vec!["Da Bia".to_owned(), "Do negócio".to_owned()], 1)
+            };
+            assert_eq!(arrived, expected, "erases first: {erases_first}");
         }
     }
 

@@ -534,24 +534,34 @@ async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
     );
 }
 
+/// The version in use, where they all arrived and left the agency by the term, and the backup from before.
+async fn left_by_the_term(pool: &PgPool) -> (String, PgPool) {
+    migrate(pool).await.unwrap();
+    let (name, restored) = empty_database(pool).await;
+    migrate(&restored).await.unwrap();
+    for database in [pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, include_str!("restore/term_backup.sql")).await;
+    }
+    run(pool, include_str!("restore/term_after.sql")).await;
+    (name, restored)
+}
+
+async fn keep_from(pool: &PgPool, restored: &PgPool) -> Vec<sqlx::postgres::PgRow> {
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    run(restored, &KEEP.replace("imobflix_before", &current)).await
+}
+
 /// 31 comes from the package of the backup, 32 from the original there, and 33 has neither. 34 was erased and
 /// 35 removed in the individual account; 36 and 38 asked to be erased, and 37 shares a deal with 36.
 #[sqlx::test(migrations = false)]
 async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_backup_has(
     pool: PgPool,
 ) {
-    migrate(&pool).await.unwrap();
-    let current: String = sqlx::query_scalar("SELECT current_database()")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    let (name, restored) = empty_database(&pool).await;
-    migrate(&restored).await.unwrap();
-    for database in [&pool, &restored] {
-        run(database, include_str!("restore/backup.sql")).await;
-        run(database, include_str!("restore/term_backup.sql")).await;
-    }
-    run(&pool, include_str!("restore/term_after.sql")).await;
+    let (name, restored) = left_by_the_term(&pool).await;
 
     // The plain restore: only who asked is hidden, and only the files of who did not are put back.
     let hide = command_between("-c \"SELECT format('UPDATE customers.contacts", "\" \\");
@@ -594,7 +604,7 @@ async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_ba
     .unwrap();
     assert_eq!(files, expected);
 
-    let lists = run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+    let lists = keep_from(&pool, &restored).await;
     let mut listed: Vec<(String, Uuid)> = Vec::new();
     for row in lists {
         let Ok(lost) = row.try_get::<String, _>("lost") else {
@@ -652,6 +662,34 @@ async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_ba
         has_the_whole_term,
         "31 is asked again, and 42 has nothing to be asked about"
     );
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn only_an_answered_request_or_an_erased_package_keeps_a_customer_from_coming_back(
+    pool: PgPool,
+) {
+    let (name, restored) = left_by_the_term(&pool).await;
+    run(&pool, include_str!("restore/term_asked.sql")).await;
+
+    keep_from(&pool, &restored).await;
+
+    let states = run(&restored, include_str!("restore/term_expected.sql")).await;
+    let states: Vec<String> = states.iter().map(|row| row.get("state")).collect();
+    let about = |n: &str| {
+        let line = states.iter().find(|state| state.starts_with(n));
+        line.unwrap().as_str()
+    };
+    for (n, expected) in [
+        ("32", "32 to copy 0/0/0 original 4/1/1 here left"),
+        ("36", "36 empty 0/0/0 erased 0/0/0 gone left"),
+        ("37", "37 empty 0/0/0 erased 0/0/0 gone left"),
+        ("41", "41 empty 0/0/0 erased 0/0/0 gone left"),
+        ("42", "42 to copy 0/0/0 original 4/1/1 here left"),
+    ] {
+        assert_eq!(about(n), expected);
+    }
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
