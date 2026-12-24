@@ -55,6 +55,7 @@ The tab title is "Imóvel · {brand}", never the address or the owner. The addre
 | "Buscar por título, código ou condomínio" | `busca` | search, 300 ms |
 | "Finalidade" | `finalidade` | "Todas", "Venda", "Locação". A property of both appears in either |
 | "Situação" | `situacao` | "No mercado" (default: Disponível and Reservado), then the five, "Todas" |
+| "Autorização" (P2b) | `autorizacao` | "Todas", "Em vigor", "Vencendo ou vencida", "Sem autorização". With "Finalidade", only what counts for it |
 | "Categoria" | `categoria` | the 17, in `optgroup`: "Residencial", "Comercial", "Terreno", "Rural" |
 | "Cidade", "Bairro" | `cidade`, `bairro` | selects with what the account has (†). The city carries its state, as "Goiânia-GO": two states can have a city with the same name. "Bairro" waits for the city: "Escolha a cidade antes." |
 | "Preço de", "até" | `de`, `ate` | `MoneyField`. With "Venda", the sale price; with "Locação", the rent without the other charges. With "Todas", off: "Escolha Venda ou Locação para filtrar por preço." |
@@ -177,6 +178,8 @@ After "Localização". Not designed before the build: texts and choices below ar
 - **"Corrigir":** who gave it and left the property stays in the list as "{nome} (não é mais proprietário)". Unchecking somebody with the file sent: "O arquivo assinado continua guardado. Se ele tiver dados de quem você tirou, troque o arquivo depois de salvar."
 - **"Encerrar":** "Último dia", between the start and the end. Also for one that expired, which ends the notice. After it, "Mudar último dia".
 - **"Trocar arquivo":** has to check "Apagar o arquivo atual e guardar o novo no lugar". Not checked: "Confirme para trocar o arquivo."
+
+**Início (P2b),** after "Avisos novos", only when there is one: "Autorizações vencendo ou vencidas" (n) †, the first 5: title with the link, code, purpose, "Vence em 28/12/2026" with "Últimos dias" † in the last 7, or "Venceu em 20/12/2026" with "Vencida". "Ver imóveis" opens the list with the filter. Loading and failing show nothing, as in the other notices.
 
 ### "Arquivos" (P2b)
 

@@ -81,13 +81,14 @@ describe("list", () => {
 
   it("reads every filter of the address", async () => {
     open(
-      "?busca=parque&finalidade=venda&situacao=vendido&categoria=casa-em-condominio&cidade=Goiânia-GO&bairro=Setor Bueno&de=100&ate=200&quartos=3&ordem=menor-preco&pagina=2",
+      "?busca=parque&finalidade=venda&situacao=vendido&autorizacao=vencendo-ou-vencida&categoria=casa-em-condominio&cidade=Goiânia-GO&bairro=Setor Bueno&de=100&ate=200&quartos=3&ordem=menor-preco&pagina=2",
     );
     await screen.findByRole("table");
     expect(asked[0]).toEqual({
       text: "parque",
       purpose: "sale",
       status: "sold",
+      authorization: "expiring",
       category: "condominium_house",
       state: "GO",
       city: "Goiânia",
@@ -99,7 +100,7 @@ describe("list", () => {
       page: "2",
       per_page: "20",
     });
-    expect(screen.getByRole("button", { name: "Filtros (7)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Filtros (8)" })).toBeInTheDocument();
   });
 
   it("ignores in the address what the API would refuse", async () => {

@@ -16,6 +16,11 @@ export const sortLabels = {
   area_desc: "Maior área",
   area_asc: "Menor área",
 };
+export const authorizationLabels = {
+  in_force: "Em vigor",
+  expiring: "Vencendo ou vencida",
+  missing: "Sem autorização",
+};
 type Sort = keyof typeof sortLabels;
 export const isPriceSort = (sort: Sort) => sort === "price_asc" || sort === "price_desc";
 
@@ -39,6 +44,7 @@ const parsers = {
   }).withDefault(""),
   finalidade: parseAsOption(priceKindLabels),
   situacao: parseAsOption(statusLabels),
+  autorizacao: parseAsOption(authorizationLabels),
   categoria: parseAsOption(categoryLabels),
   cidade: parseAsCity,
   bairro: createParser({ parse: (value) => value || null, serialize: String }),
@@ -53,6 +59,7 @@ const parsers = {
 const noChoices = {
   finalidade: null,
   situacao: null,
+  autorizacao: null,
   categoria: null,
   cidade: null,
   bairro: null,
@@ -69,7 +76,7 @@ export function usePropertyAddress() {
   const places = usePlaces();
 
   const search = hiddenSearch || address.busca;
-  const { finalidade, situacao, categoria } = address;
+  const { finalidade, situacao, autorizacao, categoria } = address;
   const place = places.data?.find(({ city, state }) => address.cidade?.city === city && address.cidade.state === state);
   const cidade = places.data && !place ? null : address.cidade;
   const bairro = !cidade || (place && address.bairro && !place.districts.includes(address.bairro)) ? null : address.bairro;
@@ -84,6 +91,7 @@ export function usePropertyAddress() {
     text: search || undefined,
     purpose: finalidade ?? undefined,
     status: situacao ?? undefined,
+    authorization: autorizacao ?? undefined,
     category: categoria ?? undefined,
     state: cidade?.state,
     city: cidade?.city,
@@ -93,12 +101,12 @@ export function usePropertyAddress() {
     bedrooms_from: quartos ?? undefined,
     sort: ordem === "updated" ? undefined : ordem,
   };
-  const chosen = [finalidade, situacao, categoria, cidade, bairro, de ?? ate, quartos].filter(
+  const chosen = [finalidade, situacao, autorizacao, categoria, cidade, bairro, de ?? ate, quartos].filter(
     (choice) => choice !== null,
   ).length;
 
   return {
-    values: { finalidade, situacao, categoria, cidade, bairro, de, ate, quartos, ordem },
+    values: { finalidade, situacao, autorizacao, categoria, cidade, bairro, de, ate, quartos, ordem },
     page: Math.max(1, address.pagina),
     isAdding: address.novo !== null,
     places,

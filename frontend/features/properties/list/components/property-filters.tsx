@@ -8,7 +8,7 @@ import { MoneyField } from "@/components/shared/money-field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { CategorySelect } from "../../shared/components/category-select";
 import { categoryLabels, keysOf, priceKindLabels, statuses, type PriceKind } from "../../shared/options";
-import { cityValue, isPriceSort, sortLabels, statusLabels, type PropertyAddress } from "./use-property-address";
+import { authorizationLabels, cityValue, isPriceSort, sortLabels, statusLabels, type PropertyAddress } from "./use-property-address";
 
 type Props = { address: PropertyAddress };
 
@@ -70,6 +70,13 @@ export function AllFilters({ address, priceRef }: Props & { priceRef: React.Ref<
     <>
       <PurposeFilter address={address} />
       <StatusFilter address={address} />
+      <Choice
+        label="Autorização"
+        all="Todas"
+        value={values.autorizacao}
+        options={optionsOf(authorizationLabels)}
+        onChange={(autorizacao) => void change({ autorizacao })}
+      />
       <FormField label="Categoria">
         {(control) => (
           <CategorySelect

@@ -179,6 +179,28 @@ for (const width of [320, 360, 1280]) {
         await expectAccessible(page, width);
       });
 
+      test("the authorizations about to end, on Início, have no axe violations", async ({ page }) => {
+        await serve(page);
+        await page.route("**/api/properties/authorization-notices?*", (route) => {
+          const notice = { property_id: id(1), code: "IM-0001", title: record.title, purposes: ["sale", "rent"] };
+          return route.fulfill({
+            json: {
+              data: [
+                { ...notice, ends_on: "2026-12-20", has_ended: true, is_urgent: true },
+                { ...notice, property_id: id(2), ends_on: "2026-12-28", has_ended: false, is_urgent: true },
+              ],
+              meta: { page: 1, per_page: 5, total: 2 },
+            },
+          });
+        });
+        await open(page, "/", width, colorScheme);
+        const block = page.getByRole("region", { name: /^Autorizações vencendo ou vencidas/ });
+        await expect(block.getByRole("listitem")).toHaveCount(2);
+        await expectAccessible(page, width);
+        await block.getByRole("link", { name: "Ver imóveis" }).press("Enter");
+        await expect(page.getByRole("button", { name: "Filtros (1)" })).toBeVisible();
+      });
+
       test("the empty list has no axe violations", async ({ page }) => {
         await serve(page, { list: [] });
         await open(page, "/imoveis", width, colorScheme);
