@@ -717,6 +717,26 @@ describe("saving a part", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Editar Descrição" })).toHaveFocus());
   });
 
+  it("leaves the focus where the person went after writing when somebody else erases the description", async () => {
+    server.use(
+      http.patch("*/api/deals/:id", () => {
+        deal = { ...deal, version: 5, description: "Linha um" };
+        return answerDeal();
+      }),
+    );
+    const { client } = open();
+    await press("Adicionar descrição");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Descrição" }), "Linha um");
+    await press("Salvar");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Editar Descrição" })).toHaveFocus());
+    await userEvent.click(document.body);
+    expect(document.body).toHaveFocus();
+    deal = { ...deal, version: 6, description: null };
+    await act(() => client.invalidateQueries({ queryKey: ["customers", "deal"] }));
+    expect(await screen.findByRole("button", { name: "Adicionar descrição" })).toBeInTheDocument();
+    expect(document.body).toHaveFocus();
+  });
+
   it("holds a link while the description was not saved", async () => {
     open();
     await press("Adicionar descrição");
@@ -947,6 +967,54 @@ describe("parties", () => {
     expect(changes).toEqual([{ version: 4, parties: [{ contact_id: bia.contact_id, role: "buyer" }] }]);
     expect(screen.queryByRole("button", { name: /^Remover do negócio/ })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("heading", { name: "Participantes" })).toHaveFocus());
+  });
+
+  describe("while the removal is being saved", () => {
+    const removeCaio = async () => {
+      const { promise: held, resolve: release } = Promise.withResolvers<void>();
+      server.use(
+        http.patch("*/api/deals/:id", async () => {
+          await held;
+          deal = { ...openDeal, version: 5, parties: openDeal.parties.slice(0, 1) };
+          return answerDeal();
+        }),
+      );
+      const { client } = renderSignedIn(
+        <NuqsTestingAdapter hasMemory>
+          <main tabIndex={-1}>
+            <DealPage id={openDeal.id} />
+          </main>
+        </NuqsTestingAdapter>,
+        owner,
+      );
+      await press(`Remover do negócio : ${caio.name}`);
+      await press("Remover");
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      return { client, release };
+    };
+    const isGone = () =>
+      waitFor(() => expect(screen.queryByRole("link", { name: caio.name })).not.toBeInTheDocument());
+
+    it("moves on from the page, where Safari leaves the focus of a click", async () => {
+      const { release } = await removeCaio();
+      screen.getByRole("main").focus();
+      release();
+      await waitFor(() => expect(screen.getByRole("heading", { name: "Participantes" })).toHaveFocus());
+    });
+
+    it("stays where the person went, also when the participants change later", async () => {
+      const { client, release } = await removeCaio();
+      const other = screen.getByRole("button", { name: "Adicionar participante" });
+      other.focus();
+      release();
+      await isGone();
+      expect(other).toHaveFocus();
+      screen.getByRole("main").focus();
+      deal = { ...openDeal, version: 6 };
+      await act(() => client.invalidateQueries({ queryKey: ["customers", "deal"] }));
+      expect(await screen.findByRole("link", { name: caio.name })).toBeInTheDocument();
+      expect(screen.getByRole("main")).toHaveFocus();
+    });
   });
 });
 

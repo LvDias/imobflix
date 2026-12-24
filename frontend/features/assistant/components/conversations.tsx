@@ -8,7 +8,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatDateTime } from "@/components/shared/date-time";
 import { Delayed } from "@/components/shared/delayed";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
-import { useAfterRedraw, useKeptFocus } from "@/components/shared/focus-next";
+import { isFocusAround, useAfterRedraw, useKeptFocus } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -226,7 +226,7 @@ export function Loading({ children }: { children: string }) {
 
 // The sheet takes the focus of a row that leaves, so it moves on from there.
 function landOnHeading(row: HTMLElement | null, { current: heading }: HeadingRef) {
-  if (!row?.isConnected && heading && document.activeElement?.contains(heading)) heading.focus();
+  if (!row?.isConnected && heading && isFocusAround(heading)) heading.focus();
 }
 
 function Row({

@@ -128,7 +128,7 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
   const owned = useContactProperties(contact.id);
   const retriesProperties = owned.isPending && owned.errorUpdateCount > 0;
   const showsProperties = owned.isLoadingError || retriesProperties || Boolean(owned.data?.total);
-  const showedProperties = useRef(false);
+  const propertiesHadFocus = useRef(false);
   const contactId = contact.id;
   const mergeFrom =
     PrivacyActions && canMerge
@@ -136,9 +136,9 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
       : undefined;
 
   useEffect(() => {
-    const isGone = showedProperties.current && !showsProperties;
-    showedProperties.current = showsProperties;
-    if (isGone) focusNext(null, shownTitle());
+    if (showsProperties || !propertiesHadFocus.current) return;
+    propertiesHadFocus.current = false;
+    focusNext(null, shownTitle());
   }, [showsProperties]);
 
   useEffect(() => {
@@ -200,7 +200,7 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
           <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-span-3 lg:row-start-1">
             <FollowUpsBlock {...followUps} place={{ contact_id: contactId }} />
             <DealsBlock {...deals} contactId={contactId} />
-            {showsProperties && <PropertiesBlock {...properties} query={owned} />}
+            {showsProperties && <PropertiesBlock {...properties} query={owned} hadFocusRef={propertiesHadFocus} />}
             {canSeeDocuments && <FilesBlock {...files} contactId={contactId} name={contact.name} />}
           </div>
           <div className="min-w-0 lg:col-start-1">

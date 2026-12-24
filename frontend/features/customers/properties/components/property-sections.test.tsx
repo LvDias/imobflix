@@ -329,6 +329,30 @@ describe("owners", () => {
     ]);
   });
 
+  it("leaves the focus where the person went while the owner was being taken out", async () => {
+    owners = [bia, caio];
+    const removal = hold("put", "*/api/properties/imovel/owners", () => {
+      owners = [caio];
+      version = 4;
+      return HttpResponse.json({ data: { property_version: version, owners } });
+    });
+    const { client } = open();
+    await press("Tirar deste imóvel: Bia Inventada");
+    await press("Tirar");
+    await removal.asked();
+    const other = screen.getByRole("button", { name: "Adicionar proprietário" });
+    other.focus();
+    await removal.release();
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Bia Inventada" })).not.toBeInTheDocument());
+    expect(other).toHaveFocus();
+    await userEvent.click(document.body);
+    owners = [bia, caio];
+    version = 5;
+    await act(() => client.invalidateQueries());
+    expect(await screen.findByRole("link", { name: "Bia Inventada" })).toBeInTheDocument();
+    expect(document.body).toHaveFocus();
+  });
+
   it.each([
     ["the next one", [caio], () => document.getElementById("proprietario-caio")],
     ["the title when the next one is gone too", [], () => screen.getByRole("heading", { name: "Proprietários" })],

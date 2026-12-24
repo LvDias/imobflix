@@ -81,5 +81,5 @@ export function useKeptFocus() {
     };
   }, []);
   const moveOn = useCallback((target: HTMLElement) => focusNext(shown.current, target), []);
-  return { buttonRef, moveOn };
+  return { buttonRef, shown, moveOn };
 }

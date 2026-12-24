@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
-import { isFocusAround, rowAfter } from "@/components/shared/focus-next";
+import { focusNext, rowAfter } from "@/components/shared/focus-next";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
 import { changeNotSaved } from "@/components/shared/messages";
 import { shownElement } from "@/components/shared/shown-element";
@@ -92,10 +92,8 @@ function OwnerList({
 
   useEffect(() => {
     const landing = landingRef.current;
-    const target = landing?.isConnected ? landing : headingRef.current;
-    if (!landing || !isFocusAround(target)) return;
-    target?.focus();
     landingRef.current = null;
+    if (landing) focusNext(null, landing.isConnected ? landing : headingRef.current);
   }, [headingRef, owners]);
 
   async function remove(owner: PropertyOwner, row: HTMLElement) {
@@ -183,6 +181,8 @@ function OwnerRow({
   landingRef: React.RefObject<HTMLElement | null>;
 }) {
   const rowRef = useRef<HTMLLIElement>(null);
+  // Of the row: the dialog may still be closing when the list has already used its own.
+  const afterRef = useRef<HTMLElement>(null);
   return (
     <li ref={rowRef} id={rowId(contact_id)} tabIndex={-1} className="space-y-3 py-3 text-sm first:pt-0">
       <div className="space-y-1">
@@ -216,9 +216,11 @@ function OwnerRow({
           description="O cadastro do cliente continua. As autorizações que ele já deu não mudam."
           confirmLabel="Tirar"
           onConfirm={() => {
-            if (rowRef.current) onRemove(rowRef.current);
+            if (!rowRef.current) return;
+            onRemove(rowRef.current);
+            afterRef.current = landingRef.current;
           }}
-          headingRef={landingRef}
+          headingRef={afterRef}
         />
       )}
     </li>
