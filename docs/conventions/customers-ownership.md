@@ -250,6 +250,19 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - The search hides a customer only when the whole customer was asked to be erased; an item does not hide them.
 - **Locks:** opening, answering and the end of a hold take the customer first.
 
+### A request that who left records for a customer
+
+`usecases/departure/broker_request.rs`, criterion 73. The customer asked the broker, who passes it on, and the agency decides.
+
+- **The search** is on the page of the departure, 30 times an hour. It finds only who this person brought to that account, by a number they filled in: the current one, or the one kept for them when the agency replaced it. A number the agency wrote later finds nobody. The answer has the short name they knew, and is the same for who went, who is held and who they had removed. It leaves no event: the agency does not learn of it. **Known limit:** a document the agency replaced before the departure is found only while the old value is kept (30 days).
+- **The request** needs no password, because it erases nothing. The answer is always 204, also when repeated or when the copy of the agency is already going. When the page already asks them about that whole customer, it is refused (409): they answer that one. One erasure is open per customer. Each correction with other words is another request, so none is lost. The audit names the person who left.
+- **Owner and admin** are told, and again every 5 days (`customer_request`, without an author when repeated). From the 10th day it is `is_late` [to confirm: LGPD, art. 18]. Silence erases nothing.
+- **Yes, who went:** only the copy of the agency, with the rules of the request above: the checked package and the 5 years. Until then `waits_for_copy`, and the routine tries again. The person gets no question and no term about what waits for them.
+- **Yes, who is held:** everything. It becomes a request to erase the whole customer, already answered by who left, so there is no term to contest; the 5 years and the question about a closing count. One they had contested loses the contest only with this yes.
+- **Who they had removed:** the agency erases in the list of the removed ones, and the request ends with it. Only when a contested request is still open does the yes count like the one of a held customer.
+- **No** needs a reason, which stays in the request and not in the audit. Who left reads only that the request was sent [to confirm with the lawyer: what the customer is told].
+- **Locks:** the same of the requests above, and then this request.
+
 ## A customer who left, in the deals that stay
 
 - **WhatsApp:** nobody sees it. **Name:** only in a closed deal, to who sees every customer; elsewhere a neutral text, and the search does not find it. The same goes for their files, their leads and what they wrote in the form of the site. The rule is `scope::names_who_left`.

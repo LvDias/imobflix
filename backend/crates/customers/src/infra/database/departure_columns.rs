@@ -25,6 +25,13 @@ const DECIDED: &[Decided] = &[
         goes_on_a_condition: "",
         stays: "arrived_at changes contact_id documents_erased_on files_may_name_others missing_files package_id repeated_document_of reviewed_at told_at workspace_id",
     },
+    // What who left recorded for a customer, which only the agency answers.
+    Decided {
+        table: "broker_requests",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "answer answered_at answered_by_member_id answered_by_user_id contact_id created_at customer_name departure_id id kind note refuse_reason told_on waits_for_copy workspace_id",
+    },
     Decided {
         table: "contact_data_facts",
         goes: "",

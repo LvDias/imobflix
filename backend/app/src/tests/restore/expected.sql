@@ -52,6 +52,9 @@ SELECT what FROM (VALUES
 ('what a customer asked for stays asked and answered, also one the backup does not have',
     (SELECT array_agg(contact_id::text || coalesce(answer, ' waits') ORDER BY created_at, id) FROM customers.departure_requests)
     = ARRAY[id('c', 9) || ' waits', id('c', 10) || 'contested', id('c', 12) || ' waits']),
+('what who left recorded for a customer stays confirmed or waiting, also of one the backup does not have',
+    (SELECT array_agg(contact_id::text || coalesce(answer, ' waits') || waits_for_copy::text ORDER BY answer) FROM customers.broker_requests)
+    = ARRAY[id('c', 10) || 'donetrue', id('c', 12) || ' waitsfalse']),
 ('who arrives again and asked to be erased has the whole term again, and the broker is told again',
     (SELECT answer_until = current_date + 10 AND num_nonnulls(told_at, next_tell_at, answer_at_most) = 0 AND contested_before FROM customers.departure_requests WHERE id = id('r', 3))),
 ('what waits for the broker is whole, also of a customer the backup does not have',

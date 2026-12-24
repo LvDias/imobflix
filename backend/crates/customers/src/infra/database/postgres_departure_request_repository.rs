@@ -40,11 +40,13 @@ impl PostgresDepartureRequestRepository {
 }
 
 /// The whole customer asked to be erased, and that did not fall while a hold kept them here.
-const ASKED_TO_BE_ERASED: &str = "EXISTS (SELECT FROM customers.departure_requests r \
+const ASKED_TO_BE_ERASED: &str = "(EXISTS (SELECT FROM customers.departure_requests r \
      LEFT JOIN customers.erasure_requests o ON o.id = r.erasure_request_id \
      WHERE r.kind = 'erasure' AND r.block IS NULL AND r.document_id IS NULL \
      AND r.departure_id = l.departure_id AND r.contact_id = l.contact_id \
-     AND (r.erasure_request_id IS NULL OR o.status = 'open'))";
+     AND (r.erasure_request_id IS NULL OR o.status = 'open')) \
+     OR EXISTS (SELECT FROM customers.broker_requests b WHERE b.departure_id = l.departure_id \
+     AND b.contact_id = l.contact_id AND b.waits_for_copy))";
 
 fn refused(message: &str) -> UseCaseError {
     UseCaseError::Refused(message.into())

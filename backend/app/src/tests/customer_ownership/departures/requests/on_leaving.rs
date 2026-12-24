@@ -3,22 +3,22 @@ use super::*;
 const PASSED_ON: &str = "A contestação que você fez antes de sair não vale";
 
 /// Bia left with one request to erase open about her only customer.
-struct Left {
-    asked: Asked,
-    contact: Uuid,
-    sale: Uuid,
-    request: Uuid,
+pub(super) struct Left {
+    pub(super) asked: Asked,
+    pub(super) contact: Uuid,
+    pub(super) sale: Uuid,
+    pub(super) request: Uuid,
 }
 
 #[derive(Clone, Copy, Default)]
-struct Before {
-    is_held: bool,
-    is_contested: bool,
-    block: Option<&'static str>,
+pub(super) struct Before {
+    pub(super) is_held: bool,
+    pub(super) is_contested: bool,
+    pub(super) block: Option<&'static str>,
     /// The request is only about the first of two files.
-    is_about_a_file: bool,
+    pub(super) is_about_a_file: bool,
     /// Bia closed the deal after the request, and nobody answered whether it keeps the data.
-    is_closed: bool,
+    pub(super) is_closed: bool,
 }
 
 fn fields(block: Option<&'static str>) -> Vec<(&'static str, &'static [u8])> {
@@ -32,7 +32,7 @@ fn fields(block: Option<&'static str>) -> Vec<(&'static str, &'static [u8])> {
 }
 
 impl Left {
-    async fn begin(pool: PgPool, before: Before) -> Self {
+    pub(super) async fn begin(pool: PgPool, before: Before) -> Self {
         let app = app_role_pool(&pool).await;
         let router = router(app.clone());
         let (workspace_id, people) = agency(&pool).await;
@@ -103,16 +103,16 @@ impl Left {
         }
     }
 
-    fn bia(&self) -> &Person {
+    pub(super) fn bia(&self) -> &Person {
         &self.asked.people[1]
     }
 
     /// The routine of the requests of the agency.
-    async fn agency_settles(&self, days: i64) {
+    pub(super) async fn agency_settles(&self, days: i64) {
         erasure_requests::days_later(&self.asked.app, days).await;
     }
 
-    async fn status(&self) -> String {
+    pub(super) async fn status(&self) -> String {
         let status = "SELECT string_agg(status, ' ') FROM customers.erasure_requests";
         text(&self.asked.pool, status).await
     }

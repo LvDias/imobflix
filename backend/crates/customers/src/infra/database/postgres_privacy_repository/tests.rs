@@ -46,6 +46,10 @@ const TREATED: &[(&str, &str)] = &[
         "arrived_at changes contact_id documents_erased_on files_may_name_others missing_files package_id repeated_document_of reviewed_at told_at workspace_id",
     ),
     (
+        "broker_requests",
+        "answer answered_at answered_by_member_id answered_by_user_id contact_id created_at customer_name departure_id id kind note refuse_reason told_on waits_for_copy workspace_id",
+    ),
+    (
         "contact_data_facts",
         "block contact_id kept_value member_id recorded_at replaced_at workspace_id",
     ),

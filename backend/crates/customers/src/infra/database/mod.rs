@@ -18,6 +18,7 @@ pub mod places;
 mod postgres_activity_repository;
 mod postgres_arrival_card_repository;
 mod postgres_arrival_repository;
+mod postgres_broker_request_repository;
 mod postgres_checklist_repository;
 mod postgres_closing_answer_repository;
 mod postgres_contact_document_repository;
@@ -52,6 +53,7 @@ pub use erasure_closings::needs_answer_of;
 pub use postgres_activity_repository::PostgresActivityRepository;
 pub use postgres_arrival_card_repository::PostgresArrivalCardRepository;
 pub use postgres_arrival_repository::PostgresArrivalRepository;
+pub use postgres_broker_request_repository::PostgresBrokerRequestRepository;
 pub use postgres_checklist_repository::PostgresChecklistRepository;
 #[cfg(test)]
 pub use postgres_closing_answer_repository::TheseManagers;

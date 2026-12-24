@@ -140,6 +140,20 @@ pub fn customer_request_recorded(
         .into_event(actor.workspace_id())
 }
 
+/// The reason of a refusal is not in the audit: it stays in the request.
+pub fn customer_request_answered(
+    actor: &Actor,
+    contact_id: Uuid,
+    request_id: Uuid,
+    answer: &str,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new()
+        .value("customer_request_answer", answer)
+        .value("customer_request_id", request_id.to_string());
+    AuditEntry::new(actor, AuditAction::Updated, "contact", contact_id, changes)
+        .into_event(actor.workspace_id())
+}
+
 /// Nobody signed in did it, and it says nothing of the account they came from.
 pub fn contact_arrived(
     workspace_id: Uuid,
