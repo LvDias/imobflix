@@ -27,6 +27,6 @@ Create only the folders a module actually uses.
 
 ## Stopping
 
-On SIGTERM or SIGINT, `app/src/shutdown.rs` stops accepting connections, waits up to 8 seconds for the requests that are running and ends the process, before the 10 seconds after which Docker kills it. A response that may last longer follows `Stopping` and ends by itself. The jobs of `tokio::spawn` are not waited for: write each step as one transaction that may be cut at any point and done again. Known limit: the e-mail to recover a password leaves in a loose task after the answer, so a stop in that instant loses it, and the person asks again.
+On SIGTERM or SIGINT, `app/src/shutdown.rs` stops accepting connections, waits up to 8 seconds for the requests that are running and ends the process, before the 10 seconds after which Docker kills it. A response that may last longer follows `Stopping` and ends by itself. The jobs of `tokio::spawn` are not waited for: write each step as one transaction that may be cut at any point and done again. Known limit: the e-mail to recover a password leaves in a loose task after the answer, so a stop in that instant loses it, and the person asks again. Known limit of the chat: when the person had just closed the response, or a step takes longer than the 8 seconds, the whole reserve stays charged and what was shown is not stored.
 
 See `usecase-pattern.md`, `errors.md`, `data-conventions.md`, `multi-tenancy.md`.

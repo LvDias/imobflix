@@ -61,7 +61,7 @@ async fn wait_for_a_lock(pool: &PgPool) {
     wait_for_locks(pool, 1).await;
 }
 
-async fn wait_for_locks(pool: &PgPool, expected: i64) {
+pub(super) async fn wait_for_locks(pool: &PgPool, expected: i64) {
     for _ in 0..1_000 {
         let blocked: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM pg_stat_activity \
