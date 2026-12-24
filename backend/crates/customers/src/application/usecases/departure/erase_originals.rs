@@ -68,7 +68,11 @@ impl EraseOriginalsUseCase {
 
     async fn erase(&self, departed: Departed, now: OffsetDateTime) -> Result<Fate, UseCaseError> {
         let outside = self.originals.copy_outside(departed).await?;
-        if !self.is_whole(departed.departure_id, &outside).await? {
+        let is_whole = self.is_whole(departed.departure_id, &outside).await;
+        if let Err(error) = &is_whole {
+            tracing::error!(%error, "a file outside the agency could not be read");
+        }
+        if !is_whole.unwrap_or(false) {
             // An arrival deletes the files of the package after it reads as arrived.
             let is_the_same = self.originals.copy_outside(departed).await? == outside;
             return Ok(if is_the_same {

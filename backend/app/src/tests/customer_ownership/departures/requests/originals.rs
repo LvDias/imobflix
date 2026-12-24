@@ -3,6 +3,43 @@ use super::*;
 const REASON: &str =
     "SELECT count(*)::text || coalesce(max(reason), ' none') FROM customers.departure_contests";
 
+/// The folders of who left cannot be read.
+struct UnreadableStorage(Arc<dyn Storage>);
+
+#[async_trait]
+impl Storage for UnreadableStorage {
+    async fn put(
+        &self,
+        workspace_id: Uuid,
+        key: &str,
+        bytes: Vec<u8>,
+        content_type: &str,
+    ) -> Result<(), UseCaseError> {
+        self.0.put(workspace_id, key, bytes, content_type).await
+    }
+
+    async fn read(&self, _: Uuid, _: &str) -> Result<Option<Vec<u8>>, UseCaseError> {
+        Err(UseCaseError::ExternalService("storage".into()))
+    }
+
+    async fn presigned_get(
+        &self,
+        workspace_id: Uuid,
+        key: &str,
+        expires_in: Duration,
+    ) -> Result<String, UseCaseError> {
+        self.0.presigned_get(workspace_id, key, expires_in).await
+    }
+
+    async fn delete(&self, workspace_id: Uuid, key: &str) -> Result<(), UseCaseError> {
+        self.0.delete(workspace_id, key).await
+    }
+
+    async fn list(&self, workspace_id: Uuid, folder: &str) -> Result<Vec<String>, UseCaseError> {
+        self.0.list(workspace_id, folder).await
+    }
+}
+
 impl Asked {
     /// The term of the copy of the agency, this many days after leaving.
     async fn originals(&self, days: i64) {
@@ -248,6 +285,61 @@ async fn a_file_missing_outside_keeps_the_copy_and_the_operation_is_told(pool: P
     whole.await.unwrap();
     asked.originals(31).await;
     assert_eq!(asked.copies().await, "agency false false, waits 2");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_folder_that_cannot_be_read_keeps_the_copy_and_the_operation_is_told(pool: PgPool) {
+    let mut asked = Asked::begin(pool, 1).await;
+    asked.give_files().await;
+    asked.copy().await;
+    let storage = asked.context.storage.clone();
+    asked.context.storage = Arc::new(UnreadableStorage(storage.clone()));
+    asked.originals(31).await;
+    assert_eq!(asked.copies().await, "agency true, waits 1");
+    let sent = asked.emails.sent();
+    assert_eq!((sent.len(), sent[0].to.as_str()), (1, ALERTS));
+    asked.context.storage = storage;
+    asked.originals(31).await;
+    assert_eq!(asked.copies().await, "agency false, waits 1");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_about_one_item_keeps_the_copy_too(pool: PgPool) {
+    let before = Before {
+        block: Some("profession"),
+        ..Before::default()
+    };
+    let left = Left::begin(pool, before).await;
+    let asked = &left.asked;
+    asked.copy().await;
+    asked.originals(40).await;
+    assert_eq!(asked.copies().await, "agency true, waits 1");
+    left.agency_settles(1).await;
+    assert_eq!(left.status().await, "applied");
+    asked.originals(40).await;
+    assert_eq!(asked.copies().await, "agency false, waits 1");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_deal_closed_before_they_were_taken_out_keeps_the_copy(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    asked.copy().await;
+    for sql in [
+        "INSERT INTO customers.activities (id, workspace_id, deal_id, contact_id, kind, details, occurred_at, \
+         created_at, updated_at) SELECT gen_random_uuid(), workspace_id, deal_id, contact_id, 'party_removed', \
+         '{\"role\":{\"role\":\"buyer\"}}', now(), now(), now() FROM customers.deal_parties",
+        "DELETE FROM customers.deal_parties",
+        "UPDATE customers.activities SET occurred_at = now() - interval '4 years' WHERE kind = 'deal_closed'",
+    ] {
+        asked.run(sql).await;
+    }
+    asked.originals(40).await;
+    assert_eq!(asked.copies().await, "agency true, waits 1");
+    asked
+        .run("UPDATE customers.activities SET occurred_at = now() - interval '6 years' WHERE kind = 'deal_closed'")
+        .await;
+    asked.originals(40).await;
+    assert_eq!(asked.copies().await, "agency false, waits 1");
 }
 
 #[sqlx::test(migrations = false)]

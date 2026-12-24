@@ -181,7 +181,7 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
             .collect())
     }
 
-    /// Without an event: the agency reads the audit, and the day would tell when the last one arrived.
+    /// Only in the log: the agency reads the audit, and the day would tell when the last one arrived.
     async fn erase_shared_files(
         &self,
         of: SharedFiles,
@@ -221,6 +221,9 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
+        if !ids.is_empty() {
+            tracing::info!(workspace_id = %of.workspace_id, deal_id = %of.deal_id, document_ids = ?ids, "files of a deal of who left were erased by the term");
+        }
         Ok(storage_keys)
     }
 

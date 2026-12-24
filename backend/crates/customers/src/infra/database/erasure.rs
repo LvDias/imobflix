@@ -8,7 +8,7 @@ use uuid::Uuid;
 use super::departure_package::finish_deals;
 use super::hold_facts;
 use super::owner_notices::tell_member;
-use super::postgres_departure_repository::people_of;
+use super::postgres_departure_repository::{PASSED_ON, people_of};
 use crate::application::repositories::traits::Erased;
 use crate::enterprise::entities::{DataBlock, OwnerNoticeKind};
 
@@ -363,6 +363,18 @@ pub async fn erase_contact(
                 .execute(&mut *conn)
                 .await?;
         }
+    } else {
+        // Asked through the broker, the words about this person do not wait for the answer to a contest.
+        let contests = contests_of_person();
+        let sql = format!(
+            "{contests} AND EXISTS (SELECT FROM customers.contacts c WHERE c.workspace_id = $1 AND c.id = $2 \
+             AND {PASSED_ON})"
+        );
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(workspace_id)
+            .bind(id)
+            .execute(&mut *conn)
+            .await?;
     }
     for sql in [
         "UPDATE customers.lead_submissions s SET page_url = NULL FROM customers.leads l \

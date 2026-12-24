@@ -152,7 +152,7 @@ impl WaitingMailer for EmailWaitingMailer {
             id: Uuid::from_bytes(id),
             to,
             subject: "Imobflix: falta arquivo de cliente que saiu com o corretor".into(),
-            text: "Um cliente saiu da imobiliária com o corretor, e falta algum arquivo na cópia dele.\n\n\
+            text: "Um cliente saiu da imobiliária com o corretor, e algum arquivo da cópia dele falta ou não pôde ser lido.\n\n\
                    Nada foi apagado na imobiliária. Procure \"a file is missing outside it\" nos registros \
                    da API para ver qual é, e recupere o arquivo antes de resolver.\n"
                 .into(),
