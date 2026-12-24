@@ -444,7 +444,13 @@ function readings({ ids, book, personal }: Account) {
   return { found, missing };
 }
 
-const ofAnAgency = ["/api/agency-rule", "/api/contacts/ownership-reviews"];
+const ofAnAgency = [
+  "/api/agency-rule",
+  "/api/contacts/ownership-reviews",
+  "/api/erasure-requests",
+  "/api/owner-notices",
+  "/api/ownership-requests",
+];
 
 async function readAll(context: BrowserContext, account: Account) {
   const { found } = readings(account);
