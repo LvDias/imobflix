@@ -3857,6 +3857,7 @@ export interface components {
             contact_id: string;
             role: components["schemas"]["PartyRoleDto"];
         };
+        /** @description whatsapp is null when this customer left the agency with a broker */
         DealPartyDto: {
             access?: components["schemas"]["PartyAccessDto"] | null;
             /** Format: uuid */
@@ -3864,7 +3865,7 @@ export interface components {
             is_main: boolean;
             name: string;
             role: components["schemas"]["PartyRoleDto"];
-            whatsapp: string;
+            whatsapp?: string | null;
         };
         DealResponse: {
             data: components["schemas"]["DealDto"];

@@ -8,7 +8,7 @@ use sqlx::{PgConnection, PgPool, Postgres, QueryBuilder};
 use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
-use super::scope::{push_assigned_to, push_sees_deal, sees_contact};
+use super::scope::{names_who_left, push_assigned_to, push_sees_deal, sees_contact, shown_name};
 use super::stored;
 use crate::application::queries::{
     AssigneeFilter, BoardPage, CardLabel, DealCard, DealDetail, DealFilter, DealQuery, DealSort,
@@ -119,8 +119,9 @@ impl TryFrom<CardRow> for DealCard {
 struct PartyRow {
     has_full_access: bool,
     id: Uuid,
+    has_left: bool,
     name: String,
-    whatsapp: String,
+    whatsapp: Option<String>,
     version: i64,
     first_contact_on: Date,
     contact_type: String,
@@ -141,7 +142,7 @@ impl PartyRow {
             party,
             has_full_access: self.has_full_access,
             name: self.name,
-            whatsapp: WhatsApp::restore(self.whatsapp),
+            whatsapp: self.whatsapp.map(WhatsApp::restore),
             version: self.version,
             first_contact_on: self.first_contact_on,
             identity: PartyIdentity {
@@ -237,8 +238,10 @@ fn push_matching(query: &mut QueryBuilder<Postgres>, scope: Scope, filter: &Deal
                 " AND EXISTS (SELECT 1 FROM customers.deal_parties p \
                  JOIN customers.contacts c ON c.workspace_id = p.workspace_id AND c.id = p.contact_id \
                  WHERE p.workspace_id = d.workspace_id AND p.deal_id = d.id \
-                 AND strpos(c.name_key, customers.search_key(",
+                 AND (c.transferred_at IS NULL OR ",
             )
+            .push(names_who_left("d.closed_on IS NOT NULL", scope))
+            .push(") AND strpos(c.name_key, customers.search_key(")
             .push_bind(customer.clone())
             .push(")) > 0)");
     }
@@ -272,6 +275,7 @@ async fn cards(
     scope: Scope,
     ids: &[Uuid],
 ) -> Result<Vec<DealCard>, UseCaseError> {
+    let main_name = shown_name("c", "d.closed_on IS NOT NULL", scope);
     let sql = format!(
         "SELECT d.id, d.version, d.stage_id, s.kind AS stage_kind, main.contact_id, \
          main.name AS customer_name, d.property_title, d.value_cents, d.closing_id, d.closed_on, d.loss_reason, d.due_on, \
@@ -288,7 +292,7 @@ async fn cards(
          FROM unnest($2::uuid[]) WITH ORDINALITY AS picked (id, place) \
          JOIN customers.deals d ON d.id = picked.id AND d.workspace_id = $1 AND d.deleted_at IS NULL \
          JOIN customers.stages s ON s.workspace_id = d.workspace_id AND s.id = d.stage_id \
-         CROSS JOIN LATERAL (SELECT p.contact_id, c.name FROM customers.deal_parties p \
+         CROSS JOIN LATERAL (SELECT p.contact_id, {main_name} AS name FROM customers.deal_parties p \
           JOIN customers.contacts c ON c.workspace_id = p.workspace_id AND c.id = p.contact_id \
           WHERE p.workspace_id = d.workspace_id AND p.deal_id = d.id \
           ORDER BY CASE p.role WHEN 'buyer' THEN 0 WHEN 'seller' THEN 1 ELSE 2 END, p.position LIMIT 1) main \
@@ -407,9 +411,12 @@ impl DealQuery for PostgresDealQuery {
             .iter()
             .map(|party| party.contact_id)
             .collect();
+        let is_closed = deal.closing().is_some();
         let sees = sees_contact("contacts", 3);
+        let name = shown_name("contacts", &is_closed.to_string(), scope);
         let people: Vec<PartyRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT coalesce({sees}, false) AS has_full_access, id, name, whatsapp, version, first_contact_on, contact_type, document_type, \
+            "SELECT coalesce({sees}, false) AS has_full_access, id, transferred_at IS NOT NULL AS has_left, {name} AS name, \
+             CASE WHEN transferred_at IS NULL THEN whatsapp END AS whatsapp, version, first_contact_on, contact_type, document_type, \
              rg IS NOT NULL AS has_rg, zip_code, street, street_number, complement, district, city, state \
              FROM customers.contacts WHERE workspace_id = $1 AND id = ANY ($2)"
         )))
@@ -418,6 +425,12 @@ impl DealQuery for PostgresDealQuery {
         .bind(scope.only_member())
         .fetch_all(&mut *conn)
         .await?;
+        let is_named = is_closed && scope.only_member().is_none();
+        let hidden: Vec<Uuid> = people
+            .iter()
+            .filter(|row| row.has_left && !is_named)
+            .map(|row| row.id)
+            .collect();
         let mut people: HashMap<Uuid, PartyRow> =
             people.into_iter().map(|row| (row.id, row)).collect();
         let parties = deal
@@ -436,7 +449,9 @@ impl DealQuery for PostgresDealQuery {
         .bind(id)
         .fetch_one(&mut *conn)
         .await?;
-        let leads = leads::list_by_deal(&mut conn, workspace_id, id).await?;
+        // What the person wrote when they arrived is theirs, as the name is.
+        let mut leads = leads::list_by_deal(&mut conn, workspace_id, id).await?;
+        leads.retain(|lead| !hidden.contains(&lead.data().contact_id));
         Ok(Some(DealDetail {
             deal,
             card,

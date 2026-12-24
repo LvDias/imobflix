@@ -619,6 +619,145 @@ async fn who_leaves_takes_the_customers_they_brought_and_nothing_else_changes(po
     }
 }
 
+#[sqlx::test(migrations = false)]
+async fn a_customer_who_left_is_named_only_in_a_closed_deal_and_to_who_sees_all(pool: PgPool) {
+    const GONE: &str = "Pessoa que foi";
+    const NEUTRAL: &str = "Cliente que saiu da imobiliária";
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, caio]) = agency(&pool).await;
+    let [of_ana, of_bia, of_caio] = [
+        ana.sign_in(&router).await,
+        bia.sign_in(&router).await,
+        caio.sign_in(&router).await,
+    ];
+    let [bia_id, caio_id] = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
+    let gone = json!({
+        "name": GONE, "whatsapp": "62900000009", "ownership": "me", "rg": "1234567",
+        "document": { "type": "cpf", "value": "52998224725" },
+        "zip_code": "74000000", "street": "Rua das Flores", "number": "10",
+        "district": "Centro", "city": "Goiânia", "state": "GO",
+    });
+    let gone = create(&router, &of_bia, "/api/contacts", gone).await;
+    let change = async |session: &str, deal: Uuid, body: Value| {
+        let uri = format!("/api/deals/{deal}");
+        let body = with_version(&router, session, &uri, body).await;
+        let (status, answer) = call(&router, session, "PATCH", &uri, body).await;
+        assert_eq!(status, 200, "{answer}");
+    };
+
+    let closed = json!({ "contact_id": gone, "property_title": "Casa vendida" });
+    let closed = create(&router, &of_bia, "/api/deals", closed).await;
+    change(
+        &of_bia,
+        closed,
+        json!({ "assignee_ids": [bia_id, caio_id] }),
+    )
+    .await;
+    let close = json!({
+        "property_title": "Casa vendida", "sale_value_cents": 35_000_000,
+        "fee": { "amount_cents": 910_000 }, "closed_on": "2026-12-20",
+    });
+    on_deal(&router, &of_bia, closed, "close", close).await;
+
+    let stays = register(&router, &of_ana, "Cliente da casa", Some("agency")).await;
+    let open = json!({ "contact_id": stays, "property_title": "Casa em andamento" });
+    let open = create(&router, &of_ana, "/api/deals", open).await;
+    let parties =
+        json!([{ "contact_id": stays, "role": "buyer" }, { "contact_id": gone, "role": "seller" }]);
+    change(
+        &of_ana,
+        open,
+        json!({ "assignee_ids": [caio_id], "parties": parties }),
+    )
+    .await;
+    let task = json!({
+        "action": "Ligar", "due_on": "2027-01-10", "assignee_id": caio_id, "contact_id": gone, "deal_id": open,
+    });
+    create(&router, &of_ana, "/api/follow-ups", task).await;
+    for deal in [closed, open] {
+        sqlx::query(
+            "WITH file AS (INSERT INTO customers.contact_documents (id, workspace_id, contact_id, deal_id, kind, \
+             file_name, storage_key, content_type, size_bytes, created_at, updated_at) \
+             VALUES ($1, $2, $3, $4, 'cpf', 'cpf.pdf', 'contact-documents/' || $1::text, 'application/pdf', 1, now(), now())) \
+             INSERT INTO customers.leads (id, workspace_id, contact_id, deal_id, intent, message, received_at, created_at, updated_at) \
+             VALUES ($1, $2, $3, $4, 'buy', 'Recado de quem foi', now(), now(), now())",
+        )
+        .bind(Uuid::now_v7())
+        .bind(workspace_id)
+        .bind(gone)
+        .bind(deal)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let mine = preview(&router, &of_bia, "").await;
+    leave(&app, workspace_id, &bia, bia_id, version(&mine))
+        .await
+        .unwrap();
+    let left = "SELECT name FROM customers.contacts WHERE transferred_at IS NOT NULL";
+    assert_eq!(text(&pool, left).await, GONE);
+
+    for (person, session, sees_all) in [(&ana, &of_ana, true), (&caio, &of_caio, false)] {
+        for (deal, is_named) in [(closed, sees_all), (open, false)] {
+            let (status, detail) = get_as(&router, session, &format!("/api/deals/{deal}")).await;
+            assert_eq!(status, 200, "{detail}");
+            let parties = detail["data"]["parties"].as_array().unwrap();
+            let party = parties
+                .iter()
+                .find(|party| party["contact_id"] == json!(gone))
+                .unwrap();
+            let shown = if is_named { GONE } else { NEUTRAL };
+            assert_eq!(
+                (&party["name"], &party["whatsapp"], &party["access"]),
+                (&json!(shown), &Value::Null, &json!("deal"))
+            );
+            assert_eq!(detail.to_string().contains("Recado de quem foi"), is_named);
+            for uri in [
+                format!("/api/deals/{deal}/timeline"),
+                format!("/api/contact-documents?deal_id={deal}"),
+            ] {
+                let (status, read) = get_as(&router, session, &uri).await;
+                assert_eq!(status, 200, "{uri} {read}");
+                assert!(is_named || !read.to_string().contains(GONE), "{uri} {read}");
+                if uri.contains("documents") {
+                    let files = read["data"].as_array().unwrap();
+                    assert_eq!(files.len(), usize::from(is_named), "{uri} {read}");
+                }
+            }
+        }
+
+        let (_, board) = get_as(&router, session, "/api/deals").await;
+        let cards = board["data"].as_array().unwrap();
+        let card = cards.iter().find(|card| card["id"] == json!(closed));
+        let shown = if sees_all { GONE } else { NEUTRAL };
+        assert_eq!(card.unwrap()["customer"]["name"], shown);
+        let (_, found) = get_as(&router, session, "/api/deals?customer=pessoa").await;
+        let found: Vec<&Value> = found["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|card| &card["id"])
+            .collect();
+        let expected = [json!(closed)];
+        let expected: Vec<&Value> = expected.iter().filter(|_| sees_all).collect();
+        assert_eq!(found, expected);
+
+        let (_, tasks) = get_as(&router, session, "/api/follow-ups").await;
+        assert_eq!(tasks["data"][0]["contact"]["name"], NEUTRAL, "{tasks}");
+
+        let mut permissions = vec!["customer:read".to_owned()];
+        permissions.extend(sees_all.then(|| "customer:read_all".to_owned()));
+        let actor = Actor::new(person.user_id, workspace_id, permissions, Channel::Web)
+            .in_agency(member_of(&pool, person).await);
+        let names = customers::deal_names(&app, &actor, &[closed])
+            .await
+            .unwrap();
+        assert_eq!(names[0].buyer_name.as_deref(), sees_all.then_some(GONE));
+    }
+}
+
 /// Both need the stage and the deal: the one who moves the card is first in line for the stage.
 #[sqlx::test(migrations = false)]
 async fn a_departure_and_a_card_moved_at_the_same_time_never_stop_each_other(pool: PgPool) {

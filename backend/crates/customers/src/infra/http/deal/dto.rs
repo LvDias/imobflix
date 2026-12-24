@@ -215,11 +215,12 @@ impl From<bool> for PartyAccessDto {
 }
 
 #[derive(Serialize, ToSchema)]
+#[schema(description = "whatsapp is null when this customer left the agency with a broker")]
 struct DealPartyDto {
     contact_id: Uuid,
     role: PartyRoleDto,
     name: String,
-    whatsapp: String,
+    whatsapp: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     access: Option<PartyAccessDto>,
     is_main: bool,
@@ -370,7 +371,7 @@ impl From<DealView> for DealDto {
             contact_id: detail.party.contact_id,
             role: detail.party.role.into(),
             name: detail.name,
-            whatsapp: detail.whatsapp.as_e164().to_string(),
+            whatsapp: detail.whatsapp.map(|value| value.as_e164().to_string()),
             access: is_in_agency.then(|| detail.has_full_access.into()),
             is_main: main == Some(detail.party.contact_id),
         };
