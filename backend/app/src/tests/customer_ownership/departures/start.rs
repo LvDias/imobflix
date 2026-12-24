@@ -487,12 +487,12 @@ async fn who_left_the_owner_and_the_admins_are_told_at_the_address_of_that_day(p
     let caio_id = member_of(&pool, &caio).await;
     promote(&router, &of_ana, caio_id).await;
     register(&router, &of_bia, "Cliente Reservado", Some("me")).await;
-    let sent = async || delivered(&auth, &emails).await;
+    let sent = async |refused| delivered(&pool, &auth, &emails, refused).await;
 
     let mine = preview(&router, &of_bia, "").await;
     emails.refuse(true);
     let departure = started(&router, &of_bia, body(None, version(&mine), PASSWORD, None)).await;
-    assert!(sent().await.is_empty(), "a failed e-mail does not undo it");
+    assert!(sent(3).await.is_empty(), "a failed e-mail does not undo it");
     sqlx::query(
         "UPDATE auth.users SET email = 'outra@example.com', email_normalized = 'outra@example.com' \
          WHERE id = $1",
@@ -511,7 +511,7 @@ async fn who_left_the_owner_and_the_admins_are_told_at_the_address_of_that_day(p
         .await
         .unwrap();
     emails.refuse(false);
-    let told = sent().await;
+    let told = sent(0).await;
     let mut expected = [ana.email, bia.email, caio.email];
     expected.sort_unstable();
     assert_eq!(
@@ -538,7 +538,7 @@ async fn who_left_the_owner_and_the_admins_are_told_at_the_address_of_that_day(p
     let of_leaver = preview(&router, &of_ana, &format!("?member_id={caio_id}")).await;
     let removes = body(Some(caio_id), version(&of_leaver), PASSWORD, None);
     started(&router, &of_ana, removes).await;
-    let told = sent().await;
+    let told = sent(0).await;
     let of_the_second: Vec<_> = told
         .iter()
         .filter(|(_, text)| text.contains("terminou em"))
@@ -547,11 +547,35 @@ async fn who_left_the_owner_and_the_admins_are_told_at_the_address_of_that_day(p
     assert_eq!((told.len(), of_the_second[0].0.as_str()), (4, caio.email));
 }
 
-/// Everything sent until now, by address.
-async fn delivered(auth: &AuthContext, emails: &InMemoryEmailGateway) -> Vec<(String, String)> {
+/// Everything sent until now, by address, once each notice was tried and only `refused` ones wait
+/// for the next time.
+async fn delivered(
+    pool: &PgPool,
+    auth: &AuthContext,
+    emails: &InMemoryEmailGateway,
+    refused: i64,
+) -> Vec<(String, String)> {
+    let all_tried = async {
+        for _ in 0..1_000 {
+            let is_done: bool = sqlx::query_scalar(
+                "SELECT count(*) = $1 AND count(*) FILTER (WHERE attempts = 0) = 0 FROM auth.notices",
+            )
+            .bind(refused)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            if is_done {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the notices were not all tried");
+    };
     // The routine never ends by itself.
-    let routine = auth::send_notices(auth.clone());
-    let _ = tokio::time::timeout(Duration::from_millis(500), routine).await;
+    tokio::select! {
+        () = auth::send_notices(auth.clone()) => {}
+        () = all_tried => {}
+    }
     let sent = emails.sent().into_iter();
     let mut sent: Vec<_> = sent.map(|email| (email.to, email.text)).collect();
     sent.sort();
@@ -576,7 +600,7 @@ async fn the_owner_is_told_when_an_admin_removes_somebody(pool: PgPool) {
     let removes = body(Some(bia_id), version(&of_leaver), PASSWORD, None);
     started(&router, &of_caio, removes).await;
 
-    let told = delivered(&auth, &emails).await;
+    let told = delivered(&pool, &auth, &emails, 0).await;
     let [(to_owner, of_owner), (to_bia, of_bia)] = &told[..] else {
         panic!("{told:?}");
     };
@@ -615,13 +639,7 @@ async fn the_same_departure_sent_twice_at_once_happens_once(pool: PgPool) {
     );
     let mut statuses = [one.0, other.0];
     statuses.sort_unstable();
-    assert_eq!(statuses[0], 201, "{} {}", one.1, other.1);
-    assert!(
-        [403, 404, 409].contains(&statuses[1]),
-        "{} {}",
-        one.1,
-        other.1
-    );
+    assert_eq!(statuses, [201, 403], "{} {}", one.1, other.1);
     assert_eq!(departures(&pool).await.len(), 1);
     let used = "SELECT count(*)::text FROM auth.recovery_codes WHERE used_at IS NOT NULL";
     assert_eq!(text(&pool, used).await, "1");
@@ -662,13 +680,7 @@ async fn of_two_admins_who_remove_each_other_only_one_leaves(pool: PgPool) {
     );
     let mut statuses = [one.0, other.0];
     statuses.sort_unstable();
-    assert_eq!(statuses[0], 201, "{} {}", one.1, other.1);
-    assert!(
-        [403, 404, 409].contains(&statuses[1]),
-        "{} {}",
-        one.1,
-        other.1
-    );
+    assert_eq!(statuses, [201, 403], "{} {}", one.1, other.1);
     assert_eq!(departures(&pool).await.len(), 1);
     assert_ne!(
         is_active(&pool, bia_id).await,
@@ -722,7 +734,7 @@ async fn an_individual_account_changes_nothing_that_the_agency_reads(pool: PgPoo
             .execute(&pool)
             .await
             .unwrap();
-        let told: Vec<_> = delivered(&auth, &emails)
+        let told: Vec<_> = delivered(&pool, &auth, &emails, 0)
             .await
             .into_iter()
             .filter(|(_, text)| text.contains(&departure))
