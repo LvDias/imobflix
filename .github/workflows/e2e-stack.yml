@@ -30,11 +30,6 @@ jobs:
             one: "1"
             old: "ef352c6b"
             new: "b1abbb13"
-          - name: b1abbb13 to the T4b
-            script: swap.sh
-            one: "0"
-            old: "b1abbb13"
-            new: T4B
           - name: the ways back of the T4b
             script: back.sh
             one: "1"
