@@ -5,6 +5,7 @@ use sqlx::PgPool;
 
 use crate::application::ports::{Limits, MemberDirectory, PasswordCheck, SiteFormLimits};
 use crate::infra::database::AccountManagers;
+use crate::infra::jobs::DepartureSwitches;
 
 #[derive(Clone)]
 pub struct CustomersContext {
@@ -17,4 +18,6 @@ pub struct CustomersContext {
     pub deal_stopped_after_days: i64,
     pub storage: Arc<dyn Storage>,
     pub site_form_limits: SiteFormLimits,
+    /// The routines and what the pages promise read the same ones.
+    pub departures: DepartureSwitches,
 }

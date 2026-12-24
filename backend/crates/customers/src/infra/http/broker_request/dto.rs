@@ -80,7 +80,7 @@ struct BrokerRequestDto {
     contact_id: Uuid,
     /// The first name and the last initial, as who left knew them.
     customer_name: String,
-    /// left: done erases only the copy of the agency. held: done erases everything. removed: erased in the list of the removed ones, which ends this request.
+    /// left: done erases only the copy of the agency. held: done erases everything. removed: erased in the list of the removed ones, which ends this request; while a request of the agency to erase the whole customer is open, done erases everything here instead, with saw_held false.
     place: CustomerPlaceDto,
     kind: CustomerRequestKindDto,
     /// What to correct.

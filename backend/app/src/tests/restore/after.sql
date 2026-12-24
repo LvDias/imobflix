@@ -144,6 +144,8 @@ SELECT id('c', n + 20), id('a', 2), 'person', 'Cliente', '', '{}', current_date,
        CASE WHEN n = 4 THEN now() END, CASE WHEN n > 3 THEN now() END, CASE n WHEN 6 THEN id('c', 24) WHEN 7 THEN id('c', 23) END FROM generate_series(3, 7) n;
 INSERT INTO customers.arrivals (workspace_id, contact_id, package_id, arrived_at, changes, missing_files, files_may_name_others)
 SELECT id('a', 2), id('c', n + 20), id('p', n), now(), '{}', '{}', false FROM generate_series(3, 7) n;
+-- 10 still waits for the broker, and the agency erased its copy.
+UPDATE customers.departure_contacts SET original_erased_at = now() WHERE contact_id = id('c', 10);
 -- One who arrives again had asked to be erased, long ago.
 INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contact_id, kind, customer_name, recorded_by_member_id,
     recorded_by_user_id, created_at, answer_until, told_at, next_tell_at, erasure_request_id, contested_before, answer_at_most)

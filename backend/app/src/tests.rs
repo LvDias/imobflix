@@ -217,6 +217,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         deal_stopped_after_days: 7,
         storage: Arc::new(InMemoryStorage::default()),
         site_form_limits: SiteFormLimits::default(),
+        departures: customers::DepartureSwitches::default(),
     }
 }
 

@@ -96,7 +96,7 @@ const DECIDED: &[Decided] = &[
         table: "departure_contacts",
         goes: "",
         goes_on_a_condition: "",
-        stays: "contact_id departure_id left_at workspace_id",
+        stays: "contact_id departure_id left_at original_erased_at workspace_id",
     },
     Decided {
         table: "departure_contests",
@@ -292,5 +292,125 @@ async fn every_column_was_decided_for_the_departure_of_a_broker(pool: PgPool) {
         columns, decided,
         "a new table or column of customers: decide whether it goes with a broker who leaves, in \
          docs/product/accounts-and-team.md (What the broker may take) and here"
+    );
+}
+
+/// What each reading of `contacts.anonymized_at` makes of a customer who left and was erased only by
+/// the term of the original. How many lines name it in each file, and why they need not tell the two
+/// apart: what does is `erased_on_request`.
+const ERASED_READS: [(&str, usize, &str); 20] = [
+    ("contacts.rs", 7, "hides, and who left is hidden anyway"),
+    ("deals.rs", 1, "refuses a deal where everyone was erased"),
+    (
+        "departure_hold.rs",
+        2,
+        "who is held was not erased by the term",
+    ),
+    (
+        "departure_package.rs",
+        1,
+        "without a package, and the term needs one",
+    ),
+    (
+        "departure_package/arrival.rs",
+        1,
+        "erased in the account where they arrived, and never by the term",
+    ),
+    (
+        "departure_package/request.rs",
+        1,
+        "the agency has no copy to erase",
+    ),
+    ("departure_requests.rs", 1, "who is leaving now"),
+    (
+        "erasure.rs",
+        4,
+        "erases, nobody else is left in the deal, and the agency has no copy to protect",
+    ),
+    ("leads.rs", 1, "hides, and who left is hidden anyway"),
+    (
+        "postgres_broker_request_repository.rs",
+        1,
+        "the agency has no copy to erase",
+    ),
+    (
+        "postgres_contact_repository.rs",
+        2,
+        "shows the day to who still sees the record",
+    ),
+    (
+        "postgres_departure_notice_repository.rs",
+        1,
+        "without a package, and the term needs one",
+    ),
+    (
+        "postgres_departure_package_repository.rs",
+        1,
+        "without a package, and the term needs one",
+    ),
+    (
+        "postgres_departure_record_repository.rs",
+        1,
+        "hides the name",
+    ),
+    (
+        "postgres_departure_repository.rs",
+        2,
+        "who is leaving now, and erased_on_request",
+    ),
+    (
+        "postgres_departure_request_repository.rs",
+        4,
+        "hides from the search, and the record that arrived",
+    ),
+    (
+        "postgres_erasure_request_repository.rs",
+        1,
+        "a request of who is in the agency",
+    ),
+    (
+        "postgres_original_term_repository.rs",
+        3,
+        "the agency has no copy to erase, and nobody is left in the deal",
+    ),
+    (
+        "postgres_privacy_repository.rs",
+        1,
+        "hides another record of the person",
+    ),
+    ("record_access.rs", 2, "ends a conversation of the chat"),
+];
+
+#[test]
+fn every_reading_of_an_erased_customer_was_classified() {
+    let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src/infra/database"));
+    let mut folders = vec![root.to_path_buf()];
+    let mut found = Vec::new();
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let name = path.strip_prefix(root).unwrap().to_str().unwrap();
+            if name.contains("tests") || name == "departure_columns.rs" {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            let lines = text.lines().take_while(|line| *line != "mod tests {");
+            let reads = lines.filter(|line| line.contains("anonymized_at")).count();
+            if reads > 0 {
+                found.push((name.to_owned(), reads));
+            }
+        }
+    }
+    found.sort();
+    let mut classified = ERASED_READS.map(|(file, reads, _)| (file.to_owned(), reads));
+    classified.sort();
+    assert_eq!(
+        found, classified,
+        "a new reading of anonymized_at: does it take something from another customer because this \
+         one was erased by the term of the original? Then use erased_on_request. Classify it here"
     );
 }

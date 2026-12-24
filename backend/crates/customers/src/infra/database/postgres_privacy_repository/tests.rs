@@ -82,7 +82,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "departure_contacts",
-        "contact_id departure_id left_at workspace_id",
+        "contact_id departure_id left_at original_erased_at workspace_id",
     ),
     (
         "departure_contests",
@@ -1369,9 +1369,18 @@ async fn nothing_enters_a_deal_after_everybody_in_it_was_erased(pool: PgPool) {
     });
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     assert!(!uploading.is_finished());
-    erase_contact(&mut erasing, workspace_id, ana.id(), Reach::Everything, NOW)
-        .await
-        .unwrap();
+    erase_contact(
+        &mut erasing,
+        workspace_id,
+        ana.id(),
+        Cause::Request {
+            reach: Reach::Everything,
+            knows_already: &[],
+        },
+        NOW,
+    )
+    .await
+    .unwrap();
     erasing.commit().await.unwrap();
 
     let refused = |result: Result<(), UseCaseError>| {

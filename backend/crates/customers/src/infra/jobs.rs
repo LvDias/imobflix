@@ -11,6 +11,7 @@ use crate::application::usecases::departure::arrive::ArriveUseCase;
 use crate::application::usecases::departure::broker_request::BrokerRequestUseCase;
 use crate::application::usecases::departure::clean_up::CleanUpPackagesUseCase;
 use crate::application::usecases::departure::copy::CopyDeparturesUseCase;
+use crate::application::usecases::departure::erase_originals::EraseOriginalsUseCase;
 use crate::application::usecases::departure::expire::ExpireHoldsUseCase;
 use crate::application::usecases::departure::settle_requests::SettleCustomerRequestsUseCase;
 use crate::application::usecases::departure::tell::TellWhoLeftUseCase;
@@ -20,11 +21,13 @@ use crate::application::usecases::erasure::settle::SettleErasuresUseCase;
 use crate::application::usecases::owner_notice::send_emails::SendOwnerNoticeEmailsUseCase;
 use crate::application::usecases::privacy::erase_kept_values::EraseKeptValuesUseCase;
 use crate::context::CustomersContext;
+use crate::enterprise::value_objects::original_term;
 use crate::infra::database::{
     PostgresArrivalRepository, PostgresBrokerRequestRepository, PostgresContactDocumentRepository,
     PostgresDepartureNoticeRepository, PostgresDeparturePackageRepository,
     PostgresDepartureRequestRepository, PostgresErasureRequestRepository, PostgresHoldRepository,
-    PostgresOwnerNoticeRepository, PostgresPrivacyRepository, PostgresWaitingTermRepository,
+    PostgresOriginalTermRepository, PostgresOwnerNoticeRepository, PostgresPrivacyRepository,
+    PostgresWaitingTermRepository,
 };
 
 const EMAIL_INTERVAL: Duration = Duration::from_secs(300);
@@ -142,7 +145,18 @@ pub fn broker_requests(context: &CustomersContext) -> BrokerRequestUseCase {
     }
 }
 
-/// Starts only together with the erasure of the original (criterion 74), which does not exist yet.
+pub fn departure_originals(
+    context: &CustomersContext,
+    mailer: Arc<dyn WaitingMailer>,
+) -> EraseOriginalsUseCase {
+    EraseOriginalsUseCase::new(
+        Arc::new(PostgresOriginalTermRepository::new(context.pool.clone())),
+        mailer,
+        context.storage.clone(),
+    )
+}
+
+/// Starts only together with `departure_originals`.
 pub fn departure_waits(
     context: &CustomersContext,
     mailer: Arc<dyn WaitingMailer>,
@@ -158,36 +172,83 @@ pub fn departure_waits(
     }
 }
 
-/// What delivers the customers to who left.
-pub struct PackageRoutines(Option<(ExpireHoldsUseCase, CopyDeparturesUseCase, ArriveUseCase)>);
+/// Each one is off unless turned on. The last two erase for good, and `waits` never runs before `originals`:
+/// the CPF would leave the package and stay hidden in the agency.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DepartureSwitches {
+    pub packages: bool,
+    pub originals: bool,
+    pub waits: bool,
+}
 
-/// With `is_on` false no customer is copied, arrives or leaves a hold by its term. After a restore, who
+impl DepartureSwitches {
+    /// How long the agency keeps the copy of who left. None: no routine erases it, so no page may promise a term.
+    pub fn agency_copy_days(self) -> Option<i64> {
+        (self.packages && self.originals).then_some(original_term::DAYS_KEPT)
+    }
+}
+
+/// What delivers the customers to who left.
+pub struct PackageRoutines {
+    deliveries: Option<(ExpireHoldsUseCase, CopyDeparturesUseCase, ArriveUseCase)>,
+    originals: Option<EraseOriginalsUseCase>,
+    waits: Option<WaitForAccountsUseCase>,
+}
+
+/// With `packages` off no customer is copied, arrives or leaves a hold by its term. After a restore, who
 /// was erased since the copy would go again.
-pub fn package_routines(context: &CustomersContext, is_on: bool) -> PackageRoutines {
-    PackageRoutines(is_on.then(|| {
-        (
-            departure_holds(context),
-            departure_copies(context),
-            departure_arrivals(context),
-        )
-    }))
+pub fn package_routines(
+    context: &CustomersContext,
+    mailer: Arc<dyn WaitingMailer>,
+) -> PackageRoutines {
+    let switches = context.departures;
+    let erases = switches.agency_copy_days().is_some();
+    PackageRoutines {
+        deliveries: switches.packages.then(|| {
+            (
+                departure_holds(context),
+                departure_copies(context),
+                departure_arrivals(context),
+            )
+        }),
+        originals: erases.then(|| departure_originals(context, mailer.clone())),
+        waits: (erases && switches.waits).then(|| departure_waits(context, mailer)),
+    }
 }
 
 impl PackageRoutines {
     /// One that fails does not stop the others.
     pub async fn handle(&self, now: OffsetDateTime) {
-        let Some((holds, copies, arrivals)) = &self.0 else {
-            return;
-        };
-        if let Err(error) = holds.handle(now).await {
-            tracing::error!(%error, "holds were not ended, will run again");
+        if let Some((holds, copies, arrivals)) = &self.deliveries {
+            deliver(holds, copies, arrivals, now).await;
         }
-        if let Err(error) = copies.handle(now).await {
-            tracing::error!(%error, "who left was not copied, will run again");
+        if let Some(originals) = &self.originals
+            && let Err(error) = originals.handle(now).await
+        {
+            tracing::error!(%error, "the copies of the agencies were not erased, will run again");
         }
-        if let Err(error) = arrivals.handle(now).await {
-            tracing::error!(%error, "nobody arrived, will run again");
+        if let Some(waits) = &self.waits
+            && let Err(error) = waits.handle(now).await
+        {
+            tracing::error!(%error, "who waits for an account was not told, will run again");
         }
+    }
+}
+
+async fn deliver(
+    holds: &ExpireHoldsUseCase,
+    copies: &CopyDeparturesUseCase,
+    arrivals: &ArriveUseCase,
+    now: OffsetDateTime,
+) {
+    if let Err(error) = holds.handle(now).await {
+        tracing::error!(%error, "holds were not ended, will run again");
+    }
+    if let Err(error) = copies.handle(now).await {
+        tracing::error!(%error, "who left was not copied, will run again");
+    }
+    if let Err(error) = arrivals.handle(now).await {
+        tracing::error!(%error, "nobody arrived, will run again");
     }
 }
 
@@ -225,8 +286,8 @@ impl DepartureRoutines {
 }
 
 /// A task of its own: many files, or a storage that does not answer, never hold `follow_departures`.
-pub async fn deliver_packages(context: CustomersContext, is_on: bool) {
-    let routines = package_routines(&context, is_on);
+pub async fn deliver_packages(context: CustomersContext, mailer: Arc<dyn WaitingMailer>) {
+    let routines = package_routines(&context, mailer);
     loop {
         routines.handle(clock::now()).await;
         sleep(DEPARTURE_INTERVAL).await;

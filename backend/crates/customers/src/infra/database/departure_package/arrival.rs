@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -13,7 +13,7 @@ use super::{
     hold_people, stored,
 };
 use crate::application::audit::contact_arrived;
-use crate::application::repositories::traits::{ArrivedFile, Arriving, PackedFile};
+use crate::application::repositories::traits::{ArrivedFile, Arriving, Departed, PackedFile};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityData, ActivityTarget, Contact, ContactData, DataBlock,
@@ -22,6 +22,7 @@ use crate::enterprise::entities::{
 use crate::enterprise::value_objects::{
     ContactProfile, ContactType, LeadSource, Placement, RecordKind, WhatsApp,
 };
+use crate::infra::database::postgres_departure_repository::people_of;
 use crate::infra::database::{places, stages};
 
 fn opened<T: DeserializeOwned>(
@@ -104,6 +105,7 @@ pub async fn insert(
     let Some(content) = content else {
         return Ok(Vec::new());
     };
+    let tainted = deals_with_someone_erased(conn, departed, workspace_id).await?;
     let context = format!("customers.departure_package:{package_id}");
     let package: PackagedContact = opened(encryption, &context, &content)?;
 
@@ -175,7 +177,9 @@ pub async fn insert(
         now,
     )
     .await?;
-    for follow_up in package.follow_ups {
+    let mut follow_ups = package.follow_ups;
+    follow_ups.retain(|one| one.of_deal_id.is_none_or(|id| !tainted.contains(&id)));
+    for follow_up in follow_ups {
         sqlx::query(
             "INSERT INTO customers.follow_ups (id, workspace_id, contact_id, deal_id, assignee_id, action, \
              due_on, due_time, completed_at, created_at, updated_at) \
@@ -230,7 +234,16 @@ pub async fn insert(
     }
 
     let owner = (workspace_id, contact_id);
-    let files = arrive_files(conn, encryption, arriving, owner, &deals, copies, now).await?;
+    let files = arrive_files(
+        conn,
+        encryption,
+        arriving,
+        owner,
+        (&deals, &tainted),
+        copies,
+        now,
+    )
+    .await?;
     let erased_on: Option<Date> = sqlx::query_scalar(
         "SELECT documents_erased_on FROM customers.departure_packages WHERE id = $1",
     )
@@ -274,6 +287,52 @@ pub async fn insert(
     )?;
     outbox::publish(conn, &audit).await?;
     empty(conn, arriving, &files.unnamed, now).await
+}
+
+/// The deals of this customer with someone who arrived in the same account and was erased there: what may be
+/// about them does not come back with another customer. The agency learns nothing of it.
+async fn deals_with_someone_erased(
+    conn: &mut PgConnection,
+    departed: Departed,
+    workspace_id: Uuid,
+) -> Result<HashSet<Uuid>, UseCaseError> {
+    let people = people_of("mine.deal_id");
+    let there = format!(
+        "FROM (SELECT deal_id FROM customers.deal_parties WHERE workspace_id = $1 AND contact_id = $2 \
+         UNION SELECT deal_id FROM customers.activities WHERE workspace_id = $1 AND contact_id = $2 \
+         AND kind = 'party_removed' AND deleted_at IS NULL) mine \
+         CROSS JOIN LATERAL ({people}) person \
+         JOIN customers.contacts origin ON origin.workspace_id = $1 AND origin.id = person.contact_id \
+         JOIN customers.departure_packages k ON k.departure_id = $3 \
+         AND k.contact_id = coalesce(origin.merged_into_id, origin.id) \
+         LEFT JOIN customers.arrivals a ON a.workspace_id = $4 AND a.package_id = k.id \
+         LEFT JOIN customers.contacts own ON own.workspace_id = $4 AND own.id = a.contact_id \
+         LEFT JOIN customers.contacts c ON c.workspace_id = $4 AND c.id = coalesce(own.merged_into_id, own.id)"
+    );
+    // Another query after the lock: the one that waits still reads them as they were before.
+    let locked = format!(
+        "SELECT FROM customers.contacts WHERE workspace_id = $4 AND id IN (SELECT c.id {there}) ORDER BY id FOR SHARE"
+    );
+    // After a restore, an arrival with no record is of who was erased or removed there.
+    let erased = format!(
+        "SELECT DISTINCT mine.deal_id {there} \
+         WHERE c.anonymized_at IS NOT NULL OR (k.arrived_at IS NOT NULL AND a.package_id IS NULL)"
+    );
+    sqlx::query(sqlx::AssertSqlSafe(locked))
+        .bind(departed.workspace_id)
+        .bind(departed.contact_id)
+        .bind(departed.departure_id)
+        .bind(workspace_id)
+        .execute(&mut *conn)
+        .await?;
+    let deal_ids: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(erased))
+        .bind(departed.workspace_id)
+        .bind(departed.contact_id)
+        .bind(departed.departure_id)
+        .bind(workspace_id)
+        .fetch_all(conn)
+        .await?;
+    Ok(deal_ids.into_iter().collect())
 }
 
 /// The CPF or CNPJ that the account already has does not repeat: the customer arrives without it,
@@ -509,28 +568,52 @@ struct Files {
     unnamed: Vec<Uuid>,
 }
 
+#[derive(sqlx::FromRow)]
+struct ArrivingFile {
+    id: Uuid,
+    document_id: Uuid,
+    of_deal_id: Option<Uuid>,
+    details: Vec<u8>,
+    is_missing: bool,
+}
+
 async fn arrive_files(
     conn: &mut PgConnection,
     encryption: &Encryption,
     arriving: Arriving,
     contact: (Uuid, Uuid),
-    deals: &HashMap<Uuid, Uuid>,
+    (deals, tainted): (&HashMap<Uuid, Uuid>, &HashSet<Uuid>),
     copies: &[ArrivedFile],
     now: OffsetDateTime,
 ) -> Result<Files, UseCaseError> {
     let (workspace_id, contact_id) = contact;
-    let rows: Vec<(Uuid, Uuid, Vec<u8>, bool)> = sqlx::query_as(
-        "SELECT id, document_id, details, storage_key IS NULL FROM customers.departure_package_files \
-         WHERE package_id = $1 ORDER BY id",
+    let rows: Vec<ArrivingFile> = sqlx::query_as(
+        "SELECT f.id, f.document_id, t.deal_id AS of_deal_id, f.details, f.storage_key IS NULL AS is_missing \
+         FROM customers.departure_package_files f LEFT JOIN customers.contact_documents t ON t.id = f.document_id \
+         WHERE f.package_id = $1 ORDER BY f.id",
     )
     .bind(arriving.package_id)
     .fetch_all(&mut *conn)
     .await?;
     let mut files = Files::default();
-    for (id, original_id, details, is_missing) in rows {
+    for row in rows {
+        let ArrivingFile {
+            id,
+            document_id: original_id,
+            of_deal_id,
+            details,
+            is_missing,
+        } = row;
         let file = opened_file(encryption, id, &details)?;
         if !file.names_the_customer {
             files.unnamed.push(original_id);
+            // The copy already made is for the cleanup of the account.
+            if of_deal_id
+                .or(file.deal_id)
+                .is_some_and(|id| tainted.contains(&id))
+            {
+                continue;
+            }
         }
         if is_missing {
             // Who does not read documents reads the history.

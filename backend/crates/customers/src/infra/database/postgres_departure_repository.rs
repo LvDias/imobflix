@@ -46,15 +46,36 @@ pub fn people_of(deal_id: &str) -> String {
     )
 }
 
+/// Of a contact `c`: who left recorded that this customer asked to be erased. It counts with any answer, also
+/// a refusal or none.
+pub const PASSED_ON: &str = "EXISTS (SELECT FROM customers.broker_requests asked \
+     WHERE asked.workspace_id = c.workspace_id AND asked.contact_id = coalesce(c.merged_into_id, c.id) \
+     AND asked.kind = 'erasure')";
+
+/// Of a contact `c`: erased because someone asked, and not only by the term of the original. A merged
+/// record has the term of the one it became. Asked while the package waits, it is erased too. Who already
+/// arrived has an empty one, and only a request that the broker passed on is seen here.
+pub fn erased_on_request() -> String {
+    format!(
+        "(c.anonymized_at IS NOT NULL AND ({PASSED_ON} OR NOT EXISTS ( \
+         SELECT FROM customers.departure_contacts term LEFT JOIN customers.departure_packages waits \
+         ON waits.departure_id = term.departure_id AND waits.contact_id = term.contact_id \
+         WHERE term.workspace_id = c.workspace_id AND term.contact_id = coalesce(c.merged_into_id, c.id) \
+         AND term.original_erased_at IS NOT NULL AND waits.erased_at IS NULL)))"
+    )
+}
+
 /// Someone who is or was in the deal of `deal_id` and is not a customer of `member_id`, or was
-/// erased, also only from what waits for the broker: the agency may still keep its copy. The preview, the departure and the package ask it, so it cannot look at who already left.
+/// erased, also only from what waits for the broker, or asked the broker for it: the agency may still keep its
+/// copy. The preview, the departure and the package ask it, so it cannot look at who already left.
 pub fn has_someone_left_out(deal_id: &str, member_id: &str) -> String {
     let people = people_of(deal_id);
+    let is_erased = erased_on_request();
     format!(
         "EXISTS (SELECT FROM customers.contacts c WHERE c.workspace_id = $1 AND c.id IN ({people}) \
-         AND (c.ownership = 'broker' AND c.owner_member_id = {member_id} AND c.anonymized_at IS NULL \
+         AND (c.ownership = 'broker' AND c.owner_member_id = {member_id} AND NOT {is_erased} AND NOT {PASSED_ON} \
          AND NOT EXISTS (SELECT FROM customers.departure_packages waits WHERE waits.workspace_id = $1 \
-         AND waits.contact_id = c.id AND waits.erased_at IS NOT NULL)) IS NOT TRUE)"
+         AND waits.contact_id = coalesce(c.merged_into_id, c.id) AND waits.erased_at IS NOT NULL)) IS NOT TRUE)"
     )
 }
 

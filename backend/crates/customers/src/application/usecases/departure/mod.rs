@@ -5,6 +5,7 @@ pub mod clean_up;
 pub mod copy;
 pub mod customer;
 pub mod customers;
+pub mod erase_originals;
 pub mod expire;
 pub mod preview;
 pub mod record;

@@ -1,17 +1,61 @@
+use customers::DepartureSwitches;
+
 use super::*;
 
 /// One run of what follows a departure, with `DEPARTURE_PACKAGES_ENABLED` on or off.
 async fn run(asked: &Asked, is_on: bool) {
-    let mailer = EmailWaitingMailer {
+    let switches = DepartureSwitches {
+        packages: is_on,
+        ..DepartureSwitches::default()
+    };
+    run_at(asked, clock::now(), switches).await;
+}
+
+async fn run_at(asked: &Asked, now: time::OffsetDateTime, switches: DepartureSwitches) {
+    let mailer = Arc::new(EmailWaitingMailer {
         pool: asked.app.clone(),
         email_gateway: asked.emails.clone(),
         web_url: "https://imobflix.example".into(),
         alert_email: Some(ALERTS.into()),
+    });
+    let context = CustomersContext {
+        departures: switches,
+        ..asked.context.clone()
     };
-    let packages = customers::package_routines(&asked.context, is_on);
-    packages.handle(clock::now()).await;
-    let routines = customers::departure_routines(&asked.context, Arc::new(mailer));
-    routines.handle(clock::now()).await;
+    let packages = customers::package_routines(&context, mailer.clone());
+    packages.handle(now).await;
+    let routines = customers::departure_routines(&asked.context, mailer);
+    routines.handle(now).await;
+}
+
+/// Each switch alone, on the day after both terms.
+#[sqlx::test(migrations = false)]
+async fn nothing_is_erased_by_a_term_that_is_off(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    asked.copy().await;
+    let state = "SELECT format('%s %s', (SELECT count(*) FROM customers.departure_contacts WHERE original_erased_at IS NULL), \
+                 (SELECT count(*) FROM customers.departure_packages WHERE told_days IS NULL))";
+    // At noon: nobody is told at night.
+    let now = clock::business_time(clock::now() + time::Duration::days(100));
+    let now = now.replace_time(time::Time::from_hms(12, 0, 0).unwrap());
+    let switches = |packages, originals, waits| DepartureSwitches {
+        packages,
+        originals,
+        waits,
+    };
+    for off in [
+        switches(false, false, false),
+        switches(true, false, false),
+        switches(false, true, true),
+        switches(true, false, true),
+    ] {
+        run_at(&asked, now, off).await;
+        assert_eq!(text(&asked.pool, state).await, "1 1", "{off:?}");
+    }
+    run_at(&asked, now, switches(true, true, false)).await;
+    assert_eq!(text(&asked.pool, state).await, "0 1");
+    run_at(&asked, now, switches(true, true, true)).await;
+    assert_eq!(text(&asked.pool, state).await, "0 0", "told of the term");
 }
 
 #[sqlx::test(migrations = false)]

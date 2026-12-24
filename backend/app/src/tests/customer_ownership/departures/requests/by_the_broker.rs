@@ -51,7 +51,7 @@ impl Asked {
     }
 
     /// Bia records the request of the customer and Ana agrees. The page of Bia never tells.
-    async fn is_agreed(&self, contact: &str) {
+    pub(super) async fn is_agreed(&self, contact: &str) {
         let bia = &self.people[1];
         assert_eq!(self.passes_on(bia, contact, erasure()).await, SENT);
         let page = self.page_of(bia).await;
@@ -436,8 +436,18 @@ async fn a_yes_counts_only_for_what_the_page_said_would_be_erased(pool: PgPool) 
     assert_eq!(asked.passed_on().await[0]["place"], "left");
     assert_eq!(asked.copies().await, "agency true, waits 1");
 
+    let id = asked.passed_on().await[0]["id"].clone();
     assert_eq!(asked.decides(yes()).await, SENT);
     assert_eq!(asked.copies().await, "agency false, waits 1");
+    let uri = format!("{OF_THE_AGENCY}/{}/answer", id.as_str().unwrap());
+    for saw_held in [false, true] {
+        let mut again = yes();
+        again["saw_held"] = json!(saw_held);
+        let (status, answer) = call(&asked.router, &asked.of_ana, "POST", &uri, again).await;
+        let error = &answer["error"];
+        assert_eq!((status, &error["code"]), (409, &json!("refused")));
+        assert_eq!(error["message"], "Este pedido já foi respondido.");
+    }
 }
 
 async fn agreed_before_the_hold_ends(pool: PgPool, was_contested: bool) {
@@ -810,4 +820,28 @@ async fn two_who_arrived_and_were_merged_come_from_two_places(pool: PgPool) {
     assert_eq!(status, 200, "{answer}");
     let from = arrived_from(&asked, &of_bia, contact).await;
     assert_eq!(from.as_array().unwrap().len(), 2, "{from}");
+}
+
+/// Caio left the same agency, and the number and the customer are right: only the departure is of Bia.
+#[sqlx::test(migrations = false)]
+async fn nobody_else_searches_nor_records_in_the_departure_of_somebody(pool: PgPool) {
+    let asked = Asked::begin(pool, 2).await;
+    let [_, bia, caio] = &asked.people;
+    let (_, found) = asked.looks_for(bia, CPFS[0]).await;
+    let contact = found["data"][0]["contact_id"].as_str().unwrap();
+    let of_bia = asked.departure_of(bia).await;
+    let search = of_bia.replace("/requests", "/customers/search");
+    let record = of_bia.replace("/requests", &format!("/customers/{contact}/requests"));
+    let events = "SELECT count(*)::text FROM kernel.outbox";
+    let of_caio = caio.sign_in(&asked.router).await;
+    let before = text(&asked.pool, events).await;
+    for session in [&of_caio, &asked.of_ana] {
+        let number = json!({ "number": CPFS[0] });
+        for (uri, body) in [(&search, number), (&record, erasure())] {
+            let (status, answer) = call(&asked.router, session, "POST", uri, body).await;
+            assert_eq!(status, 404, "{uri} {answer}");
+        }
+    }
+    assert_eq!(text(&asked.pool, events).await, before);
+    assert_eq!(asked.passed_on().await.len(), 0);
 }
