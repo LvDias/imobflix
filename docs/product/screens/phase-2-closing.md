@@ -40,7 +40,7 @@ Only when something is missing. "Complete os dados de quem compra:", then one bl
 
 - "Fechar negócio" / "Fechando…". Pressing with items missing does not send: focus goes to the first one, and the form alert says "Faltam 3 itens para fechar.".
 - Under the button: "O valor, os honorários e os participantes ficam bloqueados. Dá para reabrir depois, informando o motivo.".
-- Success: toast "Negócio fechado.", card in Fechado. Nothing about Financeiro until Phase 3 has a screen for it.
+- Success: card in Fechado and toast "Negócio fechado.". With a fee above zero, for who has `finance:manage`: "Negócio fechado. A comissão vai para o Financeiro, em Comissões, para você revisar.", for 10 seconds, with "Ver comissões", which opens the list and reads it again.
 - **422 with a list** (something changed meanwhile): section 2 redraws with the API's list. **409:** "Este negócio foi alterado por outra pessoa." + "Recarregar". A repeated click sends nothing. If the sheet was discarded while sending, a toast: "O negócio não foi fechado: outra pessoa o alterou antes." (or "não foi marcado como perdido", "não foi reaberto").
 
 ### Without `deal:close`

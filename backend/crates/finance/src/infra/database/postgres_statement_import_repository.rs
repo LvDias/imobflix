@@ -153,6 +153,25 @@ async fn read_history(
     })
 }
 
+async fn read_full_until(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    user_id: Uuid,
+    now: OffsetDateTime,
+) -> Result<Option<OffsetDateTime>, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT expires_at FROM finance.statement_imports \
+         WHERE workspace_id = $1 AND user_id = $2 AND expires_at > $3 \
+         ORDER BY expires_at DESC OFFSET $4 LIMIT 1",
+    )
+    .bind(workspace_id)
+    .bind(user_id)
+    .bind(now)
+    .bind(i64::from(OPEN_PREVIEWS_MAX) - 1)
+    .fetch_optional(conn)
+    .await?)
+}
+
 async fn hold_account(
     conn: &mut PgConnection,
     statement: &StatementImport,
@@ -204,20 +223,30 @@ impl StatementImportRepository for PostgresStatementImportRepository {
         user_id: Uuid,
         now: OffsetDateTime,
     ) -> Result<Option<OffsetDateTime>, UseCaseError> {
-        Ok(sqlx::query_scalar(
-            "SELECT expires_at FROM finance.statement_imports \
-             WHERE workspace_id = $1 AND user_id = $2 AND expires_at > $3 \
-             ORDER BY expires_at DESC OFFSET $4 LIMIT 1",
-        )
-        .bind(workspace_id)
-        .bind(user_id)
-        .bind(now)
-        .bind(i64::from(OPEN_PREVIEWS_MAX) - 1)
-        .fetch_optional(&self.pool)
-        .await?)
+        let mut conn = self.pool.acquire().await?;
+        read_full_until(&mut conn, workspace_id, user_id, now).await
     }
 
-    async fn create(&self, statement: &StatementImport) -> Result<(), UseCaseError> {
+    async fn create(
+        &self,
+        statement: &StatementImport,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        let (workspace_id, user_id) = (statement.workspace_id, statement.user_id);
+        let mut tx = self.pool.begin().await?;
+        sqlx::query(
+            "SELECT pg_advisory_xact_lock(\
+             hashtextextended('finance.statement_imports:' || $1 || ':' || $2, 0))",
+        )
+        .bind(workspace_id.to_string())
+        .bind(user_id.to_string())
+        .execute(&mut *tx)
+        .await?;
+        if let Some(until) = read_full_until(&mut tx, workspace_id, user_id, now).await? {
+            return Err(UseCaseError::DailyLimitReached {
+                retry_after: until - now,
+            });
+        }
         let lines: Vec<StoredLine> = statement.lines.iter().map(Into::into).collect();
         sqlx::query(
             "INSERT INTO finance.statement_imports \
@@ -232,8 +261,9 @@ impl StatementImportRepository for PostgresStatementImportRepository {
         .bind(statement.format.as_str())
         .bind(statement.expires_at)
         .bind(Json(lines))
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(())
     }
 

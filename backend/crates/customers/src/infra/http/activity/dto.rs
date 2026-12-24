@@ -8,7 +8,9 @@ use crate::application::repositories::traits::TimelineFilter;
 use crate::application::usecases::activity::list_timeline::{ListTimelineRequest, TimelineEntry};
 use crate::application::usecases::activity::register::RegisterActivityRequest;
 use crate::enterprise::entities::{Activity, ActivityContent, ActivityTarget, HistoryChange};
-use crate::infra::http::options::{LossReasonDto, PartyRoleDto, RecordKindDto};
+use crate::infra::http::options::{
+    LossReasonDto, OwnershipDto, PartyRoleDto, RecordKindDto, RequestStatusDto,
+};
 
 const REMOVED_PERSON: &str = "Pessoa removida";
 
@@ -198,6 +200,23 @@ enum TimelineChangeDto {
     DealReopened {
         reason: Option<String>,
     },
+    OwnershipRequested {
+        to: OwnershipDto,
+    },
+    OwnershipAnswered {
+        to: OwnershipDto,
+        status: RequestStatusDto,
+    },
+    /// Only of a customer that a broker brought, when another person did it. The names of the audit, no value.
+    ContactEdited {
+        fields: Vec<String>,
+    },
+    ContactMerged,
+    ContactAssigned,
+    /// What has no line of its own in the history.
+    DealEdited {
+        fields: Vec<String>,
+    },
 }
 
 #[derive(Serialize, ToSchema)]
@@ -223,7 +242,7 @@ impl TimelineContentDto {
     fn history(change: HistoryChange, name: String) -> Self {
         let change = match change {
             HistoryChange::DealCreated => TimelineChangeDto::DealCreated,
-            HistoryChange::StageChanged { from, to } => {
+            HistoryChange::StageChanged { from, to, .. } => {
                 TimelineChangeDto::StageChanged { from, to }
             }
             HistoryChange::ValueChanged { from, to } => {
@@ -252,6 +271,21 @@ impl TimelineContentDto {
                 text,
             },
             HistoryChange::DealReopened { reason } => TimelineChangeDto::DealReopened { reason },
+            HistoryChange::OwnershipRequested { to, .. } => {
+                TimelineChangeDto::OwnershipRequested { to: to.into() }
+            }
+            HistoryChange::OwnershipAnswered { to, status, .. } => {
+                TimelineChangeDto::OwnershipAnswered {
+                    to: to.into(),
+                    status: status.into(),
+                }
+            }
+            HistoryChange::ContactEdited { fields, .. } => {
+                TimelineChangeDto::ContactEdited { fields }
+            }
+            HistoryChange::ContactMerged { .. } => TimelineChangeDto::ContactMerged,
+            HistoryChange::ContactAssigned { .. } => TimelineChangeDto::ContactAssigned,
+            HistoryChange::DealEdited { fields } => TimelineChangeDto::DealEdited { fields },
             HistoryChange::SiteForm {
                 form_name, message, ..
             } => {

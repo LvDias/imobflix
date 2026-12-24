@@ -85,6 +85,20 @@ it("adds nothing to the record of an individual account, not even a request", as
   expect(members).not.toHaveBeenCalled();
 });
 
+it("shows the CPF of a colleague's customer without editing, and the RG as before", async () => {
+  contact = { ...contact, origin: { ...agency, ownership: "broker", owner_id: "caio" } };
+  openRecord(broker);
+  const documents = within(await section("Documentos pessoais"));
+  expect(
+    await documents.findByText("Só quem trouxe o cliente, o titular ou um administrador preenche o CPF ou CNPJ."),
+  ).toBeInTheDocument();
+  expect(documents.queryByRole("button", { name: "Alterar CPF" })).not.toBeInTheDocument();
+  await press("Alterar RG");
+  const sheet = within(await screen.findByRole("dialog"));
+  expect(sheet.queryByRole("button", { name: "Alterar CPF" })).not.toBeInTheDocument();
+  expect(sheet.getByLabelText("RG")).toBeInTheDocument();
+});
+
 describe("person in charge", () => {
   const openSheet = async () => {
     await press("Trocar responsável");

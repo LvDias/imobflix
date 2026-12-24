@@ -4,10 +4,13 @@ use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::postgres_ownership_request_repository::{COLUMNS, RequestRow};
 use super::stored;
-use crate::application::repositories::traits::{ContactOrigin, KeptValue, RepeatedContact};
+use crate::application::repositories::traits::{
+    ContactOrigin, KeptValue, OpenOwnershipRequest, RepeatedContact,
+};
 use crate::application::scope::Scope;
-use crate::enterprise::entities::{Contact, DataBlock};
+use crate::enterprise::entities::{Contact, DataBlock, OwnershipRequest};
 use crate::enterprise::value_objects::Ownership;
 
 const EMPTIED: &str =
@@ -323,6 +326,36 @@ pub async fn erase_kept_before(
     Ok(())
 }
 
+async fn open_request_of(
+    conn: &mut PgConnection,
+    scope: Scope,
+    contact_id: Uuid,
+) -> Result<Option<OpenOwnershipRequest>, UseCaseError> {
+    let sql = format!(
+        "SELECT {COLUMNS} FROM customers.ownership_requests r \
+         WHERE r.workspace_id = $1 AND r.contact_id = $2 AND r.status = 'open'"
+    );
+    let row: Option<RequestRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(scope.workspace_id())
+        .bind(contact_id)
+        .fetch_optional(conn)
+        .await?;
+    let Some((row, who)) = row.zip(scope.agency_member()) else {
+        return Ok(None);
+    };
+    let request = OwnershipRequest::try_from(row)?;
+    let change = request.change;
+    Ok(change.is_seen_by(who).then_some(OpenOwnershipRequest {
+        id: request.id,
+        to: change.to,
+        requested_by: change.requested_by,
+        reason: request.reason,
+        created_at: request.created_at,
+        can_answer: change.can_answer(who),
+        can_cancel: change.can_cancel(who),
+    }))
+}
+
 pub async fn origin_of(
     conn: &mut PgConnection,
     scope: Scope,
@@ -352,6 +385,7 @@ pub async fn origin_of(
     .bind(member_id)
     .fetch_all(&mut *conn)
     .await?;
+    let open_request = open_request_of(conn, scope, contact_id).await?;
     let repeated = if scope.only_member().is_none() {
         let rows: Vec<(Uuid, String, Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
             "SELECT other.id, other.name, other.owner_member_id, other.assignee_member_id FROM customers.contacts own \
@@ -380,6 +414,7 @@ pub async fn origin_of(
     };
     Ok(Some(ContactOrigin {
         repeated,
+        open_request,
         ownership: stored("contacts.ownership", Ownership::parse(&ownership))?,
         owner_member_id,
         assignee_member_id,

@@ -4,7 +4,7 @@ Uses `phase-2-shared.md`. Criteria 1 to 15, 53, 56 to 58, 69.
 
 ## List (`/clientes`)
 
-- Header: `h1` "Clientes", action "Novo cliente" (`UserRoundPlus`). In an agency, also "Revisar quem trouxe", and the record gains "Atendimento", "Cadastro repetido" and "Voltar ao meu valor": `phase-4-customer-ownership.md`.
+- Header: `h1` "Clientes", action "Novo cliente" (`UserRoundPlus`). In an agency, also "Revisar quem trouxe", and the record gains "Atendimento", "Cadastro repetido" and "Voltar ao meu valor": `phase-4-customer-ownership.md`; and "Pedidos" and "Pedir mudança": `phase-4-ownership-requests.md`; and "Avisos": `phase-4-owner-notices.md`.
 - Search `busca`: label "Buscar por nome, WhatsApp ou e-mail"; with `customer:document`, "Buscar por nome, WhatsApp, e-mail ou CPF/CNPJ". **A complete CPF or CNPJ never goes to the URL:** it is searched and stays only in the field, so it does not remain in the browser history or in server logs.
 - Filters: "Perfil" (`perfil`), "Etiqueta" (`etiqueta`), "Origem" (`origem`), with the same pattern as the board.
 
@@ -73,7 +73,7 @@ Open ones as in `phase-2-agenda.md`, with "Novo follow-up".
 
 Last section, with "Unir com outro cadastro", "Exportar dados" and "Anonimizar" for owner and admin (`phase-2-privacy.md`), and "Remover cliente" for everyone who can edit.
 
-**Remover cliente:** `ConfirmDialog` "Remover {nome}?", "O cadastro sai das listas, e não dá para trazer de volta por aqui. Os dados continuam guardados. Quem tem negócios ou arquivos não pode ser removido.", then for owner and admin "Para apagar de vez, use Anonimizar, aqui na ficha ou depois em Clientes removidos." and for the others "Só o titular e os administradores podem apagar de vez.". 409: "Este cliente tem negócios ou arquivos e não pode ser removido." One text for both cases, so it does not tell someone without access that there are files.
+**Remover cliente:** `ConfirmDialog` "Remover {nome}?", "O cadastro sai das listas, e não dá para trazer de volta por aqui. Os dados continuam guardados. Quem tem negócios ou arquivos não pode ser removido.", then for owner and admin "Para apagar de vez, use Anonimizar, aqui na ficha ou depois em Clientes removidos." ("Pedir para apagar" in place of "Anonimizar" when another person brought the customer) and for the others "Só o titular e os administradores podem apagar de vez.". 409: the reason the API gives, such as "Este cliente tem negócios ou arquivos e não pode ser removido." or "Este cliente foi trazido por outra pessoa. Só ela pode remover." One text for both cases, so it does not tell someone without access that there are files.
 
 ## States
 

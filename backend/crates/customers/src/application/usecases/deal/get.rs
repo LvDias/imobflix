@@ -106,6 +106,7 @@ mod tests {
             parties: Vec::new(),
             leads: Vec::new(),
             created_at: clock::now(),
+            erasure_request_ids: Vec::new(),
             deal,
         };
         let use_case = GetDealUseCase::new(

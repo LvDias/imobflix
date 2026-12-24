@@ -14,6 +14,21 @@ import { Card } from "@/components/ui/card";
 
 type SettingsItem = { label: string; href: string; icon: LucideIcon; description: string; permission?: string };
 
+export function SettingsRow({ label, href, icon: Icon, description }: SettingsItem) {
+  return (
+    <li>
+      <Link href={href} className="flex min-h-14 items-center gap-3 rounded-lg px-4 py-2 hover:bg-accent">
+        <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+        <span className="flex-1">
+          <span className="block font-semibold">{label}</span>
+          <span className="block text-sm text-muted-foreground">{description}</span>
+        </span>
+        <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+      </Link>
+    </li>
+  );
+}
+
 function profileDescription(missingItems: number) {
   if (missingItems === 0) return "Seus dados profissionais.";
   if (missingItems === 1) return "Falta 1 item no seu perfil.";
@@ -23,9 +38,11 @@ function profileDescription(missingItems: number) {
 export function SettingsList({
   permissions,
   missingProfileItems = 0,
+  children,
 }: {
   permissions: string[];
   missingProfileItems?: number;
+  children?: React.ReactNode;
 }) {
   const items: SettingsItem[] = [
     {
@@ -80,18 +97,10 @@ export function SettingsList({
       <ul className="divide-y">
         {items
           .filter((item) => !item.permission || permissions.includes(item.permission))
-          .map(({ label, href, icon: Icon, description }) => (
-            <li key={href}>
-              <Link href={href} className="flex min-h-14 items-center gap-3 rounded-lg px-4 py-2 hover:bg-accent">
-                <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="flex-1">
-                  <span className="block font-semibold">{label}</span>
-                  <span className="block text-sm text-muted-foreground">{description}</span>
-                </span>
-                <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-              </Link>
-            </li>
+          .map((item) => (
+            <SettingsRow key={item.href} {...item} />
           ))}
+        {children}
       </ul>
     </Card>
   );

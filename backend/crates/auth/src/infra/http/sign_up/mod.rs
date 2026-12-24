@@ -14,9 +14,11 @@ use uuid::Uuid;
 
 use super::client_ip::ClientIp;
 use super::cookies::{read_cookie, set_cookie};
+use super::invitation;
 use super::session_cookies::session_cookies;
 use crate::application::pending_flow::SIGN_UP;
 use crate::application::ports::Secrets;
+use crate::application::repositories::traits::UserRepository;
 use crate::application::usecases::marketing_consent::get::GetMarketingConsentUseCase;
 use crate::application::usecases::marketing_consent::update::{
     UpdateMarketingConsentRequest, UpdateMarketingConsentUseCase,
@@ -38,13 +40,14 @@ use crate::context::AuthContext;
 use crate::enterprise::entities::{MarketingConsent, ResendBlock};
 use crate::enterprise::value_objects::ContactChannel;
 use crate::infra::crypto::AccessTokenKeys;
-use crate::infra::database::PostgresSignUpRepository;
+use crate::infra::database::{PostgresSignUpRepository, PostgresUserRepository};
 
 #[cfg(test)]
 mod tests;
 
 #[derive(OpenApi)]
 #[openapi(paths(
+    get_sign_up_availability,
     create_sign_up,
     get_sign_up,
     resend_sign_up_code,
@@ -58,6 +61,8 @@ pub struct ApiDoc;
 struct UseCases {
     secrets: Arc<dyn Secrets>,
     access_token_keys: AccessTokenKeys,
+    users: PostgresUserRepository,
+    is_open: bool,
     register: RegisterSignUpUseCase,
     get: GetSignUpUseCase,
     resend: ResendCodeUseCase,
@@ -70,10 +75,18 @@ struct UseCases {
 pub fn router(context: &AuthContext) -> Router {
     let sign_up_repository = Arc::new(PostgresSignUpRepository::new(context.pool.clone()));
     let delivery = Arc::new(context.code_delivery(CodeFlow::SignUp));
+    let is_open = context.config.sign_up_open;
+    let mut register =
+        RegisterSignUpUseCase::new(delivery.clone(), context.password_hasher.clone());
+    if !is_open {
+        register = register.only_invited(invitation::open_use_case(context));
+    }
     let use_cases = Arc::new(UseCases {
         secrets: context.secrets.clone(),
         access_token_keys: context.config.access_token_keys.clone(),
-        register: RegisterSignUpUseCase::new(delivery.clone(), context.password_hasher.clone()),
+        users: PostgresUserRepository::new(context.pool.clone()),
+        is_open,
+        register,
         get: GetSignUpUseCase::new(delivery.clone()),
         resend: ResendCodeUseCase::new(delivery.clone()),
         confirm: ConfirmChannelUseCase::new(delivery.clone(), context.session_starter()),
@@ -82,7 +95,10 @@ pub fn router(context: &AuthContext) -> Router {
         update_consent: UpdateMarketingConsentUseCase::new(sign_up_repository),
     });
     Router::new()
-        .route("/sign-ups", post(create_sign_up))
+        .route(
+            "/sign-ups",
+            get(get_sign_up_availability).post(create_sign_up),
+        )
         .route("/sign-ups/current", get(get_sign_up))
         .route("/sign-ups/current/phone", put(change_sign_up_phone))
         .route(
@@ -173,6 +189,16 @@ struct ChannelStatusDto {
 }
 
 #[derive(Serialize, ToSchema)]
+struct SignUpAvailabilityDto {
+    open: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+struct SignUpAvailabilityResponse {
+    data: SignUpAvailabilityDto,
+}
+
+#[derive(Serialize, ToSchema)]
 struct SignUpDto {
     email: ChannelStatusDto,
     phone: ChannelStatusDto,
@@ -242,10 +268,34 @@ impl From<Option<MarketingConsent>> for MarketingConsentDto {
 }
 
 impl UseCases {
-    fn sign_up_in_progress(&self, headers: &HeaderMap) -> Result<Uuid, UseCaseError> {
+    async fn sign_up_in_progress(&self, headers: &HeaderMap) -> Result<Uuid, UseCaseError> {
+        let secrets = self.secrets.as_ref();
         let token = read_cookie(headers, SIGN_UP.cookie).ok_or(UseCaseError::Unauthorized)?;
-        SIGN_UP.read(self.secrets.as_ref(), token, clock::now())
+        let user_id = SIGN_UP.read(secrets, token, clock::now())?;
+        let user = self.users.find_by_id(user_id).await?;
+        user.filter(|user| SIGN_UP.is_bound_to(secrets, token, user))
+            .map(|user| user.id())
+            .ok_or(UseCaseError::Unauthorized)
     }
+}
+
+#[utoipa::path(
+    get,
+    path = "/sign-ups",
+    tag = "auth",
+    operation_id = "getSignUpAvailability",
+    responses(
+        (status = 200, description = "Whether anyone may sign up; when false, only whoever opened an invitation in this browser", body = SignUpAvailabilityResponse),
+    )
+)]
+async fn get_sign_up_availability(
+    State(use_cases): State<Arc<UseCases>>,
+) -> Json<SignUpAvailabilityResponse> {
+    Json(SignUpAvailabilityResponse {
+        data: SignUpAvailabilityDto {
+            open: use_cases.is_open,
+        },
+    })
 }
 
 #[utoipa::path(
@@ -256,7 +306,7 @@ impl UseCases {
     request_body = CreateSignUpBody,
     responses(
         (status = 201, description = "Verification step opened, the same for a new or an already used e-mail or phone; sets the sign-up cookie", body = SignUpResponse),
-        (status = 403, description = "Not from the same origin", body = ErrorBody),
+        (status = 403, description = "Not from the same origin, or sign_up_closed: it needs an invitation opened in this browser", body = ErrorBody),
         (status = 422, description = "Invalid field", body = ErrorBody),
         (status = 429, description = "rate_limited or daily_limit_reached, with Retry-After", body = ErrorBody),
     )
@@ -264,6 +314,7 @@ impl UseCases {
 async fn create_sign_up(
     State(use_cases): State<Arc<UseCases>>,
     client_ip: ClientIp,
+    headers: HeaderMap,
     body: Result<Json<CreateSignUpBody>, JsonRejection>,
 ) -> Result<Response, UseCaseError> {
     let Json(body) = body?;
@@ -279,9 +330,12 @@ async fn create_sign_up(
             marketing_consent: body.marketing_consent,
             marketing_consent_version: body.marketing_consent_version,
             ip: client_ip.limit_subject(),
+            invitation: invitation::remembered_token(&headers),
         })
         .await?;
-    let token = SIGN_UP.issue(use_cases.secrets.as_ref(), response.user_id, clock::now());
+    let user = use_cases.users.find_by_id(response.user_id).await?;
+    let user = user.ok_or(UseCaseError::NotFound("user"))?;
+    let token = SIGN_UP.issue(use_cases.secrets.as_ref(), &user, clock::now());
     let cookie = set_cookie(SIGN_UP.cookie, &token, SIGN_UP.lifetime)?;
     let body: Json<SignUpResponse> = response.data.into();
     Ok((StatusCode::CREATED, [(header::SET_COOKIE, cookie)], body).into_response())
@@ -301,7 +355,7 @@ async fn get_sign_up(
     State(use_cases): State<Arc<UseCases>>,
     headers: HeaderMap,
 ) -> Result<Json<SignUpResponse>, UseCaseError> {
-    let user_id = use_cases.sign_up_in_progress(&headers)?;
+    let user_id = use_cases.sign_up_in_progress(&headers).await?;
     let response = use_cases.get.handle(GetSignUpRequest { user_id }).await?;
     Ok(response.data.into())
 }
@@ -329,7 +383,7 @@ async fn resend_sign_up_code(
     headers: HeaderMap,
 ) -> Result<Json<SignUpResponse>, UseCaseError> {
     let channel = ContactChannel::parse(&channel)?;
-    let user_id = use_cases.sign_up_in_progress(&headers)?;
+    let user_id = use_cases.sign_up_in_progress(&headers).await?;
     let response = use_cases
         .resend
         .handle(ResendCodeRequest {
@@ -364,7 +418,7 @@ async fn confirm_sign_up_channel(
     body: Result<Json<ConfirmChannelBody>, JsonRejection>,
 ) -> Result<Response, UseCaseError> {
     let channel = ContactChannel::parse(&channel)?;
-    let user_id = use_cases.sign_up_in_progress(&headers)?;
+    let user_id = use_cases.sign_up_in_progress(&headers).await?;
     let Json(body) = body?;
     let user_agent = headers
         .get(header::USER_AGENT)
@@ -415,7 +469,7 @@ async fn change_sign_up_phone(
     headers: HeaderMap,
     body: Result<Json<ChangePhoneBody>, JsonRejection>,
 ) -> Result<Json<SignUpResponse>, UseCaseError> {
-    let user_id = use_cases.sign_up_in_progress(&headers)?;
+    let user_id = use_cases.sign_up_in_progress(&headers).await?;
     let Json(body) = body?;
     let response = use_cases
         .change_phone

@@ -36,6 +36,7 @@ pub struct CodeDelivery {
     pub whatsapp_gateway: Arc<dyn WhatsAppGateway>,
     pub limits: AuthLimits,
     pub budget: PhoneCodeBudget,
+    pub web_url: String,
 }
 
 pub struct IssuedCode {
@@ -232,34 +233,46 @@ impl CodeDelivery {
             .find_by_verified_email(email)
             .await?
             .is_some();
+        let web_url = &self.web_url;
         let (subject, text) = match (has_login, self.flow) {
             (true, CodeFlow::SignUp) => (
                 "Você já tem cadastro no Imobflix",
-                "Alguém tentou fazer um cadastro no Imobflix com este e-mail, que já tem cadastro.\n\n\
-                 Se foi você, entre com sua senha ou use \"Esqueci minha senha\" na tela de entrada.\n\n\
-                 Se não foi você, ignore esta mensagem. Nada mudou no seu cadastro."
-                    .to_string(),
+                format!(
+                    "Este e-mail já tem cadastro no Imobflix, por isso não enviamos um código.\n\n\
+                     Se foi você que tentou se cadastrar, entre em:\n{web_url}/entrar\n\n\
+                     Se não lembra da senha, crie outra em:\n{web_url}/recuperar-senha\n\n\
+                     Se não foi você, ignore este e-mail. Nada mudou no seu cadastro. \
+                     O Imobflix nunca pede sua senha ou código por e-mail.\n"
+                ),
             ),
             (true, CodeFlow::ContactChange) => (
-                "Você já tem cadastro no Imobflix",
-                "Alguém pediu para usar este e-mail em outro cadastro do Imobflix, mas ele já tem cadastro.\n\n\
-                 Nada mudou no seu cadastro. Se não foi você, ignore esta mensagem."
-                    .to_string(),
+                "Este e-mail já está em uso no Imobflix",
+                format!(
+                    "Alguém pediu para usar este e-mail em outro cadastro do Imobflix. \
+                     Não foi possível, porque ele já tem cadastro, e por isso não enviamos um código.\n\n\
+                     Se foi você, escolha outro e-mail ou entre com este em:\n{web_url}/entrar\n\n\
+                     Se não foi você, ignore este e-mail. Nada mudou no seu cadastro. \
+                     O Imobflix nunca pede sua senha ou código por e-mail.\n"
+                ),
             ),
             (false, CodeFlow::ContactChange) => (
-                "Seu código do Imobflix",
+                "Código para confirmar seu novo e-mail no Imobflix",
                 format!(
-                    "Seu código para confirmar o novo e-mail no Imobflix é {code}.\n\n\
-                     Ele vale por 10 minutos. Não passe este código para ninguém.\n\n\
-                     Se você não pediu esta troca, ignore esta mensagem."
+                    "Seu código é {code}.\n\n\
+                     Digite na página Segurança, onde você pediu a troca. Ele vale por 10 minutos. \
+                     Depois disso, você passa a entrar com este e-mail.\n\n\
+                     Não passe este código para ninguém. Ninguém do Imobflix vai pedir o código a você.\n\n\
+                     Se não foi você, ignore este e-mail. Sem o código, nada muda.\n"
                 ),
             ),
             (false, CodeFlow::SignUp) => (
-                "Seu código do Imobflix",
+                "Código para confirmar seu e-mail no Imobflix",
                 format!(
-                    "Seu código para confirmar o e-mail no Imobflix é {code}.\n\n\
-                     Ele vale por 10 minutos. Não passe este código para ninguém.\n\n\
-                     Se você não fez este cadastro, ignore esta mensagem."
+                    "Seu código é {code}.\n\n\
+                     Digite na tela do cadastro. Ele vale por 10 minutos. \
+                     Se você pediu mais de um, use o mais recente.\n\n\
+                     Não passe este código para ninguém. Ninguém do Imobflix vai pedir o código a você.\n\n\
+                     Se não foi você que fez o cadastro, ignore este e-mail. Sem o código, nada acontece.\n"
                 ),
             ),
         };
@@ -316,9 +329,12 @@ impl CodeDelivery {
         let message = EmailMessage {
             id: Uuid::now_v7(),
             to: to.address().to_string(),
-            subject: "Teto diário de códigos por WhatsApp atingido".to_string(),
+            subject: "Imobflix: envio de códigos por WhatsApp parado até a meia-noite".to_string(),
             text: format!(
-                "O envio de códigos por WhatsApp chegou ao teto de R$ {},{:02} de hoje e está parado até a meia-noite.",
+                "O envio de códigos por WhatsApp chegou ao teto de R$ {},{:02} de hoje e está parado até a meia-noite. \
+                 Até lá, ninguém novo termina o cadastro nem troca de celular.\n\n\
+                 Se o movimento for normal, aumente o teto. \
+                 Se não for, veja nos registros se alguém está abusando do cadastro.\n",
                 cents / 100,
                 cents % 100
             ),

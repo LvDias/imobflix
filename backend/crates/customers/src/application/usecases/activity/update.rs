@@ -4,7 +4,7 @@ use shared_kernel::{Actor, AuditAction, UseCaseError, clock};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::require_change;
+use super::{author_member_id, require_change};
 use crate::application::audit::activity_event;
 use crate::application::repositories::traits::ActivityRepository;
 use crate::enterprise::entities::{Activity, ActivityContent, ActivityData};
@@ -69,7 +69,7 @@ impl UpdateActivityUseCase {
         }
         let event = activity_event(actor, AuditAction::Updated, Some(&before), &after)?;
         self.activity_repository
-            .update(&before, &after, &event)
+            .update(author_member_id(actor, &before), &before, &after, &event)
             .await?;
 
         Ok(UpdateActivityResponse { data: after })

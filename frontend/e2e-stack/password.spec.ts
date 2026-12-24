@@ -21,7 +21,7 @@ test("the password is changed, then recovered by e-mail", async ({ page, context
     expect((await call(context, "GET", "/me")).status).toBe(200);
     expect((await call(phone, "GET", "/me")).status).toBe(401);
     expect((await call(phone, "POST", "/sign-in", ana)).status).toBe(401);
-    expect(await takeMail(ana.email, "Sua senha foi alterada")).toContain("/recuperar-senha");
+    expect(await takeMail(ana.email, "Sua senha do Imobflix foi alterada")).toContain("/recuperar-senha");
   });
 
   const visitor = await (await newContext()).newPage();
@@ -45,7 +45,7 @@ test("the password is changed, then recovered by e-mail", async ({ page, context
     await expect(visitor.getByText("Senha alterada. Entre com a nova senha.")).toBeVisible();
     expect((await call(visitor.context(), "GET", "/me")).status).toBe(401);
     expect((await call(context, "GET", "/me")).status).toBe(401);
-    await takeMail(ana.email, "Sua senha foi alterada");
+    await takeMail(ana.email, "Sua senha do Imobflix foi alterada");
   });
 
   await test.step("the link works once", async () => {

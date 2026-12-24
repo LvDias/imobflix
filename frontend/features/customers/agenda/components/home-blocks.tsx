@@ -1,18 +1,26 @@
 "use client";
 
-import { Hourglass } from "lucide-react";
+import { Hourglass, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useId, useRef } from "react";
 import { businessDate } from "@/components/shared/business-date";
 import { HomeBlock } from "@/components/shared/home-block";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
+import { useErasuresToAnswer } from "@/features/customers/shared/api/use-erasures";
 import { useHasNoContacts } from "@/features/customers/shared/api/use-no-contacts";
 import { useStageNames } from "@/features/customers/shared/api/use-stage-names";
+import { useUnseenNotices } from "@/features/customers/shared/api/use-owner-notices";
+import { useRequestsToAnswer } from "@/features/customers/shared/api/use-ownership-requests";
+import { formatDay, localDateTime } from "@/features/customers/shared/components/dates";
 import { DealLink } from "@/features/customers/shared/components/deal-link";
+import { erasedItem } from "@/features/customers/shared/components/erasure-status";
 import { FollowUpItem } from "@/features/customers/shared/components/follow-up-item";
 import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
+import { NoticeCustomer, noticeMoment, noticeTitle } from "@/features/customers/shared/components/owner-notice";
+import { RequestChange } from "@/features/customers/shared/components/request-change";
 import { useCurrentUser } from "@/lib/session";
 import {
   homeItems,
@@ -28,6 +36,138 @@ function BlockLink({ href, children }: { href: string; children: string }) {
     <Button asChild variant="outline" className="h-11 md:h-9">
       <Link href={href}>{children}</Link>
     </Button>
+  );
+}
+
+// Only when there is something to answer: loading or failing must not push the day's work around.
+export function RequestsBlock() {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const query = useRequestsToAnswer();
+  const total = query.data?.meta.total;
+  if (!query.data || !total) return null;
+  return (
+    <HomeBlock
+      title="Pedidos para responder"
+      count={total}
+      empty=""
+      query={query}
+      headingRef={headingRef}
+      action={<BlockLink href="/clientes/pedidos">Ver pedidos</BlockLink>}
+    >
+      <ul className="divide-y">
+        {query.data.data.map((request) => (
+          <li key={request.id} className="space-y-1 py-3 text-sm wrap-anywhere">
+            <Link
+              href={`/clientes/${request.contact_id}#atendimento`}
+              className="inline-flex min-h-11 items-center font-semibold text-primary underline md:min-h-0"
+            >
+              {request.contact_name}
+            </Link>
+            <p><RequestChange request={request} /></p>
+            <p className="text-muted-foreground">Pedido em {formatDay(localDateTime(request.created_at).date)}</p>
+          </li>
+        ))}
+      </ul>
+    </HomeBlock>
+  );
+}
+
+// First of the page: a term is running.
+export function ErasuresBlock() {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const query = useErasuresToAnswer();
+  const total = query.data?.meta.total;
+  if (!query.data || !total) return null;
+  const rows = query.data.data
+    .map((request) => ({
+      request,
+      isQuestion: request.waits_for_answer && !request.can_contest,
+      until: (request.can_contest ? request.contest_until : request.attach_until) ?? "",
+    }))
+    // A question waits forever, so it is the one that only ends with an answer: the oldest first.
+    .sort(
+      (a, b) =>
+        Number(b.isQuestion) - Number(a.isQuestion) ||
+        (a.isQuestion
+          ? (a.request.waiting_since ?? "").localeCompare(b.request.waiting_since ?? "")
+          : a.until.localeCompare(b.until)),
+    )
+    .slice(0, 5);
+  return (
+    <HomeBlock
+      title="Pedidos para apagar dados"
+      count={total}
+      empty=""
+      query={query}
+      headingRef={headingRef}
+      action={<BlockLink href="/clientes/apagamentos">Ver pedidos</BlockLink>}
+    >
+      <ul className="divide-y">
+        {rows.map(({ request, isQuestion, until }) => (
+          <li key={request.id} className="space-y-1 py-3 text-sm wrap-anywhere">
+            <p className="font-semibold">Apagar {erasedItem(request)}</p>
+            <p>
+              {request.contact_name && request.is_contact_removed ? (
+                request.contact_name
+              ) : request.contact_name ? (
+                <Link
+                  href={`/clientes/${request.contact_id}`}
+                  className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
+                >
+                  {request.contact_name}
+                </Link>
+              ) : (
+                <span className="text-muted-foreground">Cliente que você não atende mais</span>
+              )}
+            </p>
+            <p>
+              {isQuestion ? (
+                <span className="flex flex-wrap items-center gap-x-2">
+                  <Link
+                    href={request.is_contact_removed ? "/clientes/apagamentos" : `/clientes/${request.contact_id}`}
+                    className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
+                  >
+                    Responder <span className="sr-only">ao pedido para apagar {erasedItem(request)}</span>
+                  </Link>
+                  {request.is_late && (
+                    <StatusBadge status={{ label: "Atrasado", icon: TriangleAlert, tone: "warning" }} />
+                  )}
+                </span>
+              ) : (
+                `${request.can_contest ? "Contestar" : "Anexar"} até ${formatDay(until)}`
+              )}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </HomeBlock>
+  );
+}
+
+export function NoticesBlock() {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const query = useUnseenNotices();
+  const total = query.data?.meta.total;
+  if (!query.data || !total) return null;
+  return (
+    <HomeBlock
+      title="Avisos novos"
+      count={total}
+      empty=""
+      query={query}
+      headingRef={headingRef}
+      action={<BlockLink href="/clientes/avisos">Ver avisos</BlockLink>}
+    >
+      <ul className="divide-y">
+        {query.data.data.map((notice) => (
+          <li key={notice.id} className="space-y-1 py-3 text-sm wrap-anywhere">
+            <p className="font-semibold">{noticeTitle(notice)}</p>
+            <p><NoticeCustomer notice={notice} /></p>
+            <p className="text-muted-foreground">{noticeMoment(notice)}</p>
+          </li>
+        ))}
+      </ul>
+    </HomeBlock>
   );
 }
 

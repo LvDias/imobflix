@@ -90,10 +90,12 @@ impl Desk {
     }
 
     pub fn entries(&self) -> EntryDesk {
+        let pool = &self.context.pool;
         EntryDesk::new(
             self.context.book_access(),
             self.context.entry_repository(),
-            Arc::new(PostgresEntryListRepository::new(self.context.pool.clone())),
+            Arc::new(PostgresEntryListRepository::new(pool.clone())),
+            Arc::new(PostgresInvoiceRepository::new(pool.clone())),
         )
     }
 

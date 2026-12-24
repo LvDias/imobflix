@@ -2,7 +2,11 @@ use serde::{Deserialize, Deserializer, Serialize};
 use time::Date;
 use utoipa::ToSchema;
 
-use crate::enterprise::entities::DataBlock;
+use crate::application::usecases::departure::customers::DepartureGroup;
+use crate::application::usecases::departure::preview::{ContestReason, HoldEnd};
+use crate::enterprise::entities::{
+    DataBlock, ErasureStatus, HoldReason, OwnerNoticeKind, RequestStatus, StayReason,
+};
 use crate::enterprise::value_objects::{
     ContactProfile, ContactType, DocumentKind, LabelColor, LeadIntent, LeadSource, LegalBasis,
     LossReason, MaritalStatus, MissingDealField, MissingPartyField, Ownership, PartyRole,
@@ -39,6 +43,22 @@ macro_rules! option_dtos {
 
 option_dtos! {
     OwnershipDto = Ownership { Broker, Agency }
+    RequestStatusDto = RequestStatus { Open, Accepted, Refused, Cancelled }
+    ErasureStatusDto = ErasureStatus { Open, Applied, Cancelled, Fallen }
+    OwnerNoticeKindDto = OwnerNoticeKind {
+        ContactEdited, ContactMerged, ContactAssigned, ContactExported, DealEdited, DealMoved,
+        DealClosed, DealLost, DealReopened, RequestOpened, RequestAccepted, RequestRefused,
+        RequestCancelled,
+        ErasureRequested,
+        ErasureContested,
+        ErasureAttached,
+        ErasureCancelled,
+        ErasureApplied,
+        ErasureFallen,
+        ErasureTermEnding,
+        ErasureQuestion,
+        ErasureRetained
+    }
     DataBlockDto = DataBlock { Document, Rg, Address, BirthDate, MaritalStatus, Profession }
     ContactTypeDto = ContactType { Person, Company }
     ContactProfileDto = ContactProfile { Buyer, Seller, Investor }
@@ -57,6 +77,11 @@ option_dtos! {
     LossReasonDto = LossReason { Price, CreditDenied, BoughtElsewhere, GaveUp, NoAnswer, Other }
     MissingDealFieldDto = MissingDealField { PropertyTitle, ValueCents, Fee, ClosedOn, Buyer }
     MissingPartyFieldDto = MissingPartyField { Document, Rg, Address, Restricted }
+    DepartureGroupDto = DepartureGroup { Goes, Stays }
+    HoldReasonDto = HoldReason { Proposal, Documentation }
+    HoldEndDto = HoldEnd { Withdrawn, Lost, Removed }
+    ContestReasonDto = ContestReason { Lost, LeftDocumentation }
+    StayReasonDto = StayReason { RecordedByTheAgency, ClosedDeal, Contract, NamesSomeoneElse }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
