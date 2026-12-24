@@ -3,18 +3,16 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { FormAlert } from "@/components/shared/form-alert";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import { fileAddress, type CustomerFile } from "../api/use-files";
+import { AskErasureButton, useAskErasure } from "./ask-erasure";
 import { localDateTime, nearDay } from "./dates";
-import { documentKindLabels } from "./document-upload";
+import { documentKindLabels, sizeText } from "./document-upload";
+import { useFileTab } from "./use-file-tab";
 import { rowAfter, useRemovalLanding } from "@/components/shared/focus-next";
-
-function sizeText(bytes: number) {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / 1024 / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`;
-}
 
 export function FileList({
   files,
@@ -26,6 +24,8 @@ export function FileList({
   headingRef: React.RefObject<HTMLElement | null>;
   onRemove?: (id: string) => Promise<unknown>;
   onGone: () => Promise<unknown>;
+  // Whose file it is, to ask for the erasure of one that only its sender may remove.
+  nameOf?: (file: CustomerFile) => string | undefined;
 }) {
   if (files.length === 0) return <p className="text-sm text-muted-foreground">Nenhum arquivo.</p>;
   return (
@@ -41,53 +41,50 @@ export function FileList({
 }
 
 function FileRow({
-  file: { id, kind, file_name, size_bytes, created_at },
+  file,
   details,
   headingRef,
   onRemove,
   onGone,
+  nameOf,
 }: {
   file: CustomerFile;
   details: React.ReactNode;
   headingRef: React.RefObject<HTMLElement | null>;
   onRemove?: (id: string) => Promise<unknown>;
   onGone: () => Promise<unknown>;
+  // Whose file it is, to ask for the erasure of one that only its sender may remove.
+  nameOf?: (file: CustomerFile) => string | undefined;
 }) {
+  const { id, kind, file_name, size_bytes, created_at, contact_id } = file;
+  const askErasure = useAskErasure();
+  const name = nameOf?.(file);
+  const [refusal, setRefusal] = useState<string>();
   const rowRef = useRef<HTMLLIElement>(null);
   const landingRef = useRemovalLanding();
-  const [opening, setOpening] = useState(false);
+  const { opening, open } = useFileTab(() => fileAddress(id), onGone);
   const { date } = localDateTime(created_at);
   const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404;
 
-  async function open() {
-    if (opening) return;
-    const tab = window.open("", "_blank");
-    if (tab) tab.opener = null;
-    setOpening(true);
-    try {
-      const url = await fileAddress(id);
-      if (!tab) throw new Error("The browser refused the new tab");
-      tab.location.replace(url);
-    } catch (error) {
-      tab?.close();
-      const limited = error instanceof ApiError && error.status === 429;
-      toast.error(limited ? failureText(error) : "Não foi possível abrir o arquivo.");
-      if (isMissing(error)) void onGone();
-    } finally {
-      setOpening(false);
-    }
-  }
+  const item = (contactId: string, contactName: string) => ({
+    contact: { id: contactId, name: contactName },
+    target: { document_id: id },
+    documentKind: kind,
+  });
 
   async function confirmRemoval() {
     const row = rowRef.current;
     if (!row || !onRemove) return;
     landingRef.current = rowAfter(row) ?? headingRef.current;
+    setRefusal(undefined);
     try {
       await onRemove(id);
       toast.success("Arquivo removido.");
     } catch (error) {
       if (!isMissing(error)) {
-        if (error instanceof Error) toast.error(failureText(error));
+        const isRefused = error instanceof ApiError && error.detail?.code === "refused";
+        if (isRefused && askErasure && name) setRefusal(failureText(error));
+        else if (error instanceof Error) toast.error(failureText(error));
         return;
       }
       await onGone();
@@ -110,7 +107,7 @@ function FileRow({
           variant="outline"
           className="h-11 aria-disabled:opacity-50 md:h-9"
           aria-disabled={opening}
-          onClick={() => void open()}
+          onClick={open}
         >
           {opening ? "Abrindo…" : "Abrir"}{" "}
           <span className="sr-only">{file_name} (nova aba)</span>
@@ -130,6 +127,14 @@ function FileRow({
           />
         )}
       </div>
+      {refusal && askErasure && name && contact_id && (
+        <div ref={focusOnMount} tabIndex={-1}>
+          <FormAlert>
+            <p className="mb-2">{refusal}</p>
+            <AskErasureButton item={item(contact_id, name)} onClick={() => askErasure(item(contact_id, name), rowRef.current)} />
+          </FormAlert>
+        </div>
+      )}
     </li>
   );
 }

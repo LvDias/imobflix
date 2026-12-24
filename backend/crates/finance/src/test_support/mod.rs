@@ -182,7 +182,7 @@ pub fn loan_data() -> LoanData {
         total_installments: 48,
         paid_installments: 30,
         next_due_on: date!(2026 - 02 - 10),
-        due_day: BillingDay::new("next_due_on", 10).unwrap(),
+        due_day: Some(BillingDay::new("due_day", 10).unwrap()),
         monthly_rate: Some(MonthlyRate::parse("monthly_rate", "1.5").unwrap()),
         external_reference: None,
     }

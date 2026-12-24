@@ -17,6 +17,7 @@ const actionLabels: Record<string, string> = {
   deleted: "Excluiu",
   reveal: "Consultou",
   revealed: "Consultou",
+  consulted: "Consultou",
 };
 
 const entityLabels: Record<string, string> = {
@@ -38,6 +39,11 @@ const entityLabels: Record<string, string> = {
   "finance.asset": "Bem",
   "finance.statement_import": "Importação de extrato",
   "finance.commission": "Comissão",
+  "finance.assistant_personal_books": "Financeiro pessoal na Ajuda com IA",
+  "finance.assistant_consultation": "Consulta ao financeiro",
+  assistant_consultation: "Consulta a clientes e negócios",
+  "assistant.settings": "Ajuda com IA",
+  "assistant.acceptance": "Aceite da Ajuda com IA",
 };
 
 export const channelLabel = (channel: string) => channelLabels[channel] ?? channel;

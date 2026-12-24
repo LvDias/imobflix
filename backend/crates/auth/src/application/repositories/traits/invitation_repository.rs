@@ -32,6 +32,8 @@ pub trait InvitationRepository: Send + Sync {
         id: Uuid,
     ) -> Result<Option<Invitation>, UseCaseError>;
 
+    async fn find_accepted(&self, id: Uuid) -> Result<Option<Invitation>, UseCaseError>;
+
     async fn list_pending(
         &self,
         workspace_id: Uuid,

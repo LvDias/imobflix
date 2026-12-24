@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
 import { dateOfInstallment, installmentsText, readInstallments } from "../shared/installments";
 import { marksOf, statusFor } from "./options";
@@ -62,6 +62,8 @@ describe("installments", () => {
 
 describe("status", () => {
   it("follows the date until someone chooses, and the card never settles", () => {
+    vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
+    onTestFinished(() => void vi.useRealTimers());
     const source = `cartao-${card}`;
     expect(statusFor({ status: "", date: businessDate(), source: "" })).toBe("settled");
     expect(statusFor({ status: "", date: businessDate(1), source: "" })).toBe("pending");

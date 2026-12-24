@@ -1,6 +1,5 @@
 "use client";
 
-import { Skeleton } from "@/components/ui/skeleton";
 import { useAllMembers } from "../api/use-members";
 import { useMemberName } from "../api/use-ownership";
 import { LoadFailure } from "./load-failure";
@@ -12,7 +11,8 @@ export function MemberName({ id }: { id: string }) {
   return (
     <>
       <span className="sr-only">Carregando…</span>
-      <Skeleton aria-hidden className="inline-block h-4 w-32 align-middle" />
+      {/* Not Skeleton, which is a div: the name stands inside paragraphs. */}
+      <span aria-hidden className="inline-block h-4 w-32 animate-pulse rounded-md bg-muted align-middle" />
     </>
   );
 }

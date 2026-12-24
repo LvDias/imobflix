@@ -1,3 +1,4 @@
+import { File as NodeFile } from "node:buffer";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
@@ -68,5 +69,19 @@ export const refusal = (status: number, field: string | null = null, message = "
 
 export function drawFramesEarly() {
   vi.stubGlobal("requestAnimationFrame", (callback: () => void) => process.nextTick(callback));
+  onTestFinished(() => void vi.unstubAllGlobals());
+}
+
+// Vitest cannot send the bytes of a file of jsdom.
+export async function sendFilesNatively() {
+  const Native = (await new Response(new URLSearchParams("a=b")).formData()).constructor as typeof FormData;
+  vi.stubGlobal(
+    "FormData",
+    class extends Native {
+      set(name: string, value: string | Blob) {
+        super.set(name, typeof value === "string" ? value : (new NodeFile(["%PDF"], "pedido.pdf") as unknown as File));
+      }
+    },
+  );
   onTestFinished(() => void vi.unstubAllGlobals());
 }

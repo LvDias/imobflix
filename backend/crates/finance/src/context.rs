@@ -1,24 +1,35 @@
 use std::sync::Arc;
 
+use shared_kernel::{Actor, UseCaseError};
 use sqlx::PgPool;
+use uuid::Uuid;
 
 use crate::application::book_access::BookAccess;
-use crate::application::ports::{DealDirectory, FinanceMembers};
+use crate::application::ports::{DealDirectory, FinanceMembers, PersonalBooksInChat};
 use crate::application::repositories::traits::{
-    BookRepository, CommissionRepository, EntryRepository, TransferRepository,
+    BookRepository, BookViewer, CommissionRepository, EntryRepository, TransferRepository,
 };
 use crate::application::usecases::charge::ChargeDesk;
 use crate::application::usecases::commission::CommissionDesk;
+use crate::enterprise::value_objects::BookKind;
 use crate::infra::database::{
     PostgresBookRepository, PostgresChargeRepository, PostgresCommissionRepository,
     PostgresEntryListRepository, PostgresEntryRepository, PostgresTransferRepository,
 };
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SeenBook {
+    pub id: Uuid,
+    /// False for a personal book that the owner did not turn on for the chat.
+    pub is_open_in_chat: bool,
+}
 
 #[derive(Clone)]
 pub struct FinanceContext {
     pub(crate) pool: PgPool,
     pub(crate) members: Arc<dyn FinanceMembers>,
     deals: Option<Arc<dyn DealDirectory>>,
+    personal_in_chat: Option<Arc<dyn PersonalBooksInChat>>,
 }
 
 impl FinanceContext {
@@ -27,6 +38,7 @@ impl FinanceContext {
             pool,
             members,
             deals: None,
+            personal_in_chat: None,
         }
     }
 
@@ -37,8 +49,55 @@ impl FinanceContext {
         }
     }
 
+    pub fn with_personal_in_chat(self, choice: Arc<dyn PersonalBooksInChat>) -> Self {
+        Self {
+            personal_in_chat: Some(choice),
+            ..self
+        }
+    }
+
+    pub async fn has_personal_book(&self, actor: &Actor) -> Result<bool, UseCaseError> {
+        let books = self.book_access().list(actor).await?;
+        Ok(books.iter().any(|book| book.kind() == BookKind::Personal))
+    }
+
+    /// The ones among `ids` that this person may open on screen. A removed book counts as live.
+    pub async fn books_seen(
+        &self,
+        actor: &Actor,
+        ids: &[Uuid],
+    ) -> Result<Vec<SeenBook>, UseCaseError> {
+        let access = self.book_access();
+        let member_id = match access.viewer(actor).await {
+            Ok(BookViewer::Owner) => None,
+            Ok(BookViewer::Member(id)) => Some(id),
+            Err(UseCaseError::Forbidden) => return Ok(Vec::new()),
+            Err(error) => return Err(error),
+        };
+        let seen: Vec<(Uuid, bool)> = sqlx::query_as(
+            "SELECT b.id, b.kind = $4 FROM finance.books b WHERE b.workspace_id = $1 \
+             AND b.id = ANY ($2) AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM finance.book_access a \
+             WHERE a.workspace_id = b.workspace_id AND a.book_id = b.id AND a.member_id = $3))",
+        )
+        .bind(actor.workspace_id())
+        .bind(ids)
+        .bind(member_id)
+        .bind(BookKind::Personal.as_str())
+        .fetch_all(&self.pool)
+        .await?;
+        let is_personal_on = access.is_personal_on_in_chat(actor).await?;
+        Ok(seen
+            .into_iter()
+            .map(|(id, is_personal)| SeenBook {
+                id,
+                is_open_in_chat: !is_personal || is_personal_on,
+            })
+            .collect())
+    }
+
     pub(crate) fn book_access(&self) -> BookAccess {
         BookAccess::new(self.book_repository(), self.members.clone())
+            .with_personal_in_chat(self.personal_in_chat.clone())
     }
 
     pub(crate) fn book_repository(&self) -> Arc<dyn BookRepository> {

@@ -1,5 +1,8 @@
+pub mod answer_request;
 pub mod assign;
+pub mod list_requests;
 pub mod list_reviews;
+pub mod request;
 pub mod restore_data;
 pub mod review;
 

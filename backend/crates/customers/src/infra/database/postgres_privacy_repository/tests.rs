@@ -4,8 +4,10 @@ use shared_kernel::AuditAction;
 use time::Duration;
 use time::macros::{date, datetime};
 
+use super::super::erasure::erase_contact;
 use super::*;
 use crate::application::audit::{contact_anonymized, contact_merged, contact_revealed, deal_event};
+use crate::application::repositories::traits::Erased;
 use crate::application::repositories::traits::{
     ActivityRepository, ChecklistRepository, ContactDocumentRepository, LeadRepository,
 };
@@ -67,8 +69,24 @@ const TREATED: &[(&str, &str)] = &[
         "closed_on closing_id contract_url created_at deleted_at description development due_on external_reference fee_cents fee_percentage floor_plan id loss_reason position possible_duplicate property_title property_type property_use stage_id transferred_at updated_at value_cents version workspace_id",
     ),
     (
+        "erasure_closings",
+        "closed_by_member_id closing_id confirmed_at confirmed_by_member_id deal_id recorded_at request_id workspace_id",
+    ),
+    (
+        "erasure_request_emails",
+        "attempts contact_id day id member_id next_attempt_at sent_at workspace_id",
+    ),
+    (
+        "erasure_requests",
+        "attach_until attached_at attached_by_member_id attachment_key attachment_sha256 block broker_member_id cancelled_by_member_id closed_at closing_refused_at closing_refused_by_member_id contact_id contest_reason contest_until contested_at contested_by_member_id created_at document_id id question_since question_told_on reason requested_by_member_id requested_by_user_id retained_until status target term_told_at workspace_id",
+    ),
+    (
         "follow_ups",
         "action assignee_id completed_at contact_id created_at deal_id deleted_at due_on due_time id updated_at workspace_id",
+    ),
+    (
+        "hold_facts",
+        "activity_id deal_id ended_at ended_by_member_id id member_id reason recorded_at workspace_id",
     ),
     (
         "labels",
@@ -89,6 +107,18 @@ const TREATED: &[(&str, &str)] = &[
     (
         "leads",
         "campaign contact_id created_at deal_id deleted_at desired_installment_cents down_payment_cents external_reference id intent message property_of_interest received_at source updated_at utm_campaign utm_content utm_medium utm_source utm_term version workspace_id",
+    ),
+    (
+        "owner_notice_emails",
+        "attempts day id member_id next_attempt_at sent_at workspace_id",
+    ),
+    (
+        "owner_notices",
+        "actor_member_id contact_id deal_id emailed_on fields id kind member_id occurred_at previous_value removed_user_ids seen_at workspace_id",
+    ),
+    (
+        "ownership_requests",
+        "answered_at answered_by_member_id contact_id created_at from_member_id id reason requested_by_member_id side status to_member_id workspace_id",
     ),
     (
         "stages",
@@ -335,7 +365,14 @@ async fn a_merge_moves_everything_and_a_closing_keeps_its_data(pool: PgPool) {
     closed(&pool, &sold, date!(2026 - 12 - 22)).await;
     let gone = insert_deal(&pool, &[&removed]).await;
     let mut conn = pool.acquire().await.unwrap();
-    deals::remove(&mut conn, &gone, NOW).await.unwrap();
+    deals::remove(
+        &mut conn,
+        Scope::everything_in(gone.workspace_id()),
+        &gone,
+        NOW,
+    )
+    .await
+    .unwrap();
     drop(conn);
     let before = deal(&pool, &sold).await;
 
@@ -449,7 +486,14 @@ async fn anonymizing_leaves_no_personal_value_in_any_table_nor_in_a_chain_of_mer
     let gone = insert_deal(&pool, &[&last]).await;
     fill(&pool, &last, &gone).await;
     let mut conn = pool.acquire().await.unwrap();
-    deals::remove(&mut conn, &gone, NOW).await.unwrap();
+    deals::remove(
+        &mut conn,
+        Scope::everything_in(gone.workspace_id()),
+        &gone,
+        NOW,
+    )
+    .await
+    .unwrap();
     drop(conn);
     let untouched = dump(&pool, elsewhere).await;
     merge(&repository, &second, &first).await.unwrap();
@@ -721,7 +765,7 @@ async fn a_save_that_started_before_the_erasure_brings_nothing_back(pool: PgPool
     anonymize(&repository, &ana, NOW).await.unwrap();
 
     for (before, after, audit) in &records {
-        let refused = activities.update(before, after, audit).await;
+        let refused = activities.update(None, before, after, audit).await;
         assert_eq!(refused.unwrap_err().status(), 409);
     }
     let changed = lead.item.updated(lead.item.data().clone()).unwrap();
@@ -875,7 +919,14 @@ async fn an_export_has_only_this_person_and_leaves_out_what_may_speak_of_others(
         .await
         .unwrap();
     let mut conn = pool.acquire().await.unwrap();
-    deals::remove(&mut conn, &gone, NOW).await.unwrap();
+    deals::remove(
+        &mut conn,
+        Scope::everything_in(gone.workspace_id()),
+        &gone,
+        NOW,
+    )
+    .await
+    .unwrap();
     drop(conn);
     merge(&repository, &ana, &old).await.unwrap();
     let audit = contact_revealed(&actor(workspace_id, &[]), ana.id(), "export").unwrap();
@@ -985,7 +1036,14 @@ async fn a_removed_deal_is_erased_even_with_another_person_and_the_preview_says_
     fill(&pool, &ana, &shared).await;
     fill(&pool, &ana, &gone).await;
     let mut conn = pool.acquire().await.unwrap();
-    deals::remove(&mut conn, &gone, NOW).await.unwrap();
+    deals::remove(
+        &mut conn,
+        Scope::everything_in(gone.workspace_id()),
+        &gone,
+        NOW,
+    )
+    .await
+    .unwrap();
     drop(conn);
 
     let preview = repository
