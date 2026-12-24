@@ -5,8 +5,10 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::application::members::AssistantMembers;
+use crate::application::ports::{ChatTools, Model};
 use crate::application::records::AssistantRecords;
 use crate::application::repositories::traits::{ConversationRepository, SettingsRepository};
+use crate::application::usecases::ask::AskUseCase;
 use crate::infra::database::{PostgresConversationRepository, PostgresSettingsRepository};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -29,6 +31,18 @@ pub struct AssistantContext {
 }
 
 impl AssistantContext {
+    pub fn ask(&self, tools: Arc<dyn ChatTools>, model: Arc<dyn Model>) -> AskUseCase {
+        AskUseCase {
+            config: self.config.clone(),
+            members: self.members.clone(),
+            records: self.records.clone(),
+            settings_repository: Arc::new(PostgresSettingsRepository::new(self.pool.clone())),
+            conversation_repository: self.conversation_repository(),
+            tools,
+            model,
+        }
+    }
+
     pub fn conversation_repository(&self) -> Arc<dyn ConversationRepository> {
         let (pool, records) = (self.pool.clone(), self.records.clone());
         Arc::new(PostgresConversationRepository::new(pool, records))

@@ -10,6 +10,7 @@ use crate::enterprise::entities::{Conversation, LinkedRecord, Message};
 #[derive(Default)]
 pub struct InMemoryConversationRepository {
     conversations: Mutex<Vec<(Writer, Conversation, Vec<Message>)>>,
+    pub consulted: Mutex<Vec<OutboxEvent>>,
 }
 
 impl InMemoryConversationRepository {
@@ -71,8 +72,9 @@ impl ConversationRepository for InMemoryConversationRepository {
         writer: Writer,
         id: Uuid,
         records: &[LinkedRecord],
-        _: &OutboxEvent,
+        consulted: &OutboxEvent,
     ) -> Result<Stored, UseCaseError> {
+        self.consulted.lock().unwrap().push(consulted.clone());
         let linked = self.with(writer, id, |conversation, _| {
             conversation.records.extend(records);
         });

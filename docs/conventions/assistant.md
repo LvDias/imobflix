@@ -21,6 +21,16 @@ The chat acts as the signed-in person, in the channel `assistant`. Three locks, 
 - A personal book does not exist in the chat until the owner of the account turns it on, and then only in the conversations of the owner. `BookAccess::open` and `BookAccess::list` leave it out for this channel, also for who has access to it on screen, so it is in no list, total, notice or comparison, and its id answers as nonexistent. In the chat, half of a transfer never tells about the other book, personal or of the company, also when the person opens both: it is "Transferência com outro livro", with amount and category (`BookAccess::transfer_sides`). Otherwise the text would stay in a conversation linked only to the book that was read, after the access to the other one ends. So is an expense paid with personal money. Known limit: what the person wrote in the book of the company (description, category, account) goes out even if it speaks of private life. **A route of finance that reaches a book by another way must not be opened.** The choice is in `personal_book_choices`, where the last row of that membership counts; a new owner starts with it off, and an owner who stops being one and comes back finds the last choice again. Turning the chat off ends the choice: on again, it starts off. Known limit: turning the personal book on and the chat off in the same instant may leave the choice on. Finance asks through the port `PersonalBooksInChat`, and without an answer it is off. Its audit record has the finance prefix, so an administrator does not learn that a personal book exists.
 - A link opens the screen where the number can be checked, with the book and the period that were asked.
 
+## Asking
+
+`AskUseCase` is the only loop of question, tools and answer. It has three ports, `Model`, `ChatTools` and `ChatSession`, implemented in `app`. **No route calls it before the spend is reserved (A5).**
+
+- `sender` reads session, role, server, choice of the owner and acceptance again before the question, each tool and each send. Nothing is kept between them.
+- `read_at` is taken before the tool is called. The links and the audit go in before the result reaches the model, and `ensure_open` reads the conversation again before each send: a customer anonymized in between stops it. A conversation that is not open takes no question.
+- Only records that the person sees are linked, and only from calls that worked. A customer named inside a deal that this person cannot open is covered by the deal.
+- A result goes as data, with its origin, never as something the person said. At most 8 calls for each question; then the model is told to answer with what it has.
+- Question and answer pass through `hide_numbers` before being sent or stored. Results and reasoning live only during one answer.
+
 ## Turning it on
 
 - The server decides first: without `ANTHROPIC_API_KEY`, with a wrong variable or with the account out of `ASSISTANT_WORKSPACES`, every route of `crates/assistant` answers 404. A new use case starts with `AssistantConfig::require`.
