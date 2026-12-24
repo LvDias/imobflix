@@ -9,10 +9,8 @@ impl Lines {
     pub fn push(&mut self, piece: &str) -> Option<&str> {
         self.text.push_str(piece);
         let waiting = &self.text[self.shown..];
-        let breaks = waiting.match_indices('\n').map(|(at, _)| at + 1);
-        let end = breaks
-            .filter(|end| !may_split_a_number(&waiting[..*end], &waiting[*end..]))
-            .last()?;
+        let mut breaks = waiting.match_indices('\n').map(|(at, _)| at + 1);
+        let end = breaks.rfind(|end| !may_split_a_number(&waiting[..*end], &waiting[*end..]))?;
         let from = self.shown;
         self.shown += end;
         Some(&self.text[from..self.shown])
