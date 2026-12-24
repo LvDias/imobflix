@@ -58,6 +58,7 @@ pub fn router(context: &AuthContext) -> Router {
             rate_limiter: context.rate_limiter.clone(),
             copies_per_user: context.config.limits.data_copies_per_user,
             slots: context.copy_slots.clone(),
+            images_within: context.config.limits.data_copy_images_within.unsigned_abs(),
         }),
     };
     Router::new()

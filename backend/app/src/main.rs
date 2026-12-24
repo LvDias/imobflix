@@ -2,6 +2,7 @@ mod assistant_chat;
 mod assistant_config;
 mod assistant_members;
 mod assistant_records;
+mod bodies;
 mod channel_routes;
 mod charge_mailer;
 mod config;
@@ -196,6 +197,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         chat,
         config.photo_space,
         config.upload_limits,
+        bodies::BodyLimits::default(),
     );
     shutdown::serve(listener, router, stopping, shutdown::LIMIT).await?;
     // Returning would wait, without a limit, for the blocking work of a request that was cut.

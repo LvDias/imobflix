@@ -68,10 +68,12 @@ pub fn router(context: &FinanceContext) -> Router {
         )
         .route(
             "/finance/books/{book_id}/statement-imports/{id}/confirmation",
-            post(confirm_statement_import),
+            post(confirm_statement_import).layer(DefaultBodyLimit::max(MAX_CONFIRMATION_BYTES)),
         )
         .with_state(state)
 }
+
+const MAX_CONFIRMATION_BYTES: usize = 2 * 1024 * 1024;
 
 fn ids<T>(path: Result<Path<T>, PathRejection>) -> Result<T, UseCaseError> {
     path.map(|Path(ids)| ids)
@@ -100,7 +102,7 @@ fn unreadable_file(rejection: BytesRejection) -> UseCaseError {
         (status = 403, description = "No finance access", body = ErrorBody),
         (status = 404, description = "Not a book this person can open", body = ErrorBody),
         (status = 422, description = "Field file: wrong type, too large, too many lines, empty or unreadable. Field account or a column: not a valid choice", body = ErrorBody),
-        (status = 429, description = "30 previews of this person are still open, with Retry-After", body = ErrorBody),
+        (status = 429, description = "30 previews of this person are still open, or too many files are being sent now, with Retry-After", body = ErrorBody),
     )
 )]
 async fn register_statement_import(

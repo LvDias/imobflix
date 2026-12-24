@@ -12106,7 +12106,7 @@
             }
           },
           "429": {
-            "description": "30 previews of this person are still open, with Retry-After",
+            "description": "30 previews of this person are still open, or too many files are being sent now, with Retry-After",
             "content": {
               "application/json": {
                 "schema": {

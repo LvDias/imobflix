@@ -51,9 +51,10 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `ASSISTANT_ALERT_EMAIL` | who receives one e-mail a month when the chat reaches 80% of `ASSISTANT_MONTHLY_BUDGET_USD`. Leave it out and the alert goes only to the log, and the month is already marked as warned: an address set after that gets its first e-mail only in a later month. Set it only in production: the id of the e-mail depends on nothing but the month, so of two environments with the same Resend account the second one to reach 80% may have its e-mail dropped as a repeat. A wrong address keeps the chat off, as the variables above |
 | `FILE_UPLOADS_PER_PERSON_PER_DAY`, `FILE_UPLOADS_PER_ACCOUNT_PER_DAY` | leave out: 200 files a day per person and 1.000 per account, customer files, profile photo and CRECI card together. The one of the account must be the larger |
 | `FILE_UPLOADS_AT_ONCE`, `FILE_UPLOADS_AT_ONCE_PER_ACCOUNT`, `FILE_UPLOADS_AT_ONCE_PER_PERSON` | leave out: 10 files being sent at the same time in the whole API, 3 per account and 2 per person, for a small server. Each takes up to 20 MB of memory. Each must be larger than the next |
-| `FILE_UPLOAD_SECONDS` | leave out: 120 seconds to send one file. Keep it below the 5 minutes of `read_body` in the Caddyfile |
+| `FILE_UPLOAD_SECONDS` | leave out: 120 seconds to send one file. Keep it below the 150 seconds of `read_body` in the Caddyfile |
 | `PROPERTY_PHOTOS_PER_PERSON_PER_HOUR` | leave out: 120 photos of properties per person in an hour, apart from the daily limits above |
-| `PROPERTY_PHOTOS_MAX_GB`, `PROPERTY_PHOTOS_TOTAL_GB` | leave out: 10 GB of photos of properties per account and 20 GB in the whole server, originals and versions. **Before `PROPERTIES_ENABLED`, measure the free disk (`df -h /`) and the time of the backup, and choose the second one.** **Required before it too: the memory of the section "Before turning on the photos of properties", below.** Whatever the numbers, sending stops when the disk has less than 20% free, and nothing is erased |
+| `PROPERTY_PHOTOS_MAX_GB`, `PROPERTY_PHOTOS_TOTAL_GB` | leave out: 10 GB of photos of properties per account and 20 GB in the whole server, originals and versions. **Before `PROPERTIES_ENABLED`, measure the free disk (`df -h /`) and the time of the backup, and choose the second one.** **Required before it too: `API_MEMORY_LIMIT` and the steps of the section "Before turning on the photos of properties", below.** Whatever the numbers, sending stops when the disk has less than 20% free, and nothing is erased |
+| `API_MEMORY_LIMIT`, `WEB_MEMORY_LIMIT`, `CADDY_MEMORY_LIMIT` | leave out: `1536m`, `768m` and `1280m`, the most memory that the API, the site and Caddy may use. Above it the service is stopped and starts again by itself, and what was in progress has to be sent again. Never below these values. The API needs `3g` before `PROPERTIES_ENABLED`. **The server must have room for the sum:** "Memory of the server", below |
 | `EASYPANEL_PROXY` | leave out in the first deploy; see section 5 |
 | `AUTH_HMAC_KEY`, `AUTH_ENCRYPTION_KEY`, `AUTH_JWT_KEY` | three different secrets |
 | `AUTH_JWT_PREVIOUS_KEY` | leave out: only while `AUTH_JWT_KEY` is being changed (`access-token-keys.md`) |
@@ -116,7 +117,14 @@ curl -s -o /dev/null -w '%{http_code}\n' https://files.example.com/rustfs/admin/
 
    `f` and `f`; only `imobflix_app` connected; `terse`. With any other value than `terse`, the Postgres log shows the CPF, e-mail or phone of whoever tries to register a repeated one.
 5. Make a real sign-up: both codes arrive. Upload a profile photo and see it on the screen.
-6. **The API sees real visitor addresses.** The IP limits depend on it. EasyPanel must send `X-Forwarded-For` with the visitor's address. Temporarily run `docker exec <postgres container> psql -U imobflix -c "SELECT count(*) FROM auth.rate_limits"` before and after a wrong sign-in with the same e-mail from two networks (home and mobile data): the second attempt must add a row. If it does not, everybody shares one limit: stop and fix the proxy.
+6. **The API sees real visitor addresses. After a deploy, do this check before the others.** The IP limits depend on it. EasyPanel must send `X-Forwarded-For` with the visitor's address. Temporarily run `docker exec <postgres container> psql -U imobflix -c "SELECT count(*) FROM auth.rate_limits"` before and after a wrong sign-in with the same e-mail from two networks (home and mobile data): the second attempt must add a row. If it does not, everybody shares one limit: stop and fix the proxy. **Required before the first real customer, and again after every update of EasyPanel.**
+7. **How many files each service may keep open.** Every connection is one, and in Caddy a request that goes to the API or to the site takes two while it lasts: 20,000 serve about 10,000 at the same time. This only reads:
+
+   ```
+   for name in api web caddy; do grep 'open files' /proc/$(docker inspect -f '{{.State.Pid}}' $(docker ps -q --filter label=com.docker.compose.service=imobflix-$name))/limits; done
+   ```
+
+   Three lines, each with two numbers. If any number is below 20,000, nothing stops now: write them down and tell the Maestro, before the first real customer.
 
 ## 5. Tell Caddy which address is EasyPanel's
 
@@ -166,13 +174,53 @@ Daily, encrypted, copied off the server, and tested by restoring it once before 
 
 **Destroying the Compose service in EasyPanel removes its files.** Back up first.
 
+## Memory of the server
+
+Before pressing **Deploy** the first time with the memory limits, and before raising any of them. The server must have room for the most that every container of Imobflix may use:
+
+| Container | MB |
+|---|---|
+| API, the site and Caddy: their limits | 1,536 + 768 + 1,280 |
+| Postgres, which has no limit: measured use, with slack | 512 |
+| RustFS, which has no limit: measured use, with slack | 512 |
+| Evolution and its Postgres, which have no limit: a guess, not measured | 768 + 256 |
+| Slack for the server | 512 |
+| **Sum** | **6,144** |
+
+Postgres and RustFS have no limit on purpose: stopped in the middle of their work, they do more harm than using more memory.
+
+On the server, with only `<project>` changed (`next-deploy.md`, top):
+
+```
+ids=$(docker ps -q --filter label=com.docker.compose.project=<project>); used=0
+[ -z "$ids" ] || used=$(docker stats --no-stream --format '{{.MemUsage}}' $ids | awk '{ n = $1 + 0; if ($1 ~ /GiB/) n *= 1024; if ($1 ~ /KiB/) n /= 1024; sum += n } END { printf "%d", sum }')
+free=$(awk '/^MemAvailable:/ { printf "%d", $2 / 1024 }' /proc/meminfo)
+echo "free now: $free MB, used by Imobflix now: $used MB, room: $((free + used)) MB"
+```
+
+**Compare the sum with `room`, not with the free memory.** What Imobflix uses now goes back to the server in the deploy, and is already in the sum: without adding it back, it would count twice. What other applications use is already out of the free memory.
+
+Two examples, with invented numbers:
+
+- `free now: 5900 MB, used by Imobflix now: 700 MB, room: 6600 MB`: 6,600 is more than 6,144. It fits, although 5,900 alone would not.
+- `free now: 3100 MB, used by Imobflix now: 700 MB, room: 3800 MB`: it does not fit.
+
+**If `room` is below the sum, do not press Deploy: stop and ask for help.** Do not lower a limit to make it fit. Also ask for help if `used by Imobflix now` is 0 with the site on the air, because the `<project>` is wrong, or if `docker stats --no-stream` shows Evolution above 500 MB.
+
 ## Before turning on the photos of properties
 
-Required before `PROPERTIES_ENABLED`, measured in the server itself:
+Required before `PROPERTIES_ENABLED`, in this order:
 
-1. With the API in normal use, send 10 photos of 20 MB at the same time, and look at `available` in `free -m`. **At least 1 GB must be left.** One photo is prepared at a time, and the worst case found takes 570 MB: another file may take more.
-2. Write a memory limit for the API container in `compose.prod.yml`, which has none today. **It must be above the sum of the normal use, the 10 photos of 20 MB and the 570 MB, with room to spare:** below what a photo needs, that photo stops the whole API.
-3. If 1 GB is not left, do not turn it on. The way out is to refuse a progressive JPG above a size before decoding it, with a clear message. That does not exist yet.
+1. **The memory of the API is measured again,** with the version about to be deployed and on a machine that is not the server: photos, files, copies of the own data and other requests at the same time. `3g` must be at least 25% above the peak. It is a development task: ask for it.
+2. Do "Memory of the server", above. With `3g` for the API, the sum is 7,680 MB. If it does not fit, do not turn it on: ask for help.
+3. In EasyPanel, set `API_MEMORY_LIMIT=3g` in the same change as `PROPERTIES_ENABLED=true`, and press **Deploy**. Preparing one photo takes up to 646 MB in the worst case found, and one is prepared at a time.
+4. See that the limit is in use. It must answer `3221225472 3221225472`:
+
+   ```
+   docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' <api container>
+   ```
+
+If a photo ever takes more than the limit, the API stops and starts again by itself, up to three times, and then that photo is shown as failed. The others go on.
 
 ## The database roles
 
@@ -207,4 +255,6 @@ Our services and both databases run with a read-only disk, no Linux capability a
 - **Every service name starts with `imobflix-`.** EasyPanel puts services that have a domain on a network shared with every project on the server. With the plain name `web`, the first deploy (22/12/2026) showed the sign-in page of another project.
 - **`/api/webhooks/*` is 404 on the public site.** Evolution runs in the same Compose project and calls `http://imobflix-api:8080` directly, so the webhook works without being public. It also checks a JWT.
 - **Caddy replaces `X-Forwarded-For`** with the address EasyPanel reports, and the API trusts only Caddy. Caddy believes that header from any private address, so another container on the EasyPanel network could forge one: run nothing untrusted on this server. Evolution is on a separate network and cannot reach Caddy, Postgres or RustFS through ours. `EASYPANEL_PROXY` closes this (section 5).
+- **The site only answers GET and HEAD**, with at most 1 KB sent. A form sent before its page was ready (POST) opens the same page again, empty, and Caddy does not pass on what was in it. Any other method gets 405: what is sent goes to `/api`. A page that needs another method, such as a server action or a `route.ts`, needs a change in the Caddyfile first.
+- **Caddy gives 150 seconds for a whole request to arrive**, the body included. The API ends an upload before that (`FILE_UPLOAD_SECONDS`).
 - **Caddy waits 60 s for the API.** A sign-up can take about 46 s, when both providers are slow. A proxy in front with a shorter limit would break it.

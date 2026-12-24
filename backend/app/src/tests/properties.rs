@@ -25,6 +25,7 @@ pub(super) fn turned_off(pool: &PgPool) -> Router {
         assistant_on(),
         roomy(),
         UploadLimits::default(),
+        BodyLimits::default(),
     ))
 }
 
