@@ -49,7 +49,7 @@ const requests: Schemas["CustomerRequestDto"][] = [
   { ...request, id: "contestado", customer_name: null, answer_until: null, answer: "contested", answered_on: "2026-12-22", contest_reason: "Ainda atendo. ".repeat(20) },
 ];
 
-const broker = { departure_id: id, broker_name: longName, left_on: "2026-12-20", contact_id: "bia", recorded_on: "2026-12-21" };
+const broker = { departure_id: id, broker_name: longName, left_on: "2026-12-20", contact_id: "bia", recorded_on: "2026-12-21", is_copy_erased: false };
 const brokerRequests: Schemas["BrokerRequestDto"][] = [
   { ...broker, id: "saiu", customer_name: `${"Sobrenome".repeat(8)} T.`, place: "left", kind: "erasure", is_late: true },
   { ...broker, id: "retido", customer_name: "Bia I.", place: "held", kind: "erasure", is_late: false },

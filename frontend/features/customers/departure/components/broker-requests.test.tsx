@@ -16,6 +16,7 @@ const waiting: BrokerRequest = {
   contact_id: "bia",
   customer_name: "Bia I.",
   place: "left",
+  is_copy_erased: false,
   kind: "erasure",
   note: null,
   recorded_on: "2026-12-21",
