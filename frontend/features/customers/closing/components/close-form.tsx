@@ -29,11 +29,12 @@ import { calculatedFee, toFeeBody, toFeeValues } from "@/features/customers/shar
 import { useCurrentUser } from "@/lib/session";
 import { useClosingWrites, useDealToEnd, type Deal, type Missing, type Parties } from "../api/use-closing";
 import { useReadOnReturn } from "../api/use-read-on-return";
+import { useRefusedDeal } from "../api/use-refused-deal";
 import { closingSchema, requiredToClose, type ClosingValues } from "../schemas/closing";
 import type { EndingFormProps } from "./ending-sheet";
 import { OwnerNotice } from "./owner-notice";
 import { MissingToClose, type MissingHandle } from "./missing-to-close";
-import { ChangedOnReturn, UnreadOnReturn } from "./unread-on-return";
+import { ChangedOnReturn, changedOnReturn, changedUnderTyping, UnreadOnReturn } from "./unread-on-return";
 import { changedByOthers, hasEnded, useEnding } from "./use-ending";
 
 const nothing: Missing = { deal: [], contacts: [] };
@@ -63,6 +64,10 @@ function withTyped(loaded: Deal, typed: ClosingValues, dirty: Partial<Record<key
   return { saved, shown };
 }
 
+// Closing never takes the deal, only the customers.
+const withoutTheDeal = ({ hold, ...deal }: Deal) =>
+  hold?.customer_leaves ? { ...deal, hold: { ...hold, deal_leaves: false } } : undefined;
+
 export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const formId = useId();
   const router = useRouter();
@@ -79,14 +84,13 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   });
   const version = useRef<number>(undefined);
   const missingRef = useRef<MissingHandle>(null);
+  useRefusedDeal(deal.id, isRefused, onFinished, () => missingRef.current?.takeTyped() ?? false);
   const afterRedraw = useAfterRedraw();
   const [lacking, setLacking] = useState<{ fields?: number; turn: number }>({ turn: 0 });
   const [changing, setChanging] = useState(false);
   const [typingPeople, setTypingPeople] = useState(false);
   const [unread, setUnread] = useState(false);
-  const hold = loaded?.hold;
-  // Closing never takes the deal, only the customers.
-  const held = loaded && hold?.customer_leaves ? { ...loaded, hold: { ...hold, deal_leaves: false } } : undefined;
+  const held = loaded && withoutTheDeal(loaded);
   const leaving = held && whoLeaves(held);
   const { changes, say } = useLeavingChanges(loaded && leavingKey(held?.hold));
   const { changeParties, close, keepMissing, missing, refresh } = useClosingWrites(deal.id);
@@ -125,16 +129,17 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
     if (loaded && version.current === undefined) startFrom(loaded);
   }, [loaded, startFrom]);
 
-  const { isFresh, changes: changesOnReturn } = useReadOnReturn(loaded, query.dataUpdatedAt, (now, before) => {
+  const { isFresh, change } = useReadOnReturn(loaded, query.dataUpdatedAt, (now, before) => {
     // What is being sent says by itself what came of it.
-    if (isSubmitting || version.current === undefined) return false;
-    if (hasEnded(now)) {
-      void onReload();
-      return false;
-    }
+    if (isSubmitting || version.current === undefined) return;
+    if (hasEnded(now)) return void onReload();
     const hasNewVersion = now.version !== version.current;
     if (hasNewVersion) startFrom(now);
-    return hasNewVersion || now.erasure_request_ids.some((request) => !before.erasure_request_ids.includes(request));
+    // When what leaves changed too, its own warning takes the focus.
+    const takesFocus = leavingKey(withoutTheDeal(now)?.hold) === leavingKey(withoutTheDeal(before)?.hold);
+    if (hasNewVersion) return { text: changedUnderTyping, takesFocus };
+    const isAsked = now.erasure_request_ids.some((request) => !before.erasure_request_ids.includes(request));
+    if (isAsked) return { text: changedOnReturn, takesFocus };
   });
 
   const lackingCount = lacking.fields === undefined ? 0 : lacking.fields + countPeople(loaded?.missing ?? nothing);
@@ -267,7 +272,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   return (
     <div ref={rootRef} className="space-y-6">
       {failure && <SaveFailure error={failure} staleText={changedByOthers} onReload={onReload} />}
-      <ChangedOnReturn changes={changesOnReturn} />
+      <ChangedOnReturn change={change} />
       {lackingCount > 0 && (
         <FormAlert key={lacking.turn}>
           {lackingCount === 1 ? "Falta 1 item para fechar." : `Faltam ${lackingCount} itens para fechar.`}
@@ -304,8 +309,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
       <MissingToClose
         ref={missingRef}
         deal={loaded}
-        refused={isRefused}
-        failed={query.isError && (!loaded || isFresh)}
+        failed={query.isError && !isRefused && (!loaded || isFresh)}
         retrying={query.isFetching}
         onRetry={() => query.refetch()}
         readMissing={missing}
@@ -348,7 +352,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
           Não foi possível ver o que sai da imobiliária.
         </LoadFailure>
       )}
-      <LeavingWarning id={`${formId}-leaving`} changes={changes}>
+      <LeavingWarning id={`${formId}-leaving`} changes={isSubmitting ? 0 : changes}>
         {leaving && (
           <>
             O negócio fechado fica na imobiliária.{" "}

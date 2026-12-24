@@ -690,7 +690,8 @@ test.describe("the page left behind", () => {
       await goTo(page, "/configuracoes/perfil");
       isRefused = true;
       await page.goBack();
-      await expect(sheet(page).getByText("Este negócio não está mais disponível.")).toBeVisible();
+      await expect(page.getByText("Este negócio não está mais disponível.")).toHaveCount(1);
+      await expect(sheet(page)).toHaveCount(0);
       await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(0);
     });
   }
@@ -732,8 +733,12 @@ test.describe("the page left behind", () => {
       await goTo(page, "/configuracoes/perfil");
       isRefused = true;
       await page.goBack();
-      const gone = what === "the deal" ? "Este negócio não está mais disponível." : "Este cliente não está mais disponível.";
-      await expect(sheet(page).getByText(gone)).toBeVisible();
+      if (what === "the deal") {
+        await expect(sheet(page)).toHaveCount(0);
+        await expect(page.getByText("Este negócio não está mais disponível. O que você digitou não foi salvo.")).toHaveCount(1);
+        return;
+      }
+      await expect(sheet(page).getByText("Este cliente não está mais disponível.")).toBeVisible();
       await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(1);
       await expect(buyer).toHaveCount(0);
       await expect(sheet(page).getByRole("button", { name: "Tentar novamente" })).toHaveCount(0);
@@ -789,7 +794,7 @@ test.describe("the page left behind", () => {
         }
         return route.fulfill({ json: { data: { ...openDeal, ...current } } });
       });
-      await open(page, `/negocios/${id}`, 1280);
+      await open(page, `/negocios/${id}`, page.viewportSize()?.width ?? 1280);
       if (ending === "close") {
         await button(page, "Fechar negócio").click();
         await sheet(page).getByLabel("Honorários em reais").fill("9100");
@@ -830,10 +835,12 @@ test.describe("the page left behind", () => {
       });
 
       test(`${ending}: another version is said, with the focus, and only a new click sends`, async ({ page }) => {
+        await page.setViewportSize({ width: 320, height: 800 });
         const { sent, send, state } = await openSheet(page, ending, [{ version: 7, property_title: "Casa de outro título" }]);
         await leaveAndComeBack(page, state);
         await expect(changedNotice(page)).toBeInViewport();
         await expect(page.locator(":focus")).toContainText("Este negócio mudou");
+        await expect(sheet(page).getByText("O que você digitou continua aqui; os outros campos mostram os valores novos.")).toHaveCount(ending === "close" ? 1 : 0);
         if (ending === "close") {
           await expect(sheet(page).getByLabel("Título do imóvel")).toHaveValue("Casa de outro título");
           await expect(sheet(page).getByLabel("Honorários em reais")).toHaveValue("9.100,00");
@@ -859,7 +866,7 @@ test.describe("the page left behind", () => {
       test(`${ending}: the reading fails, nothing is sent and the sheet says why`, async ({ page }) => {
         const { sent, send, state } = await openSheet(page, ending, [500, 500, 500, 500, {}]);
         await leaveAndComeBack(page, state);
-        const failed = sheet(page).getByText("Não foi possível atualizar os dados. Tente de novo para poder enviar.");
+        const failed = sheet(page).getByText("Não foi possível atualizar os dados. Tente de novo para continuar.");
         await expect(failed).toBeVisible({ timeout: 15_000 });
         await expect(sheet(page).getByRole("button", { name: "Tentar novamente" })).toHaveCount(1);
         await send.click();
@@ -892,9 +899,132 @@ test.describe("the page left behind", () => {
         await goTo(page, "/configuracoes/perfil");
         state.isAway = true;
         await page.goBack();
-        await expect(page.getByText("Este negócio foi alterado por outra pessoa. A página já mostra a versão atual.")).toHaveCount(1);
+        await expect(page.getByText("Este negócio foi alterado por outra pessoa. A página já mostra a versão atual. O que você digitou não foi salvo.")).toHaveCount(1);
         await expect(sheet(page)).toHaveCount(0);
         expect(sent).toHaveLength(0);
+      });
+    }
+
+    for (const ending of ["close", "lose"] as const) {
+      test(`${ending}: another version and who leaves changed together: both are said, and the second takes the focus`, async ({ page }) => {
+        const leaving_contact_ids = [bia.contact_id, caio.contact_id];
+        const { sent, state } = await openSheet(page, ending, [{ version: 7, hold: { ...hold, leaving_contact_ids } }]);
+        await leaveAndComeBack(page, state);
+        await expect(changedNotice(page)).toHaveCount(1);
+        await expect(page.locator(":focus")).toContainText("O que sai da imobiliária mudou.");
+        await page.waitForTimeout(300);
+        await expect(page.locator(":focus")).toContainText("O que sai da imobiliária mudou.");
+        expect(sent).toHaveLength(0);
+      });
+
+      test(`${ending}: sent before leaving, and the reading on the way back already brings the end`, async ({ page }) => {
+        const change = ending === "close" ? { closed_on: "2026-12-24", stage_id: closed } : { loss_reason: "price" as const, stage_id: lost };
+        const { send, state } = await openSheet(page, ending, [{ ...change, version: 2, hold: null }]);
+        const answer = Promise.withResolvers<void>();
+        let sent = 0;
+        await page.route(`**/api/deals/*/${ending}`, async (route) => {
+          sent += 1;
+          await answer.promise;
+          await route.fulfill({ json: { data: { id, version: 2, stage_id: change.stage_id } } });
+        });
+        await send.click();
+        await expect.poll(() => sent).toBe(1);
+        await leaveAndComeBack(page, state);
+        await expect.poll(() => state.reads).toBeGreaterThan(0);
+        await page.waitForTimeout(300);
+        await expect(sheet(page).getByText("O que sai da imobiliária mudou.")).toHaveCount(0);
+        await expect(sheet(page)).toBeVisible();
+        answer.resolve();
+        await expect(page.getByText(ending === "close" ? /^Negócio fechado\./ : /^Negócio marcado como perdido\./)).toBeVisible();
+        await expect(sheet(page)).toHaveCount(0);
+        await expect(page.getByText("alterado por outra pessoa")).toHaveCount(0);
+        expect(sent).toBe(1);
+      });
+
+      for (const [status, code, view] of [[403, "forbidden", "/negocios"], [404, "not_found", "/negocios?ver=lista"]] as const) {
+        test(`${ending} from ${view}: the deal answers ${status} on the way back, and nothing of it stays`, async ({ page }) => {
+          await serve(page, ready);
+          const state = { isRefused: false };
+          const title = "Casa de título inventado";
+          const card = { ...openDeal, ...ready, property_title: title, customer: bia, checklist: { done: 0, total: 0 }, held_until: hold.until };
+          const list = (data: unknown[]) => ({ json: { data, meta: { page: 1, per_page: 20, total: data.length } } });
+          await page.route(/\/api\/deals(\/board)?(\?|$)/, (route) => {
+            const cards = state.isRefused ? [] : [card];
+            if (!route.request().url().includes("/board")) return route.fulfill(list(cards));
+            return route.fulfill({ json: { data: stages.map((stage) => ({ stage, deals: stage.id === card.stage_id ? cards : [], total: cards.length })) } });
+          });
+          await page.route(`**/api/deals/${id}`, (route) =>
+            state.isRefused
+              ? route.fulfill({ status, json: { error: { code, message: "x", field: null } } })
+              : route.fulfill({ json: { data: { ...openDeal, ...ready, property_title: title } } }),
+          );
+          await open(page, view, 1280);
+          await sendTo(page, ending === "close" ? "Fechado" : "Perdido");
+          if (ending === "close") await sheet(page).getByLabel("Honorários em reais").fill("9100");
+          else await sheet(page).getByRole("radio", { name: "Preço" }).click();
+          await goTo(page, "/configuracoes/perfil");
+          state.isRefused = true;
+          await page.goBack();
+          await expect(page.getByText("Este negócio não está mais disponível. O que você digitou não foi salvo.")).toHaveCount(1);
+          await expect(sheet(page)).toHaveCount(0);
+          await expect(page.getByText(bia.name)).toHaveCount(0);
+          await expect(page.getByText(title)).toHaveCount(0);
+        });
+      }
+    }
+
+    for (const [what, label, typed] of [
+      ["the percentage untouched", undefined, undefined],
+      ["an amount typed", "Honorários em reais", "9100"],
+    ] as const) {
+      test(`close: another version with another value, ${what}`, async ({ page }) => {
+        const fee = (amount_cents: number) => ({ typed: "percentage" as const, percentage: "3.0000", amount_cents });
+        const { sent } = await serve(page, { ...ready, value_cents: 30_000_000, fee: fee(900_000) });
+        let isAway = false;
+        await page.route(`**/api/deals/${id}`, (route) => {
+          const value_cents = isAway ? 40_000_000 : 30_000_000;
+          const data = { ...openDeal, ...ready, version: isAway ? 7 : 1, value_cents, fee: fee(value_cents * 0.03) };
+          return route.fulfill({ json: { data } });
+        });
+        await open(page, `/negocios/${id}`, 1280);
+        await button(page, "Fechar negócio").click();
+        await expect(sheet(page).getByLabel("Honorários em %")).toHaveValue("3");
+        if (label) await sheet(page).getByLabel(label).fill(typed);
+        await goTo(page, "/configuracoes/perfil");
+        isAway = true;
+        await page.goBack();
+        await expect(changedNotice(page)).toBeVisible();
+        await expect(sheet(page).getByLabel("Valor de venda em reais")).toHaveValue("400.000,00");
+        await expect(sheet(page).getByLabel("Honorários em reais")).toHaveValue(typed ? "9.100,00" : "12.000,00");
+        await expect(sheet(page).getByLabel("Honorários em %")).toHaveValue(typed ? "2,275" : "3");
+        await sheet(page).getByRole("button", { name: "Fechar negócio" }).click();
+        await expect.poll(() => sent.length).toBe(1);
+        expect(sent[0]?.body).toMatchObject({
+          version: 7,
+          sale_value_cents: 40_000_000,
+          fee: typed ? { amount_cents: 910_000 } : { percentage: expect.stringMatching(/^3(\.0*)?$/) },
+        });
+      });
+    }
+
+    for (const [what, now, version] of [
+      ["still lacks what is sent", { version: 5, city: "Goiânia" }, 5],
+      ["already has part of it", { version: 5, rg: { type: null, ending: "99" } }, 1],
+      ["has another issuer of the RG", { version: 5, rg_issuer: "SSP DF" }, 1],
+    ] as const) {
+      test(`close: data of who buys, when the record ${what}, goes with version ${version}`, async ({ page }) => {
+        const { sent, state } = await openSheet(page, "close", [{}], { ...ready, hold: null, parties: both.slice(0, 1), missing: { deal: [], contacts: [{ contact_id: bia.contact_id, name: bia.name, fields: ["rg"] }] } });
+        const buyer = sheet(page).getByRole("form", { name: `Dados de ${bia.name}` });
+        await buyer.getByLabel("RG", { exact: true }).fill("1234567");
+        await page.route(`**/api/contacts/${bia.contact_id}`, async (route) => {
+          if (route.request().method() !== "GET") return route.fallback();
+          const read = { id: bia.contact_id, contact_type: "person", name: bia.name, whatsapp: "+5562999990000", profiles: [], labels: [], first_contact_on: "2026-12-01", legal_basis: "pre_contract" };
+          return route.fulfill({ json: { data: { ...read, ...now } } });
+        });
+        await leaveAndComeBack(page, state);
+        await buyer.getByRole("button", { name: `Salvar dados de ${bia.name}` }).click();
+        await expect.poll(() => sent.length).toBe(1);
+        expect(sent[0]).toMatchObject({ path: "contact", body: { version, rg: "1234567" } });
       });
     }
 

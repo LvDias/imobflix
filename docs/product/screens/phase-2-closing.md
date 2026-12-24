@@ -32,7 +32,8 @@ Only when something is missing. "Complete os dados de quem compra:", then one bl
 - "Salvar dados de {nome}" saves on that person's record, with its version; it is independent of the closing and stays saved if the closing is cancelled. A line says so: "Estes dados vão para o cadastro do cliente.".
 - When saved, the block becomes `CircleCheck` "{nome}: dados completos", and focus goes to the next block or to "Fechar negócio".
 - Typed but not saved when "Fechar negócio" is pressed: above that person's button, in the style of a field error and tied to the button, "Salve os dados de {nome} para fechar o negócio.". Focus goes to the button. It goes away on save.
-- The deal or a person who buys is not given by the API any more: "Este negócio não está mais disponível." or "Este cliente não está mais disponível." (†, new text) in its place, with nothing to press. If data of who buys was typed, a notice that stays says "O que você digitou não foi salvo.".
+- A person who buys is not given by the API any more: "Este cliente não está mais disponível." (†, new text) in its place, with nothing to press. If their data was typed, a notice that stays says "O que você digitou não foi salvo.".
+- The deal is not given by the API any more, with the sheet open from the board or the list: the sheet closes, and a notice that stays says "Este negócio não está mais disponível.", with "O que você digitou não foi salvo." when something was typed. The same in "Marcar como perdido" of a held deal. On the page of the deal, the page itself does it.
 - CPF already registered to someone else: on the field, "Este CPF já está em outro cadastro: {nome}." with "Usar {nome} neste negócio", which swaps the participant.
 - No buyer: "Este negócio não tem comprador." with "Adicionar comprador" (`ContactSearch` in the same sheet).
 - Sellers and the contract are never listed.
@@ -72,8 +73,10 @@ Button "Reabrir negócio". Toast "Negócio reaberto.". The reason enters the his
 - The two fee fields are linked by a description: "Preencha um; o outro é calculado.".
 - Enter in a field of section 2 saves that person, never the closing: each block is its own `<form>`, beside the main one and not inside it.
 - **Coming back to a page that the app left behind** with "Fechar negócio" open, or "Marcar como perdido" of a held deal: what was read and typed is there, and the button says "Verificando…" until the deal is read again. Data of who buys waits in the same way for the record of that person.
-  - Something changed: "Este negócio mudou enquanto você estava em outra página. Confira antes de continuar." (†, new text) with the focus, for another version or a new request to erase. When what leaves changed, the warning of phase 4. Only a new click sends, with the version just read. Fields that were not touched show the new values.
-  - It could not be read: "Não foi possível atualizar os dados. Tente de novo para poder enviar." (†, new text) with "Tentar novamente", or "Sem conexão. Dá para enviar quando a internet voltar." Nothing is sent before that.
-  - Somebody ended the deal meanwhile: the sheet closes, as in "Recarregar".
+  - Another version, in "Fechar negócio": "Este negócio mudou enquanto você estava em outra página. O que você digitou continua aqui; os outros campos mostram os valores novos. Confira antes de continuar." (†, new text). In "Marcar como perdido", or when only a request to erase appeared: "Este negócio mudou enquanto você estava em outra página. Confira antes de continuar." (†, new text). The notice takes the focus, and only a new click sends, with the version just read.
+  - What leaves changed: the warning of phase 4. When both happen, both are on screen and only that warning takes the focus.
+  - It could not be read: "Não foi possível atualizar os dados. Tente de novo para continuar." (†, new text) with "Tentar novamente", or "Sem conexão. Dá para enviar quando a internet voltar." The sheet is not sent before that. Including a buyer or an owner goes at once, with the version read before, and answers 409 if it changed.
+  - Somebody ended the deal meanwhile: the sheet closes, as in "Recarregar", with "O que você digitou não foi salvo." when something was typed.
+  - Data of who buys goes with the version just read only when the record still lacks everything that is sent and has the same issuer of the RG. **Limit:** otherwise it goes with the version read before, and the API answers 409, because what was typed could take the place of something newer.
   - Losing a deal that is not held does not read nor wait: it sends the version of the opening.
 - Closing the sheet returns focus to the card, or to the button that opened it.

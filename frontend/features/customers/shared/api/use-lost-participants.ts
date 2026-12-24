@@ -33,11 +33,17 @@ export function openSheet(page: string | undefined) {
   return footer && { isTyped: footer.matches("[data-dirty]:not([data-pending])") };
 }
 
-const textLost = "O que você digitou não foi salvo.";
+export const textLost = "O que você digitou não foi salvo.";
 
 export function sayParticipantChanged(dealId: string, isTextLost: boolean) {
   const notice = ["Um participante deste negócio mudou.", isTextLost && textLost, "Confira antes de continuar."];
   toast.warning(notice.filter(Boolean).join(" "), { ...lastingNotice, id: `participants-${dealId}` });
+}
+
+// One notice for each deal: the list and the sheet may both find out.
+export function sayDealGone(dealId: string, isTextLost: boolean) {
+  const notice = ["Este negócio não está mais disponível.", isTextLost && textLost];
+  toast.warning(notice.filter(Boolean).join(" "), { ...lastingNotice, id: `gone-${dealId}` });
 }
 
 // The sheets of a deal keep what they read when they opened. `onLost` runs when the page comes back and its first reading

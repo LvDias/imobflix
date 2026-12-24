@@ -1,11 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
-import { toast } from "sonner";
-import { lastingNotice } from "@/components/shared/lasting-notice";
 import {
   changedHereSince,
   isAnonymized,
   openSheet,
+  sayDealGone,
   sayParticipantChanged,
 } from "@/features/customers/shared/api/use-lost-participants";
 import { refusalOf } from "@/features/customers/shared/api/use-refused-record";
@@ -69,10 +68,7 @@ export function useChangedCustomer(card: DealCard | undefined, close: () => void
       if (decide()) compare(before, parties.find(({ is_main }) => is_main) ?? parties[0]);
     } catch (error) {
       if (!refusalOf(error) || !decide() || !isStillOpen(before.card)) return;
-      end((isTextLost) => {
-        const notice = `Este negócio não está mais disponível.${isTextLost ? " O que você digitou não foi salvo." : ""}`;
-        toast.warning(notice, lastingNotice);
-      });
+      end((isTextLost) => sayDealGone(id, isTextLost));
     }
   });
 

@@ -85,7 +85,7 @@ export function BuyerBlock({
       <h4 id={id} ref={headingRef} tabIndex={-1} className="text-sm font-semibold wrap-anywhere">
         {name}
       </h4>
-      {isRefused && <RefusedWhileEnding what="cliente" takeTyped={takeTyped} />}
+      {isRefused && <RefusedWhileEnding takeTyped={takeTyped} />}
       {!contact && !query.isError && !isRefused && <LoadingRows />}
       {!query.data && query.isError && !isRefused && (
         <LoadFailure
@@ -223,12 +223,19 @@ function BuyerForm({
     if (typed && found && found.id !== start.id) setOwner({ id: found.id, name: found.name, document: typed });
   }
 
+  // The new version goes only when nothing of what is sent takes the place of something it already has.
+  function stillLacks(now: Contact) {
+    const isSame = now.contact_type === start.contact_type && now.rg_issuer === start.rg_issuer;
+    const isEmpty = shownParts.every((part) => !now[part]);
+    return isSame && isEmpty && !(asks("document") && now.document) && !(asks("rg") && now.rg);
+  }
+
   const submit = () => form.handleSubmit(async (values) => {
     if (reading) return void reading.refetch();
     setFailure(undefined);
     setUnsaved(false);
     try {
-      await updateContact(start, {
+      await updateContact(stillLacks(contact) ? contact : start, {
         ...(asks("document") && { document: { type, value: values.document ?? "" } }),
         ...(asks("rg") && { rg: values.rg, rg_issuer: values.rg_issuer || null }),
         ...Object.fromEntries(shownParts.map((part) => [part, values[part] || null])),

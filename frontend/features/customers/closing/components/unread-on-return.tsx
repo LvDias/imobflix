@@ -2,6 +2,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
+import type { ChangeOnReturn } from "../api/use-read-on-return";
 import { useIsWaitingForNetwork, WithoutNetwork } from "@/features/customers/shared/components/refresh-notice";
 
 // Why the button does not send: the page came back, and what it shows could not be read again.
@@ -17,16 +18,20 @@ export function UnreadOnReturn({
   if (!isError && !isPaused) return null;
   return (
     <LoadFailure retrying={isFetching} onRetry={onRetry}>
-      Não foi possível atualizar os dados. Tente de novo para poder enviar.
+      Não foi possível atualizar os dados. Tente de novo para continuar.
     </LoadFailure>
   );
 }
 
-export function ChangedOnReturn({ changes }: { changes: number }) {
-  if (changes === 0) return null;
+const hasChanged = "Este negócio mudou enquanto você estava em outra página.";
+export const changedOnReturn = `${hasChanged} Confira antes de continuar.`;
+export const changedUnderTyping = `${hasChanged} O que você digitou continua aqui; os outros campos mostram os valores novos. Confira antes de continuar.`;
+
+export function ChangedOnReturn({ change }: { change: ChangeOnReturn | undefined }) {
+  if (!change) return null;
   return (
-    <div key={changes} ref={focusOnMount} tabIndex={-1}>
-      <FormAlert>Este negócio mudou enquanto você estava em outra página. Confira antes de continuar.</FormAlert>
+    <div ref={change.takesFocus ? focusOnMount : undefined} tabIndex={-1}>
+      <FormAlert>{change.text}</FormAlert>
     </div>
   );
 }

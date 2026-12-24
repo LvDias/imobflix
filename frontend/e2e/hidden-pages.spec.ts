@@ -1317,8 +1317,8 @@ test.describe("a customer that this tab already knows to be gone does not come b
     await page.getByRole("button", { name: /^Mover .*Bia Teste/ }).filter({ visible: true }).click();
     await page.getByRole("dialog").getByRole("radio", { name: "Fechado", exact: true }).click();
     await press(page, "Mover");
-    await expect(page.getByRole("dialog").getByText("Este negócio não está mais disponível.")).toBeVisible();
-    await page.keyboard.press("Escape");
+    await expect(page.getByText("Este negócio não está mais disponível.")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     isOffline = true;
     await context.setOffline(true);
     await page.goBack();

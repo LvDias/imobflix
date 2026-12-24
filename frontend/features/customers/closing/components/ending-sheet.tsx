@@ -1,8 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { toast } from "sonner";
-import { FormSheet } from "@/components/shared/form-sheet";
+import { FormSheet, SheetPage } from "@/components/shared/form-sheet";
+import { lastingNotice } from "@/components/shared/lasting-notice";
+import { openSheet, textLost } from "@/features/customers/shared/api/use-lost-participants";
 import type { Stage } from "@/features/customers/shared/api/use-stages";
 import type { Ending } from "@/features/customers/shared/components/stage-rules";
 import type { components } from "@/lib/api/schema";
@@ -50,6 +52,7 @@ export function EndingSheet({
   // The deal left after the person had closed the sheet.
   onLeft?: () => void;
 }) {
+  const page = useContext(SheetPage);
   const hasLeft = useRef(false);
   const isClosed = useRef(false);
   const { refresh, reload } = useClosingWrites(deal.id);
@@ -63,7 +66,10 @@ export function EndingSheet({
       return;
     }
     await refresh();
-    toast.error(`${changedByOthers} A página já mostra a versão atual.`);
+    const isTextLost = !isClosed.current && openSheet(page)?.isTyped;
+    const notice = `${changedByOthers} A página já mostra a versão atual.`;
+    if (isTextLost) toast.error(`${notice} ${textLost}`, lastingNotice);
+    else toast.error(notice);
     if (!isClosed.current) onOpenChange(false);
   }
 

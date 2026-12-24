@@ -14,11 +14,13 @@ import { confirmsLeaving, isLeavingRefusal, leavingKey, LeavingWarning, useLeavi
 import { deliveredText, departureText } from "@/features/customers/shared/components/hold-texts";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { openSheet, sayParticipantChanged, useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
+import { useRefusal } from "@/features/customers/shared/api/use-refused-record";
 import { useClosingWrites, useDealToEnd } from "../api/use-closing";
 import { useReadOnReturn } from "../api/use-read-on-return";
+import { useRefusedDeal } from "../api/use-refused-deal";
 import { lossSchema } from "../schemas/closing";
 import type { EndingFormProps } from "./ending-sheet";
-import { ChangedOnReturn, UnreadOnReturn } from "./unread-on-return";
+import { ChangedOnReturn, changedOnReturn, UnreadOnReturn } from "./unread-on-return";
 import { changedByOthers, hasEnded, useEnding } from "./use-ending";
 
 const reasons = Object.entries(lossReasonLabels).map(([value, label]) => ({ value, label }));
@@ -39,18 +41,18 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
     sayParticipantChanged(deal.id, openSheet(page)?.isTyped ?? false);
     onFinished();
   });
+  useRefusedDeal(deal.id, Boolean(useRefusal(deal.id, query)) && reads, onFinished);
   const hold = loaded?.hold;
   const held = loaded && hold ? { ...loaded, hold } : undefined;
   const leaving = held && departureText(held, "na hora");
   const { changes, say } = useLeavingChanges(loaded && leavingKey(hold));
-  const { isFresh, changes: changesOnReturn } = useReadOnReturn(loaded, query.dataUpdatedAt, (now, before) => {
+  const { isFresh, change } = useReadOnReturn(loaded, query.dataUpdatedAt, (now, before) => {
     // What is being sent says by itself what came of it.
-    if (isSubmitting) return false;
-    if (hasEnded(now)) {
-      void onReload();
-      return false;
-    }
-    return now.version !== before.version;
+    if (isSubmitting) return;
+    if (hasEnded(now)) return void onReload();
+    if (now.version === before.version) return;
+    // When what leaves changed too, its own warning takes the focus.
+    return { text: changedOnReturn, takesFocus: leavingKey(now.hold) === leavingKey(before.hold) };
   });
   const isUnknown = reads && (!loaded || mustRead);
   const isUnread = isUnknown || (reads && !isFresh);
@@ -111,7 +113,7 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
   return (
     <form ref={rootRef} noValidate className="space-y-6" onSubmit={submit}>
       {failure && <SaveFailure error={failure} staleText={changedByOthers} onReload={onReload} />}
-      <ChangedOnReturn changes={changesOnReturn} />
+      <ChangedOnReturn change={change} />
       <Controller
         control={control}
         name="reason"
@@ -137,7 +139,7 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
           Não foi possível ver o que sai da imobiliária.
         </LoadFailure>
       )}
-      <LeavingWarning id={warningId} changes={changes}>
+      <LeavingWarning id={warningId} changes={isSubmitting ? 0 : changes}>
         {leaving && (
           <>
             <strong className="font-semibold">Ao marcar como perdido, {leaving.what}</strong> {leaving.rest}
