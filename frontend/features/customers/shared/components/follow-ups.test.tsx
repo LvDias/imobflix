@@ -159,9 +159,47 @@ describe("follow-ups", () => {
       assignee_id: "membro-ana",
       contact_id: "bia",
       deal_id: "outro",
-    });
+    }, expect.any(String));
     await waitFor(() => expect(screen.getByRole("button", { name: "Novo follow-up" })).toHaveFocus());
   });
+
+  it("repeats the code when the same content is sent again after a lost answer, and only then", async () => {
+    const codes: string[] = [];
+    const create = vi.fn(async (_: unknown, actionId: string) => {
+      codes.push(actionId);
+      if (codes.length < 4) throw new TypeError("Failed to fetch");
+    });
+    renderSignedIn(<Example change={{ create }} fixed={{ contact: bia }} />);
+    const fill = async () => {
+      await press("Novo follow-up");
+      await userEvent.type(await screen.findByLabelText("O que fazer?"), "Ligar");
+      await press("Amanhã");
+      expect(await screen.findByRole("radio", { name: "Ana Exemplo (você)" })).toBeChecked();
+      await screen.findByRole("option", { name: "Casa Exemplo" });
+    };
+    const save = async (times: number) => {
+      await press("Salvar");
+      await waitFor(() => expect(create).toHaveBeenCalledTimes(times));
+    };
+    await fill();
+    await save(1);
+    await screen.findByRole("button", { name: "Salvar" });
+    await save(2);
+    await screen.findByRole("button", { name: "Salvar" });
+    await userEvent.type(screen.getByLabelText("O que fazer?"), " cedo");
+    await save(3);
+    await screen.findByRole("button", { name: "Salvar" });
+    await save(4);
+    await closed();
+    // A new form is another follow-up, even with the same words.
+    await fill();
+    await save(5);
+    await closed();
+    expect(codes[1]).toBe(codes[0]);
+    expect(codes[2]).not.toBe(codes[0]);
+    expect(codes[3]).toBe(codes[2]);
+    expect(codes[4]).not.toBe(codes[0]);
+  }, 20_000);
 
   it("leads to registering a customer that the search does not find, without losing the form", async () => {
     let people: Awaited<ReturnType<FollowUpSource["searchContacts"]>> = [];
@@ -230,6 +268,7 @@ describe("follow-ups", () => {
       await closed();
       expect(create).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ action: "Marcar visita", assignee_id: "membro-ana", contact_id: "bia" }),
+        expect.any(String),
       );
     });
 
@@ -265,7 +304,7 @@ describe("follow-ups", () => {
       expect(create).not.toHaveBeenCalled();
       await press("Salvar");
       await closed();
-      expect(create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ action: "Marcar visita no sábado" }));
+      expect(create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ action: "Marcar visita no sábado" }), expect.any(String));
     });
 
     it("sends nothing while it asks whether to discard, nor after going back to edit", async () => {
@@ -318,7 +357,10 @@ describe("follow-ups", () => {
     ).toBeInTheDocument();
     await press("Salvar");
     await waitFor(() =>
-      expect(create).toHaveBeenCalledWith(expect.objectContaining({ contact_id: "bia", deal_id: "negocio" })),
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({ contact_id: "bia", deal_id: "negocio" }),
+        expect.any(String),
+      ),
     );
   });
 

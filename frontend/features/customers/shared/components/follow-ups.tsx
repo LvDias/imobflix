@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import { createContext, use, useRef, useState } from "react";
 import { toast } from "sonner";
 import { FormSheet } from "@/components/shared/form-sheet";
+import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -26,7 +27,8 @@ export type FollowUp = DueDate & {
 export type FollowUpSource = {
   searchContacts: SearchContacts;
   openDeals: (contactId: string, signal: AbortSignal) => Promise<DealRef[]>;
-  create: (values: FollowUpValues) => Promise<unknown>;
+  // `actionId` repeats when the same form sends the same content again: the API then answers the first follow-up.
+  create: (values: FollowUpValues, actionId: string) => Promise<unknown>;
   update: (id: string, values: FollowUpValues) => Promise<unknown>;
   complete: (id: string, result: FollowUpResult | null) => Promise<unknown>;
   remove: (id: string) => Promise<unknown>;
@@ -159,30 +161,45 @@ export function FollowUpProvider({
             }}
           />
         )}
-        {(step.kind === "create" || step.kind === "edit") && (
-          <FollowUpForm
+        {step.kind === "create" && (
+          <NewFollowUpForm
             source={source}
             fixed={fixed}
-            start={step.kind === "edit" ? step.followUp : { ...step.start, ...fixed }}
-            keepsNobody={step.kind === "edit" && !step.followUp.assignee}
-            onSave={(values) => (step.kind === "edit" ? source.update(step.followUp.id, values) : source.create(values))}
+            start={{ ...step.start, ...fixed }}
             onSaved={() => {
               toast.success("Follow-up salvo.");
               finish(step, close);
             }}
-            onGone={
-              step.kind === "edit"
-                ? async (error) => {
-                    await reportGone(error);
-                    finish(step, close);
-                  }
-                : undefined
-            }
+          />
+        )}
+        {step.kind === "edit" && (
+          <FollowUpForm
+            source={source}
+            fixed={fixed}
+            start={step.followUp}
+            keepsNobody={!step.followUp.assignee}
+            onSave={(values) => source.update(step.followUp.id, values)}
+            onSaved={() => {
+              toast.success("Follow-up salvo.");
+              finish(step, close);
+            }}
+            onGone={async (error) => {
+              await reportGone(error);
+              finish(step, close);
+            }}
           />
         )}
       </FormSheet>
     </FollowUpContext>
   );
+}
+
+function NewFollowUpForm({
+  source,
+  ...props
+}: Pick<React.ComponentProps<typeof FollowUpForm>, "fixed" | "start" | "onSaved"> & { source: FollowUpSource }) {
+  const actionId = useActionId();
+  return <FollowUpForm {...props} source={source} onSave={(values) => source.create(values, actionId(values))} />;
 }
 
 export function NewFollowUpButton(props: Omit<React.ComponentProps<typeof Button>, "children" | "onClick">) {

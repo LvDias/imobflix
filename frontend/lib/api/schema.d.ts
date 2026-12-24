@@ -5376,7 +5376,7 @@ export interface components {
         FinanceMemberListResponse: {
             data: components["schemas"]["FinanceMemberDto"][];
         };
-        /** @description The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. It is required to register; in an update, null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal */
+        /** @description The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. Null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal */
         FollowUpBody: {
             action: string;
             /** Format: uuid */
@@ -6780,6 +6780,22 @@ export interface components {
             status: components["schemas"]["EntryStatusDto"];
             /** Format: uuid */
             subcategory?: string | null;
+        };
+        /** @description assignee_id is the id of a current member who sees the contact or, when there is one, the deal, and the contact takes part in the deal. action_id is made by the client once per form and repeated until an answer arrives: a repetition by the same person answers the first follow-up, whatever the other fields, and 404 when it was removed meanwhile. The code of somebody else of the workspace is 404. Without it, every request registers another one */
+        RegisterFollowUpBody: {
+            action: string;
+            /** Format: uuid */
+            action_id?: string | null;
+            /** Format: uuid */
+            assignee_id?: string | null;
+            /** Format: uuid */
+            contact_id: string;
+            /** Format: uuid */
+            deal_id?: string | null;
+            /** Format: date */
+            due_on: string;
+            /** @example 14:30 */
+            due_time?: string | null;
         };
         RegisterLabelBody: {
             color: components["schemas"]["LabelColorDto"];
@@ -18436,11 +18452,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["FollowUpBody"];
+                "application/json": components["schemas"]["RegisterFollowUpBody"];
             };
         };
         responses: {
-            /** @description Registered */
+            /** @description Registered, now or by an earlier request with the same action_id */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -18460,6 +18476,15 @@ export interface operations {
             };
             /** @description No permission or no workspace yet */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The follow-up of this action_id was removed, came from somebody else, or is about a contact or deal the person no longer sees */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -282,7 +282,7 @@ DO $$ BEGIN
         INSERT INTO customers.erasure_request_emails SELECT * FROM was_customers.erasure_request_emails;
     END IF;
 END $$;
-CALL pg_temp.copy_rows('customers.follow_ups', '{workspace_id,contact_id,deal_id}', $$w.action = '' OR w.deleted_at IS NOT NULL$$);
+CALL pg_temp.copy_rows('customers.follow_ups', '{workspace_id,contact_id,deal_id,action_id,action_user_id}', $$w.action = '' OR w.deleted_at IS NOT NULL$$);
 -- Who left, before the API runs: these rows say who still takes part, and what goes with each one.
 DO $$ BEGIN
     IF to_regclass('customers.departures') IS NOT NULL THEN

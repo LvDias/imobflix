@@ -10,8 +10,16 @@ Built by C3 (`usecases/activity`, `usecases/follow_up`). Types: `frontend/lib/ap
 | `POST /activities` | exactly one of `contact_id` and `deal_id`; `kind`, `occurred_at`, `text`, `amount_cents`. A comment on the card is a `note` on the deal |
 | `PUT`, `DELETE /activities/{id}` | the whole record, `PUT` with the `version` that was read (409 `conflict` when it changed or was erased): an omitted text or amount is erased. The author and the contact or deal stay |
 | `GET /follow-ups` | open ones only. `when`, `assignee`, `contact_id`, `deal_id`, `page`, `per_page` (up to 100) |
-| `POST /follow-ups`, `PUT`, `DELETE /follow-ups/{id}` | the whole follow-up: an omitted `due_time` or `deal_id` is erased |
+| `POST /follow-ups`, `PUT`, `DELETE /follow-ups/{id}` | the whole follow-up: an omitted `due_time` or `deal_id` is erased. `POST` takes an `action_id`, below |
 | `POST /follow-ups/{id}/complete` | `{}`, or `kind` and `text`; a text without `kind` is a note |
+
+## Sending again after a lost answer
+
+- `action_id` of `POST /follow-ups` is made by the client once per form and content (`useActionId`) and repeated until an answer arrives. A repetition answers the first follow-up, whatever the other fields and also when it was completed meanwhile, and records nothing. Two at the same time register one.
+- Only who sent it gets the first one back. The code of somebody else of the account, or of a follow-up that was removed or is out of sight, is 404. Another account never meets it.
+- It is optional: a page opened before the version that sends it goes on working, without this protection.
+- It is of one request and not of the follow-up: the copy of a departure and the arrival leave it empty.
+- Closing the form and filling another one is another follow-up.
 
 ## Timeline
 
