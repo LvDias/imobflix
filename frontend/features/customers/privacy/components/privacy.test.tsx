@@ -989,6 +989,19 @@ describe("anonymizing", () => {
       ]);
     });
 
+    it("closes without a question when the agency was told and nothing else was typed", async () => {
+      server.use(http.post("*/api/contacts/:id/anonymize", () => refuse(409, { code: "conflict" })));
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      await screen.findByText(/^O pedido à imobiliária já foi enviado\. O que será apagado mudou/);
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
+
     it("says it also to who left before the list changed", async () => {
       const { held, release } = hold();
       server.use(
