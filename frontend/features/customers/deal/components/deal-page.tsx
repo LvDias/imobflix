@@ -18,6 +18,7 @@ import { useCanSeeDocuments } from "@/features/customers/shared/components/ident
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { MergeSheetType } from "@/features/customers/shared/components/privacy-slots";
+import type { PropertySlots } from "@/features/customers/shared/components/property-slots";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
 import { useDeal, useDealWrites, type Deal } from "../api/use-deal";
@@ -45,10 +46,12 @@ export function DealPage({
   id,
   EndingSheet,
   MergeSheet,
+  property,
 }: {
   id: string;
   EndingSheet?: EndingSheetType;
   MergeSheet?: MergeSheetType;
+  property?: PropertySlots;
 }) {
   const query = useDeal(id);
   const stages = useStages();
@@ -126,7 +129,7 @@ export function DealPage({
         </LoadFailure>
       )}
       {!deal && query.isPending && <LoadingRows rows={8} />}
-      {deal && <OpenDeal deal={deal} stages={stages.data} MergeSheet={MergeSheet} />}
+      {deal && <OpenDeal deal={deal} stages={stages.data} MergeSheet={MergeSheet} property={property} />}
     </div>
   );
 }
@@ -135,10 +138,12 @@ function OpenDeal({
   deal,
   stages,
   MergeSheet,
+  property,
 }: {
   deal: Deal;
   stages: Stage[] | undefined;
   MergeSheet?: MergeSheetType;
+  property?: PropertySlots;
 }) {
   const source = useFollowUpSource();
   const canSeeDocuments = useCanSeeDocuments();
@@ -212,6 +217,7 @@ function OpenDeal({
             control={propertySheet}
             first={first}
             headingRef={propertyRef}
+            slots={property}
             onEdit={editProperty}
           />
           <PartiesSection {...sections.parties} deal={deal} adding={newParty} headingRef={partiesRef} />

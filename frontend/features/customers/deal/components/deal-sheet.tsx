@@ -59,6 +59,9 @@ export function DealForm<Input extends FieldValues, Output>({
   fieldNames,
   before,
   formRef,
+  done = "Dados salvos.",
+  saveLabel,
+  pendingLabel,
   onSaved,
   onReload,
   children,
@@ -68,6 +71,9 @@ export function DealForm<Input extends FieldValues, Output>({
   fieldNames?: () => Record<string, string>;
   before?: (values: Output) => Promise<boolean>;
   formRef?: React.Ref<HTMLFormElement>;
+  done?: string;
+  saveLabel?: string;
+  pendingLabel?: string;
   children: React.ReactNode;
 }) {
   const { reload } = useDealWrites(deal.id);
@@ -91,7 +97,7 @@ export function DealForm<Input extends FieldValues, Output>({
       if (!saidLate(error) && !showFieldFailure(form, error, fieldNames?.()) && error instanceof Error) setFailure(error);
       return;
     }
-    toast.success("Dados salvos.");
+    toast.success(done);
     onSaved();
   });
 
@@ -108,7 +114,9 @@ export function DealForm<Input extends FieldValues, Output>({
       >
         {failure && <SaveFailure error={failure} onReload={onReload} />}
         {children}
-        <FormSheetFooter dirty={isDirty} pending={isSubmitting} />
+        <FormSheetFooter dirty={isDirty} pending={isSubmitting} pendingLabel={pendingLabel}>
+          {saveLabel}
+        </FormSheetFooter>
       </form>
     </FormProvider>
   );

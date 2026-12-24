@@ -86,13 +86,15 @@ let answers: Record<string, () => Response | undefined>;
 let onClose = vi.fn();
 const everything = ["customer:read", "customer:write", "customer:document", "deal:close"];
 
-function open(ending: Ending, stage = "fechado", permissions = everything) {
+function open(ending: Ending, stage = "fechado", permissions = everything, properties = false) {
   return renderSignedIn(
     <>
       <EndingSheet ending={ending} deal={card} stage={stages.find(({ id }) => id === stage)!} onClose={onClose} />
       <Toaster />
     </>,
     permissions,
+    "individual",
+    properties,
   );
 }
 
@@ -717,5 +719,85 @@ describe("losing and reopening", () => {
     await press("Reabrir negócio");
     expect(await screen.findByText("Negócio reaberto.")).toBeInTheDocument();
     expect(sent).toEqual([{ path: "reopen", body: { version: 3, reason: "Banco pediu outro contrato", stage_id: "visita" } }]);
+  });
+});
+
+describe("the owner of the linked property", () => {
+  const rui = { contact_id: "rui", name: "Rui Inventado", whatsapp, is_removed: false };
+  const rita = { ...rui, contact_id: "rita", name: "Rita Inventada" };
+  const linked = { id: "imovel", code: "IM-0042", is_removed: false, lacks_owner_in_deal: true };
+  const warning = "O proprietário do imóvel não está neste negócio.";
+  const buyerOnly = [{ contact_id: "bia", role: "buyer" }];
+  const show = (owners: (typeof rui)[], lacks = true, permissions = everything) => {
+    deal = {
+      ...ready,
+      fee: { typed: "amount_cents", amount_cents: 910_000, percentage: "2.6000" },
+      missing: { deal: [], contacts: [] },
+      parties: ready.parties.slice(0, 1),
+      linked_property: { ...linked, lacks_owner_in_deal: lacks },
+    };
+    server.use(
+      http.get("*/api/properties/imovel/owners", () => HttpResponse.json({ data: { property_version: 1, owners } })),
+      http.patch("*/api/deals/:id", async ({ request }) => {
+        const body = (await request.json()) as { parties: { contact_id: string; role: "buyer" | "seller" }[] };
+        sent.push({ path: "deal", body });
+        deal = {
+          ...deal,
+          version: deal.version + 1,
+          linked_property: { ...linked, lacks_owner_in_deal: false },
+          parties: body.parties.map((party) => ({ ...rui, ...party, is_main: party.role === "buyer" })),
+        };
+        return HttpResponse.json({ data: { id: deal.id, version: deal.version, stage_id: deal.stage_id } });
+      }),
+    );
+    return open("close", "fechado", [...permissions, "property:read"], true);
+  };
+
+  it("is included before closing", async () => {
+    show([rui]);
+    expect(await screen.findByText(warning)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Incluir proprietário" }));
+    await waitFor(() => expect(screen.queryByText(warning)).not.toBeInTheDocument());
+    expect(sent.filter(({ path }) => path === "deal")).toEqual([
+      { path: "deal", body: { version: 4, parties: [...buyerOnly, { contact_id: "rui", role: "seller" }] } },
+    ]);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Fechar negócio" })).toHaveFocus());
+  });
+
+  it("is chosen when there are several", async () => {
+    show([rui, rita]);
+    await userEvent.click(await screen.findByRole("button", { name: "Incluir proprietário" }));
+    await userEvent.click(screen.getByRole("button", { name: "Incluir proprietário" }));
+    expect(await screen.findByText("Escolha quem incluir.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("checkbox", { name: rita.name }));
+    await userEvent.click(screen.getByRole("button", { name: "Incluir proprietário" }));
+    await waitFor(() =>
+      expect(sent.filter(({ path }) => path === "deal")).toEqual([
+        { path: "deal", body: { version: 4, parties: [...buyerOnly, { contact_id: "rita", role: "seller" }] } },
+      ]),
+    );
+  });
+
+  it("does not stop the closing, which leads to the property", async () => {
+    show([rui]);
+    await screen.findByText(warning);
+    await confirm();
+    expect(await screen.findByText("Negócio fechado.")).toBeInTheDocument();
+    await press("Ver imóvel");
+    expect(push).toHaveBeenLastCalledWith("/imoveis/imovel");
+  });
+
+  it("leads to the commission and to the property", async () => {
+    show([rui], true, [...everything, "finance:manage"]);
+    await screen.findByText(warning);
+    await confirm();
+    expect(await screen.findByRole("button", { name: "Ver comissões" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ver imóvel" })).toBeInTheDocument();
+  });
+
+  it("is missing in the property", async () => {
+    show([], false);
+    expect(await screen.findByText("O imóvel não tem proprietário informado.")).toBeInTheDocument();
+    expect(screen.queryByText(warning)).not.toBeInTheDocument();
   });
 });

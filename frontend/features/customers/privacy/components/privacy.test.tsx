@@ -700,6 +700,23 @@ describe("anonymizing", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("says that who owned a property that was sold is kept too", async () => {
+    server.use(
+      http.post("*/api/contacts/:id/anonymize", () =>
+        refuse(409, { code: "retention_period", closed_on: "2026-12-22", allowed_on: "2031-12-22", as_owner: true }),
+      ),
+    );
+    open();
+    await press("Anonimizar");
+    await type();
+    await submit();
+    expect(
+      await screen.findByText(
+        "Esta pessoa era proprietária de um imóvel vendido em 22/12/2026. Precisamos guardar estes dados até 22/12/2031.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("goes to the export and back to its button", async () => {
     open();
     await press("Anonimizar");

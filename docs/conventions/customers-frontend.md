@@ -98,6 +98,17 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 - **Version:** each section reads again when the `version` it receives changes, and after saving it invalidates `["properties"]`, so the page reads the property again.
 - **"Imóveis" in the record of the customer:** `PropertiesBlock`. `usePropertyAccess` says whether to ask for anything: nothing in an agency, nor with `PROPERTIES_ENABLED` off.
 
+## A registered property in a deal (P1c)
+
+Behavior: `product/screens/properties.md`, sections 3 and 5. Nothing of it is drawn, nor asked for, when `usePropertyAccess` says no.
+
+- **Properties gives two pieces to the open card:** `app/` passes `property` (`PropertySlots`, in `shared/components/property-slots.ts`) to `DealPage`: the search and the title of today with its link. `deal/components/property-link.tsx` links, changes and takes away.
+- **The link and the owners who were ticked go in one `PATCH`** (`property_id` and `parties`): either both are saved or none, so there is no notice of half a save.
+- **Owners:** `OwnerChoice` (`shared/components`) for the sheets and for the closing. They never enter ticked.
+- **The closing** warns with `OwnerNotice`, which never stops it.
+- **The page of the property gets `PropertyDeals`, `CreateDeal` and `DealCounts`** (`board/components/property-deals.tsx`). The three share one query, under `["customers", "deals"]`, that reads every deal of the property, since the page counts them.
+- **`NewDealForm` with `property`** has no field for the title, and sends `property_id`. An empty value takes the price of the property.
+
 ## Privacy (W7)
 
 `features/customers/privacy`: "Unir cadastros", "Exportar dados" and "Anonimizar". Behavior: `product/screens/phase-2-privacy.md`; the API and its limits: `customers-privacy.md`.
