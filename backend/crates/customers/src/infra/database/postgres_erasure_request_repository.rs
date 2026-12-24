@@ -437,7 +437,7 @@ async fn kept_until(
 }
 
 /// Whether a closed deal keeps the data of a request that is due. Then it is written down, and who
-/// follows the request is told.
+/// follows the request is told of each new date.
 pub(super) async fn retain(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -452,15 +452,18 @@ pub(super) async fn retain(
     let Some(from) = kept else {
         return Ok(false);
     };
-    sqlx::query(
+    let changed = sqlx::query(
         "UPDATE customers.erasure_requests SET retained_until = $3 \
-         WHERE workspace_id = $1 AND id = $2",
+         WHERE workspace_id = $1 AND id = $2 AND retained_until IS DISTINCT FROM $3",
     )
     .bind(workspace_id)
     .bind(id)
     .bind(from)
     .execute(&mut *conn)
     .await?;
+    if changed.rows_affected() == 0 {
+        return Ok(true);
+    }
     let about = (OwnerNoticeKind::ErasureRetained, None);
     for member_id in people.who_follows(row.broker_member_id, row.requested_by_member_id) {
         tell_member(conn, workspace_id, contact_id, member_id, about, now).await?;
