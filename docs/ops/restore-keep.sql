@@ -268,6 +268,11 @@ DO $$ BEGIN
             DELETE FROM customers.departure_packages;
             DELETE FROM customers.departure_follow_ups;
         END IF;
+        IF to_regclass('customers.departure_settlements') IS NOT NULL THEN
+            DELETE FROM customers.departure_contests;
+            DELETE FROM customers.departure_commissions;
+            DELETE FROM customers.departure_settlements;
+        END IF;
         DELETE FROM customers.departure_files;
         DELETE FROM customers.departure_fields;
         DELETE FROM customers.departure_deals;
@@ -284,6 +289,10 @@ DO $$ BEGIN
         CALL pg_temp.replace_rows('customers.departure_deals', 'w.deal_id IN (SELECT id FROM customers.deals)');
     END IF;
 END $$;
+-- Whole, also of a deal the backup does not have.
+CALL pg_temp.replace_rows('customers.departure_settlements');
+CALL pg_temp.replace_rows('customers.departure_commissions');
+CALL pg_temp.replace_rows('customers.departure_contests');
 CALL pg_temp.replace_rows('customers.departure_follow_ups', 'w.follow_up_id IN (SELECT id FROM customers.follow_ups)');
 -- Whole, also of a customer the backup does not have: the package does not depend on the original.
 CALL pg_temp.replace_rows('customers.departure_packages');

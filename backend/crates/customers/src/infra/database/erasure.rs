@@ -253,6 +253,8 @@ pub async fn erase_contact(
         "DELETE FROM customers.contact_labels WHERE workspace_id = $1 AND contact_id = $2",
         "UPDATE customers.ownership_requests SET reason = NULL WHERE workspace_id = $1 AND contact_id = $2",
         "UPDATE customers.owner_notices SET previous_value = NULL WHERE workspace_id = $1 AND contact_id = $2",
+        "UPDATE customers.departure_contests SET reason = NULL WHERE workspace_id = $1 AND deal_id IN ( \
+         SELECT p.deal_id FROM customers.deal_parties p WHERE p.workspace_id = $1 AND p.contact_id = $2)",
         "UPDATE customers.erasure_requests SET reason = NULL, contest_reason = NULL \
          WHERE workspace_id = $1 AND contact_id = $2",
         "DELETE FROM customers.contact_data_facts f USING customers.contacts c \

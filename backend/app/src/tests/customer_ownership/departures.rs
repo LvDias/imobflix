@@ -2177,6 +2177,72 @@ async fn leave_holding(
     of_ana
 }
 
+#[sqlx::test(migrations = false)]
+async fn the_departure_records_the_deals_of_a_commission_and_of_a_contest(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, people) = agency(&pool).await;
+    let [ana, bia, caio] = &people;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let [bia_id, caio_id] = [member_of(&pool, bia).await, member_of(&pool, caio).await];
+    let sale = async |contact: Uuid, title: &str| {
+        let body = json!({ "contact_id": contact, "property_title": title });
+        create(&router, &of_bia, "/api/deals", body).await
+    };
+    let hand_to_caio = async |deal: Uuid| {
+        let uri = format!("/api/deals/{deal}");
+        let body = json!({ "assignee_ids": [caio_id] });
+        let body = with_version(&router, &of_ana, &uri, body).await;
+        let (status, answer) = call(&router, &of_ana, "PATCH", &uri, body).await;
+        assert_eq!(status, 200, "{answer}");
+    };
+    let goes = register(&router, &of_bia, "Cliente que vai", Some("me")).await;
+    let held = register(&router, &of_bia, "Cliente retido", Some("me")).await;
+    let agencys = register(&router, &of_ana, "Cliente da imobiliária", Some("agency")).await;
+    let uri = format!("/api/contacts/{agencys}");
+    let give = with_version(&router, &of_ana, &uri, json!({ "assignee_id": bia_id })).await;
+    let (status, answer) = call(&router, &of_ana, "PUT", &format!("{uri}/assignee"), give).await;
+    assert_eq!(status, 200, "{answer}");
+
+    sale(goes, "Casa 1 que vai").await;
+    let contestable = sale(goes, "Casa 2 contestável").await;
+    let lost = sale(goes, "Casa 3 perdida por quem sai").await;
+    let of_caio = sale(goes, "Casa 4 do Caio").await;
+    sale(agencys, "Casa 5 da imobiliária").await;
+    let waiting = sale(held, "Casa 6 retida").await;
+    let [new, documentation] = stages_of(&router, &of_ana).await;
+    for (session, stage) in [(&of_bia, documentation), (&of_ana, new)] {
+        let place = json!({ "stage_id": stage, "place": "first" });
+        on_deal(&router, session, contestable, "place", place).await;
+    }
+    on_deal(
+        &router,
+        &of_bia,
+        lost,
+        "lose",
+        json!({ "reason": "gave_up" }),
+    )
+    .await;
+    let proposal = json!({
+        "deal_id": waiting, "kind": "proposal", "occurred_at": "2026-12-20T12:00:00Z", "text": "x",
+    });
+    create(&router, &of_bia, "/api/activities", proposal).await;
+    for deal in [of_caio, waiting] {
+        hand_to_caio(deal).await;
+    }
+    leave_holding(&pool, (&router, &app), (workspace_id, &people), &[]).await;
+
+    let recorded = "SELECT string_agg(concat_ws(' ', left(property_title, 6), takes_commission, was_seen, \
+        contestable_as), ', ' ORDER BY property_title) FROM customers.departure_settlements";
+    let expected = [
+        "Casa 1 t t",
+        "Casa 2 t t left_documentation",
+        "Casa 5 t t",
+        "Casa 6 t f",
+    ];
+    assert_eq!(text(&pool, recorded).await, expected.join(", "));
+}
+
 const HOLDS: &str = "SELECT string_agg(d.property_title || ' ' || l.status || ' ' || coalesce(l.ended_as, '-') || ' ' \
     || (d.transferred_at IS NOT NULL), ', ' ORDER BY d.property_title) \
     FROM customers.departure_deals l JOIN customers.deals d ON d.id = l.deal_id";

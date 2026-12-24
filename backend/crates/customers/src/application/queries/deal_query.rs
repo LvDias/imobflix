@@ -155,8 +155,8 @@ pub struct DealDetail {
 pub struct DealHold {
     /// The last day.
     pub until: Date,
-    /// The one who left.
-    pub member_id: Uuid,
+    /// The person who left, who may have come back with another membership.
+    pub user_id: Uuid,
     /// Ending the hold takes a customer out of the agency: no other deal holds them.
     pub customer_leaves: bool,
 }

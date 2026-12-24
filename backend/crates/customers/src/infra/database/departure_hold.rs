@@ -92,7 +92,7 @@ pub async fn of_deal(
     deal_id: Uuid,
 ) -> Result<Option<DealHold>, UseCaseError> {
     let row: Option<(Date, Uuid, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT k.held_until, gone.member_id, bool_or(EXISTS (SELECT FROM customers.departure_contacts l \
+        "SELECT k.held_until, gone.user_id, bool_or(EXISTS (SELECT FROM customers.departure_contacts l \
          WHERE l.departure_id = k.departure_id AND {NOTHING_ELSE_HOLDS})) OVER () \
          FROM customers.departure_deals k JOIN customers.departures gone ON gone.id = k.departure_id \
          WHERE k.workspace_id = $1 AND k.deal_id = $2 AND k.status = 'held' \
@@ -102,9 +102,9 @@ pub async fn of_deal(
     .bind(deal_id)
     .fetch_optional(conn)
     .await?;
-    Ok(row.map(|(until, member_id, customer_leaves)| DealHold {
+    Ok(row.map(|(until, user_id, customer_leaves)| DealHold {
         until,
-        member_id,
+        user_id,
         customer_leaves,
     }))
 }
@@ -116,7 +116,7 @@ pub async fn of_contact(
     contact_id: Uuid,
 ) -> Result<Option<(Date, Uuid)>, UseCaseError> {
     Ok(sqlx::query_as(
-        "SELECT h.held_until, gone.member_id FROM customers.departure_contacts l \
+        "SELECT h.held_until, gone.user_id FROM customers.departure_contacts l \
          JOIN customers.departures gone ON gone.id = l.departure_id \
          JOIN customers.departure_deals h ON h.departure_id = l.departure_id AND h.status = 'held' \
          WHERE l.workspace_id = $1 AND l.contact_id = $2 AND l.left_at IS NULL \

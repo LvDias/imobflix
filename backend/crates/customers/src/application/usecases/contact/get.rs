@@ -52,9 +52,9 @@ impl GetContactUseCase {
 
         let held = data.origin.as_ref().and_then(|origin| origin.hold);
         let hold = match held {
-            Some((until, member_id)) => {
+            Some((until, user_id)) => {
                 let members = self.members.list(actor.workspace_id()).await?;
-                Some(HoldShown::new(until, member_id, &members))
+                Some(HoldShown::new(until, user_id, &members))
             }
             None => None,
         };

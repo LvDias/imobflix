@@ -15,6 +15,7 @@ use crate::application::audit::{
 use crate::application::ports::Member;
 use crate::application::repositories::traits::Leaver;
 use crate::application::scope::Scope;
+use crate::application::usecases::departure::preview::contestable;
 use crate::application::usecases::departure::{Plan, version_of};
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityData, BlockAtDeparture, BlockFate, DataBlock, DealFate,
@@ -115,6 +116,7 @@ pub async fn depart(
     insert_follow_ups(conn, departure, leaver, &mine).await?;
     let held_until = today + Duration::days(hold_days);
     let left_deals = insert_deals(conn, departure, &plan, held_until).await?;
+    insert_settlements(conn, departure, &plan, today).await?;
 
     for (sql, ids) in [
         (
@@ -420,6 +422,43 @@ async fn insert_deals(
         .await?;
     }
     Ok(left)
+}
+
+/// What takes a commission, whoever the customer is of, and what the person may contest.
+async fn insert_settlements(
+    conn: &mut PgConnection,
+    (workspace_id, departure_id): Departure,
+    plan: &Plan,
+    today: Date,
+) -> Result<(), UseCaseError> {
+    for (deal, fate) in &plan.deals {
+        let is_held = matches!(fate, DealFate::Held(_));
+        let at_departure = &deal.at_departure;
+        let is_in_progress = at_departure.stage.is_open() && !at_departure.is_removed;
+        let takes_commission = is_held || (deal.is_attended && is_in_progress);
+        let contest = Some(deal)
+            .filter(|_| !is_held)
+            .and_then(|deal| contestable(deal, today));
+        if !takes_commission && contest.is_none() {
+            continue;
+        }
+        sqlx::query(
+            "INSERT INTO customers.departure_settlements (workspace_id, departure_id, deal_id, \
+             property_title, was_seen, takes_commission, contestable_as, contestable_on) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        )
+        .bind(workspace_id)
+        .bind(departure_id)
+        .bind(deal.id)
+        .bind(&deal.property_title)
+        .bind(deal.is_seen)
+        .bind(takes_commission)
+        .bind(contest.as_ref().map(|contest| contest.reason.as_str()))
+        .bind(contest.as_ref().map(|contest| contest.happened_on))
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
 }
 
 /// A person who comes back has a new membership, but is the same user: nothing may still name them.
