@@ -351,9 +351,8 @@ async fn an_owner_is_exported_merged_and_anonymized_with_what_they_own(pool: PgP
         .collect();
     assert_eq!(others, [false, true, false, false]);
     let old_form = get_as(&router, &session, &uri(&alone)).await.1["data"]["version"].clone();
-    let name = json!({ "name": "Rui Inventado" });
-    let done = api("POST", &format!("/api/contacts/{rui}/anonymize"), name).await;
-    assert_eq!(done.0, 204, "{}", done.1);
+    let done = anonymize(&router, &session, &rui, "Rui Inventado").await;
+    assert_eq!(done, 204);
 
     let (_, shown) = get_as(&router, &session, &uri(&alone)).await;
     assert_eq!(shown["data"]["title"], "Apartamento, Goiânia");
@@ -486,7 +485,7 @@ async fn nobody_becomes_an_owner_while_being_removed_merged_or_anonymized(pool: 
             _ => (
                 "POST",
                 format!("{of_rui}/anonymize"),
-                json!({ "name": "Rui Inventado" }),
+                json!({ "name": "Rui Inventado", "erased_property_ids": [id] }),
             ),
         };
         let owners = [rui.as_str()];
@@ -566,10 +565,8 @@ async fn the_photos_leave_with_the_owner_and_an_emptied_property_takes_no_more(p
     }
     preparing.abort();
 
-    let anonymization = format!("/api/contacts/{rui}/anonymize");
-    let name = json!({ "name": "Rui Inventado" });
-    let done = call(&router, &session, "POST", &anonymization, name).await;
-    assert_eq!(done.0, 204, "{}", done.1);
+    let done = anonymize(&router, &session, &rui, "Rui Inventado").await;
+    assert_eq!(done, 204);
 
     let left: Vec<(String, String)> =
         sqlx::query_as("SELECT property_id::text, file_id::text FROM properties.photos")
@@ -604,23 +601,27 @@ pub(super) struct AnonymizesMeanwhile {
     pub contact_id: String,
 }
 
-pub(super) async fn shown_to_go(router: &Router, session: &str, id: &str) -> Value {
+/// The body of anonymizing, with what the preview says now that goes.
+pub(super) async fn shown_to_go(router: &Router, session: &str, id: &str, name: &str) -> Value {
     let uri = format!("/api/contacts/{id}/anonymize");
     let (status, preview) = get_as(router, session, &uri).await;
     assert_eq!(status, 200, "{preview}");
-    let lines = preview["data"]["erased_property_authorizations"].as_array();
-    let ids = lines.unwrap().iter().flat_map(|line| {
-        let ids = line["ids"].as_array().unwrap();
-        ids.clone()
-    });
-    ids.collect()
+    let of = |list: &str| preview["data"][list].as_array().unwrap().iter();
+    let properties: Vec<&Value> = of("properties")
+        .filter(|property| property["has_other_owners"] == false)
+        .map(|property| &property["id"])
+        .collect();
+    let authorizations: Vec<&Value> = of("erased_property_authorizations")
+        .flat_map(|line| line["ids"].as_array().unwrap())
+        .collect();
+    json!({ "name": name, "erased_property_ids": properties,
+        "erased_authorization_ids": authorizations })
 }
 
 /// As the screen does: what the preview says now is what may go.
 pub(super) async fn anonymize(router: &Router, session: &str, id: &str, name: &str) -> u16 {
-    let shown = shown_to_go(router, session, id).await;
+    let body = shown_to_go(router, session, id, name).await;
     let uri = format!("/api/contacts/{id}/anonymize");
-    let body = json!({ "name": name, "erased_authorization_ids": shown });
     call(router, session, "POST", &uri, body).await.0
 }
 

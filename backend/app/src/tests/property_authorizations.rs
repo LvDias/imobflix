@@ -3,7 +3,7 @@ use super::property_files::PDF;
 use super::property_owners::{
     AnonymizesMeanwhile, anonymize, contact, property, set_owners, shown_to_go, takes_the_role,
 };
-use super::uploads::upload;
+use super::uploads::{JPG, upload};
 use super::*;
 use shared_kernel::Storage;
 
@@ -61,15 +61,11 @@ fn with_storage(pool: &PgPool) -> (Router, Arc<dyn Storage>) {
 async fn anonymize_as_shown(
     router: &Router,
     session: &str,
-    (id, name): (&str, &str),
-    shown: Option<&Value>,
+    id: &str,
+    shown: &Value,
 ) -> (u16, Value) {
     let uri = format!("/api/contacts/{id}/anonymize");
-    let mut body = json!({ "name": name });
-    if let Some(shown) = shown {
-        body["erased_authorization_ids"] = shown.clone();
-    }
-    call(router, session, "POST", &uri, body).await
+    call(router, session, "POST", &uri, shown.clone()).await
 }
 
 async fn people(router: &Router, session: &str) -> [String; 2] {
@@ -242,11 +238,11 @@ async fn both_who_gave_it_anonymized_at_the_same_time_leave_nothing(pool: PgPool
         assert_eq!(set.0, 200);
         give(&router, &session, &id, &[&rui, &lia]).await;
         let people = [(rui.as_str(), "Rui Inventado"), (&lia, "Lia Inventada")];
-        let [of_rui, of_lia] = people;
-        let nothing = json!([]);
+        let as_seen_before = |name: &str| json!({ "name": name, "erased_property_ids": [id] });
+        let [of_rui, of_lia] = people.map(|(_, name)| as_seen_before(name));
         let (of_rui, of_lia) = tokio::join!(
-            anonymize_as_shown(&router, &session, of_rui, Some(&nothing)),
-            anonymize_as_shown(&router, &session, of_lia, Some(&nothing)),
+            anonymize_as_shown(&router, &session, &rui, &of_rui),
+            anonymize_as_shown(&router, &session, &lia, &of_lia),
         );
         let mut done = [of_rui.0, of_lia.0];
         let (last, name) = people[usize::from(done[0] == 204)];
@@ -712,66 +708,100 @@ async fn the_preview_counts_the_authorizations_that_go_and_the_ones_that_stay(po
     app.close().await;
 }
 
+/// What an answer of 409 must leave as it was.
+async fn everything(pool: &PgPool, storage: &Arc<dyn Storage>, workspace_id: Uuid) -> Vec<String> {
+    let mut found = Vec::new();
+    for table in [
+        "customers.contacts",
+        "properties.properties",
+        "properties.owners",
+        "properties.photos",
+        "properties.documents",
+        "properties.history",
+        "properties.authorizations",
+        "properties.authorization_signers",
+        "properties.authorization_events",
+        "kernel.outbox",
+    ] {
+        // What sends the events works on them meanwhile.
+        let row = if table == "kernel.outbox" {
+            "t.id::text"
+        } else {
+            "t::text"
+        };
+        let sql = format!("SELECT {row} FROM {table} t ORDER BY 1");
+        let rows: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .fetch_all(pool)
+            .await
+            .unwrap();
+        found.push(table.to_string());
+        found.extend(rows);
+    }
+    for folder in [FOLDER, "property-documents", "property-photos"] {
+        let mut files = storage.list(workspace_id, folder).await.unwrap();
+        files.sort_unstable();
+        found.extend(files);
+    }
+    found
+}
+
 #[sqlx::test(migrations = false)]
 async fn only_the_authorizations_that_were_shown_are_erased(pool: PgPool) {
     let app = app_role_pool(&pool).await;
     let (router, storage) = with_storage(&app);
     let ana = Person::ana(&pool).await;
     let session = ana.sign_in(&router).await;
-    let state = async || {
-        let people: Vec<(String, String, i64)> =
-            sqlx::query_as("SELECT id::text, name, version FROM customers.contacts ORDER BY id")
-                .fetch_all(&pool)
-                .await
-                .unwrap();
-        let events: i64 = sqlx::query_scalar("SELECT count(*) FROM kernel.outbox")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-        let files = storage.list(ana.workspace_id, FOLDER).await.unwrap();
-        (people, events, files, rows(&pool).await)
-    };
-    let code = |answer: &(u16, Value)| (answer.0, answer.1["error"]["code"].clone());
     let conflict = (409, json!("conflict"));
 
     for is_merged in [false, true] {
         let [rui, lia] = people(&router, &session).await;
+        let third = json!({ "name": "Bento Inventado", "whatsapp": "62900000006" });
+        let bento = contact(&router, &session, third).await;
         let id = property(&router, &session, json!({})).await;
-        let set = set_owners(&router, &session, &id, (1, &[&rui, &lia])).await;
+        // With another owner all the time, so that only the authorizations may differ.
+        let owners = [rui.as_str(), &lia, &bento];
+        let set = set_owners(&router, &session, &id, (1, &owners)).await;
         assert_eq!(set.0, 200);
-        let alone = give(&router, &session, &id, &[&rui]).await;
+        let alone = give(&router, &session, &id, &[&rui]).await["id"].clone();
         give(&router, &session, &id, &[&rui, &lia]).await;
-        let of_rui = (rui.as_str(), "Rui Inventado");
-        let shown = shown_to_go(&router, &session, &rui).await;
-        assert_eq!(shown, json!([alone["id"]]));
+        let shown = shown_to_go(&router, &session, &rui, "Rui Inventado").await;
+        let with = |ids: Value| {
+            json!({ "name": "Rui Inventado", "erased_property_ids": [],
+                "erased_authorization_ids": ids })
+        };
+        assert_eq!(shown, with(json!([alone])));
 
         if is_merged {
-            let body = json!({ "version": 1, "other_id": lia, "other_version": 1 });
-            let uri = format!("/api/contacts/{rui}/merge");
-            let done = call(&router, &session, "POST", &uri, body).await;
-            assert_eq!(done.0, 200, "{}", done.1);
+            merge(&router, &session, &rui, &lia).await;
         } else {
-            assert_eq!(
-                anonymize(&router, &session, &lia, "Lia Inventada").await,
-                204
-            );
+            let done = anonymize(&router, &session, &lia, "Lia Inventada").await;
+            assert_eq!(done, 204);
         }
-        let before = state().await;
-        let elsewhere = json!([alone["id"], Uuid::now_v7()]);
-        for shown in [None, Some(&json!([])), Some(&shown), Some(&elsewhere)] {
-            let refused = anonymize_as_shown(&router, &session, of_rui, shown).await;
-            assert_eq!(code(&refused), conflict);
+        let before = everything(&pool, &storage, ana.workspace_id).await;
+        for shown in [
+            json!({ "name": "Rui Inventado" }),
+            with(json!([])),
+            shown,
+            with(json!([alone, Uuid::now_v7()])),
+        ] {
+            let refused = anonymize_as_shown(&router, &session, &rui, &shown).await;
+            assert_eq!((refused.0, refused.1["error"]["code"].clone()), conflict);
         }
-        let other_name = (rui.as_str(), "Outra Pessoa");
-        let refused = anonymize_as_shown(&router, &session, other_name, None).await;
-        assert_eq!(code(&refused), (422, json!("validation_error")));
-        assert_eq!(state().await, before);
+        let other_name = json!({ "name": "Outra Pessoa" });
+        let refused = anonymize_as_shown(&router, &session, &rui, &other_name).await;
+        assert_eq!(
+            (refused.0, &refused.1["error"]["field"]),
+            (422, &json!("name"))
+        );
+        let after = everything(&pool, &storage, ana.workspace_id).await;
+        assert_eq!(after, before);
 
-        let mut shown = shown_to_go(&router, &session, &rui).await;
-        assert_eq!(shown.as_array().unwrap().len(), 2);
+        let mut shown = shown_to_go(&router, &session, &rui, "Rui Inventado").await;
+        let ids = shown["erased_authorization_ids"].as_array_mut().unwrap();
+        assert_eq!(ids.len(), 2);
         // One less than what was shown changes nothing for who asked.
-        shown.as_array_mut().unwrap().push(json!(Uuid::now_v7()));
-        let done = anonymize_as_shown(&router, &session, of_rui, Some(&shown)).await;
+        ids.push(json!(Uuid::now_v7()));
+        let done = anonymize_as_shown(&router, &session, &rui, &shown).await;
         assert_eq!(done.0, 204, "{}", done.1);
         assert_eq!(rows(&pool).await, [0; 3]);
         let files = storage.list(ana.workspace_id, FOLDER).await.unwrap();
@@ -779,13 +809,192 @@ async fn only_the_authorizations_that_were_shown_are_erased(pool: PgPool) {
     }
 
     let [_, lia] = people(&router, &session).await;
-    let done = anonymize_as_shown(&router, &session, (&lia, "Lia Inventada"), None).await;
+    let only_the_name = json!({ "name": "Lia Inventada" });
+    let done = anonymize_as_shown(&router, &session, &lia, &only_the_name).await;
     assert_eq!(done.0, 204, "{}", done.1);
     app.close().await;
 }
 
+async fn merge(router: &Router, session: &str, kept: &str, other: &str) {
+    let body = json!({ "version": 1, "other_id": other, "other_version": 1 });
+    let uri = format!("/api/contacts/{kept}/merge");
+    let done = call(router, session, "POST", &uri, body).await;
+    assert_eq!(done.0, 200, "{}", done.1);
+}
+
+/// Of these owners, with everything that is erased for good: address, registry number, photo and file.
+async fn full_property(router: &Router, session: &str, owners: &[&str]) -> String {
+    let id = property(router, session, json!({ "street": "Rua Inventada" })).await;
+    let set = set_owners(router, session, &id, (1, owners)).await;
+    assert_eq!(set.0, 200, "{}", set.1);
+    let of = format!("/api/properties/{id}");
+    let number = json!({ "version": 2, "registry_number": "55.443" });
+    let set = call(
+        router,
+        session,
+        "PUT",
+        &format!("{of}/registry-number"),
+        number,
+    )
+    .await;
+    assert_eq!(set.0, 200, "{}", set.1);
+    let key = Uuid::now_v7();
+    for (uri, bytes) in [
+        ("documents?kind=floor_plan".to_string(), PDF),
+        (
+            format!("photos?action_id={key}&batch_id={key}&place=1"),
+            JPG,
+        ),
+    ] {
+        let sent = upload(
+            router,
+            session,
+            ("POST", &format!("{of}/{uri}")),
+            bytes.to_vec(),
+        )
+        .await;
+        assert_eq!(sent.0, 201);
+    }
+    id
+}
+
+/// Address, registry number, photos and files, and whether it was emptied.
+async fn left_in(pool: &PgPool, id: &str) -> (bool, bool, i64, i64, bool) {
+    sqlx::query_as(
+        "SELECT street IS NOT NULL, registry_number IS NOT NULL, \
+         (SELECT count(*) FROM properties.photos WHERE property_id = p.id), \
+         (SELECT count(*) FROM properties.documents WHERE property_id = p.id), \
+         anonymized_at IS NOT NULL FROM properties.properties p WHERE id = $1::uuid",
+    )
+    .bind(id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+const WHOLE: (bool, bool, i64, i64, bool) = (true, true, 1, 1, false);
+const EMPTIED: (bool, bool, i64, i64, bool) = (false, false, 0, 0, true);
+
 #[sqlx::test(migrations = false)]
-async fn an_authorization_of_another_account_in_the_list_changes_nothing(pool: PgPool) {
+async fn only_the_properties_that_were_shown_are_erased(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let (router, storage) = with_storage(&app);
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&router).await;
+    let stored = async || {
+        let mut found = 0;
+        for folder in ["property-documents", "property-photos"] {
+            let files = storage.list(ana.workspace_id, folder).await.unwrap();
+            found += files.len();
+        }
+        found
+    };
+
+    for how in ["anonymized", "taken out", "merged", "of a removed property"] {
+        let [rui, lia] = people(&router, &session).await;
+        let id = full_property(&router, &session, &[&rui, &lia]).await;
+        let uri = format!("/api/properties/{id}");
+        let version = get_as(&router, &session, &uri).await.1["data"]["version"].clone();
+        if how == "of a removed property" {
+            let removal = format!("{uri}?version={version}");
+            let removed = call(&router, &session, "DELETE", &removal, Value::Null).await;
+            assert_eq!(removed.0, 204, "{}", removed.1);
+        }
+        let shown = shown_to_go(&router, &session, &rui, "Rui Inventado").await;
+        assert_eq!(shown["erased_property_ids"], json!([]));
+
+        match how {
+            "taken out" => {
+                let version = version.as_i64().unwrap();
+                let set = set_owners(&router, &session, &id, (version, &[&rui])).await;
+                assert_eq!(set.0, 200);
+            }
+            "merged" => merge(&router, &session, &rui, &lia).await,
+            _ => {
+                let done = anonymize(&router, &session, &lia, "Lia Inventada").await;
+                assert_eq!(done, 204);
+            }
+        }
+        let before = everything(&pool, &storage, ana.workspace_id).await;
+        let elsewhere = json!({ "name": "Rui Inventado", "erased_property_ids": [Uuid::now_v7()] });
+        for shown in [json!({ "name": "Rui Inventado" }), shown, elsewhere] {
+            let refused = anonymize_as_shown(&router, &session, &rui, &shown).await;
+            let answer = (refused.0, &refused.1["error"]["code"]);
+            assert_eq!(answer, (409, &json!("conflict")), "{how}");
+        }
+        let after = everything(&pool, &storage, ana.workspace_id).await;
+        assert_eq!(after, before, "{how}");
+        assert_eq!(
+            (left_in(&pool, &id).await, stored().await),
+            (WHOLE, 2),
+            "{how}"
+        );
+
+        let shown = shown_to_go(&router, &session, &rui, "Rui Inventado").await;
+        assert_eq!(shown["erased_property_ids"], json!([id]), "{how}");
+        let done = anonymize_as_shown(&router, &session, &rui, &shown).await;
+        assert_eq!(done.0, 204, "{how} {}", done.1);
+        assert_eq!(
+            (left_in(&pool, &id).await, stored().await),
+            (EMPTIED, 0),
+            "{how}"
+        );
+    }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_property_that_gains_an_owner_after_the_preview_stays(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let [rui, lia] = people(&router, &session).await;
+    let id = full_property(&router, &session, &[&rui]).await;
+    let shown = shown_to_go(&router, &session, &rui, "Rui Inventado").await;
+    assert_eq!(shown["erased_property_ids"], json!([id]));
+    let uri = format!("/api/properties/{id}");
+    let version = get_as(&router, &session, &uri).await.1["data"]["version"].clone();
+    let version = version.as_i64().unwrap();
+    let set = set_owners(&router, &session, &id, (version, &[&rui, &lia])).await;
+    assert_eq!(set.0, 200);
+
+    let done = anonymize_as_shown(&router, &session, &rui, &shown).await;
+    assert_eq!(done.0, 204, "{}", done.1);
+    assert_eq!(left_in(&pool, &id).await, WHOLE);
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_last_two_owners_anonymized_at_the_same_time_need_a_second_look(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    for _ in 0..5 {
+        let [rui, lia] = people(&router, &session).await;
+        let id = full_property(&router, &session, &[&rui, &lia]).await;
+        let of_rui = shown_to_go(&router, &session, &rui, "Rui Inventado").await;
+        let of_lia = shown_to_go(&router, &session, &lia, "Lia Inventada").await;
+        let (first, second) = tokio::join!(
+            anonymize_as_shown(&router, &session, &rui, &of_rui),
+            anonymize_as_shown(&router, &session, &lia, &of_lia),
+        );
+        let mut done = [first.0, second.0];
+        let (last, name) = if done[0] == 204 {
+            (&lia, "Lia Inventada")
+        } else {
+            (&rui, "Rui Inventado")
+        };
+        done.sort_unstable();
+        assert_eq!(done, [204, 409]);
+        assert_eq!(left_in(&pool, &id).await, WHOLE);
+        assert_eq!(anonymize(&router, &session, last, name).await, 204);
+        assert_eq!(left_in(&pool, &id).await, EMPTIED);
+    }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn what_another_account_has_in_the_lists_changes_nothing(pool: PgPool) {
     let app = app_role_pool(&pool).await;
     let router = router(app.clone());
     let ana = Person::ana(&pool).await.sign_in(&router).await;
@@ -794,27 +1003,36 @@ async fn an_authorization_of_another_account_in_the_list_changes_nothing(pool: P
     for session in [&ana, &bia] {
         let [rui, _] = people(&router, session).await;
         let id = property(&router, session, json!({})).await;
-        assert_eq!(set_owners(&router, session, &id, (1, &[&rui])).await.0, 200);
+        let set = set_owners(&router, session, &id, (1, &[&rui])).await;
+        assert_eq!(set.0, 200);
         let one = give(&router, session, &id, &[&rui]).await["id"].clone();
-        given.push((rui, one));
+        given.push((rui, [json!(id), one]));
     }
     let [(rui, of_ana), (_, of_bia)] = given.try_into().unwrap();
-    let rui = (rui.as_str(), "Rui Inventado");
+    let shown = |[properties, authorizations]: [Value; 2]| {
+        json!({ "name": "Rui Inventado", "erased_property_ids": properties,
+            "erased_authorization_ids": authorizations })
+    };
 
+    let of_nobody = [0, 1].map(|_| json!(Uuid::now_v7()));
     let mut answers = Vec::new();
-    for id in [&of_bia, &json!(Uuid::now_v7())] {
-        answers.push(anonymize_as_shown(&router, &ana, rui, Some(&json!([id]))).await);
+    for ids in [&of_bia, &of_nobody] {
+        let shown = shown(ids.clone().map(|id| json!([id])));
+        answers.push(anonymize_as_shown(&router, &ana, &rui, &shown).await);
     }
     assert_eq!(answers[0].0, 409);
     assert_eq!(answers[0], answers[1]);
     assert_eq!(rows(&pool).await[0], 2);
-    let shown = json!([of_ana, of_bia]);
-    let done = anonymize_as_shown(&router, &ana, rui, Some(&shown)).await;
+    let all = shown([0, 1].map(|kind| json!([of_ana[kind], of_bia[kind]])));
+    let done = anonymize_as_shown(&router, &ana, &rui, &all).await;
     assert_eq!(done.0, 204, "{}", done.1);
-    let left: Vec<String> = sqlx::query_scalar("SELECT id::text FROM properties.authorizations")
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-    assert_eq!(json!(left), json!([of_bia]));
+    let left: Vec<String> = sqlx::query_scalar(
+        "SELECT id::text FROM properties.properties WHERE anonymized_at IS NULL \
+         UNION ALL SELECT id::text FROM properties.authorizations",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(json!(left), json!(of_bia));
     app.close().await;
 }
