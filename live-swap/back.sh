@@ -8,21 +8,21 @@ from lib import *
 s=load(); assert add(sess(s["Ana"]),"Ana depois da T4b")[0]==201
 P
 echo "-- zero: people in two accounts $(two)"; [ "$(two)" = 0 ] || stop "not zero"
-docker stop $CADDY $API > /dev/null; change back; idx
+settle; docker stop $CADDY $API > /dev/null; change back; idx
 python3 - <<'P' || stop "data after the way back"
 from lib import *
 s=load(); assert "Ana depois da T4b" in contacts(sess(s["Ana"])); print("  written on the new version, still there")
 P
 fresh; load back 20
 echo "-- only the invented person: taken out on the screen, count is zero, the way back works"; c old down -v > /dev/null 2>&1; up old; fresh; up new; python3 flow.py invite || stop invite; echo "  people in two accounts $(two)"
-docker stop $CADDY $API > /dev/null; docker start $API $CADDY > /dev/null; open_again
+settle; docker stop $CADDY $API > /dev/null; docker start $API $CADDY > /dev/null; open_again
 python3 - <<'P' || stop "take the person out"
 from lib import *
 s=load(); b=sess(s["Bia"]); m=[x for x in b("GET","/members") if x["email"]==s["Ana"]["email"]]; assert len(m)==1,m; r=b("DELETE","/members/"+m[0]["id"],raw=True); assert r[0]==200,r
 P
-docker stop $CADDY $API > /dev/null; echo "  people in two accounts $(two)"; [ "$(two)" = 0 ] || stop "not zero after taking out"; change back; idx
+settle; docker stop $CADDY $API > /dev/null; echo "  people in two accounts $(two)"; [ "$(two)" = 0 ] || stop "not zero after taking out"; change back; idx
 echo "-- more than zero: the way back must refuse and change nothing"; c old down -v > /dev/null 2>&1; up old; fresh; up new; python3 flow.py invite || stop invite
-echo "  people in two accounts $(two)"; a="$(rows) $(sum)"; docker stop $CADDY $API > /dev/null
+echo "  people in two accounts $(two)"; settle; a="$(rows) $(sum)"; docker stop $CADDY $API > /dev/null
 c back run --rm --no-deps imobflix-migrate > logs/back-refused.log 2>&1; r=$?; echo "  migrate exit $r"; grep -ioE 'could not create unique[^,]*|duplicat[^,]*' logs/back-refused.log | head -2
 [ $r != 0 ] && [ "$a" = "$(rows) $(sum)" ] || stop "it did not refuse, or data changed"; idx
 docker start $API $CADDY > /dev/null; open_again; echo "  site open again on the new version"; echo "BACK DONE"
