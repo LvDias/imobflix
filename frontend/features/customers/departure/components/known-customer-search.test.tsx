@@ -75,6 +75,20 @@ describe("the request that who left records for a customer", () => {
     expect(window.location.href).not.toContain("529");
   });
 
+  it("says what an erasure stops, before it is sent, and nothing of it for a correction", async () => {
+    open();
+    const sheet = await openSheet("Corrigir dados");
+    const notice =
+      "Depois de registrar, os textos do negócio e os arquivos sem nome de cliente que ainda não foram copiados não vão mais para a sua conta. Isso não se desfaz.";
+    const button = sheet.getByRole("button", { name: "Registrar pedido" });
+    expect(sheet.queryByText(notice)).not.toBeInTheDocument();
+    expect(button).not.toHaveAccessibleDescription();
+    await userEvent.click(sheet.getByRole("radio", { name: "Apagar dados" }));
+    expect(sheet.getByText(notice)).toBeInTheDocument();
+    expect(button).toHaveAccessibleDescription(notice);
+    expect(sent).toHaveLength(1);
+  });
+
   it("finds nobody, and does not leave the number in a still copy nor in a hidden page", async () => {
     found = [];
     const at = (mode: "visible" | "hidden") => <Activity mode={mode}>{page}</Activity>;

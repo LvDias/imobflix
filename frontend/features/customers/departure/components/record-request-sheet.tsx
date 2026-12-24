@@ -23,6 +23,8 @@ export type RecordRequestProps = {
   noteHelp: string;
   // What an erasure does at once. Then it asks for the password.
   erases?: React.ReactNode;
+  // What recording an erasure changes for who records it, when no password is asked for.
+  erasureNotice?: string;
   // What to say when the answer is lost.
   unsureOf: (kind: string) => string;
   record: (body: NewCustomerRequest) => Promise<void>;
@@ -47,7 +49,7 @@ export function RecordRequestSheet({ sheet, ...props }: RecordRequestProps & { s
   );
 }
 
-function RecordRequestForm({ intro, noteHelp, erases: effect, unsureOf, record, onRefused, onDone }: RecordRequestProps) {
+function RecordRequestForm({ intro, noteHelp, erases: effect, erasureNotice, unsureOf, record, onRefused, onDone }: RecordRequestProps) {
   const id = useId();
   // The words are of what was sent, also after another choice.
   const [failure, setFailure] = useState<{ error: Error; unsure: string }>();
@@ -59,6 +61,7 @@ function RecordRequestForm({ intro, noteHelp, erases: effect, unsureOf, record, 
   const [kind, password] = useWatch({ control: form.control, name: ["kind", "current_password"] });
   const isLate = useLateFailure(unsureOf(kind));
   const erases = Boolean(effect) && kind === "erasure";
+  const said = kind === "erasure" && (effect ?? erasureNotice);
 
   const submit = form.handleSubmit(async ({ kind, note, current_password }) => {
     if (!kind) return;
@@ -110,30 +113,30 @@ function RecordRequestForm({ intro, noteHelp, erases: effect, unsureOf, record, 
           {(control) => <Textarea {...control} {...form.register("note")} rows={4} readOnly={isSubmitting} />}
         </FormField>
       )}
+      {said && (
+        <p id={`${id}-effect`} className="text-sm">
+          {said}
+        </p>
+      )}
       {erases && (
-        <>
-          <p id={`${id}-effect`} className="text-sm">
-            {effect}
-          </p>
-          <FormField label="Senha atual" error={errors.current_password?.message}>
-            {(control) => (
-              <PasswordField
-                {...control}
-                {...form.register("current_password")}
-                value={password}
-                autoComplete="current-password"
-                readOnly={isSubmitting}
-              />
-            )}
-          </FormField>
-        </>
+        <FormField label="Senha atual" error={errors.current_password?.message}>
+          {(control) => (
+            <PasswordField
+              {...control}
+              {...form.register("current_password")}
+              value={password}
+              autoComplete="current-password"
+              readOnly={isSubmitting}
+            />
+          )}
+        </FormField>
       )}
       <FormSheetFooter
         destructive={erases}
         dirty={isDirty}
         pending={isSubmitting}
         pendingLabel="Registrando…"
-        describedBy={erases ? `${id}-effect` : undefined}
+        describedBy={said ? `${id}-effect` : undefined}
       >
         Registrar pedido
       </FormSheetFooter>
