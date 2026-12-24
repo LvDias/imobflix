@@ -10,7 +10,7 @@ use time::Duration;
 use uuid::Uuid;
 
 const PROPERTY_PHOTOS: &str = "/api/properties/{id}/photos";
-pub const FILE_ROUTES: [(&str, &str, Option<&str>); 6] = [
+pub const FILE_ROUTES: [(&str, &str, Option<&str>); 7] = [
     ("POST", "/api/contact-documents", Some("customer:document")),
     (
         "POST",
@@ -21,6 +21,11 @@ pub const FILE_ROUTES: [(&str, &str, Option<&str>); 6] = [
         "POST",
         "/api/erasure-requests/{id}/attachment",
         Some("customer:manage"),
+    ),
+    (
+        "POST",
+        "/api/properties/{id}/documents",
+        Some("customer:document"),
     ),
     ("POST", PROPERTY_PHOTOS, Some("property:write")),
     ("PUT", "/api/profile/photo", None),

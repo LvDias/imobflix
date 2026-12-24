@@ -5,13 +5,11 @@ pub mod set;
 
 use std::sync::Arc;
 
-use shared_kernel::{Actor, Channel, UseCaseError};
+use shared_kernel::{Actor, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::RegistryNumberRepository;
-use crate::application::usecases::property::{PropertyDesk, READ};
-
-const READ_DOCUMENTS: &str = "customer:document";
+use crate::application::usecases::property::{PropertyDesk, require_documents};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MaskedRegistryNumber {
@@ -35,14 +33,5 @@ impl RegistryNumberDesk {
             property_version: property.record().version,
             masked: number.await?.map(|number| number.masked()),
         })
-    }
-}
-
-fn require_document(actor: &Actor) -> Result<(), UseCaseError> {
-    actor.require(READ)?;
-    actor.require(READ_DOCUMENTS)?;
-    match actor.channel() {
-        Channel::Web => Ok(()),
-        _ => Err(UseCaseError::Forbidden),
     }
 }

@@ -81,6 +81,12 @@ options!(Section {
     RegistryNumber = "registry_number",
 });
 
+options!(DocumentKind {
+    RegistryRecord = "registry_record",
+    PropertyTax = "property_tax",
+    FloorPlan = "floor_plan",
+    Other = "other",
+});
 options!(PhotoStatus { Preparing = "preparing", Ready = "ready", Failed = "failed" });
 
 impl Purpose {

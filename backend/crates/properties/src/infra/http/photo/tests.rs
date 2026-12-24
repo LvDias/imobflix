@@ -34,13 +34,13 @@ use crate::infra::images::WebpPreparer;
 use crate::infra::images::tests::{CAMERA, LATITUDE, holds, jpg, with_place};
 use crate::test_support::{NoCustomers, actor, ample_space, migrated, photo_space};
 
-struct Api {
-    pool: PgPool,
-    router: Router,
+pub(crate) struct Api {
+    pub pool: PgPool,
+    pub router: Router,
     members: Arc<InMemoryMemberDirectory>,
-    storage: Arc<InMemoryStorage>,
-    ana: Actor,
-    property: String,
+    pub storage: Arc<InMemoryStorage>,
+    pub ana: Actor,
+    pub property: String,
 }
 
 fn id_of(value: &Value) -> String {
@@ -48,7 +48,7 @@ fn id_of(value: &Value) -> String {
 }
 
 impl Api {
-    async fn new(pool: &PgPool) -> Self {
+    pub async fn new(pool: &PgPool) -> Self {
         Self::with_space(pool, ample_space()).await
     }
 
@@ -79,7 +79,7 @@ impl Api {
         api
     }
 
-    fn person(&self, workspace_id: Uuid, permissions: &[&str]) -> Actor {
+    pub fn person(&self, workspace_id: Uuid, permissions: &[&str]) -> Actor {
         let actor = actor(workspace_id, permissions);
         let member = Member {
             id: Uuid::now_v7(),
@@ -90,7 +90,7 @@ impl Api {
         actor
     }
 
-    async fn new_property(&self, who: &Actor) -> String {
+    pub async fn new_property(&self, who: &Actor) -> String {
         let body = json!({ "action_id": Uuid::now_v7(), "purpose": "sale", "category": "lot",
             "state": "GO", "city": "Goiânia", "district": "Setor Bueno" });
         let (status, created) = self.json(who, "POST", "/properties", body).await;
@@ -98,7 +98,7 @@ impl Api {
         format!("/properties/{}", id_of(&created["data"]))
     }
 
-    async fn call(&self, who: &Actor, method: &str, uri: &str, body: Vec<u8>) -> (u16, Value) {
+    pub async fn call(&self, who: &Actor, method: &str, uri: &str, body: Vec<u8>) -> (u16, Value) {
         let request = Request::builder()
             .method(method)
             .uri(uri)
@@ -113,7 +113,7 @@ impl Api {
         (status, body)
     }
 
-    async fn json(&self, who: &Actor, method: &str, uri: &str, body: Value) -> (u16, Value) {
+    pub async fn json(&self, who: &Actor, method: &str, uri: &str, body: Value) -> (u16, Value) {
         self.call(who, method, uri, body.to_string().into()).await
     }
 
@@ -181,11 +181,11 @@ impl Api {
         listed.await.unwrap().into_iter().collect()
     }
 
-    async fn run(&self, sql: &'static str) {
+    pub async fn run(&self, sql: &'static str) {
         sqlx::query(sql).execute(&self.pool).await.unwrap();
     }
 
-    async fn set_removed(&self, is_removed: bool) {
+    pub async fn set_removed(&self, is_removed: bool) {
         let (status, property) = self.call(&self.ana, "GET", &self.property, vec![]).await;
         let (method, uri) = match is_removed {
             true => {

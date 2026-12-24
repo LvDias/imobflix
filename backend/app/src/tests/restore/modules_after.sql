@@ -44,3 +44,7 @@ INSERT INTO properties.photos (id, workspace_id, property_id, file_id, action_id
     content_type, sha256, size_bytes, versions_bytes, version_widths, version_heights, attempts, next_attempt_at, created_at, updated_at)
 SELECT id('if', n), id('a', 1), id('i', CASE n WHEN 3 THEN 2 ELSE 5 END), id('ig', n), id('ij', n), id('m', 3), id('ik', 1), n, 2, 'preparing',
        'image/jpeg', sha256(n::text::bytea), 10, 0, '{}', '{}', 0, now(), now(), now() FROM generate_series(3, 4) n;
+-- The same with the files: 1 was removed, 3 was sent, and 4 is of the property that is lost.
+DELETE FROM properties.documents WHERE id = id('id', 1);
+INSERT INTO properties.documents
+SELECT id('id', n), id('a', 1), id('i', CASE n WHEN 3 THEN 2 ELSE 5 END), 'other', 'new', 'property-documents/' || n, 'application/pdf', 10, id('m', 3), '2026-01-02T12:00Z' FROM generate_series(3, 4) n;

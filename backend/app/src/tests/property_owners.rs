@@ -575,11 +575,11 @@ async fn still_preparing(pool: &PgPool) -> bool {
 }
 
 /// Anonymizes the owner when the file of a photo arrives: after the first check and before the photo is recorded.
-struct AnonymizesMeanwhile {
-    storage: Arc<dyn Storage>,
-    router: Router,
-    session: String,
-    contact_id: String,
+pub(super) struct AnonymizesMeanwhile {
+    pub storage: Arc<dyn Storage>,
+    pub router: Router,
+    pub session: String,
+    pub contact_id: String,
 }
 
 #[async_trait]

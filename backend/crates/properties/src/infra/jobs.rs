@@ -4,11 +4,12 @@ use std::time::Duration;
 use tokio::time::sleep;
 
 use crate::application::ports::SpaceAlert;
+use crate::application::usecases::document::clean_up::CleanUpDocumentsUseCase;
 use crate::application::usecases::photo::clean_up::CleanUpPhotosUseCase;
 use crate::application::usecases::photo::prepare::PreparePhotoUseCase;
 use crate::application::usecases::photo::watch_space::WatchPhotoSpaceUseCase;
 use crate::context::PropertiesContext;
-use crate::infra::database::PostgresPhotoRepository;
+use crate::infra::database::{PostgresDocumentRepository, PostgresPhotoRepository};
 use crate::infra::images::WebpPreparer;
 
 const HOURLY: Duration = Duration::from_secs(60 * 60);
@@ -36,6 +37,18 @@ pub async fn clean_up_photos(context: PropertiesContext) {
     loop {
         if let Err(error) = clean_up.handle().await {
             tracing::error!(%error, "photo files were not cleaned, will run again");
+        }
+        sleep(HOURLY).await;
+    }
+}
+
+/// Erases the files of properties that nothing points to.
+pub async fn clean_up_documents(context: PropertiesContext) {
+    let documents = PostgresDocumentRepository::new(context.pool);
+    let clean_up = CleanUpDocumentsUseCase::new(Arc::new(documents), context.storage);
+    loop {
+        if let Err(error) = clean_up.handle().await {
+            tracing::error!(%error, "files of properties were not cleaned, will run again");
         }
         sleep(HOURLY).await;
     }

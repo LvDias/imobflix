@@ -296,7 +296,7 @@ CALL pg_temp.replace_rows('assistant.conversation_records', 'w.conversation_id I
 -- Every call, also of an account that was lost: the general ceiling adds them all.
 CALL pg_temp.replace_rows('assistant.model_calls');
 
--- Properties: the removed and the anonymized ones as they are now, with their history, what was emptied, and who owns each one. The photos of all of them as they are now, because the files are not in the backup of the database. A code is never given twice.
+-- Properties: the removed and the anonymized ones as they are now, with their history, what was emptied, and who owns each one. The photos and files of all of them as they are now, because they are not in the backup of the database. A code is never given twice.
 CREATE TEMP TABLE ownerless_properties (id uuid) ON COMMIT DROP;
 DO $$ BEGIN
     IF to_regclass('properties.properties') IS NOT NULL AND to_regclass('was_properties.properties') IS NOT NULL THEN
@@ -313,6 +313,9 @@ DO $$ BEGIN
             CALL pg_temp.replace_rows('properties.photos', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)');
             UPDATE properties.properties t SET photos_version = greatest(t.photos_version, w.photos_version) + 1
               FROM was_properties.properties w WHERE w.id = t.id;
+        END IF;
+        IF to_regclass('properties.documents') IS NOT NULL AND to_regclass('was_properties.documents') IS NOT NULL THEN
+            CALL pg_temp.replace_rows('properties.documents', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)');
         END IF;
         IF to_regclass('properties.owners') IS NOT NULL THEN
             CREATE TEMP TABLE backup_owners ON COMMIT DROP AS SELECT * FROM properties.owners;

@@ -1,7 +1,7 @@
 use serde_json::json;
 use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, OutboxEvent, UseCaseError};
 
-use crate::enterprise::entities::{Photo, Property, PropertyData};
+use crate::enterprise::entities::{Document, Photo, Property, PropertyData};
 
 pub fn property_event(
     actor: &Actor,
@@ -22,6 +22,19 @@ pub fn photo_event(
     let record = photo.record();
     let changes = changes.value("property_id", json!(record.property_id));
     AuditEntry::new(actor, action, "property_photo", record.id, changes)
+        .into_event(actor.workspace_id())
+}
+
+pub fn document_event(
+    actor: &Actor,
+    action: AuditAction,
+    document: &Document,
+) -> Result<OutboxEvent, UseCaseError> {
+    let record = document.record();
+    let changes = AuditChanges::new()
+        .value("kind", record.kind.as_str())
+        .value("property_id", json!(record.property_id));
+    AuditEntry::new(actor, action, "property_document", record.id, changes)
         .into_event(actor.workspace_id())
 }
 

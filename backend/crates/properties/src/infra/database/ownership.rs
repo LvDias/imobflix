@@ -205,8 +205,8 @@ pub async fn move_owner(
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct ErasedProperties {
     pub ids: Vec<Uuid>,
-    /// The files of their photos, for the caller to delete after the commit.
-    pub photo_keys: Vec<String>,
+    /// The files of what was erased, for the caller to delete after the commit.
+    pub storage_keys: Vec<String>,
 }
 
 /// Takes the person out of every property, and empties the ones that nobody else owns, which are
@@ -280,11 +280,25 @@ pub async fn erase_owner(
         }
         erased.push(record.id);
     }
-    let photo_keys = erase_photos(conn, workspace_id, &erased).await?;
+    let mut storage_keys = erase_photos(conn, workspace_id, &erased).await?;
+    storage_keys.extend(erase_documents(conn, workspace_id, &erased).await?);
     Ok(ErasedProperties {
         ids: erased,
-        photo_keys,
+        storage_keys,
     })
+}
+
+async fn erase_documents(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    property_ids: &[Uuid],
+) -> Result<Vec<String>, UseCaseError> {
+    let keys = sqlx::query_scalar(
+        "DELETE FROM properties.documents WHERE workspace_id = $1 AND property_id = ANY ($2) \
+         RETURNING storage_key",
+    );
+    let keys = keys.bind(workspace_id).bind(property_ids);
+    Ok(keys.fetch_all(conn).await?)
 }
 
 async fn erase_photos(

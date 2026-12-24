@@ -26,5 +26,8 @@ INSERT INTO properties.photos (id, workspace_id, property_id, file_id, action_id
     content_type, sha256, size_bytes, versions_bytes, version_widths, version_heights, attempts, next_attempt_at, created_at, updated_at)
 SELECT id('if', n), id('a', 1), id('i', 2), id('ig', n), id('ij', n), id('m', 3), id('ik', 1), n, n, 'preparing',
        'image/jpeg', sha256(n::text::bytea), 10, 0, '{}', '{}', 0, now(), now(), now() FROM generate_series(1, 2) n;
+-- File 1 is removed later.
+INSERT INTO properties.documents
+SELECT id('id', n), id('a', 1), id('i', 2), 'other', 'old', 'property-documents/' || n, 'application/pdf', 10, id('m', 3), '2026-01-01T12:00Z' FROM generate_series(1, 2) n;
 INSERT INTO properties.history
 SELECT id('ih', n), id('a', 1), id('i', n), 'registered', NULL, NULL, '{}', id('m', 3), '2026-01-01T12:00Z' FROM generate_series(1, 3) n;

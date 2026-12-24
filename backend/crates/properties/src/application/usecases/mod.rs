@@ -1,3 +1,4 @@
+pub mod document;
 pub mod owner;
 pub mod photo;
 pub mod property;

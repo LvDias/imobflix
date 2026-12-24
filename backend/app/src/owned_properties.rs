@@ -99,7 +99,7 @@ impl OwnedProperties for PropertiesOfCustomers {
         let erased = properties::erase_owner(conn, workspace_id, contact_id, now).await?;
         Ok(ErasedProperties {
             ids: erased.ids,
-            storage_keys: erased.photo_keys,
+            storage_keys: erased.storage_keys,
         })
     }
 }

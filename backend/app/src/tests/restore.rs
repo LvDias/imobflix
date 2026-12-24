@@ -224,6 +224,12 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
     .await
     .unwrap();
     assert_eq!(photos, [(true, 1, Some("new".into())), (true, 2, None)]);
+    let documents: Vec<String> =
+        sqlx::query_scalar("SELECT storage_key FROM properties.documents ORDER BY storage_key")
+            .fetch_all(&restored)
+            .await
+            .unwrap();
+    assert_eq!(documents, ["property-documents/2", "property-documents/3"]);
     let version: i64 = sqlx::query_scalar(
         "SELECT photos_version FROM properties.properties WHERE id = id('i', 2)",
     )

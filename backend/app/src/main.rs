@@ -152,6 +152,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let properties =
         properties_context(pool.clone(), &auth, &customers, config.photo_space.clone());
     tokio::spawn(properties::clean_up_photos(properties.clone()));
+    tokio::spawn(properties::clean_up_documents(properties.clone()));
     if auth.properties_enabled() {
         let space_alert = EmailSpaceAlert {
             to: alert_email,

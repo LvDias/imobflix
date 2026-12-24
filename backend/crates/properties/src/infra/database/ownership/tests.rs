@@ -325,6 +325,7 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
         tables,
         [
             "code_counters: last_number workspace_id",
+            "documents: content_type created_at file_name id kind property_id sent_by_member_id size_bytes storage_key workspace_id",
             "history: changed_at changed_by_member_id from_status id kind property_id sections to_status workspace_id",
             "owners: contact_id linked_at linked_by_member_id property_id workspace_id",
             "photos: action_id attempts batch_id batch_place caption content_type created_at file_id id next_attempt_at position property_id sent_by_member_id sha256 size_bytes status updated_at version_heights version_widths versions_bytes workspace_id",
