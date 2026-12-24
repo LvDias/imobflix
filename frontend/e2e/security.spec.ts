@@ -539,7 +539,7 @@ const refusedForms: Record<string, { path: string; isOn?: boolean; fields: Recor
 
 for (const width of [360, 1280]) {
   for (const [form, { path, isOn = false, fields, submit }] of Object.entries(refusedForms)) {
-    test(`${form}: each refusal comes into view with the focus, in one step, at ${width}px`, async ({ page, context }) => {
+    test(`${form}: each refusal comes into view with the focus, in one step, and an empty field takes it in one, at ${width}px`, async ({ page, context }) => {
       const api = await mockSecurity(context);
       api.twoFactor = { enabled: isOn, recovery_codes_left: 5 };
       await context.route(path, (route) => (route.request().method() === "GET" ? route.fallback() : refuse(route, 500)));
@@ -561,6 +561,14 @@ for (const width of [360, 1280]) {
         await expect(focused).toBeInViewport({ ratio: 1 });
         expect(await jumps.jsonValue()).toEqual([await focused.textContent()]);
       }
+      const password = page.getByLabel("Senha atual");
+      await password.fill("");
+      await button(page, submit).focus();
+      await jumps.evaluate((texts) => (texts.length = 0));
+      await page.keyboard.press("Enter");
+      await expect(page.getByText("Preencha este campo.")).toBeVisible();
+      await expect(password).toBeFocused();
+      expect(await jumps.jsonValue()).toHaveLength(1);
     });
   }
 }
@@ -578,5 +586,37 @@ for (const width of [360, 1280]) {
       await page.getByLabel("Senha atual").fill("senha");
       await page.keyboard.press("Enter");
     });
+  });
+}
+
+for (const width of [360, 1280]) {
+  test(`the code step: a refusal and then an empty field take the focus in one step each at ${width}px`, async ({ page, context }) => {
+    await mockSecurity(context);
+    await context.route("**/api/two-factor/confirm", (route) => refuse(route, 500));
+    await openPage(page, width);
+    await button(page, "Ativar").click();
+    await page.getByLabel("Senha atual").fill("senha");
+    await page.keyboard.press("Enter");
+    await button(page, "Continuar").click();
+    const code = page.getByLabel("Código do aplicativo");
+    await code.fill("123456");
+    const jumps = await page.evaluateHandle(() => {
+      const texts: string[] = [];
+      document.addEventListener("focusin", ({ target }) => texts.push((target as HTMLElement).textContent ?? ""));
+      return texts;
+    });
+    const send = async () => {
+      await button(page, "Ativar verificação").focus();
+      await jumps.evaluate((texts) => (texts.length = 0));
+      await page.keyboard.press("Enter");
+    };
+    await send();
+    await expect(page.locator(":focus").getByRole("alert")).toBeInViewport({ ratio: 1 });
+    expect(await jumps.jsonValue()).toHaveLength(1);
+    await code.fill("");
+    await send();
+    await expect(page.getByText("Preencha este campo.")).toBeVisible();
+    await expect(code).toBeFocused();
+    expect(await jumps.jsonValue()).toHaveLength(1);
   });
 }

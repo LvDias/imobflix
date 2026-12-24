@@ -23,6 +23,7 @@ export function TwoFactorDisable({
   onCancel: () => void;
 }) {
   const [kind, setKind] = useState<CodeKind>("app");
+  const [sending, setSending] = useState(false);
   const { mutateAsync, error } = useDisableTwoFactor();
   const { clearErrors, control, formState, handleSubmit, register, setValue } = useForm({
     resolver: zodResolver(secondStepSchemas[kind]),
@@ -31,19 +32,22 @@ export function TwoFactorDisable({
   const password = useWatch({ control, name: "current_password" });
 
   const submit = handleSubmit(async (values) => {
+    setSending(true);
     try {
       await mutateAsync(values);
       toast.success("Verificação em duas etapas desativada.");
       onOff();
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 409 && !(await isOnNow())) onOff();
+    } finally {
+      setSending(false);
     }
   });
 
   return (
     <InlineForm
       alert={error && failureText(error)}
-      pending={formState.isSubmitting}
+      pending={sending}
       submitLabel="Desativar verificação"
       pendingLabel="Desativando…"
       destructive
