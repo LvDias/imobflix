@@ -30,7 +30,7 @@ One `<ul>` in a `Card` with `divide-y`, in every width. Not a table: the kinds h
 | Part | Content |
 |---|---|
 | Title | the sentence of section 3, semibold. When not seen, `Badge` "Novo" before it |
-| Customer | `contact_name`, underlined link. `about: null`: "Cliente que você não atende mais", muted, **no link**, for every cause. No field, deal or previous value: only what happened, who and when |
+| Customer | `contact_name`, underlined link; plain text with `is_contact_removed`, also in Início. `about: null`: "Cliente que você não atende mais", muted, **no link**, for every cause. No field, deal or previous value: only what happened, who and when |
 | Deal, in the `deal_*` kinds | `DealLink`. `deal: null` with `about`: "Negócio que você não acompanha mais", muted, no link. With `about: null`, nothing |
 | `left_deal` | "Você não é mais responsável por este negócio." Also with `about: null` |
 | Previous values | section 4 |

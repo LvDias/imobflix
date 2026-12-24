@@ -65,7 +65,11 @@ function toForm(values: Record<string, string | File | undefined>) {
 
 export function useErasureWrites() {
   const queryClient = useQueryClient();
-  const readAgain = () => queryClient.invalidateQueries({ queryKey: erasuresKey });
+  const readAgain = () => {
+    // Its rows say whether a request is open.
+    void queryClient.invalidateQueries({ queryKey: ["customers", "removed"] });
+    return queryClient.invalidateQueries({ queryKey: erasuresKey });
+  };
 
   // Also after a refusal: it often means that the request changed meanwhile.
   async function done(request: Promise<{ error?: Refusal; response: Response }>) {

@@ -43,6 +43,7 @@ export function NoticeCustomer({ notice: { kind, about } }: { notice: OwnerNotic
   // The record may no longer exist.
   if (!about && kind === "erasure_applied") return null;
   if (!about) return <span className="text-muted-foreground">Cliente que você não atende mais</span>;
+  if (about.is_contact_removed) return <span className="wrap-anywhere">{about.contact_name}</span>;
   const isAboutWho = kind === "contact_assigned" || kind.startsWith("request_");
   return (
     <Link

@@ -104,6 +104,7 @@ describe("Início", () => {
       about: {
         contact_id: "bia",
         contact_name: "Bia Inventada",
+        is_contact_removed: false,
         deal: null,
         fields: ["name"],
         previous: { name: "Beatriz Antiga", whatsapp: null, email: null },

@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
 import type { RemovedContact } from "../api/use-privacy";
 import { RemovedPage } from "./removed-page";
@@ -19,6 +20,7 @@ const bia: RemovedContact = {
   // Already the next day in UTC.
   removed_at: "2026-12-24T01:00:00Z",
   takes_a_request: false,
+  has_open_request: false,
 };
 const caio: RemovedContact = { ...bia, id: "0193e0a0-0000-7000-8000-0000000000c1", name: "Caio Exemplo", whatsapp_last_digits: null };
 
@@ -130,9 +132,23 @@ it("asks, instead of erasing, for the customer that someone else brought", async
     http.post("*/api/contacts/:id/erasure-requests", () => HttpResponse.json({ data: { id: "pedido" } }, { status: 201 })),
   );
   await userEvent.type(sheet.getByLabelText("Senha atual"), "senha inventada");
+  const { held, release } = heldRequest();
+  server.use(
+    http.get("*/api/contacts/removed", async () => {
+      await held;
+      return HttpResponse.json({
+        data: [bia, { ...caio, takes_a_request: true, has_open_request: true }],
+        meta: { page: 1, per_page: 20, total: 2 },
+      });
+    }),
+  );
   await press("Enviar pedido");
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   await waitFor(() => expect(screen.getByRole("button", { name: opener })).toHaveFocus());
+  release();
+  const row = await screen.findByRole("row", { name: /Caio Exemplo.*Pedido em aberto/ });
+  expect(within(row).queryByRole("button", { name: /apagar/ })).not.toBeInTheDocument();
+  await waitFor(() => expect(row).toHaveFocus());
   expect(sent).toHaveBeenCalledOnce();
   expect(erased).not.toHaveBeenCalled();
 });

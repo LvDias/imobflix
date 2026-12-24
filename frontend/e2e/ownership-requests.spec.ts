@@ -61,11 +61,11 @@ const notice = (kind: Notice["kind"], at: number, over: Partial<Notice> = {}): N
   left_deal: false,
   is_seen: at > 1,
   occurred_at: "2026-12-23T17:32:00Z",
-  about: { contact_id: bia.id, contact_name: bia.name, deal: null, fields: [], previous: null },
+  about: { contact_id: bia.id, contact_name: bia.name, is_contact_removed: false, deal: null, fields: [], previous: null },
   ...over,
 });
 const about = (over: Partial<Schemas["NoticeAboutDto"]>) => ({
-  about: { contact_id: bia.id, contact_name: bia.name, fields: [], ...over },
+  about: { contact_id: bia.id, contact_name: bia.name, is_contact_removed: false, fields: [], ...over },
 });
 const casa = { deal: { id: "0193e0a0-0000-7000-8000-0000000000d1", property_title: "Casa Inventada" } };
 const allNotices = [

@@ -21,6 +21,7 @@ const read = ["customer:read"];
 const about = (over: Partial<About> = {}): About => ({
   contact_id: "bia",
   contact_name: "Bia Inventada",
+  is_contact_removed: false,
   deal: null,
   fields: [],
   previous: null,
@@ -123,6 +124,14 @@ describe("notices", () => {
     expect(one.getByRole("link", { name: "Ver pedido" })).toHaveAttribute("href", `/clientes/apagamentos${situation}`);
     // Nothing is left of who was erased.
     expect(Boolean(one.queryByText("Cliente que você não atende mais"))).toBe(kind !== "erasure_applied");
+  });
+
+  it("names a removed customer without a link, because there is no record to open", async () => {
+    notices = [notice("1", { kind: "contact_exported", about: about({ is_contact_removed: true }) })];
+    open();
+    const one = await item("Dados do cliente exportados");
+    expect(one.getByText("Bia Inventada")).toBeInTheDocument();
+    expect(one.queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("says Sistema without an author, and names who left the account", async () => {

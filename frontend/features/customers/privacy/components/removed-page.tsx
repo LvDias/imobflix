@@ -8,7 +8,7 @@ import { parseAsInteger, useQueryState } from "nuqs";
 import { useRef, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
-import { useLandingAfterRow } from "@/components/shared/focus-next";
+import { focusNext, useLandingAfterRow } from "@/components/shared/focus-next";
 import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
@@ -259,8 +259,16 @@ function useRow<Element extends HTMLElement>() {
   return rowRef;
 }
 
+// The button leaves when the list comes back with the request open.
+function staysOnRow(button: HTMLButtonElement) {
+  const row = button.closest<HTMLElement>("tr, li");
+  return () => {
+    if (row && document.activeElement === button) setTimeout(focusNext, 0, row, row);
+  };
+}
+
 function Actions({ person, onExport, onErase, className }: RowProps & { className: string }) {
-  const { name, whatsapp_last_digits, takes_a_request } = person;
+  const { name, whatsapp_last_digits, takes_a_request, has_open_request } = person;
   // Someone else brought the customer, and may contest.
   const erase = takes_a_request ? "Pedir para apagar" : "Anonimizar";
   const who = `${name}, ${whatsapp_last_digits ? `WhatsApp final ${whatsapp_last_digits}` : `removido em ${removedDay(person)}`}`;
@@ -276,14 +284,19 @@ function Actions({ person, onExport, onErase, className }: RowProps & { classNam
           Exportar dados
         </Button>
       )}
-      <Button
-        variant="outline"
-        className={cn(className, "text-destructive")}
-        aria-label={`${erase} ${takes_a_request ? "dados de " : ""}${who}`}
-        onClick={(event) => onErase(person, event.currentTarget)}
-      >
-        {erase}
-      </Button>
+      {takes_a_request && has_open_request ? (
+        <p className="flex items-center text-sm">Pedido em aberto</p>
+      ) : (
+        <Button
+          ref={staysOnRow}
+          variant="outline"
+          className={cn(className, "text-destructive")}
+          aria-label={`${erase} ${takes_a_request ? "dados de " : ""}${who}`}
+          onClick={(event) => onErase(person, event.currentTarget)}
+        >
+          {erase}
+        </Button>
+      )}
     </>
   );
 }
