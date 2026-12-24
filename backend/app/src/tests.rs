@@ -31,6 +31,7 @@ use crate::members::AuthMemberDirectory;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
 mod assistant_locks;
+mod busy_tables;
 mod commissions;
 mod customer_labels;
 mod customer_ownership;
