@@ -128,6 +128,23 @@ export const button = (page: Page, name: string | RegExp) =>
 export const heading = (page: Page, name: string | RegExp, level = 1) =>
   page.getByRole("heading", { name, level, exact: true });
 
+/** Notes every instant the text is visible in this tab, on any page. The answer says if it was, and starts over. */
+export async function watchFor(page: Page, text: string) {
+  await page.addInitScript((wanted) => {
+    const look = () => {
+      if (document.body?.innerText.includes(wanted)) sessionStorage.setItem("seen", "yes");
+    };
+    new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true, attributes: true });
+    window.addEventListener("pageshow", look);
+  }, text);
+  return () =>
+    page.evaluate(() => {
+      const seen = sessionStorage.getItem("seen") === "yes";
+      sessionStorage.removeItem("seen");
+      return seen;
+    });
+}
+
 export async function fillSignUp(page: Page, person: Person) {
   await page.getByLabel("Nome completo").fill(person.name);
   await page.getByRole("textbox", { name: "E-mail", exact: true }).fill(person.email);

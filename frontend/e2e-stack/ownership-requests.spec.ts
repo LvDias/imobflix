@@ -15,6 +15,7 @@ import {
   signUpAgency,
   signUpOwner,
   test,
+  watchFor,
   type Schemas,
 } from "./test";
 
@@ -267,6 +268,7 @@ test("a broker accepts with somebody else in charge, loses the customer, and Vol
   for (const verb of ["accept", "refuse", "cancel"] as const) expect((await answer(caio, request, verb)).status).toBe(404);
 
   const page = await bruno.context.newPage();
+  const wasSeen = await watchFor(page, "Bia Inventada");
   await page.goto("/");
   await region(page, "Pedidos para responder (1)").getByRole("link", { name: "Bia Inventada" }).click();
   await expect(attendance(page)).toBeVisible();
@@ -289,6 +291,7 @@ test("a broker accepts with somebody else in charge, loses the customer, and Vol
   await expect(heading(page, "Clientes")).toBeVisible();
   await expect(page.getByText("Bia Inventada")).toHaveCount(0);
   expect(await page.evaluate(() => sessionStorage.getItem("not-found"))).toBeNull();
+  expect(await wasSeen()).toBe(true);
 
   await page.goBack();
   await expect(heading(page, "Pedidos sobre quem trouxe")).toBeVisible();
@@ -300,6 +303,7 @@ test("a broker accepts with somebody else in charge, loses the customer, and Vol
   await expect(page).toHaveURL(new RegExp(`/clientes/${id}`));
   await expect(heading(page, "Não encontramos este cliente")).toBeVisible();
   await expect(page.getByText("Bia Inventada")).toHaveCount(0);
+  expect(await wasSeen()).toBe(false);
 
   await page.goto("/clientes/pedidos?situacao=todos");
   await page.getByLabel("Situação").selectOption({ label: "Aceitos" });

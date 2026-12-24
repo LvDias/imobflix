@@ -15,6 +15,7 @@ import {
   shownAccount,
   signUpOwner,
   test,
+  watchFor,
   type Schemas,
 } from "./test";
 
@@ -356,15 +357,7 @@ for (const [how, leave] of [
     await signUpOwner(context, "Ana");
     const mark = unique();
     const bia = await register(context, `Bia Inventada ${mark}`, { ...complete(), notes: `Observação ${mark}` });
-    await page.addInitScript((secret) => {
-      const look = () => {
-        if (sessionStorage.getItem("watching") && document.body?.innerText.includes(secret)) {
-          sessionStorage.setItem("seen", "yes");
-        }
-      };
-      new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true, attributes: true });
-      window.addEventListener("pageshow", look);
-    }, mark);
+    const wasSeen = await watchFor(page, mark);
     await page.goto(`/clientes/${bia.id}`);
     await expect(heading(page, bia.name)).toBeVisible();
     await expect(page.getByText(`Observação ${mark}`)).toBeVisible();
@@ -374,12 +367,12 @@ for (const [how, leave] of [
     const other = await context.newPage();
     await erase(other, bia);
     await expect(other.getByText("Dados apagados.")).toBeVisible();
-    await page.evaluate(() => sessionStorage.setItem("watching", "yes"));
+    expect(await wasSeen()).toBe(true);
     await page.goBack();
     await expect(page).toHaveURL(`/clientes/${bia.id}`);
     await expect(heading(page, removed)).toBeVisible();
     expect(await page.content()).not.toContain(mark);
-    expect(await page.evaluate(() => sessionStorage.getItem("seen"))).toBeNull();
+    expect(await wasSeen()).toBe(false);
   });
 }
 
