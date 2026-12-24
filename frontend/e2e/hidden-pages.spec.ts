@@ -1069,7 +1069,7 @@ test("text typed in the page itself, and Voltar after somebody left the agency: 
   await serve(page, { reader: ana });
   await page.goto("/negocios");
   await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
-  await page.getByRole("button", { name: "Editar Descrição" }).click();
+  await page.getByRole("button", { name: "Adicionar descrição" }).click();
   await page.locator("[data-slot=description-form] textarea").pressSequentially("Texto digitado");
   await page.evaluate(() => new BroadcastChannel("customer-erasure").postMessage({ id: "", reason: "departed" }));
   await page.waitForTimeout(500);
@@ -1082,6 +1082,7 @@ test("text typed in the page itself, and Voltar after somebody left the agency: 
 test("anonymizing with the sheet of another customer left open behind says that its text is gone", async ({ page }) => {
   await serve(page, {
     reader: ana,
+    contacts: [{ ...contact("b1", "Bia Teste"), origin: null }, contact("b2", "Leo Teste")],
     special: (path, method) => {
       if (!path.endsWith("/anonymize")) return undefined;
       const preview: Schemas["AnonymizationPreviewDto"] = { ...nothingElse, contest_until: "2099-01-03" };
