@@ -126,6 +126,13 @@ export function useOwnershipWrites() {
   };
 }
 
+// The CPF or CNPJ of a customer that a broker brought is only for that broker, the owner and admins to write.
+export function useDocumentLock(origin: Origin | null | undefined) {
+  const enabled = !useCanManagePrivacy() && Boolean(origin?.owner_id);
+  const { ofSomeoneElse, isPending } = useBroughtBySomeoneElse(origin?.owner_id, enabled);
+  return { isLocked: enabled && ofSomeoneElse, isPending: enabled && isPending };
+}
+
 // Unknown while the members load, and false if they fail: the API decides again.
 export function useBroughtBySomeoneElse(brokerId: string | null | undefined, enabled: boolean) {
   const reader = useCurrentMember(enabled && Boolean(brokerId));
