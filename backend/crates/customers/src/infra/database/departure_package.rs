@@ -909,6 +909,7 @@ mod tests {
         for (kind, goes) in [("erasure", (0, false)), ("correction", (1, true))] {
             let left = left(&pool).await;
             left.copy(&pool, &left.ana).await;
+            left.forgets_the_files(&pool).await;
             assert_eq!(by_the_term(&pool, left.of(&left.ana)).await, Some(0));
             assert_eq!(left.goes_with_bia(&pool).await, (1, true));
             let id = Uuid::now_v7();
