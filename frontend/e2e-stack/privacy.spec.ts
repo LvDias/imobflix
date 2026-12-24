@@ -220,7 +220,9 @@ test("the export brings everything of one person and nothing of the others", asy
   expect(data.files.map(({ id }) => id)).toEqual([file]);
   expect(data.deals.map(({ has_other_people }) => has_other_people).toSorted()).toEqual([false, true]);
   expect(text).toContain("Só da Bia");
-  for (const secret of [davi.name, davi.whatsapp, "Do Davi também", "912345"]) expect(text).not.toContain(secret);
+  for (const secret of [davi.name, davi.whatsapp, "Do Davi também"]) expect(text).not.toContain(secret);
+  // The fee, as a number of its own: an id or a time may have the same digits.
+  expect(text).not.toMatch(/(?<![\da-f.-])912345(?![\da-f-])/i);
 
   const opening = context.waitForEvent("page");
   await sheet.getByRole("button", { name: /^Abrir/ }).click();

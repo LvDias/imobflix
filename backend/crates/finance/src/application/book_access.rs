@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, UseCaseError};
+use shared_kernel::{Actor, Channel, UseCaseError};
 use uuid::Uuid;
 
 use super::ports::{FinanceMember, FinanceMembers};
 use super::repositories::traits::{BookRepository, BookViewer};
 use crate::enterprise::entities::Book;
+use crate::enterprise::value_objects::BookKind;
 
 pub const ACCESS_PERMISSION: &str = "finance:access";
 pub const MANAGE_PERMISSION: &str = "finance:manage";
@@ -29,14 +30,18 @@ impl BookAccess {
         self.book_repository
             .find(actor.workspace_id(), viewer, book_id)
             .await?
+            .filter(|book| is_open_in_the_channel(actor, book))
             .ok_or(UseCaseError::NotFound("book"))
     }
 
     pub async fn list(&self, actor: &Actor) -> Result<Vec<Book>, UseCaseError> {
         let viewer = self.viewer(actor).await?;
-        self.book_repository
+        let mut books = self
+            .book_repository
             .list(actor.workspace_id(), viewer)
-            .await
+            .await?;
+        books.retain(|book| is_open_in_the_channel(actor, book));
+        Ok(books)
     }
 
     pub async fn list_for_member(
@@ -64,6 +69,10 @@ impl BookAccess {
     }
 }
 
+fn is_open_in_the_channel(actor: &Actor, book: &Book) -> bool {
+    actor.channel() != Channel::Assistant || book.kind() != BookKind::Personal
+}
+
 fn viewer_of(member: &FinanceMember) -> BookViewer {
     if member.is_owner {
         BookViewer::Owner
@@ -77,7 +86,6 @@ mod tests {
     use super::*;
     use crate::application::ports::InMemoryFinanceMembers;
     use crate::application::repositories::fakes::InMemoryBookRepository;
-    use crate::enterprise::value_objects::BookKind;
     use crate::test_support::{actor, member, owner};
 
     struct Scene {
@@ -157,6 +165,34 @@ mod tests {
         assert_eq!(scene.access.list(&bia).await.unwrap(), vec![]);
         let refused = scene.access.open(&bia, scene.company.id()).await;
         assert!(matches!(refused, Err(UseCaseError::NotFound("book"))));
+    }
+
+    #[tokio::test]
+    async fn in_the_chat_a_personal_book_does_not_exist_not_even_for_the_owner() {
+        let scene = scene();
+        let mut owner = member(Uuid::now_v7());
+        owner.is_owner = true;
+        let granted = member(Uuid::now_v7());
+        scene.books.grant(scene.company.id(), granted.id);
+        scene.books.grant(scene.personal.id(), granted.id);
+        let people = vec![owner, granted];
+        scene.members.set(scene.workspace_id, people.clone());
+        for person in people {
+            let through = |channel| {
+                let permissions = vec![ACCESS_PERMISSION.into(), MANAGE_PERMISSION.into()];
+                Actor::new(person.user_id, scene.workspace_id, permissions, channel)
+            };
+            let chat = through(Channel::Assistant);
+            assert_eq!(
+                scene.access.list(&chat).await.unwrap(),
+                std::slice::from_ref(&scene.company)
+            );
+            assert!(scene.access.open(&chat, scene.company.id()).await.is_ok());
+            let refused = scene.access.open(&chat, scene.personal.id()).await;
+            assert!(matches!(refused, Err(UseCaseError::NotFound("book"))));
+            let web = through(Channel::Web);
+            assert_eq!(scene.access.list(&web).await.unwrap().len(), 2);
+        }
     }
 
     #[tokio::test]
