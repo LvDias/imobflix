@@ -16,6 +16,7 @@ const request: ErasureRequest = {
   contact_id: bia.id,
   contact_name: bia.name,
   is_contact_removed: false,
+  is_only_agency_copy: false,
   broker_id: "caio",
   requested_by_id: "ana",
   reason: "Pediu por e-mail",

@@ -5,7 +5,9 @@ use shared_kernel::{
 use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
-use crate::application::repositories::traits::{ArrivalStep, Erased, LabelTarget, RequestStep};
+use crate::application::repositories::traits::{
+    ArrivalStep, CustomerRequestKind, Erased, LabelTarget, RequestStep,
+};
 use crate::application::repositories::traits::{ErasureChange, SettledErasure, SettlementKey};
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityTarget, ChecklistItem, Contact, ContactData,
@@ -106,6 +108,52 @@ pub fn deal_settled(
         .into_event(actor.workspace_id())
 }
 
+/// The number typed is never recorded, only who was found.
+pub fn departed_customers_searched(
+    actor: &Actor,
+    found: &[Uuid],
+) -> Result<OutboxEvent, UseCaseError> {
+    let found: Vec<String> = found.iter().map(Uuid::to_string).collect();
+    let changes = AuditChanges::new().value("contact_ids", found);
+    let entity = "departed_customer_search";
+    AuditEntry::new(
+        actor,
+        AuditAction::Consulted,
+        entity,
+        Uuid::now_v7(),
+        changes,
+    )
+    .into_event(actor.workspace_id())
+}
+
+/// The same for a customer who arrived and for one who waits.
+pub fn customer_request_recorded(
+    actor: &Actor,
+    contact_id: Uuid,
+    request_id: Uuid,
+    kind: CustomerRequestKind,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new()
+        .value("customer_request", kind.as_str())
+        .value("customer_request_id", request_id.to_string());
+    AuditEntry::new(actor, AuditAction::Updated, "contact", contact_id, changes)
+        .into_event(actor.workspace_id())
+}
+
+/// The reason of a refusal is not in the audit: it stays in the request.
+pub fn customer_request_answered(
+    actor: &Actor,
+    contact_id: Uuid,
+    request_id: Uuid,
+    answer: &str,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new()
+        .value("customer_request_answer", answer)
+        .value("customer_request_id", request_id.to_string());
+    AuditEntry::new(actor, AuditAction::Updated, "contact", contact_id, changes)
+        .into_event(actor.workspace_id())
+}
+
 /// Nobody signed in did it, and it says nothing of the account they came from.
 pub fn contact_arrived(
     workspace_id: Uuid,
@@ -121,6 +169,21 @@ pub fn contact_arrived(
         .value("document_ids", json!(document_ids))
         .value("deal_ids", json!(deal_ids));
     AuditEntry::new(&actor, AuditAction::Created, "contact", contact_id, changes)
+        .into_event(workspace_id)
+}
+
+/// By the term, in nobody's name. The event does not say where the customer went.
+pub fn original_erased(
+    workspace_id: Uuid,
+    contact_id: Uuid,
+    erased: &Erased,
+) -> Result<OutboxEvent, UseCaseError> {
+    let actor = Actor::new(Uuid::nil(), workspace_id, Vec::new(), Channel::System);
+    let changes = AuditChanges::new()
+        .value("copy_of_who_left_erased", true)
+        .value("deal_ids", json!(erased.deal_ids))
+        .value("contact_document_ids", json!(erased.contact_document_ids));
+    AuditEntry::new(&actor, AuditAction::Deleted, "contact", contact_id, changes)
         .into_event(workspace_id)
 }
 

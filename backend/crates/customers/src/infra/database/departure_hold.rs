@@ -3,6 +3,7 @@ use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::departure_requests;
 use crate::application::audit::{ContactAtDeparture, contact_departed, hold_ended};
 use crate::application::queries::DealHold;
 use crate::application::repositories::traits::HoldTakes;
@@ -318,6 +319,7 @@ async fn let_customers_go(
     .bind(now)
     .execute(&mut *conn)
     .await?;
+    departure_requests::customers_left(conn, workspace_id, departure_ids, &going, now).await?;
     let listed: Vec<Listed> = sqlx::query_as(
         "SELECT l.contact_id, \
          ARRAY(SELECT f.block FROM customers.departure_fields f WHERE f.departure_id = l.departure_id \

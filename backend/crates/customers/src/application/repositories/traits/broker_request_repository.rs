@@ -1,0 +1,136 @@
+use async_trait::async_trait;
+use shared_kernel::{Actor, UseCaseError};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use super::{CustomerRequestKind, DueRequest, SearchedNumber};
+use crate::application::ports::AccountPeople;
+
+/// Where the customer is for the agency. The person who left is never told which.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CustomerPlace {
+    /// Went with the broker: only the copy of the agency is left there.
+    Left,
+    Held,
+    /// The broker had removed them before leaving.
+    Removed,
+}
+
+impl CustomerPlace {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "left" => Some(Self::Left),
+            "held" => Some(Self::Held),
+            "removed" => Some(Self::Removed),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KnownCustomer {
+    pub contact_id: Uuid,
+    /// The first name and the last initial, as the person who left knows them.
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OwnDeparture {
+    pub departure_id: Uuid,
+    pub user_id: Uuid,
+}
+
+pub struct NewBrokerRequest {
+    pub from: OwnDeparture,
+    pub contact_id: Uuid,
+    pub kind: CustomerRequestKind,
+    /// What to correct.
+    pub note: Option<String>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct BrokerRequest {
+    pub id: Uuid,
+    pub departure_id: Uuid,
+    pub user_id: Uuid,
+    pub left_at: OffsetDateTime,
+    pub contact_id: Uuid,
+    pub place: CustomerPlace,
+    pub kind: CustomerRequestKind,
+    pub customer_name: String,
+    pub note: Option<String>,
+    pub recorded_at: OffsetDateTime,
+}
+
+pub enum BrokerRequestAnswer {
+    /// `saw_held`: whether the page said that everything is erased. Required to erase.
+    Done {
+        saw_held: Option<bool>,
+    },
+    Refused {
+        reason: String,
+    },
+}
+
+/// What a person who left records that a customer asked them for (criterion 73).
+#[async_trait]
+pub trait BrokerRequestRepository: Send + Sync {
+    /// The account of the departure. None: not one of this person.
+    async fn workspace_of(&self, from: OwnDeparture) -> Result<Option<Uuid>, UseCaseError>;
+
+    /// Only the ones this person brought to that account, by the number they knew. A number the agency
+    /// wrote later finds nobody.
+    async fn search(
+        &self,
+        from: OwnDeparture,
+        number: &SearchedNumber,
+    ) -> Result<Vec<KnownCustomer>, UseCaseError>;
+
+    /// Repeated while open, or already on the way, it is not recorded again, and the caller answers the same.
+    async fn record(
+        &self,
+        new: NewBrokerRequest,
+        people: &AccountPeople,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError>;
+
+    /// The open ones, the oldest first.
+    async fn list(&self, workspace_id: Uuid) -> Result<Vec<BrokerRequest>, UseCaseError>;
+
+    /// None: not an open request of the account.
+    async fn kind_of(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<CustomerRequestKind>, UseCaseError>;
+
+    /// Once. Answers the files of the agency to delete.
+    async fn answer(
+        &self,
+        actor: &Actor,
+        id: Uuid,
+        answer: BrokerRequestAnswer,
+        people: &AccountPeople,
+        now: OffsetDateTime,
+    ) -> Result<Vec<String>, UseCaseError>;
+
+    /// The open ones owner and admin were not told of lately, with the account.
+    async fn to_remind(&self, now: OffsetDateTime) -> Result<Vec<(Uuid, Uuid)>, UseCaseError>;
+
+    async fn remind(
+        &self,
+        id: Uuid,
+        people: &AccountPeople,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError>;
+
+    /// Confirmed, and the agency still has its copy.
+    async fn due(&self) -> Result<Vec<DueRequest>, UseCaseError>;
+
+    /// Answers the files of the agency to delete.
+    async fn settle(
+        &self,
+        due: DueRequest,
+        now: OffsetDateTime,
+    ) -> Result<Vec<String>, UseCaseError>;
+}

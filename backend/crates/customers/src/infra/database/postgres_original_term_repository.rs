@@ -1,0 +1,281 @@
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use shared_kernel::{Encryption, UseCaseError, clock, outbox};
+use sqlx::{PgConnection, PgPool};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use super::departure_package::request;
+use super::departure_requests::document_hash;
+use super::erasure::{Cause, Closings, deals_of, erase, last_closing, lock_deals_of_person};
+use super::owned_properties::OwnedProperties;
+use super::postgres_departure_repository::people_of;
+use crate::application::audit::original_erased;
+use crate::application::repositories::traits::{
+    CopyOutside, Departed, OriginalTermRepository, SharedFiles, StoredFile,
+};
+use crate::enterprise::entities::found_since;
+use crate::enterprise::value_objects::{original_term, retention};
+
+pub struct PostgresOriginalTermRepository {
+    pool: PgPool,
+    encryption: Encryption,
+    properties: Arc<dyn OwnedProperties>,
+}
+
+impl PostgresOriginalTermRepository {
+    pub fn new(pool: PgPool, encryption: Encryption, properties: Arc<dyn OwnedProperties>) -> Self {
+        Self {
+            pool,
+            encryption,
+            properties,
+        }
+    }
+}
+
+/// Of a line `l`, a customer `c` and a package `k`. $1 is the day of `left_before` and $2 the instant of
+/// `checked_until`. A request to erase the customer or one item, also one that a closed deal keeps or
+/// that the agency already accepted, is resolved by its own routine: here it would lose who asked.
+const IS_DUE: &str = "(l.left_at AT TIME ZONE 'America/Sao_Paulo')::date < $1 AND l.original_erased_at IS NULL \
+     AND k.checked_at <= $2 AND c.anonymized_at IS NULL \
+     AND NOT EXISTS (SELECT FROM customers.erasure_requests r WHERE r.workspace_id = l.workspace_id \
+     AND r.contact_id = l.contact_id AND r.status = 'open') \
+     AND NOT EXISTS (SELECT FROM customers.departure_requests r WHERE r.workspace_id = l.workspace_id \
+     AND r.contact_id = l.contact_id AND r.kind = 'erasure' AND r.erasure_request_id IS NULL \
+     AND r.copy_erased_at IS NULL) \
+     AND NOT EXISTS (SELECT FROM customers.broker_requests r WHERE r.workspace_id = l.workspace_id \
+     AND r.contact_id = l.contact_id AND r.waits_for_copy)";
+
+const LEFT: &str = "customers.departure_contacts l \
+     JOIN customers.contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id \
+     JOIN customers.departure_packages k ON k.departure_id = l.departure_id AND k.contact_id = l.contact_id";
+
+async fn copy_outside(
+    conn: &mut PgConnection,
+    departed: Departed,
+) -> Result<CopyOutside, UseCaseError> {
+    let files: Vec<(Option<String>, Option<Vec<u8>>)> = sqlx::query_as(
+        "SELECT f.storage_key, f.sha256 FROM customers.departure_package_files f \
+         JOIN customers.departure_packages k ON k.id = f.package_id \
+         WHERE k.workspace_id = $1 AND k.departure_id = $2 AND k.contact_id = $3 ORDER BY f.id",
+    )
+    .bind(departed.workspace_id)
+    .bind(departed.departure_id)
+    .bind(departed.contact_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let arrived_without_a_file = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM customers.arrivals a JOIN customers.departure_packages k ON k.id = a.package_id \
+         WHERE k.workspace_id = $1 AND k.departure_id = $2 AND k.contact_id = $3 AND a.missing_files <> '{}')",
+    )
+    .bind(departed.workspace_id)
+    .bind(departed.departure_id)
+    .bind(departed.contact_id)
+    .fetch_one(conn)
+    .await?;
+    let files = files.into_iter().map(|(storage_key, sha256)| {
+        let (storage_key, sha256) = storage_key.zip(sha256)?;
+        Some(StoredFile {
+            storage_key,
+            sha256,
+        })
+    });
+    Ok(CopyOutside {
+        files: files.collect(),
+        arrived_without_a_file,
+    })
+}
+
+#[async_trait]
+impl OriginalTermRepository for PostgresOriginalTermRepository {
+    async fn due(&self, now: OffsetDateTime) -> Result<Vec<Departed>, UseCaseError> {
+        let today = clock::business_date(now);
+        // The closed deals are read again with the customer locked, also the ones they were taken out of.
+        // Here they only keep thousands of customers from being locked each hour for 5 years.
+        let rows: Vec<(Uuid, Uuid, Uuid)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT l.workspace_id, l.departure_id, l.contact_id FROM {LEFT} WHERE {IS_DUE} \
+             AND NOT EXISTS (SELECT FROM customers.deal_parties p JOIN customers.deals d \
+             ON d.workspace_id = p.workspace_id AND d.id = p.deal_id WHERE p.workspace_id = l.workspace_id \
+             AND p.contact_id = l.contact_id AND d.closed_on + interval '5 years' > $3) \
+             ORDER BY l.left_at, l.departure_id, l.contact_id"
+        )))
+        .bind(original_term::left_before(today))
+        .bind(original_term::checked_until(now))
+        .bind(today)
+        .fetch_all(&self.pool)
+        .await?;
+        let rows = rows.into_iter();
+        Ok(rows
+            .map(|(workspace_id, departure_id, contact_id)| Departed {
+                workspace_id,
+                departure_id,
+                contact_id,
+            })
+            .collect())
+    }
+
+    async fn copy_outside(&self, departed: Departed) -> Result<CopyOutside, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        copy_outside(&mut conn, departed).await
+    }
+
+    async fn erase(
+        &self,
+        departed: Departed,
+        checked: &CopyOutside,
+        now: OffsetDateTime,
+    ) -> Result<Option<Vec<String>>, UseCaseError> {
+        let Departed {
+            workspace_id,
+            departure_id,
+            contact_id,
+        } = departed;
+        let today = clock::business_date(now);
+        let mut tx = self.pool.begin().await?;
+        request::hold(&mut tx, departed).await?;
+        let is_due: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT EXISTS (SELECT FROM {LEFT} WHERE l.workspace_id = $3 AND l.departure_id = $4 \
+             AND l.contact_id = $5 AND {IS_DUE})"
+        )))
+        .bind(original_term::left_before(today))
+        .bind(original_term::checked_until(now))
+        .bind(workspace_id)
+        .bind(departure_id)
+        .bind(contact_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if !is_due || copy_outside(&mut tx, departed).await? != *checked {
+            return Ok(None);
+        }
+        let deal_ids = lock_deals_of_person(&mut tx, workspace_id, contact_id).await?;
+        let own_ids = deals_of(&mut tx, workspace_id, contact_id).await?;
+        let closed_on =
+            last_closing(&mut tx, workspace_id, contact_id, &own_ids, Closings::Every).await?;
+        if closed_on.is_some_and(|day| today < retention::may_erase_from(day)) {
+            return Ok(None);
+        }
+        let document: Option<String> = sqlx::query_scalar(
+            "SELECT document FROM customers.contacts WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace_id)
+        .bind(contact_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        let hash = document.map(|number| document_hash(&self.encryption, workspace_id, &number));
+        let cause = Cause::Term;
+        let erased = erase(
+            &mut tx,
+            self.properties.as_ref(),
+            workspace_id,
+            contact_id,
+            &deal_ids,
+            cause,
+            now,
+        )
+        .await?;
+        sqlx::query(
+            "UPDATE customers.departure_contacts SET original_erased_at = $4, document_hash = \
+             CASE WHEN (left_at AT TIME ZONE 'America/Sao_Paulo')::date >= $6 THEN $5::bytea END \
+             WHERE workspace_id = $1 AND departure_id = $2 AND contact_id = $3",
+        )
+        .bind(workspace_id)
+        .bind(departure_id)
+        .bind(contact_id)
+        .bind(now)
+        .bind(hash)
+        .bind(found_since(today))
+        .execute(&mut *tx)
+        .await?;
+        let event = original_erased(workspace_id, contact_id, &erased)?;
+        outbox::publish(&mut tx, &event).await?;
+        tx.commit().await?;
+        Ok(Some(erased.storage_keys))
+    }
+
+    async fn shared_files(&self) -> Result<Vec<SharedFiles>, UseCaseError> {
+        let rows: Vec<(Uuid, Uuid)> = sqlx::query_as(
+            "SELECT DISTINCT t.workspace_id, t.deal_id FROM customers.departure_contacts l \
+             JOIN customers.deal_parties p ON p.workspace_id = l.workspace_id AND p.contact_id = l.contact_id \
+             JOIN customers.contact_documents t ON t.workspace_id = p.workspace_id AND t.deal_id = p.deal_id \
+             WHERE l.original_erased_at IS NOT NULL AND t.contact_id IS NULL AND t.deleted_at IS NULL \
+             AND NOT EXISTS (SELECT FROM customers.deal_parties o JOIN customers.contacts c \
+             ON c.workspace_id = o.workspace_id AND c.id = o.contact_id WHERE o.workspace_id = t.workspace_id \
+             AND o.deal_id = t.deal_id AND c.anonymized_at IS NULL) \
+             ORDER BY t.workspace_id, t.deal_id",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        let rows = rows.into_iter();
+        Ok(rows
+            .map(|(workspace_id, deal_id)| SharedFiles {
+                workspace_id,
+                deal_id,
+            })
+            .collect())
+    }
+
+    /// Only in the log: the agency reads the audit, and the day would tell when the last one arrived.
+    async fn erase_shared_files(
+        &self,
+        of: SharedFiles,
+        now: OffsetDateTime,
+    ) -> Result<Vec<String>, UseCaseError> {
+        let people = people_of("$2");
+        let mut tx = self.pool.begin().await?;
+        // Nobody joins the deal meanwhile.
+        sqlx::query("SELECT FROM customers.deals WHERE workspace_id = $1 AND id = $2 FOR UPDATE")
+            .bind(of.workspace_id)
+            .bind(of.deal_id)
+            .execute(&mut *tx)
+            .await?;
+        let gone: Vec<(Uuid, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "UPDATE customers.contact_documents t SET file_name = '', deleted_at = $3, updated_at = $3 \
+             WHERE t.workspace_id = $1 AND t.deal_id = $2 AND t.contact_id IS NULL AND t.deleted_at IS NULL \
+             AND NOT EXISTS (SELECT FROM customers.contacts c WHERE c.workspace_id = $1 \
+             AND c.id IN ({people}) AND c.anonymized_at IS NULL) \
+             AND NOT EXISTS (SELECT FROM customers.departure_files l LEFT JOIN customers.departure_packages k \
+             ON k.departure_id = l.departure_id AND k.contact_id = l.contact_id \
+             LEFT JOIN customers.arrivals a ON a.package_id = k.id \
+             WHERE l.workspace_id = $1 AND l.document_id = t.id \
+             AND (num_nonnulls(k.arrived_at, k.erased_at, k.documents_erased_on) = 0 OR a.missing_files <> '{{}}')) \
+             RETURNING t.id, t.storage_key"
+        )))
+        .bind(of.workspace_id)
+        .bind(of.deal_id)
+        .bind(now)
+        .fetch_all(&mut *tx)
+        .await?;
+        let (ids, storage_keys): (Vec<Uuid>, Vec<String>) = gone.into_iter().unzip();
+        sqlx::query(
+            "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND document_id = ANY ($2)",
+        )
+        .bind(of.workspace_id)
+        .bind(&ids)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        if !ids.is_empty() {
+            tracing::info!(workspace_id = %of.workspace_id, deal_id = %of.deal_id, document_ids = ?ids, "files of a deal of who left were erased by the term");
+        }
+        Ok(storage_keys)
+    }
+
+    async fn forget_answered_contests(&self) -> Result<(), UseCaseError> {
+        sqlx::query(
+            "UPDATE customers.departure_contests t SET reason = NULL \
+             WHERE t.answer IS NOT NULL AND t.reason IS NOT NULL AND EXISTS ( \
+             SELECT FROM customers.departure_contacts l JOIN customers.contacts c \
+             ON c.workspace_id = l.workspace_id AND (c.id = l.contact_id OR c.merged_into_id = l.contact_id) \
+             WHERE l.workspace_id = t.workspace_id AND l.original_erased_at IS NOT NULL \
+             AND (EXISTS (SELECT FROM customers.deal_parties p WHERE p.workspace_id = c.workspace_id \
+             AND p.deal_id = t.deal_id AND p.contact_id = c.id) \
+             OR EXISTS (SELECT FROM customers.activities gone WHERE gone.workspace_id = c.workspace_id \
+             AND gone.deal_id = t.deal_id AND gone.contact_id = c.id AND gone.kind = 'party_removed' \
+             AND gone.deleted_at IS NULL)))",
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+}

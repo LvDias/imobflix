@@ -86,6 +86,11 @@ pub fn answered_after_leaving_until(today: Date) -> Date {
     today + Duration::days(DAYS_TO_ANSWER_AFTER_LEAVING)
 }
 
+/// The last day for the agency to attach the written request, contested now.
+pub fn contested_attach_until(now: OffsetDateTime) -> Date {
+    clock::business_date(now) + Duration::days(DAYS_TO_ATTACH)
+}
+
 impl ErasureTerms {
     pub fn starting(now: OffsetDateTime, is_attached: bool) -> Self {
         Self {
@@ -105,7 +110,7 @@ impl ErasureTerms {
 
     pub fn contested(&self, now: OffsetDateTime) -> Self {
         Self {
-            attach_until: Some(clock::business_date(now) + Duration::days(DAYS_TO_ATTACH)),
+            attach_until: Some(contested_attach_until(now)),
             ..self.clone()
         }
     }

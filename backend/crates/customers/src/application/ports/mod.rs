@@ -12,4 +12,4 @@ pub use member_directory::{AccountPeople, Member, MemberDirectory};
 pub use owner_notice_mailer::{ErasureEmail, OwnerNoticeEmail, OwnerNoticeMailer};
 pub use password_check::PasswordCheck;
 pub use property_directory::{PropertyDirectory, RegisteredProperty};
-pub use waiting_mailer::{WaitingEmail, WaitingMailer};
+pub use waiting_mailer::{RequestEmail, WaitingEmail, WaitingMailer};

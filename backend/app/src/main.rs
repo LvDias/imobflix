@@ -29,8 +29,6 @@ mod spend_mailer;
 mod storage;
 mod terms_routes;
 mod uploads;
-// Nothing starts the notices of who waits yet.
-#[cfg(test)]
 mod waiting_mailer;
 
 use std::error::Error;
@@ -58,6 +56,7 @@ use crate::photo_space::EmailSpaceAlert;
 use crate::property_members::properties_context;
 use crate::spend_mailer::EmailSpendMailer;
 use crate::storage::PublicUrlStorage;
+use crate::waiting_mailer::EmailWaitingMailer;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
@@ -129,6 +128,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     let email_gateway = config.gateways.email.clone();
     let alert_email = config.auth.phone_code_budget.alert_email.clone();
+    let waiting_mailer = EmailWaitingMailer {
+        pool: pool.clone(),
+        email_gateway: config.gateways.email.clone(),
+        web_url: config.auth.web_url.clone(),
+        alert_email: alert_email.as_ref().map(|email| email.address().to_owned()),
+    };
     let auth = AuthContext::new(
         pool.clone(),
         config.auth,
@@ -156,6 +161,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         deal_stopped_after_days: 7,
         storage,
         site_form_limits: SiteFormLimits::default(),
+        departures: config.departures,
     };
     tokio::spawn(auth::send_notices(auth.clone()));
     tokio::spawn(auth::announce_terms(auth.clone()));
@@ -165,6 +171,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
     tokio::spawn(customers::send_owner_notices(
         customers.clone(),
         Arc::new(owner_notice_mailer),
+    ));
+    let waiting_mailer = Arc::new(waiting_mailer);
+    tokio::spawn(customers::deliver_packages(
+        customers.clone(),
+        waiting_mailer.clone(),
+    ));
+    tokio::spawn(customers::follow_departures(
+        customers.clone(),
+        waiting_mailer,
     ));
     let finance = FinanceContext::new(pool.clone(), Arc::new(AuthFinanceMembers(auth.clone())));
     tokio::spawn(finance::clean_up(finance.clone()));

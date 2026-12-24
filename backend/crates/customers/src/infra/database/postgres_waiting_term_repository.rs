@@ -202,7 +202,7 @@ mod tests {
 
     use super::*;
     use crate::application::ports::fakes::InMemoryMemberDirectory;
-    use crate::application::ports::{WaitingEmail, WaitingMailer};
+    use crate::application::ports::{RequestEmail, WaitingEmail, WaitingMailer};
     use crate::application::usecases::departure::wait::WaitForAccountsUseCase;
     use crate::infra::database::TheseManagers;
     use crate::test_support::{insert_contact, member};
@@ -238,6 +238,10 @@ mod tests {
             unreachable!("it goes out with the departure")
         }
 
+        async fn tell_of_request(&self, _: &RequestEmail) -> Result<(), UseCaseError> {
+            unreachable!("it goes out with the request")
+        }
+
         async fn send(&self, email: &WaitingEmail) -> Result<(), UseCaseError> {
             refuse(*self.refuses.lock().unwrap() != Refuses::Nobody)?;
             self.sent.lock().unwrap().push(email.clone());
@@ -248,6 +252,14 @@ mod tests {
             refuse(*self.refuses.lock().unwrap() == Refuses::Everybody)?;
             self.alerts.lock().unwrap().push(people);
             Ok(())
+        }
+
+        async fn alert_of_requests(&self, _: Date) -> Result<(), UseCaseError> {
+            unreachable!("it goes out with the requests")
+        }
+
+        async fn alert_of_originals(&self, _: Date) -> Result<(), UseCaseError> {
+            unreachable!("it goes out with the originals")
         }
     }
 

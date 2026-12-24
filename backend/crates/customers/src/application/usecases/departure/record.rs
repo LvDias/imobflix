@@ -97,10 +97,13 @@ impl DepartureRecordUseCase {
         actor: &Actor,
         key: SettlementKey,
         value: Fee,
+        replaces: Option<Uuid>,
     ) -> Result<(), UseCaseError> {
         authorize(actor, "customer:write")?;
         let value = above_zero(value)?;
-        self.records.record_commission(actor, key, value).await
+        self.records
+            .record_commission(actor, key, value, replaces)
+            .await
     }
 
     pub async fn answer_commission(

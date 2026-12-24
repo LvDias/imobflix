@@ -29,6 +29,7 @@ const waiting: ErasureRequest = {
   contact_id: "bia",
   contact_name: "Bia Inventada",
   is_contact_removed: false,
+  is_only_agency_copy: false,
   broker_id: "caio",
   requested_by_id: "ana",
   created_at: "2026-12-29T15:00:00Z",

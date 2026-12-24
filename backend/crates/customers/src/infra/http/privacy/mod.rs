@@ -211,7 +211,7 @@ async fn export_contact(
     operation_id = "previewAnonymization",
     params(("id" = Uuid, Path)),
     responses(
-        (status = 200, description = "What to show before confirming: the deals where there is another person", body = AnonymizationPreviewResponse),
+        (status = 200, description = "What to show before confirming: the deals where there is another person, and the other records of the same person", body = AnonymizationPreviewResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No customer:manage or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, or already anonymized", body = ErrorBody),

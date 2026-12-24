@@ -113,6 +113,13 @@ pub struct SharedDeal {
     pub is_removed: bool,
 }
 
+/// Another record with the same document. Nobody erases it together.
+pub struct SamePerson {
+    pub id: Uuid,
+    pub name: String,
+    pub is_removed: bool,
+}
+
 pub struct ExportedDeal {
     pub deal: Deal,
     pub stage: String,
@@ -196,6 +203,13 @@ pub struct RemovedContact {
     pub has_open_request: bool,
 }
 
+/// Where the departure of this person knows a customer who arrived in their individual account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ArrivedFrom {
+    pub departure_id: Uuid,
+    pub contact_id: Uuid,
+}
+
 #[async_trait]
 pub trait PrivacyRepository: Send + Sync {
     async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<Contact>, UseCaseError>;
@@ -242,6 +256,23 @@ pub trait PrivacyRepository: Send + Sync {
         scope: Scope,
         id: Uuid,
     ) -> Result<Vec<SharedDeal>, UseCaseError>;
+
+    /// Also the removed ones, whose data is still stored.
+    async fn list_same_person(
+        &self,
+        scope: Scope,
+        id: Uuid,
+    ) -> Result<Vec<SamePerson>, UseCaseError>;
+
+    /// Only what this person left, also of records merged into this one, and nothing of how the agency
+    /// is now. None while a closed deal keeps the customer here.
+    async fn list_arrived_from(
+        &self,
+        scope: Scope,
+        user_id: Uuid,
+        id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<Vec<ArrivedFrom>, UseCaseError>;
 
     async fn anonymize(
         &self,

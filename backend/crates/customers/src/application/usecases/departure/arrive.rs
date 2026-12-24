@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use shared_kernel::{Storage, UseCaseError};
@@ -19,8 +20,26 @@ pub struct ArriveUseCase {
 
 impl ArriveUseCase {
     pub async fn handle(&self, now: OffsetDateTime) -> Result<(), UseCaseError> {
+        // Someone may have thousands of customers waiting.
+        let mut accounts = HashMap::new();
         for arriving in self.arrivals.waiting().await? {
-            if let Err(error) = self.arrive(arriving, now).await {
+            let user_id = arriving.user_id;
+            let account = match accounts.get(&user_id) {
+                Some(known) => *known,
+                None => {
+                    let found = self.members.individual_account_of(user_id).await;
+                    let account = found.unwrap_or_else(|error| {
+                        tracing::error!(%user_id, %error, "the account of who left was not read, will run again");
+                        None
+                    });
+                    accounts.insert(user_id, account);
+                    account
+                }
+            };
+            let Some(workspace_id) = account else {
+                continue;
+            };
+            if let Err(error) = self.arrive(arriving, workspace_id, now).await {
                 let departure_id = arriving.departed.departure_id;
                 tracing::error!(%departure_id, %error, "a customer who left did not arrive, will run again");
             }
@@ -28,11 +47,12 @@ impl ArriveUseCase {
         Ok(())
     }
 
-    async fn arrive(&self, arriving: Arriving, now: OffsetDateTime) -> Result<(), UseCaseError> {
-        let account = self.members.individual_account_of(arriving.user_id).await?;
-        let Some(workspace_id) = account else {
-            return Ok(());
-        };
+    async fn arrive(
+        &self,
+        arriving: Arriving,
+        workspace_id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
         let folder = arriving.departed.departure_id;
         let mut files = Vec::new();
         for file in self.arrivals.files(arriving).await? {
@@ -152,13 +172,15 @@ mod tests {
             arrived: Mutex::default(),
         });
         let storage = Arc::new(storage);
+        let members = Arc::new(members);
 
         let arrive = ArriveUseCase {
             arrivals: arrivals.clone(),
-            members: Arc::new(members),
+            members: members.clone(),
             storage: storage.clone(),
         };
         arrive.handle(clock::now()).await.unwrap();
+        assert_eq!(members.accounts_read(), 2, "once for each person");
 
         let arrived = arrivals.arrived.lock().unwrap();
         let [(package_id, workspace_id, files)] = &arrived[..] else {

@@ -39,6 +39,7 @@ async fn app(pool: &PgPool, storage: Arc<InMemoryStorage>) -> Router {
         storage,
         properties: crate::test_support::no_properties(),
         site_form_limits: Default::default(),
+        departures: Default::default(),
     })
 }
 
@@ -288,7 +289,7 @@ async fn a_form_opened_before_the_erasure_cannot_write_the_text_back(pool: PgPoo
     assert_eq!(status, 200);
     assert_eq!(
         preview["data"],
-        json!({ "deals_with_other_people": [], "properties": [], "contest_until": null })
+        json!({ "deals_with_other_people": [], "properties": [], "contest_until": null, "same_person": [], "arrived_from": [] })
     );
     let name = json!({ "name": ana.data().name });
     assert_eq!(send(&app, &manager, "POST", &anonymize, name).await.0, 204);

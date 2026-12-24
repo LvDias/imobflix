@@ -55,6 +55,7 @@ async fn app(pool: &PgPool, members: &[(Uuid, &Member)]) -> Router {
         passwords: Arc::new(crate::application::ports::fakes::FakePasswordCheck),
         properties: crate::test_support::no_properties(),
         site_form_limits: Default::default(),
+        departures: Default::default(),
         pool: pool.clone(),
         encryption: encryption(),
         members: Arc::new(directory),

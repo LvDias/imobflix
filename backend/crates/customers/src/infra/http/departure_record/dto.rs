@@ -50,6 +50,12 @@ struct MyDepartureDto {
     held_deals: i64,
     commissions_to_answer: i64,
     without_commission: i64,
+    /// Requests of customers that this person has not answered.
+    open_requests: i64,
+    /// The nearest last day to answer one that erases: after it, without an answer, the data is erased. Null when no term runs.
+    #[serde(serialize_with = "iso_date::option::serialize")]
+    #[schema(value_type = Option<String>, format = Date)]
+    requests_until: Option<Date>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -249,6 +255,8 @@ impl From<DepartureView> for MyDepartureDto {
             held_deals: summary.held_deals,
             commissions_to_answer: summary.commissions_to_answer,
             without_commission: summary.without_commission,
+            open_requests: summary.open_requests,
+            requests_until: summary.requests_until,
         }
     }
 }
@@ -326,11 +334,14 @@ fn commission(body: FeeBody) -> Result<Fee, UseCaseError> {
 #[derive(Deserialize, ToSchema)]
 pub struct RecordCommissionBody {
     commission: FeeBody,
+    /// The one the page showed, null when there was none.
+    #[schema(required = true)]
+    replaces_id: Option<Uuid>,
 }
 
 impl RecordCommissionBody {
-    pub fn into_value(self) -> Result<Fee, UseCaseError> {
-        commission(self.commission)
+    pub fn into_parts(self) -> Result<(Fee, Option<Uuid>), UseCaseError> {
+        Ok((commission(self.commission)?, self.replaces_id))
     }
 }
 

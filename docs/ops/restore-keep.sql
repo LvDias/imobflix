@@ -89,6 +89,110 @@ BEGIN
     EXECUTE format('INSERT INTO %1$s (%2$s) SELECT %2$s FROM was_%1$s w WHERE %3$s', target, names, condition);
 END $$;
 
+-- Answers with the rows of the backup where the current database would answer: what the script copies stays as it was.
+CREATE PROCEDURE pg_temp.keep_backup(target text, condition text)
+LANGUAGE plpgsql AS $$
+DECLARE
+    names text;
+    then_name text := split_part(target, '.', 2) || '_then';
+BEGIN
+    EXECUTE format('ALTER FOREIGN TABLE was_%s RENAME TO %I', target, then_name);
+    EXECUTE format('CREATE TABLE was_%s AS SELECT * FROM was_customers.%I', target, then_name);
+    SELECT string_agg(quote_ident(t.attname), ', ') INTO names
+      FROM pg_attribute t JOIN pg_attribute s ON s.attname = t.attname AND s.attrelid = ('was_' || target)::regclass
+     WHERE t.attrelid = target::regclass AND t.attnum > 0 AND NOT t.attisdropped AND t.attgenerated = ''
+       AND s.attnum > 0 AND NOT s.attisdropped;
+    EXECUTE format('DELETE FROM was_%s w WHERE %s', target, condition);
+    EXECUTE format('INSERT INTO was_%1$s (%2$s) SELECT %2$s FROM %1$s w WHERE %3$s', target, names, condition);
+END $$;
+
+-- Who arrived after the backup and whose copy the agency erased by the term: what waits for the broker comes from
+-- the package of the backup, or else from the original there. With neither, or when they or somebody of their deals
+-- asked to be erased since, a person decides. Whose own request nobody answered yet only has the package, to be asked again. Who was erased or removed in the individual account is not here.
+CREATE TEMP TABLE by_the_term (departure_id uuid, contact_id uuid, comes_from text) ON COMMIT DROP;
+CREATE TEMP TABLE files_again (id uuid) ON COMMIT DROP;
+DO $$ BEGIN
+    IF to_regclass('customers.arrivals') IS NULL OR to_regclass('was_customers.broker_requests') IS NULL
+       OR NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('was_customers.departure_contacts') AND attname = 'original_erased_at') THEN
+        RETURN;
+    END IF;
+    CREATE TEMP TABLE people_of_deals ON COMMIT DROP AS
+    SELECT p.deal_id, coalesce(c.merged_into_id, c.id) AS contact_id
+      FROM (SELECT deal_id, contact_id FROM was_customers.deal_parties
+            UNION SELECT deal_id, contact_id FROM was_customers.activities WHERE kind = 'party_removed') p
+      JOIN was_customers.contacts c ON c.id = p.contact_id;
+    CREATE TEMP TABLE asked_to_be_erased ON COMMIT DROP AS
+    SELECT contact_id, answer IS NULL OR answer = 'contested' AS may_wait FROM was_customers.departure_requests
+     WHERE kind = 'erasure' AND (answer IN ('done', 'expired') OR copy_erased_at IS NOT NULL)
+    UNION SELECT contact_id, false FROM was_customers.broker_requests WHERE kind = 'erasure'
+    UNION SELECT contact_id, false FROM was_customers.departure_packages WHERE erased_at IS NOT NULL
+    -- By the agency itself.
+    UNION SELECT coalesce(w.merged_into_id, w.id), false FROM was_customers.contacts w JOIN customers.contacts b ON b.id = w.id
+     WHERE w.anonymized_at IS NOT NULL AND b.anonymized_at IS NULL AND NOT EXISTS (
+           SELECT 1 FROM was_customers.departure_contacts l
+            WHERE l.contact_id = coalesce(w.merged_into_id, w.id) AND l.original_erased_at IS NOT NULL);
+    INSERT INTO by_the_term
+    SELECT l.departure_id, l.contact_id, CASE
+           WHEN l.contact_id IN (SELECT contact_id FROM asked_to_be_erased WHERE NOT may_wait) OR EXISTS (
+                SELECT 1 FROM people_of_deals mine JOIN people_of_deals other ON other.deal_id = mine.deal_id
+                  JOIN asked_to_be_erased asked ON asked.contact_id = other.contact_id
+                 WHERE mine.contact_id = l.contact_id AND other.contact_id <> l.contact_id) THEN 'nowhere'
+           WHEN EXISTS (SELECT 1 FROM customers.departure_packages k WHERE k.id = p.id AND k.content IS NOT NULL) THEN 'package'
+           WHEN l.contact_id IN (SELECT contact_id FROM asked_to_be_erased) THEN 'nowhere'
+           WHEN EXISTS (
+                SELECT 1 FROM customers.departure_contacts b JOIN customers.contacts c ON c.id = b.contact_id
+                 WHERE b.departure_id = l.departure_id AND b.contact_id = l.contact_id
+                   AND b.left_at IS NOT NULL AND c.anonymized_at IS NULL) THEN 'original'
+           ELSE 'nowhere' END
+      FROM was_customers.departure_contacts l
+      JOIN was_customers.departure_packages p ON p.departure_id = l.departure_id AND p.contact_id = l.contact_id
+      JOIN was_customers.arrivals w ON w.package_id = p.id
+      JOIN was_customers.contacts there ON there.id = w.contact_id
+      JOIN was_customers.contacts kept ON kept.id = coalesce(there.merged_into_id, there.id)
+     WHERE l.original_erased_at IS NOT NULL AND kept.anonymized_at IS NULL AND kept.deleted_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM customers.arrivals a WHERE a.package_id = p.id);
+
+    CREATE TEMP TABLE packages_again ON COMMIT DROP AS
+    SELECT k.* FROM customers.departure_packages k JOIN by_the_term t USING (departure_id, contact_id) WHERE t.comes_from = 'package';
+    CREATE TEMP TABLE package_files_again ON COMMIT DROP AS
+    SELECT f.* FROM customers.departure_package_files f JOIN packages_again k ON k.id = f.package_id;
+    CREATE TEMP TABLE package_fields_again ON COMMIT DROP AS
+    SELECT f.* FROM customers.departure_package_fields f JOIN packages_again k ON k.id = f.package_id;
+    CREATE TEMP TABLE package_deals_again ON COMMIT DROP AS
+    SELECT d.* FROM customers.departure_package_deals d WHERE d.content IS NOT NULL AND EXISTS (
+        SELECT 1 FROM packages_again k JOIN people_of_deals p ON p.contact_id = k.contact_id
+         WHERE k.departure_id = d.departure_id AND p.deal_id = d.deal_id);
+    INSERT INTO files_again SELECT id FROM package_files_again WHERE storage_key IS NOT NULL;
+
+    IF EXISTS (SELECT 1 FROM by_the_term WHERE comes_from = 'original') THEN
+        CREATE TEMP TABLE contacts_again ON COMMIT DROP AS
+        SELECT c.id FROM customers.contacts c JOIN by_the_term t ON t.contact_id = coalesce(c.merged_into_id, c.id)
+         WHERE t.comes_from = 'original';
+        CREATE TEMP TABLE deals_again ON COMMIT DROP AS
+        SELECT d.id FROM customers.deals d WHERE d.transferred_at IS NOT NULL
+           AND d.id IN (SELECT deal_id FROM customers.deal_parties WHERE contact_id IN (SELECT id FROM contacts_again));
+        CREATE TEMP TABLE leads_again ON COMMIT DROP AS
+        SELECT id FROM customers.leads WHERE contact_id IN (SELECT id FROM contacts_again);
+        INSERT INTO files_again
+        SELECT f.document_id FROM customers.departure_files f JOIN customers.contact_documents d ON d.id = f.document_id
+         WHERE f.contact_id IN (SELECT id FROM contacts_again) AND d.deleted_at IS NULL;
+        CALL pg_temp.keep_backup('customers.contacts', 'w.id IN (SELECT id FROM contacts_again)');
+        CALL pg_temp.keep_backup('customers.contact_data_facts', 'w.contact_id IN (SELECT id FROM contacts_again)');
+        CALL pg_temp.keep_backup('customers.leads', 'w.id IN (SELECT id FROM leads_again)');
+        CALL pg_temp.keep_backup('customers.lead_submissions', 'w.lead_id IN (SELECT id FROM leads_again)');
+        CALL pg_temp.keep_backup('customers.follow_ups', 'w.contact_id IN (SELECT id FROM contacts_again)');
+        CALL pg_temp.keep_backup('customers.deals', 'w.id IN (SELECT id FROM deals_again)');
+        CALL pg_temp.keep_backup('customers.deal_checklist_items', 'w.deal_id IN (SELECT id FROM deals_again)');
+        CALL pg_temp.keep_backup('customers.activities',
+            'w.contact_id IN (SELECT id FROM contacts_again) OR (w.contact_id IS NULL AND w.deal_id IN (SELECT id FROM deals_again))');
+        CALL pg_temp.keep_backup('customers.contact_documents',
+            'w.contact_id IN (SELECT id FROM contacts_again) OR (w.contact_id IS NULL AND w.deal_id IN (SELECT id FROM deals_again))');
+        CALL pg_temp.keep_backup('customers.departure_contacts', 'w.contact_id IN (SELECT id FROM contacts_again)');
+        CALL pg_temp.keep_backup('customers.departure_fields', 'w.contact_id IN (SELECT id FROM contacts_again)');
+        CALL pg_temp.keep_backup('customers.departure_files', 'w.contact_id IN (SELECT id FROM contacts_again)');
+    END IF;
+END $$;
+
 CREATE TEMP TABLE edited_contacts ON COMMIT DROP AS
 SELECT t.id FROM customers.contacts t JOIN was_customers.contacts w ON w.id = t.id
  WHERE w.version <> t.version AND w.deleted_at IS NULL AND w.transferred_at IS NULL;
@@ -295,6 +399,12 @@ DO $$ BEGIN
             DELETE FROM customers.departure_packages;
             DELETE FROM customers.departure_follow_ups;
         END IF;
+        IF to_regclass('customers.broker_requests') IS NOT NULL THEN
+            DELETE FROM customers.broker_requests;
+        END IF;
+        IF to_regclass('customers.departure_requests') IS NOT NULL THEN
+            DELETE FROM customers.departure_requests;
+        END IF;
         IF to_regclass('customers.departure_settlements') IS NOT NULL THEN
             DELETE FROM customers.departure_contests;
             DELETE FROM customers.departure_commissions;
@@ -320,6 +430,9 @@ END $$;
 CALL pg_temp.replace_rows('customers.departure_settlements');
 CALL pg_temp.replace_rows('customers.departure_commissions');
 CALL pg_temp.replace_rows('customers.departure_contests');
+-- What a customer asked for: an erasure already asked for goes on, also of one the backup does not have.
+CALL pg_temp.replace_rows('customers.departure_requests');
+CALL pg_temp.replace_rows('customers.broker_requests');
 CALL pg_temp.replace_rows('customers.departure_follow_ups', 'w.follow_up_id IN (SELECT id FROM customers.follow_ups)');
 -- Whole, also of a customer the backup does not have: the package does not depend on the original.
 CALL pg_temp.replace_rows('customers.departure_packages');
@@ -328,19 +441,41 @@ CALL pg_temp.replace_rows('customers.departure_package_fields');
 CALL pg_temp.replace_rows('customers.departure_package_deals');
 -- Whoever was told stays told, and the documents erased at the end of the term stay erased.
 CALL pg_temp.replace_rows('customers.departure_wait_emails');
--- A customer who arrived after the backup is not in the individual account any more: the copy and the arrival
--- run again, from the original in the agency. Not of who was erased or removed there: the empty package stays.
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM by_the_term WHERE comes_from = 'package') THEN
+        DELETE FROM customers.departure_packages WHERE id IN (SELECT id FROM packages_again);
+        INSERT INTO customers.departure_packages SELECT * FROM packages_again;
+        INSERT INTO customers.departure_package_files SELECT * FROM package_files_again;
+        INSERT INTO customers.departure_package_fields SELECT * FROM package_fields_again;
+        INSERT INTO customers.departure_package_deals AS now SELECT * FROM package_deals_again
+            ON CONFLICT (departure_id, deal_id) DO UPDATE SET content = coalesce(now.content, excluded.content);
+    END IF;
+END $$;
+-- A customer who arrived after the backup is not in the individual account any more: the arrival runs again, from
+-- the package of the backup when the original is gone, and after another copy when it is still in the agency.
+-- Not of who was erased or removed there, nor of who has nowhere to come from: the empty package stays.
 DO $$ BEGIN
     IF to_regclass('customers.arrivals') IS NOT NULL THEN
         UPDATE customers.arrivals a SET missing_files = '{}'
           FROM customers.contacts c WHERE c.id = a.contact_id AND c.anonymized_at IS NOT NULL;
         IF to_regclass('was_customers.arrivals') IS NOT NULL THEN
+            WITH again AS (
             DELETE FROM customers.departure_packages p WHERE p.arrived_at IS NOT NULL
                AND NOT EXISTS (SELECT 1 FROM customers.arrivals a WHERE a.package_id = p.id)
                AND NOT EXISTS (
                 SELECT 1 FROM was_customers.arrivals w JOIN was_customers.contacts c ON c.id = w.contact_id
                   JOIN was_customers.contacts kept ON kept.id = coalesce(c.merged_into_id, c.id)
-                 WHERE w.package_id = p.id AND (kept.anonymized_at IS NOT NULL OR kept.deleted_at IS NOT NULL));
+                 WHERE w.package_id = p.id AND (kept.anonymized_at IS NOT NULL OR kept.deleted_at IS NOT NULL))
+               AND NOT EXISTS (
+                SELECT 1 FROM by_the_term t
+                 WHERE t.departure_id = p.departure_id AND t.contact_id = p.contact_id AND t.comes_from = 'nowhere')
+            RETURNING p.departure_id, p.contact_id)
+            -- They had read that there was no term: until the new arrival there is one, and it starts now.
+            UPDATE customers.departure_requests r SET answer_until = current_date + 10, answer_at_most = NULL, told_at = NULL, next_tell_at = NULL
+              FROM (SELECT * FROM again
+                    UNION ALL SELECT departure_id, contact_id FROM by_the_term WHERE comes_from = 'package') again
+             WHERE r.departure_id = again.departure_id AND r.contact_id = again.contact_id
+               AND r.kind = 'erasure' AND r.answer IS NULL;
         END IF;
         DELETE FROM customers.departure_package_deals k WHERE k.content IS NULL
            AND NOT EXISTS (SELECT 1 FROM customers.deals d WHERE d.id = k.arrived_as);
@@ -456,6 +591,10 @@ SELECT 'deal of a broker who left, created after the backup', w.deal_id FROM was
 UNION ALL
 SELECT 'file of a broker who left, sent after the backup', w.document_id FROM was_customers.departure_files w
  WHERE NOT EXISTS (SELECT 1 FROM customers.contact_documents t WHERE t.id = w.document_id)
+UNION ALL
+SELECT 'customer who arrived in an individual account and has nowhere to come from', contact_id FROM by_the_term WHERE comes_from = 'nowhere'
+UNION ALL
+SELECT 'file of a customer who arrives again, to put back', id FROM files_again
 UNION ALL
 SELECT 'customer edited after the backup', id FROM edited_contacts
 UNION ALL

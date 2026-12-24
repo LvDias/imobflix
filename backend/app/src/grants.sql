@@ -58,7 +58,7 @@ GRANT SELECT, INSERT, UPDATE (contact_id, previous_value, seen_at, emailed_on)
 GRANT SELECT, INSERT, UPDATE (contact_id, reason, status, contest_until, contested_at, contested_by_member_id, contest_reason,
     attach_until, term_told_at, attachment_key, attachment_sha256, attached_at, attached_by_member_id,
     retained_until, closed_at, cancelled_by_member_id, question_since, question_told_on,
-    closing_refused_at, closing_refused_by_member_id)
+    closing_refused_at, closing_refused_by_member_id, departed_at, agreed_at)
     ON customers.erasure_requests TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (confirmed_at, confirmed_by_member_id) ON customers.erasure_closings TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (attempts, next_attempt_at, sent_at) ON customers.erasure_request_emails TO imobflix_app;
@@ -74,12 +74,16 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON customers.contact_data_facts TO imobflix
 GRANT SELECT, INSERT ON customers.departures, customers.departure_contacts, customers.departure_fields,
     customers.departure_files, customers.departure_deals TO imobflix_app;
 GRANT UPDATE (told_at, tell_attempts, next_tell_at) ON customers.departures TO imobflix_app;
-GRANT UPDATE (left_at) ON customers.departure_contacts TO imobflix_app;
+GRANT UPDATE (left_at, original_erased_at, document_hash) ON customers.departure_contacts TO imobflix_app;
 GRANT UPDATE (status, ended_as, ended_at) ON customers.departure_deals TO imobflix_app;
 GRANT SELECT, INSERT ON customers.departure_settlements, customers.departure_commissions,
     customers.departure_contests TO imobflix_app;
 GRANT UPDATE (answer, answered_at) ON customers.departure_commissions TO imobflix_app;
 GRANT UPDATE (reason, answer, answered_at, answered_by_member_id) ON customers.departure_contests TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (customer_name, note, answer, answered_at, contest_reason, copy_erased_at, told_at,
+    tell_attempts, next_tell_at, waits_for_hold, answer_until, answer_at_most) ON customers.departure_requests TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (customer_name, note, told_on, answer, answered_at, answered_by_member_id, answered_by_user_id,
+    refuse_reason, waits_for_copy) ON customers.broker_requests TO imobflix_app;
 GRANT DELETE ON customers.departure_fields, customers.departure_files TO imobflix_app;
 GRANT SELECT, INSERT ON customers.departure_follow_ups TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (content, arrived_at, erased_at, told_days, refused_since, warned_on,

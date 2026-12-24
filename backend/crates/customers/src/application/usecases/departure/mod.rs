@@ -1,13 +1,17 @@
 pub mod arrival_card;
 pub mod arrive;
+pub mod broker_request;
 pub mod clean_up;
 pub mod copy;
 pub mod customer;
 pub mod customers;
+pub mod erase_originals;
 pub mod expire;
 pub mod preview;
 pub mod record;
 pub mod release;
+pub mod request;
+pub mod settle_requests;
 pub mod tell;
 pub mod wait;
 
