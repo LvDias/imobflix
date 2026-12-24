@@ -12,6 +12,17 @@ Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:*
 - **The registry number is protected like a CPF:** with it anyone can get the owner's data at the registry office.
 - **Anonymizing the only owner erases almost everything about the property;** with another owner, the property stays as it is without that person. [confirmar]
 
+## 2026-12-23 — Limits and invitations of who left
+
+Asked by the Maestro; the values were chosen by the developer of the task, and are reversible:
+
+- **Invitations.** Whoever is removed, or gets a role that cannot invite, has the pending invitations they sent in that account cancelled at once. Who stays may invite the person again.
+- **Files a day:** 200 per person and 1.000 per account. Customer files, profile photo and CRECI card count together. The limit of the account must be the larger, so that one colleague does not stop the other.
+- **Files at the same time:** 8 in the whole API and 3 per person, because each may take 20 MB of memory. The count lives in the process: with two copies of the API, each has its own.
+- **Wrong codes of the second step:** 20 a day, besides 5 in 15 minutes. After that the second step waits until midnight, and the notice by e-mail tells the person to change the password.
+- **Sign-up in progress:** a new password ends it, and signing in opens it again. Cookies from before the deploy end too.
+- **Account name:** a site address is refused even without `www`. "S/A", "J.R." and "S.A." stay valid, so a slash or an initial alone is not refused.
+
 ## 2026-12-23 — Rule of the agency (T4)
 
 **Assumed by the Maestro; Luan may revisit:**

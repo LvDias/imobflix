@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use shared_kernel::{UseCaseError, clock};
 
+use crate::application::pending_flow::SECOND_STEP;
 use crate::application::ports::Secrets;
 use crate::application::repositories::traits::{TwoFactorRepository, UserRepository};
-use crate::application::second_step;
 use crate::application::session_starter::{SessionStarter, StartedSession};
 use crate::application::two_factor_codes::TwoFactorCodes;
 use crate::enterprise::entities::{PersonEvent, PersonEventKind, SecondFactor};
@@ -51,12 +51,12 @@ impl VerifySecondStepUseCase {
         request: VerifySecondStepRequest,
     ) -> Result<VerifySecondStepResponse, UseCaseError> {
         let now = clock::now();
-        let user_id = second_step::read(self.secrets.as_ref(), &request.token, now)?;
+        let user_id = SECOND_STEP.read(self.secrets.as_ref(), &request.token, now)?;
         let user = self
             .user_repository
             .find_by_id(user_id)
             .await?
-            .filter(|user| second_step::is_bound_to(self.secrets.as_ref(), &request.token, user))
+            .filter(|user| SECOND_STEP.is_bound_to(self.secrets.as_ref(), &request.token, user))
             .ok_or(UseCaseError::Unauthorized)?;
         let two_factor = self
             .two_factor_repository
@@ -98,7 +98,6 @@ mod tests {
     use time::Duration;
 
     use super::*;
-    use crate::application::pending_flow::SECOND_STEP;
     use crate::application::usecases::two_factor::fixture::Fixture;
     use crate::enterprise::entities::NoticeKind;
 
@@ -133,14 +132,14 @@ mod tests {
         let now = clock::now();
         let expired = fixture.second_step_token(now - SECOND_STEP.lifetime);
         let valid = fixture.second_step_token(now - SECOND_STEP.lifetime + Duration::MINUTE);
-        let unbound = SECOND_STEP.issue(fixture.secrets.as_ref(), fixture.user.id(), now);
-        let old_password = second_step::issue(
+        let (unbound, _) = valid.rsplit_once('.').unwrap();
+        let old_password = SECOND_STEP.issue(
             fixture.secrets.as_ref(),
             &fixture.user_with("fake:old"),
             now,
         );
 
-        for token in ["", "a.b", &expired, &unbound, &old_password, &valid[1..]] {
+        for token in ["", "a.b", &expired, unbound, &old_password, &valid[1..]] {
             assert!(matches!(
                 fixture.try_verify(token, &code).await.err(),
                 Some(UseCaseError::Unauthorized)
