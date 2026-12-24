@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::{Plan, version_of, who_leaves};
 use crate::application::ports::MemberDirectory;
 use crate::application::repositories::traits::{DepartureDeal, DepartureRepository};
-use crate::enterprise::entities::{DealFate, HoldFact, HoldReason, still_counts};
+use crate::enterprise::entities::{ContestReason, DealFate, HoldFact, HoldReason, still_counts};
 use crate::enterprise::value_objects::StageKind;
 
 /// The page never grows with the account: the totals say the rest.
@@ -58,12 +58,6 @@ pub struct HeldCustomer {
     pub name: String,
     pub other_deals: Vec<DealShown>,
     pub other_deals_total: usize,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ContestReason {
-    Lost,
-    LeftDocumentation,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -252,7 +246,7 @@ fn held_deal(deal: &DepartureDeal, facts: &[HoldFact]) -> HeldDeal {
 }
 
 /// Someone else ended what would hold it, in the last 30 days.
-fn contestable(deal: &DepartureDeal, today: Date) -> Option<ContestableDeal> {
+pub fn contestable(deal: &DepartureDeal, today: Date) -> Option<ContestableDeal> {
     let is_lost = deal.at_departure.stage == StageKind::Lost;
     if deal.at_departure.is_removed || deal.at_departure.stage == StageKind::Closed {
         return None;

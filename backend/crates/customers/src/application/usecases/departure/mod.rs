@@ -55,8 +55,8 @@ pub struct HoldShown {
 }
 
 impl HoldShown {
-    pub fn new(until: Date, member_id: Uuid, members: &[Member]) -> Self {
-        let broker = members.iter().find(|member| member.id == member_id);
+    pub fn new(until: Date, user_id: Uuid, members: &[Member]) -> Self {
+        let broker = members.iter().find(|member| member.user_id == user_id);
         Self {
             until,
             broker_name: broker.map(|member| member.name.clone()),

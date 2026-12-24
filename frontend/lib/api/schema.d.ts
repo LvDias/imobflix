@@ -4369,6 +4369,13 @@ export interface components {
             /** @description Closing it, marking it lost or releasing it takes a customer out of the agency: warn, and send confirms_departure. */
             customer_leaves: boolean;
             /**
+             * @description Marking it lost, releasing it or the end of the term takes the deal out of the agency, also when the customer
+             *     stays for another held deal: warn, and send confirms_departure. Closing never does.
+             */
+            deal_leaves: boolean;
+            /** @description The customers of this deal who leave the agency when its hold ends. */
+            leaving_contact_ids: string[];
+            /**
              * Format: date
              * @description The last day the deal can close. The day after, it is not held any more.
              */
@@ -4394,6 +4401,11 @@ export interface components {
             /** Format: uuid */
             contact_id: string;
             is_main: boolean;
+            /**
+             * Format: date
+             * @description When this customer left the agency with the broker who brought them. Null for everybody else.
+             */
+            left_on?: string | null;
             name: string;
             role: components["schemas"]["PartyRoleDto"];
             whatsapp?: string | null;
@@ -5268,7 +5280,7 @@ export interface components {
         };
         /** @description text is required for the reason other, and refused for the rest */
         LoseDealBody: {
-            /** @description Only while a broker who left holds the deal, and hold.customer_leaves is true: the reader was told that the customer leaves the agency. Without it, 422 and nothing changes. */
+            /** @description Only while a broker who left holds the deal, and hold.customer_leaves or hold.deal_leaves is true: the reader was told what leaves the agency. Without it, 422 and nothing changes. */
             confirms_departure?: boolean | null;
             reason: components["schemas"]["LossReasonDto"];
             text?: string | null;
@@ -6267,7 +6279,7 @@ export interface components {
             data: components["schemas"]["RegisteredStatementDto"];
         };
         ReleaseDealBody: {
-            /** @description Needed when hold.customer_leaves is true: the reader was told that the customer leaves the agency. */
+            /** @description Needed when hold.customer_leaves or hold.deal_leaves is true: the reader was told what leaves the agency. */
             confirms_departure?: boolean | null;
             /** Format: int64 */
             version: number;
@@ -11276,7 +11288,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description A customer leaves and confirms_departure did not come */
+            /** @description The deal or a customer leaves and confirms_departure did not come */
             422: {
                 headers: {
                     [name: string]: unknown;

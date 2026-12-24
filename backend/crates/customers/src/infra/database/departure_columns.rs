@@ -80,10 +80,22 @@ const DECIDED: &[Decided] = &[
         stays: "closed_on closing_id contract_url created_at deleted_at description external_reference fee_cents fee_percentage id position possible_duplicate transferred_at updated_at version workspace_id",
     },
     Decided {
+        table: "departure_commissions",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "amount_cents answer answered_at deal_id departure_id id percentage recorded_at recorded_by_member_id workspace_id",
+    },
+    Decided {
         table: "departure_contacts",
         goes: "",
         goes_on_a_condition: "",
         stays: "contact_id departure_id left_at workspace_id",
+    },
+    Decided {
+        table: "departure_contests",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "amount_cents answer answered_at answered_by_member_id contested_at deal_id departure_id percentage reason workspace_id",
     },
     Decided {
         table: "departure_deals",
@@ -133,6 +145,12 @@ const DECIDED: &[Decided] = &[
         goes: "",
         goes_on_a_condition: "",
         stays: "arrived_at checked_at contact_id content departure_id documents_erased_on erased_at erased_blocks id refused_since told_days warned_on workspace_id",
+    },
+    Decided {
+        table: "departure_settlements",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "contestable_as contestable_on deal_id departure_id property_title takes_commission was_seen workspace_id",
     },
     Decided {
         table: "departure_wait_emails",

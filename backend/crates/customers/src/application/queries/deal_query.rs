@@ -123,6 +123,7 @@ pub struct PartyDetail {
     pub name: String,
     /// None when this customer left with a broker.
     pub whatsapp: Option<WhatsApp>,
+    pub left_on: Option<Date>,
     pub version: i64,
     pub first_contact_on: Date,
     pub identity: PartyIdentity,
@@ -151,14 +152,18 @@ pub struct DealDetail {
 }
 
 /// The deal stays because of a broker who left the agency.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DealHold {
     /// The last day.
     pub until: Date,
-    /// The one who left.
-    pub member_id: Uuid,
+    /// The person who left, who may have come back with another membership.
+    pub user_id: Uuid,
     /// Ending the hold takes a customer out of the agency: no other deal holds them.
     pub customer_leaves: bool,
+    /// The ones of this deal among them.
+    pub leaving_contact_ids: Vec<Uuid>,
+    /// Ending the hold, but for closing the deal, takes the deal out of the agency.
+    pub deal_leaves: bool,
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]

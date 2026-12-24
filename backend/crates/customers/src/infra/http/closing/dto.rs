@@ -51,7 +51,7 @@ pub struct LoseDealBody {
     reason: LossReasonDto,
     #[schema(max_length = 2000)]
     text: Option<String>,
-    /// Only while a broker who left holds the deal, and hold.customer_leaves is true: the reader was told that the customer leaves the agency. Without it, 422 and nothing changes.
+    /// Only while a broker who left holds the deal, and hold.customer_leaves or hold.deal_leaves is true: the reader was told what leaves the agency. Without it, 422 and nothing changes.
     confirms_departure: Option<bool>,
 }
 

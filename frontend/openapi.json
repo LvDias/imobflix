@@ -5252,7 +5252,7 @@
             }
           },
           "422": {
-            "description": "A customer leaves and confirms_departure did not come",
+            "description": "The deal or a customer leaves and confirms_departure did not come",
             "content": {
               "application/json": {
                 "schema": {
@@ -24579,7 +24579,9 @@
         "type": "object",
         "required": [
           "until",
-          "customer_leaves"
+          "customer_leaves",
+          "leaving_contact_ids",
+          "deal_leaves"
         ],
         "properties": {
           "broker_name": {
@@ -24592,6 +24594,18 @@
           "customer_leaves": {
             "type": "boolean",
             "description": "Closing it, marking it lost or releasing it takes a customer out of the agency: warn, and send confirms_departure."
+          },
+          "deal_leaves": {
+            "type": "boolean",
+            "description": "Marking it lost, releasing it or the end of the term takes the deal out of the agency, also when the customer\nstays for another held deal: warn, and send confirms_departure. Closing never does."
+          },
+          "leaving_contact_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The customers of this deal who leave the agency when its hold ends."
           },
           "until": {
             "type": "string",
@@ -24678,6 +24692,14 @@
           },
           "is_main": {
             "type": "boolean"
+          },
+          "left_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When this customer left the agency with the broker who brought them. Null for everybody else."
           },
           "name": {
             "type": "string"
@@ -27965,7 +27987,7 @@
               "boolean",
               "null"
             ],
-            "description": "Only while a broker who left holds the deal, and hold.customer_leaves is true: the reader was told that the customer leaves the agency. Without it, 422 and nothing changes."
+            "description": "Only while a broker who left holds the deal, and hold.customer_leaves or hold.deal_leaves is true: the reader was told what leaves the agency. Without it, 422 and nothing changes."
           },
           "reason": {
             "$ref": "#/components/schemas/LossReasonDto"
@@ -31883,7 +31905,7 @@
               "boolean",
               "null"
             ],
-            "description": "Needed when hold.customer_leaves is true: the reader was told that the customer leaves the agency."
+            "description": "Needed when hold.customer_leaves or hold.deal_leaves is true: the reader was told what leaves the agency."
           },
           "version": {
             "type": "integer",
