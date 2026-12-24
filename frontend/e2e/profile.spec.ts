@@ -336,6 +336,16 @@ for (const width of [360, 1280]) {
       await expect(button).toBeInViewport();
     });
 
+    test("shows why when the click leaves the focus on the content around the button", async ({ page }) => {
+      const { release } = await sendFromTheEnd(page);
+      const content = page.locator("#conteudo");
+      await content.evaluate((element) => element.focus({ preventScroll: true }));
+      release();
+      await expect(failure(page)).toBeVisible();
+      await expect.poll(() => isUncovered(failure(page))).toBe(true);
+      await expect(content).toBeFocused();
+    });
+
     test("leaves alone who scrolled away from the button", async ({ page }) => {
       const { button, release } = await sendFromTheEnd(page);
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
