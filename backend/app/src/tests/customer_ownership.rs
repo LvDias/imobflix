@@ -51,7 +51,7 @@ pub(super) async fn agency(pool: &PgPool) -> (Uuid, [Person; 3]) {
     (workspace_id, people)
 }
 
-async fn member_of(pool: &PgPool, person: &Person) -> Uuid {
+pub(super) async fn member_of(pool: &PgPool, person: &Person) -> Uuid {
     sqlx::query_scalar("SELECT id FROM auth.members WHERE user_id = $1")
         .bind(person.user_id)
         .fetch_one(pool)
