@@ -14,3 +14,13 @@ services:
       AGENCY_CREATION_ENABLED: "true"
     ports: !override
       - "127.0.0.1:${AGENCY_API_PORT:-8081}:8080"
+  # One more, out of reach of every page and test: `startRoutines` starts it again to run what the API does every hour.
+  api-routines:
+    extends:
+      file: compose.dev.yml
+      service: api
+    container_name: !reset null
+    image: imobflix-api:e2e
+    networks: !override
+      default: {}
+    ports: !reset []

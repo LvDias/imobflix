@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { cpf, handOver, read, register, team, type Member } from "./agency";
-import { databaseDump, newCpf } from "./stack";
+import { ask as askToErase, noticesOf, runRoutines } from "./erasure";
+import { databaseDump, moveTerm, newCpf } from "./stack";
 import {
   address,
   button,
@@ -18,7 +19,6 @@ import {
   type Schemas,
 } from "./test";
 
-type Notice = Schemas["OwnerNoticeDto"];
 type Deal = Schemas["DealDto"];
 
 test.describe.configure({ timeout: 180_000 });
@@ -27,7 +27,6 @@ const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }
 const noLongerSeen = "Cliente que você não atende mais";
 const theWarning = /^Os valores anteriores somem se o cliente/;
 
-const noticesOf = ({ context }: Member) => get<Notice[]>(context, "/owner-notices?per_page=100");
 const unseenBy = async ({ context }: Member) =>
   (await call<Schemas["OwnerNoticeListResponse"]>(context, "GET", "/owner-notices?unseen=true")).body.meta.total;
 
@@ -143,9 +142,10 @@ test("who brought a customer is told what others did to it, and keeps the contac
     await expect(page.getByText(/Avisos novos/)).toHaveCount(0);
   });
 
-  await test.step("anonymizing erases what was kept", async () => {
+  await test.step("erasing the customer erases what was kept", async () => {
     expect(keptInDatabase(bia.id)).toBe(2);
-    await send(ana.context, "POST", `/contacts/${bia.id}/anonymize`, { name: "Bia Trocada" });
+    moveTerm(await askToErase(ana, bia.id), "contest_until", "yesterday");
+    await runRoutines({ davi, caio });
     expect(keptInDatabase(bia.id)).toBe(0);
     const left = JSON.stringify(await noticesOf(bruno));
     for (const value of [email, bia.whatsapp, repeated.whatsapp, "Bia"]) expect(left).not.toContain(value);
@@ -344,7 +344,7 @@ test("the link of the e-mail opens its account only after asking, and marks noth
   await edit(ana, here.id, { profession: "Arquiteta" });
   await open(linked);
   const there = await register(bruno, "Beto da Segunda");
-  await edit({ context: elisa, id: "", name: "" }, there.id, { profession: "Arquiteto" });
+  await edit({ ...second, context: elisa, id: "" }, there.id, { profession: "Arquiteto" });
   await open(first!.id);
 
   const page = await bruno.context.newPage();

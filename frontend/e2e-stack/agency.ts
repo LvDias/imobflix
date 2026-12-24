@@ -1,19 +1,19 @@
 import type { BrowserContext } from "@playwright/test";
-import { call, get, joinAccount, newPhone, send, signUpAgency, type Schemas } from "./test";
+import { call, get, joinAccount, newPhone, send, signUpAgency, type Person, type Schemas } from "./test";
 
 export type Contact = Schemas["ContactDto"];
 export type Failure = Schemas["ErrorBody"];
-export type Member = { context: BrowserContext; id: string; name: string };
+export type Member = { context: BrowserContext; id: string } & Pick<Person, "name" | "email" | "password">;
 
 export const cpf = (value: string) => ({ document: { type: "cpf", value } });
 
 /** An agency with Ana, who owns it, Davi, who administers it, and the brokers Bruno and Caio. */
 export async function team(context: BrowserContext, newContext: () => Promise<BrowserContext>) {
   const owner = await signUpAgency(context, "Ana");
-  const people = [{ context, name: owner.name }];
+  const people: Omit<Member, "id">[] = [{ ...owner, context }];
   for (const [name, role] of [["Davi", "admin"], ["Bruno", "broker"], ["Caio", "broker"]] as const) {
     const own = await newContext();
-    people.push({ context: own, name: (await joinAccount(context, own, name, role)).name });
+    people.push({ ...(await joinAccount(context, own, name, role)), context: own });
   }
   const members = await get<Schemas["MemberDto"][]>(context, "/members?per_page=100");
   const [ana, davi, bruno, caio] = people.map(

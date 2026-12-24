@@ -21,6 +21,29 @@ export const resetSignUpsOfTheIp = () =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-qc",
     "DELETE FROM auth.rate_limits WHERE scope IN ('sign_ups_per_ip', 'codes_per_ip')");
 
+/**
+ * Moves every date of one request to erase back, as if its clock alone had gone on: the day named is then today or
+ * yesterday. Nobody else in the stack notices, and no test repeats how many days a term has.
+ */
+export function moveTerm(requestId: string, term: "contest_until" | "attach_until", to: "today" | "yesterday") {
+  const dates = ["contest_until", "attach_until"].map((name) => `${name} = ${name} - gap.days`);
+  const instants = ["created_at", "contested_at", "attached_at"].map((name) => `${name} = ${name} - make_interval(days => gap.days)`);
+  const today = "(now() AT TIME ZONE 'America/Sao_Paulo')::date";
+  const moved = docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-tAc",
+    `UPDATE customers.erasure_requests r SET ${[...dates, ...instants].join(", ")}
+     FROM (SELECT id, ${term} - ${today} + ${to === "yesterday" ? 1 : 0} AS days FROM customers.erasure_requests) gap
+     WHERE r.id = gap.id AND gap.id = '${requestId}' AND gap.days IS NOT NULL RETURNING r.id`);
+  expect(moved, `${term} of ${requestId}`).toContain(requestId);
+}
+
+/** Only this date, so that the request has something to be told and the latest `contest_until` of all. */
+export const endAttachTermToday = (requestId: string) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-qc",
+    `UPDATE customers.erasure_requests SET attach_until = (now() AT TIME ZONE 'America/Sao_Paulo')::date WHERE id = '${requestId}'`);
+
+/** The routines of the API run when it starts, and then every hour. This one serves nobody, so it may start again. */
+export const startRoutines = () => docker("restart", "-t", "5", `${project}-api-routines-1`);
+
 export const databaseDump = () =>
   docker("exec", `${project}-postgres-1`, "pg_dump", "-U", "imobflix", "--data-only", "--inserts", "imobflix");
 
