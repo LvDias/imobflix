@@ -592,7 +592,7 @@ describe("a property whose owner was anonymized", () => {
     expect(screen.getByText("Venda · Apartamento · Goiânia")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Editar|Mudar situação/ })).not.toBeInTheDocument();
     const rows = await within(await section("Histórico")).findAllByRole("listitem");
-    expect(rows[0]).toHaveTextContent("Situação alterada de Disponível para Fora do mercado");
+    expect(rows[0]).toHaveTextContent("Situação alterada de Disponível para Fora do mercadoAutor não disponível, 23/12/2026 14:05");
     expect(rows[1]).toHaveTextContent("Proprietários alterados. Matrícula alterada");
   });
 });

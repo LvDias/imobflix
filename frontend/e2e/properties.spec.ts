@@ -313,6 +313,9 @@ test("the pages kept hidden behind a record never take its focus", async ({ page
   await page.route(new RegExp(`/api/properties/${id(2)}$`), (route) =>
     route.fulfill({ json: { data: { ...record, id: id(2), title: "Casa, Setor Bueno" } } }),
   );
+  await page.route(new RegExp(`/api/properties/${id(2)}/(owners|registry-number)$`), (route) =>
+    route.fulfill({ json: { data: { property_version: 1, owners: [], masked: null } } }),
+  );
   await page.route(new RegExp(`/api/properties/${id(2)}/history`), (route) =>
     route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 } } }),
   );
