@@ -342,3 +342,18 @@ pub async fn reply_to(
         last_day,
     }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::encryption;
+
+    #[test]
+    fn the_same_document_in_two_accounts_keeps_values_that_do_not_match() {
+        let [one, other] = [Uuid::now_v7(), Uuid::now_v7()];
+        let of = |workspace_id, number| document_hash(&encryption(), workspace_id, number);
+        assert_eq!(of(one, "52998224725"), of(one, "52998224725"));
+        assert_ne!(of(one, "52998224725"), of(other, "52998224725"));
+        assert_ne!(of(one, "52998224725"), of(one, "11144477735"));
+    }
+}

@@ -14,7 +14,9 @@ use uuid::Uuid;
 use crate::application::audit::contact_anonymized;
 use crate::application::ports::Member;
 use crate::application::ports::fakes::{InMemoryLimits, InMemoryMemberDirectory};
-use crate::application::repositories::traits::{AnonymizeResult, Erased, PrivacyRepository};
+use crate::application::repositories::traits::{
+    AnonymizeResult, Erased, PrivacyRepository, ShownToErase,
+};
 use crate::application::scope::Scope;
 use crate::context::CustomersContext;
 use crate::infra::database::PostgresPrivacyRepository;
@@ -442,7 +444,14 @@ async fn a_repeated_action_brings_back_no_text_of_an_anonymized_customer(pool: P
         encryption(),
         crate::test_support::no_properties(),
     )
-    .anonymize(everything, ana.id(), "Ana Inventada", clock::now(), &audit)
+    .anonymize(
+        everything,
+        ana.id(),
+        "Ana Inventada",
+        &ShownToErase::default(),
+        clock::now(),
+        &audit,
+    )
     .await
     .unwrap();
     assert!(matches!(erased, AnonymizeResult::Anonymized(_)));
