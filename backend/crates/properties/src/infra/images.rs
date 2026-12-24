@@ -32,10 +32,14 @@ impl PhotoPreparer for WebpPreparer {
         let source = Cursor::new(file.into_bytes());
         match photo_type {
             PhotoType::Jpg => prepare(JpegDecoder::new(source)),
-            PhotoType::Png => prepare(PngDecoder::with_limits(source, limits(MAX_HEADER_BYTES))),
+            PhotoType::Png => prepare(open_png(source)),
             PhotoType::Webp => prepare(WebPDecoder::new(source)),
         }
     }
+}
+
+fn open_png(source: Cursor<Vec<u8>>) -> ImageResult<PngDecoder<Cursor<Vec<u8>>>> {
+    PngDecoder::with_limits(source, limits(MAX_HEADER_BYTES))
 }
 
 fn limits(max_bytes: u64) -> Limits {
@@ -378,8 +382,7 @@ pub mod tests {
             .unwrap();
         assert!(sent.len() < 1024 * 1024);
 
-        let opened = PngDecoder::with_limits(Cursor::new(&sent), limits(MAX_HEADER_BYTES));
-        if let Ok(mut decoder) = opened {
+        if let Ok(mut decoder) = open_png(Cursor::new(sent.clone())) {
             assert_eq!(decoder.icc_profile().unwrap(), None);
         }
         if let Ok(versions) = WebpPreparer.prepare(sent) {
