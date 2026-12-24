@@ -26,6 +26,7 @@ import { RecordSection, SectionJump } from "@/features/customers/shared/componen
 import { ApiError } from "@/lib/api/client";
 import { useContact, useContactWrites, type Contact } from "../api/use-contacts";
 import { useContactTimeline } from "../api/use-record";
+import { ArrivalCard } from "./arrival-card";
 import { ContactTags } from "./contact-tags";
 import { AddressSection, ContactSection, DocumentsSection, PersonalSection, ProfileSection } from "./data-sections";
 import { ErasureNotices } from "./erasure-notices";
@@ -127,6 +128,10 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
   const timeline = useContactTimeline(contact.id);
   const canSeeDocuments = useCanSeeDocuments();
   const contactId = contact.id;
+  const mergeFrom =
+    PrivacyActions && canMerge
+      ? (other: { id: string; name: string }, opener: HTMLElement) => setMergeWith({ ...other, opener })
+      : undefined;
 
   useEffect(() => {
     document.getElementById(window.location.hash.slice(1))?.focus();
@@ -151,11 +156,9 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
   return (
     <AskErasureProvider brokerId={contact.origin?.owner_id ?? undefined} headingRef={titleRef}>
       <FollowUpProvider source={source} fixed={{ contact: { id: contactId, name: contact.name } }}>
+        <ArrivalCard contact={contact} onMerge={mergeFrom} />
         <ErasureNotices contactId={contactId} />
-        <RepeatedNotice
-          contact={contact}
-          onMerge={PrivacyActions && canMerge ? (other, opener) => setMergeWith({ ...other, opener }) : undefined}
-        />
+        <RepeatedNotice contact={contact} onMerge={mergeFrom} />
         <SectionJump sections={[...data, followUps, deals, ...(canSeeDocuments ? [files] : []), history, privacy]} />
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_auto_1fr] lg:items-start">
           <div className="min-w-0 space-y-6">

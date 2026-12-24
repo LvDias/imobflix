@@ -20,7 +20,7 @@ type Change = Origin["changed_by_others"][number];
 
 const notKept = "Não há mais um valor seu guardado para este dado. Ele fica disponível por 30 dias.";
 
-function dataName(block: DataBlock, contact: Contact) {
+export function dataName(block: DataBlock, contact: Contact) {
   if (block === "document") return `o ${documentLabels[taxDocumentType(contact)]}`;
   return {
     name: contact.contact_type === "company" ? "o nome da empresa" : "o nome",

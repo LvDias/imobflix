@@ -350,3 +350,25 @@ describe("new customer", () => {
     await waitFor(() => expect(button).toHaveFocus());
   });
 });
+
+describe("Clientes que chegaram", () => {
+  it("lists only them, with the mark, and goes back to everybody", async () => {
+    open("?chegada=pendentes");
+    // Table and cards.
+    expect(await screen.findAllByText("Chegou agora")).toHaveLength(2);
+    expect(asked[0].get("arrival")).toBe("pending");
+    await userEvent.click(screen.getByRole("button", { name: "Ver todos os clientes" }));
+    expect(search()).toHaveFocus();
+    await waitFor(() => expect(asked.at(-1)?.has("arrival")).toBe(false));
+    await waitFor(() => expect(screen.queryByText("Chegou agora")).not.toBeInTheDocument());
+    expect(screen.queryByText("Clientes que chegaram")).not.toBeInTheDocument();
+  });
+
+  it("does not mark who a search by document found, because it does not use the filter", async () => {
+    open("?chegada=pendentes");
+    await screen.findAllByText("Chegou agora");
+    await userEvent.type(search(), "529.982.247-25{Enter}");
+    expect(await screen.findAllByText("Caio Exemplo")).not.toHaveLength(0);
+    expect(screen.queryByText("Chegou agora")).not.toBeInTheDocument();
+  });
+});

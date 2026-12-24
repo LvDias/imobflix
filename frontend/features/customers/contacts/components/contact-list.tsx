@@ -1,5 +1,7 @@
+import { PackageOpen } from "lucide-react";
 import Link from "next/link";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDay } from "@/features/customers/shared/components/dates";
@@ -9,7 +11,17 @@ import { ContactTags, ProfileBadges } from "./contact-tags";
 
 const missing = <span className="text-muted-foreground">Não informado</span>;
 
-export function ContactList({ contacts, caption }: { contacts: ContactSummary[]; caption: string }) {
+const arrivedNow = <StatusBadge status={{ label: "Chegou agora", icon: PackageOpen, tone: "muted" }} />;
+
+export function ContactList({
+  contacts,
+  caption,
+  arrived = false,
+}: {
+  contacts: ContactSummary[];
+  caption: string;
+  arrived?: boolean;
+}) {
   return (
     <>
       <Card className="hidden py-0 md:block">
@@ -32,6 +44,7 @@ export function ContactList({ contacts, caption }: { contacts: ContactSummary[];
                   <Link href={`/clientes/${id}`} className="line-clamp-2 text-primary underline wrap-anywhere">
                     {name}
                   </Link>
+                  {arrived && arrivedNow}
                 </TableCell>
                 <TableCell className="tabular-nums">{formatInternationalPhone(whatsapp)}</TableCell>
                 <TableCell className="hidden min-w-40 whitespace-normal wrap-anywhere xl:table-cell">{email ?? missing}</TableCell>
@@ -63,6 +76,7 @@ export function ContactList({ contacts, caption }: { contacts: ContactSummary[];
               >
                 <span className="line-clamp-2 wrap-anywhere">{name}</span>
               </Link>
+              {arrived && arrivedNow}
               <p className="text-sm tabular-nums">{formatInternationalPhone(whatsapp)}</p>
               <ContactTags profiles={profiles} labels={labels} />
             </Card>

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import {
+  ArrivalsBlock,
   BirthdaysBlock,
   FirstCustomer,
   NoticesBlock,
@@ -26,6 +27,7 @@ export default function Page() {
   const start = (
     <>
       <ErasuresBlock />
+      <ArrivalsBlock />
       <RequestsBlock />
       <NoticesBlock />
       <FirstCustomer>
