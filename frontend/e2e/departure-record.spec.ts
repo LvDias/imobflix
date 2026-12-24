@@ -119,7 +119,10 @@ test("an answer that is late leaves the sheet of another deal open, with what wa
   await page.getByRole("button", { name: "Registrar comissão: Davi T." }).click();
   await typeCommission(page, "200,00");
   release();
-  await expect(page.getByText("Comissão registrada.", { exact: true })).toBeVisible();
+  const notice = page.getByText("Comissão registrada.", { exact: true });
+  await expect(notice).toBeVisible();
+  // A sheet that closes stays for a moment: it is only sure to be open once the notice is gone.
+  await expect(notice).toBeHidden({ timeout: 15_000 });
   await expect(page.getByRole("dialog", { name: "Registrar comissão" })).toBeVisible();
   await expect(page.getByLabel("Valor em reais")).toHaveValue("200,00");
 });
