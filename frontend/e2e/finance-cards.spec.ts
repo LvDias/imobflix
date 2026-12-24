@@ -180,3 +180,26 @@ test("undoing the payment by keyboard returns the button to pay", async ({ page 
   await expect(page.getByRole("button", { name: "Registrar pagamento" })).toBeVisible();
   await expect(heading(page, "janeiro")).toBeFocused();
 });
+
+for (const [width, height] of [[320, 44], [360, 44], [1280, 36]]) {
+  test(`the action of a notice has ${height}px and fits with a long text at ${width}px`, async ({ page }) => {
+    await visit(page, view, width);
+    await page.getByRole("button", { name: "Registrar pagamento" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Registrar pagamento" }).click();
+    const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Fatura paga" });
+    const action = notice.getByRole("button", { name: "Paguei menos" });
+    await expect(action).toBeInViewport({ ratio: 1 });
+    await notice.locator("[data-title]").evaluate((title) => {
+      title.textContent = "Fatura paga. 128 lançamentos efetivados, e este texto é longo para ocupar mais de uma linha.";
+    });
+    const [outer, text, button] = await Promise.all(
+      [notice, notice.locator("[data-title]"), action].map(async (part) => (await part.boundingBox())!),
+    );
+    expect(button.height).toBe(height);
+    expect(outer.x).toBeGreaterThanOrEqual(0);
+    expect(outer.x + outer.width).toBeLessThanOrEqual(width);
+    expect(text.x + text.width).toBeLessThanOrEqual(button.x);
+    expect(button.x + button.width).toBeLessThanOrEqual(outer.x + outer.width);
+    expect(button.y + button.height).toBeLessThanOrEqual(outer.y + outer.height);
+  });
+}
