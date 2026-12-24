@@ -4142,6 +4142,8 @@ export interface components {
             departure_id: string;
             /** Format: uuid */
             id: string;
+            /** @description Only with place left, and only for an erasure. The term already erased the copy of the agency, and the person is still an owner of a property, or gave an authorization, there: done takes them out of these too, and the record has no page to open. */
+            is_copy_erased: boolean;
             /** @description Without an answer for 10 days. Nothing is erased because of it. */
             is_late: boolean;
             kind: components["schemas"]["CustomerRequestKindDto"];
@@ -9744,7 +9746,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Recorded, once. done to an erasure cannot be undone: of who left it erases only the copy of the agency, now or as soon as the package is checked and no closed deal keeps it; of who is held it erases everything, in the next run of the routine, without a term to contest */
+            /** @description Recorded, once. done to an erasure cannot be undone: of who left it erases only what the agency has, with their properties and authorizations, also after the term erased its copy (is_copy_erased), now or as soon as the package is checked and no closed deal keeps it; of who is held it erases everything, in the next run of the routine, without a term to contest */
             204: {
                 headers: {
                     [name: string]: unknown;

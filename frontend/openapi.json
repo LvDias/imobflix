@@ -1272,7 +1272,7 @@
         },
         "responses": {
           "204": {
-            "description": "Recorded, once. done to an erasure cannot be undone: of who left it erases only the copy of the agency, now or as soon as the package is checked and no closed deal keeps it; of who is held it erases everything, in the next run of the routine, without a term to contest"
+            "description": "Recorded, once. done to an erasure cannot be undone: of who left it erases only what the agency has, with their properties and authorizations, also after the term erased its copy (is_copy_erased), now or as soon as the package is checked and no closed deal keeps it; of who is held it erases everything, in the next run of the routine, without a term to contest"
           },
           "401": {
             "description": "Not logged in",
@@ -24995,6 +24995,7 @@
           "contact_id",
           "customer_name",
           "place",
+          "is_copy_erased",
           "kind",
           "recorded_on",
           "is_late"
@@ -25022,6 +25023,10 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "is_copy_erased": {
+            "type": "boolean",
+            "description": "Only with place left, and only for an erasure. The term already erased the copy of the agency, and the person is still an owner of a property, or gave an authorization, there: done takes them out of these too, and the record has no page to open."
           },
           "is_late": {
             "type": "boolean",

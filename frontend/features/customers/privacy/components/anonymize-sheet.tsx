@@ -201,6 +201,8 @@ function AnonymizeForm({
           if (failed) return { text: failed, show: () => setUntold(failed) };
           wasSent = true;
           setTold(true);
+          // The box leaves the screen, and what is not there cannot make the sheet ask before closing.
+          form.resetField("tells_agency");
         }
         const { retention } = await anonymizeContact(contact.id, name, preview);
         if (retention) {
