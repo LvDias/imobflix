@@ -50,7 +50,7 @@ async fn going_back_reopens_nothing_that_was_closed_since_the_backup(pool: PgPoo
 }
 
 /// The command of the guide for when the current database cannot be read.
-fn close_what_nobody_can_check() -> &'static str {
+pub(super) fn close_what_nobody_can_check() -> &'static str {
     command_of(GUIDE)
 }
 
@@ -69,7 +69,7 @@ fn command_of(guide: &str) -> &str {
     &guide[start..end]
 }
 
-fn command_between(start: &str, end: &str) -> &'static str {
+pub(super) fn command_between(start: &str, end: &str) -> &'static str {
     let start = BACKUP.find(start).unwrap();
     &BACKUP[start..start + BACKUP[start..].find(end).unwrap()]
 }
