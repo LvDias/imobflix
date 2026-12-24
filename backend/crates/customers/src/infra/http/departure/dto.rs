@@ -247,12 +247,15 @@ pub struct DepartureCustomerListResponse {
 }
 
 #[derive(Serialize, ToSchema)]
-#[schema(description = "closed_deals stay in the agency, and the person keeps these two facts")]
+#[schema(
+    description = "closed_deals stay in the agency, and the person keeps these two facts. The first 20: closed_deals_total counts all"
+)]
 struct DepartureCustomerDto {
     id: Uuid,
     name: String,
     deals: usize,
     closed_deals: Vec<DepartureClosedDealDto>,
+    closed_deals_total: usize,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -272,6 +275,7 @@ impl From<ListDepartureCustomersResponse> for DepartureCustomerListResponse {
                 id: customer.id,
                 name: customer.name,
                 deals: customer.deals,
+                closed_deals_total: customer.closed_deals_total,
                 closed_deals: customer
                     .closed_deals
                     .into_iter()

@@ -3893,9 +3893,10 @@ export interface components {
             has_mixed_deal: boolean;
             stays: components["schemas"]["StayingItemDto"][];
         };
-        /** @description closed_deals stay in the agency, and the person keeps these two facts */
+        /** @description closed_deals stay in the agency, and the person keeps these two facts. The first 20: closed_deals_total counts all */
         DepartureCustomerDto: {
             closed_deals: components["schemas"]["DepartureClosedDealDto"][];
+            closed_deals_total: number;
             deals: number;
             /** Format: uuid */
             id: string;

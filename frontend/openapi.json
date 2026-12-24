@@ -21970,12 +21970,13 @@
       },
       "DepartureCustomerDto": {
         "type": "object",
-        "description": "closed_deals stay in the agency, and the person keeps these two facts",
+        "description": "closed_deals stay in the agency, and the person keeps these two facts. The first 20: closed_deals_total counts all",
         "required": [
           "id",
           "name",
           "deals",
-          "closed_deals"
+          "closed_deals",
+          "closed_deals_total"
         ],
         "properties": {
           "closed_deals": {
@@ -21983,6 +21984,10 @@
             "items": {
               "$ref": "#/components/schemas/DepartureClosedDealDto"
             }
+          },
+          "closed_deals_total": {
+            "type": "integer",
+            "minimum": 0
           },
           "deals": {
             "type": "integer",

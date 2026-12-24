@@ -9,6 +9,8 @@ use crate::application::ports::MemberDirectory;
 use crate::application::repositories::traits::{DepartureContact, DepartureRepository};
 use crate::enterprise::entities::DealFate;
 
+const SHOWN_CLOSED_DEALS: usize = 20;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DepartureGroup {
     Goes,
@@ -22,6 +24,7 @@ pub struct DepartureCustomer {
     /// The deals the reader opens that have the same end as the customer.
     pub deals: usize,
     pub closed_deals: Vec<(Option<String>, Date)>,
+    pub closed_deals_total: usize,
 }
 
 pub struct ListDepartureCustomersResponse {
@@ -84,6 +87,15 @@ fn customer(plan: &Plan, group: DepartureGroup, contact: &DepartureContact) -> D
         DepartureGroup::Goes => DealFate::Goes,
         DepartureGroup::Stays => DealFate::StaysOfTheAgency,
     };
+    let closed = plan
+        .deals
+        .iter()
+        .filter(|(deal, fate)| {
+            *fate == DealFate::StaysClosed
+                && deal.is_seen
+                && of_this(deal.main_contact_id, &deal.contact_ids)
+        })
+        .filter_map(|(deal, _)| Some((deal.property_title.clone(), deal.closed_on?)));
     DepartureCustomer {
         id: contact.id,
         name: contact.name.clone(),
@@ -96,15 +108,7 @@ fn customer(plan: &Plan, group: DepartureGroup, contact: &DepartureContact) -> D
                     && deal.main_contact_id == Some(contact.id)
             })
             .count(),
-        closed_deals: plan
-            .deals
-            .iter()
-            .filter(|(deal, fate)| {
-                *fate == DealFate::StaysClosed
-                    && deal.is_seen
-                    && of_this(deal.main_contact_id, &deal.contact_ids)
-            })
-            .filter_map(|(deal, _)| Some((deal.property_title.clone(), deal.closed_on?)))
-            .collect(),
+        closed_deals_total: closed.clone().count(),
+        closed_deals: closed.take(SHOWN_CLOSED_DEALS).collect(),
     }
 }
