@@ -1,15 +1,16 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
-import { toast } from "sonner";
+import { toast, type ExternalToast } from "sonner";
 import { z } from "zod";
 import { ErrorState } from "@/components/shared/error-state";
 import { focusOnMount, isTermsOutdated } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheet, FormSheetFooter, isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, isUnconfirmed, lateText, useLateFailure } from "@/components/shared/form-sheet";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { passwordAgain, requiredField } from "@/components/shared/messages";
 import { PasswordField } from "@/components/shared/password-field";
@@ -58,6 +59,28 @@ const schema = z.object({
 
 const unconfirmed = (isRemoved?: boolean) =>
   `Não deu para confirmar se o pedido foi enviado. Confira ${isRemoved ? "em Pedidos para apagar dados" : "na ficha"} antes de tentar de novo.`;
+const anotherCustomer = "É do cliente que você abriu antes, não do que está na tela.";
+
+// The answer arrived on another page, where it would seem to be about the customer on screen. It never says the name.
+function noticeElsewhere(description: string, openRecord?: () => void): ExternalToast {
+  const { classNames, action: close } = lastingNotice;
+  const said = `${description} ${anotherCustomer}`.trim();
+  if (!openRecord) return { ...lastingNotice, description: said };
+  return {
+    description: said,
+    duration: Infinity,
+    action: { label: "Abrir ficha", onClick: openRecord },
+    cancel: close,
+    // Two buttons beside the text would leave it a few letters wide on a phone: they go below it.
+    classNames: {
+      actionButton: `${classNames.actionButton} ml-0!`,
+      cancelButton: classNames.actionButton,
+      toast: "flex-wrap!",
+      content: "grow basis-[calc(100%-2rem)]!",
+    },
+  };
+}
+
 // The API refuses another request without the document after one that was contested and did not erase.
 const needsDocument = (requests: ErasureRequest[]) =>
   requests.some(({ status, contested_at }) => contested_at && (status === "fallen" || status === "cancelled"));
@@ -169,6 +192,7 @@ function AskForm({
   onDone: (id: string) => void;
 }) {
   const id = useId();
+  const router = useRouter();
   const { ask } = useErasureWrites();
   const saidLate = useLateFailure(unconfirmed(isRemoved));
   const [failure, setFailure] = useState<Error>();
@@ -183,7 +207,12 @@ function AskForm({
   const { contest_until } = preview;
   const afterTerm = contest_until ? "dessa data" : "do prazo";
 
+  const recordPath = `/clientes/${contact.id}`;
+  const openRecord = isRemoved ? undefined : () => router.push(recordPath);
+
   const submit = form.handleSubmit(async ({ reason, file, current_password }) => {
+    const askedOn = window.location.pathname;
+    const hasLeft = () => ![askedOn, recordPath].includes(window.location.pathname);
     setFailure(undefined);
     if (fileRequired && !file) {
       form.setError("file", { message: "Escolha o arquivo." }, { shouldFocus: true });
@@ -199,17 +228,34 @@ function AskForm({
       if (retained) {
         if (shownElement(`#${openingId}`)) onRetained(retained);
         else {
-          toast.error("Nada foi pedido: um negócio fechado guarda estes dados.", {
-            ...lastingNotice,
-            description:
-              "“Pedir para apagar dados” não foi feito. A resposta chegou depois que você fechou ou saiu da página.",
-          });
+          const description =
+            "“Pedir para apagar dados” não foi feito. A resposta chegou depois que você fechou ou saiu da página.";
+          toast.error(
+            "Nada foi pedido: um negócio fechado guarda estes dados.",
+            hasLeft() ? noticeElsewhere(description, openRecord) : { ...lastingNotice, description },
+          );
         }
         return;
       }
-      toast.success("Pedido enviado. Nada foi apagado ainda.");
+      toast.success(
+        "Pedido enviado. Nada foi apagado ainda.",
+        hasLeft()
+          ? {
+              description: anotherCustomer,
+              duration: 10_000,
+              ...(openRecord && { action: { label: "Abrir ficha", onClick: openRecord } }),
+              classNames: lastingNotice.classNames,
+            }
+          : undefined,
+      );
       if (requestId && document.getElementById(openingId)) onDone(requestId);
     } catch (error) {
+      if (error instanceof Error && hasLeft()) {
+        const isLost = isUnconfirmed(error);
+        const description = isLost ? "" : "O envio de “Pedir para apagar dados” falhou depois que você saiu da página.";
+        toast.error(isLost ? unconfirmed(isRemoved) : lateText(error), noticeElsewhere(description, openRecord));
+        return;
+      }
       if (saidLate(error) || !(error instanceof Error)) return;
       form.setValue("current_password", "");
       if (isTermsOutdated(error)) form.setError("current_password", { message: passwordAgain });
