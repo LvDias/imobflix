@@ -38,7 +38,7 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const isUnread = reads && (!loaded || mustRead);
   const checking = isUnread && query.isFetching;
   const rootRef = useRef<HTMLFormElement>(null);
-  const { failure, isDelivered, attempt, finish } = useEnding({ dealId: deal.id, undone: "O negócio não foi marcado como perdido", rootRef, onFinished });
+  const { failure, attempt, finish } = useEnding({ dealId: deal.id, undone: "O negócio não foi marcado como perdido", rootRef, onFinished });
   const form = useForm<z.input<typeof lossSchema>, unknown, z.output<typeof lossSchema>>({
     resolver: zodResolver(lossSchema),
     defaultValues: { reason: "", text: "" },
@@ -70,6 +70,7 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
         isRefused = isLeavingRefusal(error);
         return isRefused || showFieldFailure(form, error);
       },
+      hold,
     );
     if (isRefused) {
       setWasRefused(true);
@@ -124,7 +125,7 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
         </p>
       )}
       <FormSheetFooter
-        dirty={isDirty && !isDelivered}
+        dirty={isDirty}
         destructive={Boolean(leaving)}
         describedBy={leaving && warningId}
         pending={isSubmitting || checking}
