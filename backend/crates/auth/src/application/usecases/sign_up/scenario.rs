@@ -60,6 +60,7 @@ pub fn request() -> RegisterSignUpRequest {
         marketing_consent: false,
         marketing_consent_version: "0.1".into(),
         ip: "192.0.2.1".into(),
+        invitation: None,
     }
 }
 
