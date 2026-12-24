@@ -26,8 +26,11 @@ export type ActOnErasure = (action: ErasureAction, request: ErasureRequest, open
 
 export const erasureIcons = { open: CalendarClock, applied: CircleCheck, cancelled: CircleX, fallen: FileX };
 
-function Ending({ request: { status, closed_at, closed_by_id, attach_until } }: Props) {
+function Ending({ request: { status, closed_at, closed_by_id, attach_until, is_only_agency_copy } }: Props) {
   const on = closed_at ? ` em ${day(closed_at)}` : "";
+  if (status === "applied" && is_only_agency_copy) {
+    return <p>A cópia que ficou na imobiliária foi apagada{on}. O cliente tinha saído com um corretor.</p>;
+  }
   if (status === "applied") return <p>Dados apagados{on}.</p>;
   if (status === "cancelled") {
     // Without a name it may be the system or a customer the reader no longer sees: the API does not tell them apart.

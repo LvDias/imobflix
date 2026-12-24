@@ -2,12 +2,14 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useId, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { ErrorState } from "@/components/shared/error-state";
-import { focusOnMount } from "@/components/shared/failure-text";
+import { CheckboxRow } from "@/components/shared/checkbox-row";
+import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheet, FormSheetFooter } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, isUnconfirmed } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,12 +20,49 @@ import { LoadingRows } from "@/features/customers/shared/components/loading-rows
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
 import { ApiError } from "@/lib/api/client";
-import { anonymizeContact, type AnonymizationPreview, type Retention } from "../api/use-privacy";
+import { anonymizeContact, askAgencyToErase, type AnonymizationPreview, type ArrivedFrom, type Retention } from "../api/use-privacy";
 import { customers, useFinalWrite, type CustomerList } from "./use-final-write";
 import { WhatHappensToProperties } from "./what-happens-to-properties";
 import { WhatIsErased } from "./what-is-erased";
 
-const schema = z.object({ name: z.string().trim().min(1, "O nome não confere.") });
+const otherName = "O nome não confere.";
+const schema = z.object({ name: z.string().trim().min(1, otherName), tells_agency: z.boolean() });
+
+// Nothing is erased here unless the request that the person ticked was sent.
+async function tellAgencies(arrivedFrom: ArrivedFrom[]) {
+  const results = await Promise.allSettled(arrivedFrom.map(askAgencyToErase));
+  const failures = results.filter((result) => result.status === "rejected");
+  if (failures.length === 0) return;
+  const text = whyUntold(failures[0]!.reason);
+  return failures.length < results.length ? `${text} Uma das imobiliárias já recebeu o pedido.` : text;
+}
+
+function whyUntold(error: unknown) {
+  if (!(error instanceof Error)) throw error;
+  const status = error instanceof ApiError ? error.status : undefined;
+  if (isUnconfirmed(error)) {
+    return "Não deu para confirmar se o pedido chegou à imobiliária. Nada foi anonimizado aqui. Pode tentar de novo: o pedido não se repete.";
+  }
+  if (status === 409) {
+    return "A imobiliária já tem um pedido para apagar este cliente. Para continuar, desmarque a caixa.";
+  }
+  const reason = status === 404 ? "Veja a página da sua saída." : failureText(error);
+  const next = status === 429 ? "Tente de novo ou desmarque a caixa." : "Para continuar, desmarque a caixa.";
+  return `Não foi possível enviar o pedido à imobiliária, e nada foi anonimizado. ${reason} ${next}`;
+}
+
+// As `customers.search_key` compares it: no request goes to the agency for a name that the API would refuse.
+const nameKey = (name: string) =>
+  name
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+
+const wasTold = "O pedido à imobiliária já foi enviado.";
+const nothingErased = "Os dados daqui ainda não foram apagados.";
+
 const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404;
 
 function retentionText({ closed_on, allowed_on, as_owner }: Retention) {
@@ -67,9 +106,9 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
 
 function Anonymization({ contact, list = customers, onExport, onAsk, busyRef }: Props & { busyRef: React.RefObject<boolean> }) {
   const query = useAnonymizationPreview(contact.id);
-  const [retention, setRetention] = useState<Retention>();
+  const [retention, setRetention] = useState<string>();
 
-  if (retention) return <Notice title="Ainda não é possível anonimizar">{retentionText(retention)}</Notice>;
+  if (retention) return <Notice title="Ainda não é possível anonimizar">{retention}</Notice>;
   if (isMissing(query.error)) {
     return (
       <Notice title="Não encontramos este cliente">{list.gone}</Notice>
@@ -109,14 +148,18 @@ function AnonymizeForm({
 }: Props & {
   list: CustomerList;
   preview: AnonymizationPreview;
-  onRetained: (retention: Retention) => void;
+  onRetained: (text: string) => void;
   busyRef: React.RefObject<boolean>;
 }) {
   const id = useId();
   const { pending, run } = useFinalWrite("Anonimizar", busyRef, list);
   const [failure, setFailure] = useState<Error>();
-  const form = useForm({ resolver: zodResolver(schema), defaultValues: { name: "" } });
+  const [untold, setUntold] = useState<string>();
+  const [isTold, setTold] = useState(false);
+  const form = useForm({ resolver: zodResolver(schema), defaultValues: { name: "", tells_agency: false } });
   const { errors, isDirty } = form.formState;
+  // The agencies this customer came from. Empty for any other customer.
+  const arrivedFrom = preview.arrived_from;
   const erasesProperties = preview.properties.some(({ has_other_owners }) => !has_other_owners);
   const fieldRef = useRef<HTMLDivElement>(null);
 
@@ -124,18 +167,35 @@ function AnonymizeForm({
     if (errors.name) fieldRef.current?.scrollIntoView({ block: "nearest" });
   }, [errors.name]);
 
-  const submit = form.handleSubmit(({ name }) => {
+  const submit = form.handleSubmit(({ name, tells_agency }) => {
     setFailure(undefined);
+    setUntold(undefined);
+    const tells = tells_agency && !isTold;
+    let wasSent = isTold;
+    if (tells && nameKey(name) !== nameKey(contact.name)) {
+      form.setError("name", { message: otherName }, { shouldFocus: true });
+      return;
+    }
     return run(
       { id: contact.id, reason: "anonymized" },
       async () => {
+        if (tells) {
+          const failed = await tellAgencies(arrivedFrom);
+          if (failed) return { text: failed, show: () => setUntold(failed) };
+          wasSent = true;
+          setTold(true);
+        }
         const { retention } = await anonymizeContact(contact.id, name);
-        if (retention) return { text: retentionText(retention), show: () => onRetained(retention) };
+        if (retention) {
+          const text = [retentionText(retention), wasSent && `${wasTold} ${nothingErased}`].filter(Boolean).join(" ");
+          return { text, show: () => onRetained(text) };
+        }
         return { path: list.path, notice: "Dados apagados." };
       },
       (error) => {
         if (!showFieldFailure(form, error)) setFailure(error);
       },
+      () => (wasSent ? wasTold : undefined),
     );
   });
 
@@ -143,12 +203,23 @@ function AnonymizeForm({
     <form noValidate className="space-y-6" onSubmit={submit}>
       {failure && (
         <SaveFailure error={failure}>
+          {isTold && (
+            // Without an answer, the data may have been erased.
+            <p>
+              {wasTold} {!isUnconfirmed(failure) && nothingErased}
+            </p>
+          )}
           {onAsk && failure instanceof ApiError && failure.detail?.code === "refused" && (
             <Button type="button" variant="outline" className="mt-2 h-11 text-foreground md:h-9" onClick={onAsk}>
               Pedir para apagar
             </Button>
           )}
         </SaveFailure>
+      )}
+      {untold && (
+        <div ref={focusOnMount} tabIndex={-1}>
+          <FormAlert>{untold}</FormAlert>
+        </div>
       )}
       <div className="space-y-4 text-sm">
         <WhatIsErased id={id} deals={preview.deals_with_other_people} />
@@ -174,6 +245,24 @@ function AnonymizeForm({
           </Button>
         )}
       </div>
+      {isTold && !failure && <p className="text-sm">{wasTold}</p>}
+      {arrivedFrom.length > 0 && !isTold && (
+        <Controller
+          control={form.control}
+          name="tells_agency"
+          render={({ field: { value, onChange, ...field } }) => (
+            <CheckboxRow
+              {...field}
+              label="O cliente pediu para apagar também na imobiliária"
+              hint="A imobiliária recebe um pedido seu para apagar a cópia dela, e decide. O pedido não diz que você tem este cadastro aqui."
+              checked={value}
+              onCheckedChange={(checked) => {
+                if (!pending) onChange(checked === true);
+              }}
+            />
+          )}
+        />
+      )}
       <div ref={fieldRef}>
         <FormField label={`Digite ${contact.name} para confirmar`} error={errors.name?.message}>
           {(control) => (

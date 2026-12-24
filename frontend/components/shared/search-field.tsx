@@ -8,12 +8,15 @@ export function SearchField({
   label,
   search,
   onSearch,
+  isPrivate,
   ref,
   children,
 }: {
   label: string;
   search: string;
   onSearch: (text: string) => void;
+  // What is typed does not stay in the still copy of the page.
+  isPrivate?: boolean;
   ref: React.Ref<HTMLInputElement>;
   children?: React.ReactNode;
 }) {
@@ -43,6 +46,7 @@ export function SearchField({
             {...control}
             ref={ref}
             type="search"
+            data-not-kept={isPrivate || undefined}
             autoComplete="off"
             maxLength={200}
             value={typed}

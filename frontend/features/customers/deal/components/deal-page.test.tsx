@@ -226,7 +226,7 @@ describe("the open card", () => {
     server.use(
       http.get("*/api/erasure-requests", () => list([])),
       http.get("*/api/contacts/:id/anonymize", () =>
-        HttpResponse.json({ data: { contest_until: "2027-01-03", deals_with_other_people: [] } }),
+        HttpResponse.json({ data: { contest_until: "2027-01-03", deals_with_other_people: [], arrived_from: [] } }),
       ),
       http.get("*/api/contact-documents", () =>
         HttpResponse.json({ data: [{ ...file, id: "arquivo", file_name: "contrato.pdf", contact_id: bia.contact_id }] }),

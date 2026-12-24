@@ -5,6 +5,7 @@ import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/test
 import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
+import { freezePage } from "@/components/shared/freeze-page";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
@@ -55,7 +56,7 @@ beforeEach(() => {
       asked.push(new URL(request.url).search);
       return HttpResponse.json({ data: people, meta: { page: 1, per_page: 20, total: people.length } });
     }),
-    http.get("*/api/contacts/:id/anonymize", () => HttpResponse.json({ data: { deals_with_other_people: [], properties: [] } })),
+    http.get("*/api/contacts/:id/anonymize", () => HttpResponse.json({ data: { deals_with_other_people: [], properties: [], arrived_from: [] } })),
     http.post("*/api/contacts/:id/anonymize", () => new HttpResponse(null, { status: 204 })),
   );
 });
@@ -80,9 +81,21 @@ it("never puts what is searched in the address, and goes back to the first page"
   expect(await screen.findByText("Nenhum cliente removido com esta busca")).toBeInTheDocument();
   expect(asked.at(-1)).toBe("?text=bia%20inventada&page=1&per_page=20");
   for (const [{ queryString }] of onUrlUpdate.mock.calls) expect(queryString).not.toMatch(/bia/i);
+  const [copied] = freezePage().copies.flatMap((copy) => [...copy.querySelectorAll<HTMLInputElement>("input[type=search]")]);
+  expect(copied).toHaveValue("");
+  expect(copied).not.toHaveAttribute("value");
   await press("Limpar busca");
   expect(screen.getByRole("searchbox")).toHaveFocus();
   expect(screen.getByRole("searchbox")).toHaveValue("");
+});
+
+it("says where else to look only after a search that found nobody", async () => {
+  people = [];
+  renderSignedIn(<NuqsTestingAdapter><RemovedPage><p>Procure em outro lugar</p></RemovedPage></NuqsTestingAdapter>, ["customer:read", "customer:manage"]);
+  expect(await screen.findByText("Nenhum cliente removido")).toBeInTheDocument();
+  expect(screen.queryByText("Procure em outro lugar")).not.toBeInTheDocument();
+  await userEvent.type(screen.getByRole("searchbox"), "bia inventada");
+  expect(await screen.findByText("Procure em outro lugar")).toBeInTheDocument();
 });
 
 it("does not send a CPF, and searches the whole WhatsApp", async () => {
@@ -112,7 +125,7 @@ it("asks, instead of erasing, for the customer that someone else brought", async
   const erased = vi.fn(() => new HttpResponse(null, { status: 204 }));
   server.use(
     http.get("*/api/contacts/:id/anonymize", () =>
-      HttpResponse.json({ data: { contest_until: "2027-01-03", deals_with_other_people: [] } }),
+      HttpResponse.json({ data: { contest_until: "2027-01-03", deals_with_other_people: [], arrived_from: [] } }),
     ),
     http.get("*/api/erasure-requests", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 20, total: 0 } })),
     http.post("*/api/contacts/:id/erasure-requests", sent),

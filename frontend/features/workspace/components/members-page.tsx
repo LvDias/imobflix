@@ -16,7 +16,7 @@ import { MemberList } from "./member-list";
 import { PeopleSection, usePage } from "./people-section";
 import type { Role } from "./roles";
 
-export function MembersPage() {
+export function MembersPage({ children }: { children?: React.ReactNode }) {
   const user = useCurrentUser().data;
   const workspace = user?.workspace;
   const kind = user?.workspaces?.find(({ id }) => id === workspace?.id)?.kind ?? "individual";
@@ -73,6 +73,7 @@ export function MembersPage() {
           </>
         )}
       </PeopleSection>
+      {children}
       {canManage && <PendingInvitations isOwner={isOwner} membersHeadingRef={headingRef} />}
     </div>
   );

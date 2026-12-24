@@ -1,0 +1,57 @@
+import { isValidDocument } from "@/components/shared/document-number";
+import { formatDay } from "@/features/customers/shared/components/dates";
+import { recordCustomerRequest, searchDepartedCustomers, type FoundCustomer, type SearchedCustomer } from "../api/use-record";
+import { CustomerSearch } from "./customer-search";
+
+const brokerOf = ({ broker_name }: FoundCustomer) => broker_name ?? "o corretor";
+const whereTheyWent = (customer: FoundCustomer) =>
+  `Os dados foram para ${brokerOf(customer)} em ${formatDay(customer.left_on)}.`;
+
+// The API asks for the name whenever the number may be a WhatsApp, so without one it was not.
+function mayBeWhatsapp({ number, name }: SearchedCustomer) {
+  const isDocument = isValidDocument("cpf", number) || isValidDocument("cnpj", number);
+  return name.trim() !== "" && !(isDocument && !/^\d{2}9\d{8}$/.test(number.replace(/\D/g, "")));
+}
+
+const unsureOf = (kind: string) =>
+  `Não deu para confirmar se o pedido foi registrado. ${
+    kind === "erasure"
+      ? "Procure de novo com os mesmos dados: se o cliente não aparecer, o pedido foi registrado."
+      : "Pode enviar de novo com as mesmas palavras: o pedido não se repete."
+  }`;
+
+// The answer is all that the agency learns: nothing here depends on whether the customer arrived or waits.
+export function DepartedCustomerSearch() {
+  return (
+    <CustomerSearch
+      title="Procurar cliente que saiu"
+      intro="Use quando a própria pessoa pedir para corrigir ou apagar os dados dela. A busca fica registrada."
+      nobody="Não encontramos um cliente que saiu com estes dados. Confira o nome e o número, ou procure pelo CPF ou CNPJ inteiro. Se não aparecer, peça ao corretor que atendia a pessoa para registrar o pedido na página da saída dele."
+      numberHelp="Prefira o CPF ou CNPJ: mais de uma pessoa pode usar o mesmo WhatsApp."
+      nameHelp="Obrigatório quando a busca é pelo WhatsApp, porque duas pessoas podem usar o mesmo número."
+      recordedText="Pedido registrado. O corretor responde na página da saída dele."
+      search={searchDepartedCustomers}
+      textOf={whereTheyWent}
+      labelOf={(customer) => `cliente que saiu com ${brokerOf(customer)} em ${formatDay(customer.left_on)}`}
+      requestOf={(customer, searched) => ({
+        intro: whereTheyWent(customer),
+        noteHelp: `Não escreva o dado novo: ${brokerOf(customer)} fala com o cliente.`,
+        unsureOf,
+        record: (body) => recordCustomerRequest(customer, body),
+        erases: (
+          <>
+            A cópia que ficou na imobiliária é apagada, menos o que um negócio fechado exige.{" "}
+            <strong className="font-semibold">Não dá para desfazer.</strong> O corretor também recebe o pedido, sobre a
+            cópia dele.
+            {mayBeWhatsapp(searched) && (
+              <span className="mt-2 block font-semibold">
+                Mais de uma pessoa pode usar este número. Antes de apagar, confirme com quem pediu o nome completo e o
+                corretor que atendia, ou procure pelo CPF ou CNPJ: apagar a pessoa errada não tem volta.
+              </span>
+            )}
+          </>
+        ),
+      })}
+    />
+  );
+}

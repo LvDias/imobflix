@@ -7,6 +7,10 @@ export const unseenCustomer = "Cliente que você não atende mais";
 // Always there, with the same words: it must not tell whether there is anything else. Only in the sheet of a customer.
 export const mayBeMore = "Pode haver outros dados que você não via. Eles também ficam na imobiliária.";
 
+// "depois de", never "em" nor a date: an open request or a file not checked keeps the copy for longer.
+export const agencyCopyText = (days: number) =>
+  `Fica na imobiliária, sem aparecer nas telas, e é apagado depois de ${days} ${days === 1 ? "dia" : "dias"} da saída, menos o que um negócio fechado exige e os textos e arquivos de negócios com outra pessoa.`;
+
 export function customersText(count: number) {
   if (count === 0) return "Nenhum cliente";
   return `${count} ${count === 1 ? "cliente" : "clientes"}`;

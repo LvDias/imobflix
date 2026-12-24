@@ -89,7 +89,7 @@ const erasure: Schemas["ErasureDto"] = {
   closings: [],
   is_late: false,
   nobody_can_answer: false,
-  waits_for_answer: false,
+  is_only_agency_copy: false, waits_for_answer: false,
 };
 
 type Reply = { status?: number; json?: unknown } | undefined;

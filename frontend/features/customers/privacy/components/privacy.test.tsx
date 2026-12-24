@@ -60,6 +60,7 @@ let sent: unknown[];
 let different: DifferentField[];
 let preview: components["schemas"]["SharedDealDto"][];
 let owned: components["schemas"]["OwnedPropertyDto"][];
+let arrivedFrom: { departure_id: string; contact_id: string }[];
 
 function Actions({ start }: { start?: Person }) {
   const [mergeWith, setMergeWith] = useState(start);
@@ -100,6 +101,7 @@ beforeEach(() => {
   different = [];
   preview = [];
   owned = [];
+  arrivedFrom = [];
   server.use(
     http.get("*/api/me", () => HttpResponse.json({ data: { id: "pessoa-ana", workspace: { id: "conta" } } })),
     http.get("*/api/contacts", () => page([bia, beatriz])),
@@ -115,7 +117,7 @@ beforeEach(() => {
       return HttpResponse.json({ data: { id: params.id, version: 9 } });
     }),
     http.get("*/api/contacts/:id/anonymize", () =>
-      HttpResponse.json({ data: { deals_with_other_people: preview, properties: owned } }),
+      HttpResponse.json({ data: { deals_with_other_people: preview, properties: owned, arrived_from: arrivedFrom } }),
     ),
     http.post("*/api/contacts/:id/anonymize", async ({ request }) => {
       sent.push(await request.json());
@@ -685,6 +687,161 @@ describe("anonymizing", () => {
     expect(screen.getByLabelText(/^Digite/)).toHaveFocus();
   });
 
+  describe("a customer who came from an agency", () => {
+    const label = "O cliente pediu para apagar também na imobiliária";
+    let answer: () => Response;
+    beforeEach(() => {
+      arrivedFrom = [{ departure_id: "saida", contact_id: "la" }];
+      answer = () => new HttpResponse(null, { status: 204 });
+      server.use(
+        http.post("*/api/departures/:id/customers/:contact/requests", async ({ request, params }) => {
+          sent.push([`${params.id}/${params.contact}`, await request.json()]);
+          return answer();
+        }),
+      );
+    });
+
+    it("tells the agency only when it is ticked, and before anonymizing", async () => {
+      const first = open();
+      await press("Anonimizar");
+      expect(await screen.findByRole("checkbox", { name: label })).not.toBeChecked();
+      await type();
+      await submit();
+      await waitFor(() => expect(sent).toEqual([{ name: "bia inventada" }]));
+      first.unmount();
+      sent.length = 0;
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      await waitFor(() => expect(sent).toEqual([["saida/la", { kind: "erasure" }], { name: "bia inventada" }]));
+    });
+
+    it.each([
+      [429, true],
+      [0, true],
+      [404, true],
+      [429, false],
+    ])("says after the person left that the agency was told, when it was (%s, %s)", async (status, ticked) => {
+      const { held, release } = hold();
+      server.use(
+        http.post("*/api/contacts/:id/anonymize", async () => {
+          await held;
+          return status ? refuse(status) : HttpResponse.error();
+        }),
+      );
+      const { rerender } = open();
+      await press("Anonimizar");
+      const box = await screen.findByRole("checkbox", { name: label });
+      if (ticked) await userEvent.click(box);
+      await type();
+      await submit();
+      await screen.findByText("Anonimizando…");
+      if (ticked) await waitFor(() => expect(sent).toHaveLength(1));
+      rerender(
+        <>
+          <ErasureWatch>Outra página</ErasureWatch>
+          <Toaster />
+        </>,
+      );
+      release();
+      const told = /O pedido à imobiliária já foi enviado\.$/;
+      if (status === 404) {
+        await waitFor(() =>
+          expect(replaceDocument).toHaveBeenCalledWith(expect.anything(), { warning: expect.stringMatching(told) }),
+        );
+        return;
+      }
+      const notice = await screen.findByText(/^“Anonimizar” /);
+      if (ticked) expect(notice).toHaveTextContent(told);
+      else expect(notice).not.toHaveTextContent(/imobiliária/);
+    });
+
+    it("says it also when the customer is gone with the page open", async () => {
+      server.use(http.post("*/api/contacts/:id/anonymize", () => refuse(404)));
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      await waitFor(() =>
+        expect(replaceDocument).toHaveBeenCalledWith("/clientes", {
+          warning: expect.stringMatching(/^Não encontramos este cliente\. .* O pedido à imobiliária já foi enviado\.$/),
+        }),
+      );
+    });
+
+    it("says that one of two agencies was told", async () => {
+      arrivedFrom.push({ departure_id: "outra", contact_id: "la" });
+      let answers = 0;
+      answer = () => (answers++ ? refuse(404) : new HttpResponse(null, { status: 204 }));
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      expect(await screen.findByText(/desmarque a caixa\. Uma das imobiliárias já recebeu o pedido\.$/)).toBeInTheDocument();
+      expect(replaceDocument).not.toHaveBeenCalled();
+    });
+
+    it("asks nothing of the agency for another name", async () => {
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type("Bianca");
+      await submit();
+      expect(await screen.findByText("O nome não confere.")).toBeInTheDocument();
+      expect(screen.getByLabelText(/^Digite/)).toHaveFocus();
+      expect(sent).toEqual([]);
+      await userEvent.clear(screen.getByLabelText(/^Digite/));
+      await type("  BÍA   inventada ");
+      await submit();
+      await waitFor(() => expect(sent).toHaveLength(2));
+    });
+
+    const notSent = "Não foi possível enviar o pedido à imobiliária, e nada foi anonimizado.";
+    it.each([
+      [404, `${notSent} Veja a página da sua saída. Para continuar, desmarque a caixa.`],
+      [409, "A imobiliária já tem um pedido para apagar este cliente. Para continuar, desmarque a caixa."],
+      [429, /^Não foi possível enviar .* Tente de novo ou desmarque a caixa\.$/],
+      [500, /^Não deu para confirmar se o pedido chegou à imobiliária\. Nada foi anonimizado aqui\. Pode tentar de novo: o pedido não se repete\.$/],
+      [0, /^Não deu para confirmar se o pedido chegou à imobiliária\./],
+    ])("anonymizes nothing when the agency was not told (%s), and says why", async (status, text) => {
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      answer = () => (status ? refuse(status) : (HttpResponse.error() as Response));
+      await submit();
+      const alert = await screen.findByText(text);
+      expect(alert.closest("[tabindex='-1']")).toHaveFocus();
+      expect(sent).toHaveLength(1);
+      expect(replaceDocument).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole("checkbox", { name: label }));
+      await submit();
+      await waitFor(() => expect(sent.at(-1)).toEqual({ name: "bia inventada" }));
+    });
+
+    it.each([
+      [429, /O pedido à imobiliária já foi enviado\. Os dados daqui ainda não foram apagados\./],
+      [500, /^O pedido à imobiliária já foi enviado\.$/],
+    ])("says that the agency was told when anonymizing fails after it (%s), and does not ask twice", async (status, text) => {
+      server.use(http.post("*/api/contacts/:id/anonymize", () => refuse(status), { once: true }));
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      expect(await within(await screen.findByRole("alert")).findByText(text)).toBeInTheDocument();
+      expect(screen.getAllByText(/O pedido à imobiliária já foi enviado/)).toHaveLength(1);
+      expect(screen.queryByRole("checkbox", { name: label })).not.toBeInTheDocument();
+      await submit();
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+      expect(sent).toEqual([["saida/la", { kind: "erasure" }], { name: "bia inventada" }]);
+    });
+  });
+
   it("says from which day it is allowed", async () => {
     server.use(
       http.post("*/api/contacts/:id/anonymize", () =>
@@ -869,6 +1026,13 @@ describe("other tabs", () => {
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
   });
 
+  it("reloads when an earlier page showed the record of a departure, which has the name of the customer but not the id", async () => {
+    const { client } = open();
+    client.setQueryData(["customers", "departure-record", "mine", "one", "saida"], { deals: [{ customer_name: bia.name }] });
+    otherTab.postMessage({ id: bia.id, reason: "delivered" });
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
+  });
+
   describe("with something typed", () => {
     const asks = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
     function Typed() {
@@ -918,6 +1082,23 @@ describe("other tabs", () => {
       }
       expect(replaceDocument).not.toHaveBeenCalled();
       expect(asks()).toBe(true);
+    });
+
+    it.each([
+      ["mine", "delivered"],
+      ["mine", "anonymized"],
+      ["members", "delivered"],
+      ["members", "anonymized"],
+    ])("leaves alone a tab that only read the list of departures (%s, %s)", async (side, reason) => {
+      const { client } = renderSignedIn(<ErasureWatch><Typed /></ErasureWatch>, owner);
+      client.setQueryData(["customers", "departure-record", side, "list", 1], { data: [], meta: { total: 0 } });
+      otherTab.postMessage({ id: bia.id, reason });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(replaceDocument).not.toHaveBeenCalled();
+      expect(asks()).toBe(true);
+      client.setQueryData(["customers", "departure-record", side, "one", "saida"], { deals: [{ customer_name: bia.name }] });
+      otherTab.postMessage({ id: bia.id, reason });
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", lost));
     });
 
     it("says that the recovery codes left the screen", async () => {
