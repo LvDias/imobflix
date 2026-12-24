@@ -9,6 +9,7 @@ import { FormAlert } from "@/components/shared/form-alert";
 import { FormSheet, FormSheetFooter } from "@/components/shared/form-sheet";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
 import { RadioField } from "@/components/shared/radio-field";
+import { shownElement } from "@/components/shared/shown-element";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -197,7 +198,7 @@ function ResultStep({
     return (
       <div className="space-y-6">
         <StepTitle id="origens-diferentes">Estes cadastros têm origens diferentes e não podem ser unidos.</StepTitle>
-        <MemberNamesFailure focusTitle={() => document.getElementById("origens-diferentes")?.focus()} />
+        <MemberNamesFailure focusTitle={() => shownElement("#origens-diferentes")?.focus()} />
         <div className="space-y-2 text-sm wrap-anywhere">
           {[current, other].map(({ contact: { id, name, origin } }) => (
             <p key={id}>

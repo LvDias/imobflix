@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { shownElement } from "@/components/shared/shown-element";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -91,7 +92,7 @@ export function AcceptRequest({
           className="max-h-[calc(100dvh-1rem)] overflow-y-auto"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            (document.getElementById(requestAlertId) ?? buttonRef.current ?? headingRef.current)?.focus();
+            (shownElement(`#${requestAlertId}`) ?? buttonRef.current ?? headingRef.current)?.focus();
           }}
         >
           <AlertDialogHeader>
