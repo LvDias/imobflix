@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
 import type { Ending } from "@/features/customers/shared/components/stage-rules";
-import { drawFramesEarly, renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { drawFramesEarly, member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { EndingSheet } from "./ending-sheet";
@@ -48,6 +48,7 @@ const ready: Schemas["DealDto"] = {
   assignees: [],
   labels: [],
   leads: [],
+  erasure_request_ids: [],
   missing: { deal: ["fee"], contacts: [] },
   parties: [
     { ...bia, role: "buyer", whatsapp, is_main: true },
@@ -101,6 +102,7 @@ async function fill(label: string, text: string) {
 const confirm = async () => userEvent.click(await screen.findByRole("button", { name: "Fechar negócio" }));
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
   onClose = vi.fn();
   deal = ready;
   contacts = [contact("bia", bia.name)];
@@ -141,6 +143,7 @@ beforeEach(() => {
       return answers.end?.() ?? HttpResponse.json({ data: { id: deal.id, version: 9, stage_id: "x" } });
     }),
   );
+  return () => vi.useRealTimers();
 });
 
 describe("closing", () => {
@@ -163,9 +166,24 @@ describe("closing", () => {
           sale_value_cents: 35_000_000,
           fee: { percentage: "2.6" },
           closed_on: businessDate(),
+          erasure_request_ids: [],
         },
       },
     ]);
+  });
+
+  it("warns that closing keeps data someone asked to erase, and sends back only the requests it showed", async () => {
+    deal = { ...ready, erasure_request_ids: ["pedido"] };
+    open("close");
+    const button = await screen.findByRole("button", { name: "Fechar negócio" });
+    expect(await screen.findByText("Há um pedido para apagar os dados deste cliente.")).toBeInTheDocument();
+    expect(button).toHaveAccessibleDescription(/Fechar este negócio guarda os dados por 5 anos/);
+    await fill("Honorários em %", "2,6");
+    // Arrives after the page was read.
+    deal = { ...deal, erasure_request_ids: ["pedido", "outro"] };
+    await userEvent.click(button);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ path: "close", body: { erasure_request_ids: ["pedido"] } });
   });
 
   it("keeps what was typed while the check was loading, and fills in the rest", async () => {
@@ -563,6 +581,19 @@ describe("closing", () => {
     open("close", "fechado", ["customer:read", "customer:write", "deal:close"]);
     expect(await screen.findByText("Peça a quem tem acesso aos documentos.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Salvar dados/ })).not.toBeInTheDocument();
+  });
+
+  it("leaves the CPF to who brought the customer, and still takes the RG", async () => {
+    serveMembers([member("ana", "Ana Exemplo", true), member("caio", "Caio Teste")]);
+    const origin = { ownership: "broker" as const, owner_id: "caio", assignee_id: "ana", changed_by_others: [], repeated: [] };
+    contacts = [contact("bia", bia.name, { origin })];
+    deal = { ...ready, missing: { deal: [], contacts: [lacks("document", "rg")] } };
+    open("close");
+    expect(
+      await screen.findByText("Só quem trouxe o cliente, o titular ou um administrador preenche o CPF ou CNPJ."),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("CPF")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("RG")).toBeInTheDocument();
   });
 });
 

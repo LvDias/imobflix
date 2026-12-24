@@ -115,6 +115,9 @@ export function useErasureWrites() {
           fetch: sendWithProgress(onProgress),
         }),
       ),
+    // `closing_ids`: the ones the page showed. An answer is never for a deal that nobody read.
+    answerClosing: (id: string, body: components["schemas"]["AnswerClosingBody"]) =>
+      done(api.POST("/api/erasure-requests/{id}/closing-answer", { params: { path: { id } }, body })),
     cancel: (id: string) => done(api.POST("/api/erasure-requests/{id}/cancel", { params: { path: { id } } })),
   };
 }

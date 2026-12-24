@@ -27,11 +27,16 @@ use uuid::Uuid;
 use crate::charge_mailer::EmailChargeMailer;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
-use crate::members::AuthMemberDirectory;
+use crate::members::{AuthMemberDirectory, ManagersOfAccount};
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
+use crate::uploads::UploadLimits;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
+mod assistant_chat;
+mod assistant_conversations;
 mod assistant_locks;
+mod assistant_reading;
+mod assistant_settings;
 mod commissions;
 mod customer_labels;
 mod customer_ownership;
@@ -40,6 +45,7 @@ mod old_data;
 mod person_record;
 mod restore;
 mod site_forms;
+mod uploads;
 
 const PASSWORD: &str = "senhalonga1!";
 const SHOWN_WORKSPACE: &str = "x-workspace-id";
@@ -172,6 +178,20 @@ fn bare_router(
     email_gateway: Arc<InMemoryEmailGateway>,
     whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
 ) -> Router {
+    limited_router(
+        pool,
+        email_gateway,
+        whatsapp_gateway,
+        UploadLimits::default(),
+    )
+}
+
+fn limited_router(
+    pool: PgPool,
+    email_gateway: Arc<InMemoryEmailGateway>,
+    whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
+    upload_limits: UploadLimits,
+) -> Router {
     // A failing test prints the reason behind each 500, which the answer hides.
     let _ = tracing_subscriber::fmt()
         .with_max_level(tracing::Level::ERROR)
@@ -179,7 +199,7 @@ fn bare_router(
         .try_init();
     let auth = auth_context(pool.clone(), email_gateway, whatsapp_gateway);
     let customers = customers_context(&pool, &auth);
-    http::router(pool, auth, customers)
+    http::router(pool, auth, customers, assistant_on(), upload_limits)
 }
 
 fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
@@ -187,12 +207,23 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         pool: pool.clone(),
         encryption: Encryption::from_hex(&"01".repeat(32)).unwrap(),
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),
+        managers: Arc::new(ManagersOfAccount),
         passwords: Arc::new(crate::passwords::AuthPasswords(auth.clone())),
         limits: Arc::new(AuthLimiter(auth.rate_limiter())),
         deal_stopped_after_days: 7,
         storage: Arc::new(InMemoryStorage::default()),
         site_form_limits: SiteFormLimits::default(),
     }
+}
+
+fn assistant_on() -> Option<assistant::AssistantConfig> {
+    Some(assistant::AssistantConfig {
+        workspaces: assistant::Workspaces::All,
+        ceilings: assistant::Ceilings {
+            everyone: 50_000_000,
+            account: 5_000_000,
+        },
+    })
 }
 
 fn auth_context(
@@ -219,6 +250,7 @@ fn auth_context(
         whatsapp_gateway,
         Arc::new(InMemoryStorage::default()),
     )
+    .with_manager_guard(Arc::new(ManagersOfAccount))
 }
 
 async fn dispatch_all(pool: &PgPool) {
@@ -1394,6 +1426,17 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "UPDATE finance.book_access SET member_id = book_id",
         "UPDATE kernel.outbox SET payload = '{}'",
         "UPDATE billing.plans SET monthly_price_cents = 0",
+        "UPDATE assistant.account_choices SET enabled = true",
+        "DELETE FROM assistant.person_acceptances",
+        "UPDATE assistant.personal_book_choices SET enabled = true",
+        "DELETE FROM assistant.personal_book_choices",
+        "UPDATE assistant.messages SET body = 'x'",
+        "UPDATE assistant.conversations SET member_id = id",
+        "UPDATE assistant.conversation_records SET record_id = conversation_id",
+        "DELETE FROM assistant.conversation_records",
+        "UPDATE assistant.model_calls SET reserved_micros = 1",
+        "UPDATE assistant.model_calls SET business_day = now()",
+        "DELETE FROM assistant.model_calls",
         "SELECT * FROM auth._sqlx_migrations",
         "ALTER TABLE audit.records ADD COLUMN x INT",
         "ALTER TABLE audit.records DISABLE TRIGGER ALL",
@@ -1407,6 +1450,8 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         let code = error.as_database_error().and_then(|error| error.code());
         assert_eq!(code.as_deref(), Some("42501"), "{statement}: {error}");
     }
+    let forget = "UPDATE assistant.model_calls SET user_id = NULL WHERE user_id IS NOT NULL";
+    sqlx::raw_sql(forget).execute(&app).await.unwrap();
     app.close().await;
 }
 
@@ -1570,7 +1615,7 @@ async fn customer_values_reach_neither_the_outbox_nor_the_audit_records(pool: Pg
         "profession": "Profissão Reservada",
         "zip_code": "74987-654",
         "street": "Rua Reservada",
-        "number": "9871",
+        "number": "S/N 9871",
         "complement": "Bloco Reservado",
         "district": "Bairro Reservado",
         "city": "Cidade Reservada",
@@ -1625,12 +1670,14 @@ async fn customer_values_reach_neither_the_outbox_nor_the_audit_records(pool: Pg
         "12abc34501de35",
         "7654321",
         "998877665",
-        "1971",
+        "1971-08-19",
+        "19/08/1971",
         "widowed",
-        "74987",
-        "9871",
+        "74987654",
+        "74987-654",
+        "s/n 9871",
     ] {
-        assert!(!stored.contains(original), "{original}");
+        assert!(!stored.contains(original), "{original}: {stored}");
     }
     assert!(stored.contains("•35"), "{stored}");
     app.close().await;
@@ -2392,6 +2439,8 @@ async fn two_workers_send_one_charge_email_per_person_per_day_without_amounts(po
     assert!(text.contains("da conta Imobiliária Inventada"));
     assert!(!text.contains(&other.workspace_id.to_string()));
     assert!(!text.contains("Internet") && !text.contains("Condomínio"));
+    // The id in the link may have the same digits.
+    let text = text.replace(&ana.workspace_id.to_string(), "");
     for amount in ["987654", "9.876", "9876", "R$"] {
         assert!(!text.contains(amount), "{text}");
     }

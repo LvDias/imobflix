@@ -20,6 +20,7 @@ const AMBIGUOUS: &str = "62999989970";
 async fn app(pool: &PgPool) -> Router {
     shared_kernel::migrate(pool).await.unwrap();
     super::router(&CustomersContext {
+        managers: Arc::new(crate::infra::database::TheseManagers::default()),
         pool: pool.clone(),
         encryption: encryption(),
         members: Arc::new(InMemoryMemberDirectory::default()),

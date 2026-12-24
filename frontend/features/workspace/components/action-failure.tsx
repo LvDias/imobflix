@@ -4,8 +4,23 @@ import { staleVersion } from "@/components/shared/messages";
 import { Button } from "@/components/ui/button";
 import { isStale } from "../api/use-people";
 
-export function ActionFailure({ error, onReload }: { error: Error; onReload: () => void }) {
-  if (!isStale(error)) return <FormAlert>{failureText(error)}</FormAlert>;
+export function ActionFailure({
+  error,
+  onReload,
+  children,
+}: {
+  error: Error;
+  onReload: () => void;
+  children?: React.ReactNode;
+}) {
+  if (!isStale(error)) {
+    return (
+      <FormAlert>
+        {failureText(error)}
+        {children}
+      </FormAlert>
+    );
+  }
   return (
     <FormAlert>
       <p>{staleVersion}</p>

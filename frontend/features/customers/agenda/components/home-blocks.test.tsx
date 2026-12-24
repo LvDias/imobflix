@@ -21,6 +21,7 @@ let contacts: { id: string }[];
 
 describe("Início", () => {
   beforeEach(() => {
+    vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
     vi.stubGlobal("requestAnimationFrame", (callback: () => void) => setTimeout(callback));
     contacts = [{ id: "bia" }];
     serveMembers([member(ana, "Ana Exemplo", true)]);
@@ -35,6 +36,7 @@ describe("Início", () => {
         return pageOf(request, Array.from({ length: 7 }, (_, index) => stoppedDeal(String(index), 20 - index)));
       }),
     );
+    return () => vi.useRealTimers();
   });
 
   it("shows each block with its number and link", async () => {
@@ -172,6 +174,22 @@ describe("Início", () => {
     expect(first).toHaveTextContent("Apagar RGCliente que você não atende maisAnexar até 08/01/2027");
     expect(second).toHaveTextContent("Apagar todos os dados do clienteBia InventadaContestar até 09/01/2027");
     expect(block.getByRole("link", { name: "Ver pedidos" })).toHaveAttribute("href", "/clientes/apagamentos");
+  });
+
+  it("puts first the requests that wait for an answer", async () => {
+    const request = { id: "1", status: "open", contact_id: "bia", contact_name: "Bia Inventada", contest_until: "2027-01-09" };
+    const waits = { ...request, id: "3", contact_name: "Davi Modelo", waits_for_answer: true, is_late: true };
+    server.use(
+      http.get("*/api/erasure-requests", () =>
+        HttpResponse.json({ data: [{ ...request, can_contest: true, waits_for_answer: false }, waits], meta: { page: 1, per_page: 100, total: 2 } }),
+      ),
+    );
+    renderSignedIn(<HomePage entries={entries} start={<ErasuresBlock />} />, [permission], "agency");
+    const block = within(await screen.findByRole("region", { name: "Pedidos para apagar dados (2)" }));
+    const [first] = block.getAllByRole("listitem");
+    expect(first).toHaveTextContent("Davi Modelo");
+    expect(first).toHaveTextContent("Atrasado");
+    expect(within(first!).getByRole("link", { name: /^Responder ao pedido/ })).toHaveAttribute("href", "/clientes/bia");
   });
 
   it("shows the five nearest terms, even when they are the oldest requests", async () => {

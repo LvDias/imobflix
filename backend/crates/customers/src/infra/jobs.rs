@@ -56,6 +56,7 @@ pub async fn send_owner_notices(context: CustomersContext, mailer: Arc<dyn Owner
 pub fn erasures(context: &CustomersContext) -> SettleErasuresUseCase {
     SettleErasuresUseCase {
         requests: Arc::new(PostgresErasureRequestRepository::new(context.pool.clone())),
+        members: context.members.clone(),
         storage: context.storage.clone(),
     }
 }
