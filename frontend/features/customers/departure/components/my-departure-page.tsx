@@ -4,7 +4,8 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { FormAlert } from "@/components/shared/form-alert";
 import { PageHeader } from "@/components/shared/page-header";
 import { SaveFailure } from "@/components/shared/save-failure";
 import { BackLink } from "@/components/shared/settings-back-link";
@@ -19,6 +20,7 @@ import { ContestSheet } from "./contest-sheet";
 import { dealName, unseenDeal } from "./departure-texts";
 import { Section } from "./held-deals";
 import { commissionText, reasonErased } from "./record-texts";
+import { titleRef } from "./title-ref";
 import { useFocusWhenAnswered } from "./use-focus-when-answered";
 
 const titleOf = (deal: SettledDeal) => (deal.is_seen ? dealName(deal.property_title) : unseenDeal);
@@ -43,7 +45,10 @@ export function MyDeparturePage({ id }: { id: string }) {
         <ErrorState
           description="Não foi possível carregar a sua saída."
           retrying={query.isFetching}
-          onRetry={() => void query.refetch()}
+          onRetry={() => {
+            titleRef.current?.focus();
+            void query.refetch();
+          }}
         />
       )}
       {departure && data && <Deals departureId={id} deals={data.deals} />}
@@ -52,13 +57,18 @@ export function MyDeparturePage({ id }: { id: string }) {
 }
 
 const leftText = ({ left_on, was_removed }: MyDeparture) =>
-  `${was_removed ? "A imobiliária encerrou a sua participação" : "Você saiu"} em ${formatDay(left_on)}. Só você vê esta página.`;
+  `${was_removed ? "A imobiliária encerrou a sua participação" : "Você saiu"} em ${formatDay(left_on)}. Só você vê esta página. A imobiliária vê as suas respostas e contestações.`;
 
 function Deals({ departureId, deals }: { departureId: string; deals: SettledDeal[] }) {
   const items = useRef(new Map<string, HTMLElement>());
-  const headingRef = useRef<HTMLElement>(null);
   const [chosen, setChosen] = useState<SettledDeal>();
-  const { sheet, show, landOn } = useSheet(headingRef);
+  // Kept here because a read can take the deal to another group, which mounts its row again.
+  const [failures, setFailures] = useState<Record<string, Error | undefined>>({});
+  const failureOf = (dealId: string) => ({
+    failure: failures[dealId],
+    setFailure: (failure?: Error) => setFailures((all) => ({ ...all, [dealId]: failure })),
+  });
+  const { sheet, show, landOn } = useSheet(titleRef);
   const waiting = deals.filter(awaitsAnswer);
   const held = deals.filter(({ hold }) => hold);
   const contestable = deals.filter(({ hold, contestable }) => !hold && contestable);
@@ -90,7 +100,7 @@ function Deals({ departureId, deals }: { departureId: string; deals: SettledDeal
               {deal.customer_name && <p>{deal.customer_name}</p>}
             </div>
             <Situation deal={deal} />
-            <Commission departureId={departureId} deal={deal} itemRef={itemRef(deal.deal_id)} />
+            <Commission departureId={departureId} deal={deal} itemRef={itemRef(deal.deal_id)} {...failureOf(deal.deal_id)} />
             <Contest
               deal={deal}
               onContest={(button) => {
@@ -108,7 +118,7 @@ function Deals({ departureId, deals }: { departureId: string; deals: SettledDeal
   return (
     <>
       {waiting.length > 0 && (
-        <Section id="esperando-voce" title="Esperando você">
+        <Section title="Esperando você">
           <ul className="space-y-1">
             {waiting.map((deal) => (
               <li key={deal.deal_id}>
@@ -125,12 +135,12 @@ function Deals({ departureId, deals }: { departureId: string; deals: SettledDeal
         </Section>
       )}
       {held.length > 0 && (
-        <Section id="negocios-retidos" title="Negócios retidos">
+        <Section title="Negócios retidos">
           {list(held)}
         </Section>
       )}
       {contestable.length > 0 && (
-        <Section id="contestar" title="Negócios encerrados pela imobiliária antes da sua saída">
+        <Section title="Negócios encerrados pela imobiliária antes da sua saída">
           <p className="text-sm">
             Nos 30 dias antes da sua saída, a imobiliária marcou estes negócios como perdidos ou tirou de Documentação.
             Você pode contestar e pedir comissão.
@@ -139,7 +149,7 @@ function Deals({ departureId, deals }: { departureId: string; deals: SettledDeal
         </Section>
       )}
       {others.length > 0 && (
-        <Section id="outros-negocios" title="Comissão dos outros negócios">
+        <Section title="Comissão dos outros negócios">
           {list(others)}
         </Section>
       )}
@@ -195,14 +205,32 @@ function Situation({ deal: { hold, contestable } }: { deal: SettledDeal }) {
   );
 }
 
-type CommissionProps = { departureId: string; deal: SettledDeal; itemRef: React.RefObject<HTMLElement | null> };
+type CommissionProps = {
+  departureId: string;
+  deal: SettledDeal;
+  itemRef: React.RefObject<HTMLElement | null>;
+  failure: Error | undefined;
+  setFailure: (failure?: Error) => void;
+};
 
-function Commission({ departureId, deal, itemRef }: CommissionProps) {
+function Commission({ departureId, deal, itemRef, failure, setFailure }: CommissionProps) {
   const { answerCommission, reload } = useMyDepartureWrites(departureId);
-  const [failure, setFailure] = useState<Error>();
   const [isPending, setPending] = useState(false);
   const waitForAnswer = useFocusWhenAnswered(Boolean(deal.commission?.answer), itemRef);
   const { commission } = deal;
+  // Which commission the open question is about. When a read brings another, the question closes and the warning says so.
+  const [asked, setAsked] = useState<string>();
+  const [changes, setChanges] = useState(0);
+  const alertRef = useRef<HTMLDivElement>(null);
+  if (asked !== undefined && asked !== commission?.id) {
+    setAsked(undefined);
+    setChanges(changes + 1);
+  }
+  const landing = {
+    get current() {
+      return alertRef.current ?? itemRef.current;
+    },
+  };
   if (!commission) {
     if (!deal.takes_commission) return null;
     return (
@@ -218,6 +246,7 @@ function Commission({ departureId, deal, itemRef }: CommissionProps) {
     if (isPending) return;
     setPending(true);
     setFailure(undefined);
+    setChanges(0);
     waitForAnswer(true);
     try {
       await answerCommission(deal.deal_id, { commission_id: id, answer: choice });
@@ -246,6 +275,18 @@ function Commission({ departureId, deal, itemRef }: CommissionProps) {
   );
   return (
     <div className="space-y-3">
+      {changes > 0 && (
+        <div
+          key={changes}
+          ref={(element) => {
+            alertRef.current = element;
+            focusOnMount(element);
+          }}
+          tabIndex={-1}
+        >
+          <FormAlert>A comissão mudou. Confira e responda de novo.</FormAlert>
+        </div>
+      )}
       {failure && <SaveFailure error={failure} staleText={failureText(failure)} />}
       <dl>
         <Fact label="Comissão">{commissionText(value)}</Fact>
@@ -256,22 +297,26 @@ function Commission({ departureId, deal, itemRef }: CommissionProps) {
           <p>A imobiliária registrou esta comissão.</p>
           <div className="flex flex-wrap gap-2">
             <ConfirmDialog
+              key={`accept-${changes}`}
+              onOpenChange={(open) => setAsked(open ? id : undefined)}
               trigger={button("Aceitar", "default")}
               title="Aceitar a comissão?"
-              description={`No negócio de ${nameOf(deal)}: ${commissionText(value)}. O Imobflix só registra a resposta: não faz pagamento.`}
+              description={`No negócio de ${nameOf(deal)}: ${commissionText(value)}. O Imobflix só registra a resposta: não faz pagamento. A imobiliária vê a sua resposta.`}
               confirmLabel="Aceitar"
               destructive={false}
               onConfirm={() => void send("accepted")}
-              headingRef={itemRef}
+              headingRef={landing}
             />
             <ConfirmDialog
+              key={`disagree-${changes}`}
+              onOpenChange={(open) => setAsked(open ? id : undefined)}
               trigger={button("Não concordo", "outline")}
               title="Discordar da comissão?"
               description="A imobiliária vê a sua resposta. Isso não muda o prazo nem a retenção."
               confirmLabel="Não concordo"
               destructive={false}
               onConfirm={() => void send("disagreed")}
-              headingRef={itemRef}
+              headingRef={landing}
             />
           </div>
         </>

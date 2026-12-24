@@ -50,7 +50,8 @@ export function forgetDelivered(
 }
 
 const uuids = /[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/gi;
-// Commissions show the buyer, and the history who joined or left a deal, by name but without the id.
+// Commissions show the buyer, the history who joined or left a deal, and the record of a departure the customer of each
+// deal: by name but without the id.
 const someoneWithoutId = "someone";
 
 // Next keeps earlier pages hidden in the document, also after their data left the cache or was read again without the
@@ -62,7 +63,7 @@ export function rememberShown(queryClient: QueryClient, shown: Set<string>) {
     if (queryKey[0] === "customers") {
       const text = JSON.stringify([queryKey, state.data]);
       for (const id of text.match(uuids) ?? []) shown.add(id);
-      if (text.includes('"kind":"party_')) shown.add(someoneWithoutId);
+      if (text.includes('"kind":"party_') || queryKey[1] === "departure-record") shown.add(someoneWithoutId);
     }
     if (queryKey[0] === "finance" && queryKey[1] === "commissions") shown.add(someoneWithoutId);
   });

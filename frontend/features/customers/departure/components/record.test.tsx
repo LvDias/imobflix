@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -8,6 +8,7 @@ import { server } from "@/test/server";
 import type { MemberDeparture, MyDeparture, SettledDeal } from "../api/use-record";
 import { MemberDeparturePage } from "./member-departure-page";
 import { MemberDeparturesPage } from "./member-departures-page";
+import { MemberDeparturesLink } from "./member-departures-link";
 import { MyDeparturePage } from "./my-departure-page";
 import { MyDeparturesCard } from "./my-departures-card";
 import { MyDeparturesPage } from "./my-departures-page";
@@ -90,6 +91,13 @@ beforeEach(() => {
   );
 });
 
+function holdPost(action: string) {
+  let release = () => {};
+  const waiting = new Promise<void>((resolve) => (release = resolve));
+  server.use(http.post(`*/api/*/:id/deals/:deal/${action}`, () => waiting.then(() => new HttpResponse(null, { status: 204 }))));
+  return release;
+}
+
 const region = (name: string) => screen.findByRole("region", { name });
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 const confirm = async (name: string) =>
@@ -113,6 +121,43 @@ describe("the departures of the person", () => {
     expect(await screen.findByText("Suas saídas")).toBeInTheDocument();
   });
 
+  it("are not in Segurança when the server does not know them", async () => {
+    server.use(http.get("*/api/departures", () => HttpResponse.json({}, { status: 404 })));
+    const { client } = renderSignedIn(<MyDeparturesCard />, []);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.queryByText("Suas saídas")).not.toBeInTheDocument();
+  });
+
+  it("closes the question when a read brings another commission", async () => {
+    deals = [{ ...held, commission }];
+    const { client } = openMine();
+    await press("Aceitar: comissão de Bia I.");
+    await screen.findByRole("alertdialog");
+    deals = [{ ...held, commission: { ...commission, id: "outra", value: { amount_cents: 100_000, percentage: null } } }];
+    await act(() => client.refetchQueries({ queryKey: ["customers", "departure-record"] }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByText("A comissão mudou. Confira e responda de novo.").closest("[tabindex='-1']")).toHaveFocus(),
+    );
+    expect(sent).toEqual([]);
+  });
+
+  it("keeps the contest of another deal open when an answer is late", async () => {
+    deals = [held, lost];
+    const release = holdPost("contest");
+    openMine();
+    await press("Contestar a retenção: Bia I.");
+    await userEvent.type(screen.getByLabelText("Motivo"), "Primeiro.");
+    await press("Enviar contestação");
+    await press("Cancelar");
+    await press("Descartar");
+    await press("Contestar e pedir comissão: Davi T.");
+    await userEvent.type(await screen.findByLabelText("Motivo"), "Segundo.");
+    release();
+    expect(await screen.findByText("Contestação enviada.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Motivo")).toHaveValue("Segundo.");
+  });
+
   it("lists each one, with what waits", async () => {
     renderSignedIn(<MyDeparturesPage />, []);
     expect(await screen.findByText("1 coisa esperando você")).toBeInTheDocument();
@@ -133,7 +178,7 @@ describe("the departures of the person", () => {
     expect(within(group).getByRole("heading", { name: "Casa Exemplo" })).toHaveFocus();
     await press("Aceitar: comissão de Bia I.");
     expect(await screen.findByRole("alertdialog", { name: "Aceitar a comissão?" })).toHaveAccessibleDescription(
-      "No negócio de Bia I.: R$ 9.100,00. O Imobflix só registra a resposta: não faz pagamento.",
+      "No negócio de Bia I.: R$ 9.100,00. O Imobflix só registra a resposta: não faz pagamento. A imobiliária vê a sua resposta.",
     );
     expect(sent).toEqual([]);
     deals = [{ ...held, commission: { ...commission, answer: "accepted", answered_on: "2026-12-23" } }];
@@ -240,7 +285,7 @@ describe("who left, for the agency", () => {
     expect(await screen.findByText("Saiu em 20/12/2026. Removido por Ana Exemplo.")).toBeInTheDocument();
     expect(await region("Negócios retidos")).toHaveTextContent("Sem responsável");
     expect(screen.getByRole("link", { name: "Ver negócios sem responsável" })).toHaveAttribute("href", "/negocios?responsavel=ninguem");
-    expect(await region("Outros negócios em andamento")).not.toHaveTextContent("Sem responsável");
+    expect(await region("Outros negócios da imobiliária")).not.toHaveTextContent("Sem responsável");
     const left = await region("Negócios que saíram com o corretor");
     expect(left).toHaveTextContent("Negócio sem imóvel definido");
     expect(within(left).queryByRole("link")).not.toBeInTheDocument();
@@ -279,5 +324,48 @@ describe("who left, for the agency", () => {
     await waitFor(() =>
       expect(sent.at(-1)).toEqual({ path: "member-departures/perdido/contest-answer", body: { answer: "refused" } }),
     );
+  });
+
+  it("keeps the commission of another deal open when an answer is late", async () => {
+    deals = [held, { ...held, deal_id: "outro", customer_name: "Davi T." }];
+    const release = holdPost("commission");
+    openTheirs();
+    for (const [customer, value] of [["Bia I.", "100,00"], ["Davi T.", "200,00"]]) {
+      await press(`Registrar comissão: ${customer}`);
+      await userEvent.click(await screen.findByRole("radio", { name: "Valor" }));
+      await userEvent.type(screen.getByLabelText("Valor em reais"), value!);
+      if (customer === "Davi T.") break;
+      await press("Salvar");
+      await press("Cancelar");
+      await press("Descartar");
+    }
+    release();
+    expect(await screen.findByText("Comissão registrada.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Valor em reais")).toHaveValue("200,00");
+  });
+
+  it("says why an answer was refused also when the deal went to another group", async () => {
+    deals = [{ ...held, contest }];
+    openTheirs();
+    await press("Manter retido: Bia I.");
+    refuse = () => refused("A retenção deste negócio já terminou.");
+    deals = [{ ...held, contest, hold: { ...held.hold!, state: "ended", ended_on: "2026-12-23" } }];
+    await confirm("Manter retido");
+    const others = await region("Outros negócios da imobiliária");
+    const alert = await within(others).findByText("A retenção deste negócio já terminou.");
+    await waitFor(() => expect(alert.closest("[tabindex='-1']")).toHaveFocus());
+  });
+
+  it("is in Membros only when somebody left and that could be read", async () => {
+    const { unmount } = renderSignedIn(<MemberDeparturesLink />, admin, "agency");
+    expect(await screen.findByRole("link", { name: "Quem saiu" })).toHaveAttribute("href", "/configuracoes/membros/saidas");
+    unmount();
+    for (const answer of [() => list([]), () => HttpResponse.json({}, { status: 500 })]) {
+      server.use(http.get("*/api/member-departures", answer));
+      const { client, unmount: leave } = renderSignedIn(<MemberDeparturesLink />, admin, "agency");
+      await waitFor(() => expect(client.getQueryCache().getAll().some(({ queryKey, state }) => queryKey[1] === "departure-record" && state.status !== "pending")).toBe(true));
+      expect(screen.queryByRole("link", { name: "Quem saiu" })).not.toBeInTheDocument();
+      leave();
+    }
   });
 });

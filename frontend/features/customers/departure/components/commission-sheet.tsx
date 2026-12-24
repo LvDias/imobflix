@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
@@ -24,6 +24,7 @@ export function CommissionSheet({ sheet, ...props }: Props & { sheet: SheetContr
 
 function CommissionForm({ departureId, deal, who, onDone }: Props) {
   const { recordCommission, reload } = useMemberDepartureWrites(departureId);
+  const id = useId();
   const isLate = useLateFailure();
   const [failure, setFailure] = useState<Error>();
   const form = useForm({ resolver: zodResolver(commissionSchema), defaultValues: noCommission });
@@ -40,12 +41,13 @@ function CommissionForm({ departureId, deal, who, onDone }: Props) {
     }
     await reload();
     toast.success("Comissão registrada.");
-    onDone();
+    // An answer that is late must not close the sheet of another deal, with what is typed in it.
+    if (document.getElementById(id)) onDone();
   });
 
   return (
     <FormProvider {...form}>
-      <form noValidate className="space-y-6" onSubmit={submit}>
+      <form id={id} noValidate className="space-y-6" onSubmit={submit}>
         {failure && <SaveFailure error={failure} />}
         <CommissionFields legend="Comissão" />
         <p className="text-sm wrap-anywhere">

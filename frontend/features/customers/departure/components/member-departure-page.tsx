@@ -27,6 +27,7 @@ import { dealName } from "./departure-texts";
 import { Section } from "./held-deals";
 import { useSeesDepartures } from "./member-departures-page";
 import { commissionText, reasonErased } from "./record-texts";
+import { titleRef } from "./title-ref";
 import { useFocusWhenAnswered } from "./use-focus-when-answered";
 
 const nameOf = (deal: SettledDeal) => deal.customer_name ?? dealName(deal.property_title);
@@ -55,16 +56,19 @@ export function MemberDeparturePage({ id }: { id: string }) {
         <ErrorState
           description="Não foi possível carregar esta saída."
           retrying={query.isFetching}
-          onRetry={() => void query.refetch()}
+          onRetry={() => {
+            titleRef.current?.focus();
+            void query.refetch();
+          }}
         />
       )}
       {data && (
         <>
-          <Section id="clientes" title={`Clientes que ${who} trouxe`}>
+          <Section title={`Clientes que ${who} trouxe`}>
             <p className="text-sm">Entregues ao corretor em {formatDay(data.data.left_on)}.</p>
           </Section>
           {data.deals.some(({ in_agency }) => in_agency && !in_agency.has_assignee) && (
-            <Section id="sem-responsavel" title="Sem responsável">
+            <Section title="Sem responsável">
               <p className="text-sm">Os negócios que ficaram sem responsável precisam de alguém.</p>
               <Link
                 href="/negocios?responsavel=ninguem"
@@ -88,9 +92,14 @@ function leftText({ left_on, was_removed, ended_by_name }: MemberDeparture) {
 
 function Deals({ departureId, deals, who }: { departureId: string; deals: SettledDeal[]; who: string }) {
   const items = useRef(new Map<string, HTMLElement>());
-  const headingRef = useRef<HTMLElement>(null);
   const [chosen, setChosen] = useState<SettledDeal>();
-  const { sheet, show, landOn } = useSheet(headingRef);
+  // Kept here because a read can take the deal to another group, which mounts its row again.
+  const [failures, setFailures] = useState<Record<string, Error | undefined>>({});
+  const failureOf = (dealId: string) => ({
+    failure: failures[dealId],
+    setFailure: (failure?: Error) => setFailures((all) => ({ ...all, [dealId]: failure })),
+  });
+  const { sheet, show, landOn } = useSheet(titleRef);
   // The button of the question may be gone when it closes: the focus goes to the deal.
   const itemRef = (dealId: string) => ({
     get current() {
@@ -102,16 +111,16 @@ function Deals({ departureId, deals, who }: { departureId: string; deals: Settle
   const contested = deals.filter((deal) => !isHeld(deal) && deal.contest?.asked);
   const rest = deals.filter((deal) => !contested.includes(deal));
   const groups = [
-    { id: "negocios-retidos", title: "Negócios retidos", deals: rest.filter(isHeld) },
-    { id: "contestacoes", title: "Contestações", deals: contested },
-    { id: "outros-negocios", title: "Outros negócios em andamento", deals: rest.filter((deal) => !isHeld(deal) && !deal.has_left) },
-    { id: "sairam", title: "Negócios que saíram com o corretor", deals: rest.filter((deal) => !isHeld(deal) && deal.has_left) },
+    { title: "Negócios retidos", deals: rest.filter(isHeld) },
+    { title: "Contestações", deals: contested },
+    { title: "Outros negócios da imobiliária", deals: rest.filter((deal) => !isHeld(deal) && !deal.has_left) },
+    { title: "Negócios que saíram com o corretor", deals: rest.filter((deal) => !isHeld(deal) && deal.has_left) },
   ].filter((group) => group.deals.length > 0);
 
   return (
     <>
       {groups.map((group) => (
-        <Section key={group.id} id={group.id} title={group.title}>
+        <Section key={group.title} title={group.title}>
           <Card className="py-0">
             <ul className="divide-y px-4">
               {group.deals.map((deal) => (
@@ -148,7 +157,7 @@ function Deals({ departureId, deals, who }: { departureId: string; deals: Settle
                       show(button);
                     }}
                   />
-                  <Contest departureId={departureId} deal={deal} who={who} itemRef={itemRef(deal.deal_id)} />
+                  <Contest departureId={departureId} deal={deal} who={who} itemRef={itemRef(deal.deal_id)} {...failureOf(deal.deal_id)} />
                 </li>
               ))}
             </ul>
@@ -214,14 +223,17 @@ function Contest({
   deal,
   who,
   itemRef,
+  failure,
+  setFailure,
 }: {
   departureId: string;
   deal: SettledDeal;
   who: string;
   itemRef: React.RefObject<HTMLElement | null>;
+  failure: Error | undefined;
+  setFailure: (failure?: Error) => void;
 }) {
   const { answerContest, reload } = useMemberDepartureWrites(departureId);
-  const [failure, setFailure] = useState<Error>();
   const [isPending, setPending] = useState(false);
   const waitForAnswer = useFocusWhenAnswered(Boolean(deal.contest?.answer), itemRef);
   const { contest } = deal;

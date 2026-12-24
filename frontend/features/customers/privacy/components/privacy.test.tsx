@@ -799,6 +799,13 @@ describe("other tabs", () => {
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
   });
 
+  it("reloads when an earlier page showed the record of a departure, which has the name of the customer but not the id", async () => {
+    const { client } = open();
+    client.setQueryData(["customers", "departure-record", "mine", "one", "saida"], { deals: [{ customer_name: bia.name }] });
+    otherTab.postMessage({ id: bia.id, reason: "delivered" });
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
+  });
+
   it.each(["party_added", "party_removed", "party_role_changed"])(
     "reloads when an earlier page showed a history with %s, which has a name but not the id",
     async (kind) => {

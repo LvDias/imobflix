@@ -1,7 +1,6 @@
 "use client";
 
 import { Users } from "lucide-react";
-import Link from "next/link";
 import { useRef } from "react";
 import { Delayed } from "@/components/shared/delayed";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -17,7 +16,7 @@ import { MemberList } from "./member-list";
 import { PeopleSection, usePage } from "./people-section";
 import type { Role } from "./roles";
 
-export function MembersPage() {
+export function MembersPage({ children }: { children?: React.ReactNode }) {
   const user = useCurrentUser().data;
   const workspace = user?.workspace;
   const kind = user?.workspaces?.find(({ id }) => id === workspace?.id)?.kind ?? "individual";
@@ -74,14 +73,7 @@ export function MembersPage() {
           </>
         )}
       </PeopleSection>
-      {canManage && kind === "agency" && (
-        <Link
-          href="/configuracoes/membros/saidas"
-          className="inline-flex min-h-11 items-center text-sm text-primary underline md:min-h-0"
-        >
-          Quem saiu
-        </Link>
-      )}
+      {children}
       {canManage && <PendingInvitations isOwner={isOwner} membersHeadingRef={headingRef} />}
     </div>
   );

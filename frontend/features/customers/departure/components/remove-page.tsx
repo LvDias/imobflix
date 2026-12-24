@@ -83,7 +83,7 @@ function Preview({ preview, name }: { preview: DeparturePreview; name: string })
           { label: "Ficam na imobiliária", value: amountsText(stays) },
         ]}
       />
-      <Section id="o-que-acontece" title="O que acontece">
+      <Section title="O que acontece">
         <ul className="list-disc space-y-2 pl-5 text-sm wrap-anywhere">
           <li>{name} perde o acesso na hora.</li>
           <li>
@@ -130,7 +130,7 @@ function Preview({ preview, name }: { preview: DeparturePreview; name: string })
         </Alert>
       )}
       {held_deals.length > 0 && (
-        <Section id="negocios-retidos" title="Negócios retidos">
+        <Section title="Negócios retidos">
           <p className="text-sm">Você pode fechar, marcar como perdido ou liberar cada um depois.</p>
           <HeldDeals deals={held_deals} who={name} />
           {held.deals > held_deals.length && (

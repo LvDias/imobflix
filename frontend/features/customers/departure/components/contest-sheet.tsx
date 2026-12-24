@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { FormField } from "@/components/shared/form-field";
@@ -27,6 +27,7 @@ export function ContestSheet({ sheet, ...props }: Props & { sheet: SheetControl[
 function ContestForm({ departureId, deal, onDone }: Props) {
   const asksCommission = Boolean(deal.contestable);
   const { contest, reload } = useMyDepartureWrites(departureId);
+  const id = useId();
   const isLate = useLateFailure();
   const [failure, setFailure] = useState<Error>();
   const form = useForm({
@@ -48,12 +49,13 @@ function ContestForm({ departureId, deal, onDone }: Props) {
     }
     await reload();
     toast.success("Contestação enviada.");
-    onDone();
+    // An answer that is late must not close the sheet of another deal, with what is typed in it.
+    if (document.getElementById(id)) onDone();
   });
 
   return (
     <FormProvider {...form}>
-      <form noValidate className="space-y-6" onSubmit={submit}>
+      <form id={id} noValidate className="space-y-6" onSubmit={submit}>
         {failure && <SaveFailure error={failure} />}
         {!asksCommission && (
           <p className="text-sm">O prazo continua correndo enquanto a imobiliária não responde.</p>
