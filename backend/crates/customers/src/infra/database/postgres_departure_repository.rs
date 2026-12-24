@@ -47,7 +47,8 @@ pub fn people_of(deal_id: &str) -> String {
 }
 
 /// Of a contact `c`: erased because someone asked, and not only by the term of the original. A merged
-/// record has the term of the one it became. Asked later, the package is erased too.
+/// record has the term of the one it became. Asked while the package waits, it is
+/// erased too. Who already arrived has an empty one, and a request of theirs is not seen here yet.
 pub const ERASED_ON_REQUEST: &str = "(c.anonymized_at IS NOT NULL AND NOT EXISTS ( \
      SELECT FROM customers.departure_contacts term LEFT JOIN customers.departure_packages waits \
      ON waits.departure_id = term.departure_id AND waits.contact_id = term.contact_id \
