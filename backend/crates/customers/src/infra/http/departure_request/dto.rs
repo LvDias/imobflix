@@ -150,6 +150,9 @@ pub struct AnswerCustomerRequestBody {
     /// The is_attached the page showed, to contest while is_held or was_removed. false when it is not sent.
     #[serde(default)]
     saw_document: bool,
+    /// The has_arrived the page showed, for done: with one item, nothing is erased in the account of this person. false when it is not sent.
+    #[serde(default)]
+    saw_arrival: bool,
     /// Required when done erases what waits.
     current_password: Option<String>,
 }
@@ -157,7 +160,9 @@ pub struct AnswerCustomerRequestBody {
 impl AnswerCustomerRequestBody {
     pub fn into_parts(self) -> (CustomerRequestReply, Option<String>) {
         let reply = match self.answer {
-            CustomerRequestReplyDto::Done => CustomerRequestReply::Done,
+            CustomerRequestReplyDto::Done => CustomerRequestReply::Done {
+                saw_arrival: self.saw_arrival,
+            },
             CustomerRequestReplyDto::Contested => CustomerRequestReply::Contested {
                 reason: self.reason.unwrap_or_default(),
                 saw_document: self.saw_document,

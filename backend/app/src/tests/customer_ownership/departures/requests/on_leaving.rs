@@ -3,25 +3,27 @@ use super::*;
 const PASSED_ON: &str = "A contestação que você fez antes de sair não vale";
 
 /// Bia left with one request to erase open about her only customer.
-struct Left {
-    asked: Asked,
-    contact: Uuid,
-    sale: Uuid,
-    request: Uuid,
+pub(super) struct Left {
+    pub(super) asked: Asked,
+    pub(super) contact: Uuid,
+    pub(super) sale: Uuid,
+    pub(super) request: Uuid,
 }
 
 #[derive(Clone, Copy, Default)]
-struct Before {
-    is_held: bool,
-    is_contested: bool,
-    block: Option<&'static str>,
+pub(super) struct Before {
+    pub(super) is_held: bool,
+    pub(super) is_contested: bool,
+    pub(super) block: Option<&'static str>,
     /// The request is only about the first of two files.
-    is_about_a_file: bool,
+    pub(super) is_about_a_file: bool,
     /// Bia closed the deal after the request, and nobody answered whether it keeps the data.
-    is_closed: bool,
+    pub(super) is_closed: bool,
+    /// Bia removed the customer after the request.
+    pub(super) is_removed: bool,
 }
 
-fn fields(block: Option<&'static str>) -> Vec<(&'static str, &'static [u8])> {
+pub(super) fn fields(block: Option<&'static str>) -> Vec<(&'static str, &'static [u8])> {
     let always: [(&str, &[u8]); 2] = [
         ("reason", b"A pessoa pediu"),
         ("current_password", PASSWORD.as_bytes()),
@@ -32,7 +34,7 @@ fn fields(block: Option<&'static str>) -> Vec<(&'static str, &'static [u8])> {
 }
 
 impl Left {
-    async fn begin(pool: PgPool, before: Before) -> Self {
+    pub(super) async fn begin(pool: PgPool, before: Before) -> Self {
         let app = app_role_pool(&pool).await;
         let router = router(app.clone());
         let (workspace_id, people) = agency(&pool).await;
@@ -82,6 +84,14 @@ impl Left {
         if before.is_closed {
             closing_questions::close(&router, &of_bia, sale).await;
         }
+        if before.is_removed {
+            for sql in [
+                "UPDATE customers.deals SET deleted_at = now()",
+                "UPDATE customers.contacts SET deleted_at = now()",
+            ] {
+                sqlx::query(sql).execute(&pool).await.unwrap();
+            }
+        }
         let sales: &[Uuid] = if before.is_held { &[sale] } else { &[] };
         leave_holding(&pool, (&router, &app), (workspace_id, &people), sales).await;
         let emails = Arc::new(InMemoryEmailGateway::default());
@@ -103,16 +113,16 @@ impl Left {
         }
     }
 
-    fn bia(&self) -> &Person {
+    pub(super) fn bia(&self) -> &Person {
         &self.asked.people[1]
     }
 
     /// The routine of the requests of the agency.
-    async fn agency_settles(&self, days: i64) {
+    pub(super) async fn agency_settles(&self, days: i64) {
         erasure_requests::days_later(&self.asked.app, days).await;
     }
 
-    async fn status(&self) -> String {
+    pub(super) async fn status(&self) -> String {
         let status = "SELECT string_agg(status, ' ') FROM customers.erasure_requests";
         text(&self.asked.pool, status).await
     }
@@ -136,7 +146,7 @@ impl Left {
         text(&self.asked.pool, files).await
     }
 
-    async fn release(&self) -> (u16, Value) {
+    pub(super) async fn release(&self) -> (u16, Value) {
         let Asked { router, of_ana, .. } = &self.asked;
         let uri = format!("/api/deals/{}", self.sale);
         let body = json!({ "confirms_customer_leaves": true, "confirms_deal_leaves": true });
@@ -622,4 +632,36 @@ async fn a_request_right_before_the_end_of_the_hold_is_passed_on(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn a_request_right_after_the_end_of_the_hold_finds_nobody(pool: PgPool) {
     ask_while_the_hold_ends(pool, false).await;
+}
+
+/// The customer arrives while the page is open: what it said about erasing is no longer true.
+#[sqlx::test(migrations = false)]
+async fn an_item_is_answered_only_with_what_the_page_shows_of_the_arrival(pool: PgPool) {
+    let before = Before {
+        block: Some("profession"),
+        ..Before::default()
+    };
+    let left = Left::begin(pool, before).await;
+    let asked = &left.asked;
+    asked.copy().await;
+    asked.open_account(left.bia()).await;
+    asked.arrive().await;
+    let mut done = json!({ "answer": "done", "current_password": PASSWORD });
+    let (status, answer) = asked.answer(left.bia(), done.clone()).await;
+    assert_eq!(
+        (status, &answer["error"]["code"]),
+        (409, &json!("conflict"))
+    );
+    let read = asked.read(left.bia()).await;
+    assert_eq!(
+        [&read["answer"], &read["has_arrived"]],
+        [&Value::Null, &json!(true)]
+    );
+    done["saw_arrival"] = json!(true);
+    let (status, answer) = asked.answer(left.bia(), done).await;
+    assert_eq!(status, 204, "{answer}");
+    assert_eq!(asked.read(left.bia()).await["answer"], "done");
+    let kept = "SELECT count(*)::text FROM customers.contacts c JOIN customers.arrivals a ON a.contact_id = c.id \
+         WHERE c.profession IS NOT NULL";
+    assert_eq!(text(&asked.pool, kept).await, "1", "only recorded");
 }

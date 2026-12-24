@@ -82,6 +82,8 @@ pub(super) struct RequestRow {
     pub(super) is_refused: bool,
     /// The customer left with the broker: only the copy of the agency is erased, and nothing is waited for.
     has_departed: bool,
+    /// By an owner or admin, to what who left recorded: no term is left.
+    is_agreed: bool,
 }
 
 pub(super) fn target(
@@ -160,7 +162,7 @@ async fn lock_request(
          status, contest_until, attach_until, attachment_key IS NOT NULL AS is_attached, \
          requested_by_user_id, term_told_at IS NOT NULL AS is_told, \
          created_at, question_told_on, closing_refused_at IS NOT NULL AS is_refused, \
-         departed_at IS NOT NULL AS has_departed \
+         departed_at IS NOT NULL AS has_departed, agreed_at IS NOT NULL AS is_agreed \
          FROM customers.erasure_requests WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(workspace_id)
@@ -1044,7 +1046,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
     async fn list_due(&self, now: OffsetDateTime) -> Result<Vec<DueErasure>, UseCaseError> {
         let due: Vec<(Uuid, Uuid)> = sqlx::query_as(
             "SELECT id, workspace_id FROM customers.erasure_requests WHERE status = 'open' AND ( \
-             ((contest_until < $1 OR departed_at IS NOT NULL OR EXISTS (SELECT FROM customers.departure_requests r \
+             ((contest_until < $1 OR departed_at IS NOT NULL OR agreed_at IS NOT NULL OR EXISTS (SELECT FROM customers.departure_requests r \
              WHERE r.erasure_request_id = erasure_requests.id AND r.answer = 'done')) \
              AND (retained_until IS NULL OR retained_until <= $1)) \
              OR (attach_until IS NOT NULL AND attached_at IS NULL AND term_told_at IS NULL) \
@@ -1105,6 +1107,8 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
             if !is_packaged(&mut tx, workspace_id, contact_id, row.broker_member_id).await? {
                 return Ok(None);
             }
+            ErasureStep::Apply
+        } else if row.is_agreed {
             ErasureStep::Apply
         } else {
             let today = clock::business_date(now);

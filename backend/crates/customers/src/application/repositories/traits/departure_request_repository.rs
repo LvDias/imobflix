@@ -110,7 +110,10 @@ pub struct CustomerRequest {
 }
 
 pub enum CustomerRequestReply {
-    Done,
+    Done {
+        /// Whether the page showed that the customer is already in the account of this person.
+        saw_arrival: bool,
+    },
     Contested {
         reason: String,
         /// Whether the page showed that the agency has the written request.

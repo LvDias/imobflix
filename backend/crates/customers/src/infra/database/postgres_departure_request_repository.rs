@@ -40,11 +40,15 @@ impl PostgresDepartureRequestRepository {
 }
 
 /// The whole customer asked to be erased, and that did not fall while a hold kept them here.
-const ASKED_TO_BE_ERASED: &str = "EXISTS (SELECT FROM customers.departure_requests r \
+const ASKED_TO_BE_ERASED: &str = "(EXISTS (SELECT FROM customers.departure_requests r \
      LEFT JOIN customers.erasure_requests o ON o.id = r.erasure_request_id \
      WHERE r.kind = 'erasure' AND r.block IS NULL AND r.document_id IS NULL \
      AND r.departure_id = l.departure_id AND r.contact_id = l.contact_id \
-     AND (r.erasure_request_id IS NULL OR o.status = 'open'))";
+     AND (r.erasure_request_id IS NULL OR o.status = 'open')) \
+     OR EXISTS (SELECT FROM customers.broker_requests b WHERE b.departure_id = l.departure_id \
+     AND b.contact_id = l.contact_id AND b.waits_for_copy) \
+     OR EXISTS (SELECT FROM customers.erasure_requests o WHERE o.workspace_id = l.workspace_id \
+     AND o.contact_id = l.contact_id AND o.target = 'contact' AND o.status = 'open' AND o.departed_at IS NOT NULL))";
 
 fn refused(message: &str) -> UseCaseError {
     UseCaseError::Refused(message.into())
@@ -153,14 +157,15 @@ async fn contest_held(
     (reason, saw_document): (&str, bool),
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
-    let (is_attached, asked_by, broker, block, document_id): (
+    let (is_attached, is_agreed, asked_by, broker, block, document_id): (
+        bool,
         bool,
         Uuid,
         Uuid,
         Option<String>,
         Option<Uuid>,
     ) = sqlx::query_as(
-        "SELECT o.attached_at IS NOT NULL, o.requested_by_member_id, o.broker_member_id, o.block, o.document_id \
+        "SELECT o.attached_at IS NOT NULL, o.agreed_at IS NOT NULL, o.requested_by_member_id, o.broker_member_id, o.block, o.document_id \
          FROM customers.erasure_requests o JOIN customers.departures e \
          ON e.workspace_id = o.workspace_id AND e.member_id = o.broker_member_id \
          WHERE o.workspace_id = $1 AND o.id = $2 AND o.status = 'open' AND o.contested_at IS NULL \
@@ -175,6 +180,10 @@ async fn contest_held(
     .ok_or_else(|| refused("Este pedido não vale mais."))?;
     if is_attached != saw_document {
         return Err(UseCaseError::Conflict("erasure_request".into()));
+    }
+    // The agency already said yes to what they recorded for the customer: this stays only on their page.
+    if is_agreed {
+        return Ok(());
     }
     sqlx::query(
         "UPDATE customers.erasure_requests SET contested_at = $3, contested_by_member_id = $4, \
@@ -470,7 +479,7 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
             return Err(refused("Este pedido já foi respondido."));
         }
         let (answer, reason) = match &reply {
-            CustomerRequestReply::Done
+            CustomerRequestReply::Done { .. }
                 if is_erasure
                     && has_arrived
                     && target == ErasureTarget::Contact
@@ -480,7 +489,13 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
                     "Este cliente já está na sua conta. Responda a ele e, se for o caso, anonimize no cadastro.",
                 ));
             }
-            CustomerRequestReply::Done => (CustomerRequestAnswer::Done, None),
+            // The page said that this erases, and who arrived is erased only in the record itself.
+            CustomerRequestReply::Done { saw_arrival }
+                if is_erasure && *saw_arrival != has_arrived =>
+            {
+                return Err(UseCaseError::Conflict("customer request".into()));
+            }
+            CustomerRequestReply::Done { .. } => (CustomerRequestAnswer::Done, None),
             CustomerRequestReply::Contested { .. } if !is_erasure => {
                 return Err(UseCaseError::validation(
                     "answer",
@@ -496,7 +511,9 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         };
         match (&reply, asked.erasure_request_id) {
             // Held: the routine of the agency erases it, or the end of the hold.
-            (CustomerRequestReply::Done, _) if is_erasure && asked.is_gone && !has_arrived => {
+            (CustomerRequestReply::Done { .. }, _)
+                if is_erasure && asked.is_gone && !has_arrived =>
+            {
                 erase_waiting(&mut tx, departed, target, now).await?;
             }
             (

@@ -208,11 +208,14 @@ pub async fn customers_left(
     .bind(now)
     .execute(&mut *conn)
     .await?;
+    // They answered that they erase it, or asked for it and the agency agreed.
     let agreed: Vec<(Uuid, Uuid, Option<String>, Option<Uuid>)> = sqlx::query_as(
-        "SELECT r.departure_id, r.contact_id, r.block, r.document_id FROM customers.departure_requests r \
-         JOIN customers.erasure_requests o ON o.id = r.erasure_request_id AND o.status = 'open' \
-         WHERE r.workspace_id = $1 AND r.departure_id = ANY ($2) AND r.contact_id = ANY ($3) \
-         AND r.answer = 'done' ORDER BY r.contact_id, r.id",
+        "SELECT e.id, o.contact_id, o.block, o.document_id FROM customers.erasure_requests o \
+         JOIN customers.departures e ON e.workspace_id = o.workspace_id AND e.member_id = o.broker_member_id \
+         WHERE o.workspace_id = $1 AND e.id = ANY ($2) AND o.contact_id = ANY ($3) AND o.status = 'open' \
+         AND (o.agreed_at IS NOT NULL OR EXISTS (SELECT FROM customers.departure_requests r \
+         WHERE r.erasure_request_id = o.id AND r.departure_id = e.id AND r.answer = 'done')) \
+         ORDER BY o.contact_id, o.id",
     )
     .bind(workspace_id)
     .bind(departure_ids)
@@ -233,6 +236,17 @@ pub async fn customers_left(
         )
         .await?;
     }
+    // Agreed while it waited for the hold: they are never asked, and the page never shows it.
+    sqlx::query(
+        "UPDATE customers.departure_requests r SET customer_name = NULL FROM customers.erasure_requests o \
+         WHERE o.id = r.erasure_request_id AND o.agreed_at IS NOT NULL AND r.workspace_id = $1 \
+         AND r.departure_id = ANY ($2) AND r.contact_id = ANY ($3) AND r.answer IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(departure_ids)
+    .bind(contact_ids)
+    .execute(&mut *conn)
+    .await?;
     let today = clock::business_date(now);
     let until = answered_after_leaving_until(today);
     sqlx::query(
@@ -240,7 +254,7 @@ pub async fn customers_left(
          answer_until = CASE WHEN waits_for_hold AND contested_before THEN $4 ELSE answer_until END, \
          answer_at_most = $5, told_at = NULL, next_tell_at = NULL, tell_attempts = 0 \
          WHERE workspace_id = $1 AND departure_id = ANY ($2) AND contact_id = ANY ($3) \
-         AND erasure_request_id IS NOT NULL AND answer IS NULL",
+         AND erasure_request_id IS NOT NULL AND answer IS NULL AND customer_name IS NOT NULL",
     )
     .bind(workspace_id)
     .bind(departure_ids)

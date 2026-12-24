@@ -125,6 +125,7 @@ What the script copies from the current database:
 | Notices to who brought a customer, and the e-mails about them | as they are now, and no e-mail of a day already sent goes out again. A version from before `customers.owner_notices` has no place for them, and they are lost |
 | Who left an agency, what goes with them, and the customers and deals that left | as they are now. A version from before `customers.departures` has no place for them: if someone already left, step 6 ends with `ERROR` and applies nothing |
 | Customers who arrived in the individual account of a broker after the backup | they arrive again when the routine runs, with what the broker had recorded in the agency and without what was edited after the arrival. Who was erased or removed there does not come back. **Four limits:** a deal emptied because its only customer was erased comes back whole with the next of its customers, without the erased one but with comments that may name them: read it and erase what does; what the broker emptied or erased only in part after the arrival, such as an RG or a file, comes back and must be erased again, and what they had marked as told and checked is asked again; and once the original left the agency, 30 days after the departure, who arrived after the backup does not come back; nor does one whose copy the agency erased because the customer asked |
+| What a person who left recorded that a customer asked for | as it is now, open or answered. A version from before `customers.broker_requests` has no place for it, and it is lost: read it in the copy of step 4 |
 | What a customer who left asked for: correction or erasure | as it is now, open or answered. An open request to erase who arrives again has 10 new days, and the broker is told again. A version from before `customers.departure_requests` has no place for it, and it is lost: read it in the copy of step 4 and record it again |
 | Customers, deals, comments, follow-ups, checklist items and files that were removed or erased | stay removed |
 | Customer or deal data that was emptied | stays empty |
@@ -228,6 +229,19 @@ SQL
 ```
 
 > Voltamos o sistema para uma cópia. Se você já respondeu a um pedido, responda de novo até {data}; sem resposta, os dados são apagados.
+
+**What a person who left recorded for a customer after the backup is lost, and a yes about a held customer no longer erases:** ask the agency to answer again, and the person who left to record it again. The command lists what the agency had agreed to erase and is still stored; one kept by a closed deal is on it too. Before a version with `customers.broker_requests`, skip it.
+
+```
+docker exec -i <postgres> psql -U imobflix -d imobflix <<'SQL'
+SELECT w.name AS agency, u.email AS who_left, b.contact_id, b.answered_at FROM customers.broker_requests b
+  JOIN customers.contacts c ON c.workspace_id = b.workspace_id AND c.id = b.contact_id
+  JOIN customers.departures d ON d.id = b.departure_id JOIN auth.users u ON u.id = d.user_id
+  JOIN auth.workspaces w ON w.id = b.workspace_id
+ WHERE b.kind = 'erasure' AND b.answer = 'done' AND NOT b.waits_for_copy AND c.anonymized_at IS NULL
+ ORDER BY w.name, b.answered_at;
+SQL
+```
 
 **Before step 7, leave `DEPARTURE_PACKAGES_ENABLED` and `DEPARTURE_WAIT_TERM_ENABLED` off, with a newer backup or with none,** even if they were on. With the first, the API would deliver customers who were erased after the backup, or deliver again the ones already received. With the second, an individual account created after the backup is lost, and the API would erase the documents of customers who wait for somebody who had already created it. Turn them on again only after the customers erased since the backup are erased again and the ones who still wait were checked with their brokers.
 

@@ -108,6 +108,11 @@ INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contac
     recorded_by_user_id, created_at, answer_until, answer, answered_at, contest_reason)
 VALUES (id('r', 1), id('a', 1), id('x', 1), id('c', 10), 'erasure', NULL, id('m', 1), id('u', 1), now(), current_date + 10, 'contested', now(), 'new'),
        (id('r', 2), id('a', 1), id('x', 1), id('c', 12), 'erasure', '\x07', id('m', 1), id('u', 1), now(), current_date + 10, NULL, NULL, NULL);
+-- Who left recorded that a customer asked: one was confirmed, and one the backup does not have waits.
+INSERT INTO customers.broker_requests (id, workspace_id, departure_id, contact_id, kind, customer_name, created_at, told_on, answer,
+    answered_at, answered_by_member_id, answered_by_user_id, waits_for_copy)
+VALUES (id('br', 1), id('a', 1), id('x', 1), id('c', 10), 'erasure', NULL, now(), current_date, 'done', now(), id('m', 1), id('u', 1), true),
+       (id('br', 2), id('a', 1), id('x', 1), id('c', 12), 'erasure', '\x09', now(), current_date, NULL, NULL, NULL, NULL, false);
 -- Deal 4 was held, and closed after the backup.
 INSERT INTO customers.departure_deals (workspace_id, departure_id, deal_id, status, was_seen, held_by_proposal, held_by_documentation, held_until, ended_as, ended_at)
 VALUES (id('a', 1), id('x', 1), id('d', 4), 'closed', true, true, false, current_date + 90, 'closed', now());

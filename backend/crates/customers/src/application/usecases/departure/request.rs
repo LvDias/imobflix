@@ -60,7 +60,7 @@ pub struct CustomerRequestUseCase {
     pub storage: Arc<dyn Storage>,
 }
 
-fn authorize(actor: &Actor) -> Result<(), UseCaseError> {
+pub(super) fn authorize(actor: &Actor) -> Result<(), UseCaseError> {
     actor.require("customer:manage")?;
     actor.agency_member_id().ok_or(UseCaseError::Forbidden)?;
     if actor.channel() != Channel::Web {
@@ -70,7 +70,7 @@ fn authorize(actor: &Actor) -> Result<(), UseCaseError> {
 }
 
 /// Eleven digits may be a CPF or a phone.
-fn searched(number: &str) -> Result<SearchedNumber, UseCaseError> {
+pub(super) fn searched(number: &str) -> Result<SearchedNumber, UseCaseError> {
     let types = [DocumentType::Cpf, DocumentType::Cnpj].into_iter();
     let documents: Vec<String> = types
         .filter_map(|document_type| Document::parse(document_type, number).ok())
@@ -91,6 +91,22 @@ fn searched(number: &str) -> Result<SearchedNumber, UseCaseError> {
 
 fn unexpected(field: &str) -> UseCaseError {
     UseCaseError::validation(field, "Este campo não serve para este pedido.")
+}
+
+/// Only a correction says what to do, and always.
+pub(super) fn note_of(
+    kind: CustomerRequestKind,
+    note: Option<String>,
+) -> Result<Option<String>, UseCaseError> {
+    match kind {
+        CustomerRequestKind::Correction => {
+            let note = text::paragraph("note", note, MAX_TEXT)?;
+            let missing = || UseCaseError::validation("note", "Diga o que corrigir.");
+            note.ok_or_else(missing).map(Some)
+        }
+        CustomerRequestKind::Erasure if note.is_some() => Err(unexpected("note")),
+        CustomerRequestKind::Erasure => Ok(None),
+    }
 }
 
 impl CustomerRequestUseCase {
@@ -132,23 +148,13 @@ impl CustomerRequestUseCase {
         self.limits
             .reserve(&[(REQUESTS_PER_PERSON, &person)])
             .await?;
-        let note = match request.kind {
-            CustomerRequestKind::Correction => {
-                let note = text::paragraph("note", request.note, MAX_TEXT)?;
-                let missing = || UseCaseError::validation("note", "Diga o que corrigir.");
-                Some(note.ok_or_else(missing)?)
-            }
-            CustomerRequestKind::Erasure if request.note.is_some() => {
-                return Err(unexpected("note"));
-            }
-            CustomerRequestKind::Erasure => {
-                let password = request.current_password.unwrap_or_default();
-                self.passwords
-                    .check(actor.user_id(), &password, &request.ip_subject)
-                    .await?;
-                None
-            }
-        };
+        let note = note_of(request.kind, request.note)?;
+        if request.kind == CustomerRequestKind::Erasure {
+            let password = request.current_password.unwrap_or_default();
+            self.passwords
+                .check(actor.user_id(), &password, &request.ip_subject)
+                .await?;
+        }
         let new = NewCustomerRequest {
             departure_id: request.departure_id,
             contact_id: request.contact_id,
@@ -192,14 +198,14 @@ impl CustomerRequestUseCase {
                     saw_document,
                 }
             }
-            CustomerRequestReply::Done => {
+            CustomerRequestReply::Done { saw_arrival } => {
                 if kind == CustomerRequestKind::Erasure {
                     let password = request.current_password.unwrap_or_default();
                     self.passwords
                         .check(user_id, &password, &request.ip_subject)
                         .await?;
                 }
-                CustomerRequestReply::Done
+                CustomerRequestReply::Done { saw_arrival }
             }
         };
         self.requests

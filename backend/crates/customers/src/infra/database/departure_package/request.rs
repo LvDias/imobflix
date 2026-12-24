@@ -27,15 +27,32 @@ pub async fn hold(conn: &mut PgConnection, departed: Departed) -> Result<bool, U
     Ok(has_arrived.unwrap_or(false))
 }
 
-/// The agency loses its own copy, and what waits for the broker stays. Not while a closed deal keeps
-/// it, nor before the package was checked, when this is all there is: the routine tries again. The
-/// caller called `hold`. Answers the files to delete.
+/// Answers the files to delete. The routine tries again while the agency cannot lose its copy.
 pub async fn erase_copy(
     conn: &mut PgConnection,
     departed: Departed,
     (request_id, recorded_by): (Uuid, Uuid),
     now: OffsetDateTime,
 ) -> Result<Vec<String>, UseCaseError> {
+    let Some(storage_keys) = take_copy(conn, departed, recorded_by, now).await? else {
+        return Ok(Vec::new());
+    };
+    sqlx::query("UPDATE customers.departure_requests SET copy_erased_at = $2 WHERE id = $1")
+        .bind(request_id)
+        .bind(now)
+        .execute(conn)
+        .await?;
+    Ok(storage_keys)
+}
+
+/// The agency loses its own copy, and what waits for the broker stays. None: a closed deal keeps it, or
+/// the package was not checked yet, when this is all there is. The caller called `hold`.
+pub async fn take_copy(
+    conn: &mut PgConnection,
+    departed: Departed,
+    recorded_by: Uuid,
+    now: OffsetDateTime,
+) -> Result<Option<Vec<String>>, UseCaseError> {
     let Departed {
         workspace_id,
         departure_id,
@@ -51,7 +68,7 @@ pub async fn erase_copy(
     .fetch_one(&mut *conn)
     .await?;
     if !is_checked {
-        return Ok(Vec::new());
+        return Ok(None);
     }
     let is_there: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT FROM customers.contacts \
@@ -61,23 +78,16 @@ pub async fn erase_copy(
     .bind(contact_id)
     .fetch_one(&mut *conn)
     .await?;
-    let storage_keys = if is_there {
-        let Some(erased) = erase_original(conn, departed, now).await? else {
-            return Ok(Vec::new());
-        };
-        // In the name of who recorded the request, now or later: the time says nothing of the broker.
-        let actor = Actor::new(recorded_by, workspace_id, Vec::new(), Channel::System);
-        outbox::publish(conn, &contact_anonymized(&actor, contact_id, &erased)?).await?;
-        erased.storage_keys
-    } else {
-        Vec::new()
+    if !is_there {
+        return Ok(Some(Vec::new()));
+    }
+    let Some(erased) = erase_original(conn, departed, now).await? else {
+        return Ok(None);
     };
-    sqlx::query("UPDATE customers.departure_requests SET copy_erased_at = $2 WHERE id = $1")
-        .bind(request_id)
-        .bind(now)
-        .execute(conn)
-        .await?;
-    Ok(storage_keys)
+    // In the name of who recorded the request, now or later: the time says nothing of the broker.
+    let actor = Actor::new(recorded_by, workspace_id, Vec::new(), Channel::System);
+    outbox::publish(conn, &contact_anonymized(&actor, contact_id, &erased)?).await?;
+    Ok(Some(erased.storage_keys))
 }
 
 /// None: a closed deal still keeps it.

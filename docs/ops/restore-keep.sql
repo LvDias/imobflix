@@ -268,6 +268,9 @@ DO $$ BEGIN
             DELETE FROM customers.departure_packages;
             DELETE FROM customers.departure_follow_ups;
         END IF;
+        IF to_regclass('customers.broker_requests') IS NOT NULL THEN
+            DELETE FROM customers.broker_requests;
+        END IF;
         IF to_regclass('customers.departure_requests') IS NOT NULL THEN
             DELETE FROM customers.departure_requests;
         END IF;
@@ -298,6 +301,7 @@ CALL pg_temp.replace_rows('customers.departure_commissions');
 CALL pg_temp.replace_rows('customers.departure_contests');
 -- What a customer asked for: an erasure already asked for goes on, also of one the backup does not have.
 CALL pg_temp.replace_rows('customers.departure_requests');
+CALL pg_temp.replace_rows('customers.broker_requests');
 CALL pg_temp.replace_rows('customers.departure_follow_ups', 'w.follow_up_id IN (SELECT id FROM customers.follow_ups)');
 -- Whole, also of a customer the backup does not have: the package does not depend on the original.
 CALL pg_temp.replace_rows('customers.departure_packages');

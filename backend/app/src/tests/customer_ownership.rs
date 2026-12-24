@@ -657,7 +657,11 @@ const ABOUT_NO_CUSTOMER: [&str; 12] = [
 ];
 
 // Proved in departures.rs: one side is the person who left, and the other owner and admin.
-const OF_A_DEPARTURE: [&str; 12] = [
+const OF_A_DEPARTURE: [&str; 16] = [
+    "POST /api/departures/{id}/customers/search",
+    "POST /api/departures/{id}/customers/{contact_id}/requests",
+    "GET /api/broker-requests",
+    "POST /api/broker-requests/{id}/answer",
     "POST /api/member-departures/search",
     "POST /api/member-departures/{id}/customers/{contact_id}/requests",
     "GET /api/departures/{id}/requests",

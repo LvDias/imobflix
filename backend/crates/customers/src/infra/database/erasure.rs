@@ -260,6 +260,10 @@ pub async fn erase_contact(
         "UPDATE customers.follow_ups SET action = '', updated_at = $3, \
          deleted_at = CASE WHEN completed_at IS NULL THEN coalesce(deleted_at, $3) ELSE deleted_at END \
          WHERE workspace_id = $1 AND contact_id = $2",
+        // What who left recorded that they asked for: nothing is left to answer.
+        "UPDATE customers.broker_requests SET answer = coalesce(answer, 'done'), \
+         answered_at = coalesce(answered_at, $3), customer_name = NULL, note = NULL, refuse_reason = NULL \
+         WHERE workspace_id = $1 AND contact_id = $2",
         // Who arrived with a broker: what they asked the agency for ends here, and loses its words.
         "UPDATE customers.departure_requests r SET answer = coalesce(r.answer, 'done'), \
          answered_at = coalesce(r.answered_at, $3), customer_name = NULL, note = NULL, contest_reason = NULL \
