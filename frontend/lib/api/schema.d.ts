@@ -3467,6 +3467,8 @@ export interface components {
             deals_with_other_people: components["schemas"]["SharedDealDto"][];
             /** @description Every file that stays, of their properties and of the ones they gave an authorization for. They have to be reviewed by hand. An authorization that nobody else gave is erased with its file. */
             kept_property_files: components["schemas"]["KeptPropertyFileDto"][];
+            /** @description How many photos stay in each of the same properties. Only the ones that have any. */
+            kept_property_photos: components["schemas"]["KeptPropertyPhotosDto"][];
             /** @description What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand. */
             properties: components["schemas"]["OwnedPropertyDto"][];
         };
@@ -5383,6 +5385,15 @@ export interface components {
             id: string;
             is_removed: boolean;
             kind: string;
+            /** Format: uuid */
+            property_id: string;
+        };
+        KeptPropertyPhotosDto: {
+            /** @example IM-0042 */
+            code: string;
+            /** Format: int64 */
+            count: number;
+            is_removed: boolean;
             /** Format: uuid */
             property_id: string;
         };

@@ -9,7 +9,12 @@ const FOLDER: &str = "property-authorizations";
 const SIGNED: &str = "autorizacao-lia-inventada.pdf";
 const NEUTRAL: &str = "Autorização assinada.pdf";
 
-async fn give(router: &Router, session: &str, property_id: &str, signers: &[&str]) -> Value {
+pub(super) async fn give(
+    router: &Router,
+    session: &str,
+    property_id: &str,
+    signers: &[&str],
+) -> Value {
     let (status, given) = try_to_give(router, session, property_id, signers).await;
     assert_eq!(status, 201, "{given}");
     given["data"].clone()
@@ -347,16 +352,19 @@ async fn the_export_has_what_the_person_authorized_and_the_preview_the_files_tha
     give(&router, &session, &emptied, &[&lia]).await;
     let set = set_owners(&router, &session, &emptied, (2, &[&rui])).await;
     assert_eq!(set.0, 200);
-    let key = Uuid::now_v7();
-    let photo = format!("/api/properties/{alone}/photos?action_id={key}&batch_id={key}&place=1");
-    let sent = upload(
-        &router,
-        &session,
-        ("POST", &photo),
-        super::uploads::JPG.to_vec(),
-    )
-    .await;
-    assert_eq!(sent.0, 201);
+    // One photo cannot be sent twice to the same property, and the ones of the first are erased.
+    for (property_id, count) in [(&alone, 1), (&shared, 2), (&left, 1), (&emptied, 1)] {
+        for index in 0..count {
+            let key = Uuid::now_v7();
+            let uri = format!(
+                "/api/properties/{property_id}/photos?action_id={key}&batch_id={key}&place=1"
+            );
+            let mut photo = super::uploads::JPG.to_vec();
+            photo.push(index);
+            let sent = upload(&router, &session, ("POST", &uri), photo).await;
+            assert_eq!(sent.0, 201);
+        }
+    }
 
     let uri = format!("/api/contacts/{rui}/exports");
     let (status, export) = call(&router, &session, "POST", &uri, json!({})).await;
@@ -375,7 +383,7 @@ async fn the_export_has_what_the_person_authorized_and_the_preview_the_files_tha
     assert_eq!(given[0], expected);
     let photos = |index: usize| &export["data"]["properties"][index]["photos"];
     assert_eq!(photos(0).as_array().unwrap().len(), 1);
-    assert_eq!(photos(1), &json!([]));
+    assert_eq!(photos(1).as_array().unwrap().len(), 2);
     let documents = export["data"]["properties"][1]["documents"]
         .as_array()
         .unwrap();
@@ -435,6 +443,12 @@ async fn the_export_has_what_the_person_authorized_and_the_preview_the_files_tha
     for file in kept {
         assert_eq!(file["is_removed"], file["code"] == "IM-0003");
     }
+    let of = |id: &str, code: &str, is_removed: bool, count: i64| json!({ "property_id": id, "code": code, "is_removed": is_removed, "count": count });
+    let photos = json!([
+        of(&shared, "IM-0002", false, 2),
+        of(&left, "IM-0003", true, 1)
+    ]);
+    assert_eq!(preview["data"]["kept_property_photos"], photos);
     assert_eq!(
         [&kept[0]["id"], &kept[1]["id"]],
         [&together["id"], &by_lia["id"]]
@@ -454,6 +468,11 @@ async fn the_export_has_what_the_person_authorized_and_the_preview_the_files_tha
     .await
     .unwrap();
     assert_eq!(remaining.len(), kept.len());
+    let photos: i64 = sqlx::query_scalar("SELECT count(*) FROM properties.photos")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(photos, 3);
     for file in kept {
         let id: Uuid = file["id"].as_str().unwrap().parse().unwrap();
         assert!(remaining.contains(&id));

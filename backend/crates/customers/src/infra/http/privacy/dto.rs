@@ -8,8 +8,8 @@ use uuid::Uuid;
 use crate::application::repositories::traits::{
     ContactExport, Exported, ExportedActivity, ExportedAuthorization, ExportedDeal,
     ExportedErasureRequest, ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact,
-    ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto, KeptPropertyFile, KeptValue,
-    OwnedProperty,
+    ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto, KeptPropertyFile,
+    KeptPropertyPhotos, KeptValue, OwnedProperty,
 };
 use crate::application::usecases::privacy::list_removed::ListRemovedContactsResponse;
 use crate::application::usecases::privacy::preview_anonymization::PreviewAnonymizationResponse;
@@ -195,12 +195,34 @@ impl From<KeptPropertyFile> for KeptPropertyFileDto {
 }
 
 #[derive(Serialize, ToSchema)]
+struct KeptPropertyPhotosDto {
+    property_id: Uuid,
+    #[schema(example = "IM-0042")]
+    code: String,
+    is_removed: bool,
+    count: i64,
+}
+
+impl From<KeptPropertyPhotos> for KeptPropertyPhotosDto {
+    fn from(photos: KeptPropertyPhotos) -> Self {
+        Self {
+            property_id: photos.property_id,
+            code: photos.code,
+            is_removed: photos.is_removed,
+            count: photos.count,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
 struct AnonymizationPreviewDto {
     deals_with_other_people: Vec<SharedDealDto>,
     /// What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand.
     properties: Vec<OwnedPropertyDto>,
     /// Every file that stays, of their properties and of the ones they gave an authorization for. They have to be reviewed by hand. An authorization that nobody else gave is erased with its file.
     kept_property_files: Vec<KeptPropertyFileDto>,
+    /// How many photos stay in each of the same properties. Only the ones that have any.
+    kept_property_photos: Vec<KeptPropertyPhotosDto>,
     /// The last day to contest a request made today, for the whole customer or one item. Null when erasing needs no request.
     #[serde(serialize_with = "iso_date::option::serialize")]
     #[schema(value_type = Option<String>, format = Date)]
@@ -228,7 +250,14 @@ impl From<PreviewAnonymizationResponse> for AnonymizationPreviewResponse {
                 deals_with_other_people,
                 properties: preview.properties.into_iter().map(Into::into).collect(),
                 kept_property_files: preview
-                    .kept_property_files
+                    .kept_in_properties
+                    .files
+                    .into_iter()
+                    .map(Into::into)
+                    .collect(),
+                kept_property_photos: preview
+                    .kept_in_properties
+                    .photos
                     .into_iter()
                     .map(Into::into)
                     .collect(),

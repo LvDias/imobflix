@@ -338,6 +338,14 @@ DO $$ BEGIN
                 SELECT 1 FROM backup_owners b WHERE b.property_id = t.property_id AND b.contact_id = t.contact_id);
             INSERT INTO properties.owners (workspace_id, property_id, contact_id, linked_by_member_id, linked_at)
             SELECT workspace_id, property_id, contact_id, linked_by_member_id, linked_at FROM moved_owners ON CONFLICT DO NOTHING;
+            -- Merged into a record that is lost: without an owner of the backup to go back to, all the ones merged into it.
+            INSERT INTO properties.owners (workspace_id, property_id, contact_id, linked_by_member_id, linked_at)
+            SELECT w.workspace_id, w.property_id, u.merged_id, w.linked_by_member_id, w.linked_at
+              FROM was_properties.owners w JOIN undone_merges u ON u.kept_id = w.contact_id
+              JOIN properties.properties p ON p.id = w.property_id
+             WHERE NOT EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.contact_id)
+               AND NOT EXISTS (SELECT 1 FROM moved_owners m WHERE m.property_id = w.property_id AND m.kept_id = w.contact_id)
+                ON CONFLICT DO NOTHING;
             INSERT INTO ownerless_properties
             SELECT p.id FROM properties.properties p
              WHERE p.anonymized_at IS NULL AND EXISTS (SELECT 1 FROM was_properties.owners w WHERE w.property_id = p.id)
@@ -359,6 +367,13 @@ DO $$ BEGIN
                 SELECT 1 FROM backup_signers b WHERE b.authorization_id = t.authorization_id AND b.contact_id = t.contact_id);
             INSERT INTO properties.authorization_signers (workspace_id, authorization_id, contact_id)
             SELECT workspace_id, authorization_id, contact_id FROM moved_signers ON CONFLICT DO NOTHING;
+            INSERT INTO properties.authorization_signers (workspace_id, authorization_id, contact_id)
+            SELECT w.workspace_id, w.authorization_id, u.merged_id
+              FROM was_properties.authorization_signers w JOIN undone_merges u ON u.kept_id = w.contact_id
+              JOIN properties.authorizations a ON a.id = w.authorization_id
+             WHERE NOT EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.contact_id)
+               AND NOT EXISTS (SELECT 1 FROM moved_signers m WHERE m.authorization_id = w.authorization_id AND m.kept_id = w.contact_id)
+                ON CONFLICT DO NOTHING;
             INSERT INTO signerless_authorizations
             SELECT a.id FROM properties.authorizations a
              WHERE NOT EXISTS (SELECT 1 FROM properties.authorization_signers s WHERE s.authorization_id = a.id);

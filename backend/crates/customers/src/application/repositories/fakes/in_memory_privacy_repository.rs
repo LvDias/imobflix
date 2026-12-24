@@ -6,7 +6,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, KeptPropertyFile,
+    AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, KeptInProperties,
     MergeResult, OwnedProperty, PrivacyRepository, RemovedContact, SharedDeal,
 };
 use crate::application::scope::Scope;
@@ -143,13 +143,13 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
         Ok(Vec::new())
     }
 
-    async fn list_kept_property_files(
+    async fn find_kept_in_properties(
         &self,
         scope: Scope,
         id: Uuid,
-    ) -> Result<Vec<KeptPropertyFile>, UseCaseError> {
+    ) -> Result<KeptInProperties, UseCaseError> {
         self.require(scope.workspace_id(), id)?;
-        Ok(Vec::new())
+        Ok(KeptInProperties::default())
     }
 
     async fn list_shared_deals(
