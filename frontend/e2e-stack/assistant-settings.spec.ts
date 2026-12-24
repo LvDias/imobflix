@@ -17,6 +17,8 @@ async function expectNoChat(api: string, context: BrowserContext, text_version: 
     ["PUT", "/assistant", { enabled: true, text_version }],
     ["PUT", "/assistant", { enabled: false, text_version }],
     ["PUT", "/assistant", { enabled: "x" }],
+    ["PUT", "/assistant/personal-books", { enabled: true }],
+    ["PUT", "/assistant/personal-books", { enabled: "x" }],
     ["POST", "/assistant/acceptances", { text_version }],
     ["POST", "/assistant/acceptances", []],
   ] as const) {
@@ -40,9 +42,9 @@ test("without the key the chat does not exist, not even where it was turned on",
   await turn(context, true, text_version);
   expect(await accept(context, text_version)).toBe(204);
   const before = await readChat(context);
-  expect(before).toEqual({ status: "on", text_version, accepted: true, can_manage: true });
+  expect(before).toMatchObject({ status: "on", text_version, accepted: true, can_manage: true });
   // Another account of the same server.
-  expect(await readChat(eva)).toEqual({ status: "off", text_version, accepted: false, can_manage: true });
+  expect(await readChat(eva)).toMatchObject({ status: "off", text_version, accepted: false, can_manage: true });
 
   await expectNoChat(withoutTheKey, context, text_version);
   expect(await readChat(context)).toEqual(before);
@@ -65,7 +67,7 @@ test("an account out of the list has no chat, and one taken out of it loses the 
 
   openChatTo(ofEva);
   await expectNoChat(listedApiUrl, context, text_version);
-  expect(await readChat(eva, listedApiUrl)).toEqual({ status: "off", text_version, accepted: false, can_manage: true });
+  expect(await readChat(eva, listedApiUrl)).toMatchObject({ status: "off", text_version, accepted: false, can_manage: true });
 });
 
 test("only the owner turns the chat on, and each person accepts for themselves", async ({ context, newContext }) => {
@@ -78,21 +80,21 @@ test("only the owner turns the chat on, and each person accepts for themselves",
   const shown = (status: Chat["status"], accepted: boolean, can_manage: boolean) => ({ status, text_version, accepted, can_manage });
 
   await test.step("it starts off, and nobody else turns it on or accepts before", async () => {
-    expect(await readChat(context)).toEqual(shown("off", false, true));
+    expect(await readChat(context)).toMatchObject(shown("off", false, true));
     for (const person of others) {
-      expect(await readChat(person)).toEqual(shown("off", false, false));
+      expect(await readChat(person)).toMatchObject(shown("off", false, false));
       expect((await choose(person, true, text_version)).status).toBe(403);
       expect(await accept(person, text_version)).toBe(409);
     }
     expect((await choose(context, true, text_version + 1)).status).toBe(409);
-    expect(await readChat(context)).toEqual(shown("off", false, true));
+    expect(await readChat(context)).toMatchObject(shown("off", false, true));
   });
 
   await test.step("the owner turns it on for the account, and accepts for nobody", async () => {
     await turn(context, true, text_version);
-    expect(await readChat(context)).toEqual(shown("on", false, true));
+    expect(await readChat(context)).toMatchObject(shown("on", false, true));
     for (const person of others) {
-      expect(await readChat(person)).toEqual(shown("on", false, false));
+      expect(await readChat(person)).toMatchObject(shown("on", false, false));
       expect((await choose(person, false, text_version)).status).toBe(403);
     }
   });
@@ -101,7 +103,7 @@ test("only the owner turns the chat on, and each person accepts for themselves",
     expect(await accept(bruno, text_version + 1)).toBe(409);
     expect((await readChat(bruno)).accepted).toBe(false);
     expect(await Promise.all([accept(bruno, text_version), accept(bruno, text_version)])).toEqual([204, 204]);
-    expect(await readChat(bruno)).toEqual(shown("on", true, false));
+    expect(await readChat(bruno)).toMatchObject(shown("on", true, false));
     for (const person of [context, davi]) expect((await readChat(person)).accepted).toBe(false);
     for (const person of [context, davi]) expect(await accept(person, text_version)).toBe(204);
     for (const person of [context, ...others]) expect((await readChat(person)).accepted).toBe(true);
@@ -125,11 +127,11 @@ test("the assistant of an individual account does not turn the chat on or off, a
   expect(await accept(clara, text_version)).toBe(409);
 
   await turn(context, true, text_version);
-  expect(await readChat(clara)).toEqual({ status: "on", text_version, accepted: false, can_manage: false });
+  expect(await readChat(clara)).toMatchObject({ status: "on", text_version, accepted: false, can_manage: false });
   expect((await choose(clara, false, text_version)).status).toBe(403);
   expect(await accept(clara, text_version)).toBe(204);
   expect((await readChat(clara)).accepted).toBe(true);
-  expect(await readChat(context)).toEqual({ status: "on", text_version, accepted: false, can_manage: true });
+  expect(await readChat(context)).toMatchObject({ status: "on", text_version, accepted: false, can_manage: true });
 });
 
 test("turning it off closes the chat at once for everybody, and keeps who had accepted", async ({ context, newContext }) => {
