@@ -1,53 +1,231 @@
 # Backup and restore
 
-For Luan. The commands run on the server. `<project>` is the Compose project EasyPanel created: `docker ps` shows the container names and `docker volume ls` the volumes.
+For Luan. The commands run on the server, as root. `<project>` is the Compose project EasyPanel created: `docker ps` shows the container names and `docker volume ls` the volumes.
 
-The two backups go together: the database holds the file names, the bucket holds the files. Take them one right after the other, the database first.
+**Do not count on the backups of the EasyPanel panel.** Its documentation offers them for its own [database services](https://easypanel.io/docs/backups/database) and for the volumes of [App and Box services](https://easypanel.io/docs/backups/volumes). Imobflix is a **Compose** service, and [that page](https://easypanel.io/docs/services/compose) mentions none. The backup is `deploy/backup.sh`, run every day by the server. It copies the database and the files, encrypts them with [restic](https://restic.net) and sends them to a storage outside the server.
 
 Evolution's database and files are **not** in this backup. If the server is lost, create the WhatsApp instance again (`deploy.md`, section 3); in `baileys` mode, scan the QR code again.
 
-## Back up (daily)
+## Turn it on (once)
 
-```
-docker exec <postgres container> pg_dump -U imobflix -Fc imobflix > imobflix.dump
-docker pause <rustfs container>
-docker run --rm --network none -v <project>_rustfs-data:/data:ro postgres:18.7 tar cz -C /data . > rustfs.tgz
-docker unpause <rustfs container>
-```
+You choose the storage. The suggestion is **Backblaze B2**: it takes a key that cannot delete for good, so whoever takes over the server cannot destroy the copies at once. That is still to be proven ("Prove the key").
 
-The pause keeps files from changing halfway through the copy. Photos and uploads wait meanwhile. **Always run `unpause`, even when the copy fails.**
+1. In B2, create a **private** bucket only for this. In **Lifecycle Settings**, choose **Keep prior versions for this number of days: 14**. **No rule by the age of the upload:** restic shares pieces between copies, and such a rule destroys the new ones too. Then, on your computer, with the [`b2` tool](https://b2-command-line-tool.readthedocs.io/en/master/) and the key of the account, create two keys that reach only this bucket:
 
-Then encrypt both files before they leave the server, because they hold personal data, and copy them somewhere else. Keep with them, in the password manager and never next to the files:
+   ```
+   b2 account authorize
+   b2 key create --bucket <bucket> imobflix-backup listAllBucketNames,listBuckets,listFiles,readFiles,writeFiles
+   b2 key create --bucket <bucket> imobflix-restore listAllBucketNames,listBuckets,listFiles,readFiles
+   b2 account clear
+   ```
 
-- `AUTH_ENCRYPTION_KEY`: without it, the encrypted data in the dump cannot be read;
-- `RUSTFS_ACCESS_KEY` and `RUSTFS_SECRET_KEY`.
+   Do not use the "Read and Write" key of the panel: it can delete. The first key is for the server, the second for the restore test. The key of the account never goes to the server.
+
+   Cloudflare R2 also works, but its documentation has no key that writes without deleting.
+2. On the server, `mkdir -m 700 /opt/imobflix-backup` and put `deploy/backup.sh` there, with `chmod 700`.
+3. Create `/opt/imobflix-backup/backup.env` in a text editor, without quotes, then `chmod 600`:
+
+   ```
+   RESTIC_REPOSITORY=s3:https://<S3 address of the provider>/<bucket>
+   RESTIC_PASSWORD=<openssl rand -hex 32>
+   AWS_ACCESS_KEY_ID=<key of the bucket>
+   AWS_SECRET_ACCESS_KEY=<secret of the bucket>
+   KEEP_DAYS=
+   RESEND_API_KEY=<key of Resend, see step 6>
+   EMAIL_FROM=<the same as in the panel>
+   ALERT_EMAIL=<a mailbox you read every day>
+   ```
+
+   `KEEP_DAYS` stays empty, which deletes nothing, until the decision below.
+4. **Keep in the password manager**, never next to the copies: the whole `backup.env`, `AUTH_ENCRYPTION_KEY`, `RUSTFS_ACCESS_KEY` and `RUSTFS_SECRET_KEY`. **Without `RESTIC_PASSWORD` no copy can be opened, by anyone.** Without `AUTH_ENCRYPTION_KEY`, the encrypted data in the database cannot be read.
+5. Prepare the storage and make the first copy. It must end with `backup finished`:
+
+   ```
+   cd /opt/imobflix-backup
+   ./backup.sh init
+   ./backup.sh
+   ```
+
+6. **The warnings by e-mail.** In Resend, create a key only for this, with **Sending access** and restricted to the domain of the e-mails. Never use a full-access key, nor the one Imobflix uses. An e-mail arrives at once when a backup fails, and a summary with the last seven copies arrives **every Monday**. To test the key, write a letter in the place of the number of `KEEP_DAYS` and run `./backup.sh`: it must refuse, and the e-mail must arrive. Then put it back.
+7. Every day at 03:30, in the time of the server:
+
+   ```
+   echo '30 3 * * * root /opt/imobflix-backup/backup.sh >> /var/log/imobflix-backup.log 2>&1' > /etc/cron.d/imobflix-backup
+   ```
+
+8. The next day, see that the copy of the night is in `./backup.sh snapshots`. Then prove the key and test a restore, in the sections below.
+
+While the files are copied, photos and uploads wait; the script releases them even when it fails. It needs free disk for one copy of everything, and deletes that copy at the end.
+
+**Put in your calendar, every Monday: did the summary arrive, with today as the last date?** If not, the backup is not running: on the same day, read `/var/log/imobflix-backup.log`. Limit: when the backup does not even start, no e-mail warns, so it can take up to a week to notice. The summary comes from the server itself; the monthly restore on another machine ("Test a backup") is the check that does not depend on it.
+
+Limits, if somebody takes over the server: they can **read** all the copies, because the password is there. They can also hide them, but not destroy them at once: you have 14 days to notice and bring them back with the key of the account.
+
+**Before every update**, run `./backup.sh` once more.
 
 ## Restore
 
-**This replaces what is there now. Back up the current state first, in another folder:** the files have the same names, so in the same folder they would overwrite the backup you are about to restore.
+**First empty `KEEP_DAYS` in `backup.env`, or the next run may delete the copy you need;** put the number back only after the restore is checked. Then, if the site still answers, run `./backup.sh` to keep the current state, and write down the ID of the copy you want, because `latest` is now the current state.
 
-Stop the API: `docker stop <api container>`.
+1. Get the copy. `latest` is the last one; for another, use its ID from `./backup.sh snapshots`:
 
-Database, which is dropped and created again from the dump:
+   ```
+   cd /opt/imobflix-backup
+   ./backup.sh restore latest --target /work/restored
+   cd restored
+   ```
 
-```
-docker exec -i <postgres container> pg_restore -U imobflix -d postgres --clean --if-exists --create --exit-on-error < imobflix.dump
-```
+   On a new server, deploy once before going on, so that the roles `imobflix_owner` and `imobflix_app` exist.
+2. Stop the API: `docker stop <api container>`. **It stays stopped until step 7.**
+3. List the databases:
 
-On a new server, deploy once before this, so that the roles `imobflix_owner` and `imobflix_app` exist.
+   ```
+   docker exec <postgres container> psql -U imobflix -d postgres -l
+   ```
 
-Files, with RustFS stopped:
+   **If `imobflix_before` is already there, stop: a restore was started before.**
 
-```
-docker stop <rustfs container>
-docker run --rm -i --network none -v <project>_rustfs-data:/data postgres:18.7 sh -c 'find /data -mindepth 1 -delete && tar xz -C /data' < rustfs.tgz
-```
+   - You are not sure: delete nothing, change nothing, and ask for help.
+   - It did not finish: `imobflix_before` holds the real data. **Delete nothing.** Go back to what was there, with the items at the end of this step, and start again.
+   - It finished, and the site has been working with the restored database since then: do its step 9 first.
 
-Press **Deploy**. It starts everything again, runs the missing migrations, and creates the API's bucket key again, removing old ones that came back with the files. Then do the checks of `deploy.md`, section 4.
+   Put the current one aside. Nothing is deleted:
+
+   ```
+   docker exec <postgres container> psql -U imobflix -d postgres -v ON_ERROR_STOP=1 -c 'ALTER DATABASE imobflix RENAME TO imobflix_before'
+   ```
+
+   **If it fails, nothing changed:** some connection is still open. Close it and repeat; do not go on. To give up, start the API. Only after it answers `ALTER DATABASE`, restore:
+
+   ```
+   docker exec -i <postgres container> pg_restore -U imobflix -d postgres --create --exit-on-error < imobflix.dump
+   ```
+
+   **To go back to what was there,** list the databases again, with the first command of this step:
+
+   - **`imobflix_before` is not on the list:** `imobflix` still is the current database. Run nothing here, only start the API.
+   - Both are there: put the restored one aside, then do the next item.
+
+     ```
+     docker exec <postgres container> psql -U imobflix -d postgres -v ON_ERROR_STOP=1 -c "ALTER DATABASE imobflix RENAME TO imobflix_failed_$(date +%d_%H%M%S)"
+     ```
+
+   - Only `imobflix_before` is there: give it its name back, then start the API.
+
+     ```
+     docker exec <postgres container> psql -U imobflix -d postgres -v ON_ERROR_STOP=1 -c 'ALTER DATABASE imobflix_before RENAME TO imobflix'
+     ```
+
+4. **Hide who was erased and who left.** The copy brings back customers anonymized after it, people who left a team and old roles. This reads the right ones from the database put aside. The file has no names:
+
+   ```
+   docker exec <postgres container> psql -U imobflix -d imobflix_before -v ON_ERROR_STOP=1 -At \
+     -c "SELECT format('UPDATE customers.contacts SET deleted_at = now() WHERE id = %L AND deleted_at IS NULL RETURNING workspace_id, id;', id) FROM customers.contacts WHERE anonymized_at IS NOT NULL" \
+     -c "SELECT format('UPDATE auth.members SET deleted_at = now() WHERE id = %L AND deleted_at IS NULL;', id) FROM auth.members WHERE deleted_at IS NOT NULL" \
+     -c "SELECT format('UPDATE auth.members SET role = %L, finance_granted = %L WHERE id = %L AND deleted_at IS NULL;', role, finance_granted, id) FROM auth.members WHERE deleted_at IS NULL" > hide.sql
+   docker exec -i <postgres container> psql -U imobflix -d imobflix -qAt -v ON_ERROR_STOP=1 --single-transaction < hide.sql
+   ```
+
+   The customers that had come back are shown with the account (`workspace_id`) and their `id`: keep this for step 8. **With an `ERROR`, nothing was applied: do not open the site, ask for help.** **On a new server, or if the old database cannot be read, the list is empty or missing:** ask every account who was erased and who left before opening.
+5. End the sessions and cancel the pending invitations, because old ones would work again:
+
+   ```
+   docker exec <postgres container> psql -U imobflix -d imobflix -v ON_ERROR_STOP=1 -c "UPDATE auth.sessions SET ended_at = now() WHERE ended_at IS NULL" -c "UPDATE auth.invitations SET deleted_at = now() WHERE accepted_at IS NULL AND deleted_at IS NULL"
+   ```
+
+6. Files, **only if they were lost too**: otherwise this would bring back the ones of erased customers.
+
+   ```
+   docker stop <rustfs container>
+   docker run --rm -i --network none -v <project>_rustfs-data:/data postgres:18.7 sh -c 'find /data -mindepth 1 -delete && tar x -C /data' < rustfs.tar
+   ```
+
+7. Press **Deploy**. It starts everything again, runs the missing migrations, and creates the API's bucket key again, removing old ones that came back with the files. Then do the checks of `deploy.md`, section 4.
+8. The same day:
+   - the owner or an administrator of each account shown in step 4 opens **Clientes removidos**, where they are the first ones, and anonymizes them again;
+   - ask each account to look for customers who were only removed after the copy, because they are visible again, to check its team and who sees each finance book, to invite again who was waiting, and tell everybody that an old password may be back.
+   - delete the open copy, which has who was erased: `rm -r /opt/imobflix-backup/restored`.
+9. **Write down now the day to delete what was put aside,** at most 30 days ahead: it holds personal data. On that day, with everything checked, list the databases as in step 3, and repeat this for each `imobflix_failed_…` on the list, which can go sooner. **Never while a restore is unfinished: `imobflix_before` would be the only copy of the real data.**
+
+   ```
+   docker exec <postgres container> psql -U imobflix -d postgres -c 'DROP DATABASE imobflix_before'
+   ```
+
+## How long to keep the copies
+
+**Not decided. This is a proposal: Luan decides, with the lawyer. Until then no copy in the bucket is deleted.** Prices read on 2026-12-23.
+
+**Proposal: 30 days in total, for the database and the files together, with no monthly or yearly copy: `KEEP_DAYS=16`, plus the 14 days that B2 keeps what was deleted.** An anonymized person stays in every copy made before the erasure, so the total is also how long they can still come back. Thirty days leaves time to notice a mistake; older copies are of little use to go back to, because everything since would be lost.
+
+**Space hardly matters in this choice,** because what did not change is stored once. With 5 GB of files and 100 MB new a day, which is a guess:
+
+| In total | `KEEP_DAYS` + 14 | Space | Backblaze B2, per month |
+|---|---|---|---|
+| 21 days | 7 | 7.1 GB | free |
+| **30 days** | **16** | **8 GB** | **free** |
+| 90 days | 76 | 14 GB | US$ 0.03 |
+
+The first 10 GB are free; then US$ 0.00695 per GB in [B2](https://www.backblaze.com/cloud-storage/pricing), without taxes. `./backup.sh stats --mode raw-data` shows the size of the copies that are listed. B2 applies its rule once a day, so count one or two days more.
+
+For the lawyer:
+
+- Are 30 days in total acceptable between erasing a person and the last copy with them expiring, and what do we tell who asked (LGPD, articles 16 and 18, VI)?
+- Does anything have to be kept longer? If so, it should be kept on its own, not as old backups of everybody.
+- Is a provider outside Brazil acceptable (article 33)?
+
+After the decision, write the number in `KEEP_DAYS`: 16, not 30. The script refuses less than 7. The next backup already deletes what is older. The days count back from the newest copy: if the backup stops, the old ones do not expire, **but the next run deletes them**. After a stop, empty `KEEP_DAYS` until a new copy is tested.
+
+### Delete one copy by hand
+
+Count on it not coming back. Delete by date, never to take one person out: a copy cannot be edited, and the others would still have them.
+
+1. **Is there a reason to keep it?** An incident being looked into, a restore in progress, a dispute or an order from an authority. If so, do not delete; empty `KEEP_DAYS` too, and ask the lawyer.
+2. **Is there a newer good one,** from a backup that you have already restored? Never delete the only copy that passed.
+3. Find the ID by the date, look at what would go, then delete it:
+
+   ```
+   ./backup.sh snapshots
+   ./backup.sh forget <id> --prune --max-unused 0 --dry-run
+   ./backup.sh forget <id> --prune --max-unused 0
+   ```
+
+   Without `--prune --max-unused 0`, the copy leaves the list but its data stays in the bucket. B2 still keeps it hidden for 14 days; only the key of the account, in the panel, deletes it before that.
+4. Look for the same copy in `restored` folders on the server, on your computer and in its trash.
+5. Write down the date of the copy, the day it was deleted and why. No name of any customer.
+
+## Prove the key (once, with Luan)
+
+**Not proven yet: it needs an account in B2, which is Luan's.** Do it in a test bucket, with invented data, before real data. Create the bucket and the first key as in "Turn it on", and a folder on your computer with `backup.sh` and a `backup.env` for that bucket.
+
+1. Two copies, then delete one. No command may answer with an error:
+
+   ```
+   ./backup.sh init
+   ./backup.sh backup /work/backup.sh
+   date > new.txt && ./backup.sh backup /work/new.txt
+   ./backup.sh forget latest --prune --max-unused 0
+   ./backup.sh check
+   ```
+
+2. With the key of the account, `b2 ls --recursive --versions b2://<bucket>` shows what was deleted, still there and hidden.
+3. With the key of the server, `b2 rm --recursive --versions b2://<bucket>` **must be refused**, and the list of step 2 stays the same. So must changing the 14 days:
+
+   ```
+   b2 bucket update --lifecycle-rule '{"fileNamePrefix": "", "daysFromHidingToDeleting": 1}' <bucket>
+   ```
+
+4. Back with the key of the account, `b2 file unhide` brings back one hidden file. End with `b2 account clear`.
+
+If step 1 fails, try restic's own B2 access: `RESTIC_REPOSITORY=b2:<bucket>`, with `B2_ACCOUNT_ID` and `B2_ACCOUNT_KEY` in the place of the two `AWS_` ones. If step 3 deletes something, stop and ask for help.
 
 ## Test a backup
 
-Do it once before real users, then every few months, on a machine that is not the server. It needs only Docker and the two files, decrypted, in the current folder. Nothing here touches production.
+Do it once before real users, then every month, so that a tested copy is always within the 30 days. Use a machine that is not the server, with only Docker, an encrypted disk, `backup.sh` and a `backup.env` (`chmod 600`) in a new folder made with `mkdir -m 700`. That `backup.env` has only the first four lines, with the **read-only key** (`imobflix-restore`). Nothing here changes production or the copies.
+
+```
+./backup.sh restore latest --no-lock --target /work/restored
+cd restored
+```
 
 Create `rustfs.env` in a text editor, so that the keys do not stay in the terminal history, with the two production values: `RUSTFS_ACCESS_KEY=…` and `RUSTFS_SECRET_KEY=…`.
 
@@ -55,11 +233,11 @@ Create `rustfs.env` in a text editor, so that the keys do not stay in the termin
 docker run -d --name restore-pg -e POSTGRES_USER=imobflix -e POSTGRES_PASSWORD=test postgres:18.7
 docker exec restore-pg sh -c 'until pg_isready -q -h 127.0.0.1; do sleep 1; done'
 docker exec restore-pg psql -U imobflix -c 'CREATE ROLE imobflix_owner' -c 'CREATE ROLE imobflix_app'
-docker exec -i restore-pg pg_restore -U imobflix -d postgres --clean --if-exists --create --exit-on-error < imobflix.dump
+docker exec -i restore-pg pg_restore -U imobflix -d postgres --create --exit-on-error < imobflix.dump
 docker exec restore-pg psql -U imobflix -c "SELECT (SELECT count(*) FROM auth.users) AS users, (SELECT count(*) FROM audit.records) AS audit, (SELECT max(occurred_at) FROM audit.records) AS last_audit, (SELECT count(*) FROM auth.broker_profiles WHERE photo_key IS NOT NULL) AS photos"
 
 docker volume create restore-files
-docker run --rm -i -v restore-files:/data postgres:18.7 tar xz -C /data < rustfs.tgz
+docker run --rm -i -v restore-files:/data postgres:18.7 tar x -C /data < rustfs.tar
 docker run -d --name restore-rustfs --env-file rustfs.env -v restore-files:/data rustfs/rustfs:1.0.7
 docker exec restore-rustfs sh -c 'until curl -fsS http://localhost:9000/health/ready; do sleep 1; done'
 docker exec restore-rustfs sh -c 'RC_CONFIG_DIR=/tmp RC_HOST_r="http://$RUSTFS_ACCESS_KEY:$RUSTFS_SECRET_KEY@localhost:9000" rc object list --recursive r/imobflix-private/'
@@ -72,5 +250,5 @@ Delete the copies afterwards, they are personal data:
 ```
 docker rm -fv restore-pg restore-rustfs
 docker volume rm restore-files
-rm imobflix.dump rustfs.tgz rustfs.env
+rm imobflix.dump rustfs.tar rustfs.env ../backup.env
 ```

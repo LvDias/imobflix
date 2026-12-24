@@ -336,6 +336,12 @@ Taken by the developer of the task; all reversible.
 - **"Remover cliente" is in "Dados e privacidade",** the last section, where the actions of W7 will be.
 - **A revealed number is hidden again after any change to the documents.**
 
+## 2026-12-23 — Daily check of advisories, and limits on the logs
+
+- **`cargo deny check advisories` and `pnpm audit --prod` run every day on `main`,** because an advisory can come out in a week without pull requests. Maestro, from the security review. GitHub e-mails the failure to who last changed the schedule. It checks `main`, not the version on the air, and GitHub turns the schedule off after 60 days without activity in the repository.
+- **Each production container keeps at most 100 MB of log.** What has to last is in the audit, not in the logs.
+- **No memory limit yet:** a wrong one takes the database down. It waits for numbers measured on the server.
+
 ## 2026-12-23 — E2E on the real stack in CI
 
 - **`make e2e-stack` runs on GitHub on push to `main`, nightly and on demand, never on PRs.** Maestro. It adds to "CI on GitHub Actions, pull requests only" (2026-12-21). It is not a required check. It uses no secret, only the public development values of `.env.example`.
