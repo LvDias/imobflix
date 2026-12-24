@@ -955,6 +955,28 @@ describe("losing a deal without a hold, with its page reading behind", () => {
     await waitFor(() => expect(sent).toEqual(sentOld));
   });
 
+  it("shows the conflict in the open sheet, and loses it only after reloading", async () => {
+    const readAgain = await openOverPage();
+    server.use(
+      http.post("*/api/deals/:id/lose", async ({ request }) => {
+        const { version } = (await request.json()) as Schemas["LoseDealBody"];
+        if (version !== deal.version) return refuse(409, "conflict");
+        return HttpResponse.json({ data: { id: deal.id, version: 6, stage_id: "perdido" } });
+      }),
+    );
+    deal = { ...ready, version: 5 };
+    await act(readAgain);
+    expect(await screen.findByText("Versão 5")).toBeInTheDocument();
+    await press("Marcar como perdido");
+    const conflict = await screen.findByText("Este negócio foi alterado por outra pessoa.");
+    expect(onClose).not.toHaveBeenCalled();
+    await press("Recarregar");
+    await waitFor(() => expect(conflict).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole("radio", { name: "Preço" }));
+    await press("Marcar como perdido");
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  });
+
   it("sends also when that read failed", async () => {
     const readAgain = await openOverPage();
     answers.read = () => refuse(500);
