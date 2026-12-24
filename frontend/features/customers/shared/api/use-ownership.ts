@@ -65,13 +65,14 @@ export function useMemberName() {
   };
 }
 
-export function useOwnershipReviews(page: number, enabled: boolean) {
+// `ownerId`: only what this person marked.
+export function useOwnershipReviews(page: number, enabled: boolean, ownerId?: string) {
   return useQuery({
-    queryKey: [...reviewsKey, page],
+    queryKey: [...reviewsKey, page, ownerId],
     enabled,
     queryFn: async ({ signal }) => {
       const { data, error, response } = await api.GET("/api/contacts/ownership-reviews", {
-        params: { query: { page, per_page: reviewsPerPage } },
+        params: { query: { page, per_page: reviewsPerPage, owner_id: ownerId } },
         signal,
       });
       if (!data) throw new ApiError(response, error);
