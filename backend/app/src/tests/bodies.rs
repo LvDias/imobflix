@@ -233,6 +233,7 @@ async fn every_route_that_takes_a_body_has_the_limits(pool: PgPool) {
     let router = router_with_limits(pool, auth, UploadLimits::default(), closed);
     let doc = serde_json::to_value(http::ApiDoc::openapi()).unwrap();
     let photo = format!("?action_id={0}&batch_id={0}&place=1", Uuid::now_v7());
+    let authorization = format!("?action_id={}", Uuid::now_v7());
     let mut others = Vec::new();
     let mut checked = 0;
     for (path, operations) in doc["paths"].as_object().unwrap() {
@@ -245,6 +246,9 @@ async fn every_route_that_takes_a_body_has_the_limits(pool: PgPool) {
             let query = match path.as_str() {
                 "/api/contact-documents" => "?kind=cpf",
                 "/api/properties/{id}/photos" => &photo,
+                "/api/properties/{id}/documents" => "?kind=registry_record",
+                "/api/properties/{id}/authorizations" => &authorization,
+                "/api/properties/{id}/authorizations/{authorization_id}/file" => "?version=1",
                 _ => "",
             };
             let request = Request::builder()

@@ -263,6 +263,7 @@ async fn the_term_of_the_copy_of_the_agency_is_told_only_when_it_is_on(pool: PgP
             assistant_on(),
             roomy(),
             UploadLimits::default(),
+            BodyLimits::default(),
         );
         let router = showing_the_active_account(router);
         for path in ["", &format!("/customers/{contact}")] {

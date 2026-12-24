@@ -136,6 +136,7 @@ async fn files_leave_with_the_owner_also_one_on_its_way(pool: PgPool) {
             assistant_on(),
             roomy(),
             UploadLimits::default(),
+            BodyLimits::default(),
         ))
     };
     customers.storage = Arc::new(AnonymizesMeanwhile {
@@ -151,6 +152,7 @@ async fn files_leave_with_the_owner_also_one_on_its_way(pool: PgPool) {
         assistant_on(),
         roomy(),
         UploadLimits::default(),
+        BodyLimits::default(),
     ));
     let uri = format!("/api/properties/{id}/documents?kind=other");
     let refused = upload(&sending, &session, ("POST", &uri), PDF.to_vec()).await;

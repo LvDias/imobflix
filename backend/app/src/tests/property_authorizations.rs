@@ -54,6 +54,7 @@ fn with_storage(pool: &PgPool) -> (Router, Arc<dyn Storage>) {
         assistant_on(),
         roomy(),
         limits,
+        BodyLimits::default(),
     );
     (showing_the_active_account(router), storage)
 }
@@ -522,6 +523,7 @@ async fn a_signed_file_on_its_way_while_who_gave_it_is_anonymized_leaves_nothing
                 assistant_on(),
                 roomy(),
                 UploadLimits::default(),
+                BodyLimits::default(),
             ))
         };
         let router = router_with(customers.clone());
