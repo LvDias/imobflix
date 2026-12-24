@@ -49,7 +49,8 @@ const property: Schemas["PropertyDto"] = {
   created_at: "2026-12-22T15:00:00Z",
 };
 
-async function serve(page: Page, { total = 6, erased = false, hasOwner = true } = {}) {
+async function serve(page: Page, { total = 6, erased = false, hasOwner = true, losesOwner = false } = {}) {
+  let isOnlyOwner = false;
   let version = 1;
   const first = { contact_id: bia.id, name: longName, whatsapp: bia.whatsapp, is_removed: false };
   let owners = hasOwner ? [first] : [];
@@ -121,11 +122,24 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true } 
     if (path === `contacts/${bia.id}/anonymize`) {
       const properties: Schemas["OwnedPropertyDto"][] = [
         { id: "so-dela", code: "IM-0001", title: longTitle, is_removed: false, has_other_owners: false },
-        { id: "dos-dois", code: "IM-0002", title: longTitle, is_removed: false, has_other_owners: true },
+        { id: "dos-dois", code: "IM-0002", title: longTitle, is_removed: false, has_other_owners: !isOnlyOwner },
       ];
+      if (method === "POST") {
+        // Like the API: it erases nothing that the page did not say it showed.
+        if (losesOwner) isOnlyOwner = true;
+        const body = request.postDataJSON() as Schemas["AnonymizeContactBody"];
+        const erased = isOnlyOwner ? ["so-dela", "dos-dois"] : ["so-dela"];
+        const isShown =
+          erased.every((id) => body.erased_property_ids?.includes(id)) &&
+          ["a", "b"].every((id) => body.erased_authorization_ids?.includes(id));
+        if (isShown) return route.fulfill({ status: 204 });
+        return route.fulfill({ status: 409, json: { error: { code: "conflict", field: null, message: "Mudou" } } });
+      }
       const file = { property_id: "dos-dois", code: "IM-0002", is_removed: false };
       return reply({
         deals_with_other_people: [],
+        same_person: [],
+        arrived_from: [],
         properties,
         kept_property_files: [
           ...Array.from({ length: 30 }, (_, index) => ({
@@ -138,7 +152,7 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true } 
           { ...file, id: "c", property_id: "removido", code: "IM-0003", is_removed: true, kind: "floor_plan", file_name: "planta.pdf" },
         ],
         kept_property_photos: [{ ...file, count: 12 }],
-        erased_property_authorizations: [{ ...file, count: 2, signed_files: 1 }],
+        erased_property_authorizations: [{ ...file, ids: ["a", "b"], count: 2, signed_files: 1 }],
         kept_property_authorizations: [{ ...file, property_id: "so-dela", code: "IM-0001", count: 1, signed_files: 1 }],
       } satisfies Schemas["AnonymizationPreviewDto"]);
     }
@@ -157,6 +171,28 @@ async function open(page: Page, path: string, width: number, colorScheme: "light
 
 const record = `/clientes/${bia.id}`;
 const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+
+for (const losesOwner of [false, true]) {
+  test(`anonymizing ${losesOwner ? "asks again when another property goes too" : "erases what the sheet showed"}`, async ({ page }) => {
+    await serve(page, { losesOwner });
+    await open(page, record, 360);
+    await page.getByRole("button", { name: "Anonimizar" }).click();
+    const dialog = page.getByRole("dialog");
+    const confirmation = dialog.getByRole("textbox", { name: /^Digite/ });
+    await confirmation.fill(longName);
+    await dialog.getByRole("button", { name: "Anonimizar" }).click();
+    if (losesOwner) {
+      const alert = dialog.getByText(/^O que será apagado mudou/);
+      await expect(alert).toBeInViewport();
+      await expect(dialog.getByRole("list", { name: /Quase tudo é apagado/ }).getByRole("listitem")).toHaveCount(2);
+      await expect(confirmation).toHaveValue("");
+      await expectAccessible(page, 360);
+      await confirmation.fill(longName);
+      await dialog.getByRole("button", { name: "Anonimizar" }).click();
+    }
+    await expect(page.getByText("Dados apagados.")).toBeVisible();
+  });
+}
 
 for (const width of [320, 360, 768, 1024, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {

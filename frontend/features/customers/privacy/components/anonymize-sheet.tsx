@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SheetClose } from "@/components/ui/sheet";
 import { useAnonymizationPreview } from "@/features/customers/shared/api/use-erasures";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
@@ -63,6 +64,9 @@ const nameKey = (name: string) =>
 const wasTold = "O pedido à imobiliária já foi enviado.";
 const nothingErased = "Os dados daqui ainda não foram apagados.";
 
+const changed = "O que será apagado mudou, e nada foi apagado ainda. Confira a lista e digite o nome de novo.";
+const unread =
+  "O que será apagado mudou, e nada foi apagado ainda. Não foi possível carregar a lista nova: digite o nome e tente de novo.";
 const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404;
 
 function retentionText({ closed_on, allowed_on, as_owner }: Retention) {
@@ -132,6 +136,10 @@ function Anonymization({ contact, list = customers, onExport, onAsk, busyRef }: 
       onExport={onExport}
       onAsk={onAsk}
       onRetained={setRetention}
+      onReread={async () => {
+        const { data, isSuccess } = await query.refetch();
+        return isSuccess ? data : undefined;
+      }}
       busyRef={busyRef}
     />
   );
@@ -140,19 +148,24 @@ function Anonymization({ contact, list = customers, onExport, onAsk, busyRef }: 
 function AnonymizeForm({
   contact,
   list,
-  preview,
+  preview: opened,
   onExport,
   onAsk,
   onRetained,
+  onReread,
   busyRef,
 }: Props & {
   list: CustomerList;
   preview: AnonymizationPreview;
   onRetained: (text: string) => void;
+  onReread: () => Promise<AnonymizationPreview | undefined>;
   busyRef: React.RefObject<boolean>;
 }) {
   const id = useId();
   const { pending, run } = useFinalWrite("Anonimizar", busyRef, list);
+  // What the person read. A later read only takes its place together with the notice that it changed.
+  const [preview, setPreview] = useState(opened);
+  const [change, setChange] = useState<string>();
   const [failure, setFailure] = useState<Error>();
   const [untold, setUntold] = useState<string>();
   const [isTold, setTold] = useState(false);
@@ -161,6 +174,7 @@ function AnonymizeForm({
   // The agencies this customer came from. Empty for any other customer.
   const arrivedFrom = preview.arrived_from;
   const erasesProperties = preview.properties.some(({ has_other_owners }) => !has_other_owners);
+  const { canRead } = usePropertyAccess();
   const hasAuthorizations = preview.erased_property_authorizations.length + preview.kept_property_authorizations.length > 0;
   const keepsFiles = preview.kept_property_files.length + preview.kept_property_photos.length > 0;
   const fieldRef = useRef<HTMLDivElement>(null);
@@ -178,6 +192,7 @@ function AnonymizeForm({
       form.setError("name", { message: otherName }, { shouldFocus: true });
       return;
     }
+    setChange(undefined);
     return run(
       { id: contact.id, reason: "anonymized" },
       async () => {
@@ -187,14 +202,21 @@ function AnonymizeForm({
           wasSent = true;
           setTold(true);
         }
-        const { retention } = await anonymizeContact(contact.id, name);
+        const { retention } = await anonymizeContact(contact.id, name, preview);
         if (retention) {
           const text = [retentionText(retention), wasSent && `${wasTold} ${nothingErased}`].filter(Boolean).join(" ");
           return { text, show: () => onRetained(text) };
         }
         return { path: list.path, notice: "Dados apagados." };
       },
-      (error) => {
+      async (error) => {
+        if (error instanceof ApiError && error.status === 409 && error.detail?.code === "conflict") {
+          const fresh = await onReread();
+          if (fresh) setPreview(fresh);
+          form.resetField("name");
+          setChange(fresh ? changed : unread);
+          return;
+        }
         if (!showFieldFailure(form, error)) setFailure(error);
       },
       () => (wasSent ? wasTold : undefined),
@@ -203,6 +225,11 @@ function AnonymizeForm({
 
   return (
     <form noValidate className="space-y-6" onSubmit={submit}>
+      {change && (
+        <div ref={focusOnMount} tabIndex={-1}>
+          <FormAlert>{isTold ? `${wasTold} ${change}` : change}</FormAlert>
+        </div>
+      )}
       {failure && (
         <SaveFailure error={failure}>
           {isTold && (
@@ -247,7 +274,7 @@ function AnonymizeForm({
           </Button>
         )}
       </div>
-      {isTold && !failure && <p className="text-sm">{wasTold}</p>}
+      {isTold && !failure && !change && <p className="text-sm">{wasTold}</p>}
       {arrivedFrom.length > 0 && !isTold && (
         <Controller
           control={form.control}
@@ -271,7 +298,7 @@ function AnonymizeForm({
             <Input
               {...control}
               {...form.register("name")}
-              aria-describedby={[control["aria-describedby"], id, erasesProperties && `${id}-properties`, hasAuthorizations && `${id}-properties-authorizations`, keepsFiles && `${id}-properties-files`, `${id}-again`].filter(Boolean).join(" ")}
+              aria-describedby={[control["aria-describedby"], id, erasesProperties && `${id}-properties`, hasAuthorizations && `${id}-properties-authorizations`, keepsFiles && `${id}-properties-files`, canRead && `${id}-properties-former`, `${id}-again`].filter(Boolean).join(" ")}
               autoComplete="off"
               spellCheck={false}
               readOnly={pending}

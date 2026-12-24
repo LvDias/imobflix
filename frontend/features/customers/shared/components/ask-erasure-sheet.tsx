@@ -208,13 +208,14 @@ function AskForm({
   const { contest_until } = preview;
   const keepsFiles = preview.kept_property_files.length + preview.kept_property_photos.length > 0;
   const hasAuthorizations = preview.erased_property_authorizations.length + preview.kept_property_authorizations.length > 0;
+  const hasProperties = hasAuthorizations || keepsFiles || preview.properties.length > 0;
   const described = item
     ? [`${id}-effect`]
     : [
         `${id}-erased`,
         ...(hasAuthorizations ? [`${id}-erased-properties-authorizations`] : []),
         ...(keepsFiles ? [`${id}-erased-properties-files`] : []),
-        `${id}-today`,
+        ...(hasProperties ? [`${id}-today`] : []),
         `${id}-effect`,
       ];
   const afterTerm = contest_until ? "dessa data" : "do prazo";
@@ -292,7 +293,9 @@ function AskForm({
         ) : (
           <>
             {children?.(`${id}-erased`, preview)}
-            <p id={`${id}-today`}>É o que vale hoje. Pode mudar até o dia em que os dados forem apagados.</p>
+            {hasProperties && (
+              <p id={`${id}-today`}>É o que vale hoje. Pode mudar até o dia em que os dados forem apagados.</p>
+            )}
           </>
         )}
         <Alert role="note" id={`${id}-effect`}>

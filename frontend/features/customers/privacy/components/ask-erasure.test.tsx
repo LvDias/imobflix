@@ -72,7 +72,7 @@ beforeEach(async () => {
 
 it("lists the files that stay, and the button reads what to do about them", async () => {
   kept = {
-    erased_property_authorizations: [{ property_id: "imovel", code: "IM-0002", is_removed: false, count: 1, signed_files: 0 }],
+    erased_property_authorizations: [{ ids: ["a"], property_id: "imovel", code: "IM-0002", is_removed: false, count: 1, signed_files: 0 }],
     kept_property_authorizations: [],
     kept_property_files: [
       { id: "a", property_id: "imovel", code: "IM-0002", is_removed: false, kind: "authorization", file_name: "assinada.pdf" },
@@ -99,6 +99,9 @@ it("asks instead of erasing when someone else brought the customer", async () =>
     ),
   );
   expect(screen.getByText("Casa Exemplo")).toBeInTheDocument();
+  // Nothing about properties to speak of.
+  expect(screen.queryByText(/É o que vale hoje/)).not.toBeInTheDocument();
+  expect(send).not.toHaveAccessibleDescription(/É o que vale hoje/);
   await userEvent.click(send);
   expect(await screen.findByText("Diga por que os dados serão apagados.")).toBeInTheDocument();
   expect(sent).toEqual([]);
