@@ -63,6 +63,7 @@ async fn scene(pool: PgPool) -> Scene {
     let app = crate::infra::http::router(&CustomersContext {
         managers: Arc::new(crate::infra::database::TheseManagers::default()),
         passwords: Arc::new(crate::application::ports::fakes::FakePasswordCheck),
+        properties: crate::test_support::no_properties(),
         site_form_limits: Default::default(),
         pool: pool.clone(),
         encryption: encryption(),

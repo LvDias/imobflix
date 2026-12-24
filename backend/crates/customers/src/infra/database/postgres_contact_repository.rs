@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use shared_kernel::{Document, Encryption, OutboxEvent, PageRequest, UseCaseError, clock, outbox};
@@ -8,12 +9,13 @@ use uuid::Uuid;
 
 use super::erasure::refuse_open_erasure;
 use super::membership;
+use super::owned_properties::OwnedProperties;
 use super::ownership_requests::{self, Cancelled};
 use super::scope::sees_contact;
 use super::{contacts, data_facts, stored};
 use crate::application::repositories::traits::{
-    BirthdayContact, CONTACT_IN_USE, ContactFilter, ContactMatch, ContactRecord, ContactRepository,
-    ContactSummary, ContactTerm, LabelTag, MATCH_LIMIT,
+    BirthdayContact, CONTACT_IN_USE, CONTACT_OWNS_PROPERTIES, ContactFilter, ContactMatch,
+    ContactRecord, ContactRepository, ContactSummary, ContactTerm, LabelTag, MATCH_LIMIT,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::Contact;
@@ -24,11 +26,16 @@ use crate::enterprise::value_objects::{
 pub struct PostgresContactRepository {
     pool: PgPool,
     encryption: Encryption,
+    properties: Arc<dyn OwnedProperties>,
 }
 
 impl PostgresContactRepository {
-    pub fn new(pool: PgPool, encryption: Encryption) -> Self {
-        Self { pool, encryption }
+    pub fn new(pool: PgPool, encryption: Encryption, properties: Arc<dyn OwnedProperties>) -> Self {
+        Self {
+            pool,
+            encryption,
+            properties,
+        }
     }
 }
 
@@ -248,6 +255,10 @@ impl ContactRepository for PostgresContactRepository {
         if in_use {
             return Err(UseCaseError::Refused(CONTACT_IN_USE.into()));
         }
+        let owns_any = self.properties.owns_any(&mut tx, workspace_id, id);
+        if owns_any.await? {
+            return Err(UseCaseError::Refused(CONTACT_OWNS_PROPERTIES.into()));
+        }
         sqlx::query(
             "UPDATE customers.contacts SET deleted_at = now(), updated_at = now(), version = version + 1 \
              WHERE workspace_id = $1 AND id = $2",
@@ -437,7 +448,11 @@ mod tests {
 
     async fn repository(pool: &PgPool) -> PostgresContactRepository {
         shared_kernel::migrate(pool).await.unwrap();
-        PostgresContactRepository::new(pool.clone(), encryption())
+        PostgresContactRepository::new(
+            pool.clone(),
+            encryption(),
+            crate::test_support::no_properties(),
+        )
     }
 
     fn audit(contact: &Contact, action: AuditAction) -> OutboxEvent {

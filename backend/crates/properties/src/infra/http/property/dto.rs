@@ -386,7 +386,7 @@ fn shown_area(area: Option<Decimal>) -> Option<String> {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "Areas are decimal text with a dot; total_area is in total_area_unit. automatic_title is what the title would be without title_is_manual. monthly_total_cents is the rent with the condominium fee and a month of the property tax. private_notes comes only to who may change the property. can_manage says whether the person may remove it. has_price_history says whether a price changed after it was informed"
+    description = "Areas are decimal text with a dot; total_area is in total_area_unit. automatic_title is what the title would be without title_is_manual. monthly_total_cents is the rent with the condominium fee and a month of the property tax. private_notes comes only to who may change the property. can_manage says whether the person may remove it. has_price_history says whether a price changed after it was informed. With anonymized_at the data left with the owner: the property takes no change but the removal, and missing is empty"
 )]
 struct PropertyDto {
     id: Uuid,
@@ -441,6 +441,8 @@ struct PropertyDto {
     missing: Vec<PropertyMissingDto>,
     can_manage: bool,
     has_price_history: bool,
+    #[serde(with = "time::serde::rfc3339::option")]
+    anonymized_at: Option<OffsetDateTime>,
     #[serde(with = "time::serde::rfc3339")]
     created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
@@ -460,7 +462,11 @@ impl From<PropertyDetails> for PropertyDto {
             title_is_manual: data.manual_title.is_some(),
             automatic_title: data.automatic_title(),
             monthly_total_cents: data.monthly_total_cents(),
-            missing: data.missing().into_iter().map(Into::into).collect(),
+            missing: match record.anonymized_at {
+                Some(_) => Vec::new(),
+                None => data.missing().into_iter().map(Into::into).collect(),
+            },
+            anonymized_at: record.anonymized_at,
             can_manage: details.can_manage,
             has_price_history: stored.has_price_history,
             created_at: stored.created_at,
@@ -547,7 +553,7 @@ struct PropertySummaryDto {
     updated_at: OffsetDateTime,
 }
 
-type WithCover = (StoredProperty, Option<PhotoView>);
+pub type WithCover = (StoredProperty, Option<PhotoView>);
 
 impl From<WithCover> for PropertySummaryDto {
     fn from((stored, cover): WithCover) -> Self {
@@ -700,7 +706,7 @@ enum PropertyHistoryKindDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "price comes only with price_changed, from_status and to_status with status_changed, sections with updated. changed_by is null when the person left the account"
+    description = "price comes only with price_changed, from_status and to_status with status_changed, sections with updated. changed_by is null when the person left the account, or when the property changed because its owner was anonymized"
 )]
 pub struct PropertyHistoryDto {
     kind: PropertyHistoryKindDto,

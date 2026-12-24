@@ -127,7 +127,7 @@ What the script copies from the current database:
 | Customers, deals, comments, follow-ups, checklist items and files that were removed or erased | stay removed |
 | Customer or deal data that was emptied | stays empty |
 | Chat with Claude: on or off in each account, personal books, acceptances, conversations and spend | only as they are now: nothing of it comes from the backup, so an erased conversation stays erased. A conversation of a membership that was lost does not come. A version from before `assistant` has no place for them: they are only in the copy of step 4 |
-| Properties | the removed ones stay removed, address and notes that were emptied stay empty, and a code already used is never given again. One that was only edited goes back to the data, price and status of the backup, as a deal does. A version from before `properties` has no place for them: they are only in the copy of step 4, and the codes start over |
+| Properties | the removed ones stay removed, the ones emptied with an anonymized owner stay empty and closed to changes, address and notes that were emptied stay empty, a code already used is never given again, and the owners of each property are as they are now. What a merge made after the backup had moved goes back to who owned it in the backup, because the merge is undone. One that was only edited goes back to the data, price and status of the backup, as a deal does. A version from before `properties` has no place for them: they are only in the copy of step 4, and the codes start over. A version from before the source "Captação" has no place for it: step 6 ends with `ERROR` and applies nothing if a removed customer has it. The same for a removed property whose history has a change of owner or of registry number |
 | Photos of properties | as they are now, with their order and captions, while their property exists. An erased one stays erased |
 | Audit, the person's record, queued events and e-mails | kept; nothing already sent goes out again |
 
@@ -143,6 +143,7 @@ It ends with a list of what needs a person:
 | customer of a membership that was lost | only owner and admin see it: choose who attends it |
 | person taken out of a deal after the backup | they are back in that deal, and who attends it sees their name again: take them out |
 | deal left without anyone | the person in it was removed: remove the deal or add the right person |
+| property left without an owner | its owner was registered after the backup, and is lost. The property may still have their address: register the owner again and add them to it, or empty the address and remove the property |
 | `written request to erase a person, check that the file is there` | the file is in the bucket, which the backup of the database does not bring. Open it in the request. If it is gone, ask the agency for it again. If the list of requests below says that the request is `lost`, there is nothing to open: the agency asks again |
 
 Then a list of requests: every one to erase data of a customer, and the ones to change who brought a customer that were lost. It has no name, document or reason, only the account, the `id` of the customer, who asked (the `id` in `auth.members`) and when.

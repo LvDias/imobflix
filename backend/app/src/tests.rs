@@ -29,6 +29,7 @@ use crate::charge_mailer::EmailChargeMailer;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
+use crate::owned_properties::PropertiesOfCustomers;
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::photo_space::{EmailSpaceAlert, ServerDisk};
 use crate::uploads::UploadLimits;
@@ -48,7 +49,9 @@ mod old_data;
 mod person_record;
 mod photo_space;
 mod properties;
+mod property_owners;
 mod restore;
+mod restore_owners;
 mod site_forms;
 mod terms;
 mod uploads;
@@ -235,9 +238,13 @@ fn roomy() -> PhotoSpace {
 }
 
 fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
+    let encryption = Encryption::from_hex(&"01".repeat(32)).unwrap();
     CustomersContext {
         pool: pool.clone(),
-        encryption: Encryption::from_hex(&"01".repeat(32)).unwrap(),
+        properties: Arc::new(PropertiesOfCustomers {
+            encryption: encryption.clone(),
+        }),
+        encryption,
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),
         managers: Arc::new(ManagersOfAccount),
         passwords: Arc::new(crate::passwords::AuthPasswords(auth.clone())),

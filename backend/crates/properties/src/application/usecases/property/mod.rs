@@ -13,7 +13,7 @@ pub mod set_status;
 pub mod update;
 
 #[cfg(test)]
-mod scene;
+pub mod scene;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -53,11 +53,7 @@ impl PropertyDesk {
         }
     }
 
-    pub(in crate::application::usecases) async fn find(
-        &self,
-        actor: &Actor,
-        id: Uuid,
-    ) -> Result<StoredProperty, UseCaseError> {
+    pub async fn find(&self, actor: &Actor, id: Uuid) -> Result<StoredProperty, UseCaseError> {
         self.property_repository
             .find(actor.workspace_id(), id)
             .await?
@@ -74,10 +70,7 @@ impl PropertyDesk {
         })
     }
 
-    pub(in crate::application::usecases) async fn member_id(
-        &self,
-        actor: &Actor,
-    ) -> Result<Uuid, UseCaseError> {
+    pub async fn member_id(&self, actor: &Actor) -> Result<Uuid, UseCaseError> {
         let members = self.member_directory.list_active(actor.workspace_id());
         members
             .await?

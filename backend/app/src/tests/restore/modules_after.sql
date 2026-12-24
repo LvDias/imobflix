@@ -18,14 +18,19 @@ VALUES (id('mc', 2), id('a', 9), id('u', 9), id('an', 2), 'm', '2026-01-02', 100
 
 UPDATE properties.properties SET title = 'new', street = 'new', private_notes = 'new', sale_price_cents = 200, version = 3,
        deleted_at = now(), removed_by_member_id = id('m', 1) WHERE id = id('i', 1);
-UPDATE properties.properties SET street = NULL, private_notes = NULL, version = 2 WHERE id = id('i', 2);
+DELETE FROM properties.owners WHERE property_id = id('i', 2);
+-- The second customer was created after the backup, which is lost.
+INSERT INTO properties.owners SELECT id('a', 1), id('i', 3), contact_id, id('m', 3), '2026-01-02T12:00Z' FROM unnest(ARRAY[id('c', 5), id('c', 99)]) contact_id;
+UPDATE properties.properties SET title = 'Casa, Cidade', title_is_manual = false, status = 'off_market', district = '', street = NULL, private_notes = NULL,
+       registry_number = NULL, registry_number_hash = NULL, anonymized_at = now(), version = 2 WHERE id = id('i', 4);
+UPDATE properties.properties SET street = NULL, private_notes = NULL, registry_number = NULL, registry_number_hash = NULL, version = 2 WHERE id = id('i', 2);
 UPDATE properties.properties SET title = 'new', street = 'new', private_notes = 'new', sale_price_cents = 200, version = 2 WHERE id = id('i', 3);
 INSERT INTO properties.price_changes
 SELECT id('ip', n + 3), id('a', 1), id('i', n), 'sale', 100, 200, id('m', 3), '2026-01-02T12:00Z' FROM unnest(ARRAY[1, 3]) n;
 INSERT INTO properties.history
 VALUES (id('ih', 4), id('a', 1), id('i', 1), 'removed', NULL, NULL, '{}', id('m', 1), '2026-01-02T12:00Z'),
        (id('ih', 5), id('a', 1), id('i', 3), 'updated', NULL, NULL, '{prices}', id('m', 3), '2026-01-02T12:00Z');
--- Codes 4 and 5 were given after the backup.
+-- Code 5 was given after the backup.
 UPDATE properties.code_counters SET last_number = 5;
 -- Photo 1 was removed and its files erased, and 3 was sent. 4 is of a property registered after the backup, which is lost.
 DELETE FROM properties.photos WHERE id = id('if', 1);
@@ -33,9 +38,9 @@ UPDATE properties.photos SET caption = 'new', position = 1 WHERE id = id('if', 2
 UPDATE properties.properties SET photos_version = 4 WHERE id = id('i', 2);
 INSERT INTO properties.properties (id, workspace_id, action_id, code_number, registered_by_member_id, purpose, category, status, title, title_is_manual,
     guarantees, state, city, district, reference_points, version, created_at, updated_at)
-VALUES (id('i', 4), id('a', 1), id('ia', 4), 4, id('m', 3), 'sale', 'house', 'available', 'new', true,
+VALUES (id('i', 5), id('a', 1), id('ia', 5), 5, id('m', 3), 'sale', 'house', 'available', 'new', true,
         '{}', 'GO', 'Cidade', 'Bairro', '{}', 1, now(), now());
 INSERT INTO properties.photos (id, workspace_id, property_id, file_id, action_id, sent_by_member_id, batch_id, batch_place, position, status,
     content_type, sha256, size_bytes, versions_bytes, version_widths, version_heights, attempts, next_attempt_at, created_at, updated_at)
-SELECT id('if', n), id('a', 1), id('i', CASE n WHEN 3 THEN 2 ELSE 4 END), id('ig', n), id('ij', n), id('m', 3), id('ik', 1), n, 2, 'preparing',
+SELECT id('if', n), id('a', 1), id('i', CASE n WHEN 3 THEN 2 ELSE 5 END), id('ig', n), id('ij', n), id('m', 3), id('ik', 1), n, 2, 'preparing',
        'image/jpeg', sha256(n::text::bytea), 10, 0, '{}', '{}', 0, now(), now(), now() FROM generate_series(3, 4) n;

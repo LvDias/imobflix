@@ -1,0 +1,114 @@
+use async_trait::async_trait;
+use shared_kernel::{Encryption, OutboxEvent, UseCaseError, outbox};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use super::postgres_property_repository::{MATCH_LIMIT, insert_event, touch};
+use crate::application::repositories::traits::{
+    AddressMatch, RegistryNumberRepository, RegistryNumberUpdate,
+};
+use crate::enterprise::entities::property_code;
+use crate::enterprise::value_objects::{HistoryKind, RegistryNumber, Section};
+
+pub struct PostgresRegistryNumberRepository {
+    pool: PgPool,
+    encryption: Encryption,
+}
+
+impl PostgresRegistryNumberRepository {
+    pub fn new(pool: PgPool, encryption: Encryption) -> Self {
+        Self { pool, encryption }
+    }
+
+    fn hash(&self, workspace_id: Uuid, number: &RegistryNumber) -> Vec<u8> {
+        self.encryption
+            .search_hash(&context(workspace_id), &number.search_key())
+    }
+}
+
+/// Of the property when encrypting, of the account when searching.
+pub(super) fn context(id: Uuid) -> String {
+    format!("properties.registry_number:{id}")
+}
+
+#[async_trait]
+impl RegistryNumberRepository for PostgresRegistryNumberRepository {
+    async fn find(
+        &self,
+        workspace_id: Uuid,
+        property_id: Uuid,
+    ) -> Result<Option<RegistryNumber>, UseCaseError> {
+        let stored: Option<Vec<u8>> = sqlx::query_scalar(
+            "SELECT registry_number FROM properties.properties \
+             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL",
+        )
+        .bind(workspace_id)
+        .bind(property_id)
+        .fetch_optional(&self.pool)
+        .await?
+        .flatten();
+        let decrypt = |number: Vec<u8>| self.encryption.decrypt(&context(property_id), &number);
+        let number = stored.map(decrypt).transpose()?;
+        Ok(number.map(RegistryNumber::restore))
+    }
+
+    async fn save(&self, update: RegistryNumberUpdate) -> Result<(), UseCaseError> {
+        let record = update.after.record();
+        let number = update.registry_number.as_ref();
+        let encrypt = |number: &RegistryNumber| {
+            self.encryption
+                .encrypt(&context(record.id), number.as_str())
+        };
+        let mut tx = self.pool.begin().await?;
+        touch(&mut tx, update.before.record().version, record).await?;
+        sqlx::query(
+            "UPDATE properties.properties SET registry_number = $3, registry_number_hash = $4 \
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(record.workspace_id)
+        .bind(record.id)
+        .bind(number.map(encrypt).transpose()?)
+        .bind(number.map(|number| self.hash(record.workspace_id, number)))
+        .execute(&mut *tx)
+        .await?;
+        let (kind, sections) = (HistoryKind::Updated, [Section::RegistryNumber]);
+        let author = Some(update.member_id);
+        insert_event(&mut tx, kind, None, &sections, record, author).await?;
+        outbox::publish(&mut tx, &update.audit).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn list_matches(
+        &self,
+        workspace_id: Uuid,
+        registry_number: &RegistryNumber,
+        except_id: Option<Uuid>,
+    ) -> Result<Vec<AddressMatch>, UseCaseError> {
+        let rows: Vec<(Uuid, i32, String, String)> = sqlx::query_as(
+            "SELECT id, code_number, title, district FROM properties.properties \
+             WHERE workspace_id = $1 AND deleted_at IS NULL AND registry_number_hash = $2 \
+             AND id IS DISTINCT FROM $3 ORDER BY updated_at DESC, id DESC LIMIT $4",
+        )
+        .bind(workspace_id)
+        .bind(self.hash(workspace_id, registry_number))
+        .bind(except_id)
+        .bind(MATCH_LIMIT)
+        .fetch_all(&self.pool)
+        .await?;
+        let matches = rows
+            .into_iter()
+            .map(|(id, code_number, title, district)| AddressMatch {
+                id,
+                code: property_code(code_number),
+                title,
+                district,
+            });
+        Ok(matches.collect())
+    }
+
+    async fn record_reveal(&self, audit: OutboxEvent) -> Result<(), UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        outbox::publish(&mut conn, &audit).await
+    }
+}

@@ -1,4 +1,4 @@
-mod dto;
+pub mod dto;
 #[cfg(test)]
 mod tests;
 
@@ -17,8 +17,9 @@ use self::dto::{
     ListPropertiesQuery, PropertyHistoryListResponse, PropertyListResponse,
     PropertyMatchListResponse, PropertyMatchesBody, PropertyPageQuery, PropertyPlacesResponse,
     PropertyPriceChangeListResponse, PropertyResponse, RegisterPropertyBody, RemovePropertyQuery,
-    RemovedPropertyListResponse, SetPropertyStatusBody, UpdatePropertyBody,
+    RemovedPropertyListResponse, SetPropertyStatusBody, UpdatePropertyBody, WithCover,
 };
+use crate::application::repositories::traits::StoredProperty;
 use crate::application::usecases::photo::list_covers::{ListCoversRequest, ListCoversUseCase};
 use crate::application::usecases::property::PropertyDesk;
 use crate::application::usecases::property::get::{GetPropertyRequest, GetPropertyUseCase};
@@ -47,6 +48,8 @@ use crate::application::usecases::property::set_status::{
 use crate::application::usecases::property::update::{
     UpdatePropertyRequest, UpdatePropertyUseCase,
 };
+use crate::context::PropertiesContext;
+use crate::infra::database::PostgresPropertyRepository;
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -82,7 +85,15 @@ struct PropertyState {
     restore: Arc<RestorePropertyUseCase>,
 }
 
-pub fn router(desk: PropertyDesk, list_covers: Arc<ListCoversUseCase>) -> Router {
+pub fn desk(context: &PropertiesContext) -> PropertyDesk {
+    PropertyDesk::new(
+        Arc::new(PostgresPropertyRepository::new(context.pool.clone())),
+        context.members.clone(),
+    )
+}
+
+pub fn router(context: &PropertiesContext, list_covers: Arc<ListCoversUseCase>) -> Router {
+    let desk = desk(context);
     let state = PropertyState {
         list_covers,
         list: Arc::new(ListPropertiesUseCase::new(desk.clone())),
@@ -124,7 +135,7 @@ pub fn property_id(id: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, UseCas
         .map_err(|_| UseCaseError::NotFound("property"))
 }
 
-fn page(
+pub fn page(
     query: Result<Query<PropertyPageQuery>, QueryRejection>,
 ) -> Result<PageRequest, UseCaseError> {
     let Query(query) = query?;
@@ -156,19 +167,25 @@ async fn list_properties(
         filter: query.filter(),
     };
     let response = state.list.handle(&actor, request).await?;
-    let property_ids = response.data.iter();
-    let covers = ListCoversRequest {
-        property_ids: property_ids.map(|row| row.property.record().id).collect(),
+    let rows = with_covers(&state.list_covers, &actor, response.data).await?;
+    Ok(Json(PropertyListResponse::new(rows, response.meta)))
+}
+
+pub async fn with_covers(
+    list_covers: &ListCoversUseCase,
+    actor: &Actor,
+    properties: Vec<StoredProperty>,
+) -> Result<Vec<WithCover>, UseCaseError> {
+    let property_ids = properties.iter().map(|row| row.property.record().id);
+    let request = ListCoversRequest {
+        property_ids: property_ids.collect(),
     };
-    let mut covers = state.list_covers.handle(&actor, covers).await?.data;
-    let rows = response.data.into_iter().map(|row| {
+    let mut covers = list_covers.handle(actor, request).await?.data;
+    let rows = properties.into_iter().map(|row| {
         let cover = covers.remove(&row.property.record().id);
         (row, cover)
     });
-    Ok(Json(PropertyListResponse::new(
-        rows.collect(),
-        response.meta,
-    )))
+    Ok(rows.collect())
 }
 
 #[utoipa::path(

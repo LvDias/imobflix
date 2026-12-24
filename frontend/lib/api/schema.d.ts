@@ -2615,6 +2615,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/matches/registry-number": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["listRegistryNumberMatches"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/of-owner/{contact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertiesOfOwner"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/places": {
         parameters: {
             query?: never;
@@ -2672,6 +2704,22 @@ export interface paths {
         };
         get: operations["listPropertyHistory"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/owners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyOwners"];
+        put: operations["setPropertyOwners"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2753,6 +2801,38 @@ export interface paths {
         get: operations["listPropertyPriceChanges"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/registry-number": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPropertyRegistryNumber"];
+        put: operations["setPropertyRegistryNumber"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/registry-number/reveals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revealPropertyRegistryNumber"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3209,6 +3289,8 @@ export interface components {
              */
             contest_until?: string | null;
             deals_with_other_people: components["schemas"]["SharedDealDto"][];
+            /** @description What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand. */
+            properties: components["schemas"]["OwnedPropertyDto"][];
         };
         AnonymizationPreviewResponse: {
             data: components["schemas"]["AnonymizationPreviewDto"];
@@ -4003,6 +4085,7 @@ export interface components {
             merged_contacts: components["schemas"]["ExportedContactDto"][];
             ownership_requests?: components["schemas"]["ExportedOwnershipRequestDto"][];
             previous_contacts?: components["schemas"]["ExportedPreviousContactDto"][];
+            properties?: components["schemas"]["ExportedDto_ExportedPropertyDto"][];
         };
         ContactExportResponse: {
             data: components["schemas"]["ContactExportDto"];
@@ -4765,6 +4848,41 @@ export interface components {
         } & {
             is_removed: boolean;
         };
+        ExportedDto_ExportedPropertyDto: {
+            block?: string | null;
+            category: string;
+            city: string;
+            /** @example IM-0042 */
+            code: string;
+            complement?: string | null;
+            /** Format: int64 */
+            condominium_fee_cents?: number | null;
+            condominium_name?: string | null;
+            description?: string | null;
+            district: string;
+            /** Format: date-time */
+            linked_at: string;
+            number?: string | null;
+            private_notes?: string | null;
+            /** Format: int64 */
+            property_tax_cents?: number | null;
+            property_tax_period?: string | null;
+            purpose: string;
+            reference_points: string[];
+            registry_number?: string | null;
+            /** Format: int64 */
+            rent_cents?: number | null;
+            /** Format: int64 */
+            sale_price_cents?: number | null;
+            state: string;
+            status: string;
+            street?: string | null;
+            title: string;
+            unit?: string | null;
+            zip_code?: string | null;
+        } & {
+            is_removed: boolean;
+        };
         ExportedDto_LabelTagDto: {
             /** @example blue */
             color: string;
@@ -5132,7 +5250,7 @@ export interface components {
             data: components["schemas"]["LeadDto"];
         };
         /** @enum {string} */
-        LeadSourceDto: "organic" | "ad" | "repurchase" | "action" | "agency_list" | "site" | "other";
+        LeadSourceDto: "organic" | "ad" | "repurchase" | "action" | "agency_list" | "capture" | "site" | "other";
         /** @enum {string} */
         LegalBasisDto: "consent" | "pre_contract" | "legitimate_interest";
         /** @enum {string} */
@@ -5246,6 +5364,12 @@ export interface components {
             ending?: string | null;
             /** @example cpf */
             type?: string | null;
+        };
+        MaskedRegistryNumberDto: {
+            /** @example ••.•45 */
+            masked?: string | null;
+            /** Format: int64 */
+            property_version: number;
         };
         /** @description The ending is null when the number is too short to show part of it */
         MaskedRgDto: {
@@ -5436,6 +5560,15 @@ export interface components {
             kind: components["schemas"]["WorkspaceKindDto"];
             name: string;
             role: components["schemas"]["RoleDto"];
+        };
+        OwnedPropertyDto: {
+            /** @example IM-0042 */
+            code: string;
+            has_other_owners: boolean;
+            /** Format: uuid */
+            id: string;
+            is_removed: boolean;
+            title: string;
         };
         /** @description about is null when the reader no longer sees the contact. actor_id is the member who did it, and null only for a request that was cancelled because it lost its sense. left_deal: the reader was taken out of the deal */
         OwnerNoticeDto: {
@@ -5688,10 +5821,12 @@ export interface components {
         };
         /** @enum {string} */
         PropertyCategoryDto: "apartment" | "studio" | "flat" | "loft" | "penthouse" | "house" | "townhouse" | "condominium_house" | "office" | "store" | "floor_slab" | "commercial_point" | "lot" | "land" | "smallholding" | "country_place" | "farm";
-        /** @description Areas are decimal text with a dot; total_area is in total_area_unit. automatic_title is what the title would be without title_is_manual. monthly_total_cents is the rent with the condominium fee and a month of the property tax. private_notes comes only to who may change the property. can_manage says whether the person may remove it. has_price_history says whether a price changed after it was informed */
+        /** @description Areas are decimal text with a dot; total_area is in total_area_unit. automatic_title is what the title would be without title_is_manual. monthly_total_cents is the rent with the condominium fee and a month of the property tax. private_notes comes only to who may change the property. can_manage says whether the person may remove it. has_price_history says whether a price changed after it was informed. With anonymized_at the data left with the owner: the property takes no change but the removal, and missing is empty */
         PropertyDto: {
             accepts_exchange?: boolean | null;
             accepts_financing?: boolean | null;
+            /** Format: date-time */
+            anonymized_at?: string | null;
             automatic_title: string;
             /** Format: date */
             available_from?: string | null;
@@ -5762,7 +5897,7 @@ export interface components {
         };
         /** @enum {string} */
         PropertyGuaranteeDto: "deposit" | "guarantor" | "rent_insurance" | "capitalization_bond" | "investment_fund_shares";
-        /** @description price comes only with price_changed, from_status and to_status with status_changed, sections with updated. changed_by is null when the person left the account */
+        /** @description price comes only with price_changed, from_status and to_status with status_changed, sections with updated. changed_by is null when the person left the account, or when the property changed because its owner was anonymized */
         PropertyHistoryDto: {
             /** Format: date-time */
             changed_at: string;
@@ -5808,6 +5943,23 @@ export interface components {
         };
         /** @enum {string} */
         PropertyMissingDto: "price" | "area" | "bedrooms" | "address" | "description";
+        /** @description is_removed: the customer was taken out of the list of customers, and their page does not open */
+        PropertyOwnerDto: {
+            /** Format: uuid */
+            contact_id: string;
+            is_removed: boolean;
+            name: string;
+            /** @example +5562900000001 */
+            whatsapp: string;
+        };
+        PropertyOwnersDto: {
+            owners: components["schemas"]["PropertyOwnerDto"][];
+            /** Format: int64 */
+            property_version: number;
+        };
+        PropertyOwnersResponse: {
+            data: components["schemas"]["PropertyOwnersDto"];
+        };
         PropertyPhotoDto: {
             caption?: string | null;
             /** Format: date-time */
@@ -5878,7 +6030,7 @@ export interface components {
             data: components["schemas"]["PropertyDto"];
         };
         /** @enum {string} */
-        PropertySectionDto: "purpose_and_title" | "prices" | "features" | "location" | "description" | "private_notes";
+        PropertySectionDto: "purpose_and_title" | "prices" | "features" | "location" | "description" | "private_notes" | "owners" | "registry_number";
         /** @enum {string} */
         PropertyStatusDto: "available" | "reserved" | "sold" | "rented" | "off_market";
         PropertySummaryDto: {
@@ -6251,6 +6403,15 @@ export interface components {
         RegisteredStatementResponse: {
             data: components["schemas"]["RegisteredStatementDto"];
         };
+        /** @description except_id is the property being edited */
+        RegistryNumberMatchesBody: {
+            /** Format: uuid */
+            except_id?: string | null;
+            registry_number?: string | null;
+        };
+        RegistryNumberResponse: {
+            data: components["schemas"]["MaskedRegistryNumberDto"];
+        };
         RemovedContactDto: {
             /** @description There already is an open request to erase the whole customer: another one is refused. */
             has_open_request: boolean;
@@ -6386,6 +6547,12 @@ export interface components {
         RevealedDto: {
             value: string;
         };
+        RevealedRegistryNumberDto: {
+            value: string;
+        };
+        RevealedRegistryNumberResponse: {
+            data: components["schemas"]["RevealedRegistryNumberDto"];
+        };
         /** @description is_repeated is what the list showed. If it is no longer so, the contact comes back to the list */
         ReviewOwnershipBody: {
             is_repeated: boolean;
@@ -6497,8 +6664,20 @@ export interface components {
             /** Format: int32 */
             version?: number | null;
         };
+        /** @description Every owner the property has after saving, at most 10. Each one is a customer already registered. version is the one of the property */
+        SetPropertyOwnersBody: {
+            contact_ids: string[];
+            /** Format: int64 */
+            version: number;
+        };
         SetPropertyStatusBody: {
             status: components["schemas"]["PropertyStatusDto"];
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description null or empty clears it. version is the one of the property */
+        SetRegistryNumberBody: {
+            registry_number?: string | null;
             /** Format: int64 */
             version: number;
         };
@@ -20334,6 +20513,127 @@ export interface operations {
             };
         };
     };
+    listRegistryNumberMatches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistryNumberMatchesBody"];
+            };
+        };
+        responses: {
+            /** @description At most 5 properties with the same registry number, without the number. Saving is never refused by it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyMatchListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field registry_number: longer than 40 characters or without a digit */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertiesOfOwner: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                contact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What this customer owns, in any status, the last changed first. Without the removed ones */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The customer is not in this workspace or was removed; or properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listPropertyPlaces: {
         parameters: {
             query?: never;
@@ -20678,6 +20978,126 @@ export interface operations {
                 };
             };
             /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyOwners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description By name. Everything else about an owner is in the customer's record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyOwnersResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setPropertyOwners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPropertyOwnersBody"];
+            };
+        };
+        responses: {
+            /** @description Saved, with the new version of the property */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyOwnersResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else saved the property first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field contact_ids: more than 10, repeated, or a customer that is not in this workspace or was removed */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -21118,6 +21538,184 @@ export interface operations {
             };
             /** @description Invalid query */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPropertyRegistryNumber: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Masked; null when it was not informed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryNumberResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setPropertyRegistryNumber: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetRegistryNumberBody"];
+            };
+        };
+        responses: {
+            /** @description Saved, with the new version of the property */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryNumberResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or without property:write */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else saved the property first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field registry_number: longer than 40 characters or without a digit */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    revealPropertyRegistryNumber: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plain value; writes an audit record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevealedRegistryNumberResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or without a registry number */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 30 reveals in an hour, counted with the ones of customers */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

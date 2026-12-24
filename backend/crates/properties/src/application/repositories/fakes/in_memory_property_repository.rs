@@ -10,11 +10,13 @@ use crate::application::repositories::traits::{
     PropertyFilter, PropertyRepository, RemovedProperty, StatePlaces, StoredProperty,
 };
 use crate::enterprise::entities::{Property, PropertyRecord};
-use crate::enterprise::value_objects::{HistoryKind, PriceKind};
+use crate::enterprise::value_objects::{HistoryKind, PriceKind, RegistryNumber};
 
-struct Row {
+pub(super) struct Row {
     action_id: Uuid,
-    stored: StoredProperty,
+    pub(super) stored: StoredProperty,
+    pub(super) owners: Vec<Uuid>,
+    pub(super) registry_number: Option<RegistryNumber>,
     removed: Option<(OffsetDateTime, Uuid)>,
     history: Vec<HistoryLine>,
 }
@@ -30,7 +32,30 @@ impl InMemoryPropertyRepository {
         self.events.lock().unwrap().clone()
     }
 
-    fn read<T>(
+    pub(super) fn publish(&self, event: OutboxEvent) {
+        self.events.lock().unwrap().push(event);
+    }
+
+    pub(super) fn change(
+        &self,
+        before: &Property,
+        after: Property,
+        event: HistoryEvent,
+        member_id: Uuid,
+        apply: impl FnOnce(&mut Row),
+    ) -> Result<(), UseCaseError> {
+        let mut rows = self.rows.lock().unwrap();
+        let row = rows
+            .iter_mut()
+            .find(|row| row.stored.property == *before && row.removed.is_none())
+            .ok_or_else(|| UseCaseError::Conflict("property".into()))?;
+        row.stored.property = after;
+        row.history.extend(lines(vec![event], member_id));
+        apply(row);
+        Ok(())
+    }
+
+    pub(super) fn read<T>(
         &self,
         workspace_id: Uuid,
         is_removed: bool,
@@ -59,7 +84,7 @@ fn lines(events: Vec<HistoryEvent>, changed_by_member_id: Uuid) -> Vec<HistoryLi
     let changed_at = clock::now();
     let line = |event| HistoryLine {
         event,
-        changed_by_member_id,
+        changed_by_member_id: Some(changed_by_member_id),
         changed_at,
     };
     events.into_iter().map(line).collect()
@@ -69,7 +94,7 @@ fn differs(ours: &Option<String>, theirs: &Option<String>) -> bool {
     ours.is_some() && theirs.is_some() && ours != theirs
 }
 
-fn paged<T>(all: Vec<T>, page: PageRequest) -> (Vec<T>, u64) {
+pub(super) fn paged<T>(all: Vec<T>, page: PageRequest) -> (Vec<T>, u64) {
     let total = all.len() as u64;
     let skipped = usize::try_from(page.offset()).unwrap();
     let rows = all.into_iter().skip(skipped);
@@ -124,6 +149,8 @@ impl PropertyRepository for InMemoryPropertyRepository {
                 created_at: now,
                 updated_at: now,
             },
+            owners: Vec::new(),
+            registry_number: None,
             removed: None,
             history: lines(events, record.registered_by_member_id),
         });
@@ -268,7 +295,7 @@ impl PropertyRepository for InMemoryPropertyRepository {
         let prices = prices.filter_map(|line| match line.event {
             HistoryEvent::PriceChanged(price) => Some(PricedLine {
                 price,
-                changed_by_member_id: line.changed_by_member_id,
+                changed_by_member_id: line.changed_by_member_id?,
                 changed_at: line.changed_at,
             }),
             _ => None,

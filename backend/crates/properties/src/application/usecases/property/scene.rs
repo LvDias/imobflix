@@ -14,16 +14,18 @@ use super::restore::{RestorePropertyRequest, RestorePropertyUseCase};
 use super::set_status::{SetPropertyStatusRequest, SetPropertyStatusUseCase};
 use super::update::{UpdatePropertyRequest, UpdatePropertyUseCase};
 use super::{MANAGE, PropertyDesk, PropertyDetails, READ, WRITE};
-use crate::application::ports::fakes::InMemoryMemberDirectory;
+use crate::application::ports::fakes::{InMemoryMemberDirectory, InMemoryOwnerDirectory};
 use crate::application::ports::{Member, MemberDirectory};
 use crate::application::repositories::fakes::InMemoryPropertyRepository;
 use crate::application::repositories::traits::{HistoryEvent, PricedLine};
+use crate::application::usecases::owner::{OwnerDesk, READ_CUSTOMERS};
 use crate::enterprise::value_objects::{Category, Purpose, Status};
 use crate::test_support::actor;
 
 pub struct Scene {
     pub properties: Arc<InMemoryPropertyRepository>,
     members: Arc<InMemoryMemberDirectory>,
+    pub owners: Arc<InMemoryOwnerDirectory>,
     pub owner: Actor,
     pub broker: Actor,
     pub finance: Actor,
@@ -54,14 +56,20 @@ impl Scene {
     pub fn new() -> Self {
         let members = Arc::new(InMemoryMemberDirectory::default());
         let workspace_id = Uuid::now_v7();
-        let everything = [READ, WRITE, MANAGE];
+        let everything = [READ, WRITE, MANAGE, READ_CUSTOMERS];
         Self {
             properties: Arc::new(InMemoryPropertyRepository::default()),
             owner: joined(&members, workspace_id, "Titular", &everything),
-            broker: joined(&members, workspace_id, "Corretora", &[READ, WRITE]),
+            broker: joined(
+                &members,
+                workspace_id,
+                "Corretora",
+                &[READ, WRITE, READ_CUSTOMERS],
+            ),
             finance: joined(&members, workspace_id, "Financeiro", &[]),
             stranger: joined(&members, Uuid::now_v7(), "Outra conta", &everything),
             members,
+            owners: Arc::default(),
         }
     }
 
@@ -83,6 +91,14 @@ impl Scene {
 
     pub fn desk(&self) -> PropertyDesk {
         PropertyDesk::new(self.properties.clone(), self.members.clone())
+    }
+
+    pub fn owner_desk(&self) -> OwnerDesk {
+        OwnerDesk {
+            property_desk: self.desk(),
+            owner_repository: self.properties.clone(),
+            owner_directory: self.owners.clone(),
+        }
     }
 
     pub async fn registered(&self) -> Uuid {

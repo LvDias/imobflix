@@ -59,6 +59,14 @@ impl Photo {
             .flatten()
     }
 
+    /// Every file that is recorded.
+    pub fn keys(&self) -> Vec<String> {
+        let versions = self.0.versions.iter();
+        let mut keys: Vec<String> = versions.map(|version| self.version_key(*version)).collect();
+        keys.push(self.original_key());
+        keys
+    }
+
     pub fn folder(&self) -> String {
         format!("{}/{}", Self::FOLDER, self.0.file_id)
     }

@@ -8,7 +8,7 @@ use crate::application::audit::contact_revealed;
 use crate::application::ports::{Limit, Limits};
 use crate::application::repositories::traits::ContactRepository;
 
-const REVEALS_PER_PERSON: Limit = Limit {
+pub const REVEALS_PER_PERSON: Limit = Limit {
     scope: "customers.reveals_per_user",
     max: 30,
     window: Duration::HOUR,

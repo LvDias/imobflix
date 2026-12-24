@@ -28,7 +28,10 @@ impl PostgresPhotoRepository {
 const VERSIONS_BYTES: i64 = 3_000_000;
 
 fn takes_no_photos() -> UseCaseError {
-    UseCaseError::Refused("Este imóvel foi removido e não recebe mais fotos.".into())
+    UseCaseError::Refused(
+        "Este imóvel foi removido ou ficou sem os dados do proprietário e não recebe mais fotos."
+            .into(),
+    )
 }
 
 /// Every write of a photo waits here, and so does the removal of its property.
@@ -38,7 +41,7 @@ async fn lock_property(
     property_id: Uuid,
 ) -> Result<i64, UseCaseError> {
     let found: Option<(i64, bool)> = sqlx::query_as(
-        "SELECT photos_version, deleted_at IS NOT NULL FROM properties.properties \
+        "SELECT photos_version, deleted_at IS NOT NULL OR anonymized_at IS NOT NULL FROM properties.properties \
          WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(workspace_id)
@@ -122,8 +125,8 @@ async fn hold_space(
     if account + needed > space.account_bytes {
         return Err(no_space(
             "photo_space_full",
-            "O espaço de fotos desta conta acabou. Nenhuma foto foi apagada. \
-             Remova as que não usa para enviar outras.",
+            "O espaço de fotos desta conta acabou, contando as dos imóveis removidos. \
+             Nenhuma foto foi apagada. Remova as que não usa para enviar outras.",
         ));
     }
     if total + needed > space.total_bytes
@@ -403,7 +406,7 @@ impl PhotoRepository for PostgresPhotoRepository {
                  JOIN properties.properties p \
                    ON p.workspace_id = due.workspace_id AND p.id = due.property_id \
                  WHERE due.status = 'preparing' AND due.next_attempt_at <= now() \
-                 AND p.deleted_at IS NULL \
+                 AND p.deleted_at IS NULL AND p.anonymized_at IS NULL \
                  ORDER BY due.next_attempt_at, due.id LIMIT 1 FOR UPDATE OF due SKIP LOCKED) \
              RETURNING {COLUMNS}"
         )))
@@ -462,6 +465,19 @@ impl PhotoRepository for PostgresPhotoRepository {
             0 => Recorded::Ignored,
             _ => Recorded::Saved,
         })
+    }
+
+    async fn postpone(&self, photo: &Photo) -> Result<(), UseCaseError> {
+        sqlx::query(
+            "UPDATE properties.photos SET attempts = greatest(attempts - 1, 0), \
+             next_attempt_at = now() + least(greatest(now() - updated_at, interval '1 minute'), interval '1 hour') \
+             WHERE workspace_id = $1 AND id = $2 AND status = 'preparing'",
+        )
+        .bind(photo.record().workspace_id)
+        .bind(photo.record().id)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 
     async fn record_failure(&self, photo: &Photo) -> Result<(), UseCaseError> {

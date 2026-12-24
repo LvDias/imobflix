@@ -235,12 +235,15 @@ Taken by the developer of the task; reversible:
 
 Taken by the developer of the task; reversible:
 
-- **Limits of a photo:** 20 MB, 50 megapixels, 16,383 pixels on a side and 200 MB of memory. Above that it is refused or fails, and never stops the others. One photo is prepared at a time in the whole API: one of 48 megapixels takes about 2 seconds and 300 MB.
+- **Limits of a photo:** 20 MB, 50 megapixels, 16,383 pixels on a side and 200 MB of memory. Above that it is refused or fails, and never stops the others. One photo is prepared at a time in the whole API: one of 48 megapixels takes about 2 seconds. Measured in the peak of the whole process: 190 to 240 MB for the usual JPG of 48 megapixels, 285 MB for one of 3050 by 16,383, 470 MB for a progressive one of 48 megapixels, and 570 MB for the worst found, progressive and in CMYK. The limits are set before the file is opened.
 - **A photo narrower than a size gets one version at its own width** and no larger one.
 - **`PROPERTY_PHOTOS_PER_PERSON_PER_HOUR` is 120 and apart from the daily limits of files,** so that photos do not use up the ones of customer files.
 - **`PROPERTY_PHOTOS_TOTAL_GB` is 20 until the disk of the server is measured.** Each photo holds 3 MB for its versions until they are ready, and a failed one keeps them, so that trying again always has room.
 - **The disk is read from `/` of the container,** which is on the same disk as the volumes of Docker. When it cannot be read, sending is refused.
 - **The alert goes to `ALERT_EMAIL`,** checked every hour and sent at most once a day.
+- **A failure of the storage does not count as one of the 3 attempts:** the photo waits as long as it already waited, from 1 minute to 1 hour, so the backup never turns a good photo into a failed one. Without its original in the storage, it fails at once.
+- **Known limit: the photos of a removed property still take space of the account.** To free it, the property is restored and the photos are removed. The message of the space says that they count.
+- **The cleanup runs also with `PROPERTIES_ENABLED` off,** so that a file that did not leave when its photo was erased never stays. Only the preparation and the alert depend on it.
 - **The cleanup runs every hour and spares files less than an hour old,** because the file arrives before its row.
 - **After a restore that keeps the current data, the photos stay as they are now,** not as in the backup: the files are the current ones.
 - **New dependencies:** `webp` (the encoder of ADR 0002), `moxcms` (converts to sRGB; `image` already used it) and `rustix` (reads the free disk, because the standard library does not and `unsafe` is forbidden here).
@@ -1072,3 +1075,14 @@ Accepted recommendations worth naming: no birth date in the broker profile; spec
 
 - After creating an account or accepting an invitation, the buttons are "Abrir a conta" and "Ficar na conta atual", not "Ir para {conta}": a name may have 80 characters. The names of both accounts are right above, and describe the buttons to screen readers.
 - "Criar imobiliária" and "Criar conta individual" are only in the list of accounts, not in "Escolha uma conta".
+
+## 2026-12-24 — Owners and registry number of a property
+
+Chosen by the developer of P1b; the Maestro may revisit:
+
+- **The customer and the properties they own are written in one transaction** (`docs/adr/0004-owned-properties-transaction.md`, accepted by the Maestro and `security-qa`).
+- **An anonymized property also keeps the state (UF),** which is part of the city. Its title is category and city.
+- **An anonymized property that is removed does not come back:** it is not in "Imóveis removidos" and cannot be restored.
+- **Revealing a registry number counts with revealing CPF and RG:** 30 an hour per person.
+- **The search hash of the registry number has a key of its own, made from the encryption key.** There is no new variable to configure.
+- **Two registry numbers are the same without looking at punctuation, spaces or case.** The registry office is not recorded, so two offices may use the same number: the screen only warns.

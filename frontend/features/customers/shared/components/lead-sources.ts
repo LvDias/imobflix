@@ -4,6 +4,7 @@ export const sourceLabels = {
   repurchase: "Recompra",
   action: "Ação",
   agency_list: "Lista da imobiliária",
+  capture: "Captação",
   site: "Site",
   other: "Outro",
 };

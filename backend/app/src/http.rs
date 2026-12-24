@@ -96,7 +96,7 @@ fn routes(
     assistant: Option<AssistantConfig>,
     photo_space: PhotoSpace,
 ) -> Router {
-    let storage = customers.storage.clone();
+    let properties_context = properties_context(pool.clone(), auth, &customers, photo_space);
     let customers = customers::router(&customers).layer(middleware::from_fn_with_state(
         auth.clone(),
         auth::resolve_client_ip,
@@ -117,12 +117,7 @@ fn routes(
         }),
     };
     let properties = match auth.properties_enabled() {
-        true => properties::router(&properties_context(
-            pool.clone(),
-            auth,
-            storage,
-            photo_space,
-        )),
+        true => properties::router(&properties_context),
         false => Router::new(),
     };
     Router::new()

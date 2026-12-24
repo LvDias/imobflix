@@ -496,6 +496,88 @@ async fn who_brought_the_customer_erases_at_once_and_the_open_request_ends(pool:
     assert_eq!(ended, 1);
 }
 
+/// Properties are closed to agencies until P3, so what is stored here comes by SQL.
+async fn property_of(pool: &PgPool, workspace_id: Uuid, owners: &[Uuid]) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO properties.properties (id, workspace_id, action_id, code_number, \
+         registered_by_member_id, purpose, category, status, title, title_is_manual, \
+         sale_price_cents, guarantees, state, city, district, street, reference_points, \
+         private_notes, version, created_at, updated_at) \
+         VALUES ($1, $2, $1, (SELECT count(*) + 1 FROM properties.properties), $1, 'sale', \
+         'house', 'available', 'Casa Inventada', true, 100, '{}', 'GO', 'Goiânia', 'Centro', \
+         'Rua das Flores', '{}', 'Chave na portaria', 1, now(), now())",
+    )
+    .bind(id)
+    .bind(workspace_id)
+    .execute(pool)
+    .await
+    .unwrap();
+    for owner in owners {
+        sqlx::query("INSERT INTO properties.owners VALUES ($1, $2, $3, $2, now())")
+            .bind(workspace_id)
+            .bind(id)
+            .bind(owner)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+    id
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_routine_that_applies_a_request_empties_the_property_nobody_else_owns(pool: PgPool) {
+    type Kept = (String, Option<String>, Option<String>, bool);
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let contact = register(&router, &of_bia, "Cliente da Bia", Some("me")).await;
+    let other = json!({ "name": "Outra Inventada", "whatsapp": "62900000007", "ownership": "me" });
+    let other = create(&router, &of_bia, "/api/contacts", other).await;
+    let alone = property_of(&pool, workspace_id, &[contact]).await;
+    let shared = property_of(&pool, workspace_id, &[contact, other]).await;
+    let fields = [
+        ("reason", b"A pessoa pediu".as_slice()),
+        ("current_password", PASSWORD.as_bytes()),
+    ];
+    let (status, answer) = ask_to_erase(&router, &of_ana, contact, &fields).await;
+    assert_eq!(status, 201, "{answer}");
+
+    let read = async |id: Uuid| -> Kept {
+        sqlx::query_as(
+            "SELECT status, street, private_notes, anonymized_at IS NOT NULL \
+             FROM properties.properties WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let [street, notes] = ["Rua das Flores", "Chave na portaria"].map(|text| Some(text.into()));
+    let untouched: Kept = ("available".into(), street, notes, false);
+    days_later(&app, 4).await;
+    assert_eq!(read(alone).await, untouched, "there is still time");
+    days_later(&app, 6).await;
+    assert_eq!(read(alone).await, ("off_market".into(), None, None, true));
+    assert_eq!(read(shared).await, untouched);
+
+    let owners: Vec<(Uuid, Uuid)> =
+        sqlx::query_as("SELECT property_id, contact_id FROM properties.owners")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(owners, [(shared, other)]);
+    let history: Vec<(Uuid, String, Option<Uuid>)> = sqlx::query_as(
+        "SELECT property_id, to_status, changed_by_member_id FROM properties.history",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(history, [(alone, "off_market".into(), None)]);
+    app.close().await;
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_request_for_one_item_never_becomes_one_for_the_whole_customer(pool: PgPool) {
     let app = app_role_pool(&pool).await;

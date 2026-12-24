@@ -39,6 +39,7 @@ impl PreparePhotoUseCase {
         } else if let Err(error) = self.prepare(&photo).await {
             let id = photo.record().id;
             tracing::error!(photo = %id, %error, "a photo was not prepared, will try again");
+            self.photo_repository.postpone(&photo).await?;
         }
         Ok(true)
     }
@@ -46,7 +47,9 @@ impl PreparePhotoUseCase {
     async fn prepare(&self, photo: &Photo) -> Result<(), UseCaseError> {
         let workspace_id = photo.record().workspace_id;
         let key = photo.original_key();
-        let original = self.storage.read(workspace_id, &key).await?;
+        let Some(original) = self.storage.read(workspace_id, &key).await? else {
+            return self.photo_repository.record_failure(photo).await;
+        };
         let preparer = self.preparer.clone();
         let prepared = tokio::task::spawn_blocking(move || preparer.prepare(original)).await;
         let Ok(Ok(versions)) = prepared else {
