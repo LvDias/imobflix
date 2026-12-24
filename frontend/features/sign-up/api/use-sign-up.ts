@@ -25,6 +25,27 @@ export function useRefreshSignUp() {
   return () => queryClient.invalidateQueries({ queryKey: signUpKey });
 }
 
+// closed: only whoever opened an invitation in this browser may sign up. On any failure the page shows the form,
+// because the server refuses by itself, so a failure is not tried again.
+export function useSignUpAccess() {
+  return useQuery({
+    queryKey: ["sign-up", "access"],
+    networkMode: "always",
+    retry: false,
+    // What the person is typing never leaves the screen because of a new answer.
+    staleTime: Infinity,
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/api/sign-ups");
+      if (!data) throw new ApiError(response, error);
+      if (data.data.open) return "open";
+      const invitation = await api.GET("/api/opened-invitation");
+      if (invitation.data) return "invited";
+      if (invitation.response.status === 404) return "closed";
+      throw new ApiError(invitation.response, invitation.error);
+    },
+  });
+}
+
 export function useCreateSignUp() {
   const queryClient = useQueryClient();
   return useMutation({

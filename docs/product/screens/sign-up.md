@@ -27,13 +27,23 @@ Collect the minimum to create a login. Everything else comes later, in the profi
 
 There is no "confirm password" field: "Mostrar senha" does that job.
 
+## Closed (`SIGN_UP_OPEN=false`)
+
+| Invitation open in this browser | Page |
+|---|---|
+| no | `h1` "O cadastro está fechado no momento", "Se você recebeu um convite, abra o link do e-mail neste navegador.", then "Já tem cadastro?" and the button "Entrar", and the support contact when there is an e-mail. No form. With a sign-up in progress, its `Alert` stays below the text |
+| yes | the form, with "Use o e-mail que recebeu o convite." as the help of "E-mail" |
+
+- While the answers are awaited: skeleton, so the form never shows and then leaves. If they fail: the form, without the help; the server refuses by itself.
+- 403 `sign_up_closed` on sending: form alert with the message of the server, and what was typed stays. It says nothing about the e-mail having a login.
+
 ## Layout
 
 Access layout, one column at every width. The checkbox row is at least 44 px tall.
 
 ## States
 
-- **Loading:** none; the form is static.
+- **Loading:** skeleton while the page asks whether sign-up is open.
 - **Success:** goes to `/cadastro/verificacao`, with the same status, body and next screen for a new or an already used e-mail or phone.
 - **422 / 429 / network:** shared patterns. The 429 text is the same whether the limit is by IP, e-mail or phone.
 - **Verification already in progress in this browser:** `Alert` at the top: "Você tem um cadastro em andamento." with the link "Continuar de onde parei" → `/cadastro/verificacao`. The form stays usable to start again.

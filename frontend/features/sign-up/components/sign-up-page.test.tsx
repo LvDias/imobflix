@@ -25,13 +25,22 @@ vi.stubGlobal(
   },
 );
 
+const access = (open: boolean, invitation: number) => [
+  http.get(urls.signUps, () => HttpResponse.json({ data: { open } })),
+  http.get("*/api/opened-invitation", () => HttpResponse.json({}, { status: invitation })),
+];
+
 beforeEach(() => {
   push.mockReset();
   vi.mocked(replaceDocument).mockReset();
   saveSignUpDraft({ name: "", email: "", phone: "" });
-  server.use(...signedOut(), http.get(urls.current, () => fail(401)));
+  server.use(...signedOut(), http.get(urls.current, () => fail(401)), ...access(true, 404));
 });
 
+const openForm = async () => {
+  renderPage(<SignUpPage />);
+  await screen.findByLabelText("Nome completo");
+};
 const submit = () => userEvent.click(screen.getByRole("button", { name: "Continuar" }));
 const terms = () => screen.getByRole("checkbox", { name: /^Li e aceito/ });
 const marketing = () => screen.getByRole("checkbox", { name: "Quero receber novidades e ofertas do Imobflix" });
@@ -57,8 +66,8 @@ function acceptSignUp() {
 }
 
 describe("SignUpPage", () => {
-  it("starts with both checkboxes unticked and shows the version of the terms", () => {
-    renderPage(<SignUpPage />);
+  it("starts with both checkboxes unticked and shows the version of the terms", async () => {
+    await openForm();
     expect(terms()).not.toBeChecked();
     expect(marketing()).not.toBeChecked();
     expect(marketing()).toHaveAccessibleDescription("(opcional)");
@@ -66,7 +75,7 @@ describe("SignUpPage", () => {
   });
 
   it("opens the legal pages in a new tab without ticking the box", async () => {
-    renderPage(<SignUpPage />);
+    await openForm();
     for (const [name, href] of [
       ["Termos de uso (abre em nova aba)", "/termos"],
       ["Política de privacidade (abre em nova aba)", "/privacidade"],
@@ -81,7 +90,7 @@ describe("SignUpPage", () => {
 
   it("shows every error on its field, focuses the first one and sends nothing", async () => {
     const bodies = acceptSignUp();
-    renderPage(<SignUpPage />);
+    await openForm();
     await submit();
     expect(screen.getByLabelText("Nome completo")).toHaveAccessibleDescription("Informe seu nome.");
     expect(screen.getByLabelText("Nome completo")).toHaveFocus();
@@ -94,7 +103,7 @@ describe("SignUpPage", () => {
 
   it("refuses a landline", async () => {
     const bodies = acceptSignUp();
-    renderPage(<SignUpPage />);
+    await openForm();
     await fill({ phone: "1132345678" });
     await submit();
     expect(screen.getByLabelText("Celular com DDD")).toBeInvalid();
@@ -103,7 +112,7 @@ describe("SignUpPage", () => {
 
   it("sends the form with no marketing consent by default and opens the verification", async () => {
     const bodies = acceptSignUp();
-    renderPage(<SignUpPage />);
+    await openForm();
     await fill({ phone: "\u00a0+55\u00a011\u00a091234\u20115678\u00a0" });
     await submit();
     await waitFor(() => expect(push).toHaveBeenCalledWith("/cadastro/verificacao"));
@@ -125,7 +134,7 @@ describe("SignUpPage", () => {
 
   it("sends the marketing consent when ticked", async () => {
     const bodies = acceptSignUp();
-    renderPage(<SignUpPage />);
+    await openForm();
     await fill();
     await userEvent.click(marketing());
     await submit();
@@ -138,7 +147,7 @@ describe("SignUpPage", () => {
     ["phone", "Celular com DDD", "Informe um celular do Brasil com DDD."],
   ])("puts a 422 on %s on its field", async (field, label, message) => {
     server.use(http.post(urls.signUps, () => fail(422, "validation_error", field, message)));
-    renderPage(<SignUpPage />);
+    await openForm();
     await fill();
     await submit();
     await waitFor(() => expect(screen.getByLabelText(label)).toHaveAccessibleDescription(new RegExp(message)));
@@ -160,7 +169,7 @@ describe("SignUpPage", () => {
     ["no network", () => HttpResponse.error(), "Não foi possível concluir. Verifique sua conexão e tente de novo."],
   ])("shows %s in the form alert, focused, and keeps the values", async (_, response, message) => {
     server.use(http.post(urls.signUps, response));
-    renderPage(<SignUpPage />);
+    await openForm();
     await fill();
     await submit();
     const alert = await screen.findByRole("alert");
@@ -175,7 +184,7 @@ describe("SignUpPage", () => {
     ["marketing_consent", marketing, "O texto desta autorização mudou. Atualize a página e leia de novo."],
   ])("says on %s that its text changed", async (field, checkbox, message) => {
     server.use(http.post(urls.signUps, () => fail(422, "validation_error", field, message)));
-    renderPage(<SignUpPage />);
+    await openForm();
     await fill();
     await submit();
     await waitFor(() => expect(checkbox()).toHaveAccessibleDescription(expect.stringContaining(message)));
@@ -193,7 +202,7 @@ describe("SignUpPage", () => {
         return ok(signUp(), 201);
       }),
     );
-    renderPage(<SignUpPage />);
+    await openForm();
     await fill();
     await submit();
     await userEvent.click(await screen.findByRole("button", { name: "Enviando…" }));
@@ -204,7 +213,7 @@ describe("SignUpPage", () => {
 
   it("offers to continue a sign-up in progress and keeps the form usable", async () => {
     server.use(http.get(urls.current, () => ok(signUp())));
-    renderPage(<SignUpPage />);
+    await openForm();
     expect(await screen.findByText("Você tem um cadastro em andamento.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Continuar de onde parei" })).toHaveAttribute("href", "/cadastro/verificacao");
     expect(screen.getByLabelText("Nome completo")).toBeEnabled();
@@ -213,7 +222,75 @@ describe("SignUpPage", () => {
 
   it("sends a signed-in person to the app", async () => {
     server.use(signedIn());
-    renderPage(<SignUpPage />);
+    await openForm();
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/"));
+  });
+
+  const closedTitle = "O cadastro está fechado no momento";
+
+  it("says that sign-up is closed and offers to sign in", async () => {
+    server.use(...access(false, 404));
+    renderPage(<SignUpPage />);
+    expect(await screen.findByRole("heading", { level: 1, name: closedTitle })).toBeInTheDocument();
+    expect(screen.getByText("Se você recebeu um convite, abra o link do e-mail neste navegador.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Entrar" })).toHaveAttribute("href", "/entrar");
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByText("Você tem um cadastro em andamento.")).not.toBeInTheDocument();
+  });
+
+  it("lets who already started go on while it is closed", async () => {
+    server.use(...access(false, 404), http.get(urls.current, () => ok(signUp())));
+    renderPage(<SignUpPage />);
+    expect(await screen.findByRole("heading", { name: closedTitle })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Continuar de onde parei" })).toHaveAttribute(
+      "href",
+      "/cadastro/verificacao",
+    );
+  });
+
+  it("asks who was invited for the same e-mail, and only while it is closed", async () => {
+    server.use(...access(false, 200));
+    const { unmount } = renderPage(<SignUpPage />);
+    expect(await screen.findByLabelText("E-mail")).toHaveAccessibleDescription("Use o e-mail que recebeu o convite.");
+    unmount();
+    server.use(...access(true, 200));
+    await openForm();
+    expect(screen.queryByText("Use o e-mail que recebeu o convite.")).not.toBeInTheDocument();
+  });
+
+  it("never shows the form while it waits for the answers", async () => {
+    let answer = () => {};
+    const wait = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.get(urls.signUps, async () => {
+        await wait;
+        return HttpResponse.json({ data: { open: false } });
+      }),
+    );
+    renderPage(<SignUpPage />);
+    expect(await screen.findByText("Carregando…")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    answer();
+    expect(await screen.findByRole("heading", { name: closedTitle })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["whether it is open", () => server.use(http.get(urls.signUps, () => fail(500)))],
+    ["whether there is an invitation", () => server.use(...access(false, 500))],
+    ["anything, without a network", () => server.use(http.get(urls.signUps, () => HttpResponse.error()))],
+  ])("shows the form when it cannot tell %s", async (_, given) => {
+    given();
+    await openForm();
+    expect(screen.queryByText(closedTitle)).not.toBeInTheDocument();
+  });
+
+  it("shows the message of the server when it closed meanwhile, and keeps the values", async () => {
+    const message = "O cadastro está fechado no momento. Se você recebeu um convite, abra o link do e-mail neste navegador.";
+    server.use(http.post(urls.signUps, () => fail(403, "sign_up_closed", null, message)));
+    await openForm();
+    await fill();
+    await submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(screen.getByLabelText("Nome completo")).toHaveValue(" Ana Exemplo ");
   });
 });
