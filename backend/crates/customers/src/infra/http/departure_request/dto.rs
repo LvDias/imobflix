@@ -98,6 +98,8 @@ struct CustomerRequestDto {
     is_attached: bool,
     /// What was contested before leaving does not count here: it is asked again.
     contested_before: bool,
+    /// This person recorded that the customer asked to be erased, whatever the agency answered. If it agrees, the data is erased there also against a contest.
+    has_own_erasure_request: bool,
 }
 
 impl From<Vec<CustomerRequest>> for CustomerRequestListResponse {
@@ -130,6 +132,7 @@ impl From<CustomerRequest> for CustomerRequestDto {
             was_applied: request.was_applied,
             is_attached: request.is_attached,
             contested_before: request.contested_before,
+            has_own_erasure_request: request.has_own_erasure_request,
         }
     }
 }

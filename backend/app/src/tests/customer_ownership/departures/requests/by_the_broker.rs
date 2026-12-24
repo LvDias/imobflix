@@ -506,6 +506,25 @@ async fn a_yes_over_an_open_question_never_shows_when_the_hold_ends(pool: PgPool
     the_page_never_tells(pool, true, true).await;
 }
 
+/// Always the same, so that it is no sign of the answer of the agency.
+#[sqlx::test(migrations = false)]
+async fn the_page_says_that_they_asked_to_erase_and_not_the_answer(pool: PgPool) {
+    let left = held(pool).await;
+    let asked = &left.asked;
+    let contact = left.contact.to_string();
+    let bia = left.bia();
+    let says = async || asked.read(bia).await["has_own_erasure_request"].clone();
+    assert_eq!(asked.answer(bia, contested()).await, SENT);
+    assert_eq!(says().await, json!(false));
+    assert_eq!(asked.passes_on(bia, &contact, erasure()).await, SENT);
+    assert_eq!(says().await, json!(true), "open");
+    let no = json!({ "answer": "refused", "reason": "Contrato em vigor" });
+    assert_eq!(asked.decides(no).await, SENT);
+    assert_eq!(says().await, json!(true), "refused");
+    asked.is_agreed(&contact).await;
+    assert_eq!(says().await, json!(true), "agreed");
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_yes_given_up_by_the_agency_erases_nothing_and_may_be_asked_again(pool: PgPool) {
     let left = held(pool).await;

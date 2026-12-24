@@ -107,6 +107,8 @@ pub struct CustomerRequest {
     pub is_attached: bool,
     /// Contested before leaving, which does not count for what this person takes.
     pub contested_before: bool,
+    /// This person recorded that the customer asked to be erased, whatever the agency answered.
+    pub has_own_erasure_request: bool,
 }
 
 pub enum CustomerRequestReply {

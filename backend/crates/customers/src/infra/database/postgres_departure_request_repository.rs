@@ -112,6 +112,7 @@ struct RequestRow {
     was_applied: bool,
     is_attached: bool,
     contested_before: bool,
+    has_own_erasure_request: bool,
 }
 
 /// Locked to be answered or applied.
@@ -249,6 +250,7 @@ impl RequestRow {
             was_applied: self.was_applied,
             is_attached: self.is_attached,
             contested_before: self.contested_before,
+            has_own_erasure_request: self.has_own_erasure_request,
         })
     }
 }
@@ -409,7 +411,9 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
              l.contact_id IS NULL AS was_removed, \
              (o.status = 'applied' AND o.departed_at IS NULL \
              AND (yes.agreed_at IS NULL OR o.closed_at < yes.agreed_at)) IS TRUE AS was_applied, \
-             (o.attached_at IS NOT NULL AND o.departed_at IS NULL) AS is_attached, r.contested_before FROM customers.departure_requests r \
+             (o.attached_at IS NOT NULL AND o.departed_at IS NULL) AS is_attached, r.contested_before, \
+             EXISTS (SELECT FROM customers.broker_requests b WHERE b.departure_id = r.departure_id \
+             AND b.contact_id = r.contact_id AND b.kind = 'erasure') AS has_own_erasure_request FROM customers.departure_requests r \
              LEFT JOIN customers.erasure_requests o ON o.id = r.erasure_request_id \
              LEFT JOIN LATERAL (SELECT max(g.agreed_at) AS agreed_at FROM customers.erasure_requests g \
              WHERE g.workspace_id = r.workspace_id AND g.contact_id = r.contact_id AND g.status <> 'cancelled') yes ON true \
