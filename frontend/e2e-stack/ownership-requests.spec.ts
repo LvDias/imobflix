@@ -463,7 +463,7 @@ test("nobody but the broker removes the customer they brought or its deals, unti
   });
 });
 
-test("an individual account has no request, on the screens or in the API", async ({ context, newContext }) => {
+test("an individual account has no request and no notice, on the screens or in the API", async ({ context, newContext }) => {
   await signUpOwner(context, "Ana");
   const broker = await newContext();
   await joinAccount(context, broker, "Bruno", "broker");
@@ -473,18 +473,21 @@ test("an individual account has no request, on the screens or in the API", async
     const asked: string[] = [];
     page.on("request", (request) => asked.push(new URL(request.url()).pathname));
     await page.goto("/", { waitUntil: "networkidle" });
-    await expect(page.getByText(/Pedidos para responder/)).toHaveCount(0);
+    await expect(page.getByText(/Pedidos para responder|Avisos novos/)).toHaveCount(0);
     await page.goto("/clientes", { waitUntil: "networkidle" });
     await expect(page.getByRole("link", { name: "Bia Inventada" })).toBeVisible();
-    await expect(page.getByRole("link", { name: /^Pedidos/ })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /^(Pedidos|Avisos) sobre/ })).toHaveCount(0);
     await page.goto(`/clientes/${contact.id}`, { waitUntil: "networkidle" });
     await expect(region(page, "Contato")).toBeVisible();
     await expect(page.getByRole("button", { name: /Pedir mudança/ })).toHaveCount(0);
-    await page.goto("/clientes/pedidos", { waitUntil: "networkidle" });
-    await expect(page.getByText("Acesso não permitido")).toBeVisible();
+    for (const path of ["/clientes/pedidos", "/clientes/avisos"]) {
+      await page.goto(path, { waitUntil: "networkidle" });
+      await expect(page.getByText("Acesso não permitido")).toBeVisible();
+    }
     expect(asked).toContain(`/api/contacts/${contact.id}`);
-    expect(asked.filter((path) => path.includes("ownership-requests"))).toEqual([]);
-    expect((await call(member, "GET", "/ownership-requests")).status).toBe(403);
+    expect(asked.filter((path) => /ownership-requests|owner-notices/.test(path))).toEqual([]);
+    for (const path of ["/ownership-requests", "/owner-notices"]) expect((await call(member, "GET", path)).status).toBe(403);
+    expect((await call(member, "POST", "/owner-notices/seen", { ids: [] })).status).toBe(403);
     expect((await call(member, "POST", `/contacts/${contact.id}/ownership-requests`, { reason: null })).status).toBe(403);
   }
   // Their customers are removed as before.

@@ -179,8 +179,19 @@ export async function joinAccount(
 ) {
   const person = newPerson(name);
   await signUp(context, person);
-  await ok(owner, "POST", "/invitations", { email: person.email, role });
-  const link = await emailLink(person.email, "Você recebeu um convite no Imobflix");
+  await inviteAndAccept(owner, context, person.email, role);
+  return person;
+}
+
+/** The invitation of someone who already signed up, accepted. */
+export async function inviteAndAccept(
+  owner: BrowserContext,
+  context: BrowserContext,
+  email: string,
+  role: Schemas["CreateInvitationBody"]["role"],
+) {
+  await ok(owner, "POST", "/invitations", { email, role });
+  const link = await emailLink(email, "Você recebeu um convite no Imobflix");
   const { id: invitation_id, rule } = await send<Schemas["OpenedInvitationDto"]>(context, "POST", "/opened-invitation", {
     token: new URL(link).hash.replace("#token=", ""),
   });
@@ -188,7 +199,6 @@ export async function joinAccount(
     invitation_id,
     rule: rule && { accepted: true, ...rule },
   });
-  return person;
 }
 
 export const newPhone = () => `119${randomInt(10_000_000, 100_000_000)}`;
