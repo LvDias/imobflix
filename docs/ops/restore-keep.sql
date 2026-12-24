@@ -108,7 +108,7 @@ END $$;
 
 -- Who arrived after the backup and whose copy the agency erased by the term: what waits for the broker comes from
 -- the package of the backup, or else from the original there. With neither, or when they or somebody of their deals
--- asked to be erased since, a person decides. Who was erased or removed in the individual account is not here.
+-- asked to be erased since, a person decides. Whose own request nobody answered yet only has the package, to be asked again. Who was erased or removed in the individual account is not here.
 CREATE TEMP TABLE by_the_term (departure_id uuid, contact_id uuid, comes_from text) ON COMMIT DROP;
 CREATE TEMP TABLE files_again (id uuid) ON COMMIT DROP;
 DO $$ BEGIN
@@ -122,16 +122,23 @@ DO $$ BEGIN
             UNION SELECT deal_id, contact_id FROM was_customers.activities WHERE kind = 'party_removed') p
       JOIN was_customers.contacts c ON c.id = p.contact_id;
     CREATE TEMP TABLE asked_to_be_erased ON COMMIT DROP AS
-    SELECT contact_id FROM was_customers.departure_requests WHERE kind = 'erasure' AND answer IN ('done', 'expired')
-    UNION SELECT contact_id FROM was_customers.broker_requests WHERE kind = 'erasure'
-    UNION SELECT contact_id FROM was_customers.departure_packages WHERE erased_at IS NOT NULL;
+    SELECT contact_id, answer IS NULL OR answer = 'contested' AS may_wait FROM was_customers.departure_requests
+     WHERE kind = 'erasure' AND (answer IN ('done', 'expired') OR copy_erased_at IS NOT NULL)
+    UNION SELECT contact_id, false FROM was_customers.broker_requests WHERE kind = 'erasure'
+    UNION SELECT contact_id, false FROM was_customers.departure_packages WHERE erased_at IS NOT NULL
+    -- By the agency itself.
+    UNION SELECT coalesce(w.merged_into_id, w.id), false FROM was_customers.contacts w JOIN customers.contacts b ON b.id = w.id
+     WHERE w.anonymized_at IS NOT NULL AND b.anonymized_at IS NULL AND NOT EXISTS (
+           SELECT 1 FROM was_customers.departure_contacts l
+            WHERE l.contact_id = coalesce(w.merged_into_id, w.id) AND l.original_erased_at IS NOT NULL);
     INSERT INTO by_the_term
     SELECT l.departure_id, l.contact_id, CASE
-           WHEN l.contact_id IN (SELECT contact_id FROM asked_to_be_erased) OR EXISTS (
+           WHEN l.contact_id IN (SELECT contact_id FROM asked_to_be_erased WHERE NOT may_wait) OR EXISTS (
                 SELECT 1 FROM people_of_deals mine JOIN people_of_deals other ON other.deal_id = mine.deal_id
                   JOIN asked_to_be_erased asked ON asked.contact_id = other.contact_id
-                 WHERE mine.contact_id = l.contact_id) THEN 'nowhere'
+                 WHERE mine.contact_id = l.contact_id AND other.contact_id <> l.contact_id) THEN 'nowhere'
            WHEN EXISTS (SELECT 1 FROM customers.departure_packages k WHERE k.id = p.id AND k.content IS NOT NULL) THEN 'package'
+           WHEN l.contact_id IN (SELECT contact_id FROM asked_to_be_erased) THEN 'nowhere'
            WHEN EXISTS (
                 SELECT 1 FROM customers.departure_contacts b JOIN customers.contacts c ON c.id = b.contact_id
                  WHERE b.departure_id = l.departure_id AND b.contact_id = l.contact_id

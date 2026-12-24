@@ -550,10 +550,11 @@ async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_ba
     let hide = command_between("-c \"SELECT format('UPDATE customers.contacts", "\" \\");
     let hidden = run(&pool, hide.trim_start_matches("-c \"")).await;
     let hidden: Vec<String> = hidden.iter().map(|row| row.get(0)).collect();
-    let asked: Vec<Uuid> = sqlx::query_scalar("SELECT id('c', n) FROM unnest(ARRAY[36, 38, 54]) n")
-        .fetch_all(&pool)
-        .await
-        .unwrap();
+    let asked: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id('c', n) FROM unnest(ARRAY[31, 36, 38, 43, 44, 54]) n")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
     assert_eq!(hidden.len(), asked.len(), "{hidden:?}");
     for id in asked {
         assert!(
@@ -566,7 +567,7 @@ async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_ba
     let mut files: Vec<String> = files.iter().map(|row| row.get(0)).collect();
     files.sort();
     let expected: Vec<String> = sqlx::query_scalar(
-        "SELECT id('a', 1) || '/key-' || n FROM unnest(ARRAY[31, 32, 33, 34, 35, 37]) n",
+        "SELECT id('a', 1) || '/key-' || n FROM unnest(ARRAY[32, 33, 34, 35, 37, 39, 40]) n",
     )
     .fetch_all(&pool)
     .await
@@ -588,7 +589,7 @@ async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_ba
     for (lost, sql) in [
         (
             "customer who arrived in an individual account and has nowhere to come from",
-            "SELECT id('c', n) FROM unnest(ARRAY[33, 36, 37, 38]) n",
+            "SELECT id('c', n) FROM unnest(ARRAY[33, 36, 37, 38, 39, 40]) n",
         ),
         (
             "file of a customer who arrives again, to put back",
@@ -614,6 +615,8 @@ async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_ba
             "36 empty 0/0/0 erased 0/0/0 gone left",
             "37 empty 0/0/0 erased 0/0/0 gone left",
             "38 empty 0/0/0 erased 0/0/0 gone left",
+            "39 empty 0/0/0 erased 0/0/0 gone left",
+            "40 empty 0/0/0 erased 0/0/0 gone left",
         ]
     );
     let has_the_whole_term: bool = sqlx::query_scalar(
