@@ -317,6 +317,14 @@ Taken by the developer of the task; all reversible.
 - **"Remover cliente" is in "Dados e privacidade",** the last section, where the actions of W7 will be.
 - **A revealed number is hidden again after any change to the documents.**
 
+## 2026-12-23 — CI skips the side that a pull request does not touch
+
+Decided by the Maestro, to free places in the queue of GitHub:
+
+- **Only docs skips everything, only screens skips the server, only the server skips the screens.** `backend` and `frontend` still end green. In doubt, everything runs, and so does every run on `main`.
+- **Files that tests of the server read count as server,** and the list comes from the code itself.
+- **Drafts keep the whole E2E,** so no test is lost; the Maestro groups the pushes instead.
+
 ## 2026-12-23 — E2E on the real stack in CI
 
 - **`make e2e-stack` runs on GitHub on push to `main`, nightly and on demand, never on PRs.** Maestro. It adds to "CI on GitHub Actions, pull requests only" (2026-12-21). It is not a required check. It uses no secret, only the public development values of `.env.example`.
