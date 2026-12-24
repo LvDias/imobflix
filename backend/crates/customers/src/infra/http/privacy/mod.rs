@@ -225,7 +225,7 @@ async fn preview_anonymization(
         id: contact_id(id)?,
     };
     let response = state.preview.handle(&actor, request).await?;
-    Ok(Json(response.data.into()))
+    Ok(Json(response.into()))
 }
 
 #[utoipa::path(

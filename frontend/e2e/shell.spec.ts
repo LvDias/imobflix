@@ -57,7 +57,7 @@ test.describe("desktop keyboard", () => {
     await expect(skip).toBeFocused();
     await expect(skip).toBeInViewport();
 
-    const order = [brandName, "Início", "Clientes", "Negócios", "Imóveis", "Afiliados", "Publicações", "Financeiro", "Configurações"];
+    const order = [brandName, "Início", "Clientes", "Negócios", "Agenda", "Financeiro", "Imóveis", "Afiliados", "Publicações", "Configurações"];
     for (const name of order) {
       await page.keyboard.press("Tab");
       await expect(page.getByRole("link", { name, exact: true }).filter({ visible: true })).toBeFocused();
@@ -99,11 +99,11 @@ test.describe("mobile keyboard", () => {
     await open(page, "/", 360);
     const nav = page.getByRole("navigation", { name: "Principal" });
     await expect(nav).toHaveCount(1);
-    await expect(nav.getByRole("link")).toHaveText(["Início", "Clientes", "Negócios", "Imóveis"]);
-    await nav.getByRole("link", { name: "Imóveis" }).focus();
+    await expect(nav.getByRole("link")).toHaveText(["Início", "Clientes", "Negócios", "Financeiro"]);
+    await nav.getByRole("link", { name: "Clientes" }).focus();
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("heading", { level: 1, name: "Imóveis" })).toBeFocused();
-    await expect(nav.getByRole("link", { name: "Imóveis" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { level: 1, name: "Clientes" })).toBeFocused();
+    await expect(nav.getByRole("link", { name: "Clientes" })).toHaveAttribute("aria-current", "page");
   });
 
   test("Mais traps focus, closes on Escape and returns focus", async ({ page }) => {
@@ -131,12 +131,12 @@ test.describe("mobile keyboard", () => {
     await open(page, "/", 360);
     await page.getByRole("button", { name: "Mais", exact: true }).click();
     const sheet = page.getByRole("dialog", { name: "Mais opções" });
-    await expect(sheet.getByRole("link")).toHaveText(["Afiliados", "Publicações", "Financeiro", "Configurações"]);
-    await sheet.getByRole("link", { name: "Financeiro" }).focus();
+    await expect(sheet.getByRole("link")).toHaveText(["Agenda", "Imóveis", "Afiliados", "Publicações", "Configurações"]);
+    await sheet.getByRole("link", { name: "Agenda" }).focus();
     await page.keyboard.press("Enter");
     await expect(sheet).toBeHidden();
-    await expect(page).toHaveURL(/\/financeiro(\?|$)/);
-    await expect(page.getByRole("heading", { level: 1, name: "Resumo" })).toBeFocused();
+    await expect(page).toHaveURL(/\/agenda(\?|$)/);
+    await expect(page.getByRole("heading", { level: 1, name: "Agenda" })).toBeFocused();
     await expect(page.getByRole("button", { name: "Mais", exact: true })).toHaveClass(/font-semibold/);
   });
 });

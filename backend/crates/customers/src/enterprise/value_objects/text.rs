@@ -3,6 +3,7 @@ use shared_kernel::UseCaseError;
 pub const SHORT: usize = 120;
 pub const TITLE: usize = 200;
 pub const LONG: usize = 2_000;
+pub const POLICY_URL: usize = 500;
 pub const MIN_YEAR: i32 = 1900;
 
 const STATES: [&str; 27] = [
@@ -56,6 +57,21 @@ pub fn https_url(field: &str, value: Option<String>) -> Text {
         ));
     }
     Ok(Some(value))
+}
+
+pub fn policy_url(value: Option<String>) -> Text {
+    let field = "policy_url";
+    let url = line(field, https_url(field, value)?, POLICY_URL)?;
+    if url
+        .as_ref()
+        .is_some_and(|url| url.contains(['"', '\'', '<', '>']))
+    {
+        return Err(UseCaseError::validation(
+            field,
+            "Use um link sem aspas nem os sinais < e >.",
+        ));
+    }
+    Ok(url)
 }
 
 pub fn state(value: Option<String>) -> Text {

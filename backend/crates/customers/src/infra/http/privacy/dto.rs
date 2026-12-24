@@ -6,19 +6,21 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    ContactExport, Exported, ExportedActivity, ExportedDeal, ExportedFollowUp, KeptValue,
-    SharedDeal,
+    ContactExport, Exported, ExportedActivity, ExportedDeal, ExportedErasureRequest,
+    ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact, KeptValue,
 };
 use crate::application::usecases::privacy::list_removed::ListRemovedContactsResponse;
-use crate::enterprise::entities::{Contact, DealEnding};
+use crate::application::usecases::privacy::preview_anonymization::PreviewAnonymizationResponse;
+use crate::enterprise::entities::{Contact, DealEnding, ErasureTarget};
 use crate::infra::http::activity::dto::DealLinkDto;
 use crate::infra::http::contact::dto::{ContactDocumentTypeDto, LabelTagDto, RevealableFieldDto};
 use crate::infra::http::contact_document::dto::ContactDocumentDto;
 use crate::infra::http::lead::LeadDto;
 use crate::infra::http::lead_form::dto::ContactConsentDto;
 use crate::infra::http::options::{
-    ContactProfileDto, ContactTypeDto, DataBlockDto, LeadSourceDto, LegalBasisDto, LossReasonDto,
-    MaritalStatusDto, PartyRoleDto, PropertyUseDto, iso_date,
+    ContactProfileDto, ContactTypeDto, DataBlockDto, ErasureStatusDto, LeadSourceDto,
+    LegalBasisDto, LossReasonDto, MaritalStatusDto, OwnershipDto, PartyRoleDto, PropertyUseDto,
+    RequestStatusDto, iso_date,
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -144,6 +146,10 @@ struct SharedDealDto {
 #[derive(Serialize, ToSchema)]
 struct AnonymizationPreviewDto {
     deals_with_other_people: Vec<SharedDealDto>,
+    /// The last day to contest a request made today, for the whole customer or one item. Null when erasing needs no request.
+    #[serde(serialize_with = "iso_date::option::serialize")]
+    #[schema(value_type = Option<String>, format = Date)]
+    contest_until: Option<Date>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -151,9 +157,10 @@ pub struct AnonymizationPreviewResponse {
     data: AnonymizationPreviewDto,
 }
 
-impl From<Vec<SharedDeal>> for AnonymizationPreviewResponse {
-    fn from(deals: Vec<SharedDeal>) -> Self {
-        let deals_with_other_people = deals
+impl From<PreviewAnonymizationResponse> for AnonymizationPreviewResponse {
+    fn from(preview: PreviewAnonymizationResponse) -> Self {
+        let deals_with_other_people = preview
+            .deals
             .into_iter()
             .map(|deal| SharedDealDto {
                 id: deal.id,
@@ -164,6 +171,7 @@ impl From<Vec<SharedDeal>> for AnonymizationPreviewResponse {
         Self {
             data: AnonymizationPreviewDto {
                 deals_with_other_people,
+                contest_until: preview.contest_until,
             },
         }
     }
@@ -392,6 +400,85 @@ pub struct ContactExportDto {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     kept_values: Vec<KeptValueDto>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    ownership_requests: Vec<ExportedOwnershipRequestDto>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    erasure_requests: Vec<ExportedErasureRequestDto>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    previous_contacts: Vec<ExportedPreviousContactDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(description = "A name, WhatsApp or e-mail that was replaced and is still stored")]
+struct ExportedPreviousContactDto {
+    name: Option<String>,
+    whatsapp: Option<String>,
+    email: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    replaced_at: OffsetDateTime,
+}
+
+impl From<ExportedPreviousContact> for ExportedPreviousContactDto {
+    fn from(old: ExportedPreviousContact) -> Self {
+        Self {
+            name: old.previous.name,
+            whatsapp: old.previous.whatsapp,
+            email: old.previous.email,
+            replaced_at: old.replaced_at,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(description = "A request to change who brought the contact, without who asked")]
+struct ExportedOwnershipRequestDto {
+    to: OwnershipDto,
+    status: RequestStatusDto,
+    reason: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    created_at: OffsetDateTime,
+}
+
+impl From<ExportedOwnershipRequest> for ExportedOwnershipRequestDto {
+    fn from(request: ExportedOwnershipRequest) -> Self {
+        Self {
+            to: request.to.into(),
+            status: request.status.into(),
+            reason: request.reason,
+            created_at: request.created_at,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(description = "A request to erase data of this person")]
+struct ExportedErasureRequestDto {
+    target: &'static str,
+    block: Option<DataBlockDto>,
+    status: ErasureStatusDto,
+    reason: Option<String>,
+    contest_reason: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    created_at: OffsetDateTime,
+}
+
+impl From<ExportedErasureRequest> for ExportedErasureRequestDto {
+    fn from(request: ExportedErasureRequest) -> Self {
+        Self {
+            target: request.target.as_str(),
+            block: match request.target {
+                ErasureTarget::Block(block) => Some(block.into()),
+                _ => None,
+            },
+            status: request.status.into(),
+            reason: request.reason,
+            contest_reason: request.contest_reason,
+            created_at: request.created_at,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -433,6 +520,21 @@ impl From<ContactExport> for ContactExportResponse {
                 follow_ups: exported(export.follow_ups, Into::into),
                 kept_values: export.kept_values.into_iter().map(Into::into).collect(),
                 files_of_removed_deals: export.files_of_removed_deals,
+                previous_contacts: export
+                    .previous_contacts
+                    .into_iter()
+                    .map(Into::into)
+                    .collect(),
+                erasure_requests: export
+                    .erasure_requests
+                    .into_iter()
+                    .map(Into::into)
+                    .collect(),
+                ownership_requests: export
+                    .ownership_requests
+                    .into_iter()
+                    .map(Into::into)
+                    .collect(),
                 files: exported(export.documents, |document| (&document).into()),
             },
         }
@@ -457,6 +559,10 @@ struct RemovedContactDto {
     whatsapp_last_digits: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     removed_at: OffsetDateTime,
+    /// True when another broker brought the customer: erasing takes `POST /contacts/{id}/erasure-requests`.
+    takes_a_request: bool,
+    /// There already is an open request to erase the whole customer: another one is refused.
+    has_open_request: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -475,6 +581,8 @@ impl From<ListRemovedContactsResponse> for RemovedContactListResponse {
                 name: contact.name,
                 whatsapp_last_digits: contact.whatsapp_last_digits,
                 removed_at: contact.removed_at,
+                takes_a_request: contact.takes_a_request,
+                has_open_request: contact.has_open_request,
             })
             .collect();
         Self {

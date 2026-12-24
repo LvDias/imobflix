@@ -107,8 +107,8 @@ test("navigation shows the counts and gives back the focus of Mais", async ({ pa
   );
   await open(page, gallery, 360);
   const nav = page.getByRole("navigation", { name: "Financeiro" });
-  await expect(nav.getByRole("link")).toHaveText(["Resumo", "Lançamentos", /^Avisos \(3\)/]);
-  await expect(nav.getByRole("link", { name: /^Avisos ?, 3 para ver$/ })).toHaveAttribute("href", /livro=empresa/);
+  await expect(nav.getByRole("link")).toHaveText(["Resumo", "Lançamentos", /^Cobranças \(3\)/]);
+  await expect(nav.getByRole("link", { name: /^Cobranças ?, 3 para ver$/ })).toHaveAttribute("href", /livro=empresa/);
   for (const item of await nav.getByRole("link").all()) expect((await item.boundingBox())?.height).toBe(44);
 
   const more = nav.getByRole("button", { name: "Mais em Financeiro" });

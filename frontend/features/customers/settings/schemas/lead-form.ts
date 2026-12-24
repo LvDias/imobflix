@@ -25,7 +25,7 @@ export function siteProblem(sites: Tags) {
 export const intentLabels = { buy: "Quero comprar", sell: "Quero vender" };
 
 export const suggestedConsent =
-  "Autorizo [seu nome ou imobiliária] a usar estes dados para falar comigo sobre imóveis por WhatsApp, telefone ou e-mail. Posso pedir a exclusão a qualquer momento por [seu contato].";
+  "Autorizo [seu nome ou imobiliária] a guardar os dados deste formulário, inclusive no sistema Imobflix, para falar comigo sobre imóveis por WhatsApp, telefone ou e-mail. Posso pedir a exclusão a qualquer momento por [seu contato].";
 
 export const leadFormSchema = z.object({
   name: text(120).refine(Boolean, "Dê um nome ao formulário."),
@@ -41,4 +41,8 @@ export const leadFormSchema = z.object({
   consent_text: text(2000)
     .refine(Boolean, "Escreva o texto de autorização.")
     .refine((consent) => !/\[\s*seu\b[^\]]*\]/i.test(consent), "Troque [seu nome ou imobiliária] e [seu contato] pelos seus dados."),
+  policy_url: text(500)
+    .refine((url) => !url || (url.startsWith("https://") && URL.canParse(url)), "Use um endereço que comece com https://.")
+    .refine((url) => !/["'<>]/.test(url), "Use um link sem aspas nem os sinais < e >.")
+    .transform((url) => url || null),
 });

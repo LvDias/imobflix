@@ -61,7 +61,7 @@ impl RemoveMemberUseCase {
             AuditChanges::new().value("role", member.role().as_str()),
         )
         .into_event(actor.workspace_id())?;
-        if !self.member_repository.remove(member, &event).await? {
+        if !self.member_repository.remove(member, actor, &event).await? {
             return Err(UseCaseError::Conflict("member changed meanwhile".into()));
         }
 

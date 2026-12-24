@@ -61,9 +61,10 @@ export function ContactForm(props: SectionFormProps) {
 
 export function DocumentsForm({
   first,
+  locked,
   onMerge,
   ...props
-}: SectionFormProps & { first?: NumberField; onMerge?: (other: Person) => void }) {
+}: SectionFormProps & { first?: NumberField; locked?: boolean; onMerge?: (other: Person) => void }) {
   const { contact } = props;
   const type = taxDocumentType(contact);
   const company = contact.contact_type === "company";
@@ -71,7 +72,7 @@ export function DocumentsForm({
   const form = useForm({
     resolver: zodResolver(documentsSchema(type)),
     defaultValues: {
-      document: contact.document && first !== "document" ? null : "",
+      document: locked || (contact.document && first !== "document") ? null : "",
       rg: contact.rg && first !== "rg" ? null : "",
       rg_issuer: contact.rg_issuer ?? "",
     },
@@ -98,6 +99,7 @@ export function DocumentsForm({
     >
       <TaxDocumentField
         documentType={type}
+        locked={locked}
         recordId={contact.id}
         saved={contact.document}
         reveal={revealField(contact.id, "document")}

@@ -29,6 +29,7 @@ impl UpdateAgencyRuleUseCase {
         actor: &Actor,
         request: UpdateAgencyRuleRequest,
     ) -> Result<UpdateAgencyRuleResponse, UseCaseError> {
+        actor.require_change()?;
         let member = agency_member(actor, self.membership_repository.as_ref()).await?;
         if member.role() != Role::Owner {
             return Err(UseCaseError::Forbidden);

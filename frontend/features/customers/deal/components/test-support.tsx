@@ -47,6 +47,7 @@ export const openDeal: Schemas["DealDto"] = {
   assignees: [{ id: "membro-ana", name: "Ana Exemplo" }],
   labels: [],
   leads: [lead],
+  erasure_request_ids: [],
   missing: {
     deal: ["fee"],
     contacts: [{ contact_id: bia.contact_id, name: bia.name, fields: ["document", "rg", "address"] }],

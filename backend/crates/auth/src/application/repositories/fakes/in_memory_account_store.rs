@@ -1,7 +1,7 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
+use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -10,8 +10,11 @@ use crate::application::repositories::traits::{
     MemberRepository, Membership, MembershipRepository, RuleRecording, UserRepository,
     WorkspaceInsertion, WorkspaceRepository,
 };
+use crate::application::usecases::invitation::cancellation;
 use crate::enterprise::entities::{Invitation, Member, RuleAcceptance, User, Workspace};
-use crate::enterprise::value_objects::{Email, HoldDays, Role, WorkspaceKind};
+use crate::enterprise::value_objects::{
+    AccountLimits, Document, Email, HoldDays, OwnedAccount, Role, WorkspaceKind,
+};
 
 #[derive(Default)]
 pub struct AccountState {
@@ -19,6 +22,7 @@ pub struct AccountState {
     pub workspaces: Vec<Workspace>,
     pub members: Vec<Member>,
     pub invitations: Vec<Invitation>,
+    pub accepted: Vec<Invitation>,
     pub acceptances: Vec<RuleAcceptance>,
     pub events: Vec<OutboxEvent>,
 }
@@ -55,6 +59,19 @@ impl AccountState {
             .collect()
     }
 
+    fn owned_by(&self, user_id: Uuid) -> Vec<Workspace> {
+        self.members
+            .iter()
+            .filter(|member| member.user_id() == user_id && member.role() == Role::Owner)
+            .filter_map(|member| {
+                self.workspaces
+                    .iter()
+                    .find(|workspace| workspace.id() == member.workspace_id())
+            })
+            .cloned()
+            .collect()
+    }
+
     fn hold_days(&self, workspace_id: Uuid) -> Option<HoldDays> {
         self.workspaces
             .iter()
@@ -66,6 +83,24 @@ impl AccountState {
         self.acceptances
             .iter()
             .rfind(|acceptance| acceptance.member_id == member_id)
+    }
+
+    fn cancel_invitations_of(
+        &mut self,
+        member: &Member,
+        actor: &Actor,
+    ) -> Result<(), UseCaseError> {
+        let (cancelled, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.invitations)
+            .into_iter()
+            .partition(|invitation| {
+                invitation.workspace_id() == member.workspace_id()
+                    && invitation.invited_by() == member.user_id()
+            });
+        self.invitations = kept;
+        for invitation in &cancelled {
+            self.events.push(cancellation(actor, invitation)?);
+        }
+        Ok(())
     }
 
     fn take_invitation(&mut self, invitation: &Invitation) -> bool {
@@ -139,15 +174,11 @@ impl WorkspaceRepository for InMemoryAccountStore {
         owner: &Member,
         _session_id: Uuid,
         events: &[OutboxEvent],
+        limits: &AccountLimits,
     ) -> Result<WorkspaceInsertion, UseCaseError> {
+        let owned = self.list_owned(owner.user_id()).await?;
+        limits.admit(workspace.kind(), &owned, workspace.created_at())?;
         let mut state = self.state();
-        if state
-            .members
-            .iter()
-            .any(|member| member.user_id() == owner.user_id())
-        {
-            return Ok(WorkspaceInsertion::AlreadyMember);
-        }
         if state
             .workspaces
             .iter()
@@ -165,20 +196,25 @@ impl WorkspaceRepository for InMemoryAccountStore {
         &self,
         user_id: Uuid,
         kind: WorkspaceKind,
+        document: &Document,
     ) -> Result<Option<Workspace>, UseCaseError> {
-        let state = self.state();
-        Ok(state
-            .members
+        Ok(self
+            .state()
+            .owned_by(user_id)
+            .into_iter()
+            .find(|owned| owned.kind() == kind && owned.holder_document() == document))
+    }
+
+    async fn list_owned(&self, user_id: Uuid) -> Result<Vec<OwnedAccount>, UseCaseError> {
+        let owned = self.state().owned_by(user_id);
+        Ok(owned
             .iter()
-            .filter(|member| member.user_id() == user_id && member.role() == Role::Owner)
-            .filter_map(|member| {
-                state
-                    .workspaces
-                    .iter()
-                    .find(|workspace| workspace.id() == member.workspace_id())
+            .map(|workspace| OwnedAccount {
+                kind: workspace.kind(),
+                created_at: workspace.created_at(),
+                is_active: true,
             })
-            .find(|workspace| workspace.kind() == kind)
-            .cloned())
+            .collect())
     }
 
     async fn find_by_id(&self, id: Uuid) -> Result<Option<Workspace>, UseCaseError> {
@@ -223,6 +259,7 @@ impl MemberRepository for InMemoryAccountStore {
         &self,
         before: &Member,
         after: &Member,
+        actor: &Actor,
         event: &OutboxEvent,
     ) -> Result<bool, UseCaseError> {
         let mut state = self.state();
@@ -231,16 +268,25 @@ impl MemberRepository for InMemoryAccountStore {
         };
         *stored = after.clone();
         state.events.push(event.clone());
+        if !after.role().can_invite() {
+            state.cancel_invitations_of(after, actor)?;
+        }
         Ok(true)
     }
 
-    async fn remove(&self, member: &Member, event: &OutboxEvent) -> Result<bool, UseCaseError> {
+    async fn remove(
+        &self,
+        member: &Member,
+        actor: &Actor,
+        event: &OutboxEvent,
+    ) -> Result<bool, UseCaseError> {
         let mut state = self.state();
         let Some(position) = state.members.iter().position(|other| other == member) else {
             return Ok(false);
         };
         state.members.remove(position);
         state.events.push(event.clone());
+        state.cancel_invitations_of(member, actor)?;
         Ok(true)
     }
 }
@@ -282,6 +328,15 @@ impl InvitationRepository for InMemoryAccountStore {
         let state = self.state();
         Ok(state
             .invitations
+            .iter()
+            .find(|invitation| invitation.id() == id)
+            .cloned())
+    }
+
+    async fn find_accepted(&self, id: Uuid) -> Result<Option<Invitation>, UseCaseError> {
+        let state = self.state();
+        Ok(state
+            .accepted
             .iter()
             .find(|invitation| invitation.id() == id)
             .cloned())
@@ -340,11 +395,10 @@ impl InvitationRepository for InMemoryAccountStore {
         event: &OutboxEvent,
     ) -> Result<Acceptance, UseCaseError> {
         let mut state = self.state();
-        let has_workspace = state
-            .members
-            .iter()
-            .any(|other| other.user_id() == member.user_id());
-        if has_workspace {
+        let is_member = state.members.iter().any(|other| {
+            other.user_id() == member.user_id() && other.workspace_id() == member.workspace_id()
+        });
+        if is_member {
             return Ok(Acceptance::AlreadyMember);
         }
         if rule.is_some_and(|rule| state.hold_days(rule.workspace_id) != Some(rule.hold_days)) {
@@ -353,6 +407,7 @@ impl InvitationRepository for InMemoryAccountStore {
         if invitation.is_expired(now) || !state.take_invitation(invitation) {
             return Ok(Acceptance::NoLongerValid);
         }
+        state.accepted.push(invitation.clone());
         state.acceptances.extend(rule.cloned());
         state.members.push(member.clone());
         state.events.push(event.clone());

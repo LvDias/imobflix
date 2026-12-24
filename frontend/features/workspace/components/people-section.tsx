@@ -4,6 +4,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { createParser, useQueryState } from "nuqs";
 import { useEffect } from "react";
 import { ErrorState } from "@/components/shared/error-state";
+import { retryAdvice } from "@/components/shared/failure-text";
 import { pageForbidden } from "@/components/shared/messages";
 import { Pagination } from "@/components/shared/pagination";
 import { ApiError } from "@/lib/api/client";
@@ -53,7 +54,7 @@ export function PeopleSection<Row>({
       {error && refused && <ErrorState {...pageForbidden} />}
       {error && !refused && (
         <ErrorState
-          description="Verifique sua conexão e tente novamente."
+          description={retryAdvice(error)}
           retrying={isFetching}
           onRetry={() => {
             void refetch();

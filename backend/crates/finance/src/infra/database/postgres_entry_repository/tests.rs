@@ -645,7 +645,7 @@ async fn a_database_error_carries_no_amount_nor_text(pool: PgPool) {
     let entry = scene.entry(EntryData {
         description: "Consulta sigilosa".into(),
         note: Some("Nota sigilosa".into()),
-        amount: cents(98_765),
+        amount: cents(98_765_432_101),
         ..scene.catalog.entry(EntryGroup::Expense)
     });
     let batch = EntryBatch::new(&scene.actor).create([entry.clone(), entry]);
@@ -653,7 +653,7 @@ async fn a_database_error_carries_no_amount_nor_text(pool: PgPool) {
     assert!(matches!(error, UseCaseError::Internal(_)));
     for text in [error.to_string(), format!("{error:?}")] {
         assert!(
-            !text.contains("sigilosa") && !text.contains("98765"),
+            !text.contains("sigilosa") && !text.contains("98765432101"),
             "{text}"
         );
     }

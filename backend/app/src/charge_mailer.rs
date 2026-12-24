@@ -28,12 +28,16 @@ impl ChargeMailer for EmailChargeMailer {
         let message = EmailMessage {
             id: email.id,
             to,
-            subject: "Cobranças para pagar".into(),
+            subject: "Lembrete do Imobflix: cobranças a vencer ou atrasadas".into(),
             text: format!(
-                "Estas cobranças da conta {account} precisam da sua atenção:\n\n\
+                "Este é um lembrete das cobranças cadastradas na conta {account}. \
+                 O Imobflix não está cobrando você e não recebe estes pagamentos.\n\n\
                  {lines}\n\
-                 Veja os detalhes e registre os pagamentos em:\n{}/financeiro/avisos?conta={}\n\n\
-                 Você recebe este aviso uma vez por dia, até o pagamento ser registrado.\n",
+                 Já pagou? Registre em:\n{}/financeiro/avisos?conta={}\n\n\
+                 Você recebe este e-mail como responsável por estas cobranças ou titular da conta: \
+                 um por dia, até o pagamento ser registrado. \
+                 Para parar antes, abra a cobrança e desmarque \"Avisar\".\n\n\
+                 O Imobflix nunca pede sua senha ou código por e-mail.\n",
                 self.web_url, email.workspace_id
             ),
         };
@@ -43,14 +47,14 @@ impl ChargeMailer for EmailChargeMailer {
 
 fn line(charge: &ChargeNoticeLine) -> String {
     let name: Vec<&str> = charge.name.split_whitespace().collect();
-    let (verb, state) = if charge.is_late {
-        ("venceu", "Atrasado")
+    let (verb, late) = if charge.is_late {
+        ("venceu", " (atrasada)")
     } else {
-        ("vence", "Avisar")
+        ("vence", "")
     };
     let date = charge.due_date;
     format!(
-        "- {}: {verb} em {:02}/{:02}/{} ({state})\n",
+        "- {}: {verb} em {:02}/{:02}/{}{late}\n",
         name.join(" "),
         date.day(),
         u8::from(date.month()),

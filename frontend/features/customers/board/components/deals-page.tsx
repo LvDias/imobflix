@@ -26,7 +26,7 @@ import { useDealAddress } from "./use-deal-address";
 
 export type EndingRequest = { ending: Ending; deal: DealCard; stage: Stage; onClose: () => void };
 
-// "Tentar de novo" leaves the sheet while it loads.
+// "Tentar novamente" leaves the sheet while it loads.
 const focusSheetTitle = () => document.querySelector<HTMLElement>("[data-slot=sheet-title]")?.focus();
 
 export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<EndingRequest> }) {

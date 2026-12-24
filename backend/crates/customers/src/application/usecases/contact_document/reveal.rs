@@ -8,8 +8,8 @@ use crate::application::audit::contact_document_event;
 use crate::application::ports::{Limit, Limits};
 use crate::application::repositories::traits::ContactDocumentRepository;
 
-const URL_LIFETIME: std::time::Duration = std::time::Duration::from_secs(2 * 60);
-const OPENINGS_PER_PERSON: Limit = Limit {
+pub const URL_LIFETIME: std::time::Duration = std::time::Duration::from_secs(2 * 60);
+pub const OPENINGS_PER_PERSON: Limit = Limit {
     scope: "customers.document_openings_per_user",
     max: 60,
     window: time::Duration::HOUR,

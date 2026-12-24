@@ -45,6 +45,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
   vi.stubGlobal("requestAnimationFrame", (callback: () => void) => setTimeout(callback));
   replace.mockReset();
   serveMembers([member("membro-ana", "Ana Exemplo", true)]);
@@ -58,6 +59,7 @@ beforeEach(() => {
       return HttpResponse.json({ data: contact });
     }),
   );
+  return () => vi.useRealTimers();
 });
 
 describe("data", () => {
@@ -205,6 +207,66 @@ describe("data", () => {
     await press("Tentar novamente");
     expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este cliente" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ver clientes" })).toHaveAttribute("href", "/clientes");
+  });
+});
+
+describe("submissions of the site", () => {
+  const consent = (day: string, changes: Partial<components["schemas"]["ContactConsentDto"]> = {}) => ({
+    accepted_at: `2026-12-${day}T15:00:00Z`,
+    form_name: "Nome interno",
+    consent_version: 2,
+    page_url: "https://exemplo.com.br/imoveis?a=1",
+    note: null,
+    ...changes,
+  });
+  const serve = (rows: () => Response) => server.use(http.get("*/api/contacts/:id/consents", rows));
+
+  it("says when and where each one came, with and without proof, and nothing internal", async () => {
+    serve(() =>
+      list([
+        consent("23"),
+        // Already the next day in UTC.
+        consent("22", { accepted_at: "2026-12-23T01:00:00Z", page_url: null }),
+        consent("20", { consent_version: null, note: "Nota da API" }),
+      ]),
+    );
+    open();
+    const profile = await section("Perfil e origem");
+    const page = "Autorização pelo site em 23/12/2026, na página https://exemplo.com.br/imoveis?a=1.";
+    expect(await within(profile).findByText(page)).toBeInTheDocument();
+    expect(within(profile).getByText("Autorização pelo site em 22/12/2026.")).toBeInTheDocument();
+    const unproven = within(profile).getByText("Autorização sem comprovante").closest("li");
+    expect(unproven).toHaveTextContent(
+      "Autorização sem comprovante · envio do site em 20/12/2026Não conseguimos comprovar qual texto esta pessoa viu. Use os dados desse envio só para responder ao que ela pediu.",
+    );
+    expect(within(profile).queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Nome interno|Nota da API/)).not.toBeInTheDocument();
+  });
+
+  it("loads more and moves to the first new one", async () => {
+    server.use(
+      http.get("*/api/contacts/:id/consents", ({ request }) =>
+        new URL(request.url).searchParams.get("page") === "2"
+          ? list([consent("01")], 21, 2)
+          : list(Array.from({ length: 20 }, (_, index) => consent(String(index + 2).padStart(2, "0"))), 21),
+      ),
+    );
+    open();
+    await press("Carregar mais");
+    await waitFor(() => expect(screen.getByText(/^Autorização pelo site em 01\/12\/2026/)).toHaveFocus());
+    expect(screen.queryByRole("button", { name: "Carregar mais" })).not.toBeInTheDocument();
+  });
+
+  it("says that it did not load, never that there was none, and tries again", async () => {
+    serve(() => refuse(422));
+    open();
+    const profile = await section("Perfil e origem");
+    expect(await within(profile).findByText("Não foi possível carregar os envios do site.")).toBeInTheDocument();
+    expect(within(profile).getByText("Procedimentos para contrato")).toBeInTheDocument();
+    serve(() => list([consent("23")]));
+    await userEvent.click(within(profile).getByRole("button", { name: "Tentar novamente" }));
+    expect(await within(profile).findByText(/^Autorização pelo site em 23/)).toBeInTheDocument();
+    expect(within(profile).getByRole("heading", { name: "Perfil e origem" })).toHaveFocus();
   });
 });
 
@@ -485,12 +547,28 @@ describe("deals, timeline and removal", () => {
     open(permissions);
     await press("Remover cliente");
     const question = await screen.findByRole("alertdialog", { name: "Remover Bia Inventada?" });
-    expect(question).toHaveAccessibleDescription(/^O cadastro sai das listas, mas os dados continuam guardados\. /);
+    expect(question).toHaveAccessibleDescription(/^O cadastro sai das listas, e não dá para trazer de volta por aqui\. Os dados continuam guardados\. /);
     expect(question).toHaveAccessibleDescription(how);
   });
 
-  it("explains a refused removal, and leaves after one that worked", async () => {
-    server.use(http.delete("*/api/contacts/:id", () => refuse(409, "Recusado", null, "refused"), { once: true }));
+  it.each([
+    ["someone else", "membro-caio", "Pedir para apagar"],
+    ["the reader", "membro-ana", "Anonimizar"],
+  ])("points to the way of erasing a customer that %s brought", async (_, owner_id, action) => {
+    contact = { ...bia, origin: { owner_id, ownership: "broker", changed_by_others: [], repeated: [] } };
+    open([...broker, "customer:manage"]);
+    await press("Remover cliente");
+    const question = await screen.findByRole("alertdialog", { name: "Remover Bia Inventada?" });
+    await waitFor(() =>
+      expect(question).toHaveAccessibleDescription(new RegExp(`use ${action}, aqui na ficha ou depois em Clientes removidos`)),
+    );
+  });
+
+  it.each([
+    "Este cliente tem negócios ou arquivos e não pode ser removido.",
+    "Este cliente foi trazido por outra pessoa. Só ela pode remover.",
+  ])("explains a refused removal with the reason of the API, and leaves after one that worked: %s", async (reason) => {
+    server.use(http.delete("*/api/contacts/:id", () => refuse(409, reason, null, "refused"), { once: true }));
     open();
     await section("Dados e privacidade");
     const remove = async () => {
@@ -499,9 +577,7 @@ describe("deals, timeline and removal", () => {
       await press("Remover");
     };
     await remove();
-    expect(
-      await screen.findByText("Este cliente tem negócios ou arquivos e não pode ser removido."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(reason)).toBeInTheDocument();
     expect(replace).not.toHaveBeenCalled();
     server.use(http.delete("*/api/contacts/:id", () => HttpResponse.json({ data: bia })));
     await remove();

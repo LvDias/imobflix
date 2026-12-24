@@ -559,7 +559,7 @@ test("the person in charge changes while the one before has the record open", as
     expect((await read(caio, id)).name).toBe("Bia Inventada");
     expect((await call(bruno.context, "POST", `/contacts/${id}/reveals`, { field: "document" })).status).toBe(404);
     await before.goto("/agenda");
-    await expect(before.getByText("Nenhum follow-up", { exact: true })).toBeVisible();
+    await expect(before.getByText("Comece pelo primeiro cliente", { exact: true })).toBeVisible();
   });
 
   await test.step("the follow-up waits for somebody who sees the customer", async () => {
@@ -688,13 +688,15 @@ test("nobody empties what the broker brought just before a departure, nor gives 
   const noAddress = Object.fromEntries(Object.keys(address).map((key) => [key, null]));
   const page = await ana.context.newPage();
   const protectedData = "Quem trouxe este cliente preencheu este dado. Só essa pessoa pode apagar; você pode corrigir.";
+  const protectedDocument = "Só quem trouxe o cliente, o titular ou um administrador preenche o CPF ou CNPJ.";
 
   await test.step("owner, admin and the colleague in charge are refused, block by block", async () => {
     for (const member of [ana, davi, caio]) {
       for (const emptied of [{ document: null }, { rg: null }, { profession: null }, noAddress]) {
         const refused = await change(member, id, emptied);
         const why = `${member.name} ${JSON.stringify(emptied)}`;
-        expect([refused.status, refused.body.error.message], why).toEqual([409, protectedData]);
+        const message = member === caio && "document" in emptied ? protectedDocument : protectedData;
+        expect([refused.status, refused.body.error.message], why).toEqual([409, message]);
       }
       const kept = await call<Failure>(member.context, "DELETE", `/contact-documents/${file}`);
       const message = "Quem trouxe este cliente enviou este arquivo. Só essa pessoa pode remover.";

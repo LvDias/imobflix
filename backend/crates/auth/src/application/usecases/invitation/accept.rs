@@ -6,7 +6,7 @@ use shared_kernel::{
 use uuid::Uuid;
 
 use super::InvitationToken;
-use super::open::{InvitationViewer, OpenInvitationRequest, OpenInvitationUseCase};
+use super::open::{InvitationViewer, OpenInvitationRequest, OpenInvitationUseCase, already_member};
 use crate::application::repositories::traits::{
     Acceptance, InvitationRepository, MembershipRepository,
 };
@@ -18,6 +18,7 @@ use crate::enterprise::value_objects::{Role, WorkspaceKind};
 
 pub struct AcceptInvitationRequest {
     pub token: InvitationToken,
+    pub shown_invitation_id: Option<Uuid>,
     pub rule: Option<RuleAnswer>,
     pub channel: Channel,
 }
@@ -45,10 +46,14 @@ impl AcceptInvitationUseCase {
         user: SignedInUser,
         request: AcceptInvitationRequest,
     ) -> Result<AcceptInvitationResponse, UseCaseError> {
+        let shown = request.shown_invitation_id;
+        if shown.is_some() && shown != request.token.invitation_id() {
+            return Err(UseCaseError::InvitationChanged);
+        }
         let opened = self
             .open
             .handle(OpenInvitationRequest {
-                token: request.token,
+                token: request.token.clone(),
                 user_id: Some(user.user_id),
             })
             .await?
@@ -56,7 +61,6 @@ impl AcceptInvitationUseCase {
         if opened.viewer != InvitationViewer::Recipient {
             return Err(UseCaseError::Forbidden);
         }
-        let already_member = || UseCaseError::Conflict("user already has a workspace".into());
         if self
             .membership_repository
             .find(opened.invitation.workspace_id(), user.user_id)
@@ -67,6 +71,7 @@ impl AcceptInvitationUseCase {
         }
 
         let hold_days = match opened.workspace.kind() {
+            WorkspaceKind::Agency if shown.is_none() => return Err(UseCaseError::PageOutdated),
             WorkspaceKind::Agency => {
                 Some(ensure_answers(&opened.workspace, request.rule.as_ref())?)
             }
@@ -124,7 +129,10 @@ impl AcceptInvitationUseCase {
                     role: member.role(),
                 },
             }),
-            Acceptance::NoLongerValid => Err(UseCaseError::NotFound("invitation")),
+            Acceptance::NoLongerValid => Err(self
+                .open
+                .why_unusable(&request.token, Some(user.user_id))
+                .await?),
             Acceptance::AlreadyMember => Err(already_member()),
             Acceptance::RuleChanged => Err(rule_changed("hold_days")),
         }
@@ -152,6 +160,7 @@ mod tests {
             },
             AcceptInvitationRequest {
                 token: fixture.last_token(),
+                shown_invitation_id: None,
                 rule: None,
                 channel: Channel::Web,
             },
@@ -170,7 +179,7 @@ mod tests {
         assert_eq!(joined.role, Role::Finance);
         assert_eq!(joined.workspace.id(), fixture.members[0].workspace_id());
         let again = accept(&fixture, recipient).await.unwrap_err();
-        assert_eq!(again.status().as_u16(), 404);
+        assert_eq!(again.status().as_u16(), 409);
         let state = fixture.store.state();
         let member = state.members.last().unwrap();
         assert_eq!(member.user_id(), recipient);
@@ -181,18 +190,19 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn another_email_an_unverified_one_and_a_member_elsewhere_are_refused() {
+    async fn another_email_an_unverified_one_and_a_member_of_this_account_are_refused() {
         let fixture = InvitationFixture::new();
         fixture.invite("nova@example.com", "broker").await;
         let other = fixture.add_user("outra@example.com", true);
         let unverified = fixture.add_user("nova@example.com", false);
         let recipient = fixture.add_user("nova@example.com", true);
+        let workspace_id = fixture.members[0].workspace_id();
         fixture.store.state().members.push(
             Member::new(MemberData {
-                workspace_id: Uuid::now_v7(),
+                workspace_id,
                 workspace_kind: WorkspaceKind::Individual,
                 user_id: recipient,
-                role: Role::Owner,
+                role: Role::Admin,
                 finance_granted: false,
             })
             .unwrap(),

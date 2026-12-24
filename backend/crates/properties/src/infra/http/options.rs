@@ -1,0 +1,87 @@
+use serde::{Deserialize, Deserializer, Serialize};
+use utoipa::ToSchema;
+
+use crate::application::repositories::traits::PropertySort;
+use crate::enterprise::entities::Missing;
+use crate::enterprise::value_objects::{
+    AreaUnit, Category, Guarantee, PriceKind, Purpose, Section, Status, TaxPeriod,
+};
+
+macro_rules! option_dtos {
+    ($(impl $convert:ident $dto:ident = $option:ident { $($variant:ident),+ $(,)? })+) => {
+        $(
+            #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+            #[serde(rename_all = "snake_case")]
+            pub enum $dto {
+                $($variant),+
+            }
+
+            option_dtos!(@$convert $dto $option { $($variant),+ });
+        )+
+    };
+    (@both $dto:ident $option:ident { $($variant:ident),+ }) => {
+        option_dtos!(@shown $dto $option { $($variant),+ });
+        option_dtos!(@chosen $dto $option { $($variant),+ });
+    };
+    (@shown $dto:ident $option:ident { $($variant:ident),+ }) => {
+        impl From<$option> for $dto {
+            fn from(option: $option) -> Self {
+                match option {
+                    $($option::$variant => Self::$variant),+
+                }
+            }
+        }
+    };
+    (@chosen $dto:ident $option:ident { $($variant:ident),+ }) => {
+        impl From<$dto> for $option {
+            fn from(dto: $dto) -> Self {
+                match dto {
+                    $($dto::$variant => Self::$variant),+
+                }
+            }
+        }
+    };
+}
+
+option_dtos! {
+    impl both PropertyPurposeDto = Purpose { Sale, Rent, SaleAndRent }
+    impl both PropertyStatusDto = Status { Available, Reserved, Sold, Rented, OffMarket }
+    impl both PropertyCategoryDto = Category { Apartment, Studio, Flat, Loft, Penthouse, House, Townhouse, CondominiumHouse, Office, Store, FloorSlab, CommercialPoint, Lot, Land, Smallholding, CountryPlace, Farm }
+    impl both PropertyTaxPeriodDto = TaxPeriod { Monthly, Yearly }
+    impl both PropertyGuaranteeDto = Guarantee { Deposit, Guarantor, RentInsurance, CapitalizationBond, InvestmentFundShares }
+    impl both PropertyPriceKindDto = PriceKind { Sale, Rent }
+    impl shown PropertyAreaUnitDto = AreaUnit { SquareMeter, Hectare }
+    impl shown PropertyMissingDto = Missing { Price, Area, Bedrooms, Address, Description }
+    impl shown PropertySectionDto = Section { PurposeAndTitle, Prices, Features, Location, Description, PrivateNotes }
+    impl chosen PropertySortDto = PropertySort { Updated, PriceAsc, PriceDesc, AreaAsc, AreaDesc }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PropertyStatusFilterDto {
+    Available,
+    Reserved,
+    Sold,
+    Rented,
+    OffMarket,
+    All,
+}
+
+impl PropertyStatusFilterDto {
+    pub fn statuses(self) -> Vec<Status> {
+        match self {
+            Self::Available => vec![Status::Available],
+            Self::Reserved => vec![Status::Reserved],
+            Self::Sold => vec![Status::Sold],
+            Self::Rented => vec![Status::Rented],
+            Self::OffMarket => vec![Status::OffMarket],
+            Self::All => Status::ALL.to_vec(),
+        }
+    }
+}
+
+pub fn sent<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<T>>, D::Error> {
+    Option::deserialize(deserializer).map(Some)
+}
