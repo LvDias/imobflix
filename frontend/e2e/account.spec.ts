@@ -44,8 +44,8 @@ async function serve(context: BrowserContext, start: { active?: string | null; m
       });
     }
     if (path === "opened-invitation/accept") {
-      if (session.mine.some((account) => account.id === id("b8"))) return route.fulfill(refuse(409, "conflict"));
       if (request.postDataJSON().invitation_id !== session.kept.id) return route.fulfill(refuse(409, "invitation_changed"));
+      if (session.mine.some((account) => account.id === id("b8"))) return route.fulfill(refuse(409, "conflict"));
       const joined = { id: id("b8"), name: session.kept.workspace_name, kind: "individual", role: "assistant" } as const;
       session.mine = [...session.mine, joined];
       return route.fulfill({ json: { data: { id: joined.id, name: joined.name, role: joined.role } } });
@@ -482,6 +482,24 @@ for (const [answer, start] of [
     await other.getByRole("button", { name: "Aceitar convite" }).click();
     await expect(title(other, "Convite aceito")).toBeVisible();
     await expect(other.getByText("Conta Oito")).toBeVisible();
+  });
+}
+
+for (const width of [360, 1280]) {
+  test(`an invitation never answered is not taken for the one accepted in another tab at ${width}px`, async ({ page, context }) => {
+    const session = await serve(context, { mine: [first] });
+    await open(page, "/convite#token=primeiro", width);
+    await expect(title(page, `Convite para ${second.name}`)).toBeVisible();
+    const other = await context.newPage();
+    await open(other, "/convite#token=outro");
+    await other.getByRole("button", { name: "Aceitar convite" }).click();
+    await expect(title(other, "Convite aceito")).toBeVisible();
+    await page.getByRole("button", { name: "Aceitar convite" }).click();
+    await expect(title(page, "Nada foi aceito")).toBeFocused();
+    await expect(page.getByText(`Para aceitar o da conta ${second.name}, abra o link dele de novo.`)).toBeVisible();
+    await expectAccessible(page, width);
+    await shoot(page, `nada-aceito-${width}`);
+    expect(session.mine).toHaveLength(2);
   });
 }
 

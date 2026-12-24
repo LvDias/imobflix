@@ -35,12 +35,27 @@ export function InvitationPage() {
   const signedOut = user.error instanceof ApiError && user.error.status === 401;
   const invitation = useOpenedInvitation(signedOut ? null : user.data?.id);
   const failed = signedOut || user.data ? invitation : user;
+  // The invitation asked about gave place to one that cannot be answered here: what the page says is about the first.
+  const [undone, setUndone] = useState<{ answer: Answer; account: string }>();
 
   useEffect(() => {
     window.addEventListener("hashchange", reloadOnNewLink);
     return () => window.removeEventListener("hashchange", reloadOnNewLink);
   }, []);
 
+  if (undone) {
+    return (
+      <div key="undone" className="space-y-6">
+        <PageHeader
+          title={`Nada foi ${undone.answer}`}
+          description={`Você abriu outro convite neste navegador. Para ${verbs[undone.answer]} o da conta ${undone.account}, abra o link dele de novo.`}
+        />
+        <Button className="h-11 w-full" onClick={() => replaceDocument("/")}>
+          Ir para o Início
+        </Button>
+      </div>
+    );
+  }
   if (invitation.error instanceof ApiError && invitation.error.status === 404) {
     return (
       <PageHeader
@@ -65,7 +80,11 @@ export function InvitationPage() {
     const Content = { signed_out: SignedOut, recipient: Recipient, other_email: OtherEmail }[invitation.data.viewer];
     return (
       <div key={invitation.data.viewer} className="space-y-6">
-        <Content invitation={invitation.data} onChanged={() => invitation.refetch()} />
+        <Content
+          invitation={invitation.data}
+          onChanged={() => invitation.refetch()}
+          onUndone={(answer) => setUndone({ answer, account: invitation.data.workspace_name })}
+        />
       </div>
     );
   }
@@ -93,7 +112,14 @@ export function InvitationPage() {
   );
 }
 
-type ContentProps = { invitation: OpenedInvitation; onChanged: () => Promise<{ isSuccess: boolean }> };
+type Answer = "aceito" | "recusado";
+const verbs = { aceito: "aceitar", recusado: "recusar" };
+
+type ContentProps = {
+  invitation: OpenedInvitation;
+  onChanged: () => Promise<{ data?: OpenedInvitation; error: Error | null }>;
+  onUndone: (answer: Answer) => void;
+};
 
 const conflictCode = (error: unknown) =>
   error instanceof ApiError && error.status === 409 ? (error.detail?.code ?? "conflict") : undefined;
@@ -129,12 +155,12 @@ function OtherEmail({ invitation }: ContentProps) {
   );
 }
 
-function Recipient({ invitation, onChanged }: ContentProps) {
+function Recipient({ invitation, onChanged, onUndone }: ContentProps) {
   const { data: user, refetch } = useCurrentUser();
   const accept = useAcceptInvitation();
   const dismiss = useDismissInvitation();
   // Another invitation took the place of this one: what had been asked of the first was not done.
-  const [notDone, setNotDone] = useState<"aceito" | "recusado">();
+  const [notDone, setNotDone] = useState<Answer>();
   const [reading, setReading] = useState(false);
   const accepting = accept.isPending || accept.isSuccess || reading;
   const busy = accepting || dismiss.isPending || (dismiss.isSuccess && !dismiss.data);
@@ -173,9 +199,13 @@ function Recipient({ invitation, onChanged }: ContentProps) {
       onError: async (failure) => {
         if (conflictCode(failure) === "invitation_changed") {
           setReading(true);
-          const { isSuccess } = await onChanged();
+          const { data: other, error: unread } = await onChanged();
           setReading(false);
-          if (!isSuccess) return;
+          if (unread) {
+            const gone = unread instanceof ApiError && (unread.status === 404 || unread.status === 409);
+            return gone ? onUndone("aceito") : undefined;
+          }
+          if (other?.viewer !== "recipient") return onUndone("aceito");
           accept.reset();
           return setNotDone("aceito");
         }
@@ -190,9 +220,15 @@ function Recipient({ invitation, onChanged }: ContentProps) {
     if (busy) return;
     accept.reset();
     setNotDone(undefined);
-    dismiss.mutate(invitation.id, {
-      onSuccess: (other) => (other ? setNotDone("recusado") : replaceDocument("/")),
-    });
+    // Not the callbacks of mutate: an invitation to another e-mail takes this component off the screen.
+    void dismiss.mutateAsync(invitation.id).then(
+      (other) => {
+        if (!other) replaceDocument("/");
+        else if (other.viewer === "recipient") setNotDone("recusado");
+        else onUndone("recusado");
+      },
+      () => {},
+    );
   };
 
   return (
@@ -212,7 +248,7 @@ function Recipient({ invitation, onChanged }: ContentProps) {
         <div key={invitation.id} ref={focusOnMount} tabIndex={-1} className="wrap-anywhere">
           <FormAlert>
             Nada foi {notDone}. Você abriu outro convite neste navegador, e esta página agora mostra o da conta{" "}
-            {invitation.workspace_name}. Para {notDone === "aceito" ? "aceitar" : "recusar"} o anterior, abra o link
+            {invitation.workspace_name}. Para {verbs[notDone]} o anterior, abra o link
             dele de novo.
           </FormAlert>
         </div>
