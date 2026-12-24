@@ -2132,12 +2132,13 @@ async fn who_left_is_told_of_every_customer_who_waits_and_again_when_a_held_one_
     assert_eq!(sent.len(), 2);
     assert_eq!((sent[1].id, &sent[1].text), (sent[0].id, &sent[0].text));
 
-    // The same day.
-    let released = later + Duration::from_secs(3600);
+    // The same day, during that round and after it counted.
+    let released = later - Duration::from_secs(60);
     let release = sqlx::query(left).bind(first).bind(released);
     release.execute(&pool).await.unwrap();
     for _ in 0..2 {
-        notices.handle(released).await.unwrap();
+        let next = later + Duration::from_secs(3600);
+        notices.handle(next).await.unwrap();
     }
     let sent = emails.sent();
     assert_eq!(sent.len(), 3);

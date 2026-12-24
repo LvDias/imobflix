@@ -20,8 +20,9 @@ impl PostgresDepartureNoticeRepository {
 impl DepartureNoticeRepository for PostgresDepartureNoticeRepository {
     async fn untold(&self) -> Result<Vec<Untold>, UseCaseError> {
         // Who was not copied yet waits too.
-        let rows: Vec<(Uuid, Uuid, i64)> = sqlx::query_as(
-            "SELECT d.user_id, md5(concat_ws(' ', d.user_id, extract(epoch FROM max(l.left_at)), count(*)))::uuid, count(*) \
+        let rows: Vec<(Uuid, Uuid, i64, OffsetDateTime)> = sqlx::query_as(
+            "SELECT d.user_id, md5(concat_ws(' ', d.user_id, extract(epoch FROM max(l.left_at)), count(*)))::uuid, \
+             count(*), max(l.left_at) \
              FROM customers.departures d JOIN customers.departure_contacts l ON l.departure_id = d.id \
              JOIN customers.contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id \
              LEFT JOIN customers.departure_packages k ON k.departure_id = l.departure_id AND k.contact_id = l.contact_id \
@@ -32,10 +33,11 @@ impl DepartureNoticeRepository for PostgresDepartureNoticeRepository {
         .await?;
         Ok(rows
             .into_iter()
-            .map(|(user_id, email_id, customers)| Untold {
+            .map(|(user_id, email_id, customers, last_left_at)| Untold {
                 user_id,
                 email_id,
                 customers,
+                last_left_at,
             })
             .collect())
     }
@@ -53,12 +55,12 @@ impl DepartureNoticeRepository for PostgresDepartureNoticeRepository {
         Ok(claimed.rows_affected() > 0)
     }
 
-    async fn told(&self, user_id: Uuid, now: OffsetDateTime) -> Result<(), UseCaseError> {
+    async fn told(&self, user_id: Uuid, last_left_at: OffsetDateTime) -> Result<(), UseCaseError> {
         sqlx::query(
             "UPDATE customers.departures SET told_at = $2, tell_attempts = 0 WHERE user_id = $1",
         )
         .bind(user_id)
-        .bind(now)
+        .bind(last_left_at)
         .execute(&self.pool)
         .await?;
         Ok(())

@@ -12,6 +12,8 @@ pub struct Untold {
     pub email_id: Uuid,
     /// All of them, also the ones without documents and the ones told before.
     pub customers: i64,
+    /// When the last of them left the agency.
+    pub last_left_at: OffsetDateTime,
 }
 
 #[async_trait]
@@ -21,5 +23,6 @@ pub trait DepartureNoticeRepository: Send + Sync {
     /// False when it is not time to try again, or another server is sending it.
     async fn claim(&self, user_id: Uuid, now: OffsetDateTime) -> Result<bool, UseCaseError>;
 
-    async fn told(&self, user_id: Uuid, now: OffsetDateTime) -> Result<(), UseCaseError>;
+    /// Up to the last customer counted: who left while the e-mail went out is told in the next round.
+    async fn told(&self, user_id: Uuid, last_left_at: OffsetDateTime) -> Result<(), UseCaseError>;
 }
