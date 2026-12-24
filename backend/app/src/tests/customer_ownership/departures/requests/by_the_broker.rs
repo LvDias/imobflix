@@ -436,8 +436,18 @@ async fn a_yes_counts_only_for_what_the_page_said_would_be_erased(pool: PgPool) 
     assert_eq!(asked.passed_on().await[0]["place"], "left");
     assert_eq!(asked.copies().await, "agency true, waits 1");
 
+    let id = asked.passed_on().await[0]["id"].clone();
     assert_eq!(asked.decides(yes()).await, SENT);
     assert_eq!(asked.copies().await, "agency false, waits 1");
+    let uri = format!("{OF_THE_AGENCY}/{}/answer", id.as_str().unwrap());
+    for saw_held in [false, true] {
+        let mut again = yes();
+        again["saw_held"] = json!(saw_held);
+        let (status, answer) = call(&asked.router, &asked.of_ana, "POST", &uri, again).await;
+        let error = &answer["error"];
+        assert_eq!((status, &error["code"]), (409, &json!("refused")));
+        assert_eq!(error["message"], "Este pedido já foi respondido.");
+    }
 }
 
 async fn agreed_before_the_hold_ends(pool: PgPool, was_contested: bool) {
