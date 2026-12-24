@@ -31,6 +31,8 @@ Notices to who brought the customer (T5b, criterion 36), **taken by the develope
 - **The old name, WhatsApp and e-mail** stay in the notice, encrypted, until the customer goes to the agency or is anonymized. Nothing erases them by time yet. **Condition to turn agencies on:** a limit, which depends on the legal review and on Luan, because nothing is erased by time without his yes. Suggested by the security review: 180 days for seen notices, and at most the same for the old value `[confirmar]`.
 - **The history** of the customer says who edited and which fields, never the values nor who became the person in charge.
 - **The e-mail** goes out from 8 a.m., at most one per day, person and account, and names no customer.
+- **A colleague may take the broker out of a deal of the broker's customer,** and the broker is told (36). Found by the security review of the whole version (M5) and **accepted by the Maestro as it is; Luan may revisit.**
+- **In an agency, the CPF or CNPJ of a customer that a broker brought** is only filled in or changed by that broker, the owner or an admin (27). Required before agencies are turned on.
 
 Requests to erase a customer (T5c), **taken by the developer; the Maestro and Luan may revisit:**
 

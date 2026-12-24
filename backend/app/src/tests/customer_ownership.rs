@@ -1019,6 +1019,108 @@ async fn a_correction_keeps_what_the_broker_brought_and_nobody_else_empties_it(p
 }
 
 #[sqlx::test(migrations = false)]
+async fn who_only_attends_never_learns_that_a_colleague_has_a_document(pool: PgPool) {
+    let router = router(app_role_pool(&pool).await);
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let of_ana = ana.sign_in(&router).await;
+    let of_bia = bia.sign_in(&router).await;
+    let of_caio = caio.sign_in(&router).await;
+    let cpf = |number: &str| json!({ "type": "cpf", "value": number });
+    let [of_colleague, of_agency, of_nobody] = ["52998224725", "11144477735", "39053344705"];
+    for (session, ownership, number) in [
+        (&of_bia, "me", of_colleague),
+        (&of_ana, "agency", of_agency),
+    ] {
+        let body = json!({
+            "name": "Outro", "whatsapp": "62987654321", "ownership": ownership,
+            "document": cpf(number),
+        });
+        create(&router, session, "/api/contacts", body).await;
+    }
+    let attended = async |session: &str, ownership: &str| {
+        let contact = register(&router, session, "Cliente", Some(ownership)).await;
+        let uri = format!("/api/contacts/{contact}");
+        let assign = json!({ "assignee_id": member_of(&pool, &caio).await });
+        let assign = with_version(&router, &of_ana, &uri, assign).await;
+        let assignee = format!("{uri}/assignee");
+        let (status, answer) = call(&router, &of_ana, "PUT", &assignee, assign).await;
+        assert_eq!(status, 200, "{answer}");
+        uri
+    };
+    let patch = async |session: &str, uri: &str, changes: Value| {
+        let changes = with_version(&router, session, uri, changes).await;
+        call(&router, session, "PATCH", uri, changes).await
+    };
+
+    let events = async |uri: &str| {
+        let sql = "SELECT count(*) FROM kernel.outbox WHERE payload->>'entity_id' = $1";
+        let id = uri.rsplit('/').next().unwrap();
+        let events: i64 = sqlx::query_scalar(sql)
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        events
+    };
+
+    let uri = attended(&of_bia, "me").await;
+    for filled in [
+        None,
+        Some((&of_bia, "15350946056")),
+        Some((&of_ana, "12345678909")),
+    ] {
+        if let Some((session, number)) = filled {
+            let (status, answer) = patch(session, &uri, json!({ "document": cpf(number) })).await;
+            assert_eq!(status, 200, "{answer}");
+        }
+        let published = events(&uri).await;
+        let mut answers = Vec::new();
+        for number in [of_colleague, of_agency, of_nobody] {
+            answers.push(patch(&of_caio, &uri, json!({ "document": cpf(number) })).await);
+        }
+        answers.push(
+            patch(
+                &of_caio,
+                &uri,
+                json!({ "document": cpf(of_colleague), "city": "Goiânia" }),
+            )
+            .await,
+        );
+        let company = json!({ "contact_type": "company", "document": null });
+        answers.push(patch(&of_caio, &uri, company).await);
+        if filled.is_some() {
+            answers.push(patch(&of_caio, &uri, json!({ "document": null })).await);
+        }
+        assert_eq!(
+            events(&uri).await,
+            published,
+            "a refusal leaves no record of the number"
+        );
+        let first = answers[0].clone();
+        assert_eq!(
+            (first.0, &first.1["error"]["code"]),
+            (409, &json!("refused"))
+        );
+        assert!(answers.iter().all(|answer| *answer == first), "{answers:?}");
+    }
+    let same = json!({ "document": cpf("12345678909"), "city": "Goiânia" });
+    let (status, answer) = patch(&of_caio, &uri, same).await;
+    assert_eq!(
+        status, 200,
+        "saving the same number is not a change: {answer}"
+    );
+
+    let of_house = attended(&of_ana, "agency").await;
+    let (status, answer) = patch(
+        &of_caio,
+        &of_house,
+        json!({ "document": cpf(of_colleague) }),
+    )
+    .await;
+    assert_eq!(status, 200, "{answer}");
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_same_broker_never_registers_one_cpf_twice_even_at_the_same_time(pool: PgPool) {
     let app = app_role_pool(&pool).await;
     let router = router(app.clone());
@@ -2155,6 +2257,8 @@ async fn nobody_else_removes_the_customer_of_a_broker_nor_moves_a_deal_to_anothe
     let deal = json!({ "contact_id": brought });
     let deal = create(&router, &of_bia, "/api/deals", deal).await;
     let deal_uri = format!("/api/deals/{deal}");
+    let (status, answer) = call(&router, &of_ana, "DELETE", &deal_uri, Value::Null).await;
+    assert_eq!((status, &answer["error"]["code"]), (409, &json!("refused")));
     let change = async |session: &str, parties: Value| {
         let body = json!({ "parties": parties });
         let body = with_version(&router, &of_ana, &deal_uri, body).await;

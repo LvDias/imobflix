@@ -650,6 +650,7 @@ async fn removing_the_customer_of_a_broker_never_skips_the_request_to_erase(pool
     let why = json!({ "reason": "Ela ainda quer comprar", "is_attached": false });
     let (status, answer) = call(&router, &of_bia, "POST", &contest, why).await;
     assert_eq!(status, 204, "{answer}");
+    assert_eq!(has_open_request().await, true, "contested is still open");
     days_later(&app, 30).await;
     assert_eq!(told().await["kind"], "erasure_fallen");
     assert_eq!(has_open_request().await, false);

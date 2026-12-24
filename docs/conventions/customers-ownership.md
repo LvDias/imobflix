@@ -117,7 +117,7 @@ Removing the customer, or a deal whose main customer they brought, is 409 `refus
 | `contacts_document_of_broker_unique` | for the broker who brought it |
 | `contacts_document_of_agency_unique` | for the person in charge, in customers of the agency |
 
-The document of a colleague's customer is accepted and says nothing about it.
+The document of a colleague's customer is accepted and says nothing about it. For the same reason, who only attends a customer that a broker brought gets 409 when filling in, changing or erasing the document, or changing between person and company, for any number (`refuse_document_of_another`, under the lock of the customer). Who brought it, the owner and admins may.
 
 ## Going back
 

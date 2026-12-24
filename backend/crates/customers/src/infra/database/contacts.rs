@@ -165,6 +165,7 @@ pub async fn update(
     before: &Contact,
     after: &Contact,
 ) -> Result<(), UseCaseError> {
+    refuse_document_of_another(conn, scope, before, after).await?;
     update_row(conn, encryption, before, after).await?;
     let Some(member_id) = scope.agency_member_id() else {
         return Ok(());
@@ -186,6 +187,36 @@ pub async fn update(
             fields,
         };
         add_history(conn, after.workspace_id(), scope.author_id(), change).await?;
+    }
+    Ok(())
+}
+
+// Before the number meets the unique indexes, which would tell what other customers exist.
+async fn refuse_document_of_another(
+    conn: &mut PgConnection,
+    scope: Scope,
+    before: &Contact,
+    after: &Contact,
+) -> Result<(), UseCaseError> {
+    let (old, new) = (before.data(), after.data());
+    let Some(me) = scope.only_member() else {
+        return Ok(());
+    };
+    if old.document == new.document && old.contact_type == new.contact_type {
+        return Ok(());
+    }
+    let owner: Option<Option<Uuid>> = sqlx::query_scalar(
+        "SELECT owner_member_id FROM customers.contacts WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(scope.workspace_id())
+    .bind(before.id())
+    .fetch_optional(conn)
+    .await?;
+    if owner.flatten().is_some_and(|owner| owner != me) {
+        return Err(UseCaseError::Refused(
+            "Só quem trouxe o cliente, o titular ou um administrador preenche o CPF ou CNPJ."
+                .into(),
+        ));
     }
     Ok(())
 }
