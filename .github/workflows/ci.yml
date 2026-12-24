@@ -66,6 +66,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
+          --init
           --health-cmd "pg_isready -h 127.0.0.1 -U imobflix"
           --health-interval 5s
           --health-timeout 3s

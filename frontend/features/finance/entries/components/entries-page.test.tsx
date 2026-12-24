@@ -13,9 +13,11 @@ const lastSearch = () => Object.fromEntries(scene.searches.at(-1) ?? []);
 const base = { year: "2026", month: "12", page: "1", per_page: "20" };
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
   vi.restoreAllMocks();
   atWidth(false);
   resetScene();
+  return () => vi.useRealTimers();
 });
 
 describe("filters in the address", () => {

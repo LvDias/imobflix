@@ -14,7 +14,7 @@ use crate::application::repositories::traits::{
 use crate::enterprise::entities::{
     AssetData, Book, CardDebtData, Entry, Loan, LoanData, LoanPayment,
 };
-use crate::enterprise::value_objects::{BookKind, EntryGroup};
+use crate::enterprise::value_objects::{BillingDay, BookKind, EntryGroup};
 use crate::infra::database::{
     PostgresBookRepository, PostgresEntryRepository, PostgresLoanPaymentRepository,
     PostgresNetWorthRepository,
@@ -200,6 +200,7 @@ async fn every_kind_is_stored_whole_and_never_reached_from_elsewhere(pool: PgPoo
         total_installments: 600,
         paid_installments: 0,
         next_due_on: date!(2027 - 02 - 28),
+        due_day: Some(BillingDay::new("due_day", 31).unwrap()),
         monthly_rate: loan_data().monthly_rate,
         ..loan.clone()
     };

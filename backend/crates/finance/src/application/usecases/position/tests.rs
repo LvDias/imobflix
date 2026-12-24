@@ -166,23 +166,26 @@ async fn a_change_keeps_the_external_reference_and_records_only_what_changed() {
 async fn a_loan_keeps_its_original_day_until_another_date_is_typed() {
     let scene = Scene::new();
     let desk = scene.desk(Arc::new(InMemoryPositionRepository::default()));
-    let day = |day| BillingDay::new("next_due_on", day).unwrap();
+    let day = |day| Some(BillingDay::new("due_day", day).unwrap());
     let on = |next_due_on, due_day| LoanData {
         next_due_on,
-        due_day: day(due_day),
+        due_day,
         ..loan_data()
     };
     let before = scene
-        .register(&desk, on(date!(2026 - 02 - 28), 31))
+        .register(&desk, on(date!(2026 - 02 - 28), day(31)))
         .await
         .unwrap();
     let renamed = LoanData {
         name: "Outro nome".into(),
-        ..on(date!(2026 - 02 - 28), 28)
+        ..on(date!(2026 - 02 - 28), None)
     };
     let renamed = update(&scene, &desk, &before, renamed).await.unwrap();
     assert_eq!(renamed.data().due_day, day(31));
-    let moved = update(&scene, &desk, &renamed, on(date!(2026 - 03 - 05), 5)).await;
+    let typed = on(date!(2026 - 02 - 28), day(28));
+    let typed = update(&scene, &desk, &renamed, typed).await.unwrap();
+    assert_eq!(typed.data().due_day, day(28));
+    let moved = update(&scene, &desk, &typed, on(date!(2026 - 03 - 05), None)).await;
     assert_eq!(moved.unwrap().data().due_day, day(5));
 }
 

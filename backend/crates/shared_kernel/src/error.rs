@@ -8,6 +8,8 @@ use serde::Serialize;
 use time::Duration;
 use utoipa::ToSchema;
 
+const UNSTORABLE_TEXT: [&str; 2] = ["22021", "22P05"];
+
 #[derive(Debug, thiserror::Error)]
 pub enum UseCaseError {
     #[error("validation failed on {field:?}: {message}")]
@@ -31,6 +33,8 @@ pub enum UseCaseError {
     WorkspaceChoiceRequired,
     #[error("workspace changed")]
     WorkspaceChanged,
+    #[error("invitation changed")]
+    InvitationChanged,
     #[error("agency unavailable")]
     AgencyUnavailable,
     #[error("page outdated")]
@@ -99,6 +103,7 @@ impl UseCaseError {
             UseCaseError::Conflict(_)
             | UseCaseError::Refused(_)
             | UseCaseError::WorkspaceChanged
+            | UseCaseError::InvitationChanged
             | UseCaseError::LimitReached {
                 retry_after: None, ..
             } => StatusCode::CONFLICT,
@@ -173,6 +178,11 @@ impl UseCaseError {
                 "A conta ativa mudou em outra aba. Atualize a página para continuar.".into(),
                 None,
             ),
+            UseCaseError::InvitationChanged => (
+                "invitation_changed",
+                "Outro convite foi aberto em outra aba. Confira o convite antes de aceitar.".into(),
+                None,
+            ),
             UseCaseError::AgencyUnavailable => (
                 "agency_unavailable",
                 "A conta de imobiliária ainda não está disponível.".into(),
@@ -234,6 +244,13 @@ impl UseCaseError {
 
 impl From<sqlx::Error> for UseCaseError {
     fn from(error: sqlx::Error) -> Self {
+        let code = error.as_database_error().and_then(|error| error.code());
+        if code.is_some_and(|code| UNSTORABLE_TEXT.contains(&code.as_ref())) {
+            return UseCaseError::Validation {
+                field: None,
+                message: "Este texto tem caracteres inválidos.".into(),
+            };
+        }
         UseCaseError::Internal(error.to_string())
     }
 }
@@ -279,6 +296,20 @@ impl IntoResponse for UseCaseError {
 mod tests {
     use super::*;
 
+    #[sqlx::test(migrations = false)]
+    async fn a_null_character_in_any_text_is_invalid_data(pool: sqlx::PgPool) {
+        let text = sqlx::query("SELECT $1::text").bind("Ana\0");
+        let json = sqlx::query("SELECT $1::jsonb").bind(serde_json::json!({ "name": "Ana\0" }));
+        for refused in [text.execute(&pool).await, json.execute(&pool).await] {
+            let error = UseCaseError::from(refused.unwrap_err());
+            assert_eq!(error.status(), StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(error.body().error.code, "validation_error");
+        }
+        let broken = sqlx::query("SELECT 1 / 0").execute(&pool).await;
+        let error = UseCaseError::from(broken.unwrap_err());
+        assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
     #[test]
     fn every_variant_maps_to_its_status_code_and_pt_br_message() {
         let cases = [
@@ -317,6 +348,12 @@ mod tests {
                 409,
                 "workspace_changed",
                 "A conta ativa mudou em outra aba. Atualize a página para continuar.",
+            ),
+            (
+                UseCaseError::InvitationChanged,
+                409,
+                "invitation_changed",
+                "Outro convite foi aberto em outra aba. Confira o convite antes de aceitar.",
             ),
             (
                 UseCaseError::AgencyUnavailable,

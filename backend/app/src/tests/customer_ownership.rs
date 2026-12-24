@@ -1182,8 +1182,18 @@ async fn a_deal_opens_only_itself_and_a_customer_only_the_deals_the_broker_sees(
         (&json!("deal"), &json!("Cliente"))
     );
     let text = shown.to_string().to_lowercase();
-    for secret in ["sigil", "1980", "5299", "\"ending\""] {
-        assert!(!text.contains(secret), "{secret}");
+    // Whole values: a few digits also turn up inside an id or a time.
+    for secret in [
+        "sigil",
+        "52998224725",
+        "529.982.247-25",
+        "1980-05-17",
+        "17/05/1980",
+        "\"document\":",
+        "\"birth_date\":",
+        "\"ending\"",
+    ] {
+        assert!(!text.contains(secret), "{secret}: {shown}");
     }
     let close = json!({ "version": 2, "sale_value_cents": 100 });
     let close_uri = format!("{uri}/close");

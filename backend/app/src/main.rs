@@ -16,6 +16,7 @@ mod limits;
 mod members;
 mod personal_books;
 mod storage;
+mod uploads;
 
 use std::error::Error;
 use std::net::SocketAddr;
@@ -114,7 +115,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Arc::new(charge_mailer),
     ));
     tokio::spawn(assistant::clean_up(pool.clone()));
-    let router = http::router(pool, auth, customers, assistant);
+    let router = http::router(pool, auth, customers, assistant, config.upload_limits);
     axum::serve(
         listener,
         router.into_make_service_with_connect_info::<SocketAddr>(),
