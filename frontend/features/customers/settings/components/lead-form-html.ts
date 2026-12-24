@@ -9,8 +9,27 @@ const buyFields = `<p><label>Entrada disponível em reais (opcional)<br><input n
 <p><label>Parcela desejada em reais (opcional)<br><input name="installment" inputmode="decimal" maxlength="15"></label></p>
 `;
 
+const link = (href: string, text: string) =>
+  `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline" aria-label="${escapeHtml(text)} (abre em nova aba)">${escapeHtml(text)}</a>`;
+
+// Only what the API says that this number showed: without a notice, the proof of the lead says that there was none.
+function noticeHtml({ notice, policy_url, policy_name }: Pick<LeadForm, "notice" | "policy_url" | "policy_name">, origin: string) {
+  if (!notice) return "";
+  const links = [link(`${origin}/privacidade`, "Como o Imobflix trata os dados")];
+  if (policy_url) links.push(link(policy_url, `Política de privacidade${policy_name ? ` de ${policy_name}` : ""}`));
+  return `<p><small>${escapeHtml(notice)}</small></p>\n<p><small>${links.join("<br>")}</small></p>\n`;
+}
+
 export function leadFormHtml(
-  { key: savedKey, intent, consent_text, consent_version }: Pick<LeadForm, "key" | "intent" | "consent_text" | "consent_version">,
+  {
+    key: savedKey,
+    intent,
+    consent_text,
+    consent_version,
+    notice,
+    policy_url,
+    policy_name,
+  }: Pick<LeadForm, "key" | "intent" | "consent_text" | "consent_version" | "notice" | "policy_url" | "policy_name">,
   origin: string,
 ) {
   const key = escapeHtml(savedKey);
@@ -23,7 +42,7 @@ export function leadFormHtml(
 ${intent === "buy" ? buyFields : ""}<p><label>Mensagem (opcional)<br><textarea name="message" rows="4" maxlength="2000"></textarea></label></p>
 <div style="position:absolute;left:-9999px" aria-hidden="true"><label>Não preencha<input name="website" tabindex="-1" autocomplete="off"></label></div>
 <p><label><input name="consent" type="checkbox" required> ${consent}</label></p>
-<p><button type="submit" disabled>Enviar</button></p>
+${noticeHtml({ notice, policy_url, policy_name }, origin)}<p><button type="submit" disabled>Enviar</button></p>
 <p role="status" tabindex="-1"></p>
 </form>
 <script>

@@ -99,7 +99,7 @@ async fn allow_site(
         (status = 202, description = "Always the same answer: a new person, a known one, a repeated submission_id, a filled trap field or too many of the same WhatsApp", body = SiteLeadResponse),
         (status = 403, description = "A site that is not in the form", body = ErrorBody),
         (status = 404, description = "Unknown key or a form that is off", body = ErrorBody),
-        (status = 422, description = "Invalid field, no consent, or a consent version this form never had; nothing is stored", body = ErrorBody),
+        (status = 422, description = "Invalid field or no consent; nothing is stored", body = ErrorBody),
         (status = 429, description = "Too many from this address or to this form; see Retry-After", body = ErrorBody),
     )
 )]

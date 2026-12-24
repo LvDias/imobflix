@@ -33,7 +33,7 @@ pub use erasure_request::{
 pub use follow_up::{FollowUp, FollowUpData, business_minute};
 pub use label::{Label, MAX_LABELS, label_limit_reached, label_name_taken, unknown_label};
 pub use lead::{Lead, LeadData, Utm};
-pub use lead_form::{LeadForm, LeadFormData};
+pub use lead_form::{LeadForm, LeadFormData, SITE_FORM_NOTICE};
 pub use owner_notice::{NoticeAbout, OwnerNotice, OwnerNoticeKind, PreviousContact};
 pub use ownership_request::{
     AgencyMember, OwnershipChange, OwnershipRequest, RequestSide, RequestStatus,

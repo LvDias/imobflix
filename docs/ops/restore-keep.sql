@@ -92,8 +92,15 @@ DELETE FROM finance.book_access t WHERE NOT EXISTS (
     SELECT 1 FROM was_finance.book_access w WHERE w.book_id = t.book_id AND w.member_id = t.member_id);
 
 -- Forms, with every text already shown, so that a version never means two texts.
-INSERT INTO customers.lead_form_consents
-SELECT w.* FROM was_customers.lead_form_consents w JOIN customers.lead_forms f ON f.id = w.form_id ON CONFLICT DO NOTHING;
+-- Only the columns the restored version has: one from before the notice and the policy has no place for them.
+DO $$ DECLARE
+    names text;
+BEGIN
+    SELECT string_agg(quote_ident(attname), ', ' ORDER BY attnum) INTO names FROM pg_attribute
+     WHERE attrelid = 'customers.lead_form_consents'::regclass AND attnum > 0 AND NOT attisdropped;
+    EXECUTE format('INSERT INTO customers.lead_form_consents (%s) SELECT %s FROM was_customers.lead_form_consents w '
+        'WHERE EXISTS (SELECT 1 FROM customers.lead_forms f WHERE f.id = w.form_id) ON CONFLICT DO NOTHING', names, names);
+END $$;
 CALL pg_temp.copy_rows('customers.lead_forms', '{workspace_id}');
 
 -- Customers: first the removed and the erased ones, which frees their document for another record.

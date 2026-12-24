@@ -7,6 +7,7 @@ use crate::application::ports::Member;
 use crate::application::scope::{READ_ALL_PERMISSION, Scope};
 use crate::enterprise::entities::{
     Activity, Address, Contact, ContactData, Deal, DealData, DealParty, LeadFormData, Property,
+    SITE_FORM_NOTICE,
 };
 use crate::enterprise::value_objects::{
     ContactProfile, ContactType, Email, LeadIntent, LeadSource, LegalBasis, MaritalStatus,
@@ -107,6 +108,9 @@ pub fn lead_form_data() -> LeadFormData {
         intent: LeadIntent::Buy,
         sites: vec![SiteAddress::parse("https://www.exemplo.com.br").unwrap()],
         consent_text: "Autorizo o contato.".into(),
+        notice: Some(SITE_FORM_NOTICE.into()),
+        policy_url: None,
+        policy_name: None,
         is_active: true,
     }
 }
