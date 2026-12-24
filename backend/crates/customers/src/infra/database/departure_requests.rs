@@ -35,6 +35,12 @@ pub fn name_context(request_id: Uuid) -> String {
     format!("customers.departure_request:{request_id}")
 }
 
+/// What is kept of a CPF or CNPJ after the term of the copy of the agency. Apart for each account.
+pub fn document_hash(encryption: &Encryption, workspace_id: Uuid, number: &str) -> Vec<u8> {
+    let context = format!("customers.departed_document:{workspace_id}");
+    encryption.fingerprint(&context, number)
+}
+
 /// The name the broker knows them by, and not one the agency wrote later.
 pub async fn name_for_the_broker(
     conn: &mut PgConnection,

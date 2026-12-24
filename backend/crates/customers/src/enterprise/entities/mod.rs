@@ -42,4 +42,4 @@ pub use ownership_request::{
     AgencyMember, OwnershipChange, OwnershipRequest, RequestSide, RequestStatus,
 };
 pub use stage::{Funnel, Stage};
-pub use waiting_term::WaitingTerm;
+pub use waiting_term::{WaitingTerm, found_since};

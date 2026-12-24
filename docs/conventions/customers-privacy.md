@@ -47,7 +47,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `erasure_request_emails` | nothing: only when an e-mail went out | no | no |
 | `owner_notices` (`customers-ownership.md`) | moves | the replaced name, WhatsApp and e-mail, and when | `previous_value` erased, also in the merged ones |
 | `departures` | nothing | no | no data of the customer |
-| `departure_contacts`, `departure_deals` | refused (409) while the customer is in a held deal | no | stay: ids, dates and state. `original_erased_at` says that the copy of the agency went by its term, and not because someone asked |
+| `departure_contacts`, `departure_deals` | refused (409) while the customer is in a held deal | no | stay: ids, dates and state. `original_erased_at` says that the copy of the agency went by its term, and not because someone asked. `document_hash`, a keyed hash of the CPF or CNPJ, only exists from then to the 90th day, and goes at once when they ask to be erased |
 | `departure_fields` | same | of a held customer, the value, in `kept_values`, when it is neither the current one nor already there; never the list, nor a word about a departure [to confirm: LGPD, art. 18, II] | deleted; a request about one item deletes only that line |
 | `departure_files` | same | no | deleted, also the lines of other customers that point to an erased file, or to one without a customer named in a deal the person is or was in. By the term of the copy of the agency, the ones without a customer named stay until everyone has the file |
 | `departure_follow_ups` | nothing | no | stay: ids |
