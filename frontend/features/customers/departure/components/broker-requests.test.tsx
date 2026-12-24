@@ -27,12 +27,14 @@ let sent: { id: unknown; body: unknown }[];
 let respond: () => Response | Promise<Response>;
 let reads: number;
 let erasures: { block?: string }[];
+let readsErasures: () => Response | undefined;
 
 beforeEach(() => {
   rows = [waiting];
   sent = [];
   reads = 0;
   erasures = [];
+  readsErasures = () => undefined;
   respond = () => {
     rows = rows.slice(1);
     return new HttpResponse(null, { status: 204 });
@@ -40,6 +42,8 @@ beforeEach(() => {
   server.use(
     http.get("*/api/member-departures", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 20, total: 0 } })),
     http.get("*/api/erasure-requests", ({ request }) => {
+      const failed = readsErasures();
+      if (failed) return failed;
       const isAsked = request.url.includes("contact_id=bia") && request.url.includes("status=open");
       return HttpResponse.json({ data: isAsked ? erasures : [], meta: { page: 1, per_page: 20, total: erasures.length } });
     }),
@@ -106,7 +110,7 @@ describe("what who left recorded for a customer", () => {
     await userEvent.type(form.getByLabelText("Senha atual"), "certa");
     await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(sent).toEqual([{ id: "pedido", body: { answer: "done", current_password: "certa" } }]);
+    expect(sent).toEqual([{ id: "pedido", body: { answer: "done", current_password: "certa", saw_held: place === "held" } }]);
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
     expect(screen.queryByText("Pedidos de clientes")).not.toBeInTheDocument();
   });
@@ -150,6 +154,60 @@ describe("what who left recorded for a customer", () => {
     // The other one is the X of the sheet.
     await userEvent.click(form.getAllByRole("button", { name: "Fechar" })[0]!);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("sends a removed customer to Clientes removidos when the open requests cannot be read", async () => {
+    rows = [{ ...waiting, place: "removed" }];
+    erasures = [{}];
+    readsErasures = () => new HttpResponse(null, { status: 500 });
+    open();
+    expect(await screen.findByRole("link", { name: "Abrir Clientes removidos" })).toBeInTheDocument();
+    expect(screen.getByText("Para atender, apague em Clientes removidos. Este pedido se encerra sozinho.")).toBeInTheDocument();
+  });
+
+  const moved = "A situação deste cliente mudou enquanto esta página estava aberta, e nada foi apagado. Leia de novo o que será apagado.";
+  const onlyCopy = /A cópia que ficou na imobiliária é apagada/;
+
+  it("asks for a new click when the hold ended before the yes", async () => {
+    rows = [{ ...waiting, place: "held" }];
+    open();
+    await press("Apagar dados: pedido de Bia I.");
+    const form = await sheet("Apagar os dados de Bia I.?");
+    respond = () => {
+      rows = [waiting];
+      return HttpResponse.json({ error: { code: "conflict", field: null, message: "" } }, { status: 409 });
+    };
+    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
+    expect((await form.findByText(moved)).closest("[tabindex='-1']")).toHaveFocus();
+    expect(form.getByText(onlyCopy)).toBeInTheDocument();
+    expect(form.getByLabelText("Senha atual")).toHaveValue("");
+    respond = () => {
+      rows = [];
+      return new HttpResponse(null, { status: 204 });
+    };
+    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sent.map(({ body }) => (body as { saw_held: boolean }).saw_held)).toEqual([true, false]);
+  });
+
+  it("says so also when the list is read again with the sheet open, and when it cannot be read", async () => {
+    rows = [{ ...waiting, place: "held" }];
+    const { client } = open();
+    await press("Apagar dados: pedido de Bia I.");
+    const form = await sheet("Apagar os dados de Bia I.?");
+    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    rows = [waiting];
+    await client.invalidateQueries({ queryKey: ["customers"] });
+    expect((await form.findByText(moved)).closest("[tabindex='-1']")).toHaveFocus();
+    expect(form.getByLabelText("Senha atual")).toHaveValue("");
+    expect(sent).toEqual([]);
+    respond = () => HttpResponse.json({ error: { code: "conflict", field: null, message: "" } }, { status: 409 });
+    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
+    expect(await form.findByText(/Não foi possível ver como ela ficou\. Feche e abra o pedido de novo\.$/)).toBeInTheDocument();
+    expect(form.queryByText(moved)).not.toBeInTheDocument();
   });
 
   it("offers only to close when somebody else answered with the sheet open", async () => {

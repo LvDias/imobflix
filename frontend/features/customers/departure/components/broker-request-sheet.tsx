@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -17,6 +17,7 @@ import { SheetClose } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
 import { text } from "@/features/customers/shared/schemas/text";
+import { ApiError } from "@/lib/api/client";
 import { useBrokerRequestWrites, type BrokerRequest } from "../api/use-record";
 import { UnsureFailure } from "./unsure-failure";
 
@@ -30,6 +31,8 @@ type Props = {
 };
 
 const unsure = "Não deu para confirmar se a resposta foi registrada. Confira na lista antes de tentar de novo.";
+const movedText = "A situação deste cliente mudou enquanto esta página estava aberta, e nada foi apagado. Leia de novo o que será apagado.";
+const unreadText = "A situação deste cliente mudou, e nada foi apagado. Não foi possível ver como ela ficou. Feche e abra o pedido de novo.";
 const words = {
   erase: { send: "Apagar dados", sending: "Apagando…", done: "Pedido para apagar aceito." },
   refuse: { send: "Recusar pedido", sending: "Recusando…", done: "Pedido recusado." },
@@ -84,6 +87,8 @@ function AnswerForm({ action, request, isOver, waitForAnswer, onDone }: Props) {
   const isLate = useLateFailure(unsure);
   const [failure, setFailure] = useState<Error>();
   const [isDone, setDone] = useState(false);
+  const [shown, setShown] = useState(request.place);
+  const [moved, setMoved] = useState<string>();
   const form = useForm({
     resolver: zodResolver(schemaOf(action)),
     defaultValues: { reason: "", current_password: "" },
@@ -91,21 +96,39 @@ function AnswerForm({ action, request, isOver, waitForAnswer, onDone }: Props) {
   const { errors, isDirty, isSubmitting } = form.formState;
   const password = useWatch({ control: form.control, name: "current_password" });
 
+  // The hold ended with the sheet open: another thing would be erased, so the person reads it and clicks again.
+  if (action === "erase" && shown !== request.place && !isOver && !isSubmitting && !isDone) {
+    setShown(request.place);
+    setMoved(movedText);
+  }
+  const { setValue } = form;
+  useEffect(() => {
+    if (moved) setValue("current_password", "");
+  }, [moved, setValue]);
+
   const submit = form.handleSubmit(async ({ reason, current_password }) => {
     setFailure(undefined);
+    setMoved(undefined);
     waitForAnswer(true);
     try {
       await answer(request.id, {
         answer: action === "refuse" ? "refused" : "done",
         ...(action === "refuse" && { reason }),
-        ...(action === "erase" && { current_password }),
+        ...(action === "erase" && { current_password, saw_held: request.place === "held" }),
       });
     } catch (error) {
       form.setValue("current_password", "");
       const isShown = showFieldFailure(form, error);
       // The request may be over, or the answer recorded and lost.
-      if (!isShown) void reload();
+      const isMoved = action === "erase" && error instanceof ApiError && error.detail?.code === "conflict";
+      if (isMoved) await reload();
+      else if (!isShown) void reload();
       if (isLate(error) || isShown) return;
+      if (isMoved) {
+        // The list read again takes the place of this text, unless it could not be read.
+        setMoved(unreadText);
+        return;
+      }
       if (error instanceof Error) setFailure(error);
       return;
     }
@@ -135,6 +158,11 @@ function AnswerForm({ action, request, isOver, waitForAnswer, onDone }: Props) {
   return (
     <form id={id} noValidate className="space-y-6" onSubmit={submit}>
       {failure && <UnsureFailure error={failure} unsure={unsure} />}
+      {moved && (
+        <div key={moved} ref={focusOnMount} tabIndex={-1}>
+          <FormAlert>{moved}</FormAlert>
+        </div>
+      )}
       <p id={`${id}-effect`} className="text-sm wrap-anywhere">
         <Effect action={action} request={request} />
       </p>
