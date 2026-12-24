@@ -279,9 +279,14 @@ async fn fill(pool: &PgPool, contact: &Contact, deal: &Deal) {
 
 async fn dump(pool: &PgPool, workspace_id: Uuid) -> String {
     let mut all = String::new();
-    for (table, _) in TREATED {
+    for (table, columns) in TREATED {
+        let filter = if columns.split(' ').any(|column| column == "workspace_id") {
+            "workspace_id = $1"
+        } else {
+            "$1::uuid IS NOT NULL"
+        };
         let rows: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT string_agg(t::text, ' ') FROM customers.{table} t WHERE workspace_id = $1"
+            "SELECT string_agg(t::text, ' ') FROM customers.{table} t WHERE {filter}"
         )))
         .bind(workspace_id)
         .fetch_one(pool)
