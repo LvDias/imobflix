@@ -3743,7 +3743,7 @@ export interface components {
             left_on: string;
             /** @description What to correct. */
             note?: string | null;
-            /** @description left: done erases only the copy of the agency. held: done erases everything. removed: erased in the list of the removed ones, which ends this request. */
+            /** @description left: done erases only the copy of the agency. held: done erases everything. removed: erased in the list of the removed ones, which ends this request; while a request of the agency to erase the whole customer is open, done erases everything here instead, with saw_held false. */
             place: components["schemas"]["CustomerPlaceDto"];
             /** Format: date */
             recorded_on: string;
@@ -8843,7 +8843,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: already answered, or a removed customer, erased in the list of the removed ones. conflict: the hold started or ended since the page was read (saw_held); nothing was erased nor answered, and the page reads it again */
+            /** @description refused, with the message to show: already answered, or a removed customer without an open request of the agency, erased in the list of the removed ones. conflict: the hold started or ended since the page was read (saw_held); nothing was erased nor answered, and the page reads it again */
             409: {
                 headers: {
                     [name: string]: unknown;
