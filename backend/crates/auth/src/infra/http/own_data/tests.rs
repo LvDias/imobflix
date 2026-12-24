@@ -658,7 +658,7 @@ async fn images_that_do_not_come_in_time_give_the_slot_back_and_do_not_count(poo
     let mut context = context(pool.clone());
     assert_eq!(
         context.config.limits.data_copy_images_within,
-        Duration::MINUTE
+        Duration::seconds(45)
     );
     context.config.limits.data_copy_images_within = Duration::milliseconds(200);
     context.storage = Arc::new(SilentStorage);

@@ -30,7 +30,7 @@ pub struct BodyLimits {
 impl Default for BodyLimits {
     fn default() -> Self {
         Self {
-            small_at_once: 10_000,
+            small_at_once: 2_000,
             large_at_once: 400,
             large_at_once_per_address: 30,
             seconds: 20,
@@ -199,9 +199,20 @@ async fn watch_the_body(
         .unwrap_or_else(PoisonError::into_inner)
         .take();
     match refused {
-        Some(refused) => refused.into_response(),
+        Some(refused) => with_cors_of(&response, refused.into_response()),
         None => response,
     }
+}
+
+/// The form of a site reads the body after it knows the site, so its answer already says which
+/// one may read it.
+fn with_cors_of(answer: &Response, mut refused: Response) -> Response {
+    for name in [header::ACCESS_CONTROL_ALLOW_ORIGIN, header::VARY] {
+        for value in answer.headers().get_all(&name) {
+            refused.headers_mut().append(&name, value.clone());
+        }
+    }
+    refused
 }
 
 type Refusal = Arc<Mutex<Option<UseCaseError>>>;

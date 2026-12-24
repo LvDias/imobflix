@@ -260,6 +260,92 @@ async fn every_route_that_takes_a_body_has_the_limits(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn each_address_has_places_of_its_own(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let auth = auth_context(
+        pool.clone(),
+        Arc::new(InMemoryEmailGateway::default()),
+        Arc::new(InMemoryWhatsAppGateway::default()),
+    );
+    let limits = BodyLimits {
+        large_at_once_per_address: 1,
+        ..BodyLimits::default()
+    };
+    let router = router_with_limits(pool, auth, UploadLimits::default(), limits);
+    let sign_in = |last: u8, body: Body| {
+        Request::post("/api/sign-in")
+            .header("content-type", "application/json")
+            .header("sec-fetch-site", "same-origin")
+            .extension(ConnectInfo(SocketAddr::from(([203, 0, 113, last], 443))))
+            .body(body)
+            .unwrap()
+    };
+    let without_end = Body::from_stream(pending::<Result<Bytes, std::io::Error>>());
+
+    let sending = started(&router, sign_in(1, without_end)).await;
+    let wait = Some("30".to_owned());
+    let of_another = answer(&router, sign_in(2, Body::from("{}"))).await;
+    assert_eq!(of_another, (422, None));
+    let of_the_same = answer(&router, sign_in(1, Body::from("{}"))).await;
+    assert_eq!(of_the_same, (429, wait));
+    sending.abort();
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_site_of_a_form_can_read_a_refusal_and_another_site_cannot(pool: PgPool) {
+    const SITE: &str = "https://www.exemplo.com.br";
+    migrate(&pool).await.unwrap();
+    let open = router(pool.clone());
+    let ana = Person::ana(&pool).await.sign_in(&open).await;
+    let form = super::site_forms::create_form(&open, &ana).await;
+    let uri = |key: &str| format!("/api/public/lead-forms/{key}/leads");
+    let known = uri(form["key"].as_str().unwrap());
+    let unknown = uri(&Uuid::now_v7().to_string());
+    let short = BodyLimits {
+        seconds: 1,
+        ..BodyLimits::default()
+    };
+    let no_large = BodyLimits {
+        large_at_once: 0,
+        ..BodyLimits::default()
+    };
+    let none_per_address = BodyLimits {
+        large_at_once_per_address: 0,
+        ..BodyLimits::default()
+    };
+    for (limits, expected) in [(short, 408), (none_per_address, 429), (no_large, 503)] {
+        let auth = auth_context(
+            pool.clone(),
+            Arc::new(InMemoryEmailGateway::default()),
+            Arc::new(InMemoryWhatsAppGateway::default()),
+        );
+        let router = router_with_limits(pool.clone(), auth, UploadLimits::default(), limits);
+        for (uri, origin, allowed) in [
+            (&known, SITE, true),
+            (&known, "https://outro.example", false),
+            (&unknown, SITE, false),
+        ] {
+            let request = Request::post(uri)
+                .header("content-type", "application/json")
+                .header("sec-fetch-site", "cross-site")
+                .header("origin", origin)
+                .extension(ConnectInfo(SocketAddr::from(([192, 0, 2, 1], 443))))
+                .body(Body::from_stream(pending::<Result<Bytes, std::io::Error>>()))
+                .unwrap();
+            let refused = router.clone().oneshot(request).await.unwrap();
+            assert_eq!(refused.status(), expected, "{origin}");
+            let headers = refused.headers();
+            let reader = headers.get(header::ACCESS_CONTROL_ALLOW_ORIGIN);
+            assert_eq!(
+                reader.map(|value| value.to_str().unwrap()),
+                allowed.then_some(SITE)
+            );
+            assert_eq!(headers.contains_key(header::VARY), allowed);
+        }
+    }
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_refusal_that_does_not_need_the_body_comes_before_its_limits(pool: PgPool) {
     migrate(&pool).await.unwrap();
     let auth = auth_context(

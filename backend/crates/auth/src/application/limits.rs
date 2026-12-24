@@ -65,7 +65,7 @@ impl Default for AuthLimits {
             ),
             reveals_per_user: RateLimit::rolling("reveals_per_user", 30, Duration::HOUR),
             data_copies_per_user: RateLimit::daily("data_copies_per_user", 3),
-            data_copy_images_within: Duration::MINUTE,
+            data_copy_images_within: Duration::seconds(45),
             recovery_emails_per_email: RateLimit::rolling(
                 "recovery_emails_per_email",
                 3,

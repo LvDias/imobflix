@@ -38,8 +38,9 @@ Error types live only in `shared_kernel`, built with `thiserror`. The API respon
 Bodies (`app/src/bodies.rs`), for every route, also the ones that enter later:
 
 - 256 KB, unless the route sets its own `DefaultBodyLimit`: the files, the form of a site (16 KB) and the confirmation of a statement (2 MB). A longer one answers 422.
-- 20 seconds from the first to the last byte. The files, and the confirmation of a statement, have `FILE_UPLOAD_SECONDS` and a place in `FILE_ROUTES` instead.
-- A small body, up to 16 KB with `Content-Length`: 10,000 at the same time in the API. A larger one, or one that does not say its size: 30 per IP address (429 `rate_limited`) and 400 in all.
+- 20 seconds from the arrival of the request to the last byte. The files, and the confirmation of a statement, have `FILE_UPLOAD_SECONDS` and a place in `FILE_ROUTES` instead.
+- A small body, up to 16 KB with `Content-Length`: 2,000 at the same time in the API. A larger one, or one that does not say its size: 30 per IP address (429 `rate_limited`) and 400 in all.
+- A refusal by these limits keeps the CORS headers of the route, so the site of a form can read it.
 - The place is held only until the body arrived. A refusal that does not need the body, like 401, comes first.
 - The requests that the tools of the assistant make inside the API are not counted: the question already was.
 
