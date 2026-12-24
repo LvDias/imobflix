@@ -646,6 +646,7 @@ fn openapi_documents_every_route() {
         "/api/deals/{id}/possible-duplicate",
         "/api/contacts/{id}/consents",
         "/api/contacts/{id}/merge",
+        "/api/contacts/{id}/merge-comparison",
         "/api/contacts/{id}/exports",
         "/api/contacts/{id}/anonymize",
     ] {

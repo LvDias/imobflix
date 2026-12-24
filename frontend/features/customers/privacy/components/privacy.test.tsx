@@ -10,7 +10,7 @@ import type { Person } from "@/features/customers/shared/components/privacy-slot
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
-import { useComparison, type Contact } from "../api/use-privacy";
+import { useComparison, type Contact, type DifferentField } from "../api/use-privacy";
 import { ErasureWatch } from "./erasure-watch";
 import { mergeRows } from "./merge-rows";
 import { PrivacyActions } from "./privacy-actions";
@@ -54,6 +54,7 @@ const page = (data: unknown[], total = data.length) =>
 
 let people: Record<string, Contact>;
 let sent: unknown[];
+let different: DifferentField[];
 let preview: components["schemas"]["SharedDealDto"][];
 
 function Actions({ start }: { start?: Person }) {
@@ -90,6 +91,7 @@ beforeEach(() => {
   route.path = "/";
   people = { [bia.id]: bia, [beatriz.id]: beatriz };
   sent = [];
+  different = [];
   preview = [];
   server.use(
     http.get("*/api/me", () => HttpResponse.json({ data: { id: "pessoa-ana", workspace: { id: "conta" } } })),
@@ -100,6 +102,7 @@ beforeEach(() => {
     }),
     http.get("*/api/deals", ({ request }) => page([], request.url.includes(bia.id) ? 2 : 1)),
     http.get("*/api/contact-documents", () => HttpResponse.json({ data: [] })),
+    http.post("*/api/contacts/:id/merge-comparison", () => HttpResponse.json({ data: { different } })),
     http.post("*/api/contacts/:id/merge", async ({ request, params }) => {
       sent.push([params.id, await request.json()]);
       return HttpResponse.json({ data: { id: params.id, version: 9 } });
@@ -115,8 +118,8 @@ beforeEach(() => {
 });
 
 describe("what a merge keeps", () => {
-  const outcome = (kept: Partial<Contact>, discarded: Partial<Contact>, label: string) => {
-    const row = mergeRows({ ...bia, ...kept }, { ...bia, ...discarded }).find((row) => row.label === label);
+  const outcome = (kept: Partial<Contact>, discarded: Partial<Contact>, label: string, different?: DifferentField[]) => {
+    const row = mergeRows({ ...bia, ...kept }, { ...bia, ...discarded }, different).find((row) => row.label === label);
     if (!row) return undefined;
     const { container, unmount } = renderSignedIn(
       <>
@@ -157,6 +160,41 @@ describe("what a merge keeps", () => {
     expect(outcome({}, { document: { type: "cpf", ending: "30" } }, "CPF ou CNPJ")?.[1]).toMatch(
       /É diferente no outro cadastro.*30.*não dá para unir/,
     );
+  });
+});
+
+describe("documents that look the same", () => {
+  const rows = (kept: Partial<Contact>, discarded: Partial<Contact>, different?: DifferentField[]) =>
+    mergeRows({ ...bia, ...kept }, { ...bia, ...discarded }, different);
+
+  it.each([
+    ["the same ending", { ending: "67" }, null, "Será descartado: RG diferente, com o mesmo final"],
+    ["too short for an ending", {}, null, "Será descartado: RG diferente"],
+    ["the issuer only in the other", { ending: "67" }, "SSP-GO", "Será descartado: RG diferente, com o mesmo final · SSP-GO"],
+  ])("says that another RG is lost: %s", (_, rg, rg_issuer, outcome) => {
+    const row = rows({ rg }, { rg, rg_issuer }, ["rg"]).find(({ label }) => label === "RG");
+    expect(row).toMatchObject({ outcome, isLost: true });
+  });
+
+  it("completes the issuer when the RG is the same", () => {
+    const rg = { ending: "67" };
+    const row = rows({ rg }, { rg, rg_issuer: "SSP-GO" }, []).find(({ label }) => label === "RG");
+    expect(row).toMatchObject({ outcome: "Completado com o outro cadastro", isLost: false });
+  });
+
+  it.each([null, "SSP-GO"])("does not say that the RG stays when nobody compared it, issuer %s", (rg_issuer) => {
+    const rg = { ending: "67" };
+    const row = rows({ rg }, { rg, rg_issuer }).find(({ label }) => label === "RG");
+    const outcome =
+      "Só comparamos o final. Se os números forem diferentes, o do outro cadastro será descartado.";
+    expect(row).toMatchObject({ outcome, isLost: true });
+  });
+
+  it("warns that another CPF does not merge", () => {
+    const unknown = rows({}, {}).find(({ label }) => label === "CPF ou CNPJ");
+    expect(unknown?.outcome).toBe("Só comparamos o final. Se os números forem diferentes, não dá para unir.");
+    const row = rows({}, {}, ["document"]).find(({ label }) => label === "CPF ou CNPJ");
+    expect(row?.outcome).toBe("É diferente no outro cadastro, com o mesmo final. Assim não dá para unir.");
   });
 });
 
@@ -268,11 +306,14 @@ describe("merging", () => {
       origin: { ownership: owner_id ? ("broker" as const) : ("agency" as const), owner_id, changed_by_others: [] },
     });
     people = { [bia.id]: { ...bia, ...from("caio") }, [beatriz.id]: { ...beatriz, ...from(null) } };
+    const asked = vi.fn();
+    server.use(http.post("*/api/contacts/:id/merge-comparison", () => void asked()));
     open(beatriz, "agency");
     const title = "Estes cadastros têm origens diferentes e não podem ser unidos.";
     expect(await screen.findByRole("heading", { name: title })).toHaveFocus();
     expect(await screen.findByText("Bia Inventada: trazido por Caio Teste.")).toBeInTheDocument();
     expect(screen.getByText("Beatriz Inventada: da imobiliária.")).toBeInTheDocument();
+    expect(asked).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Unir cadastros" })).not.toBeInTheDocument();
     await press("Voltar");
     expect(screen.getByRole("heading", { name: "Quem é a mesma pessoa?" })).toHaveFocus();
@@ -346,6 +387,41 @@ describe("merging", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     await confirm();
     await waitFor(() => expect(sent).toEqual([[bia.id, { version: 3, other_id: beatriz.id, other_version: 8 }]]));
+  });
+
+  it("asks the API, with the versions shown, whether the documents are the same", async () => {
+    const asked = vi.fn();
+    const rg = { ending: "67" };
+    people = { [bia.id]: { ...bia, rg }, [beatriz.id]: { ...beatriz, rg } };
+    server.use(
+      http.post("*/api/contacts/:id/merge-comparison", async ({ request, params }) => {
+        asked(params.id, await request.json());
+        return HttpResponse.json({ data: { different: ["rg"] } });
+      }),
+    );
+    open(beatriz);
+    expect(await screen.findByText("Será descartado: RG diferente, com o mesmo final")).toBeInTheDocument();
+    expect(asked).toHaveBeenCalledWith(bia.id, { version: 3, other_id: beatriz.id, other_version: 7 });
+  });
+
+  it("does not ask for who cannot read documents, and still merges", async () => {
+    const asked = vi.fn();
+    const rg = { ending: "67" };
+    people = { [bia.id]: { ...bia, rg }, [beatriz.id]: { ...beatriz, rg } };
+    server.use(http.post("*/api/contacts/:id/merge-comparison", () => void asked()));
+    renderSignedIn(<Actions start={beatriz} />, ["customer:read", "customer:write", "customer:manage"]);
+    expect(await screen.findByText(/^Só comparamos o final\. .* o do outro cadastro será descartado\.$/)).toBeInTheDocument();
+    await confirm();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("shows no result when the documents could not be compared", async () => {
+    server.use(http.post("*/api/contacts/:id/merge-comparison", () => refuse(500)));
+    open(beatriz);
+    expect(await screen.findByText("Não foi possível comparar os cadastros.")).toBeInTheDocument();
+    expect(screen.queryByText("Fica como está")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Unir cadastros" })).not.toBeInTheDocument();
   });
 
   it("names the deal where one buys and the other sells", async () => {
@@ -651,7 +727,7 @@ describe("who left while it was being sent", () => {
     </>
   );
   function ShowsBeatriz() {
-    return <p>{useComparison(bia.id, beatriz.id).data?.[1].contact.name}</p>;
+    return <p>{useComparison(bia.id, beatriz.id).data?.compared[1].contact.name}</p>;
   }
 
   it("gets the confirmation also when the next page shows the person", async () => {

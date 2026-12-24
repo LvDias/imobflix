@@ -185,6 +185,7 @@ test("each broker sees only their own customers, in lists, counts, searches and 
         [404, "POST", `${contact}/restore-data`, { version: 1, block: "address" }],
         [404, "POST", `${contact}/merge`, { version: 1, other_id: own.contact, other_version: 1 }],
         [404, "POST", `/contacts/${own.contact}/merge`, { version: 1, other_id: ids.contact, other_version: 1 }],
+        [404, "POST", `/contacts/${own.contact}/merge-comparison`, { version: 1, other_id: ids.contact, other_version: 1 }],
         [404, "PATCH", deal, { version: 1, description: "Trocado" }],
         [404, "PATCH", `${deal}/labels`, { add: [], remove: [label.id] }],
         [404, "POST", `${deal}/place`, { version: 1, stage_id: stage.id, place: "first" }],
