@@ -54,6 +54,17 @@ pub(super) async fn agency(pool: &PgPool) -> (Uuid, [Person; 3]) {
         .await
         .unwrap();
     }
+    // As the acceptance of the invitation does; the owner accepts nothing.
+    sqlx::query(
+        "INSERT INTO auth.rule_acceptances (id, workspace_id, member_id, workspace_name, \
+         text_version, hold_days, accepted_at) \
+         SELECT gen_random_uuid(), $1, id, 'Imobiliária Inventada', 1, 90, '2026-01-01' \
+         FROM auth.members WHERE workspace_id = $1 AND role <> 'owner'",
+    )
+    .bind(workspace_id)
+    .execute(pool)
+    .await
+    .unwrap();
     (workspace_id, people)
 }
 

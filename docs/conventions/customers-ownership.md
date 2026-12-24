@@ -187,7 +187,7 @@ With a row there, keep the new indexes or restore the backup made before the dep
 
 - What goes, waits or stays is decided in `enterprise/entities/departure.rs`, and `usecases/departure::Plan` puts a whole account together. The departure itself must use the same two, so that it does what was shown.
 - One `REPEATABLE READ` transaction reads everything. `version` is a hash of it, with the day and the days accepted.
-- `held_until` counts from the rule this person accepted, never from the one the agency has now.
+- `held_until` counts from the rule this person accepted, never from the one the agency has now. A held deal always has it (CHECK): without an acceptance on record, which no path of the API allows, the whole departure is refused (409) and nothing changes.
 - The person is never told what they could not already see: a deal they do not open has no title, and what stays without them seeing it is left out.
 - Without `customer:read_all`, a deal the person does not open is not counted nor listed among those that go: a count would already say that a colleague has a deal with their customer.
 - **Known limit:** `version` also changes when a deal the person does not open changes, or when a colleague attaches a file to it or to the customer. It says neither which nor what, and confirming the departure needs it.

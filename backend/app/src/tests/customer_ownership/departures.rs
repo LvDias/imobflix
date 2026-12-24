@@ -2276,6 +2276,45 @@ async fn a_held_customer_leaves_with_the_last_deal_and_the_one_of_the_agency_nev
 }
 
 #[sqlx::test(migrations = false)]
+async fn nobody_leaves_without_the_acceptance_that_gives_the_term(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [_, bia, caio]) = agency(&pool).await;
+    let of_bia = bia.sign_in(&router).await;
+    let of_caio = caio.sign_in(&router).await;
+    let held = register(&router, &of_bia, "Cliente retido", Some("me")).await;
+    let sale = closing_questions::sale_of(&router, &of_bia, held).await;
+    let proposal = json!({
+        "deal_id": sale, "kind": "proposal", "occurred_at": "2026-12-20T12:00:00Z", "text": "x",
+    });
+    create(&router, &of_bia, "/api/activities", proposal).await;
+    sqlx::query("DELETE FROM auth.rule_acceptances")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let mine = preview(&router, &of_bia, "").await;
+    assert_eq!(
+        (&mine["hold_days"], &mine["held_until"]),
+        (&Value::Null, &Value::Null)
+    );
+    let before = snapshot(&pool).await;
+    let bia_id = member_of(&pool, &bia).await;
+    let others = preview(&router, &of_caio, "").await;
+    let caio_id = member_of(&pool, &caio).await;
+    for (person, member_id, preview) in [(&bia, bia_id, &mine), (&caio, caio_id, &others)] {
+        let refused = leave(&app, workspace_id, person, member_id, version(preview)).await;
+        assert!(
+            matches!(refused, Err(UseCaseError::Refused(_))),
+            "{refused:?}"
+        );
+    }
+    assert_eq!(snapshot(&pool).await, before);
+    let departures = "SELECT count(*)::text FROM customers.departures";
+    assert_eq!(text(&pool, departures).await, "0");
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_hold_ends_the_day_after_the_term_and_a_deal_closed_in_time_stays(pool: PgPool) {
     let app = app_role_pool(&pool).await;
     let router = router(app.clone());

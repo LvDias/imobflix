@@ -77,6 +77,10 @@ pub async fn depart(
     if version_of(&confirmed, hold_days, today) != version {
         return Err(UseCaseError::Conflict("departure".into()));
     }
+    // Only by a write outside the API: nobody but the owner, who never leaves, enters without it.
+    let hold_days = hold_days.ok_or_else(|| {
+        UseCaseError::Refused("Falta o aceite da regra da imobiliária, que dá o prazo.".into())
+    })?;
     // Who removes someone may see more than they do: what goes is what they could open.
     let own = Scope::of_member(workspace_id, member);
     let plan = Plan::new(read_snapshot(conn, own, leaver, None).await?, today);
@@ -109,7 +113,7 @@ pub async fn depart(
     insert_fields(conn, departure, &fields).await?;
     insert_files(conn, departure, &files).await?;
     insert_follow_ups(conn, departure, leaver, &mine).await?;
-    let held_until = hold_days.map(|days| today + Duration::days(days));
+    let held_until = today + Duration::days(hold_days);
     let left_deals = insert_deals(conn, departure, &plan, held_until).await?;
 
     for (sql, ids) in [
@@ -381,7 +385,7 @@ async fn insert_deals(
     conn: &mut PgConnection,
     (workspace_id, departure_id): Departure,
     plan: &Plan,
-    held_until: Option<Date>,
+    held_until: Date,
 ) -> Result<Vec<Uuid>, UseCaseError> {
     let none: &[HoldFact] = &[];
     let mut left = Vec::new();
@@ -410,7 +414,7 @@ async fn insert_deals(
         .bind(deal.is_seen)
         .bind(is_held_by(HoldReason::Proposal))
         .bind(is_held_by(HoldReason::Documentation))
-        .bind(held_until.filter(|_| status == "held"))
+        .bind((status == "held").then_some(held_until))
         .bind(deal.at_departure.is_main_customer_of_the_broker)
         .execute(&mut *conn)
         .await?;
