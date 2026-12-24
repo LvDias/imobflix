@@ -176,6 +176,27 @@ describe("the departures of the person", () => {
     expect(search).toHaveFocus();
   });
 
+  it("takes the focus again when the commission changes a second time with the question open", async () => {
+    deals = [{ ...held, commission }];
+    const { client } = openMine();
+    const change = async (id: string, amount_cents: number) => {
+      await press("Aceitar: comissão de Bia I.");
+      const question = await screen.findByRole("alertdialog");
+      await waitFor(() => expect(question).toContainElement(document.activeElement as HTMLElement));
+      deals = [{ ...held, commission: { ...commission, id, value: { amount_cents, percentage: null } } }];
+      await act(() => client.refetchQueries({ queryKey: ["customers", "departure-record"] }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      return screen.getByText("A comissão mudou. Confira e responda de novo.");
+    };
+    const first = await change("segunda", 100_000);
+    expect(first.closest("[tabindex='-1']")).toHaveFocus();
+    const second = await change("terceira", 200_000);
+    expect(second).not.toBe(first);
+    expect(second.closest("[tabindex='-1']")).toHaveFocus();
+    expect(sent).toEqual([]);
+  });
+
   it("keeps the contest of another deal open when an answer is late", async () => {
     deals = [held, lost];
     const release = holdPost("contest");
