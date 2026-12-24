@@ -49,6 +49,7 @@ Changing book or period keeps focus on the control and announces "Mostrando {mê
 | < md | Resumo, Lançamentos, Cobranças, **Mais** | the others |
 | ≥ md | Resumo, Lançamentos, Fluxo de caixa, Cartões, Cobranças, Metas, **Mais** | Dívidas, Patrimônio, Conciliação, Comissões, Importar extrato, Ajustes |
 
+- Below md, "Mais" shows only the word, without the icon, so that "Cobranças (12)" fits at 360 px.
 - "Mais" is a button (`aria-haspopup="dialog"`, accessible name "Mais em Financeiro") that opens a `Sheet`: from the bottom on the phone, from the right from md. Rows of 48 px, icon and label. When the open page is inside it, "Mais" gets the active look.
 - Counters, as text after the label: "Cobranças (3)" for charges in Avisar or Atrasado in the open book; "Comissões (1)" for those to review plus pending issues. Zero shows no counter. The accessible name says "Cobranças, 3 para ver".
 - Cobranças counts only active charges with notices on (criterion 49). The same number, for all books, goes beside "Financeiro" in the app navigation.

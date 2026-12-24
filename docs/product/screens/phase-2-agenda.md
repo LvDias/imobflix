@@ -40,7 +40,7 @@ A past date is accepted, with the note "Esta data já passou. O follow-up vai ap
 
 **States.** Loading: 6 rows. Empty: icon `CalendarCheck`, "Nenhum follow-up", "Crie um para não esquecer a próxima conversa.", "Novo follow-up". **No customer at all:** "Comece pelo primeiro cliente", "Um follow-up é sempre de um cliente.", "Cadastrar cliente" → `/clientes?novo=1`. Error: "Não foi possível carregar sua agenda.".
 
-**In the follow-up form,** "Nenhum cliente encontrado." is followed by "Cadastre em Clientes antes." with a link to `/clientes?novo=1`; with something typed, leaving asks first. While the deals of the customer load, "Negócio (opcional)" shows "Carregando…", is not the answer "Nenhum", and saving waits for them. If they fail, the message below the field says so and saving without a deal is allowed.
+**In the follow-up form,** "Nenhum cliente encontrado." is followed by "Cadastre em Clientes antes." with a link to `/clientes?novo=1` that opens in a new tab, and says so in its accessible name, so that nothing typed is lost. While the deals of the customer load, "Negócio (opcional)" shows "Carregando…", is not the answer "Nenhum", and saving waits for them. If they fail, the message below the field says so and saving without a deal is allowed.
 
 ## Início (`/`)
 
