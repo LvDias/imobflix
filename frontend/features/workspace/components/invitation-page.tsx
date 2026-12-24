@@ -65,7 +65,7 @@ export function InvitationPage() {
     const Content = { signed_out: SignedOut, recipient: Recipient, other_email: OtherEmail }[invitation.data.viewer];
     return (
       <div key={invitation.data.viewer} className="space-y-6">
-        <Content invitation={invitation.data} onChanged={() => void invitation.refetch()} />
+        <Content invitation={invitation.data} onChanged={() => invitation.refetch()} />
       </div>
     );
   }
@@ -93,7 +93,10 @@ export function InvitationPage() {
   );
 }
 
-type ContentProps = { invitation: OpenedInvitation; onChanged: () => void };
+type ContentProps = { invitation: OpenedInvitation; onChanged: () => Promise<{ isSuccess: boolean }> };
+
+const conflictCode = (error: unknown) =>
+  error instanceof ApiError && error.status === 409 ? (error.detail?.code ?? "conflict") : undefined;
 
 function SignedOut({ invitation }: ContentProps) {
   return (
@@ -130,10 +133,15 @@ function Recipient({ invitation, onChanged }: ContentProps) {
   const { data: user, refetch } = useCurrentUser();
   const accept = useAcceptInvitation();
   const dismiss = useDismissInvitation();
-  const busy = accept.isPending || accept.isSuccess || dismiss.isPending || dismiss.isSuccess;
-  const joined = accept.error instanceof ApiError && accept.error.status === 409 && accept.error.detail?.code !== "refused";
-  const error = accept.error ?? dismiss.error;
-  const consent = useRuleConsent(invitation.rule);
+  // Another invitation took the place of this one: what had been asked of the first was not done.
+  const [notDone, setNotDone] = useState<"aceito" | "recusado">();
+  const [reading, setReading] = useState(false);
+  const accepting = accept.isPending || accept.isSuccess || reading;
+  const busy = accepting || dismiss.isPending || (dismiss.isSuccess && !dismiss.data);
+  const code = conflictCode(accept.error);
+  const joined = code !== undefined && code !== "refused" && code !== "invitation_changed";
+  const error = reading ? null : (accept.error ?? dismiss.error);
+  const consent = useRuleConsent(invitation.rule, invitation.id);
 
   // As the page opened: joining adds one, and a later read of the person would count it.
   const [hasOtherAccounts] = useState(Boolean(user?.workspace || user?.workspaces?.length));
@@ -156,15 +164,24 @@ function Recipient({ invitation, onChanged }: ContentProps) {
     const answer = consent.answer();
     if (answer === null) return;
     dismiss.reset();
-    accept.mutate(answer, {
+    setNotDone(undefined);
+    accept.mutate({ invitation_id: invitation.id, rule: answer }, {
       onSuccess: ({ name, role }) => {
         if (hasOtherAccounts) return void refetch();
         replaceDocument(role === "broker" ? profilePath : "/", `Agora você participa da conta ${name}.`);
       },
-      onError: (failure) => {
+      onError: async (failure) => {
+        if (conflictCode(failure) === "invitation_changed") {
+          setReading(true);
+          const { isSuccess } = await onChanged();
+          setReading(false);
+          if (!isSuccess) return;
+          accept.reset();
+          return setNotDone("aceito");
+        }
         if (ruleChanged(failure)) consent.untick();
         if (ruleChanged(failure) || (failure instanceof ApiError && (failure.status === 403 || failure.status === 404))) {
-          onChanged();
+          void onChanged();
         }
       },
     });
@@ -172,7 +189,10 @@ function Recipient({ invitation, onChanged }: ContentProps) {
   const leave = () => {
     if (busy) return;
     accept.reset();
-    dismiss.mutate(undefined, { onSuccess: () => replaceDocument("/") });
+    setNotDone(undefined);
+    dismiss.mutate(invitation.id, {
+      onSuccess: (other) => (other ? setNotDone("recusado") : replaceDocument("/")),
+    });
   };
 
   return (
@@ -188,10 +208,20 @@ function Recipient({ invitation, onChanged }: ContentProps) {
           continuam na conta.
         </p>
       )}
-      {(consent.changed || ruleChanged(error)) && (
-        <div key={accept.submittedAt} ref={focusOnMount} tabIndex={-1}>
-          <FormAlert>{ruleChangedText}</FormAlert>
+      {notDone ? (
+        <div key={invitation.id} ref={focusOnMount} tabIndex={-1} className="wrap-anywhere">
+          <FormAlert>
+            Nada foi {notDone}. Você abriu outro convite neste navegador, e esta página agora mostra o da conta{" "}
+            {invitation.workspace_name}. Para {notDone === "aceito" ? "aceitar" : "recusar"} o anterior, abra o link
+            dele de novo.
+          </FormAlert>
         </div>
+      ) : (
+        (consent.changed || ruleChanged(error)) && (
+          <div key={accept.submittedAt} ref={focusOnMount} tabIndex={-1}>
+            <FormAlert>{ruleChangedText}</FormAlert>
+          </div>
+        )
       )}
       {invitation.rule && (
         <RuleConsent terms={invitation.rule} missingText="Marque a caixa para aceitar o convite." box={consent.box} />
@@ -211,7 +241,7 @@ function Recipient({ invitation, onChanged }: ContentProps) {
         <div className="space-y-3">
           {consent.readable && (
             <Button className="h-11 w-full" aria-disabled={busy} onClick={join}>
-              {accept.isPending || accept.isSuccess ? "Aceitando…" : "Aceitar convite"}
+              {accepting ? "Aceitando…" : "Aceitar convite"}
             </Button>
           )}
           <Button variant="outline" className="h-11 w-full" aria-disabled={busy} onClick={leave}>

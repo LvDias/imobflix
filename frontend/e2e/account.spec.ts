@@ -16,6 +16,7 @@ async function serve(context: BrowserContext, start: { active?: string | null; m
     mine: start.mine ?? [first, second, third],
     seen: [] as { method: string; path: string; shown: string | undefined; accepted: boolean }[],
     created: [] as { account: string; name: string }[],
+    kept: { id: id("e1"), workspace_name: second.name },
   };
   const refuse = (status: number, code: string) => ({ status, json: { error: { code, message: "Erro", field: null } } });
   await context.route("**/api/**", async (route) => {
@@ -35,13 +36,17 @@ async function serve(context: BrowserContext, start: { active?: string | null; m
     }
     if (path === "opened-invitation") {
       if (session.mine.some((account) => account.id === id("b8"))) return route.fulfill(refuse(409, "conflict"));
+      if (method === "POST" && request.postDataJSON().token === "outro") {
+        session.kept = { id: id("e2"), workspace_name: "Conta Oito" };
+      }
       return route.fulfill({
-        json: { data: { workspace_name: second.name, workspace_kind: "individual", role: "assistant", viewer: "recipient" } },
+        json: { data: { ...session.kept, workspace_kind: "individual", role: "assistant", viewer: "recipient" } },
       });
     }
     if (path === "opened-invitation/accept") {
       if (session.mine.some((account) => account.id === id("b8"))) return route.fulfill(refuse(409, "conflict"));
-      const joined = { id: id("b8"), name: second.name, kind: "individual", role: "assistant" } as const;
+      if (request.postDataJSON().invitation_id !== session.kept.id) return route.fulfill(refuse(409, "invitation_changed"));
+      const joined = { id: id("b8"), name: session.kept.workspace_name, kind: "individual", role: "assistant" } as const;
       session.mine = [...session.mine, joined];
       return route.fulfill({ json: { data: { id: joined.id, name: joined.name, role: joined.role } } });
     }
@@ -458,6 +463,27 @@ test("an accepted invitation says so in a second tab, after a reload and from it
   expect(session.mine).toHaveLength(2);
   expect(session.active).toBe(first.id);
 });
+
+for (const [answer, start] of [
+  ["Aceitar convite", "Nada foi aceito."],
+  ["Agora não", "Nada foi recusado."],
+] as const) {
+  test(`${answer} in a tab left behind by another invitation does nothing to either`, async ({ page, context }) => {
+    const session = await serve(context, { mine: [first] });
+    await open(page, "/convite#token=primeiro", 360);
+    await expect(title(page, `Convite para ${second.name}`)).toBeVisible();
+    const other = await context.newPage();
+    await open(other, "/convite#token=outro");
+    await expect(title(other, "Convite para Conta Oito")).toBeVisible();
+    await page.getByRole("button", { name: answer }).click();
+    await expect(page.getByRole("alert").filter({ hasText: start })).toContainText("agora mostra o da conta Conta Oito.");
+    await expect(title(page, "Convite para Conta Oito")).toBeVisible();
+    expect(session.mine).toHaveLength(1);
+    await other.getByRole("button", { name: "Aceitar convite" }).click();
+    await expect(title(other, "Convite aceito")).toBeVisible();
+    await expect(other.getByText("Conta Oito")).toBeVisible();
+  });
+}
 
 test("the new account is left for later by keyboard at 320x256", async ({ page, context }) => {
   await serve(context, { mine: [first], agencies: true });
