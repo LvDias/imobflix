@@ -2,6 +2,12 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-24 — The site does not wait for the API in a deploy
+
+**Decided by the Maestro, after measuring; reversible:**
+
+- **`imobflix-web` has no `depends_on` of `imobflix-api` in `compose.prod.yml`.** Compose stops both old containers before it starts the new ones, so the new site never met the old API in the measure. Updating from `c08d77e5`, with invented data and Caddy up, the site was down for about 1 second without the wait and 6 to 7 seconds with it; the API, 1.3 seconds in both. If the new API never becomes healthy, without the wait the site opens and says that the problem is ours; with it, everybody gets an empty 502. Measured with `docker compose`, not in EasyPanel.
+
 ## 2026-12-23 — Chat with Claude: how long the spend keeps the login
 
 **Decided by Luan; the legal reading still confirms the period:**
