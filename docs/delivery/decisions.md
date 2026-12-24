@@ -133,6 +133,14 @@ Requests to change who brought a customer (T5b), proposed by the developer and *
 - **Known limit:** a request made by the agency that is cancelled with nobody named, while the customer is still there, lets the broker deduce that the document is repeated in a customer they do not see. Any refusal without an author would say the same. Accepted by the security review: the broker cannot provoke it, and learns only that another record has a CPF they already have.
 - **For T6:** the departure of a broker cancels the open requests in which they are one of the sides, and accepting checks again that the broker is still active. The screen needs a state for a member who is no longer in the list: today the question before accepting keeps loading forever. `owner_notices` enters the departure: decide whether the old value goes with the broker, and leave none readable in the account after the 30 days of its copy.
 
+## 2026-12-23 — Referral and reviews
+
+Assumed by Maestro, Luan may revisit. The spec is `docs/product/referral-and-reviews.md`.
+
+- **Two small starts:** "Indicado por" on the customer and on the property, and a private review by the customer after a closed deal. No amount, no payment and nothing public.
+- **Who referred is a customer record,** so that protecting, exporting and erasing work as they already do.
+- **A review taken by link is never published,** because the link does not prove who answered.
+
 ## 2026-12-23 — Properties and the captor
 
 Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:**
@@ -142,6 +150,9 @@ Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:*
 - **P1 is only for individual accounts,** and is built in three parts. P1a, without owner and deal, starts now, off by configuration until P1b.
 - **The registry number is protected like a CPF:** with it anyone can get the owner's data at the registry office.
 - **Anonymizing the only owner erases almost everything about the property;** with another owner, the property stays as it is without that person. [confirmar]
+- **Photos have limits of space:** 10 GB per account and a total for the server, because they share the disk with the database. The numbers are configuration.
+- **An authorization has an end date or "Prazo indeterminado",** with the end of the exclusivity apart, and there is one in force per purpose. Only one with an end date gives a notice.
+- **The captor's percentage is of the total fee of the deal,** and the screen says so. How much is with Luan.
 
 ## 2026-12-23 — Limits and invitations of who left
 
