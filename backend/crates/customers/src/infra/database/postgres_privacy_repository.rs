@@ -4,7 +4,7 @@ use sqlx::{PgConnection, PgPool};
 use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
-use super::contacts::STILL_STORED;
+use super::contacts::{LEFT_BEHIND, STILL_STORED};
 use super::departure::refuse_held;
 use super::erasure::{ONLY_PERSON, erase, last_closing, lock_deals, refuse_open_erasure};
 use super::membership;
@@ -494,7 +494,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         let removed: Vec<(Uuid, String, Option<String>, OffsetDateTime, bool, bool)> =
             sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT id, name, nullif(right(whatsapp, 4), ''), deleted_at, \
-                 owner_member_id IS NOT NULL AND owner_member_id IS DISTINCT FROM $7, \
+                 owner_member_id IS NOT NULL AND owner_member_id IS DISTINCT FROM $7 AND NOT {LEFT_BEHIND}, \
                  EXISTS (SELECT FROM customers.erasure_requests r \
                  WHERE r.workspace_id = contacts.workspace_id AND r.contact_id = contacts.id \
                  AND r.target = 'contact' AND r.status = 'open') {filtered} \
@@ -532,9 +532,9 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         Ok((removed, total.unsigned_abs()))
     }
 
-    async fn is_brought_by_another(&self, scope: Scope, id: Uuid) -> Result<bool, UseCaseError> {
+    async fn takes_a_request(&self, scope: Scope, id: Uuid) -> Result<bool, UseCaseError> {
         let mut conn = self.pool.acquire().await?;
-        contacts::is_brought_by_another(&mut conn, scope, id).await
+        contacts::takes_a_request(&mut conn, scope, id).await
     }
 
     async fn list_shared_deals(
@@ -590,7 +590,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .await?
         .ok_or(UseCaseError::NotFound("contact"))?;
 
-        if contacts::is_brought_by_another(&mut tx, scope, id).await? {
+        if contacts::takes_a_request(&mut tx, scope, id).await? {
             return Err(UseCaseError::Refused(NEEDS_A_REQUEST.into()));
         }
         let deal_ids = lock_deals(&mut tx, workspace_id, id).await?;

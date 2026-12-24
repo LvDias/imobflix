@@ -116,7 +116,7 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
         Ok((removed, total))
     }
 
-    async fn is_brought_by_another(&self, _: Scope, _: Uuid) -> Result<bool, UseCaseError> {
+    async fn takes_a_request(&self, _: Scope, _: Uuid) -> Result<bool, UseCaseError> {
         Ok(false)
     }
 

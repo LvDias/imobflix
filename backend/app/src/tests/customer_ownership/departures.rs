@@ -841,6 +841,79 @@ async fn who_leaves_has_the_same_days_to_answer_about_a_removed_customer(pool: P
     assert_eq!(days, [10, 10]);
 }
 
+#[sqlx::test(migrations = false)]
+async fn a_customer_removed_before_the_departure_is_anonymized_without_a_request(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let bia_id = member_of(&pool, &bia).await;
+    let removed = register(&router, &of_bia, "Removido", Some("me")).await;
+    let asked = register(&router, &of_bia, "Com pedido", Some("me")).await;
+    let sold = json!({
+        "name": "Comprou", "whatsapp": "62900000009", "ownership": "me", "rg": "1234567",
+        "document": { "type": "cpf", "value": "52998224725" },
+        "zip_code": "74000000", "street": "Rua das Flores", "number": "10",
+        "district": "Centro", "city": "Goiânia", "state": "GO",
+    });
+    let sold = create(&router, &of_bia, "/api/contacts", sold).await;
+    let deal = json!({ "contact_id": sold, "property_title": "Casa vendida" });
+    let deal = create(&router, &of_bia, "/api/deals", deal).await;
+    let close = json!({
+        "property_title": "Casa vendida", "sale_value_cents": 35_000_000,
+        "fee": { "amount_cents": 910_000 }, "closed_on": "2026-12-20",
+    });
+    on_deal(&router, &of_bia, deal, "close", close).await;
+    sqlx::query("UPDATE customers.contacts SET deleted_at = now() WHERE id = ANY ($1)")
+        .bind([removed, asked, sold])
+        .execute(&pool)
+        .await
+        .unwrap();
+    let fields: [(&str, &[u8]); 2] = [
+        ("reason", b"A pessoa pediu"),
+        ("current_password", PASSWORD.as_bytes()),
+    ];
+    let ask = async |contact: Uuid| {
+        erasure_requests::ask_to_erase(&router, &of_ana, contact, &fields).await
+    };
+    assert_eq!(ask(asked).await.0, 201);
+    let anonymize = async |contact: Uuid, name: &str| {
+        let uri = format!("/api/contacts/{contact}/anonymize");
+        let (status, answer) = call(&router, &of_ana, "POST", &uri, json!({ "name": name })).await;
+        (status, answer["error"]["code"].clone())
+    };
+    let refused = (409, json!("refused"));
+    assert_eq!(anonymize(removed, "Removido").await, refused);
+
+    let mine = preview(&router, &of_bia, "").await;
+    leave(&app, workspace_id, &bia, bia_id, version(&mine))
+        .await
+        .unwrap();
+    let (_, listed) = get_as(&router, &of_ana, "/api/contacts/removed").await;
+    for (contact, expected) in [(removed, false), (sold, false), (asked, true)] {
+        let rows = listed["data"].as_array().unwrap();
+        let row = rows.iter().find(|row| row["id"] == json!(contact));
+        assert_eq!(row.unwrap()["takes_a_request"], expected);
+    }
+    let (status, answer) = ask(removed).await;
+    assert_eq!(status, 409);
+    let message = answer["error"]["message"].as_str().unwrap();
+    assert!(message.contains("não precisa de pedido"), "{answer}");
+
+    assert_eq!(anonymize(asked, "Com pedido").await, refused);
+    assert_eq!(
+        anonymize(sold, "Comprou").await,
+        (409, json!("retention_period"))
+    );
+    assert_eq!(anonymize(removed, "Outro nome").await.0, 422);
+    assert_eq!(anonymize(removed, "Removido").await.0, 204);
+    let names = "SELECT string_agg(name, ', ' ORDER BY name) FROM customers.contacts WHERE deleted_at IS NOT NULL";
+    assert_eq!(
+        text(&pool, names).await,
+        "Com pedido, Comprou, Pessoa removida"
+    );
+}
+
 /// Three customers of Bia with a proposal in progress, one who goes, and Bia out of the agency.
 /// With the session of the owner.
 async fn held_customers(pool: &PgPool, router: &Router, app: &PgPool) -> ([Uuid; 3], Uuid, String) {
@@ -944,6 +1017,14 @@ async fn no_request_to_erase_is_opened_about_who_left_without_a_way_to_contest(p
         let (status, _) = erasure_requests::ask_to_erase(&router, &of_ana, goes, &fields).await;
         assert_eq!(status, 404);
     }
+    let uri = format!("/api/contacts/{held}/anonymize");
+    let name = json!({ "name": "Retido Três" });
+    let (status, answer) = call(&router, &of_ana, "POST", &uri, name).await;
+    assert_eq!(
+        (status, &answer["error"]["code"]),
+        (409, &json!("refused")),
+        "{answer}"
+    );
     assert_eq!(snapshot(&pool).await, before);
 }
 

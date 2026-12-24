@@ -379,7 +379,9 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         .fetch_one(&mut *tx)
         .await?;
         if has_left {
-            return refuse(BROKER_LEFT);
+            let is_direct = matches!(target, ErasureTarget::Contact)
+                && contacts::is_left_behind(&mut tx, workspace_id, contact_id).await?;
+            return refuse(if is_direct { NOT_NEEDED } else { BROKER_LEFT });
         }
         let deal_ids = lock_deals(&mut tx, workspace_id, contact_id).await?;
         let closed_on = last_closing(&mut tx, workspace_id, contact_id, &deal_ids).await?;

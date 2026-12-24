@@ -52,7 +52,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 
 Rows already removed are treated too. Outside `customers`, the outbox and the audit only ever had masked values, and keep them.
 
-**No request to erase is opened when who brought the customer has left** (409 `refused`), until the page of the departure lets them contest it. The ones already open run with 10 days.
+**No request to erase is opened when who brought the customer has left** (409 `refused`), until the page of the departure lets them contest it. The ones already open run with 10 days. **A customer that broker had removed before leaving** stayed in the agency, so it is anonymized directly, with the name typed and the 5 years of a closed deal, unless a request is already open. `takes_a_request` is false for it.
 
 **Who left with a broker** answers 404 to every route here, as a customer that does not exist. What ends a hold or copies the lists of a departure must skip `anonymized_at IS NOT NULL`.
 
