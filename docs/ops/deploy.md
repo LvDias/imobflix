@@ -118,7 +118,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://files.example.com/rustfs/admin/
    `f` and `f`; only `imobflix_app` connected; `terse`. With any other value than `terse`, the Postgres log shows the CPF, e-mail or phone of whoever tries to register a repeated one.
 5. Make a real sign-up: both codes arrive. Upload a profile photo and see it on the screen.
 6. **The API sees real visitor addresses.** The IP limits depend on it. EasyPanel must send `X-Forwarded-For` with the visitor's address. Temporarily run `docker exec <postgres container> psql -U imobflix -c "SELECT count(*) FROM auth.rate_limits"` before and after a wrong sign-in with the same e-mail from two networks (home and mobile data): the second attempt must add a row. If it does not, everybody shares one limit: stop and fix the proxy. **Required before the first real customer, and again after every update of EasyPanel.**
-7. **How many files each service may keep open.** Every connection is one. This only reads:
+7. **How many files each service may keep open.** Every connection is one, and in Caddy a request that goes to the API or to the site takes two while it lasts: 20,000 serve about 10,000 at the same time. This only reads:
 
    ```
    for name in api web caddy; do grep 'open files' /proc/$(docker inspect -f '{{.State.Pid}}' $(docker ps -q --filter label=com.docker.compose.service=imobflix-$name))/limits; done
@@ -237,6 +237,6 @@ Our services and both databases run with a read-only disk, no Linux capability a
 - **Every service name starts with `imobflix-`.** EasyPanel puts services that have a domain on a network shared with every project on the server. With the plain name `web`, the first deploy (22/12/2026) showed the sign-in page of another project.
 - **`/api/webhooks/*` is 404 on the public site.** Evolution runs in the same Compose project and calls `http://imobflix-api:8080` directly, so the webhook works without being public. It also checks a JWT.
 - **Caddy replaces `X-Forwarded-For`** with the address EasyPanel reports, and the API trusts only Caddy. Caddy believes that header from any private address, so another container on the EasyPanel network could forge one: run nothing untrusted on this server. Evolution is on a separate network and cannot reach Caddy, Postgres or RustFS through ours. `EASYPANEL_PROXY` closes this (section 5).
-- **The site only answers GET and HEAD**, with at most 1 KB sent. Any other method gets 405 from Caddy: what is sent goes to `/api`. A page that needs another method, such as a server action or a `route.ts`, needs a change in the Caddyfile first.
+- **The site only answers GET and HEAD**, with at most 1 KB sent. A form sent before its page was ready (POST) opens the same page again, empty, and Caddy does not pass on what was in it. Any other method gets 405: what is sent goes to `/api`. A page that needs another method, such as a server action or a `route.ts`, needs a change in the Caddyfile first.
 - **Caddy gives 150 seconds for a whole request to arrive**, the body included. The API ends an upload before that (`FILE_UPLOAD_SECONDS`).
 - **Caddy waits 60 s for the API.** A sign-up can take about 46 s, when both providers are slow. A proxy in front with a shorter limit would break it.

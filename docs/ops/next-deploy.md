@@ -35,7 +35,7 @@ Compared with `07fa991c`. From an older version there is more: read the PRs in b
 | Notice in the site form | Publish only a commit that has both the API and the screen of L1 (`docs/delivery/decisions.md`). With the API alone, the proof of consent is wrong and cannot be corrected |
 | Forms that already exist | They go on receiving, but **without the privacy notice**, until someone includes it and pastes the code in the site again: step 9 of part 1 |
 | Upload | Caddy now accepts 21 MB, for files of up to 20 MB, and gives 150 seconds for one to arrive. If another proxy in front has a limit, it must be at least that |
-| Site | The pages answer only GET and HEAD. Any other method gets 405; the API stays as it was |
+| Site | The pages answer only GET and HEAD. A form sent before its page was ready opens the same page again, and any other method gets 405; the API stays as it was |
 
 **Never go back to before the version that knows the channel `assistant`** once the chat has written to the audit: the older API does not know that channel, and the Auditoria screen of the account stops opening. **Turn the chat on (`ANTHROPIC_API_KEY` and the five `ASSISTANT_…`) only in a deploy after the one of the new version**, once that one is on the air and checked. `07fa991c` and `3c6f6deb` know the channel. `9bbec372` does not: going back to it with a record of the chat, also through `restore-after-changes.md`, which keeps the audit, breaks the Auditoria page with an error 500.
 
@@ -78,7 +78,7 @@ Compared with `07fa991c`. From an older version there is more: read the PRs in b
 
       If the first one answers `postgres`, the container was not created again: press **Deploy** once more. The data itself is checked by signing in with the old account, below.
    1. `curl -s -o /dev/null -w '%{http_code}\n' https://app.example.com/api/health` answers 200, and the rest of section 4 of `deploy.md` passes.
-   2. `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://app.example.com/entrar` answers 405.
+   2. `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://app.example.com/entrar` answers 303, and the same with `-X PUT` answers 405.
    3. **Check 6 of section 4 of `deploy.md`:** the API sees the real address of each visitor, tried from two networks. Required before the first real customer. **Repeat it after every update of EasyPanel.**
    4. Reload any tab that was open. A tab from `07fa991c` goes on saving as it was. One from a version before the active account says "Atualize a página para continuar." when saving.
    5. Sign in with the account that already existed.

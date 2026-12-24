@@ -46,8 +46,15 @@
 		}
 	}
 
+	# A form sent before its page was ready opens the same page again. The address only repeats the query,
+	# never the path, which could lead to another site.
+	@form method POST
+	handle @form {
+		redir ?{query} 303
+	}
+
 	# The site only has pages to read: what is sent goes to /api.
-	@not_a_read not method GET HEAD
+	@not_a_read not method GET HEAD POST
 	handle @not_a_read {
 		header Allow "GET, HEAD"
 		respond 405
