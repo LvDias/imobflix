@@ -8,7 +8,8 @@ use uuid::Uuid;
 use super::scope::{sees_contact, sees_deal};
 use crate::application::scope::Scope;
 
-/// The last time that somebody of each record was anonymized. In a deal, any of its people.
+/// The last time that somebody of each record was anonymized. In a deal, anybody who is or was
+/// in it, because its timeline still names who left.
 pub type LastAnonymized = HashMap<Uuid, Option<OffsetDateTime>>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,15 +76,24 @@ pub async fn lock_records(
     Ok(RecordLock::Held(locked.into_iter().collect()))
 }
 
+fn people_of(deal: &str) -> String {
+    format!(
+        "SELECT p.contact_id FROM customers.deal_parties p \
+         WHERE p.workspace_id = $1 AND p.deal_id {deal} \
+         UNION SELECT a.contact_id FROM customers.activities a WHERE a.workspace_id = $1 \
+         AND a.deal_id {deal} AND a.contact_id IS NOT NULL AND a.deleted_at IS NULL"
+    )
+}
+
 fn last_anonymized(sees_contact: &str, sees_deal: &str) -> String {
+    let people = people_of("= d.id");
     format!(
         "SELECT c.id, greatest(c.anonymized_at, kept.anonymized_at) FROM customers.contacts c \
          JOIN customers.contacts kept ON kept.workspace_id = c.workspace_id \
          AND kept.id = coalesce(c.merged_into_id, c.id) \
          WHERE c.workspace_id = $1 AND c.id = ANY ($2) AND {sees_contact} \
-         UNION ALL SELECT d.id, (SELECT max(c.anonymized_at) FROM customers.deal_parties p \
-         JOIN customers.contacts c ON c.workspace_id = p.workspace_id AND c.id = p.contact_id \
-         WHERE p.workspace_id = d.workspace_id AND p.deal_id = d.id) \
+         UNION ALL SELECT d.id, (SELECT max(c.anonymized_at) FROM customers.contacts c \
+         WHERE c.workspace_id = $1 AND c.id IN ({people})) \
          FROM customers.deals d WHERE d.workspace_id = $1 AND d.id = ANY ($3) AND {sees_deal}"
     )
 }
@@ -93,17 +103,17 @@ async fn kept_people(
     workspace_id: Uuid,
     ids: RecordIds<'_>,
 ) -> Result<Vec<Uuid>, UseCaseError> {
-    Ok(sqlx::query_scalar(
+    let people = people_of("= ANY ($3)");
+    let sql = format!(
         "SELECT DISTINCT coalesce(c.merged_into_id, c.id) AS kept FROM customers.contacts c \
-         WHERE c.workspace_id = $1 AND (c.id = ANY ($2) OR c.id IN (SELECT p.contact_id \
-         FROM customers.deal_parties p WHERE p.workspace_id = $1 AND p.deal_id = ANY ($3))) \
-         ORDER BY kept",
-    )
-    .bind(workspace_id)
-    .bind(ids.contacts)
-    .bind(ids.deals)
-    .fetch_all(conn)
-    .await?)
+         WHERE c.workspace_id = $1 AND (c.id = ANY ($2) OR c.id IN ({people})) ORDER BY kept"
+    );
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .bind(workspace_id)
+        .bind(ids.contacts)
+        .bind(ids.deals)
+        .fetch_all(conn)
+        .await?)
 }
 
 #[cfg(test)]
@@ -203,6 +213,50 @@ mod tests {
         run(&mut conn, ANONYMIZE, [id, id]).await;
         check(Anonymized).await;
         assert_eq!(access(&pool, &ana, deal_id, id).await, [Hidden; 2]);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_deal_answers_for_who_left_it_also_to_who_does_not_see_that_customer(pool: PgPool) {
+        let workspace_id = Uuid::now_v7();
+        let stays = insert_contact(&pool, workspace_id, "Ana Exemplo").await;
+        let left = insert_contact(&pool, workspace_id, "Bruno Exemplo").await;
+        let deal = insert_deal(&pool, &[&stays]).await;
+        let mine = broker(workspace_id);
+        let mut conn = pool.acquire().await.unwrap();
+        run(
+            &mut conn,
+            "INSERT INTO customers.deal_assignees (workspace_id, deal_id, user_id, position) \
+             SELECT workspace_id, id, $2, 9 FROM customers.deals WHERE id = $1",
+            [deal.id(), mine.user_id()],
+        )
+        .await;
+        run(
+            &mut conn,
+            "INSERT INTO customers.activities (id, workspace_id, contact_id, deal_id, kind, details, \
+             occurred_at, created_at, updated_at) SELECT gen_random_uuid(), workspace_id, $2, id, \
+             'party_removed', '{\"role\":{\"role\":\"buyer\"}}', now(), now(), now() \
+             FROM customers.deals WHERE id = $1",
+            [deal.id(), left.id()],
+        )
+        .await;
+        let seen = access(&pool, &mine, left.id(), deal.id()).await;
+        assert_eq!(seen, [Hidden, Visible]);
+        let deals = [deal.id()];
+        let ids = RecordIds {
+            contacts: &[],
+            deals: &deals,
+        };
+        let mut chat = pool.begin().await.unwrap();
+        let locked = lock_records(&mut chat, workspace_id, ids).await.unwrap();
+        assert!(matches!(locked, RecordLock::Held(_)));
+        let mut erasure = pool.begin().await.unwrap();
+        let waits = run(&mut erasure, ANONYMIZE, [left.id(); 2]);
+        assert!(timeout(Duration::from_millis(300), waits).await.is_err());
+        chat.rollback().await.unwrap();
+        erasure.rollback().await.unwrap();
+        run(&mut conn, ANONYMIZE, [left.id(); 2]).await;
+        let seen = access(&pool, &mine, left.id(), deal.id()).await;
+        assert_eq!(seen, [Hidden, Anonymized]);
     }
 
     #[sqlx::test(migrations = "./migrations")]

@@ -393,6 +393,45 @@ async fn only_an_anonymization_after_the_reading_stops_it(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn who_left_the_deal_and_is_anonymized_later_stops_it(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let web = router(app.clone());
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&web).await;
+    let desk = Desk::new(&app);
+    let mine = writer(&pool, &ana).await;
+    let stays = register(&web, &session, "Cliente Inventado", None).await;
+    let leaves = register(&web, &session, "Pessoa Inventada", None).await;
+    let card = json!({ "contact_id": stays, "property_title": "Casa inventada" });
+    let (status, card) = call(&web, &session, "POST", "/api/deals", card).await;
+    assert_eq!(status, 201, "{card}");
+    let deal: Uuid = card["data"]["id"].as_str().unwrap().parse().unwrap();
+    let mut version = 1;
+    for people in [vec![stays, leaves], vec![stays]] {
+        let parties: Vec<_> = people
+            .iter()
+            .map(|id| json!({ "contact_id": id, "role": "buyer" }))
+            .collect();
+        let body = json!({ "version": version, "parties": parties });
+        let uri = format!("/api/deals/{deal}");
+        let (status, answer) = call(&web, &session, "PATCH", &uri, body).await;
+        assert_eq!(status, 200, "{answer}");
+        version = answer["data"]["version"].as_i64().unwrap();
+    }
+    let uri = format!("/api/contacts/{stays}/timeline");
+    let (_, timeline) = get_as(&web, &session, &uri).await;
+    assert!(timeline.to_string().contains("Pessoa Inventada"));
+
+    let links = [(RecordKind::Contact, stays), (RecordKind::Deal, deal)];
+    let id = desk.start(mine, &links).await;
+    assert_eq!(desk.answer(mine, id).await, Stored::Yes);
+    change(&pool, ANONYMIZE, &[leaves]).await;
+    assert_eq!(desk.answer(mine, id).await, Stored::Anonymized);
+    assert_eq!(read(&web, &session, id).await, (json!("read_only"), 2));
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_list_goes_by_the_last_message_and_never_leaves_the_account(pool: PgPool) {
     migrate(&pool).await.unwrap();
     let web = router(pool.clone());
