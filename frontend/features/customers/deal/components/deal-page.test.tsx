@@ -1146,6 +1146,45 @@ describe("comments and history", () => {
     expect(codes[2]).not.toBe(codes[0]);
   });
 
+  it("says that the timeline is not up to date when a comment is lost and reading again fails too", async () => {
+    let lost = false;
+    server.use(
+      http.get("*/api/deals/:id/timeline", () => (lost ? refuse(500) : list([]))),
+      http.post("*/api/activities", () => {
+        lost = true;
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    const comments = within(await section("Comentários e histórico"));
+    await comments.findByText("Nada registrado ainda");
+    await userEvent.type(comments.getByLabelText("Escreva um comentário"), "Cliente gostou.");
+    await press("Comentar");
+    expect(await comments.findByText("Não foi possível atualizar.")).toBeInTheDocument();
+    expect(comments.getByText("Tentar novamente")).toBeInTheDocument();
+  });
+
+  it("says that the next actions are not up to date when reading them again fails too", async () => {
+    let lost = false;
+    server.use(
+      http.get("*/api/follow-ups", () => (lost ? refuse(500) : list([]))),
+      http.post("*/api/follow-ups", () => {
+        lost = true;
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    const next = within(await section("Próxima ação"));
+    await next.findByText("Nenhuma próxima ação.");
+    await press("Novo follow-up");
+    await userEvent.type(await screen.findByLabelText("O que fazer?"), "Ligar");
+    await press("Amanhã");
+    await screen.findByText(/\(você\)$/);
+    await press("Salvar");
+    expect(await next.findByText("Não foi possível atualizar.")).toBeInTheDocument();
+    expect(next.getByText("Tentar novamente")).toBeInTheDocument();
+  });
+
   it("edits an entry with the version that was read", async () => {
     const changes: unknown[] = [];
     const entry = {

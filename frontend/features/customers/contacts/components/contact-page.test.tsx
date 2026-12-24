@@ -450,6 +450,46 @@ describe("deals, timeline and removal", () => {
     expect(await screen.findByText("Combinou a visita")).toBeInTheDocument();
   });
 
+  it("says that the timeline is not up to date when reading it again fails too, and tries again", async () => {
+    let reads = 0;
+    server.use(
+      http.get("*/api/contacts/:id/timeline", () => (++reads === 2 ? refuse(500) : list([]))),
+      http.post("*/api/activities", () => HttpResponse.error()),
+    );
+    open();
+    const timeline = within(await section("Linha do tempo"));
+    await timeline.findByText("Nada registrado ainda");
+    await press("Registrar contato");
+    await userEvent.type(await screen.findByLabelText("Detalhes (opcional)"), "Combinou");
+    await press("Salvar");
+    expect(await timeline.findByText("Não foi possível atualizar.")).toBeInTheDocument();
+    expect(timeline.getByText("Nada registrado ainda")).toBeInTheDocument();
+    await userEvent.click(timeline.getByText("Tentar novamente"), { pointerEventsCheck: 0 });
+    await waitFor(() => expect(timeline.queryByText("Não foi possível atualizar.")).not.toBeInTheDocument());
+    expect(reads).toBe(3);
+  });
+
+  it("says that the follow-ups are not up to date when reading them again fails too", async () => {
+    let lost = false;
+    server.use(
+      http.get("*/api/follow-ups", () => (lost ? refuse(500) : list([]))),
+      http.post("*/api/follow-ups", () => {
+        lost = true;
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    const followUps = within(await section("Follow-ups"));
+    await followUps.findByText("Nenhuma próxima ação.");
+    await press("Novo follow-up");
+    await userEvent.type(await screen.findByLabelText("O que fazer?"), "Ligar");
+    await press("Amanhã");
+    await screen.findByText(/\(você\)$/);
+    await press("Salvar");
+    expect(await followUps.findByText("Não foi possível atualizar.")).toBeInTheDocument();
+    expect(followUps.getByText("Tentar novamente")).toBeInTheDocument();
+  });
+
   it("registers a conversation about this customer", async () => {
     const registered: unknown[] = [];
     server.use(
