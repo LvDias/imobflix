@@ -38,7 +38,9 @@ A past date is accepted, with the note "Esta data já passou. O follow-up vai ap
 
 **Layout.** 360 px: one column, cards with full-width targets, "Concluir" 44 px. ≥ md: rows, `max-w-3xl`.
 
-**States.** Loading: 6 rows. Empty: icon `CalendarCheck`, "Nenhum follow-up", "Crie um para não esquecer a próxima conversa.", "Novo follow-up". Error: "Não foi possível carregar sua agenda.".
+**States.** Loading: 6 rows. Empty: icon `CalendarCheck`, "Nenhum follow-up", "Crie um para não esquecer a próxima conversa.", "Novo follow-up". **No customer at all:** "Comece pelo primeiro cliente", "Um follow-up é sempre de um cliente.", "Cadastrar cliente" → `/clientes?novo=1`. Error: "Não foi possível carregar sua agenda.".
+
+**In the follow-up form,** "Nenhum cliente encontrado." is followed by "Cadastre em Clientes antes." with a link to `/clientes?novo=1`; with something typed, leaving asks first. While the deals of the customer load, "Negócio (opcional)" shows "Carregando…", is not the answer "Nenhum", and saving waits for them. If they fail, the message below the field says so and saving without a deal is allowed.
 
 ## Início (`/`)
 
@@ -54,8 +56,11 @@ Replaces the placeholder. `h1` "Início", with today's date as the description (
 
 - Follow-ups can be completed right here.
 - **Layout.** 360 px: one column. ≥ lg: two columns, "Para hoje" on the left at full height, the others stacked on the right.
-- **Loading:** 3 rows per block. **Error in a block:** "Não foi possível carregar." + "Tentar de novo", small, inside the card.
-- **New workspace, nothing registered:** above the blocks, "Comece pelo primeiro cliente", "Com nome e WhatsApp ele já entra no quadro.", "Novo negócio" → `/negocios`.
+- **Loading:** 3 rows per block. **Error in a block:** "Não foi possível carregar." + "Tentar novamente", small, inside the card.
+- **New workspace, no customer at all:** the blocks of this file are not rendered. In their place, "Comece pelo primeiro cliente", "Com nome e WhatsApp ele já entra no quadro.", "Novo negócio" → `/negocios?novo=1`, which opens the form. Below, as lines with a link, only what is still missing:
+  - for who can create books and sees none: "Organize as contas da empresa e as pessoais" → "Criar livro" (`/financeiro/ajustes?secao=livros&novo=1`);
+  - "Complete seu perfil quando puder" → `/configuracoes/perfil`, while there are items missing.
+  The block of charges stays for who has a book. While it is not known whether there are customers, the page shows the skeleton, not the empty blocks.
 - **No block for the role** (Financeiro, until Phase 3): shared empty state, "Disponível em breve", as in the placeholders.
 
 ## Keyboard and screen readers

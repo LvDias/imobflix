@@ -1,4 +1,4 @@
-# Avisos (`/financeiro/avisos`) and "Cobranças a vencer" on Início
+# Cobranças (`/financeiro/avisos`) and "Cobranças a vencer" on Início
 
 Uses `phase-3-shared.md`.
 
@@ -8,7 +8,7 @@ Never miss a recurring bill, and record its payment in two taps.
 
 ## Page
 
-`FinanceHeader` without period; `h1` "Avisos"; description "Cobranças que se repetem e quando pagar cada uma." Button "Nova cobrança".
+`FinanceHeader` without period; `h1` "Cobranças"; description "Cobranças que se repetem e quando pagar cada uma." Button "Nova cobrança".
 
 **Totals**, a `<dl>`: "Em atraso" with amount and "{N} cobranças"; and, only when there is any, "Em atraso em cobranças desativadas" with the text "Fora do total acima." The two are never added together. The late amount is the number of late due dates times the reference amount: "Calculado pelo valor de referência."
 
@@ -70,7 +70,7 @@ Title "Registrar pagamento de {cobrança}".
 First block of the page for those with `finance:access` and at least one book; for the others it is not rendered. `h2` "Cobranças a vencer".
 
 - Up to 5 active charges with notices on, in Avisar or Atrasado, oldest due date first, from **all** the person's books: name, badge, amount, "Venceu em 10/12/2026" / "Vence hoje" / "Vence em 24/12/2026", and the book's name when the person sees more than one. Button "Registrar pagamento", the same sheet as above.
-- Below: link "Ver todos os avisos". With more than 5: "Ver todos ({N})". The link opens the book of the first row.
+- Below, with one book: "Ver todas", or "Ver todas ({N})" with more than 5. With more than one book: one link for each book that has charges here, "{livro} ({n})", with the number of that book, so that the number is what the page shows.
 - **Empty:** `CircleCheck`, "Nenhuma cobrança para ver agora." No button.
 - **Loading:** 3 skeleton rows. **Error:** one line, "Não foi possível carregar as cobranças." with "Tentar novamente"; the rest of Início keeps working.
 - 360 px: list with the button below each text. ≥ md: one line each, inside a `Card`.

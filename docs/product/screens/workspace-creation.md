@@ -45,7 +45,7 @@ Only while the server says `agency_creation_enabled`; otherwise the form above d
 - **429**: shared copy.
 - **Network or 5xx:** shared copy. If the first attempt did go through, trying again leads into the workspace created, not to an error.
 - **Already has a workspace:** redirect to `/`.
-- **Success:** `/configuracoes/perfil?etapa=identificacao`, with the toast "Conta criada. Agora complete seu perfil." The profile offers "Fazer depois".
+- **Success:** `/`, with the toast "Conta criada." Início invites to the first customer and, below, to the profile (`phase-2-agenda.md`).
 
 ## Keyboard and screen readers
 

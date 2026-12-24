@@ -11,7 +11,7 @@ Every other `phase-3-*.md` file describes only what differs from this one. Voice
 | `Transfer` | "transferência entre livros" | "TED", "Pix" (it only records) |
 | `Account` | "conta bancária" | "conta" alone, which means the workspace |
 | Card statement | "fatura" | "extrato" (that is the bank file) |
-| `RecurringCharge` | "cobrança"; its area is "Avisos" | "assinatura" |
+| `RecurringCharge` | "cobrança"; its area is "Cobranças" | "assinatura" |
 | Effective part | "Efetivado" | "Pago", "Realizado" |
 
 The system records money and never moves it. No text says "pagar agora" or "transferir dinheiro"; actions say "Registrar pagamento", "Registrar transferência".
@@ -46,12 +46,12 @@ Changing book or period keeps focus on the control and announces "Mostrando {mê
 
 | Width | Links in the row | Inside "Mais" |
 |---|---|---|
-| < md | Resumo, Lançamentos, Avisos, **Mais** | the others |
-| ≥ md | Resumo, Lançamentos, Fluxo de caixa, Cartões, Avisos, Metas, **Mais** | Dívidas, Patrimônio, Conciliação, Comissões, Importar extrato, Ajustes |
+| < md | Resumo, Lançamentos, Cobranças, **Mais** | the others |
+| ≥ md | Resumo, Lançamentos, Fluxo de caixa, Cartões, Cobranças, Metas, **Mais** | Dívidas, Patrimônio, Conciliação, Comissões, Importar extrato, Ajustes |
 
 - "Mais" is a button (`aria-haspopup="dialog"`, accessible name "Mais em Financeiro") that opens a `Sheet`: from the bottom on the phone, from the right from md. Rows of 48 px, icon and label. When the open page is inside it, "Mais" gets the active look.
-- Counters, as text after the label: "Avisos (3)" for charges in Avisar or Atrasado in the open book; "Comissões (1)" for those to review plus pending issues. Zero shows no counter. The accessible name says "Avisos, 3 para ver".
-- Avisos counts only active charges with notices on (criterion 49). The same number, for all books, goes beside "Financeiro" in the app navigation.
+- Counters, as text after the label: "Cobranças (3)" for charges in Avisar or Atrasado in the open book; "Comissões (1)" for those to review plus pending issues. Zero shows no counter. The accessible name says "Cobranças, 3 para ver".
+- Cobranças counts only active charges with notices on (criterion 49). The same number, for all books, goes beside "Financeiro" in the app navigation.
 - "Conciliação" is rendered only when the person sees at least one PJ book. "Comissões" too, and also for the Titular without one, who may have commissions waiting for a book (criterion 83).
 - Icons in "Mais": Fluxo de caixa `ChartLine`, Cartões `CreditCard`, Metas `Target`, Dívidas `Banknote`, Patrimônio `Landmark`, Conciliação `Scale`, Comissões `Percent`, Importar extrato `FileUp`, Ajustes `Settings2`. `Landmark` is never used for a bank account.
 

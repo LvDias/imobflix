@@ -33,7 +33,7 @@ Show what is owed, which card debt to clear first and how much an extra payment 
 
 **Sheet:** "Nome", "Valor da parcela", "Total de parcelas", "Parcelas já pagas" (starts at 0), "Vencimento da próxima parcela", "Taxa de juros ao mês (%) (opcional)". More paid than total: "Não pode passar do total de parcelas."
 
-**"Registrar parcela paga"** (sheet): "Parcela 13 de 48", "Valor pago" (starts at the installment), "Data do pagamento", "Categoria" (expense; starts on "Amortização" when it exists). Text: "Cria um gasto e reduz o saldo devedor." Toast "Parcela registrada. Faltam 35." The last one: "Parcela registrada. Empréstimo quitado." "Desfazer última parcela" follows the same pattern as in Avisos, last one first. If someone else has just recorded the same one (409): "Esta parcela já foi registrada." and the sheet reloads.
+**"Registrar parcela paga"** (sheet): "Parcela 13 de 48", "Valor pago" (starts at the installment), "Data do pagamento", "Categoria" (expense; starts on "Amortização" when it exists). Text: "Cria um gasto e reduz o saldo devedor." Toast "Parcela registrada. Faltam 35." The last one: "Parcela registrada. Empréstimo quitado." "Desfazer última parcela" follows the same pattern as in Cobranças, last one first. If someone else has just recorded the same one (409): "Esta parcela já foi registrada." and the sheet reloads.
 
 Paid-off loans go under "Quitados ({N})", closed by default.
 

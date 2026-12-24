@@ -51,7 +51,7 @@ Items the person cannot open are not rendered: Clientes and Negócios need `cust
 | `MoneyField` | Text input, `inputmode="decimal"`, fixed "R$" prefix (`aria-hidden`; the label says "em reais"). Dot is always thousands and comma is always decimal: "350.000" is 350 thousand. Accepts pasted "R$ 350.000,00". Formats on blur, never while typing. More than 2 decimals, letters, or dots out of place ("1234.56", "1.25,00"): "Informe um valor em reais, como 350.000,00." Sends cents |
 | `DateField` | Native `input type="date"`, optional `time` beside it. The phone's own picker, no calendar library. Error: "Informe uma data válida." With `shortcuts`, buttons below: "Hoje", "Amanhã", "Em 7 dias" |
 | `InternationalPhoneField` | `native-select` "País" (Brasil +55 first and default, then alphabetical) + number. Brasil formats as `PhoneField`; other countries take digits only. A pasted number starting with "+" picks its country. Labels: "País" and "WhatsApp" |
-| `ContactSearch` | Search input, label "Buscar cliente", with results in a list of buttons **below** it, not an ARIA combobox. Starts at 2 characters, waits 300 ms, at most 5 results. Each: name, WhatsApp, main profile. Polite message: "3 clientes encontrados." / "Nenhum cliente encontrado." Last item: "Cadastrar novo cliente" |
+| `ContactSearch` | Search input, label "Buscar cliente", with results in a list of buttons **below** it, not an ARIA combobox. Starts at 2 characters, waits 300 ms, at most 5 results. Each: name, WhatsApp, main profile. Polite message: "3 clientes encontrados." / "Nenhum cliente encontrado." "Cadastrar novo cliente", where the form can create one, is always below the field: before typing, with no result, when the search fails and when the text is refused as a CPF. What was typed goes along: a name to "Nome", a mobile number to "WhatsApp"; a CPF, CNPJ or e-mail goes nowhere |
 | `PossibleMatches` | See below |
 | `LabelBadge` | Name on the label's color. Always with the name, never a colored bar alone. Up to 40 characters, cut with an ellipsis |
 | `LabelPicker` | List of checkboxes with `LabelBadge`, a search input from 8 labels on, and the link "Gerenciar etiquetas" → `/configuracoes/funil#etiquetas`. Empty: "Nenhuma etiqueta criada." with the same link |
@@ -94,8 +94,10 @@ Shown when a new person looks like someone registered (C5), inside the form, bet
 
 ## Common states
 
+- **Removing and deleting:** the question always says whether there is a way back and, when the person can know it before, what would be refused. "Excluir" in Financeiro and "Remover" in customers stay as they are: the sentence tells what is final, not the verb.
+
 - Loading, empty and error belong to each block; one failing block never takes the page down. Lists say when a filter hides everything: "Nada encontrado com estes filtros" + "Limpar filtros".
-- **404 of a record:** title "Não encontramos este cliente" / "Não encontramos este negócio", text "Ele pode ter sido removido ou unido a outro cadastro.", button back to the list.
+- **404 of a record:** title "Não encontramos este cliente" / "Não encontramos este negócio", text "Ele pode ter sido removido ou unido a outro cadastro." for a customer and "Ele pode ter sido removido." for a deal, button back to the list.
 - **403 workspace or permission:** shared copy. **429:** shared copy.
 - Without `deal:close`, the screen says nothing about honorários anywhere except on the refused close (`phase-2-closing.md`). Without `customer:document`, file sections are not rendered, and CPF, CNPJ and RG stay masked with no buttons.
 - Page titles follow the pattern "{Página} · {brand}". A customer's name never goes in the document title, only "Cliente" or "Negócio": titles stay in browser history on shared computers.

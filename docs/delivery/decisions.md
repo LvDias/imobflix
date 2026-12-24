@@ -2,6 +2,19 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-23 — Review of every screen
+
+Assumed by Maestro, Luan may revisit. The texts are in the files of `docs/product/screens`.
+
+- **The first use leads somewhere.** After creating the account the person goes to Início, not to the profile. With no customer, Início shows only the first step, with book and profile as smaller invitations. "Cadastrar novo cliente" is always there in the search of a new deal.
+- **What cannot be undone says so,** before the confirmation, and so does what would be refused. The verbs stay: "Excluir" in Financeiro, "Remover" in customers.
+- **On the phone, a page that is not ready never takes a direct place.** Financeiro is the fourth button until Imóveis is turned on.
+- **Agenda is in the menu:** after Negócios in the side bar, inside "Mais" on the phone. It is used every day and had no marked item.
+- **"Avisos" of Financeiro becomes "Cobranças"** in the menu, the title and the links. The address stays `/financeiro/avisos`, because e-mails already sent point to it.
+- **A failure of the server is not blamed on the connection.** The text about the connection is only for a request without an answer.
+- **One text for trying again: "Tentar novamente"** on every button. Sentences may still say "tente de novo".
+- **Removing people from an agency** waits for T6, and agencies stay off until then.
+
 ## 2026-12-23 — Rule of the agency (T4)
 
 **Assumed by the Maestro; Luan may revisit:**
