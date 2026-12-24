@@ -186,6 +186,21 @@ describe("leaving", () => {
     expect(going.getByRole("heading", { name: "Bia Inventada" })).toBeInTheDocument();
   });
 
+  it.each([
+    ["the term, when something erases the copy", 30, 1],
+    ["no term, when nothing does", null, 0],
+    ["no term, from an API without the field", undefined, 0],
+  ])("tells %s", async (_, agency_copy_days, times) => {
+    parts = { ...parts, agency_copy_days };
+    renderSignedIn(<LeavePage />, broker, "agency");
+    await userEvent.click(await screen.findByRole("button", { name: "Ver o que vai e o que fica de Bia Inventada" }));
+    const staying = within(await screen.findByRole("region", { name: "Fica na imobiliária" }));
+    const term =
+      "Fica na imobiliária, sem aparecer nas telas, e é apagado depois de 30 dias, menos o que um negócio fechado exige.";
+    expect(staying.queryAllByText(term)).toHaveLength(times);
+    expect(staying.queryAllByText(/apagado/)).toHaveLength(times);
+  });
+
   it("says field by field what goes and what stays, with the reason and no value", async () => {
     parts = {
       goes: [

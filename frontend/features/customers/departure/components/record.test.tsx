@@ -592,6 +592,7 @@ describe("the search of a customer who left", () => {
     openSearch();
     await search("(11) 91234-5678");
     const name = screen.getByLabelText("Nome de quem está pedindo");
+    expect(screen.getByLabelText("CPF, CNPJ ou WhatsApp inteiro")).toHaveAccessibleDescription(/^Mais de uma pessoa pode usar este número\./);
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(name).toHaveFocus();
     refuse = undefined;
@@ -600,7 +601,7 @@ describe("the search of a customer who left", () => {
     await press(/^Registrar pedido/);
     expect(sent.at(-1)).toEqual({ path: "search", body: { number: "(11) 91234-5678", name: "Bia Inventada" } });
     const sheet = within(await screen.findByRole("dialog", { name: "Registrar pedido" }));
-    const warning = /^Este WhatsApp pode ser de mais de uma pessoa\. Antes de apagar, confirme com quem pediu o nome completo e o corretor que atendia\.$/;
+    const warning = "Mais de uma pessoa pode usar este número. Prefira o CPF ou CNPJ e confira o nome completo com quem pediu: apagar a pessoa errada não tem volta.";
     await userEvent.click(sheet.getByRole("radio", { name: "Corrigir dados" }));
     expect(sheet.queryByText(warning)).not.toBeInTheDocument();
     await userEvent.click(sheet.getByRole("radio", { name: "Apagar dados" }));
@@ -623,7 +624,7 @@ describe("the search of a customer who left", () => {
     await press(/^Registrar pedido/);
     const sheet = within(await screen.findByRole("dialog", { name: "Registrar pedido" }));
     await userEvent.click(sheet.getByRole("radio", { name: "Apagar dados" }));
-    expect(sheet.queryAllByText(/^Este WhatsApp pode ser/)).toHaveLength(warnings);
+    expect(sheet.queryAllByText(/^Mais de uma pessoa pode usar este número/)).toHaveLength(warnings);
   });
 
   it("does not leave the number nor the name in the still copy of the page", async () => {
