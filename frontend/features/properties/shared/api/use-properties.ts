@@ -69,7 +69,7 @@ export function usePropertyWrites() {
 
   async function keep(property: Property) {
     const queryKey = propertyKey(property.id);
-    await queryClient.cancelQueries({ queryKey });
+    await queryClient.cancelQueries({ queryKey, exact: true });
     queryClient.setQueryData(queryKey, property);
     void queryClient.invalidateQueries({ queryKey: propertiesKey });
     return property;
@@ -94,7 +94,7 @@ export function usePropertyWrites() {
     },
     async reload(id: string) {
       const queryKey = propertyKey(id);
-      await queryClient.refetchQueries({ queryKey }, { throwOnError: true });
+      await queryClient.refetchQueries({ queryKey, exact: true }, { throwOnError: true });
       return queryClient.getQueryData<Property>(queryKey);
     },
   };
