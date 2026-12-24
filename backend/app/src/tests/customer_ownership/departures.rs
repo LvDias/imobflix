@@ -2280,10 +2280,15 @@ async fn a_held_customer_leaves_with_the_last_deal_and_the_one_of_the_agency_nev
     on_deal(&router, &of_ana, one, "place", place).await;
     let hold_of = async |deal: Uuid| {
         let (_, read) = get_as(&router, &of_ana, &format!("/api/deals/{deal}")).await;
-        read["data"]["hold"]["customer_leaves"].clone()
+        let hold = &read["data"]["hold"];
+        json!([
+            hold["customer_leaves"],
+            hold["deal_leaves"],
+            hold["leaving_contact_ids"]
+        ])
     };
-    for deal in [one, two, other] {
-        assert_eq!(hold_of(deal).await, json!(false));
+    for (deal, deal_leaves) in [(one, true), (two, true), (other, false)] {
+        assert_eq!(hold_of(deal).await, json!([false, deal_leaves, []]));
     }
     let until = clock::business_date(clock::now()) + time::Duration::days(90);
     let until = json!(until.to_string());
@@ -2297,15 +2302,26 @@ async fn a_held_customer_leaves_with_the_last_deal_and_the_one_of_the_agency_nev
     assert_eq!(cards.len(), 3);
     assert!(cards.iter().all(|card| card["held_until"] == until));
     let lose = json!({ "reason": "gave_up" });
-    for sale in [one, other] {
-        on_deal(&router, &of_ana, sale, "lose", lose.clone()).await;
+    let confirmed = json!({ "reason": "gave_up", "confirms_departure": true });
+    let field = json!("confirms_departure");
+    let uri = format!("/api/deals/{one}");
+    let before = snapshot(&pool).await;
+    let body = with_version(&router, &of_ana, &uri, lose.clone()).await;
+    for action in ["lose", "release"] {
+        let uri = format!("{uri}/{action}");
+        let (status, answer) = call(&router, &of_ana, "POST", &uri, body.clone()).await;
+        let refused = (status, &answer["error"]["field"]);
+        assert_eq!(refused, (422, &field), "{answer}");
     }
+    assert_eq!(snapshot(&pool).await, before);
+    on_deal(&router, &of_ana, one, "lose", confirmed.clone()).await;
+    on_deal(&router, &of_ana, other, "lose", lose.clone()).await;
     let expected =
         "Casa da imobiliária stayed lost false, Casa dois held - false, Casa um left lost true";
     assert_eq!(text(&pool, HOLDS).await, expected);
     assert_eq!(text(&pool, WHO_LEFT).await, "Cliente retido false false");
-    assert_eq!(hold_of(two).await, json!(true));
-    assert_eq!(hold_of(other).await, Value::Null);
+    assert_eq!(hold_of(two).await, json!([true, true, [held]]));
+    assert_eq!(hold_of(other).await, json!([null, null, null]));
     for (path, id, expected) in [
         ("contacts", held, 200),
         ("contacts", agencys, 200),
@@ -2320,14 +2336,12 @@ async fn a_held_customer_leaves_with_the_last_deal_and_the_one_of_the_agency_nev
     let before = snapshot(&pool).await;
     let body = with_version(&router, &of_ana, &uri, lose.clone()).await;
     let (status, answer) = call(&router, &of_ana, "POST", &format!("{uri}/lose"), body).await;
-    let field = json!("confirms_departure");
     assert_eq!(
         (status, &answer["error"]["field"]),
         (422, &field),
         "{answer}"
     );
     assert_eq!(snapshot(&pool).await, before);
-    let confirmed = json!({ "reason": "gave_up", "confirms_departure": true });
     on_deal(&router, &of_ana, two, "lose", confirmed).await;
     assert_eq!(text(&pool, WHO_LEFT).await, "Cliente retido true true");
     let (status, _) = get_as(&router, &of_ana, &format!("/api/contacts/{held}")).await;
@@ -2339,6 +2353,80 @@ async fn a_held_customer_leaves_with_the_last_deal_and_the_one_of_the_agency_nev
         assert!(audit.contains(&id.to_string()), "{audit}");
     }
     assert!(!audit.contains(&other.to_string()), "{audit}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn closing_takes_a_customer_and_never_the_deal(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, people) = agency(&pool).await;
+    let [ana, bia, _] = &people;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let bia_id = member_of(&pool, bia).await;
+    let brought = closing_questions::complete(&router, &of_bia, "52998224725").await;
+    let agencys = closing_questions::complete(&router, &of_bia, "11144477735").await;
+    let turned = "UPDATE customers.contacts SET ownership = 'agency', owner_member_id = NULL WHERE id = $1 \
+        AND assignee_member_id = $2";
+    let turned = sqlx::query(turned).bind(agencys).bind(bia_id);
+    assert_eq!(turned.execute(&pool).await.unwrap().rows_affected(), 1);
+    let sale = async |main: Uuid, other: Uuid| {
+        let deal = closing_questions::sale_of(&router, &of_bia, main).await;
+        let uri = format!("/api/deals/{deal}");
+        let parties = json!({ "parties": [
+            { "contact_id": main, "role": "buyer" }, { "contact_id": other, "role": "co_buyer" },
+        ] });
+        let parties = with_version(&router, &of_bia, &uri, parties).await;
+        let (status, answer) = call(&router, &of_bia, "PATCH", &uri, parties).await;
+        assert_eq!(status, 200, "{answer}");
+        deal
+    };
+    let of_agency = sale(agencys, brought).await;
+    let of_broker = sale(brought, agencys).await;
+    let account = (workspace_id, &people);
+    let sales = [of_agency, of_broker];
+    leave_holding(&pool, (&router, &app), account, &sales).await;
+    let deal = async |deal: Uuid| {
+        let (status, read) = get_as(&router, &of_ana, &format!("/api/deals/{deal}")).await;
+        assert_eq!(status, StatusCode::OK, "{read}");
+        read["data"].clone()
+    };
+    let hold = async |id: Uuid| {
+        let hold = deal(id).await["hold"].clone();
+        json!([
+            hold["customer_leaves"],
+            hold["deal_leaves"],
+            hold["leaving_contact_ids"]
+        ])
+    };
+    assert_eq!(hold(of_broker).await, json!([false, true, []]));
+
+    let body = json!({
+        "property_title": "Casa Inventada", "sale_value_cents": 35_000_000,
+        "fee": { "amount_cents": 910_000 }, "closed_on": "2026-01-10",
+    });
+    on_deal(&router, &of_ana, of_broker, "close", body.clone()).await;
+    assert_eq!(hold(of_agency).await, json!([true, false, [brought]]));
+    let uri = format!("/api/deals/{of_agency}");
+    let lose = with_version(&router, &of_ana, &uri, json!({ "reason": "gave_up" })).await;
+    let (status, answer) = call(&router, &of_ana, "POST", &format!("{uri}/lose"), lose).await;
+    let field = &answer["error"]["field"];
+    assert_eq!(
+        (status, field),
+        (422, &json!("confirms_departure")),
+        "{answer}"
+    );
+    let confirmed = json!({ "reason": "gave_up", "confirms_departure": true });
+    on_deal(&router, &of_ana, of_agency, "lose", confirmed).await;
+
+    assert_eq!(text(&pool, WHO_LEFT).await, "Cliente true true");
+    let today = json!(clock::business_date(clock::now()).to_string());
+    for id in sales {
+        for party in deal(id).await["parties"].as_array().unwrap() {
+            let left = party["contact_id"] == json!(brought);
+            let expected = if left { &today } else { &Value::Null };
+            assert_eq!(&party["left_on"], expected, "{party}");
+        }
+    }
 }
 
 #[sqlx::test(migrations = false)]

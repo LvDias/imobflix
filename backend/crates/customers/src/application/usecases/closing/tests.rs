@@ -79,6 +79,7 @@ impl Scene {
                 },
                 name: "Ana Inventada".into(),
                 whatsapp: WhatsApp::parse("62900000001").ok(),
+                left_on: None,
                 version: 4,
                 first_contact_on: today() - Duration::days(84),
                 identity: identity.clone(),

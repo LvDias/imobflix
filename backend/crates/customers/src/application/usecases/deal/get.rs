@@ -80,6 +80,7 @@ impl GetDealUseCase {
             data: DealView {
                 hold: detail
                     .hold
+                    .as_ref()
                     .map(|hold| HoldShown::new(hold.until, hold.user_id, &members)),
                 detail,
                 card,

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 use serde::Deserialize;
-use shared_kernel::{DocumentType, PageRequest, UseCaseError};
+use shared_kernel::{DocumentType, PageRequest, UseCaseError, clock};
 use sqlx::types::Json;
 use sqlx::{PgConnection, PgPool, Postgres, QueryBuilder};
 use time::{Date, OffsetDateTime, Time};
@@ -121,7 +121,7 @@ impl TryFrom<CardRow> for DealCard {
 struct PartyRow {
     has_full_access: bool,
     id: Uuid,
-    has_left: bool,
+    transferred_at: Option<OffsetDateTime>,
     name: String,
     whatsapp: Option<String>,
     version: i64,
@@ -145,6 +145,7 @@ impl PartyRow {
             has_full_access: self.has_full_access,
             name: self.name,
             whatsapp: self.whatsapp.map(WhatsApp::restore),
+            left_on: self.transferred_at.map(clock::business_date),
             version: self.version,
             first_contact_on: self.first_contact_on,
             identity: PartyIdentity {
@@ -420,7 +421,7 @@ impl DealQuery for PostgresDealQuery {
         let sees = sees_contact("contacts", 3);
         let name = shown_name("contacts", &is_closed.to_string(), scope);
         let people: Vec<PartyRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT coalesce({sees}, false) AS has_full_access, id, transferred_at IS NOT NULL AS has_left, {name} AS name, \
+            "SELECT coalesce({sees}, false) AS has_full_access, id, transferred_at, {name} AS name, \
              CASE WHEN transferred_at IS NULL THEN whatsapp END AS whatsapp, version, first_contact_on, contact_type, document_type, \
              rg IS NOT NULL AS has_rg, zip_code, street, street_number, complement, district, city, state \
              FROM customers.contacts WHERE workspace_id = $1 AND id = ANY ($2)"
@@ -433,7 +434,7 @@ impl DealQuery for PostgresDealQuery {
         let is_named = is_closed && scope.only_member().is_none();
         let hidden: Vec<Uuid> = people
             .iter()
-            .filter(|row| row.has_left && !is_named)
+            .filter(|row| row.transferred_at.is_some() && !is_named)
             .map(|row| row.id)
             .collect();
         let mut people: HashMap<Uuid, PartyRow> =

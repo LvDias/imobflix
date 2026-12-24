@@ -395,7 +395,7 @@ impl From<GetDepartureCustomerResponse> for DepartureCustomerResponse {
 #[derive(Deserialize, ToSchema)]
 pub struct ReleaseDealBody {
     version: i64,
-    /// Needed when hold.customer_leaves is true: the reader was told that the customer leaves the agency.
+    /// Needed when hold.customer_leaves or hold.deal_leaves is true: the reader was told what leaves the agency.
     confirms_departure: Option<bool>,
 }
 

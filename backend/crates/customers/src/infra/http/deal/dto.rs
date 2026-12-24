@@ -229,6 +229,10 @@ struct DealPartyDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     access: Option<PartyAccessDto>,
     is_main: bool,
+    /// When this customer left the agency with the broker who brought them. Null for everybody else.
+    #[serde(with = "iso_date::option")]
+    #[schema(value_type = Option<String>, format = Date)]
+    left_on: Option<Date>,
 }
 
 #[derive(Clone, Copy, Serialize, ToSchema)]
@@ -372,6 +376,11 @@ pub struct DealHoldDto {
     broker_name: Option<String>,
     /// Closing it, marking it lost or releasing it takes a customer out of the agency: warn, and send confirms_departure.
     customer_leaves: bool,
+    /// The customers of this deal who leave the agency when its hold ends.
+    leaving_contact_ids: Vec<Uuid>,
+    /// Marking it lost, releasing it or the end of the term takes the deal out of the agency, also when the customer
+    /// stays for another held deal: warn, and send confirms_departure. Closing never does.
+    deal_leaves: bool,
 }
 
 impl From<DealView> for DealDto {
@@ -396,6 +405,7 @@ impl From<DealView> for DealDto {
             whatsapp: detail.whatsapp.map(|value| value.as_e164().to_string()),
             access: is_in_agency.then(|| detail.has_full_access.into()),
             is_main: main == Some(detail.party.contact_id),
+            left_on: detail.left_on,
         };
         Self {
             id: detail.deal.id(),
@@ -426,10 +436,12 @@ impl From<DealView> for DealDto {
             created_at: detail.created_at,
             updated_at: card.card.updated_at,
             erasure_request_ids: detail.erasure_request_ids,
-            hold: hold.map(|shown| DealHoldDto {
+            hold: hold.zip(detail.hold).map(|(shown, hold)| DealHoldDto {
                 until: shown.until,
                 broker_name: shown.broker_name,
-                customer_leaves: detail.hold.is_some_and(|hold| hold.customer_leaves),
+                customer_leaves: hold.customer_leaves,
+                leaving_contact_ids: hold.leaving_contact_ids,
+                deal_leaves: hold.deal_leaves,
             }),
         }
     }
