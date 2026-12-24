@@ -59,6 +59,7 @@ let people: Record<string, Contact>;
 let sent: unknown[];
 let different: DifferentField[];
 let preview: components["schemas"]["SharedDealDto"][];
+let arrivedFrom: { departure_id: string; contact_id: string }[];
 
 function Actions({ start }: { start?: Person }) {
   const [mergeWith, setMergeWith] = useState(start);
@@ -97,6 +98,7 @@ beforeEach(() => {
   sent = [];
   different = [];
   preview = [];
+  arrivedFrom = [];
   server.use(
     http.get("*/api/me", () => HttpResponse.json({ data: { id: "pessoa-ana", workspace: { id: "conta" } } })),
     http.get("*/api/contacts", () => page([bia, beatriz])),
@@ -112,7 +114,7 @@ beforeEach(() => {
       return HttpResponse.json({ data: { id: params.id, version: 9 } });
     }),
     http.get("*/api/contacts/:id/anonymize", () =>
-      HttpResponse.json({ data: { deals_with_other_people: preview } }),
+      HttpResponse.json({ data: { deals_with_other_people: preview, arrived_from: arrivedFrom } }),
     ),
     http.post("*/api/contacts/:id/anonymize", async ({ request }) => {
       sent.push(await request.json());
@@ -634,6 +636,58 @@ describe("anonymizing", () => {
     await submit();
     expect(await screen.findByText("O nome não confere.")).toBeInTheDocument();
     expect(screen.getByLabelText(/^Digite/)).toHaveFocus();
+  });
+
+  describe("a customer who came from an agency", () => {
+    const label = "O cliente pediu para apagar também na imobiliária";
+    let answer: () => Response;
+    beforeEach(() => {
+      arrivedFrom = [{ departure_id: "saida", contact_id: "la" }];
+      answer = () => new HttpResponse(null, { status: 204 });
+      server.use(
+        http.post("*/api/departures/:id/customers/:contact/requests", async ({ request, params }) => {
+          sent.push([`${params.id}/${params.contact}`, await request.json()]);
+          return answer();
+        }),
+      );
+    });
+
+    it("tells the agency only when it is ticked, and before anonymizing", async () => {
+      const first = open();
+      await press("Anonimizar");
+      expect(await screen.findByRole("checkbox", { name: label })).not.toBeChecked();
+      await type();
+      await submit();
+      await waitFor(() => expect(sent).toEqual([{ name: "bia inventada" }]));
+      first.unmount();
+      sent.length = 0;
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      await waitFor(() => expect(sent).toEqual([["saida/la", { kind: "erasure" }], { name: "bia inventada" }]));
+    });
+
+    it.each([
+      ["404", () => refuse(404), "Veja a página da sua saída."],
+      ["a lost answer", () => HttpResponse.error() as Response, "Não foi possível concluir."],
+    ])("anonymizes nothing when the agency was not told (%s), and says why", async (_, failing, reason) => {
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      answer = failing;
+      await submit();
+      const alert = await screen.findByText(/^Não foi possível enviar o pedido à imobiliária, e nada foi anonimizado\./);
+      expect(alert).toHaveTextContent(reason);
+      expect(alert.closest("[tabindex='-1']")).toHaveFocus();
+      expect(sent).toHaveLength(1);
+      expect(replaceDocument).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole("checkbox", { name: label }));
+      await submit();
+      await waitFor(() => expect(sent.at(-1)).toEqual({ name: "bia inventada" }));
+    });
   });
 
   it("says from which day it is allowed", async () => {

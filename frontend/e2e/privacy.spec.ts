@@ -124,7 +124,7 @@ async function serve(context: BrowserContext, { retained = false, limited = fals
         { id: deal.id, property_title: deal.property_title, is_removed: false },
         { id: "removido", property_title: "Casa Exemplo Removida", is_removed: true },
       ];
-      return route.fulfill({ json: { data: { deals_with_other_people } } });
+      return route.fulfill({ json: { data: { deals_with_other_people, arrived_from: [{ departure_id: "saida", contact_id: "la" }] } } });
     }
     if (action === "anonymize") {
       if (retained) return refuse(409, { code: "retention_period", closed_on: "2026-12-22", allowed_on: "2031-12-22" });
@@ -212,6 +212,7 @@ for (const width of [360, 1280]) {
       await expect(dialog).toBeHidden();
       await start(page, "Anonimizar");
       await expect(dialog.getByText("Casa Exemplo Removida")).toBeVisible();
+      await expect(dialog.getByRole("checkbox", { name: "O cliente pediu para apagar também na imobiliária" })).not.toBeChecked();
       await dialog.getByRole("button", { name: "Anonimizar" }).press("Enter");
       const problem = dialog.getByText("O nome não confere.");
       await expect(problem).toBeVisible();

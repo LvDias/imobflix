@@ -80,6 +80,17 @@ export function useRemovedContacts(text: string, page: number, enabled: boolean)
   });
 }
 
+export type ArrivedFrom = Schemas["ArrivedFromDto"];
+
+// The customer asked the agency too: it receives a request of who left, and decides.
+export async function askAgencyToErase({ departure_id: id, contact_id }: ArrivedFrom) {
+  const { error, response } = await api.POST("/api/departures/{id}/customers/{contact_id}/requests", {
+    params: { path: { id, contact_id } },
+    body: { kind: "erasure" },
+  });
+  if (!response.ok) throw new ApiError(response, error);
+}
+
 export async function anonymizeContact(id: string, name: string): Promise<{ retention?: Retention }> {
   const { error, response } = await api.POST("/api/contacts/{id}/anonymize", {
     params: { path: { id } },

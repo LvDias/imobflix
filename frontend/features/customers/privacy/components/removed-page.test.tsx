@@ -53,7 +53,7 @@ beforeEach(() => {
       asked.push(new URL(request.url).search);
       return HttpResponse.json({ data: people, meta: { page: 1, per_page: 20, total: people.length } });
     }),
-    http.get("*/api/contacts/:id/anonymize", () => HttpResponse.json({ data: { deals_with_other_people: [] } })),
+    http.get("*/api/contacts/:id/anonymize", () => HttpResponse.json({ data: { deals_with_other_people: [], arrived_from: [] } })),
     http.post("*/api/contacts/:id/anonymize", () => new HttpResponse(null, { status: 204 })),
   );
 });
