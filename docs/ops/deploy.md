@@ -51,6 +51,9 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `FILE_UPLOAD_SECONDS` | leave out: 120 seconds to send one file. Keep it below the 5 minutes of `read_body` in the Caddyfile |
 | `EASYPANEL_PROXY` | leave out in the first deploy; see section 5 |
 | `AUTH_HMAC_KEY`, `AUTH_ENCRYPTION_KEY`, `AUTH_JWT_KEY` | three different secrets |
+| `AUTH_JWT_PREVIOUS_KEY` | leave out: only while `AUTH_JWT_KEY` is being changed (`access-token-keys.md`) |
+| `PHONE_CODE_DAILY_CEILING_CENTS`, `PHONE_CODE_PRICE_MILLS` | leave out: at most 2000 cents a day in codes by WhatsApp, at 35 thousandths of a real each (`gateways.md`) |
+| `RUST_LOG` | leave out: `info` |
 | `RESEND_API_KEY`, `EMAIL_FROM` | see `gateways.md` |
 | `ALERT_EMAIL` | who receives the spending alert |
 | `NEXT_PUBLIC_SUPPORT_EMAIL` | support address shown on screen; read when the image is built |
