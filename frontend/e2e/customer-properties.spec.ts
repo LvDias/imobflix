@@ -170,10 +170,14 @@ async function open(page: Page, path: string, width: number, colorScheme: "light
 const record = `/clientes/${bia.id}`;
 const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 
-for (const losesOwner of [false, true]) {
-  test(`anonymizing ${losesOwner ? "asks again when another property goes too" : "erases what the sheet showed"}`, async ({ page }) => {
+for (const { losesOwner, width } of [
+  { losesOwner: false, width: 360 },
+  { losesOwner: true, width: 360 },
+  { losesOwner: true, width: 320 },
+]) {
+  test(`anonymizing ${losesOwner ? "asks again when another property goes too" : "erases what the sheet showed"} at ${width}px`, async ({ page }) => {
     await serve(page, { losesOwner });
-    await open(page, record, 360);
+    await open(page, record, width);
     await page.getByRole("button", { name: "Anonimizar" }).click();
     const dialog = page.getByRole("dialog");
     const confirmation = dialog.getByRole("textbox", { name: /^Digite/ });
@@ -181,10 +185,18 @@ for (const losesOwner of [false, true]) {
     await dialog.getByRole("button", { name: "Anonimizar" }).click();
     if (losesOwner) {
       const alert = dialog.getByText(/^O que será apagado mudou/);
-      await expect(alert).toBeInViewport();
+      await expect(alert).toBeInViewport({ ratio: 0.99 });
+      // Neither the title nor the buttons of the sheet, which stay in place, are over it.
+      const isCovered = await alert.evaluate((element) => {
+        const { left, top, bottom } = element.getBoundingClientRect();
+        return [top + 1, bottom - 1].some((y) => !element.contains(document.elementFromPoint(left + 1, y)));
+      });
+      expect(isCovered).toBe(false);
+      // The list is long: the field where the person was is now out of sight.
+      await expect(confirmation).not.toBeInViewport();
       await expect(dialog.getByRole("list", { name: /Quase tudo é apagado/ }).getByRole("listitem")).toHaveCount(2);
       await expect(confirmation).toHaveValue("");
-      await expectAccessible(page, 360);
+      await expectAccessible(page, width);
       await confirmation.fill(longName);
       await dialog.getByRole("button", { name: "Anonimizar" }).click();
     }
