@@ -35,7 +35,7 @@ Only while the server says `agency_creation_enabled`; otherwise the form above d
 
 ## Another account
 
-`/criar-conta?tipo=imobiliaria` or `?tipo=individual`, from the list of accounts, for who has one open. Without an account `tipo` is ignored; with one, an address that is not offered to the person goes to `/`. This is decided once, when the page first knows the person.
+`/criar-conta?tipo=imobiliaria` or `?tipo=individual`, from the list of accounts, for who has one open. Without an account `tipo` is ignored, except by the title of the tab, which the server writes without knowing the person; with one, an address that is not offered to the person goes to `/`. This is decided once, when the page first knows the person.
 
 - "Voltar" to `/`; title and button "Criar imobiliária" or "Criar conta individual"; "Esta conta fica separada das suas outras. Só quem for convidado para ela vê o que for cadastrado nela. Não dá para mudar o tipo depois." No "Tipo da conta" and nothing below the form.
 - **Result:** "A conta está pronta", "Ela já aparece na sua lista de contas. Você continua na conta atual até trocar.", then "Conta nova" and "Conta atual" with the whole name, kind and role. "Abrir a conta" / "Trocando…" and "Ficar na conta atual", each described to screen readers by the account it is about. The API answers the same for an account the person already owned, so the title does not say "criada". Without an active account, only "Abrir a conta".
