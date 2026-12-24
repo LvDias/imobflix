@@ -117,7 +117,7 @@ export function AnswerClosingForm({
     return (
       <>
         {hasChanged && (
-          <div key={ids.join()} ref={focusOnMount} tabIndex={-1}>
+          <div key={`alert ${ids.join()}`} ref={focusOnMount} tabIndex={-1}>
             <FormAlert>
               <p>
                 <strong className="font-semibold">Os negócios deste pedido mudaram.</strong> Nada foi respondido. Confira
