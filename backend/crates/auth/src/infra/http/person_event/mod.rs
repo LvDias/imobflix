@@ -50,6 +50,7 @@ enum SecurityEventKindDto {
     ProfileRevealed,
     MarketingConsentGranted,
     MarketingConsentWithdrawn,
+    DataDownloaded,
 }
 
 impl From<PersonEventKind> for SecurityEventKindDto {
@@ -71,6 +72,7 @@ impl From<PersonEventKind> for SecurityEventKindDto {
             PersonEventKind::ProfileRevealed => Self::ProfileRevealed,
             PersonEventKind::MarketingConsentGranted => Self::MarketingConsentGranted,
             PersonEventKind::MarketingConsentWithdrawn => Self::MarketingConsentWithdrawn,
+            PersonEventKind::DataDownloaded => Self::DataDownloaded,
         }
     }
 }

@@ -10,6 +10,7 @@ SELECT what FROM (VALUES
 ('the cancelled invitation stays cancelled', (SELECT bool_and(deleted_at IS NOT NULL) FROM auth.invitations)),
 ('the deadline, the acceptance and the person''s record stay', (SELECT hold_days FROM auth.workspaces) = 30
     AND (SELECT array_agg(id) FROM auth.rule_acceptances) = ARRAY[id('n', 3)] AND EXISTS (SELECT 1 FROM auth.person_events)),
+('a version that does not know the copy of the own data gets no event of it', NOT EXISTS (SELECT 1 FROM auth.person_events WHERE event = 'data_downloaded')),
 ('an erased customer stays erased', (SELECT name = 'Pessoa removida' AND num_nonnulls(email, rg, street, notes, document) = 0 AND anonymized_at IS NOT NULL FROM customers.contacts WHERE id = id('c', 1))
     AND NOT EXISTS (SELECT 1 FROM customers.contact_data_facts WHERE contact_id = id('c', 1))
     AND (SELECT message IS NULL FROM customers.leads WHERE id = id('l', 1)) AND (SELECT page_url IS NULL FROM customers.lead_submissions WHERE lead_id = id('l', 1))),

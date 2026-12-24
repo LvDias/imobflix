@@ -1,4 +1,5 @@
 import {
+  Download,
   Eye,
   KeyRound,
   Landmark,
@@ -53,6 +54,7 @@ export const eventTexts: Record<SecurityEvent["event"], EventText> = {
   },
   marketing_consent_granted: { icon: Megaphone, title: "Novidades e ofertas autorizadas" },
   marketing_consent_withdrawn: { icon: Megaphone, title: "Autorização de novidades e ofertas retirada" },
+  data_downloaded: { icon: Download, title: "Cópia dos seus dados baixada" },
 };
 
 // A page opened before a deploy may read an event it does not know yet.

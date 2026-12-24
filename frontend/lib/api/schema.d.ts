@@ -2151,6 +2151,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/data-copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getDataCopy"];
+        put?: never;
+        post: operations["downloadOwnData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/rule-acceptances": {
         parameters: {
             query?: never;
@@ -4177,6 +4193,13 @@ export interface components {
         };
         /** @enum {string} */
         DataBlockDto: "name" | "whatsapp" | "email" | "document" | "rg" | "address" | "birth_date" | "marital_status" | "profession";
+        DataCopyDto: {
+            /** Format: date-time */
+            available_at: string | null;
+        };
+        DataCopyResponseBody: {
+            data: components["schemas"]["DataCopyDto"];
+        };
         DealCardDto: {
             assignees: components["schemas"]["AssigneeDto"][];
             checklist: components["schemas"]["ChecklistCountDto"];
@@ -4375,6 +4398,11 @@ export interface components {
         DocumentKindDto: "identity" | "cpf" | "proof_of_address" | "proof_of_income" | "marital_status" | "contract" | "other";
         /** @enum {string} */
         DocumentTypeDto: "cpf" | "cnpj";
+        DownloadOwnDataBody: {
+            /** @description An app or recovery code; only read with two steps on. */
+            code?: string;
+            current_password?: string;
+        };
         EndChargeBody: {
             /** Format: int32 */
             version: number;
@@ -6349,7 +6377,7 @@ export interface components {
             occurred_at: string;
         };
         /** @enum {string} */
-        SecurityEventKindDto: "session_started" | "session_ended" | "all_sessions_ended" | "session_ended_token_reused" | "password_changed" | "password_recovered" | "two_factor_enabled" | "two_factor_disabled" | "recovery_code_used" | "email_changed" | "phone_changed" | "profile_changed" | "bank_details_changed" | "profile_revealed" | "marketing_consent_granted" | "marketing_consent_withdrawn";
+        SecurityEventKindDto: "session_started" | "session_ended" | "all_sessions_ended" | "session_ended_token_reused" | "password_changed" | "password_recovered" | "two_factor_enabled" | "two_factor_disabled" | "recovery_code_used" | "email_changed" | "phone_changed" | "profile_changed" | "bank_details_changed" | "profile_revealed" | "marketing_consent_granted" | "marketing_consent_withdrawn" | "data_downloaded";
         SecurityEventListResponseBody: {
             data: components["schemas"]["SecurityEventDto"][];
             meta: components["schemas"]["PageMeta"];
@@ -18251,6 +18279,104 @@ export interface operations {
             };
             /** @description Not logged in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getDataCopy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description available_at is the end of the 24 hours of wait after the password was recovered or the e-mail or phone changed, or null when the copy may be downloaded now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataCopyResponseBody"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    downloadOwnData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DownloadOwnDataBody"];
+            };
+        };
+        responses: {
+            /** @description A .zip with what the product keeps about the caller, made now and never stored: a page to read, the same data in JSON, the photo and the CRECI card */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": number[];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not from the same origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Wrong password (field current_password) or, with two steps on, wrong password or code without saying which (field null) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Still in the 24 hours of wait (data_copy_on_hold), already 3 copies today (data_copy_limit), or too many wrong attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The photo or the card could not be read */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

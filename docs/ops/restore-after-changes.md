@@ -116,6 +116,7 @@ What the script copies from the current database:
 | Links and codes in progress, sessions | cancelled; everyone signs in again |
 | Roles, who left, invitations, deadline and rules accepted | as they are now |
 | Versions of the terms: accepted, notices seen, e-mails | as they are now, and no e-mail already sent goes out again. A version from before `auth.terms_acceptances` has no place for them: the proof is only in the copy of step 4 |
+| Copies of the own data in the record of the person, and the previous e-mails that hear about them | as they are now. A version from before `auth.previous_emails` has no place for them, and they are lost |
 | Finance access | what was taken away stays away; what was given after the backup does not come |
 | Forms: key, on or off, and every consent text | as they are now. A version from before `notice` in `customers.lead_form_consents` has no place for the notice and the policy shown with each text, and they are lost |
 | Document of a customer, who brought and who attends each one, who attends each deal | as they are now |

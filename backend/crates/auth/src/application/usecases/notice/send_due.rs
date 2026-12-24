@@ -33,14 +33,9 @@ impl SendDueNoticesUseCase {
     }
 
     fn message(&self, notice: &Notice) -> EmailMessage {
-        let at = clock::business_time(notice.occurred_at);
         let when = format!(
-            "{:02}/{:02}/{} às {:02}:{:02} (horário de Brasília)",
-            at.day(),
-            u8::from(at.month()),
-            at.year(),
-            at.hour(),
-            at.minute(),
+            "{} (horário de Brasília)",
+            clock::written_business_time(notice.occurred_at)
         );
         let recovery = format!("{}/recuperar-senha", self.web_url);
         let support = match &self.support_email {
@@ -99,6 +94,14 @@ impl SendDueNoticesUseCase {
                 "Se foi você, espere e tente de novo mais tarde.",
                 format!(
                     "Se não foi você, alguém pode saber a sua senha. Crie uma nova agora:\n{recovery}"
+                ),
+            ),
+            NoticeKind::DataDownloaded => (
+                "Uma cópia dos seus dados foi baixada",
+                format!("Uma cópia dos seus dados no Imobflix foi baixada em {when}."),
+                nothing_to_do,
+                format!(
+                    "Se não foi você, troque a senha agora: {recovery}\n\nDepois, fale {support}"
                 ),
             ),
         };
@@ -182,6 +185,10 @@ mod tests {
             (
                 "Alguém errou várias vezes o código do seu acesso ao Imobflix",
                 "https://imobflix.example/recuperar-senha\n",
+            ),
+            (
+                "Uma cópia dos seus dados foi baixada",
+                "Se não foi você, troque a senha agora: https://imobflix.example/recuperar-senha",
             ),
         ]) {
             assert_eq!(message.subject, subject);

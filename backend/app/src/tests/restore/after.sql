@@ -8,9 +8,10 @@ UPDATE auth.members SET deleted_at = now() WHERE id = id('m', 4);
 UPDATE auth.recovery_codes SET used_at = now();
 UPDATE auth.invitations SET deleted_at = now();
 UPDATE auth.workspaces SET hold_days = 30;
-INSERT INTO auth.person_events (id, user_id, event, channel, occurred_at) VALUES (id('p', 1), id('u', 1), 'password_changed', 'web', now());
+INSERT INTO auth.person_events (id, user_id, event, channel, occurred_at) VALUES (id('p', 1), id('u', 1), 'password_changed', 'web', now()), (id('p', 2), id('u', 1), 'data_downloaded', 'web', now());
 INSERT INTO auth.users (id, name, email, email_normalized, phone, password_hash, email_verified_at, phone_verified_at, created_at, updated_at)
 VALUES (id('u', 9), 'Nova', 'n@example.com', 'n@example.com', '+5562900000019', 'x', now(), now(), now(), now());
+INSERT INTO auth.previous_emails (user_id, email, replaced_at) VALUES (id('u', 1), 'old@example.com', now()), (id('u', 9), 'o9@example.com', now());
 INSERT INTO auth.members (id, workspace_id, kind, user_id, role, created_at, updated_at) VALUES (id('m', 9), id('a', 1), 'agency', id('u', 9), 'broker', now(), now());
 INSERT INTO auth.workspaces (id, name, holder_document_type, holder_document, created_at, updated_at)
 VALUES (id('a', 9), 'Outra conta', 'cpf', '52998224725', now(), now());

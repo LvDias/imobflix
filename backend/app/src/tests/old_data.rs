@@ -5,8 +5,9 @@ use super::*;
 const TABLES: &str = "SELECT format('%I.%I', schemaname, tablename) FROM pg_tables \
      WHERE schemaname IN ('auth', 'audit', 'billing', 'customers', 'finance', 'kernel') \
      AND tablename NOT LIKE '\\_%' ORDER BY 1";
-/// Created by the versions of the terms, after the backup: they come empty.
-const NEW_TABLES: [&str; 3] = [
+/// Created after the backup, by the copy of the own data and the versions of the terms: they come empty.
+const NEW_TABLES: [&str; 4] = [
+    "auth.previous_emails",
     "auth.terms_acceptances",
     "auth.terms_emails",
     "auth.terms_notices",

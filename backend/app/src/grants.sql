@@ -27,6 +27,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
     auth.two_factors,
     auth.password_recoveries,
     auth.contact_changes,
+    auth.previous_emails,
     auth.notices
     TO imobflix_app;
 

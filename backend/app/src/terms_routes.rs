@@ -13,6 +13,8 @@ pub const OPEN: OpenRoutes = &[
     ("POST", "/api/me/terms-acceptances"),
     ("GET", "/api/me"),
     ("GET", "/api/me/security-events"),
+    ("GET", "/api/me/data-copy"),
+    ("POST", "/api/me/data-copy"),
     ("GET", "/api/sessions"),
     ("DELETE", "/api/sessions"),
     ("DELETE", "/api/sessions/{id}"),

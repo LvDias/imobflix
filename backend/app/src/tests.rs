@@ -43,6 +43,7 @@ mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
 mod old_data;
+mod own_data;
 mod person_record;
 mod properties;
 mod restore;
@@ -400,7 +401,8 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
     }
 }
 
-const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 16] = [
+const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 17] = [
+    "/api/me/data-copy",
     "/api/terms",
     "/api/me/terms-acceptances",
     "/api/me/terms-notices",
@@ -1928,7 +1930,7 @@ async fn call(
     let response = router.clone().oneshot(request).await.unwrap();
     let status = response.status().as_u16();
     let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    if bytes.is_empty() {
+    if bytes.is_empty() || bytes.starts_with(b"PK") {
         return (status, Value::Null);
     }
     (status, serde_json::from_slice(&bytes).unwrap())

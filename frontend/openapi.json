@@ -14860,6 +14860,119 @@
         }
       }
     },
+    "/api/me/data-copy": {
+      "get": {
+        "tags": [
+          "own_data"
+        ],
+        "operationId": "getDataCopy",
+        "responses": {
+          "200": {
+            "description": "available_at is the end of the 24 hours of wait after the password was recovered or the e-mail or phone changed, or null when the copy may be downloaded now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataCopyResponseBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "own_data"
+        ],
+        "operationId": "downloadOwnData",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadOwnDataBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A .zip with what the product keeps about the caller, made now and never stored: a page to read, the same data in JSON, the photo and the CRECI card",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the same origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Wrong password (field current_password) or, with two steps on, wrong password or code without saying which (field null)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Still in the 24 hours of wait (data_copy_on_hold), already 3 copies today (data_copy_limit), or too many wrong attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The photo or the card could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/me/rule-acceptances": {
       "get": {
         "tags": [
@@ -23834,6 +23947,32 @@
           "profession"
         ]
       },
+      "DataCopyDto": {
+        "type": "object",
+        "required": [
+          "available_at"
+        ],
+        "properties": {
+          "available_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "DataCopyResponseBody": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DataCopyDto"
+          }
+        }
+      },
       "DealCardDto": {
         "type": "object",
         "required": [
@@ -24622,6 +24761,18 @@
           "cpf",
           "cnpj"
         ]
+      },
+      "DownloadOwnDataBody": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "An app or recovery code; only read with two steps on."
+          },
+          "current_password": {
+            "type": "string"
+          }
+        }
       },
       "EndChargeBody": {
         "type": "object",
@@ -32104,7 +32255,8 @@
           "bank_details_changed",
           "profile_revealed",
           "marketing_consent_granted",
-          "marketing_consent_withdrawn"
+          "marketing_consent_withdrawn",
+          "data_downloaded"
         ]
       },
       "SecurityEventListResponseBody": {

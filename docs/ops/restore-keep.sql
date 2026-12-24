@@ -97,8 +97,15 @@ CALL pg_temp.copy_rows('auth.broker_profiles',
 DELETE FROM auth.two_factors;
 INSERT INTO auth.two_factors SELECT w.* FROM was_auth.two_factors w JOIN auth.users u ON u.id = w.user_id;
 INSERT INTO auth.recovery_codes SELECT w.* FROM was_auth.recovery_codes w JOIN auth.two_factors t ON t.id = w.two_factor_id;
+-- A version from before "Baixar meus dados" refuses its event, so there it is left behind.
 INSERT INTO auth.person_events
-SELECT w.* FROM was_auth.person_events w JOIN auth.users u ON u.id = w.user_id ON CONFLICT DO NOTHING;
+SELECT w.* FROM was_auth.person_events w JOIN auth.users u ON u.id = w.user_id
+ WHERE w.event <> 'data_downloaded' OR EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conrelid = 'auth.person_events'::regclass AND pg_get_constraintdef(oid) LIKE '%data_downloaded%')
+    ON CONFLICT DO NOTHING;
+-- The addresses that still hear about a copy of the data.
+CALL pg_temp.replace_rows('auth.previous_emails', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
 
 -- Nothing opened by a link, a code or a session of the backup works again.
 DELETE FROM auth.password_recoveries;

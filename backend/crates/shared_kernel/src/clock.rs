@@ -14,6 +14,19 @@ pub fn business_time(instant: OffsetDateTime) -> OffsetDateTime {
     instant.to_offset(SAO_PAULO)
 }
 
+/// As texts for people say it: 25/12/2026 às 14:05.
+pub fn written_business_time(instant: OffsetDateTime) -> String {
+    let at = business_time(instant);
+    format!(
+        "{:02}/{:02}/{} às {:02}:{:02}",
+        at.day(),
+        u8::from(at.month()),
+        at.year(),
+        at.hour(),
+        at.minute(),
+    )
+}
+
 pub fn business_date(instant: OffsetDateTime) -> Date {
     business_time(instant).date()
 }
