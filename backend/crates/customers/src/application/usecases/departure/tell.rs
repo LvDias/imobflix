@@ -23,9 +23,9 @@ impl TellWhoLeftUseCase {
             if account.is_some() || !self.departures.claim(user_id, now).await? {
                 continue;
             }
-            let (id, customers) = (untold.departure_id, untold.customers);
+            let (id, customers) = (untold.email_id, untold.customers);
             match self.mailer.tell_who_left(id, user_id, customers).await {
-                Ok(()) => self.departures.told(user_id, now).await?,
+                Ok(()) => self.departures.told(user_id, untold.last_left_at).await?,
                 Err(error) => {
                     tracing::error!(%user_id, %error, "who left was not told that customers wait, will retry");
                 }
