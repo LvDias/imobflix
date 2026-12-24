@@ -22069,7 +22069,7 @@
       },
       "DeparturePreviewDto": {
         "type": "object",
-        "description": "version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals and contestable_deals bring the first 100: held.deals and contestable_total count all",
+        "description": "version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all",
         "required": [
           "version",
           "goes",
@@ -22079,6 +22079,7 @@
           "removed_customers",
           "held_deals",
           "held_customers",
+          "held_customers_total",
           "contestable_deals",
           "contestable_total"
         ],
@@ -22115,6 +22116,10 @@
             "items": {
               "$ref": "#/components/schemas/HeldCustomerDto"
             }
+          },
+          "held_customers_total": {
+            "type": "integer",
+            "minimum": 0
           },
           "held_deals": {
             "type": "array",

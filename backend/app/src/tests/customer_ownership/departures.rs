@@ -79,9 +79,14 @@ async fn the_preview_says_what_goes_waits_and_stays_and_changes_nothing(pool: Pg
     assert_eq!(waiting[0]["reasons"][0]["reason"], "proposal");
     assert_eq!(waiting[0]["reasons"][0]["ended_on"], Value::Null);
     assert_eq!(
-        waiting[0]["other_deals"],
-        json!([{ "id": other_sale, "property_title": "Outra casa" }])
+        mine["held_customers"],
+        json!([{
+            "id": held, "name": "Cliente retido", "other_deals_total": 1,
+            "other_deals": [{ "id": other_sale, "property_title": "Outra casa" }],
+        }])
     );
+    assert_eq!(mine["held_customers_total"], 1);
+    assert_eq!(mine["contestable_total"], 1);
     assert_eq!(contestable.as_array().unwrap().len(), 1);
     assert_eq!(contestable[0]["id"], json!(contested));
     assert_eq!(contestable[0]["reason"], "left_documentation");
@@ -209,4 +214,121 @@ async fn one_customer_shows_the_names_of_what_goes_and_stays_and_never_a_value(p
     }
     let (status, _) = get_as(&router, &of_ana, &uri).await;
     assert_eq!(status, 403);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_deal_the_broker_cannot_open_is_neither_counted_nor_listed(pool: PgPool) {
+    let router = router(app_role_pool(&pool).await);
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let [bia_id, caio_id] = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
+    let sale = async |contact: Uuid| {
+        let body = json!({ "contact_id": contact, "property_title": "Casa" });
+        create(&router, &of_bia, "/api/deals", body).await
+    };
+    let goes = register(&router, &of_bia, "Cliente que vai", Some("me")).await;
+    let held = register(&router, &of_bia, "Cliente retido", Some("me")).await;
+    let proposal = json!({
+        "deal_id": sale(held).await, "kind": "proposal", "occurred_at": "2026-12-20T12:00:00Z",
+        "text": "x",
+    });
+    create(&router, &of_bia, "/api/activities", proposal).await;
+    let mut given = Vec::new();
+    for contact in [goes, held] {
+        let deal = sale(contact).await;
+        let uri = format!("/api/deals/{deal}");
+        let body = json!({ "assignee_ids": [caio_id] });
+        let body = with_version(&router, &of_ana, &uri, body).await;
+        let (status, answer) = call(&router, &of_ana, "PATCH", &uri, body).await;
+        assert_eq!(status, 200, "{answer}");
+        given.push(deal);
+    }
+
+    let mine = preview(&router, &of_bia, "").await;
+    assert_eq!(mine["goes"], json!({ "customers": 1, "deals": 0 }));
+    assert_eq!(
+        (&mine["held_customers"], &mine["held_customers_total"]),
+        (&json!([]), &json!(0))
+    );
+    for deal in &given {
+        assert!(!mine.to_string().contains(&deal.to_string()));
+    }
+    let uri = "/api/departure-preview/customers?group=goes";
+    let (_, listed) = get_as(&router, &of_bia, uri).await;
+    assert_eq!(listed["data"][0]["deals"], 0);
+
+    let seen = preview(&router, &of_ana, &format!("?member_id={bia_id}")).await;
+    assert_eq!(seen["goes"], json!({ "customers": 1, "deals": 1 }));
+    let customer = &seen["held_customers"][0];
+    assert_eq!(customer["other_deals_total"], 1);
+    assert_eq!(customer["other_deals"][0]["id"], json!(given[1]));
+}
+
+/// 101 held customers with another deal each, which the agency took out of Documentação. The first
+/// has 21 others, and the customer who goes has 21 closed deals.
+const MANY: &str = "INSERT INTO customers.contacts (id, workspace_id, version, contact_type, name, whatsapp, profiles, \
+     first_contact_on, legal_basis, ownership, owner_member_id, assignee_member_id, created_at, updated_at) \
+     SELECT gen_random_uuid(), c.workspace_id, 1, 'person', 'Retido ' || n, '+5562911111111', '{}', \
+     current_date, 'pre_contract', 'broker', $bia, $bia, now(), now() \
+     FROM customers.contacts c, generate_series(1, 101) n WHERE c.id = $goes; \
+     INSERT INTO customers.deals (id, workspace_id, version, stage_id, position, property_title, \
+     external_reference, closing_id, closed_on, created_at, updated_at) \
+     SELECT gen_random_uuid(), s.workspace_id, 1, s.id, 1000000 + row_number() OVER (), w.title, w.contact_id::text, \
+     CASE WHEN s.kind = 'closed' THEN gen_random_uuid() END, CASE WHEN s.kind = 'closed' THEN current_date END, now(), now() \
+     FROM (SELECT id AS contact_id, 'Retida' AS title, 'new' AS kind FROM customers.contacts WHERE name LIKE 'Retido %' \
+     UNION ALL SELECT id, 'Outra', 'new' FROM customers.contacts WHERE name LIKE 'Retido %' \
+     UNION ALL SELECT id, 'Outra', 'new' FROM customers.contacts, generate_series(1, 20) WHERE name = 'Retido 1' \
+     UNION ALL SELECT $goes, 'Fechada', 'closed' FROM generate_series(1, 21)) w \
+     JOIN customers.contacts c ON c.id = w.contact_id \
+     JOIN customers.stages s ON s.workspace_id = c.workspace_id AND s.kind = w.kind AND s.deleted_at IS NULL; \
+     INSERT INTO customers.deal_parties (workspace_id, deal_id, contact_id, role, position) \
+     SELECT workspace_id, id, external_reference::uuid, 'buyer', 0 FROM customers.deals; \
+     INSERT INTO customers.deal_assignees (workspace_id, deal_id, user_id, position) \
+     SELECT workspace_id, id, $bia_user, 0 FROM customers.deals; \
+     INSERT INTO customers.hold_facts (id, workspace_id, deal_id, member_id, reason, recorded_at, ended_at, ended_by_member_id) \
+     SELECT gen_random_uuid(), workspace_id, id, $bia, CASE property_title WHEN 'Retida' THEN 'proposal' ELSE 'documentation' END, \
+     now(), CASE property_title WHEN 'Outra' THEN now() END, CASE property_title WHEN 'Outra' THEN $ana END \
+     FROM customers.deals WHERE property_title <> 'Fechada';";
+
+#[sqlx::test(migrations = false)]
+async fn every_list_of_the_preview_stops_and_says_the_total(pool: PgPool) {
+    let router = router(app_role_pool(&pool).await);
+    let (_, [ana, bia, _]) = agency(&pool).await;
+    let of_bia = bia.sign_in(&router).await;
+    stages_of(&router, &of_bia).await;
+    let goes = register(&router, &of_bia, "Cliente que vai", Some("me")).await;
+    let [ana_id, bia_id] = [member_of(&pool, &ana).await, member_of(&pool, &bia).await];
+    let many = MANY
+        .replace("$goes", &format!("'{goes}'::uuid"))
+        .replace("$ana", &format!("'{ana_id}'::uuid"))
+        .replace("$bia_user", &format!("'{}'::uuid", bia.user_id))
+        .replace("$bia", &format!("'{bia_id}'::uuid"));
+    sqlx::raw_sql(sqlx::AssertSqlSafe(many))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let mine = preview(&router, &of_bia, "").await;
+    let shown = |list: &str| mine[list].as_array().unwrap().len();
+    assert_eq!(mine["held"], json!({ "customers": 101, "deals": 101 }));
+    assert_eq!(mine["goes"], json!({ "customers": 1, "deals": 0 }));
+    assert_eq!(shown("held_deals"), 100);
+    assert_eq!(
+        (shown("held_customers"), &mine["held_customers_total"]),
+        (100, &json!(101))
+    );
+    assert_eq!(
+        (shown("contestable_deals"), &mine["contestable_total"]),
+        (100, &json!(121))
+    );
+    let first = &mine["held_customers"][0];
+    assert_eq!(first["name"], "Retido 1");
+    assert_eq!(first["other_deals"].as_array().unwrap().len(), 20);
+    assert_eq!(first["other_deals_total"], 21);
+
+    let uri = "/api/departure-preview/customers?group=goes";
+    let (_, listed) = get_as(&router, &of_bia, uri).await;
+    let customer = &listed["data"][0];
+    assert_eq!(customer["closed_deals"].as_array().unwrap().len(), 20);
+    assert_eq!(customer["closed_deals_total"], 21);
 }

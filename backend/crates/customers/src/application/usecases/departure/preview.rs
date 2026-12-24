@@ -94,6 +94,7 @@ pub struct PreviewDepartureResponse {
     pub removed_customers: usize,
     pub held_deals: Vec<HeldDeal>,
     pub held_customers: Vec<HeldCustomer>,
+    pub held_customers_total: usize,
     pub contestable_deals: Vec<ContestableDeal>,
     pub contestable_total: usize,
 }
@@ -147,11 +148,15 @@ impl PreviewDepartureUseCase {
             .take(SHOWN_DEALS)
             .map(|(deal, facts)| held_deal(deal, facts))
             .collect();
-        let held_customers = plan
+        let held_customers: Vec<_> = plan
             .mine()
             .filter(|contact| plan.held.contains(&contact.id))
             .map(|contact| (contact, plan.waiting_deals_of(contact.id).count()))
             .filter(|(_, total)| *total > 0)
+            .collect();
+        let held_customers_total = held_customers.len();
+        let held_customers = held_customers
+            .into_iter()
             .take(SHOWN_DEALS)
             .map(|(contact, other_deals_total)| HeldCustomer {
                 id: contact.id,
@@ -211,6 +216,7 @@ impl PreviewDepartureUseCase {
                 .count(),
             held_deals,
             held_customers,
+            held_customers_total,
             contestable_deals,
             contestable_total,
         })

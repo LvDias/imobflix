@@ -41,7 +41,7 @@ pub struct DeparturePreviewResponse {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals and contestable_deals bring the first 100: held.deals and contestable_total count all"
+    description = "version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all"
 )]
 struct DeparturePreviewDto {
     version: String,
@@ -60,6 +60,7 @@ struct DeparturePreviewDto {
     removed_customers: usize,
     held_deals: Vec<HeldDealDto>,
     held_customers: Vec<HeldCustomerDto>,
+    held_customers_total: usize,
     contestable_deals: Vec<ContestableDealDto>,
     contestable_total: usize,
     ownership_reviews: Option<DepartureReviewsDto>,
@@ -230,6 +231,7 @@ impl From<PreviewDepartureResponse> for DeparturePreviewResponse {
                 held_deals: preview.held_deals.into_iter().map(Into::into).collect(),
                 held_customers: preview.held_customers.into_iter().map(Into::into).collect(),
                 contestable_total: preview.contestable_total,
+                held_customers_total: preview.held_customers_total,
                 contestable_deals: preview
                     .contestable_deals
                     .into_iter()

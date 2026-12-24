@@ -3920,7 +3920,7 @@ export interface components {
             id: string;
             name: string;
         };
-        /** @description version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals and contestable_deals bring the first 100: held.deals and contestable_total count all */
+        /** @description version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all */
         DeparturePreviewDto: {
             attended_by_colleagues: number;
             contestable_deals: components["schemas"]["ContestableDealDto"][];
@@ -3930,6 +3930,7 @@ export interface components {
             goes: components["schemas"]["DepartureAmountDto"];
             held: components["schemas"]["DepartureAmountDto"];
             held_customers: components["schemas"]["HeldCustomerDto"][];
+            held_customers_total: number;
             held_deals: components["schemas"]["HeldDealDto"][];
             /** Format: date */
             held_until?: string | null;
