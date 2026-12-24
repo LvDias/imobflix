@@ -14,6 +14,9 @@ type Going = CustomerParts["goes"][number];
 type Staying = CustomerParts["stays"][number];
 
 const fields: Record<NonNullable<Going["field"]>, string> = {
+  name: "Nome",
+  whatsapp: "WhatsApp",
+  email: "E-mail",
   document: "CPF ou CNPJ",
   rg: "RG e órgão emissor",
   address: "Endereço",

@@ -42,7 +42,7 @@ impl RemoveActivityUseCase {
         require_change(actor, &data)?;
         let event = activity_event(actor, AuditAction::Deleted, Some(&data), &data)?;
         self.activity_repository
-            .remove(author_member_id(actor, &data), &data, &event)
+            .remove(actor.into(), author_member_id(actor, &data), &data, &event)
             .await?;
 
         Ok(RemoveActivityResponse { data })

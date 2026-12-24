@@ -11,6 +11,7 @@ pub trait LeadRepository: Send + Sync {
 
     async fn update(
         &self,
+        scope: Scope,
         before: &Lead,
         after: &Lead,
         event: &OutboxEvent,

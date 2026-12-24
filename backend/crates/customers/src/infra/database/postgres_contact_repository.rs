@@ -7,6 +7,7 @@ use time::Date;
 use uuid::Uuid;
 
 use super::erasure::refuse_open_erasure;
+use super::membership;
 use super::ownership_requests::{self, Cancelled};
 use super::scope::sees_contact;
 use super::{contacts, data_facts, stored};
@@ -153,11 +154,12 @@ async fn labels_of(
 impl ContactRepository for PostgresContactRepository {
     async fn register(
         &self,
+        scope: Scope,
         contact: &Contact,
         origin: Option<Origin>,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         contacts::insert(&mut tx, &self.encryption, contact, origin).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
@@ -204,7 +206,7 @@ impl ContactRepository for PostgresContactRepository {
         after: &Contact,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         contacts::update(&mut tx, &self.encryption, scope, before, after).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
@@ -213,7 +215,7 @@ impl ContactRepository for PostgresContactRepository {
 
     async fn remove(&self, scope: Scope, id: Uuid, audit: OutboxEvent) -> Result<(), UseCaseError> {
         let workspace_id = scope.workspace_id();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         let sees = sees_contact("contacts", 3);
         sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT 1 FROM customers.contacts \

@@ -3,7 +3,9 @@ use shared_kernel::{OutboxEvent, UseCaseError, outbox};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use super::membership;
 use crate::application::repositories::traits::StageRepository;
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Funnel, Stage};
 use crate::infra::database::stages;
 
@@ -28,11 +30,12 @@ impl StageRepository for PostgresStageRepository {
 
     async fn save(
         &self,
+        scope: Scope,
         before: &Funnel,
         after: &Funnel,
         events: &[OutboxEvent],
     ) -> Result<(), UseCaseError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         stages::save(&mut tx, before, after).await?;
         for event in events {
             outbox::publish(&mut tx, event).await?;

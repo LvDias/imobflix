@@ -56,7 +56,9 @@ impl RegisterLeadFormUseCase {
         };
         let form = LeadForm::new(actor.workspace_id(), data)?;
         let event = lead_form_event(actor, AuditAction::Created, None, &form)?;
-        self.lead_form_repository.insert(&form, &event).await?;
+        self.lead_form_repository
+            .insert(actor.into(), &form, &event)
+            .await?;
 
         Ok(RegisterLeadFormResponse { data: form })
     }

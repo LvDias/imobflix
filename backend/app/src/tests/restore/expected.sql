@@ -36,5 +36,14 @@ SELECT what FROM (VALUES
 ('R1: the form keeps its key, its state and both texts', (SELECT consent_version = 2 AND NOT is_active AND public_key = id('key', 2) FROM customers.lead_forms)
     AND (SELECT array_agg(version || ' ' || text ORDER BY version) FROM customers.lead_form_consents) = ARRAY['1 first', '2 second']),
 ('finance access taken away stays away and a new one does not come', NOT EXISTS (SELECT 1 FROM finance.book_access)),
+('who left stays out, with the customer and the deal as they left', (SELECT transferred_at IS NOT NULL AND email = 'new@example.com' FROM customers.contacts WHERE id = id('c', 10))
+    AND (SELECT transferred_at IS NOT NULL AND property_title = 'new' FROM customers.deals WHERE id = id('d', 6))
+    AND (SELECT transferred_at IS NULL FROM customers.contacts WHERE id = id('c', 11)) AND NOT EXISTS (SELECT 1 FROM customers.deal_assignees WHERE user_id = id('u', 4))
+    AND (SELECT count(*) = 1 AND bool_and(hold_days = 90 AND member_id = id('m', 4)) FROM customers.departures)),
+('what goes is the list of the departure', (SELECT array_agg(contact_id = id('c', 10) ORDER BY contact_id = id('c', 10)) FROM customers.departure_contacts) = '{f,t}'
+    AND (SELECT array_agg(block || ' ' || (value IS NOT NULL)::text ORDER BY block) FROM customers.departure_fields) = ARRAY['email true', 'name false']
+    AND (SELECT array_agg(document_id) FROM customers.departure_files) = ARRAY[id('b', 2)]
+    AND (SELECT array_agg(status || ' ' || (held_until IS NOT NULL)::text ORDER BY status) FROM customers.departure_deals) = ARRAY['held true', 'left false']),
+('nobody is in charge of what they had to do', (SELECT assignee_id IS NULL FROM customers.follow_ups WHERE id = id('w', 2)) AND (SELECT assignee_id IS NOT NULL FROM customers.follow_ups WHERE id = id('w', 1))),
 ('nothing sent goes out again', (SELECT bool_and(processed_at IS NOT NULL) FROM kernel.outbox) AND (SELECT bool_and(sent_at IS NOT NULL) FROM finance.charge_emails))
 ) checks (what, ok) WHERE ok IS NOT TRUE;

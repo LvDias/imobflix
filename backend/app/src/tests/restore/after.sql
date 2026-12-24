@@ -75,6 +75,29 @@ UPDATE customers.contact_documents SET deleted_at = now(), file_name = '' WHERE 
 INSERT INTO customers.lead_form_consents (workspace_id, form_id, version, text, created_at) VALUES (id('a', 1), id('f', 1), 2, 'second', now());
 UPDATE customers.lead_forms SET consent_version = 2, is_active = false, public_key = id('key', 2), version = 2;
 
+-- Broker 4 left: customer 10 went, 11 waits, 12 was created after the backup.
+UPDATE customers.follow_ups SET assignee_id = NULL WHERE id = id('w', 2);
+INSERT INTO customers.contacts (id, workspace_id, contact_type, name, whatsapp, profiles, first_contact_on, legal_basis, version, created_at, updated_at, ownership, owner_member_id)
+VALUES (id('c', 12), id('a', 1), 'person', 'Cliente 12', '+5562911111111', '{}', current_date, 'consent', 1, now(), now(), 'broker', id('m', 4));
+INSERT INTO customers.deals (id, workspace_id, stage_id, position, version, created_at, updated_at) VALUES (id('d', 8), id('a', 1), id('g', 1), 8, 1, now(), now());
+UPDATE customers.contacts SET email = 'new@example.com', transferred_at = now(), version = 2 WHERE id = id('c', 10);
+UPDATE customers.deals SET property_title = 'new', transferred_at = now(), version = 2 WHERE id = id('d', 6);
+DELETE FROM customers.deal_assignees WHERE user_id = id('u', 4);
+INSERT INTO customers.departures (id, workspace_id, member_id, user_id, ended_by_member_id, left_at, hold_days)
+VALUES (id('x', 1), id('a', 1), id('m', 4), id('u', 4), id('m', 1), now(), 90);
+INSERT INTO customers.departure_contacts (workspace_id, departure_id, contact_id, left_at)
+VALUES (id('a', 1), id('x', 1), id('c', 10), now()), (id('a', 1), id('x', 1), id('c', 11), NULL), (id('a', 1), id('x', 1), id('c', 12), now());
+INSERT INTO customers.departure_fields (workspace_id, departure_id, contact_id, block, changed_on, value)
+VALUES (id('a', 1), id('x', 1), id('c', 10), 'name', NULL, NULL), (id('a', 1), id('x', 1), id('c', 11), 'email', current_date, '\x01'),
+       (id('a', 1), id('x', 1), id('c', 12), 'name', NULL, NULL);
+INSERT INTO customers.contact_documents (id, workspace_id, contact_id, kind, file_name, storage_key, content_type, size_bytes, created_at, updated_at)
+VALUES (id('b', 3), id('a', 1), id('c', 10), 'other', 'new.pdf', 'key-3', 'application/pdf', 1, now(), now());
+INSERT INTO customers.departure_files (workspace_id, departure_id, contact_id, document_id)
+VALUES (id('a', 1), id('x', 1), id('c', 10), id('b', 2)), (id('a', 1), id('x', 1), id('c', 10), id('b', 3));
+INSERT INTO customers.departure_deals (workspace_id, departure_id, deal_id, status, was_seen, held_by_proposal, held_by_documentation, held_until)
+VALUES (id('a', 1), id('x', 1), id('d', 6), 'left', true, false, false, NULL), (id('a', 1), id('x', 1), id('d', 7), 'held', true, true, false, current_date + 90),
+       (id('a', 1), id('x', 1), id('d', 8), 'left', true, false, false, NULL);
+
 DELETE FROM finance.book_access;
 INSERT INTO finance.book_access (workspace_id, book_id, member_id) VALUES (id('a', 1), id('o', 1), id('m', 2));
 UPDATE finance.charge_emails SET sent_at = now();

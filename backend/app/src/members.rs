@@ -18,32 +18,7 @@ impl AuthMemberDirectory {
 #[async_trait]
 impl MemberDirectory for AuthMemberDirectory {
     async fn list(&self, workspace_id: Uuid) -> Result<Vec<Member>, UseCaseError> {
-        let rows: Vec<(Uuid, Uuid, String, bool, String, String)> = sqlx::query_as(
-            "SELECT * FROM (SELECT DISTINCT ON (m.user_id) m.id, m.user_id, u.name, \
-             m.deleted_at IS NULL, m.role, m.kind \
-             FROM auth.members m JOIN auth.users u ON u.id = m.user_id WHERE m.workspace_id = $1 \
-             ORDER BY m.user_id, m.deleted_at DESC NULLS FIRST, m.id DESC) AS person \
-             ORDER BY lower(name), id",
-        )
-        .bind(workspace_id)
-        .fetch_all(&self.pool)
-        .await?;
-        rows.into_iter()
-            .map(|(id, user_id, name, is_active, role, kind)| {
-                let role = Role::parse(&role)?;
-                let kind = WorkspaceKind::parse(&kind)
-                    .ok_or_else(|| UseCaseError::Internal("unknown workspace kind".into()))?;
-                Ok(Member {
-                    id,
-                    user_id,
-                    name,
-                    is_owner: is_active && role == Role::Owner,
-                    is_active,
-                    is_in_agency: kind == WorkspaceKind::Agency,
-                    sees_all_customers: role.sees_all_customers(kind),
-                })
-            })
-            .collect()
+        list(&mut *self.pool.acquire().await?, workspace_id).await
     }
 
     async fn public_name(&self, workspace_id: Uuid) -> Result<Option<String>, UseCaseError> {
@@ -64,16 +39,56 @@ impl MemberDirectory for AuthMemberDirectory {
         workspace_id: Uuid,
         member_id: Uuid,
     ) -> Result<Option<i64>, UseCaseError> {
-        let days: Option<i16> = sqlx::query_scalar(
-            "SELECT hold_days FROM auth.rule_acceptances WHERE workspace_id = $1 AND member_id = $2 \
-             ORDER BY accepted_at DESC, id DESC LIMIT 1",
-        )
-        .bind(workspace_id)
-        .bind(member_id)
-        .fetch_optional(&self.pool)
-        .await?;
-        Ok(days.map(i64::from))
+        accepted_hold_days(&mut *self.pool.acquire().await?, workspace_id, member_id).await
     }
+}
+
+pub async fn list(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<Vec<Member>, UseCaseError> {
+    let rows: Vec<(Uuid, Uuid, String, bool, String, String)> = sqlx::query_as(
+        "SELECT * FROM (SELECT DISTINCT ON (m.user_id) m.id, m.user_id, u.name, \
+             m.deleted_at IS NULL, m.role, m.kind \
+             FROM auth.members m JOIN auth.users u ON u.id = m.user_id WHERE m.workspace_id = $1 \
+             ORDER BY m.user_id, m.deleted_at DESC NULLS FIRST, m.id DESC) AS person \
+             ORDER BY lower(name), id",
+    )
+    .bind(workspace_id)
+    .fetch_all(conn)
+    .await?;
+    rows.into_iter()
+        .map(|(id, user_id, name, is_active, role, kind)| {
+            let role = Role::parse(&role)?;
+            let kind = WorkspaceKind::parse(&kind)
+                .ok_or_else(|| UseCaseError::Internal("unknown workspace kind".into()))?;
+            Ok(Member {
+                id,
+                user_id,
+                name,
+                is_owner: is_active && role == Role::Owner,
+                is_active,
+                is_in_agency: kind == WorkspaceKind::Agency,
+                sees_all_customers: role.sees_all_customers(kind),
+            })
+        })
+        .collect()
+}
+
+pub async fn accepted_hold_days(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<Option<i64>, UseCaseError> {
+    let days: Option<i16> = sqlx::query_scalar(
+        "SELECT hold_days FROM auth.rule_acceptances WHERE workspace_id = $1 AND member_id = $2 \
+             ORDER BY accepted_at DESC, id DESC LIMIT 1",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_optional(conn)
+    .await?;
+    Ok(days.map(i64::from))
 }
 
 pub struct ManagersOfAccount;

@@ -69,7 +69,13 @@ impl UpdateActivityUseCase {
         }
         let event = activity_event(actor, AuditAction::Updated, Some(&before), &after)?;
         self.activity_repository
-            .update(author_member_id(actor, &before), &before, &after, &event)
+            .update(
+                actor.into(),
+                author_member_id(actor, &before),
+                &before,
+                &after,
+                &event,
+            )
             .await?;
 
         Ok(UpdateActivityResponse { data: after })

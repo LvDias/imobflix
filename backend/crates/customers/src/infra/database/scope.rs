@@ -27,6 +27,24 @@ pub fn sees_deal_of(record: &str, user: u8) -> String {
     )
 }
 
+/// A customer who left with a broker is still named in a closed deal, to who sees every customer.
+/// `closed` is an expression that says whether the deal is.
+pub fn names_who_left(closed: &str, scope: Scope) -> String {
+    if scope.only_member().is_none() {
+        format!("({closed})")
+    } else {
+        "false".into()
+    }
+}
+
+pub fn shown_name(contact: &str, closed: &str, scope: Scope) -> String {
+    let is_named = names_who_left(closed, scope);
+    format!(
+        "CASE WHEN {contact}.transferred_at IS NULL OR {is_named} THEN {contact}.name \
+         ELSE 'Cliente que saiu da imobiliária' END"
+    )
+}
+
 pub fn push_assigned_to(query: &mut QueryBuilder<Postgres>, user_id: Uuid) {
     query
         .push(

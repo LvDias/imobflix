@@ -119,7 +119,8 @@ pub struct PartyDetail {
     pub party: DealParty,
     pub has_full_access: bool,
     pub name: String,
-    pub whatsapp: WhatsApp,
+    /// None when this customer left with a broker.
+    pub whatsapp: Option<WhatsApp>,
     pub version: i64,
     pub first_contact_on: Date,
     pub identity: PartyIdentity,

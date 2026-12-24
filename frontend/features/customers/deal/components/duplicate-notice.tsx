@@ -12,8 +12,7 @@ import { useRemovalLanding } from "@/components/shared/focus-next";
 import type { MergeSheetType, Person } from "@/features/customers/shared/components/privacy-slots";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
-import type { DealParty } from "../api/use-deal";
-import { useDismissDuplicate, useDuplicates } from "../api/use-duplicates";
+import { useDismissDuplicate, useDuplicates, type ReachableParty } from "../api/use-duplicates";
 import { useFailureReport } from "./failure-report";
 
 export function DuplicateNotice({
@@ -22,7 +21,7 @@ export function DuplicateNotice({
   MergeSheet,
 }: {
   dealId: string;
-  customer: DealParty;
+  customer: ReachableParty;
   MergeSheet?: MergeSheetType;
 }) {
   const textRef = useRef<HTMLParagraphElement>(null);

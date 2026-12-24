@@ -108,6 +108,24 @@ describe("a possible duplicate", () => {
     expect(screen.getByText("Unir Bia Inventada com Beatriz Inventada")).toBeInTheDocument();
   });
 
+  it("shows neither phone, link nor duplicate for a customer who left the agency", async () => {
+    const matches = vi.fn();
+    server.use(http.post("*/api/contacts/matches", () => void matches()));
+    const left = "Cliente que saiu da imobiliária";
+    deal = {
+      ...deal,
+      parties: deal.parties.map((party) => (party.is_main ? { ...party, name: left, access: "deal", whatsapp: null } : party)),
+    };
+    show(owner, "agency");
+    const parties = await section("Participantes");
+    const row = within(parties).getByText(left).closest("li");
+    expect(row).toHaveTextContent(/Comprador/);
+    expect(row).not.toHaveTextContent(/\+|\d{4}/);
+    expect(within(parties).queryByRole("link", { name: left })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Clientes com este WhatsApp/)).not.toBeInTheDocument();
+    expect(matches).not.toHaveBeenCalled();
+  });
+
   it("tells the others whom to ask, and takes the mark away", async () => {
     server.use(
       http.delete("*/api/deals/:id/possible-duplicate", () => {

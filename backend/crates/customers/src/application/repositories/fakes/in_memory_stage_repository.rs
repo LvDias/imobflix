@@ -6,6 +6,7 @@ use shared_kernel::{OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::StageRepository;
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Funnel, Stage};
 
 #[derive(Default)]
@@ -34,6 +35,7 @@ impl StageRepository for InMemoryStageRepository {
 
     async fn save(
         &self,
+        _: Scope,
         before: &Funnel,
         after: &Funnel,
         events: &[OutboxEvent],

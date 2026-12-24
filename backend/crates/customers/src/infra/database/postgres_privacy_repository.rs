@@ -4,8 +4,10 @@ use sqlx::{PgConnection, PgPool};
 use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
-use super::contacts::STILL_STORED;
+use super::contacts::{LEFT_BEHIND, STILL_STORED};
+use super::departure::refuse_held;
 use super::erasure::{Closings, ONLY_PERSON, erase, last_closing, lock_deals, refuse_open_erasure};
+use super::membership;
 use super::owner_notices::{self, Notice};
 use super::ownership_requests::{Cancelled, add_history};
 use super::postgres_contact_document_repository::ContactDocumentRow;
@@ -133,6 +135,15 @@ async fn move_to(
     Ok(())
 }
 
+const SERIALIZATION_FAILURE: &str = "40001";
+
+fn changed_meanwhile(error: sqlx::Error) -> UseCaseError {
+    match error.as_database_error().and_then(|error| error.code()) {
+        Some(code) if code == SERIALIZATION_FAILURE => UseCaseError::Conflict("contact".into()),
+        _ => error.into(),
+    }
+}
+
 #[async_trait]
 impl PrivacyRepository for PostgresPrivacyRepository {
     async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<Contact>, UseCaseError> {
@@ -146,6 +157,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         pair: [&Contact; 2],
     ) -> Result<(), UseCaseError> {
         let mut conn = self.pool.acquire().await?;
+        refuse_held(&mut conn, scope, &pair.map(Contact::id)).await?;
         data_facts::owner_of_pair(&mut conn, scope, pair).await?;
         Ok(())
     }
@@ -168,8 +180,20 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         let (workspace_id, kept_id, removed_id) =
             (before.workspace_id(), before.id(), removed.id());
         let now = clock::now();
-        let mut tx = self.pool.begin().await?;
+        // Read again under the locks: a change of either raises the version, checked below.
+        let receivers: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT member_id FROM customers.contacts, \
+             LATERAL (VALUES (owner_member_id), (assignee_member_id)) receiver (member_id) \
+             WHERE workspace_id = $1 AND id IN ($2, $3) AND member_id IS NOT NULL",
+        )
+        .bind(workspace_id)
+        .bind(kept_id)
+        .bind(removed_id)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut tx = membership::begin(&self.pool, scope, &receivers).await?;
         lock_unchanged(&mut tx, workspace_id, [before, removed]).await?;
+        refuse_held(&mut tx, scope, &[kept_id, removed_id]).await?;
         ownership_requests::refuse_open(&mut tx, workspace_id, [kept_id, removed_id]).await?;
         refuse_open_erasure(&mut tx, workspace_id, &[kept_id, removed_id], true).await?;
         data_facts::merge(&mut tx, &self.encryption, scope, [before, after, removed]).await?;
@@ -262,6 +286,15 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             .pool
             .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ")
             .await?;
+        // A departure that committed meanwhile fails this lock instead of being exported.
+        sqlx::query(
+            "SELECT 1 FROM customers.contacts WHERE workspace_id = $1 AND id = $2 FOR SHARE",
+        )
+        .bind(workspace_id)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(changed_meanwhile)?;
         let contact = contacts::find_even_removed(&mut tx, &self.encryption, scope, id)
             .await?
             .ok_or(UseCaseError::NotFound("contact"))?;
@@ -385,7 +418,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                 id,
             )
             .await?,
-            kept_values: data_facts::list_kept(&mut tx, &self.encryption, workspace_id, id).await?,
+            kept_values: data_facts::list_kept(&mut tx, &self.encryption, &contact).await?,
             contact,
             merged_contacts,
             labels: labels
@@ -469,7 +502,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         let removed: Vec<(Uuid, String, Option<String>, OffsetDateTime, bool, bool)> =
             sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT id, name, nullif(right(whatsapp, 4), ''), deleted_at, \
-                 owner_member_id IS NOT NULL AND owner_member_id IS DISTINCT FROM $7, \
+                 owner_member_id IS NOT NULL AND owner_member_id IS DISTINCT FROM $7 AND NOT {LEFT_BEHIND}, \
                  EXISTS (SELECT FROM customers.erasure_requests r \
                  WHERE r.workspace_id = contacts.workspace_id AND r.contact_id = contacts.id \
                  AND r.target = 'contact' AND r.status = 'open') {filtered} \
@@ -507,9 +540,9 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         Ok((removed, total.unsigned_abs()))
     }
 
-    async fn is_brought_by_another(&self, scope: Scope, id: Uuid) -> Result<bool, UseCaseError> {
+    async fn takes_a_request(&self, scope: Scope, id: Uuid) -> Result<bool, UseCaseError> {
         let mut conn = self.pool.acquire().await?;
-        contacts::is_brought_by_another(&mut conn, scope, id).await
+        contacts::takes_a_request(&mut conn, scope, id).await
     }
 
     async fn list_shared_deals(
@@ -551,7 +584,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         audit: ErasureAudit<'_>,
     ) -> Result<AnonymizeResult, UseCaseError> {
         let workspace_id = scope.workspace_id();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         let sees = sees_contact("contacts", 4);
         let same_name: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT name_key = customers.search_key($3) FROM customers.contacts \
@@ -565,7 +598,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .await?
         .ok_or(UseCaseError::NotFound("contact"))?;
 
-        if contacts::is_brought_by_another(&mut tx, scope, id).await? {
+        if contacts::takes_a_request(&mut tx, scope, id).await? {
             return Err(UseCaseError::Refused(NEEDS_A_REQUEST.into()));
         }
         let deal_ids = lock_deals(&mut tx, workspace_id, id).await?;

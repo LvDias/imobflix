@@ -286,6 +286,7 @@ async fn an_edit_read_before_a_reorder_does_not_bring_the_old_position_back(pool
         .repository
         .update(
             Scope::everything_in(b.workspace_id()),
+            &[],
             &b,
             &edited,
             scene.writer.user_id(),
@@ -364,6 +365,7 @@ async fn a_party_of_another_workspace_is_422_and_changes_nothing(pool: PgPool) {
         .repository
         .update(
             Scope::everything_in(deal.workspace_id()),
+            &[],
             &deal,
             &after,
             scene.writer.user_id(),

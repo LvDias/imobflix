@@ -36,6 +36,7 @@ impl LeadRepository for InMemoryLeadRepository {
 
     async fn update(
         &self,
+        _: Scope,
         before: &Lead,
         after: &Lead,
         event: &OutboxEvent,

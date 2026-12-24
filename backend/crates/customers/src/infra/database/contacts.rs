@@ -457,6 +457,41 @@ pub async fn is_brought_by_another(
         .is_some_and(|owner| scope.agency_member_id() != Some(owner)))
 }
 
+/// Removed by a broker before leaving: it stayed in the agency, and nobody is left to contest.
+/// One with a request already running still waits for it.
+pub const LEFT_BEHIND: &str = "(contacts.deleted_at IS NOT NULL \
+     AND EXISTS (SELECT FROM customers.departures gone WHERE gone.workspace_id = contacts.workspace_id \
+     AND gone.member_id = contacts.owner_member_id) \
+     AND NOT EXISTS (SELECT FROM customers.departure_contacts listed \
+     WHERE listed.workspace_id = contacts.workspace_id AND listed.contact_id = contacts.id) \
+     AND NOT EXISTS (SELECT FROM customers.erasure_requests r WHERE r.workspace_id = contacts.workspace_id \
+     AND r.contact_id = contacts.id AND r.status = 'open'))";
+
+pub async fn is_left_behind(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    id: Uuid,
+) -> Result<bool, UseCaseError> {
+    let found: Option<bool> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {LEFT_BEHIND} FROM customers.contacts WHERE workspace_id = $1 AND id = $2"
+    )))
+    .bind(workspace_id)
+    .bind(id)
+    .fetch_optional(conn)
+    .await?;
+    Ok(found.unwrap_or(false))
+}
+
+/// Erasing the whole customer takes a request, which who brought it may contest.
+pub async fn takes_a_request(
+    conn: &mut PgConnection,
+    scope: Scope,
+    id: Uuid,
+) -> Result<bool, UseCaseError> {
+    Ok(is_brought_by_another(conn, scope, id).await?
+        && !is_left_behind(conn, scope.workspace_id(), id).await?)
+}
+
 pub async fn hold_unchanged(
     conn: &mut PgConnection,
     workspace_id: Uuid,

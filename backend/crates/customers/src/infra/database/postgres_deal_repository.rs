@@ -3,6 +3,7 @@ use shared_kernel::{Encryption, OutboxEvent, UseCaseError, clock, outbox};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
+use super::membership;
 use crate::application::repositories::traits::{
     DealOutcome, DealRepository, NewCard, RequestsToErase,
 };
@@ -76,7 +77,7 @@ impl DealRepository for PostgresDealRepository {
             deal,
             lead,
         } = card;
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         if let Some(contact) = contact {
             contacts::insert(&mut tx, &self.encryption, contact, *origin).await?;
         }
@@ -105,6 +106,7 @@ impl DealRepository for PostgresDealRepository {
     async fn update(
         &self,
         scope: Scope,
+        receivers: &[Uuid],
         before: &Deal,
         after: &Deal,
         author_id: Uuid,
@@ -116,7 +118,7 @@ impl DealRepository for PostgresDealRepository {
             after,
             outcome: None,
         };
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, receivers).await?;
         deals::refuse_leaving_own_customer(&mut tx, scope, after).await?;
         deals::update(&mut tx, change, Some(author_id), clock::now())
             .await
@@ -135,7 +137,7 @@ impl DealRepository for PostgresDealRepository {
         author_id: Uuid,
         event: Option<&OutboxEvent>,
     ) -> Result<(), UseCaseError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         place(&mut tx, scope, before, after, placement, None, author_id).await?;
         if let Some(event) = event {
             outbox::publish(&mut tx, event).await?;
@@ -158,7 +160,7 @@ impl DealRepository for PostgresDealRepository {
             events,
             requests,
         } = outcome;
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         if requests.is_some() {
             erasure_closings::hold_contacts(&mut tx, before.workspace_id(), before.id()).await?;
         }
@@ -213,7 +215,7 @@ impl DealRepository for PostgresDealRepository {
         deal: &Deal,
         event: &OutboxEvent,
     ) -> Result<(), UseCaseError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         deals::remove(&mut tx, scope, deal, clock::now()).await?;
         outbox::publish(&mut tx, event).await?;
         tx.commit().await?;

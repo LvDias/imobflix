@@ -7,6 +7,9 @@ mod channel_routes;
 mod charge_mailer;
 mod config;
 mod deals;
+// The route that calls it comes with the page of the departure.
+#[cfg(test)]
+mod departures;
 mod dispatcher;
 mod finance_members;
 mod gateways;

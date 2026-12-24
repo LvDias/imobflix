@@ -41,7 +41,7 @@ impl PreviewAnonymizationUseCase {
 
         let takes_a_request = self
             .privacy_repository
-            .is_brought_by_another(actor.into(), request.id)
+            .takes_a_request(actor.into(), request.id)
             .await?;
         let terms = ErasureTerms::starting(clock::now(), false);
 

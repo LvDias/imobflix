@@ -35,21 +35,22 @@ pub trait LabelRepository: Send + Sync {
 
     async fn find(&self, workspace_id: Uuid, id: Uuid) -> Result<Option<Label>, UseCaseError>;
 
-    async fn register(&self, label: &Label, audit: OutboxEvent) -> Result<(), UseCaseError>;
+    async fn register(
+        &self,
+        scope: Scope,
+        label: &Label,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError>;
 
     async fn update(
         &self,
+        scope: Scope,
         before: &Label,
         after: &Label,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError>;
 
-    async fn remove(
-        &self,
-        workspace_id: Uuid,
-        id: Uuid,
-        audit: OutboxEvent,
-    ) -> Result<(), UseCaseError>;
+    async fn remove(&self, scope: Scope, id: Uuid, audit: OutboxEvent) -> Result<(), UseCaseError>;
 
     async fn list_of(
         &self,

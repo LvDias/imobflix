@@ -74,7 +74,9 @@ impl GetDepartureCustomerUseCase {
                     response.stays.push((item, reason));
                     continue;
                 }
-                BlockFate::Goes { changed_on } => (changed_on, changed_on.is_none()),
+                BlockFate::Goes { changed_on } => {
+                    (changed_on, block.has_fact && changed_on.is_none())
+                }
                 BlockFate::GoesAsTheBrokerRecorded { changed_on } => (Some(changed_on), true),
             };
             response.goes.push(GoingItem {
