@@ -617,6 +617,20 @@ async fn who_leaves_takes_the_customers_they_brought_and_nothing_else_changes(po
     for value in ["Trocado", "Cliente que vai", "Cliente retido", "987654321"] {
         assert!(!audit.contains(value), "{value}");
     }
+
+    let notices = "SELECT count(*)::text FROM customers.owner_notices";
+    let told = text(&pool, notices).await;
+    let uri = format!("/api/contacts/{held}");
+    let change = with_version(
+        &router,
+        &of_ana,
+        &uri,
+        json!({ "name": "Retido e trocado" }),
+    )
+    .await;
+    let (status, answer) = call(&router, &of_ana, "PATCH", &uri, change).await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(text(&pool, notices).await, told);
 }
 
 #[sqlx::test(migrations = false)]
