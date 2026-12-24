@@ -18,7 +18,9 @@ import { Textarea } from "@/components/ui/textarea";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
 import { text } from "@/features/customers/shared/schemas/text";
 import { ApiError } from "@/lib/api/client";
+import { useCurrentUser } from "@/lib/session";
 import { useBrokerRequestWrites, type BrokerRequest } from "../api/use-record";
+import { copyErased } from "./departure-texts";
 import { UnsureFailure } from "./unsure-failure";
 
 export type BrokerRequestAction = "erase" | "refuse" | "solve";
@@ -32,6 +34,7 @@ type Props = {
 
 const unsure = "Não deu para confirmar se a resposta foi registrada. Confira na lista antes de tentar de novo.";
 const movedText = "A situação deste cliente mudou enquanto esta página estava aberta, e nada foi apagado. Leia de novo o que será apagado.";
+const termEndedText = "A cópia deste cliente foi apagada pelo prazo enquanto esta página estava aberta, e a sua resposta não foi registrada. Leia de novo o que será apagado.";
 const unreadText = "A situação deste cliente mudou, e nada foi apagado. Não foi possível ver como ela ficou. Feche e abra o pedido de novo.";
 const words = {
   erase: { send: "Apagar dados", sending: "Apagando…", done: "Pedido para apagar aceito." },
@@ -60,22 +63,41 @@ export function BrokerRequestSheet({ sheet, ...props }: Props & { sheet: SheetCo
 }
 
 function Effect({ action, request }: Pick<Props, "action" | "request">) {
+  const { data: user } = useCurrentUser();
   const broker = request.broker_name ?? "o corretor";
   const final = <strong className="font-semibold">Não dá para desfazer.</strong>;
   if (action === "solve") return <>O nome do cliente e o que corrigir saem desta lista. {final}</>;
-  if (action === "refuse") return <>Nada é apagado por este pedido. {final}</>;
+  if (action === "refuse") {
+    return (
+      <>
+        Nada é apagado por este pedido{request.is_copy_erased && ", e a pessoa continua nos imóveis e nas autorizações"}.{" "}
+        {final}
+      </>
+    );
+  }
+  if (request.is_copy_erased) {
+    return (
+      <>
+        {copyErased} O imóvel que é só dela perde os dados, as fotos e os arquivos, e a autorização que só ela deu é
+        apagada. Se um negócio fechado ainda exige os dados, isso acontece no fim do prazo dele. Os dados que foram com {broker} não mudam. {final}
+      </>
+    );
+  }
+  const properties =
+    user?.properties_enabled &&
+    "O cliente sai também dos imóveis e das autorizações. O imóvel que é só dele perde os dados, as fotos e os arquivos, e a autorização que só ele deu é apagada. ";
   if (request.place === "left") {
     return (
       <>
-        A cópia que ficou na imobiliária é apagada, menos o que um negócio fechado exige. Os dados que foram com {broker}{" "}
-        não mudam. {final}
+        A cópia que ficou na imobiliária é apagada, menos o que um negócio fechado exige. {properties}Os dados que foram com{" "}
+        {broker} não mudam. {final}
       </>
     );
   }
   return (
     <>
       Todos os dados do cliente são apagados, menos o que um negócio fechado exige, e não vão para {broker} no fim da
-      retenção. Não há prazo para contestar. Até o pedido ser aplicado, dá para cancelar em Pedidos para apagar dados.{" "}
+      retenção. {properties}Não há prazo para contestar. Até o pedido ser aplicado, dá para cancelar em Pedidos para apagar dados.{" "}
       <strong className="font-semibold">Depois, não dá para desfazer.</strong>
     </>
   );
@@ -87,7 +109,7 @@ function AnswerForm({ action, request, isOver, waitForAnswer, onDone }: Props) {
   const isLate = useLateFailure(unsure);
   const [failure, setFailure] = useState<Error>();
   const [isDone, setDone] = useState(false);
-  const [shown, setShown] = useState(request.place);
+  const [shown, setShown] = useState(request);
   const [moved, setMoved] = useState<string>();
   const form = useForm({
     resolver: zodResolver(schemaOf(action)),
@@ -96,10 +118,11 @@ function AnswerForm({ action, request, isOver, waitForAnswer, onDone }: Props) {
   const { errors, isDirty, isSubmitting } = form.formState;
   const password = useWatch({ control: form.control, name: "current_password" });
 
-  // The hold ended with the sheet open: another thing would be erased, so the person reads it and clicks again.
-  if (action === "erase" && shown !== request.place && !isOver && !isSubmitting && !isDone) {
-    setShown(request.place);
-    setMoved(movedText);
+  // The hold or the term ended with the sheet open: another thing would be erased, so the person reads it and clicks again.
+  const hasMoved = shown.place !== request.place || shown.is_copy_erased !== request.is_copy_erased;
+  if (action === "erase" && hasMoved && !isOver && !isSubmitting && !isDone) {
+    setShown(request);
+    setMoved(request.is_copy_erased ? termEndedText : movedText);
   }
   const { setValue } = form;
   useEffect(() => {

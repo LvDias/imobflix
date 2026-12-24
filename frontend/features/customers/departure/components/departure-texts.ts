@@ -52,3 +52,6 @@ export function reasonText({ reason, recorded_on, ended_on, ended_as }: HeldDeal
         : ending[reason];
   return `${who} ${recorded[reason]} e ${how} em ${formatDay(ended_on)}, há menos de 30 dias.`;
 }
+
+export const copyErased =
+  "A cópia deste cliente já foi apagada pelo prazo. Se você concordar, a pessoa sai também dos imóveis e das autorizações.";

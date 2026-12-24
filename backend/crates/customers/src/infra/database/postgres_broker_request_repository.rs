@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use super::departure_package::request::{hold, take_copy};
 use super::departure_requests::name_for_the_broker;
+use super::erasure::end_erasure_passed_on;
 use super::owned_properties::OwnedProperties;
 use super::owner_notices::tell_member;
 use super::{data_facts, erasure_closings, membership, stored};
@@ -91,6 +92,22 @@ async fn find_theirs(
         Ok((place, name, member_id))
     })
     .transpose()
+}
+
+/// The term erased the copy of the agency, and the request goes on because of a property or an authorization.
+async fn is_erased_by_the_term(
+    conn: &mut PgConnection,
+    departed: Departed,
+) -> Result<bool, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM customers.departure_contacts WHERE workspace_id = $1 AND departure_id = $2 \
+         AND contact_id = $3 AND original_erased_at IS NOT NULL)",
+    )
+    .bind(departed.workspace_id)
+    .bind(departed.departure_id)
+    .bind(departed.contact_id)
+    .fetch_one(conn)
+    .await?)
 }
 
 /// The agency already loses its copy, and can no longer give that up. A request about a held customer
@@ -228,10 +245,26 @@ struct RequestRow {
     left_at: OffsetDateTime,
     contact_id: Uuid,
     place: String,
+    is_copy_erased: bool,
     kind: String,
     customer_name: Vec<u8>,
     note: Option<String>,
     created_at: OffsetDateTime,
+}
+
+fn listed(rows: Vec<(Uuid, Uuid, Uuid, Uuid)>) -> Vec<DueRequest> {
+    let rows = rows.into_iter();
+    rows.map(
+        |(request_id, workspace_id, departure_id, contact_id)| DueRequest {
+            request_id,
+            departed: Departed {
+                workspace_id,
+                departure_id,
+                contact_id,
+            },
+        },
+    )
+    .collect()
 }
 
 fn kind_from(kind: &str) -> Result<CustomerRequestKind, UseCaseError> {
@@ -376,7 +409,7 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
         // shortcut: the first 500 open ones; page them if there are ever more.
         let rows: Vec<RequestRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT r.id, r.departure_id, e.user_id, e.left_at, r.contact_id, {PLACE} AS place, \
-             r.kind, r.customer_name, r.note, r.created_at FROM customers.broker_requests r \
+             l.original_erased_at IS NOT NULL AS is_copy_erased, r.kind, r.customer_name, r.note, r.created_at FROM customers.broker_requests r \
              JOIN customers.departures e ON e.id = r.departure_id \
              LEFT JOIN customers.departure_contacts l ON l.departure_id = r.departure_id AND l.contact_id = r.contact_id \
              WHERE r.workspace_id = $1 AND r.answer IS NULL AND r.customer_name IS NOT NULL \
@@ -398,6 +431,7 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
                     user_id: row.user_id,
                     left_at: row.left_at,
                     contact_id: row.contact_id,
+                    is_copy_erased: row.is_copy_erased,
                     note: row.note,
                     recorded_at: row.created_at,
                 })
@@ -468,15 +502,21 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
         };
         // Given to somebody else meanwhile, the customer is not of who asked any more.
         if step == "done" && is_erasure {
-            let theirs = find_theirs(&mut tx, from, contact_id).await?;
-            let (place, _, broker) = theirs.ok_or_else(|| {
-                refused("Este cliente não é mais de quem saiu. Recuse o pedido e apague na ficha, se for o caso.")
-            })?;
+            let held_or_removed_by = if is_erased_by_the_term(&mut tx, departed).await? {
+                None
+            } else {
+                let theirs = find_theirs(&mut tx, from, contact_id).await?;
+                let (place, _, broker) = theirs.ok_or_else(|| {
+                    refused("Este cliente não é mais de quem saiu. Recuse o pedido e apague na ficha, se for o caso.")
+                })?;
+                (place != CustomerPlace::Left).then_some((place, broker))
+            };
+            let is_held = matches!(held_or_removed_by, Some((CustomerPlace::Held, _)));
             // The hold ended, and the page said that everything would be erased.
-            if saw_held != Some(place == CustomerPlace::Held) {
+            if saw_held != Some(is_held) {
                 return Err(UseCaseError::Conflict("customer request".into()));
             }
-            if place != CustomerPlace::Left {
+            if let Some((place, broker)) = held_or_removed_by {
                 let open = open_whole_request(&mut tx, departed).await?;
                 if place == CustomerPlace::Removed && open.is_none() {
                     return Err(refused(
@@ -566,25 +606,55 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
     }
 
     async fn due(&self) -> Result<Vec<DueRequest>, UseCaseError> {
-        let rows: Vec<(Uuid, Uuid, Uuid, Uuid)> = sqlx::query_as(
+        let rows = sqlx::query_as(
             "SELECT id, workspace_id, departure_id, contact_id FROM customers.broker_requests \
              WHERE waits_for_copy ORDER BY id",
+        );
+        Ok(listed(rows.fetch_all(&self.pool).await?))
+    }
+
+    async fn open_after_the_term(&self) -> Result<Vec<DueRequest>, UseCaseError> {
+        let rows = sqlx::query_as(
+            "SELECT r.id, r.workspace_id, r.departure_id, r.contact_id FROM customers.broker_requests r \
+             JOIN customers.departure_contacts l ON l.departure_id = r.departure_id AND l.contact_id = r.contact_id \
+             WHERE r.kind = 'erasure' AND r.answer IS NULL AND l.original_erased_at IS NOT NULL ORDER BY r.id",
+        );
+        Ok(listed(rows.fetch_all(&self.pool).await?))
+    }
+
+    async fn end_if_not_named(
+        &self,
+        due: DueRequest,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        let Departed {
+            workspace_id,
+            contact_id,
+            ..
+        } = due.departed;
+        let mut tx = self.pool.begin().await?;
+        hold(&mut tx, due.departed).await?;
+        let is_named = self
+            .properties
+            .is_named(&mut tx, workspace_id, contact_id)
+            .await?;
+        if !is_named {
+            end_erasure_passed_on(&mut tx, workspace_id, contact_id, "expired", now).await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn forget_refusals(&self, answered_until: OffsetDateTime) -> Result<(), UseCaseError> {
+        sqlx::query(
+            "UPDATE customers.broker_requests r SET refuse_reason = NULL FROM customers.departure_contacts l \
+             WHERE r.refuse_reason IS NOT NULL AND r.answered_at <= $1 AND l.departure_id = r.departure_id \
+             AND l.contact_id = r.contact_id AND l.original_erased_at IS NOT NULL",
         )
-        .fetch_all(&self.pool)
+        .bind(answered_until)
+        .execute(&self.pool)
         .await?;
-        let rows = rows.into_iter();
-        Ok(rows
-            .map(
-                |(request_id, workspace_id, departure_id, contact_id)| DueRequest {
-                    request_id,
-                    departed: Departed {
-                        workspace_id,
-                        departure_id,
-                        contact_id,
-                    },
-                },
-            )
-            .collect())
+        Ok(())
     }
 
     async fn settle(

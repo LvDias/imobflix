@@ -25,6 +25,15 @@ impl OwnedProperties for PropertiesOfCustomers {
         properties::owns_any(conn, workspace_id, contact_id).await
     }
 
+    async fn is_named(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        contact_id: Uuid,
+    ) -> Result<bool, UseCaseError> {
+        properties::is_named(conn, workspace_id, contact_id).await
+    }
+
     async fn list(
         &self,
         conn: &mut PgConnection,

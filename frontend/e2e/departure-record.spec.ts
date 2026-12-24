@@ -49,13 +49,17 @@ const requests: Schemas["CustomerRequestDto"][] = [
   { ...request, id: "contestado", customer_name: null, answer_until: null, answer: "contested", answered_on: "2026-12-22", contest_reason: "Ainda atendo. ".repeat(20) },
 ];
 
-const broker = { departure_id: id, broker_name: longName, left_on: "2026-12-20", contact_id: "bia", recorded_on: "2026-12-21" };
+const broker = { departure_id: id, broker_name: longName, left_on: "2026-12-20", contact_id: "bia", recorded_on: "2026-12-21", is_copy_erased: false };
 const brokerRequests: Schemas["BrokerRequestDto"][] = [
   { ...broker, id: "saiu", customer_name: `${"Sobrenome".repeat(8)} T.`, place: "left", kind: "erasure", is_late: true },
   { ...broker, id: "retido", customer_name: "Bia I.", place: "held", kind: "erasure", is_late: false },
   { ...broker, id: "removido", customer_name: "Davi T.", place: "removed", kind: "erasure", is_late: false },
   { ...broker, id: "corrigir", customer_name: "Eva E.", place: "held", kind: "correction", note: "O endereço. ".repeat(30), is_late: false },
+  { ...broker, id: "apagada", customer_name: `${"Comprido".repeat(9)} B.`, place: "left", kind: "erasure", is_late: false, is_copy_erased: true },
 ];
+const reminder: Schemas["OwnerNoticeDto"] = {
+  id: "lembrete", kind: "customer_request", actor_id: null, about: null, is_seen: true, left_deal: false, occurred_at: "2026-12-26T12:00:00Z",
+};
 
 async function serve(page: Page) {
   await asAgency(page);
@@ -70,6 +74,7 @@ async function serve(page: Page) {
   let open = brokerRequests;
   await page.route("**/api/erasure-requests?*", (route) => route.fulfill({ json: list([{ id: "aberto" }]) }));
   await page.route("**/api/broker-requests", (route) => route.fulfill({ json: { data: open } }));
+  await page.route("**/api/owner-notices?*", (route) => route.fulfill({ json: list([reminder]) }));
   await page.route("**/api/broker-requests/*/answer", (route) => {
     open = open.filter(({ id }) => !route.request().url().includes(`/${id}/`));
     return route.fulfill({ status: 204 });
@@ -150,6 +155,23 @@ for (const width of [320, 360, 1280]) {
         await page.getByRole("dialog").getByRole("button", { name: "Apagar dados" }).click();
         await expect(page.getByRole("heading", { name: "Pedidos de clientes" })).toBeFocused();
         await expect(page.getByText("Atrasado")).toHaveCount(0);
+      });
+
+      test("the reminder leads to the request whose copy the term erased", async ({ page }) => {
+        await page.goto("/clientes/avisos");
+        await page.getByRole("link", { name: "Ver pedidos de clientes" }).click();
+        const row = page.getByRole("region", { name: "Pedidos de clientes" }).getByRole("listitem").filter({ hasText: "Comprido B." });
+        await expect(row).toContainText("A cópia deste cliente já foi apagada pelo prazo.");
+        await expect(row.getByRole("link")).toHaveCount(0);
+        await expectAccessible(page, width);
+        await row.getByRole("button", { name: /^Apagar dados/ }).click();
+        await expect(page.getByRole("dialog").getByText(/^A cópia deste cliente já foi apagada pelo prazo\./)).toBeVisible();
+        await page.getByLabel("Senha atual", { exact: true }).fill("senha inventada");
+        await expectAccessible(page, width);
+        const sent = page.waitForRequest("**/api/broker-requests/apagada/answer");
+        await page.getByRole("dialog").getByRole("button", { name: "Apagar dados" }).click();
+        expect((await sent).postDataJSON()).toEqual({ answer: "done", current_password: "senha inventada", saw_held: false });
+        await expect(row).toHaveCount(0);
       });
 
       test("the agency records what a customer who left asked for", async ({ page }) => {

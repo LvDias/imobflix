@@ -142,7 +142,7 @@ async fn list_broker_requests(
     params(("id" = Uuid, Path)),
     request_body = AnswerBrokerRequestBody,
     responses(
-        (status = 204, description = "Recorded, once. done to an erasure cannot be undone: of who left it erases only the copy of the agency, now or as soon as the package is checked and no closed deal keeps it; of who is held it erases everything, in the next run of the routine, without a term to contest"),
+        (status = 204, description = "Recorded, once. done to an erasure cannot be undone: of who left it erases only what the agency has, with their properties and authorizations, also after the term erased its copy (is_copy_erased), now or as soon as the package is checked and no closed deal keeps it; of who is held it erases everything, in the next run of the routine, without a term to contest"),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Only owner and admin of an agency, on the web channel", body = ErrorBody),
         (status = 404, description = "Not a request of this account", body = ErrorBody),

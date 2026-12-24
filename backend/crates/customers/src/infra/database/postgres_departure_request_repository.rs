@@ -11,6 +11,7 @@ use super::departure_package::request::{erase_copy, hold};
 use super::departure_requests::{
     IS_GONE, document_hash, erase_waiting, last_day, name_context, name_for_the_broker, target_of,
 };
+use super::erasure::end_erasure_passed_on;
 use super::owned_properties::OwnedProperties;
 use super::owner_notices::tell_member;
 use super::postgres_departure_record_repository::short_name;
@@ -444,6 +445,19 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
                 .bind(departed.contact_id)
                 .execute(&mut *tx)
                 .await?;
+                if is_erased {
+                    // This one reaches the same, and the routine applies it.
+                    let (workspace_id, contact_id) = (departed.workspace_id, departed.contact_id);
+                    end_erasure_passed_on(&mut tx, workspace_id, contact_id, "done", now).await?;
+                    sqlx::query(
+                        "UPDATE customers.broker_requests SET refuse_reason = NULL \
+                         WHERE workspace_id = $1 AND contact_id = $2 AND refuse_reason IS NOT NULL",
+                    )
+                    .bind(workspace_id)
+                    .bind(contact_id)
+                    .execute(&mut *tx)
+                    .await?;
+                }
                 erase_copy(
                     &mut tx,
                     self.properties.as_ref(),

@@ -26,14 +26,14 @@ impl Asked {
     }
 
     /// The open ones, as owner and admin read them.
-    async fn passed_on(&self) -> Vec<Value> {
+    pub(super) async fn passed_on(&self) -> Vec<Value> {
         let (status, answer) = get_as(&self.router, &self.of_ana, OF_THE_AGENCY).await;
         assert_eq!(status, StatusCode::OK, "{answer}");
         answer["data"].as_array().unwrap().clone()
     }
 
     /// Without `saw_held`, as a page that was just read.
-    async fn decides(&self, mut body: Value) -> (u16, Value) {
+    pub(super) async fn decides(&self, mut body: Value) -> (u16, Value) {
         let open = self.passed_on().await;
         if body.get("saw_held").is_none() {
             body["saw_held"] = json!(open[0]["place"] == "held");
@@ -42,7 +42,7 @@ impl Asked {
         call(&self.router, &self.of_ana, "POST", &uri, body).await
     }
 
-    async fn page_of(&self, person: &Person) -> Value {
+    pub(super) async fn page_of(&self, person: &Person) -> Value {
         let session = person.sign_in(&self.router).await;
         let uri = self.departure_of(person).await;
         let (status, page) = get_as(&self.router, &session, &uri).await;
@@ -72,15 +72,15 @@ impl Asked {
     }
 }
 
-fn erasure() -> Value {
+pub(super) fn erasure() -> Value {
     json!({ "kind": "erasure" })
 }
 
-fn yes() -> Value {
+pub(super) fn yes() -> Value {
     json!({ "answer": "done", "current_password": PASSWORD })
 }
 
-const SENT: (u16, Value) = (204, Value::Null);
+pub(super) const SENT: (u16, Value) = (204, Value::Null);
 
 #[sqlx::test(migrations = false)]
 async fn who_went_is_found_by_their_broker_and_only_the_copy_of_the_agency_is_erased(pool: PgPool) {
