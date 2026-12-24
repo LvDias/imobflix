@@ -8,6 +8,7 @@ export type SettledDeal = Schemas["SettledDealDto"];
 export type MyDeparture = Schemas["MyDepartureDto"];
 export type MemberDeparture = Schemas["MemberDepartureDto"];
 
+export type FoundCustomer = Schemas["FoundCustomerDto"];
 export type CustomerRequest = Schemas["CustomerRequestDto"];
 
 export const departuresPerPage = 20;
@@ -68,6 +69,15 @@ export function useMemberDeparture(id: string, enabled: boolean) {
     queryFn: ({ signal }) => whole(api.GET("/api/member-departures/{id}", { params: { path: { id } }, signal })),
   });
 }
+
+// Never a query: the number would stay in its key, in the cache.
+export const searchDepartedCustomers = async (number: string) =>
+  (await whole(api.POST("/api/member-departures/search", { body: { number } }))).data;
+
+export const recordCustomerRequest = (
+  { departure_id: id, contact_id }: FoundCustomer,
+  body: Schemas["RecordCustomerRequestBody"],
+) => done(api.POST("/api/member-departures/{id}/customers/{contact_id}/requests", { params: { path: { id, contact_id } }, body }));
 
 export function useMemberDepartureWrites(id: string) {
   const queryClient = useQueryClient();

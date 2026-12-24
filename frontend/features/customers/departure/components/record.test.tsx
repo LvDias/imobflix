@@ -1,3 +1,4 @@
+import { Activity } from "react";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -5,10 +6,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { server } from "@/test/server";
-import type { MemberDeparture, MyDeparture, SettledDeal } from "../api/use-record";
+import type { FoundCustomer, MemberDeparture, MyDeparture, SettledDeal } from "../api/use-record";
 import { MemberDeparturePage } from "./member-departure-page";
 import { MemberDeparturesPage } from "./member-departures-page";
-import { MemberDeparturesLink } from "./member-departures-link";
+import { MemberDeparturesLink, WhoLeftHint } from "./member-departures-link";
 import { MyDeparturePage } from "./my-departure-page";
 import { MyDeparturesCard } from "./my-departures-card";
 import { MyDeparturesPage } from "./my-departures-page";
@@ -69,6 +70,7 @@ const contest = { contested_on: "2026-12-22", reason: "Eu levei a proposta.", as
 let deals: SettledDeal[];
 let sent: { path: string; body: unknown }[];
 let refuse: (() => Response) | undefined;
+let found: FoundCustomer[];
 const list = (data: unknown[]) => HttpResponse.json({ data, meta: { page: 1, per_page: 20, total: data.length } });
 const refused = (message: string) =>
   HttpResponse.json({ error: { code: "refused", field: null, message } }, { status: 409 });
@@ -77,12 +79,21 @@ beforeEach(() => {
   deals = [held];
   sent = [];
   refuse = undefined;
+  found = [{ departure_id: "saida", contact_id: "bia", broker_name: "Caio Teste", left_on: "2026-12-20" }];
   server.use(
     http.get("*/api/departures", () => list([mine])),
     http.get("*/api/departures/:id", () => HttpResponse.json({ data: mine, deals })),
     http.get("*/api/departures/:id/requests", () => HttpResponse.json({ data: [] })),
     http.get("*/api/member-departures", () => list([theirs])),
     http.get("*/api/member-departures/:id", () => HttpResponse.json({ data: theirs, deals })),
+    http.post("*/api/member-departures/search", async ({ request }) => {
+      sent.push({ path: "search", body: await request.json() });
+      return refuse?.() ?? HttpResponse.json({ data: found });
+    }),
+    http.post("*/api/member-departures/:id/customers/:contact/requests", async ({ request, params }) => {
+      sent.push({ path: `${params.id}/${params.contact}`, body: await request.json() });
+      return refuse?.() ?? new HttpResponse(null, { status: 204 });
+    }),
     ...["departures", "member-departures"].map((side) =>
       http.post(`*/api/${side}/:id/deals/:deal/:action`, async ({ request, params }) => {
         sent.push({ path: `${side}/${params.deal}/${params.action}`, body: await request.json() });
@@ -477,5 +488,89 @@ describe("who left, for the agency", () => {
       expect(screen.queryByRole("link", { name: "Quem saiu" })).not.toBeInTheDocument();
       leave();
     }
+  });
+});
+
+describe("the search of a customer who left", () => {
+  const number = "529.982.247-25";
+  const page = <><MemberDeparturesPage /><Toaster /></>;
+  const openSearch = () => renderSignedIn(page, admin, "agency");
+  const field = () => screen.findByLabelText("CPF, CNPJ ou WhatsApp inteiro");
+  async function search(typed = number) {
+    await userEvent.type(await field(), typed);
+    await press("Procurar");
+  }
+
+  it("records the two kinds of request, always with the same words, and empties the search", async () => {
+    const { client } = openSearch();
+    await search();
+    expect(await screen.findByText("Os dados foram para Caio Teste em 20/12/2026.")).toBeInTheDocument();
+    expect(JSON.stringify(client.getQueryCache().getAll().map(({ queryKey }) => queryKey))).not.toContain("529");
+    expect(window.location.href).not.toContain("529");
+    await press(/^Registrar pedido/);
+    const sheet = within(await screen.findByRole("dialog", { name: "Registrar pedido" }));
+    await userEvent.click(sheet.getByRole("button", { name: "Registrar pedido" }));
+    expect(await sheet.findByText("Escolha o que a pessoa pediu.")).toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("radio", { name: "Corrigir dados" }));
+    expect(sheet.queryByLabelText("Senha atual")).not.toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("button", { name: "Registrar pedido" }));
+    expect(await sheet.findByText("Diga o que corrigir.")).toBeInTheDocument();
+    await userEvent.type(sheet.getByLabelText("O que corrigir"), "O endereço.");
+    await userEvent.click(sheet.getByRole("button", { name: "Registrar pedido" }));
+    const done = "Pedido registrado. Caio Teste foi avisado.";
+    await waitFor(() => expect(screen.getByText(done)).toHaveFocus());
+    expect(await field()).toHaveValue("");
+    expect(screen.queryByText(/^Os dados foram para/)).not.toBeInTheDocument();
+
+    await search();
+    expect(screen.queryByText(done)).not.toBeInTheDocument();
+    await press(/^Registrar pedido/);
+    const erase = within(await screen.findByRole("dialog", { name: "Registrar pedido" }));
+    await userEvent.click(erase.getByRole("radio", { name: "Apagar dados" }));
+    await userEvent.type(erase.getByLabelText("Senha atual"), "certa");
+    await userEvent.click(erase.getByRole("button", { name: "Registrar pedido" }));
+    await waitFor(() => expect(screen.getByText(done)).toHaveFocus());
+    expect(sent.filter(({ path }) => path !== "search")).toEqual([
+      { path: "saida/bia", body: { kind: "correction", note: "O endereço." } },
+      { path: "saida/bia", body: { kind: "erasure", current_password: "certa" } },
+    ]);
+  });
+
+  it("says that nobody has the number, and what is wrong with a part of one", async () => {
+    found = [];
+    openSearch();
+    await press("Procurar");
+    expect(await screen.findByText("Digite o número inteiro.")).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    await search();
+    expect(await screen.findByText("Nenhum cliente que saiu tem este número.")).toBeInTheDocument();
+    refuse = () =>
+      HttpResponse.json({ error: { code: "validation", field: "number", message: "Digite o número inteiro." } }, { status: 422 });
+    await userEvent.type(await field(), "0");
+    expect(screen.queryByText("Nenhum cliente que saiu tem este número.")).not.toBeInTheDocument();
+    await press("Procurar");
+    expect(await screen.findByText("Digite o número inteiro.")).toBeInTheDocument();
+    expect(await field()).toHaveFocus();
+  });
+
+  it("does not wait with the number in a page that Next keeps hidden", async () => {
+    const at = (mode: "visible" | "hidden") => <Activity mode={mode}>{page}</Activity>;
+    const { rerender } = renderSignedIn(at("visible"), admin, "agency");
+    await search();
+    await screen.findByText(/^Os dados foram para/);
+    rerender(at("hidden"));
+    expect(document.body).not.toHaveTextContent("Os dados foram para");
+    rerender(at("visible"));
+    expect(await field()).toHaveValue("");
+  });
+
+  it("is only where somebody left, also as a hint", async () => {
+    const hint = renderSignedIn(<WhoLeftHint />, admin, "agency");
+    expect(await screen.findByRole("link", { name: "Quem saiu" })).toHaveAttribute("href", "/configuracoes/membros/saidas");
+    hint.unmount();
+    server.use(http.get("*/api/member-departures", () => list([])));
+    openSearch();
+    expect(await screen.findByText("Ninguém saiu")).toBeInTheDocument();
+    expect(screen.queryByText("Procurar cliente que saiu")).not.toBeInTheDocument();
   });
 });

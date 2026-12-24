@@ -39,7 +39,8 @@ const headingRef = {
 };
 const focusTitle = () => headingRef.current?.focus();
 
-export function RemovedPage() {
+// `children`: where else to look, after a search that found nobody.
+export function RemovedPage({ children }: { children?: React.ReactNode }) {
   const queryClient = useQueryClient();
   const [pagina, setPagina] = useQueryState("pagina", parseAsInteger.withDefault(1));
   // Never in the address: it names somebody who may ask to be forgotten.
@@ -171,23 +172,26 @@ export function RemovedPage() {
                 />
               )}
               {total === 0 && search && (
-                <EmptyState
-                  icon={SearchX}
-                  title="Nenhum cliente removido com esta busca"
-                  description="Se ele foi unido a outro cadastro, procure em Clientes."
-                  action={
-                    <Button
-                      variant="outline"
-                      className="h-11 md:h-9"
-                      onClick={() => {
-                        setSearch("");
-                        searchRef.current?.focus();
-                      }}
-                    >
-                      Limpar busca
-                    </Button>
-                  }
-                />
+                <>
+                  <EmptyState
+                    icon={SearchX}
+                    title="Nenhum cliente removido com esta busca"
+                    description="Se ele foi unido a outro cadastro, procure em Clientes."
+                    action={
+                      <Button
+                        variant="outline"
+                        className="h-11 md:h-9"
+                        onClick={() => {
+                          setSearch("");
+                          searchRef.current?.focus();
+                        }}
+                      >
+                        Limpar busca
+                      </Button>
+                    }
+                  />
+                  {children}
+                </>
               )}
               {total !== undefined && total > 0 && people.length === 0 && (
                 <EmptyState

@@ -55,6 +55,10 @@ async function serve(page: Page) {
   await page.route("**/api/departures?*", (route) => route.fulfill({ json: list([mine]) }));
   await page.route(`**/api/departures/${id}`, (route) => route.fulfill({ json: { data: mine, deals: [held, lost] } }));
   await page.route(`**/api/departures/${id}/requests`, (route) => route.fulfill({ json: { data: requests } }));
+  await page.route("**/api/member-departures/search", (route) =>
+    route.fulfill({ json: { data: [{ departure_id: id, contact_id: "bia", broker_name: longName, left_on: "2026-12-20" }] } }),
+  );
+  await page.route("**/api/member-departures/*/customers/*/requests", (route) => route.fulfill({ status: 204 }));
   await page.route("**/api/member-departures?*", (route) => route.fulfill({ json: list([theirs]) }));
   await page.route(`**/api/member-departures/${id}`, (route) =>
     route.fulfill({
@@ -101,6 +105,22 @@ for (const width of [320, 360, 1280]) {
         await page.getByRole("button", { name: /^Contestar: um arquivo/ }).click();
         await expect(page.getByText(/já foi anexado\. A sua contestação fica registrada/)).toBeVisible();
         await expectAccessible(page, width);
+      });
+
+      test("the agency records what a customer who left asked for", async ({ page }) => {
+        await page.goto("/configuracoes/membros/saidas");
+        await page.getByLabel("CPF, CNPJ ou WhatsApp inteiro").fill("529.982.247-25");
+        await page.getByRole("button", { name: "Procurar" }).click();
+        await expect(page.getByText(/^Os dados foram para .* em 20\/12\/2026\.$/)).toBeVisible();
+        expect(page.url()).not.toContain("529");
+        await expectAccessible(page, width);
+        await page.getByRole("button", { name: /^Registrar pedido/ }).click();
+        await page.getByRole("radio", { name: "Apagar dados" }).click();
+        await page.getByLabel("Senha atual", { exact: true }).fill("senha inventada");
+        await expectAccessible(page, width);
+        await page.getByRole("dialog").getByRole("button", { name: "Registrar pedido" }).click();
+        await expect(page.getByText(/^Pedido registrado\. .* foi avisado\.$/)).toBeFocused();
+        await expect(page.getByLabel("CPF, CNPJ ou WhatsApp inteiro")).toHaveValue("");
       });
 
       test("the agency reads who left and answers", async ({ page }) => {

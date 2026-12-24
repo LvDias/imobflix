@@ -102,6 +102,16 @@ describe("requests to erase", () => {
     expect(asked).toEqual([null]);
   });
 
+  it("says that only the copy of the agency goes when the customer left, and never links to them", async () => {
+    const copy = { is_only_agency_copy: true };
+    rows = [row("1", copy), row("2", { ...copy, contact_name: null }), row("3", { ...copy, ...closed, contact_name: null, status: "applied" })];
+    open();
+    expect(await screen.findByText("Bia Inventada")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Bia Inventada" })).not.toBeInTheDocument();
+    expect(screen.getByText("Cliente que saiu da imobiliária")).toBeInTheDocument();
+    expect(screen.getByText(/^A cópia que ficou na imobiliária foi apagada em 05\/01\/2027\./)).toBeInTheDocument();
+  });
+
   it("names a removed customer without a link, because the record no longer opens", async () => {
     rows = [row("1", { is_contact_removed: true })];
     open();

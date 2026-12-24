@@ -17,3 +17,17 @@ export function MemberDeparturesLink() {
     </Link>
   );
 }
+
+export function WhoLeftHint() {
+  const { data } = useMemberDepartures(1, useSeesDepartures());
+  if (!data?.meta.total) return null;
+  return (
+    <p className="text-center text-sm">
+      Se ele saiu com um corretor, procure em{" "}
+      <Link href="/configuracoes/membros/saidas" className="text-primary underline">
+        Quem saiu
+      </Link>
+      .
+    </p>
+  );
+}

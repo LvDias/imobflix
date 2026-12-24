@@ -82,6 +82,15 @@ it("never puts what is searched in the address, and goes back to the first page"
   expect(screen.getByRole("searchbox")).toHaveValue("");
 });
 
+it("says where else to look only after a search that found nobody", async () => {
+  people = [];
+  renderSignedIn(<NuqsTestingAdapter><RemovedPage><p>Procure em outro lugar</p></RemovedPage></NuqsTestingAdapter>, ["customer:read", "customer:manage"]);
+  expect(await screen.findByText("Nenhum cliente removido")).toBeInTheDocument();
+  expect(screen.queryByText("Procure em outro lugar")).not.toBeInTheDocument();
+  await userEvent.type(screen.getByRole("searchbox"), "bia inventada");
+  expect(await screen.findByText("Procure em outro lugar")).toBeInTheDocument();
+});
+
 it("does not send a CPF, and searches the whole WhatsApp", async () => {
   open();
   await screen.findByRole("table");
