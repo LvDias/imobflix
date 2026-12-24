@@ -76,7 +76,7 @@ async fn who_is_not_registered_reads_the_same_as_a_number_of_nobody(pool: PgPool
 
 #[sqlx::test(migrations = false)]
 async fn two_of_the_same_broker_with_the_name_are_not_found(pool: PgPool) {
-    let of_bia = ["Pedro Inventado", "Pedro Inventado Filho"];
+    let of_bia = ["Pedro Inventado", "Pedro Filho Inventado"];
     let asked = family(pool, &of_bia, &["Pedro Inventado"]).await;
     let of_caio: Uuid = sqlx::query_scalar(
         "SELECT c.id FROM customers.contacts c JOIN customers.departures e ON e.member_id = c.owner_member_id \

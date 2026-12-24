@@ -3498,6 +3498,8 @@ export interface components {
             current_password?: string | null;
             /** @description Required to refuse. */
             reason?: string | null;
+            /** @description Required when done erases: whether the page showed place held, where everything is erased. */
+            saw_held?: boolean | null;
         };
         AnswerClosingBody: {
             /** @description The closing_id of every deal that the page showed with is_confirmed false. 409 conflict when they changed. */
@@ -3741,7 +3743,7 @@ export interface components {
             left_on: string;
             /** @description What to correct. */
             note?: string | null;
-            /** @description left: done erases only the copy of the agency. held: done erases everything. removed: erased in the list of the removed ones, which ends this request. */
+            /** @description left: done erases only the copy of the agency. held: done erases everything. removed: erased in the list of the removed ones, which ends this request; while a request of the agency to erase the whole customer is open, done erases everything here instead, with saw_held false. */
             place: components["schemas"]["CustomerPlaceDto"];
             /** Format: date */
             recorded_on: string;
@@ -4665,7 +4667,7 @@ export interface components {
             document_kind?: components["schemas"]["DocumentKindDto"] | null;
             /** @description The customer is in the individual account of this person, and an erasure is answered there. */
             has_arrived: boolean;
-            /** @description This person recorded that the customer asked to be erased, whatever the agency answered. If it agrees, the data is erased there also against a contest. */
+            /** @description Only for a held or removed customer: this person recorded that the customer asked to be erased, whatever the agency answered. If it agrees, the data is erased there also against a contest. */
             has_own_erasure_request: boolean;
             /** Format: uuid */
             id: string;
@@ -8841,7 +8843,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: already answered, or a removed customer, erased in the list of the removed ones */
+            /** @description refused, with the message to show: already answered, or a removed customer without an open request of the agency, erased in the list of the removed ones. conflict: the hold started or ended since the page was read (saw_held); nothing was erased nor answered, and the page reads it again */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8850,7 +8852,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Field answer, reason or current_password */
+            /** @description Field answer, reason, current_password or saw_held */
             422: {
                 headers: {
                     [name: string]: unknown;
