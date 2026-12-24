@@ -3532,8 +3532,20 @@ async fn a_hold_says_that_someone_already_out_of_the_deal_leaves_too(pool: PgPoo
     };
     assert_eq!(hold_of(sale).await, json!([true, 1, false]));
 
-    let taken_out = sqlx::query("DELETE FROM customers.deal_parties WHERE deal_id = $1");
-    let taken_out = taken_out.bind(of_who_is_out).execute(&pool).await.unwrap();
+    let agencys = register(
+        &settling.router,
+        &settling.of_ana,
+        "Cliente da imobiliária",
+        Some("agency"),
+    )
+    .await;
+    let taken_out =
+        sqlx::query("UPDATE customers.deal_parties SET contact_id = $2 WHERE deal_id = $1")
+            .bind(of_who_is_out)
+            .bind(agencys)
+            .execute(&pool)
+            .await
+            .unwrap();
     assert_eq!(taken_out.rows_affected(), 1);
     assert_eq!(hold_of(sale).await, json!([true, 1, true]));
     assert_eq!(hold_of(of_who_is_out).await, json!([true, 0, true]));
