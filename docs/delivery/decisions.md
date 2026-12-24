@@ -1086,3 +1086,21 @@ Chosen by the developer of P1b; the Maestro may revisit:
 - **Revealing a registry number counts with revealing CPF and RG:** 30 an hour per person.
 - **The search hash of the registry number has a key of its own, made from the encryption key.** There is no new variable to configure.
 - **Two registry numbers are the same without looking at punctuation, spaces or case.** The registry office is not recorded, so two offices may use the same number: the screen only warns.
+
+## 2026-12-24 — Files and authorization of a property (P2b), server side
+
+Decided by the Maestro:
+
+- **An authorization given with others stays, with its signed file, also when the property is left without an owner** and the other person who gave it no longer owned it (criterion 20). Erasing cannot be undone, and keeping can be corrected later. The one-year keeping of the contract against a request of the owner is another question, and is still open. **[confirmar]**
+- **When the last person who gave it is anonymized, data and file are erased,** even if the property has today other owners, who did not give it.
+- **"To whom it was given" is required,** up to 120 characters, and never filled in by the system.
+- **A new authorization takes the place of the current one from its start, and the old one never comes back,** also when the new one ends first. The history shows both.
+- **Filter "Autorização":** "em vigor" includes the one about to expire, which is also in "vencendo ou vencida"; one ended by hand is "sem autorização". A property for sale and rent is shown if any of its purposes fits; with the filter of purpose, only that one counts.
+- **Limits:** 50 files per property, 20 MB each, and the signed file does not count as one of the 50. Opening them counts with opening the files of customers, 60 an hour per person. The space limit of the photos does not count files.
+
+Taken by the developer of the task; reversible:
+
+- **At most 100 authorizations per property.**
+- **An authorization that has not started is corrected, not ended.**
+- **The confirmation of anonymizing lists the files that stay** in `kept_property_files`, by property and name. The ones about to be erased are not listed.
+- **An authorization that was given only by someone else stays in a property that is left without an owner:** it goes with the person who gave it. **[confirmar]**

@@ -338,3 +338,90 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
         "decide what the anonymization does with it"
     );
 }
+
+const GIVEN: [&str; 12] = [
+    "ended_on",
+    "ends_on",
+    "exclusive_until",
+    "fee_cents",
+    "fee_percentage",
+    "file_name",
+    "given_to",
+    "is_exclusive",
+    "property_id",
+    "purpose",
+    "sent_at",
+    "starts_on",
+];
+const NOT_GIVEN: [(&str, &str); 10] = [
+    ("action_id", INTERNAL),
+    ("anonymized_signers", "it says that there was another owner"),
+    ("content_type", "of the file, which is only named"),
+    ("created_at", INTERNAL),
+    ("id", INTERNAL),
+    ("registered_by_member_id", TEAM),
+    ("size_bytes", "of the file, which is only named"),
+    ("storage_key", INTERNAL),
+    ("version", INTERNAL),
+    ("workspace_id", INTERNAL),
+];
+
+#[sqlx::test(migrations = false)]
+async fn every_column_of_an_authorization_was_looked_at_by_the_export(pool: PgPool) {
+    migrated(&pool).await;
+    let mut conn = pool.acquire().await.unwrap();
+    let conn = &mut *conn;
+    let (account, ana, bia) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    let property_id = insert(conn, account, 1).await;
+    sqlx::query(
+        "WITH given AS (INSERT INTO properties.authorizations (id, workspace_id, property_id, \
+         action_id, purpose, given_to, is_exclusive, starts_on, registered_by_member_id, \
+         created_at) VALUES ($1, $2, $1, $1, 'sale', 'Corretora', false, '2026-01-01', $1, now())) \
+         SELECT 1",
+    )
+    .bind(property_id)
+    .bind(account)
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    for contact_id in [ana, bia] {
+        sqlx::query("INSERT INTO properties.authorization_signers VALUES ($1, $2, $3)")
+            .bind(account)
+            .bind(property_id)
+            .bind(contact_id)
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+    }
+    let mut columns: Vec<String> = sqlx::query_scalar(
+        "SELECT jsonb_object_keys(to_jsonb(a)) FROM properties.authorizations a",
+    )
+    .fetch_all(&mut *conn)
+    .await
+    .unwrap();
+    columns.sort_unstable();
+    let kept_out = NOT_GIVEN.map(|(column, _)| column);
+    let mut decided = [&GIVEN[..], &kept_out].concat();
+    decided.sort_unstable();
+    assert_eq!(columns, decided, "decide whether the export has it");
+
+    let given = export_given(conn, account, ana).await.unwrap();
+    let given = format!("{:?}", given[0]);
+    let has = |column: &str| {
+        let field = if column == "property_id" {
+            "property_code"
+        } else {
+            column
+        };
+        given.contains(&format!(" {field}: "))
+    };
+    for column in GIVEN {
+        assert!(has(column), "{column}");
+    }
+    for (column, reason) in NOT_GIVEN {
+        assert!(!has(column), "{column}: {reason}");
+    }
+    assert!(!given.contains(&bia.to_string()));
+    let elsewhere = export_given(conn, Uuid::now_v7(), ana).await.unwrap();
+    assert!(elsewhere.is_empty());
+}

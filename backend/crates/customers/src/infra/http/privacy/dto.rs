@@ -6,9 +6,9 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    ContactExport, Exported, ExportedActivity, ExportedDeal, ExportedErasureRequest,
-    ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact, ExportedProperty,
-    KeptValue, OwnedProperty,
+    ContactExport, Exported, ExportedActivity, ExportedAuthorization, ExportedDeal,
+    ExportedErasureRequest, ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact,
+    ExportedProperty, ExportedPropertyPhoto, KeptPropertyFile, KeptValue, OwnedProperty,
 };
 use crate::application::usecases::privacy::list_removed::ListRemovedContactsResponse;
 use crate::application::usecases::privacy::preview_anonymization::PreviewAnonymizationResponse;
@@ -167,10 +167,37 @@ impl From<OwnedProperty> for OwnedPropertyDto {
 }
 
 #[derive(Serialize, ToSchema)]
+#[schema(
+    description = "kind is registry_record, property_tax or authorization, which is the signed file. id is the one of the document or of the authorization"
+)]
+struct KeptPropertyFileDto {
+    property_id: Uuid,
+    #[schema(example = "IM-0042")]
+    code: String,
+    kind: String,
+    id: Uuid,
+    file_name: String,
+}
+
+impl From<KeptPropertyFile> for KeptPropertyFileDto {
+    fn from(file: KeptPropertyFile) -> Self {
+        Self {
+            property_id: file.property_id,
+            code: file.code,
+            kind: file.kind,
+            id: file.id,
+            file_name: file.file_name,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
 struct AnonymizationPreviewDto {
     deals_with_other_people: Vec<SharedDealDto>,
     /// What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand.
     properties: Vec<OwnedPropertyDto>,
+    /// The files of properties that speak of the person and stay, because they are of others too. They have to be reviewed by hand. An authorization that nobody else gave is erased with its file.
+    kept_property_files: Vec<KeptPropertyFileDto>,
     /// The last day to contest a request made today, for the whole customer or one item. Null when erasing needs no request.
     #[serde(serialize_with = "iso_date::option::serialize")]
     #[schema(value_type = Option<String>, format = Date)]
@@ -197,6 +224,11 @@ impl From<PreviewAnonymizationResponse> for AnonymizationPreviewResponse {
             data: AnonymizationPreviewDto {
                 deals_with_other_people,
                 properties: preview.properties.into_iter().map(Into::into).collect(),
+                kept_property_files: preview
+                    .kept_property_files
+                    .into_iter()
+                    .map(Into::into)
+                    .collect(),
                 contest_until: preview.contest_until,
             },
         }
@@ -438,6 +470,69 @@ pub struct ContactExportDto {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     properties: Vec<ExportedDto<ExportedPropertyDto>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    property_authorizations: Vec<ExportedDto<ExportedAuthorizationDto>>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "Given by the person, also for a property they do not own any more. The signed file is only named: it is opened with revealPropertyAuthorizationFile, and may have the data of others"
+)]
+struct ExportedAuthorizationDto {
+    #[schema(example = "IM-0042")]
+    property_code: String,
+    purpose: String,
+    given_to: String,
+    is_exclusive: bool,
+    #[serde(with = "iso_date::option")]
+    exclusive_until: Option<Date>,
+    #[serde(with = "iso_date")]
+    starts_on: Date,
+    #[serde(with = "iso_date::option")]
+    ends_on: Option<Date>,
+    #[serde(with = "iso_date::option")]
+    ended_on: Option<Date>,
+    fee_cents: Option<i64>,
+    fee_percentage: Option<String>,
+    file_name: Option<String>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    file_sent_at: Option<OffsetDateTime>,
+}
+
+impl From<ExportedAuthorization> for ExportedAuthorizationDto {
+    fn from(given: ExportedAuthorization) -> Self {
+        Self {
+            property_code: given.property_code,
+            purpose: given.purpose,
+            given_to: given.given_to,
+            is_exclusive: given.is_exclusive,
+            exclusive_until: given.exclusive_until,
+            starts_on: given.starts_on,
+            ends_on: given.ends_on,
+            ended_on: given.ended_on,
+            fee_cents: given.fee_cents,
+            fee_percentage: given.fee_percentage,
+            file_name: given.file_name,
+            file_sent_at: given.file_sent_at,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+struct ExportedPropertyPhotoDto {
+    caption: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    sent_at: OffsetDateTime,
+}
+
+impl From<ExportedPropertyPhoto> for ExportedPropertyPhotoDto {
+    fn from(photo: ExportedPropertyPhoto) -> Self {
+        Self {
+            caption: photo.caption,
+            sent_at: photo.sent_at,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -472,6 +567,8 @@ struct ExportedPropertyDto {
     property_tax_period: Option<String>,
     description: Option<String>,
     private_notes: Option<String>,
+    /// Only what they are. The images are seen in the property.
+    photos: Vec<ExportedPropertyPhotoDto>,
 }
 
 impl From<ExportedProperty> for ExportedPropertyDto {
@@ -502,6 +599,7 @@ impl From<ExportedProperty> for ExportedPropertyDto {
             property_tax_period: property.property_tax_period,
             description: property.description,
             private_notes: property.private_notes,
+            photos: property.photos.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -616,6 +714,7 @@ impl From<ContactExport> for ContactExportResponse {
                 kept_values: export.kept_values.into_iter().map(Into::into).collect(),
                 files_of_removed_deals: export.files_of_removed_deals,
                 properties: exported(export.properties, Into::into),
+                property_authorizations: exported(export.property_authorizations, Into::into),
                 previous_contacts: export
                     .previous_contacts
                     .into_iter()

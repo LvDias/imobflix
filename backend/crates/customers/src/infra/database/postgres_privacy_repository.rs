@@ -23,8 +23,8 @@ use super::{
 };
 use crate::application::repositories::traits::{
     AnonymizeResult, ContactExport, ContactMerge, ErasureAudit, Exported, ExportedActivity,
-    ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, OwnedProperty, PrivacyRepository,
-    RemovedContact, SharedDeal,
+    ExportedDeal, ExportedFollowUp, KeptPropertyFile, LabelTag, MergeResult, OwnedProperty,
+    PrivacyRepository, RemovedContact, SharedDeal,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactDocument, HistoryChange, OwnerNoticeKind};
@@ -430,6 +430,10 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             )
             .await?,
             properties: self.properties.export(&mut tx, workspace_id, id).await?,
+            property_authorizations: self
+                .properties
+                .export_authorizations(&mut tx, workspace_id, id)
+                .await?,
             kept_values: data_facts::list_kept(&mut tx, &self.encryption, &contact).await?,
             contact,
             merged_contacts,
@@ -568,6 +572,20 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             .ok_or(UseCaseError::NotFound("contact"))?;
         let owned = self.properties.list(&mut conn, scope.workspace_id(), id);
         owned.await
+    }
+
+    async fn list_kept_property_files(
+        &self,
+        scope: Scope,
+        id: Uuid,
+    ) -> Result<Vec<KeptPropertyFile>, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        contacts::find_even_removed(&mut conn, &self.encryption, scope, id)
+            .await?
+            .ok_or(UseCaseError::NotFound("contact"))?;
+        let workspace_id = scope.workspace_id();
+        let kept = self.properties.list_kept_files(&mut conn, workspace_id, id);
+        kept.await
     }
 
     async fn list_shared_deals(

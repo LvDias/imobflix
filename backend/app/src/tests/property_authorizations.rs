@@ -299,3 +299,110 @@ async fn merging_moves_what_was_authorized_and_counts_the_same_person_once(pool:
     assert_eq!((done, rows(&pool).await), (204, [0; 3]));
     app.close().await;
 }
+
+#[sqlx::test(migrations = false)]
+async fn the_export_has_what_the_person_authorized_and_the_preview_the_files_that_stay(
+    pool: PgPool,
+) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let [rui, lia] = people(&router, &session).await;
+    let post = async |uri: &str, name: &str| {
+        let sent = upload(&router, &session, ("POST", uri), PDF.to_vec()).await;
+        assert_eq!(sent.0, 201, "{name}");
+    };
+    let mut ids = Vec::new();
+    for owners in [vec![rui.as_str()], vec![&rui, &lia], vec![&rui]] {
+        let id = property(&router, &session, json!({})).await;
+        let set = set_owners(&router, &session, &id, (1, &owners)).await;
+        assert_eq!(set.0, 200);
+        for kind in ["registry_record", "property_tax", "floor_plan"] {
+            post(&format!("/api/properties/{id}/documents?kind={kind}"), kind).await;
+        }
+        ids.push(id);
+    }
+    let [alone, shared, left] = ids.try_into().unwrap();
+    let given_alone = give(&router, &session, &alone, &[&rui]).await;
+    let together = give(&router, &session, &shared, &[&rui, &lia]).await;
+    give(&router, &session, &left, &[&rui]).await;
+    assert_eq!(
+        set_owners(&router, &session, &left, (2, &[&lia])).await.0,
+        200
+    );
+    let key = Uuid::now_v7();
+    let photo = format!("/api/properties/{alone}/photos?action_id={key}&batch_id={key}&place=1");
+    let sent = upload(
+        &router,
+        &session,
+        ("POST", &photo),
+        super::uploads::JPG.to_vec(),
+    )
+    .await;
+    assert_eq!(sent.0, 201);
+
+    let uri = format!("/api/contacts/{rui}/exports");
+    let (status, export) = call(&router, &session, "POST", &uri, json!({})).await;
+    assert_eq!(status, 200, "{export}");
+    let given = export["data"]["property_authorizations"]
+        .as_array()
+        .unwrap();
+    let codes: Vec<_> = given.iter().map(|one| &one["property_code"]).collect();
+    assert_eq!(codes, ["IM-0001", "IM-0002", "IM-0003"]);
+    let mut expected = json!({ "property_code": "IM-0001", "purpose": "sale",
+        "given_to": "Corretora Inventada", "is_exclusive": false, "exclusive_until": null,
+        "starts_on": "2026-01-01", "ends_on": null, "ended_on": null, "fee_cents": null,
+        "fee_percentage": null, "file_name": "a.pdf", "is_removed": false });
+    expected["file_sent_at"] = given[0]["file_sent_at"].clone();
+    assert!(expected["file_sent_at"].is_string());
+    assert_eq!(given[0], expected);
+    let photos = |index: usize| &export["data"]["properties"][index]["photos"];
+    assert_eq!(photos(0).as_array().unwrap().len(), 1);
+    assert_eq!(photos(1), &json!([]));
+    for out in ["Lia", lia.as_str(), "signers", "storage", "property-"] {
+        assert!(!export.to_string().contains(out), "{out}");
+    }
+
+    let uri = format!("/api/contacts/{rui}/anonymize");
+    let (_, preview) = get_as(&router, &session, &uri).await;
+    let kept = preview["data"]["kept_property_files"].as_array().unwrap();
+    let shown: Vec<_> = kept
+        .iter()
+        .map(|file| {
+            (
+                file["code"].as_str().unwrap(),
+                file["kind"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    let expected = [
+        ("IM-0002", "authorization"),
+        ("IM-0002", "property_tax"),
+        ("IM-0002", "registry_record"),
+    ];
+    assert_eq!(shown, expected);
+    assert_eq!(kept[0]["id"], together["id"]);
+    assert_eq!(
+        (&kept[0]["property_id"], &kept[0]["file_name"]),
+        (&json!(shared), &json!("a.pdf"))
+    );
+    assert_eq!(
+        anonymize(&router, &session, &rui, "Rui Inventado").await,
+        204
+    );
+    let remaining: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM properties.authorizations UNION ALL SELECT id FROM properties.documents \
+         WHERE kind <> 'floor_plan' AND property_id = $1::uuid",
+    )
+    .bind(&shared)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(remaining.len(), kept.len());
+    for file in kept {
+        let id: Uuid = file["id"].as_str().unwrap().parse().unwrap();
+        assert!(remaining.contains(&id));
+    }
+    assert!(!format!("{remaining:?}").contains(given_alone["id"].as_str().unwrap()));
+    app.close().await;
+}

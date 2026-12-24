@@ -74,6 +74,39 @@ pub struct OwnedProperty {
     pub has_other_owners: bool,
 }
 
+/// Of a property, and still stored after the person is anonymized, because it is of others too.
+pub struct KeptPropertyFile {
+    pub property_id: Uuid,
+    pub code: String,
+    /// As `properties` names it.
+    pub kind: String,
+    /// Of the document, or of the authorization.
+    pub id: Uuid,
+    pub file_name: String,
+}
+
+/// Without the content.
+pub struct ExportedPropertyPhoto {
+    pub caption: Option<String>,
+    pub sent_at: OffsetDateTime,
+}
+
+/// The options come as `properties` stores them.
+pub struct ExportedAuthorization {
+    pub property_code: String,
+    pub purpose: String,
+    pub given_to: String,
+    pub is_exclusive: bool,
+    pub exclusive_until: Option<Date>,
+    pub starts_on: Date,
+    pub ends_on: Option<Date>,
+    pub ended_on: Option<Date>,
+    pub fee_cents: Option<i64>,
+    pub fee_percentage: Option<String>,
+    pub file_name: Option<String>,
+    pub file_sent_at: Option<OffsetDateTime>,
+}
+
 /// The options come as `properties` stores them.
 pub struct ExportedProperty {
     pub code: String,
@@ -101,6 +134,7 @@ pub struct ExportedProperty {
     pub property_tax_period: Option<String>,
     pub description: Option<String>,
     pub private_notes: Option<String>,
+    pub photos: Vec<ExportedPropertyPhoto>,
 }
 
 pub struct SharedDeal {
@@ -177,6 +211,8 @@ pub struct ContactExport {
     /// Still stored, but no screen opens them.
     pub files_of_removed_deals: usize,
     pub properties: Vec<Exported<ExportedProperty>>,
+    /// Also of properties that the person does not own any more.
+    pub property_authorizations: Vec<Exported<ExportedAuthorization>>,
 }
 
 pub struct RemovedContact {
@@ -230,6 +266,12 @@ pub trait PrivacyRepository: Send + Sync {
         scope: Scope,
         id: Uuid,
     ) -> Result<Vec<OwnedProperty>, UseCaseError>;
+
+    async fn list_kept_property_files(
+        &self,
+        scope: Scope,
+        id: Uuid,
+    ) -> Result<Vec<KeptPropertyFile>, UseCaseError>;
 
     async fn list_shared_deals(
         &self,

@@ -8,7 +8,8 @@ pub use application::ports::{
     PasswordCheck, SiteFormLimits,
 };
 pub use application::repositories::traits::{
-    ErasedProperties, Exported, ExportedProperty, OwnedProperty,
+    ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, ExportedPropertyPhoto,
+    KeptPropertyFile, OwnedProperty,
 };
 pub use application::usecases::contact::reveal::REVEALS_PER_PERSON;
 pub use application::usecases::contact_document::reveal::OPENINGS_PER_PERSON;
