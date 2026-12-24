@@ -28,6 +28,7 @@ const sentences: Record<OwnerNotice["kind"], string | ((fields: string[]) => str
   erasure_term_ending: "O prazo para anexar o pedido escrito está acabando",
   erasure_question: "Um pedido para apagar dados espera resposta",
   erasure_retained: "Pedido para apagar dados: guardado por um negócio fechado",
+  customer_request: "Um corretor que saiu registrou um pedido de cliente.",
 };
 
 export function noticeTitle({ kind, about }: OwnerNotice) {
