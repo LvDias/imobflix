@@ -495,6 +495,7 @@ describe("loans", () => {
     openDebts();
     await press("Carro");
     await press("Excluir empréstimo");
+    expect(await screen.findByText(/Se houver parcelas registradas aqui, desfaça os registros antes/)).toBeInTheDocument();
     await confirm("Excluir empréstimo");
     expect(await screen.findByText(reason)).toBeInTheDocument();
   });

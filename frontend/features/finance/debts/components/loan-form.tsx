@@ -51,7 +51,8 @@ export function LoanForm({
         opened && {
           label: "Excluir empréstimo",
           title: "Excluir o empréstimo?",
-          description: "Ele sai do total e do patrimônio. Os lançamentos não mudam.",
+          description: 
+            "Ele sai do total e do patrimônio. Os lançamentos não mudam. Se houver parcelas registradas aqui, desfaça os registros antes.",
           confirmLabel: "Excluir empréstimo",
           done: "Empréstimo excluído.",
           run: () => removeLoan(bookId, opened),
