@@ -157,7 +157,7 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    - the owner or an administrator of each account shown in step 4 opens **Clientes removidos**, where they are the first ones, and anonymizes them again;
    - ask each account to look for customers who were only removed after the copy, because they are visible again, and the same for properties, to check its team and who sees each finance book, to invite again who was waiting, and tell everybody that an old password may be back;
    - tell each account that has properties that the codes given after the copy will be given again, to other properties: an old message or ad with one of them may now point to the wrong one;
-   - tell each agency that every request to erase a customer that was open is now cancelled, and that the ones made after the copy are lost: whoever asked asks again, the same day, and the broker gets the whole term again;
+   - tell each agency that every request to erase a customer that was open is now cancelled, and that the ones made after the copy are lost: whoever asked asks again, the same day, and the broker gets the whole term again, also a broker who left;
    - the files of a departure made after the copy stay under its id, and no routine erases them: list the ids in `customers.departures` of `imobflix_before` that are not in `imobflix`, and erase the folder of each one;
    - delete the open copy, which has who was erased: `rm -r /opt/imobflix-backup/restored`.
 9. **Write down now the day to delete what was put aside,** at most 30 days ahead: it holds personal data. On that day, with everything checked, list the databases as in step 3, and repeat this for each `imobflix_failed_…` on the list, which can go sooner. **Never while a restore is unfinished: `imobflix_before` would be the only copy of the real data.**
@@ -168,7 +168,7 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
 ### Requests to erase and the chat
 
-**Before step 7, never after.** The copy brings back requests to erase a person as they were, without the answers given since, and the API would erase a customer whose broker had contested. It also brings back conversations that people erased, and the chat turned on in accounts that had turned it off. This cancels every open request to erase, empties the conversations and turns the chat off in every account. It does nothing in a version without them:
+**Before step 7, never after.** The copy brings back requests to erase a person as they were, without the answers given since, and the API would erase a customer whose broker had contested. It also brings back conversations that people erased, and the chat turned on in accounts that had turned it off. This cancels every open request to erase, also on the page of a broker who left, gives 10 new days to the ones the agency recorded after a departure, empties the conversations and turns the chat off in every account. It does nothing in a version without them:
 
 ```
 docker exec -i <postgres container> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'
@@ -177,6 +177,15 @@ DO $$ BEGIN
         UPDATE customers.erasure_requests SET status = 'cancelled', closed_at = now(),
                attachment_key = NULL, attachment_sha256 = NULL, attached_at = NULL,
                attached_by_member_id = NULL WHERE status = 'open';
+    END IF;
+    IF to_regclass('customers.departure_requests') IS NOT NULL THEN
+        UPDATE customers.departure_requests r SET answer = 'cancelled', answered_at = now(), customer_name = NULL
+         WHERE erasure_request_id IS NOT NULL AND (answer IS NULL OR (answer = 'done' AND NOT EXISTS (
+               SELECT 1 FROM customers.departure_contacts l WHERE l.departure_id = r.departure_id
+                  AND l.contact_id = r.contact_id AND l.left_at IS NOT NULL)));
+        UPDATE customers.departure_requests SET answer_until = current_date + 10, answer_at_most = NULL,
+               told_at = NULL, next_tell_at = NULL, tell_attempts = 0
+         WHERE kind = 'erasure' AND erasure_request_id IS NULL AND answer IS NULL;
     END IF;
     IF to_regclass('assistant.conversations') IS NOT NULL THEN
         DELETE FROM assistant.conversations;

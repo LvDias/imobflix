@@ -931,6 +931,19 @@ async fn a_customer_removed_before_the_departure_is_anonymized_without_a_request
     leave(&app, workspace_id, &bia, bia_id, version(&mine))
         .await
         .unwrap();
+    let departure = "SELECT id::text FROM customers.departures";
+    let uri = format!("/api/departures/{}/requests", text(&pool, departure).await);
+    let of_bia = bia.sign_in(&router).await;
+    let (_, page) = get_as(&router, &of_bia, &uri).await;
+    let page = page["data"].as_array().unwrap();
+    assert_eq!(
+        page.len(),
+        2,
+        "the contested one follows the agency: {page:?}"
+    );
+    for row in page {
+        assert_eq!([&row["was_removed"], &row["is_held"]], [true, false]);
+    }
     let (_, listed) = get_as(&router, &of_ana, "/api/contacts/removed").await;
     for (contact, expected) in [
         (removed, false),

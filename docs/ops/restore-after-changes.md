@@ -187,7 +187,7 @@ docker exec -i <postgres> pg_restore -U imobflix -d postgres --create --exit-on-
 
 Then follow from step 6. What happened after the newest backup is lost.
 
-**After step 6 and before step 7, cancel every open request to erase a person.** The answers given after the newest backup are lost, and without this the API would erase a customer whose broker had contested. Whoever asked asks again, and the broker gets the whole term again. A request that had been contested counts as contested and cancelled, so the new one about that customer takes the written request of the person from the start. The same command empties the conversations of the chat, because one erased since would come back, and turns the chat off in every account until its owner turns it on again:
+**After step 6 and before step 7, cancel every open request to erase a person.** The answers given after the newest backup are lost, and without this the API would erase a customer whose broker had contested. Whoever asked asks again, and the broker gets the whole term again. On the page of a broker who left, the ones that were open there end too, and the ones the agency recorded after the departure have 10 new days: a contest made after the backup is lost. The routine of these requests starts only after this. A request that had been contested counts as contested and cancelled, so the new one about that customer takes the written request of the person from the start. The same command empties the conversations of the chat, because one erased since would come back, and turns the chat off in every account until its owner turns it on again:
 
 ```
 docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'
@@ -196,6 +196,15 @@ DO $$ BEGIN
         UPDATE customers.erasure_requests SET status = 'cancelled', closed_at = now(),
                attachment_key = NULL, attachment_sha256 = NULL, attached_at = NULL,
                attached_by_member_id = NULL WHERE status = 'open';
+    END IF;
+    IF to_regclass('customers.departure_requests') IS NOT NULL THEN
+        UPDATE customers.departure_requests r SET answer = 'cancelled', answered_at = now(), customer_name = NULL
+         WHERE erasure_request_id IS NOT NULL AND (answer IS NULL OR (answer = 'done' AND NOT EXISTS (
+               SELECT 1 FROM customers.departure_contacts l WHERE l.departure_id = r.departure_id
+                  AND l.contact_id = r.contact_id AND l.left_at IS NOT NULL)));
+        UPDATE customers.departure_requests SET answer_until = current_date + 10, answer_at_most = NULL,
+               told_at = NULL, next_tell_at = NULL, tell_attempts = 0
+         WHERE kind = 'erasure' AND erasure_request_id IS NULL AND answer IS NULL;
     END IF;
     IF to_regclass('assistant.conversations') IS NOT NULL THEN
         DELETE FROM assistant.conversations;

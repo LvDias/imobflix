@@ -244,6 +244,9 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - **The customer is held:** the answer counts in the agency, which reads it. A contest follows the rules of a member, with `saw_document` (409 `conflict`); `done`, with the password, ends the term at the next run. Contested, attached or kept by a closed deal before leaving: nothing to answer while the hold lasts (`waits_for_hold`), and the line is not on the page.
 - **The hold ends:** what was `done` is erased at once from what goes. The others keep what was left of the term, with at least 3 days after a new e-mail, and at most 15 days after the end of the hold; one contested before leaving starts again with 10. A contest made after leaving still counts.
 - **A new request about a held customer** is opened with 10 days, on the page and by its e-mail. When the agency cancels it, or it falls, the line ends as `cancelled`.
+- **A customer the broker had removed before leaving** stays in the agency and is answered like a held one, without a hold to end: `was_removed` instead of `is_held`.
+- **The agency may still cancel** between a `done` and the next run, or during the 5 years. Then nothing is erased, the line becomes `cancelled`, and the customer goes when the hold ends.
+- **A contest does not stop the written request.** When the agency erases who was still there, the page has `was_applied`: the customer, or the item, does not go any more.
 - The search hides a customer only when the whole customer was asked to be erased; an item does not hide them.
 - **Locks:** opening, answering and the end of a hold take the customer first.
 

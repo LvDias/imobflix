@@ -15,6 +15,10 @@ struct Before {
     is_held: bool,
     is_contested: bool,
     block: Option<&'static str>,
+    /// The request is only about the first of two files.
+    is_about_a_file: bool,
+    /// Bia closed the deal after the request, and nobody answered whether it keeps the data.
+    is_closed: bool,
 }
 
 fn fields(block: Option<&'static str>) -> Vec<(&'static str, &'static [u8])> {
@@ -36,11 +40,35 @@ impl Left {
         let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
         let contact = json!({
             "name": "Cliente Inventada", "whatsapp": "62987654321", "ownership": "me",
-            "profession": "Inventada", "document": { "type": "cpf", "value": CPFS[0] },
+            "profession": "Inventada", "document": { "type": "cpf", "value": CPFS[0] }, "rg": "1234567",
+            "zip_code": "74000000", "street": "Rua das Flores", "number": "10",
+            "district": "Centro", "city": "Goiânia", "state": "GO",
         });
         let contact = create(&router, &of_bia, "/api/contacts", contact).await;
         let sale = closing_questions::sale_of(&router, &of_bia, contact).await;
-        let fields = fields(before.block);
+        let mut fields = fields(before.block);
+        let mut file = String::new();
+        if before.is_about_a_file {
+            for name in ["b.pdf", "a.pdf"] {
+                let id = Uuid::now_v7();
+                file = id.to_string();
+                sqlx::query(
+                    "INSERT INTO customers.contact_documents (id, workspace_id, contact_id, sender_member_id, \
+                     kind, file_name, storage_key, content_type, size_bytes, created_at, updated_at) \
+                     VALUES ($1, $2, $3, $4, 'cpf', $5, $6, 'application/pdf', 1, now(), now())",
+                )
+                .bind(id)
+                .bind(workspace_id)
+                .bind(contact)
+                .bind(member_of(&pool, bia).await)
+                .bind(name)
+                .bind(format!("contact-documents/{id}.pdf"))
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+            fields.push(("document_id", file.as_bytes()));
+        }
         let (status, answer) =
             erasure_requests::ask_to_erase(&router, &of_ana, contact, &fields).await;
         assert_eq!(status, 201, "{answer}");
@@ -50,6 +78,9 @@ impl Left {
             let contest = json!({ "reason": "Antes de sair", "is_attached": false });
             let (status, answer) = call(&router, &of_bia, "POST", &uri, contest).await;
             assert_eq!(status, 204, "{answer}");
+        }
+        if before.is_closed {
+            closing_questions::close(&router, &of_bia, sale).await;
         }
         let sales: &[Uuid] = if before.is_held { &[sale] } else { &[] };
         leave_holding(&pool, (&router, &app), (workspace_id, &people), sales).await;
@@ -92,6 +123,17 @@ impl Left {
              (SELECT count(*) FROM customers.departure_fields WHERE block = 'profession'), \
              (SELECT count(*) FROM customers.departure_package_fields WHERE block = 'profession'))";
         text(&self.asked.pool, professions).await
+    }
+
+    async fn files(&self) -> String {
+        let files = "SELECT format('agency %s, listed %s, waits %s', \
+             (SELECT string_agg(file_name, ' ' ORDER BY file_name) FROM customers.contact_documents \
+              WHERE deleted_at IS NULL), \
+             (SELECT string_agg(d.file_name, ' ' ORDER BY d.file_name) FROM customers.departure_files l \
+              JOIN customers.contact_documents d ON d.id = l.document_id), \
+             (SELECT string_agg(d.file_name, ' ' ORDER BY d.file_name) FROM customers.departure_package_files f \
+              JOIN customers.contact_documents d ON d.id = f.document_id))";
+        text(&self.asked.pool, files).await
     }
 
     async fn release(&self) -> (u16, Value) {
@@ -341,8 +383,197 @@ async fn the_end_of_a_hold_leaves_three_days_after_the_email(pool: PgPool) {
     assert_eq!(asked.copies().await, "agency true, waits 0");
 }
 
+/// Bia answers while the customer is held, and the hold ends before the routine of the agency runs.
+async fn answered_before_the_hold_ends(
+    pool: PgPool,
+    block: Option<&'static str>,
+    body: Value,
+) -> Left {
+    let before = Before {
+        is_held: true,
+        block,
+        ..Before::default()
+    };
+    let left = Left::begin(pool, before).await;
+    let (status, answer) = left.asked.answer(left.bia(), body).await;
+    assert_eq!(status, 204, "{answer}");
+    assert_eq!(left.status().await, "open");
+    let (status, answer) = left.release().await;
+    assert_eq!(status, 204, "{answer}");
+    left.asked.copy().await;
+    left
+}
+
 #[sqlx::test(migrations = false)]
-async fn a_request_and_the_end_of_the_hold_wait_for_each_other(pool: PgPool) {
+async fn who_was_erased_while_held_does_not_go_when_the_hold_ends(pool: PgPool) {
+    let done = json!({ "answer": "done", "current_password": PASSWORD });
+    let left = answered_before_the_hold_ends(pool, None, done).await;
+    let asked = &left.asked;
+    assert_eq!(asked.copies().await, "agency true, waits 0");
+    asked.open_account(left.bia()).await;
+    asked.arrive().await;
+    let arrived = "SELECT count(*)::text FROM customers.arrivals";
+    assert_eq!(text(&asked.pool, arrived).await, "0");
+    left.agency_settles(1).await;
+    assert_eq!(asked.copies().await, "agency false, waits 0");
+    assert_eq!(asked.read(left.bia()).await["answer"], "done");
+}
+
+/// The agency gives the request up after the answer and before the routine.
+#[sqlx::test(migrations = false)]
+async fn a_request_given_up_after_the_answer_erases_nothing(pool: PgPool) {
+    let before = Before {
+        is_held: true,
+        ..Before::default()
+    };
+    let left = Left::begin(pool, before).await;
+    let asked = &left.asked;
+    let done = json!({ "answer": "done", "current_password": PASSWORD });
+    let (status, answer) = asked.answer(left.bia(), done).await;
+    assert_eq!(status, 204, "{answer}");
+    let uri = format!("/api/erasure-requests/{}/cancel", left.request);
+    let (status, answer) = call(&asked.router, &asked.of_ana, "POST", &uri, Value::Null).await;
+    assert_eq!(status, 204, "{answer}");
+    let read = asked.read(left.bia()).await;
+    assert_eq!(
+        [&read["answer"], &read["was_applied"]],
+        [&json!("cancelled"), &json!(false)]
+    );
+    let (status, answer) = left.release().await;
+    assert_eq!(status, 204, "{answer}");
+    asked.copy().await;
+    assert_eq!(asked.copies().await, "agency true, waits 1");
+}
+
+/// The written request of the person erases a held customer, whatever the broker contested.
+#[sqlx::test(migrations = false)]
+async fn who_left_reads_that_the_written_request_was_applied(pool: PgPool) {
+    let before = Before {
+        is_held: true,
+        ..Before::default()
+    };
+    let left = Left::begin(pool, before).await;
+    let asked = &left.asked;
+    let contest = json!({ "answer": "contested", "reason": "Ainda atendo" });
+    let (status, answer) = asked.answer(left.bia(), contest).await;
+    assert_eq!(status, 204, "{answer}");
+    assert_eq!(asked.read(left.bia()).await["was_applied"], false);
+    sqlx::query(
+        "UPDATE customers.erasure_requests SET attachment_key = 'erasure-requests/a.pdf', \
+         attachment_sha256 = decode(repeat('07', 32), 'hex'), attached_at = now(), \
+         attached_by_member_id = requested_by_member_id",
+    )
+    .execute(&asked.pool)
+    .await
+    .unwrap();
+    left.agency_settles(11).await;
+    assert_eq!(left.status().await, "applied");
+    let read = asked.read(left.bia()).await;
+    assert_eq!(
+        [&read["answer"], &read["was_applied"]],
+        [&json!("contested"), &json!(true)]
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_item_erased_while_held_does_not_go_when_the_hold_ends(pool: PgPool) {
+    let done = json!({ "answer": "done", "current_password": PASSWORD });
+    let left = answered_before_the_hold_ends(pool, Some("profession"), done).await;
+    assert_eq!(left.professions().await, "agency 1, listed 0, waits 0");
+    assert_eq!(left.asked.copies().await, "agency true, waits 1");
+    left.agency_settles(1).await;
+    assert_eq!(left.professions().await, "agency 0, listed 0, waits 0");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_contest_made_while_held_keeps_what_goes_when_the_hold_ends(pool: PgPool) {
+    let contest = json!({ "answer": "contested", "reason": "Ainda atendo" });
+    let left = answered_before_the_hold_ends(pool, None, contest).await;
+    let asked = &left.asked;
+    left.agency_settles(1).await;
+    assert_eq!(asked.copies().await, "agency false, waits 1");
+    asked.settle(0).await;
+    asked.settle(20).await;
+    assert_eq!(asked.copies().await, "agency false, waits 1");
+    assert_eq!(asked.read(left.bia()).await["answer"], "contested");
+}
+
+async fn one_file_is_erased(pool: PgPool, is_copied_first: bool) {
+    let before = Before {
+        is_about_a_file: true,
+        ..Before::default()
+    };
+    let left = Left::begin(pool, before).await;
+    let asked = &left.asked;
+    let read = asked.read(left.bia()).await;
+    assert_eq!(
+        [&read["document_kind"], &read["block"]],
+        [&json!("cpf"), &Value::Null]
+    );
+    assert_eq!(
+        left.files().await,
+        "agency a.pdf b.pdf, listed a.pdf b.pdf, waits "
+    );
+    if is_copied_first {
+        asked.copy().await;
+        assert_eq!(
+            left.files().await,
+            "agency a.pdf b.pdf, listed a.pdf b.pdf, waits a.pdf b.pdf"
+        );
+    }
+    let done = json!({ "answer": "done", "current_password": PASSWORD });
+    let (status, answer) = asked.answer(left.bia(), done).await;
+    assert_eq!(status, 204, "{answer}");
+    if !is_copied_first {
+        asked.copy().await;
+    }
+    assert_eq!(
+        left.files().await,
+        "agency a.pdf b.pdf, listed b.pdf, waits b.pdf"
+    );
+    left.agency_settles(1).await;
+    assert_eq!(
+        left.files().await,
+        "agency b.pdf, listed b.pdf, waits b.pdf"
+    );
+    asked.open_account(left.bia()).await;
+    asked.arrive().await;
+    let arrived = "SELECT count(*)::text FROM customers.arrivals";
+    assert_eq!(text(&asked.pool, arrived).await, "1");
+}
+
+#[sqlx::test(migrations = false)]
+async fn one_file_erased_before_the_copy_is_never_copied(pool: PgPool) {
+    one_file_is_erased(pool, false).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn one_file_erased_after_the_copy_leaves_the_package(pool: PgPool) {
+    one_file_is_erased(pool, true).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_agency_still_answers_about_a_closed_deal_of_who_left(pool: PgPool) {
+    let before = Before {
+        is_closed: true,
+        ..Before::default()
+    };
+    let left = Left::begin(pool, before).await;
+    let asked = &left.asked;
+    asked.copy().await;
+    left.agency_settles(1).await;
+    assert_eq!(asked.copies().await, "agency true, waits 1");
+    let ids = closing_questions::unanswered(&left.shown_to_the_agency().await);
+    assert_eq!(ids.len(), 1);
+    let no = json!({ "keeps_data": false, "closing_ids": ids, "current_password": PASSWORD });
+    let answered = closing_questions::answer(&asked.router, &asked.of_ana, left.request, no);
+    let (status, answer) = answered.await;
+    assert_eq!(status, 204, "{answer}");
+    left.agency_settles(1).await;
+    assert_eq!(asked.copies().await, "agency false, waits 1");
+}
+
+async fn ask_while_the_hold_ends(pool: PgPool, is_asked_first: bool) {
     let before = Before {
         is_held: true,
         block: Some("profession"),
@@ -357,20 +588,38 @@ async fn a_request_and_the_end_of_the_hold_wait_for_each_other(pool: PgPool) {
         .await
         .unwrap();
     let whole = fields(None);
-    let opened = erasure_requests::ask_to_erase(router, of_ana, left.contact, &whole);
-    let released = async {
-        wait_for_locks(&pool, 1).await;
+    let ask = async {
+        wait_for_locks(&pool, i64::from(!is_asked_first)).await;
+        erasure_requests::ask_to_erase(router, of_ana, left.contact, &whole).await
+    };
+    let release = async {
+        wait_for_locks(&pool, i64::from(is_asked_first)).await;
         left.release().await
     };
     let unlock = async {
         wait_for_locks(&pool, 2).await;
         held.commit().await.unwrap();
     };
-    let ((opened, asked), (released, answer), ()) = tokio::join!(opened, released, unlock);
-    assert_eq!(opened, 201, "{asked}");
+    let ((asked, opened), (released, answer), ()) = tokio::join!(ask, release, unlock);
     assert_eq!(released, 204, "{answer}");
+    let (status, expected) = if is_asked_first {
+        (201, "profession t t, whole t t")
+    } else {
+        (404, "profession t t")
+    };
+    assert_eq!(asked, status, "{opened}");
     let passed_on = "SELECT string_agg(concat_ws(' ', coalesce(r.block, 'whole'), o.departed_at IS NOT NULL, \
                      r.answer_at_most IS NOT NULL), ', ' ORDER BY r.block) \
                      FROM customers.departure_requests r JOIN customers.erasure_requests o ON o.id = r.erasure_request_id";
-    assert_eq!(text(&pool, passed_on).await, "profession t t, whole t t");
+    assert_eq!(text(&pool, passed_on).await, expected);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_right_before_the_end_of_the_hold_is_passed_on(pool: PgPool) {
+    ask_while_the_hold_ends(pool, true).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_right_after_the_end_of_the_hold_finds_nobody(pool: PgPool) {
+    ask_while_the_hold_ends(pool, false).await;
 }

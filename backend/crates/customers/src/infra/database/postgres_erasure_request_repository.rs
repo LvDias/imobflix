@@ -45,7 +45,7 @@ const NO_LONGER_OPEN: &str = "Este pedido não vale mais.";
 const TOO_LATE_TO_CONTEST: &str = "O prazo para contestar terminou.";
 const ALREADY_CONTESTED: &str = "Você já contestou este pedido.";
 const ALREADY_ATTACHED: &str = "Este pedido já tem o documento.";
-const LEFT_WITH_THE_BROKER: &str = "O cliente saiu com o corretor, e a cópia da imobiliária já vai ser apagada. Este pedido não muda mais.";
+const LEFT_WITH_THE_BROKER: &str = "O cliente saiu com o corretor. A cópia da imobiliária será apagada assim que for possível, e este pedido não muda mais.";
 const TOO_LATE_TO_ATTACH: &str = "O prazo para anexar o documento terminou.";
 
 pub(super) fn refuse<T>(message: &str) -> Result<T, UseCaseError> {

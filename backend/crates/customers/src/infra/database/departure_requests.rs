@@ -279,6 +279,7 @@ pub async fn erase_waiting(
 }
 
 /// The request of the agency ended while its customer was held: nothing is left to answer.
+/// Cancelled, what the broker agreed to erase is not erased either.
 pub async fn end_with_the_request(
     conn: &mut PgConnection,
     erasure_request_id: Uuid,
@@ -287,7 +288,7 @@ pub async fn end_with_the_request(
 ) -> Result<(), UseCaseError> {
     sqlx::query(
         "UPDATE customers.departure_requests SET answer = $2, answered_at = $3, customer_name = NULL \
-         WHERE erasure_request_id = $1 AND answer IS NULL",
+         WHERE erasure_request_id = $1 AND (answer IS NULL OR (answer = 'done' AND $2 = 'cancelled'))",
     )
     .bind(erasure_request_id)
     .bind(answer.as_str())

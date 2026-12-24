@@ -104,6 +104,8 @@ struct RequestRow {
     block: Option<String>,
     document_kind: Option<String>,
     is_held: bool,
+    was_removed: bool,
+    was_applied: bool,
     is_attached: bool,
     contested_before: bool,
 }
@@ -234,6 +236,8 @@ impl RequestRow {
                 .map(|kind| stored("contact_documents.kind", DocumentKind::parse(&kind)))
                 .transpose()?,
             is_held: self.is_held,
+            was_removed: self.was_removed,
+            was_applied: self.was_applied,
             is_attached: self.is_attached,
             contested_before: self.contested_before,
         })
@@ -391,9 +395,12 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
             "SELECT r.id, r.kind, r.customer_name, r.note, r.created_at, {last_day} AS answer_until, r.answer, r.answered_at, \
              r.contest_reason, p.arrived_at IS NOT NULL AS has_arrived, there.id AS arrived_contact_id, r.block, \
              (SELECT f.kind FROM customers.contact_documents f WHERE f.workspace_id = r.workspace_id AND f.id = r.document_id) AS document_kind, \
-             r.erasure_request_id IS NOT NULL AND NOT {IS_GONE} AS is_held, \
-             o.attached_at IS NOT NULL AND o.departed_at IS NULL AS is_attached, r.contested_before FROM customers.departure_requests r \
+             l.contact_id IS NOT NULL AND l.left_at IS NULL AS is_held, \
+             l.contact_id IS NULL AS was_removed, \
+             (o.status = 'applied' AND o.departed_at IS NULL) IS TRUE AS was_applied, \
+             (o.attached_at IS NOT NULL AND o.departed_at IS NULL) AS is_attached, r.contested_before FROM customers.departure_requests r \
              LEFT JOIN customers.erasure_requests o ON o.id = r.erasure_request_id \
+             LEFT JOIN customers.departure_contacts l ON l.departure_id = r.departure_id AND l.contact_id = r.contact_id \
              LEFT JOIN customers.departure_packages p ON p.departure_id = r.departure_id AND p.contact_id = r.contact_id \
              LEFT JOIN customers.arrivals a ON a.package_id = p.id \
              LEFT JOIN customers.contacts there ON there.id = a.contact_id AND there.deleted_at IS NULL \

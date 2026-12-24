@@ -98,6 +98,11 @@ pub struct CustomerRequest {
     pub document_kind: Option<DocumentKind>,
     /// Still in the agency: the answer counts there too, and the agency reads it.
     pub is_held: bool,
+    /// This person had removed the customer before leaving: they stay in the agency, where the answer
+    /// counts as for a held one, and never go.
+    pub was_removed: bool,
+    /// The agency erased the customer, or the item, who was still there: nothing of it goes any more.
+    pub was_applied: bool,
     /// The agency has the written request, and contesting does not stop a held one.
     pub is_attached: bool,
     /// Contested before leaving, which does not count for what this person takes.
