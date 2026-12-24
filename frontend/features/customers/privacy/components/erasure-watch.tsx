@@ -6,7 +6,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { toast } from "sonner";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { replaceDocument } from "@/lib/session";
-import { dropPersonalData, mustReload, onErasure, rememberShown, type Erasure, type ErasureNotice } from "../api/erasure";
+import { dropPersonalData, mustReload, onErasure, rememberShown, type Erasure, type ErasureNotice } from "@/features/customers/shared/api/erasure";
 
 const reopen = (notice?: ErasureNotice) => replaceDocument(window.location.pathname + window.location.search, notice);
 
@@ -19,7 +19,7 @@ export function ErasureWatch({ children }: { children: React.ReactNode }) {
 
   const forget = useEffectEvent((erasure: Erasure, notice?: ErasureNotice) => {
     // After a merge, a hidden page may show who is erased now under the id of the discarded record.
-    const hasForgotten = staleOn !== undefined && erasure.reason === "anonymized";
+    const hasForgotten = staleOn !== undefined && erasure.reason !== "merged";
     if (hasForgotten || mustReload(queryClient, shown, erasure)) {
       reopen(notice);
       return;

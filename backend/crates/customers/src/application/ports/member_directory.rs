@@ -31,10 +31,11 @@ pub trait MemberDirectory: Send + Sync {
     /// The individual account this person owns, never one where they are only a member.
     async fn individual_account_of(&self, user_id: Uuid) -> Result<Option<Uuid>, UseCaseError>;
 
-    /// For who left these accounts and still reads what is left between them.
-    async fn account_names(
+    /// By member, of pairs of account and member: the name in the rule they accepted last, and not the one
+    /// the agency has now, for who left it.
+    async fn accepted_names(
         &self,
-        workspace_ids: &[Uuid],
+        memberships: &[(Uuid, Uuid)],
     ) -> Result<HashMap<Uuid, String>, UseCaseError>;
 }
 

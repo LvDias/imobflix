@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
 import type { MergeSheetType } from "@/features/customers/shared/components/privacy-slots";
@@ -18,6 +18,8 @@ import { bia, caio, lead, list, openDeal, refuse, serveDeal, stages } from "./te
 type Schemas = components["schemas"];
 
 const { replace, push } = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
+const replaceDocument = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/session", async (original) => ({ ...(await original<object>()), replaceDocument }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push, back: vi.fn() }) }));
 
 const assistant = ["customer:read", "customer:write"];
@@ -279,7 +281,7 @@ describe("the open card", () => {
 });
 
 describe("a deal held because its broker left", () => {
-  const hold = { until: "2027-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: true, leaving_contact_ids: [bia.contact_id] };
+  const hold = { until: "2027-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, leaving_contact_ids: [bia.contact_id] };
 
   it.each([
     ["the customer and the deal leave", {}, "Davi Teste, que trouxe este cliente, saiu da imobiliária. Se o negócio não fechar até lá, o cliente e o negócio são entregues ao corretor. Use os dados do cliente só para este negócio."],
@@ -287,9 +289,9 @@ describe("a deal held because its broker left", () => {
     ["only the deal leaves", { customer_leaves: false, leaving_contact_ids: [] }, "Davi Teste, que trouxe este cliente, saiu da imobiliária. Se o negócio não fechar até lá, ele é entregue ao corretor. O cliente continua, por causa de outro negócio retido."],
     ["only another person of the deal leaves", { deal_leaves: false, leaving_contact_ids: [caio.contact_id] }, `Davi Teste saiu da imobiliária. Quando o negócio terminar, ou no fim do prazo, ${caio.name} é entregue ao corretor. O negócio continua na imobiliária.`],
     ["two people leave", { deal_leaves: false, leaving_contact_ids: [bia.contact_id, caio.contact_id] }, `Davi Teste saiu da imobiliária. Quando o negócio terminar, ou no fim do prazo, ${bia.name} e ${caio.name} são entregues ao corretor. O negócio continua na imobiliária.`],
-    ["who leaves is not in the deal any more", { deal_leaves: false, leaving_contact_ids: [] }, "Davi Teste saiu da imobiliária. Quando o negócio terminar, ou no fim do prazo, um cliente que esteve neste negócio é entregue ao corretor. O negócio continua na imobiliária."],
+    ["who leaves is not in the deal any more", { deal_leaves: false, leaving_contact_ids: [] }, "Davi Teste saiu da imobiliária. Quando o negócio terminar, ou no fim do prazo, um cliente do corretor que não está neste negócio é entregue ao corretor. O negócio continua na imobiliária."],
     ["the deal leaves with somebody else, and the main customer stays", { leaving_contact_ids: [caio.contact_id] }, `Davi Teste, que trouxe este cliente, saiu da imobiliária. Se o negócio não fechar até lá, o negócio e também ${caio.name} são entregues ao corretor. ${bia.name} continua na imobiliária. Use os dados do cliente só para este negócio.`],
-    ["the deal leaves with who is not in it any more", { leaving_contact_ids: [] }, `Davi Teste, que trouxe este cliente, saiu da imobiliária. Se o negócio não fechar até lá, o negócio e também um cliente que esteve neste negócio são entregues ao corretor. ${bia.name} continua na imobiliária. Use os dados do cliente só para este negócio.`],
+    ["the deal leaves with who is not in it any more", { leaving_contact_ids: [] }, `Davi Teste, que trouxe este cliente, saiu da imobiliária. Se o negócio não fechar até lá, o negócio e também um cliente do corretor que não está neste negócio são entregues ao corretor. ${bia.name} continua na imobiliária. Use os dados do cliente só para este negócio.`],
     ["the deal leaves with everybody", { leaving_contact_ids: [bia.contact_id, caio.contact_id] }, `Davi Teste, que trouxe este cliente, saiu da imobiliária. Se o negócio não fechar até lá, o negócio e também ${bia.name} e ${caio.name} são entregues ao corretor. Use os dados do cliente só para este negócio.`],
     ["nothing leaves", { customer_leaves: false, deal_leaves: false, leaving_contact_ids: [] }, "Davi Teste saiu da imobiliária e pode ter comissão neste negócio. O negócio continua na imobiliária depois do prazo."],
   ])("says until when, and what happens when %s", async (_, change, text) => {
@@ -320,7 +322,7 @@ describe("a deal held because its broker left", () => {
 });
 
 describe("releasing a held deal", () => {
-  const hold = { until: "2027-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: true, leaving_contact_ids: [bia.contact_id] };
+  const hold = { until: "2027-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, leaving_contact_ids: [bia.contact_id] };
   let bodies: unknown[];
   let answers: (() => Response)[];
   const button = () => screen.findByRole("button", { name: `Liberar negócio de ${bia.name}` });
@@ -331,6 +333,9 @@ describe("releasing a held deal", () => {
     bodies = [];
     answers = [];
     deal = { ...openDeal, hold };
+    replaceDocument.mockClear();
+    window.history.replaceState(null, "", `/negocios/${openDeal.id}`);
+    onTestFinished(() => window.history.replaceState(null, "", "/"));
     server.use(
       http.post("*/api/deals/:id/release", async ({ request }) => {
         bodies.push(await request.json());
@@ -347,9 +352,10 @@ describe("releasing a held deal", () => {
     );
     expect(bodies).toEqual([]);
     await confirm();
-    expect(await screen.findByText("Negócio liberado. O cliente foi entregue ao corretor.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/negocios", "Negócio liberado. O cliente foi entregue ao corretor."),
+    );
     expect(bodies).toEqual([{ version: 4, confirms_customer_leaves: true, confirms_deal_leaves: true }]);
-    expect(replace).toHaveBeenCalledWith("/negocios");
   });
 
   it("acts at once when nothing leaves, and stays on the page", async () => {
@@ -382,6 +388,19 @@ describe("releasing a held deal", () => {
     await userEvent.click(await button());
     await confirm();
     await waitFor(() => expect(bodies[1]).toEqual({ version: 4, confirms_customer_leaves: true, confirms_deal_leaves: true }));
+  });
+
+  it("closes the question and warns when a read changes what leaves", async () => {
+    const { client } = open();
+    await userEvent.click(await button());
+    await screen.findByRole("alertdialog");
+    deal = { ...openDeal, hold: { ...hold, leaves_outside_deal: true } };
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal"] }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    const alert = screen.getByText("O que sai da imobiliária mudou. Confira e confirme de novo.");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(alert.closest("[tabindex='-1']")).toHaveFocus();
+    expect(bodies).toEqual([]);
   });
 
   it("is only for who manages the account", async () => {
@@ -1110,6 +1129,19 @@ describe("moving, ending and removing", () => {
     await press("Pronto");
     await waitFor(() => expect(replace.mock.calls).toEqual(hasLeft ? [["/negocios"]] : []));
     if (!hasLeft) await waitFor(() => expect(screen.getByRole("button", { name: "Fechar negócio" })).toHaveFocus());
+  });
+
+  it.each([
+    ["goes back to the list when the deal leaves after the sheet closed", `/negocios/${openDeal.id}`, 1],
+    ["leaves the person alone on another page", "/clientes", 0],
+  ])("%s", async (_, path, times) => {
+    const Leaving = ({ onLeft }: EndingRequest) => <button onClick={() => onLeft?.()}>Saiu</button>;
+    open(owner, Leaving);
+    await press("Fechar negócio");
+    window.history.replaceState(null, "", path);
+    onTestFinished(() => window.history.replaceState(null, "", "/"));
+    await press("Saiu");
+    expect(replace).toHaveBeenCalledTimes(times);
   });
 
   it("moves to another open stage, and shows no ending while nobody handles it", async () => {

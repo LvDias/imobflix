@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -17,6 +18,8 @@ type Schemas = components["schemas"];
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+const replaceDocument = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/session", async (original) => ({ ...(await original<object>()), replaceDocument }));
 
 const cpf = "529.982.247-25";
 const whatsapp = "+5562999990000";
@@ -109,6 +112,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
   onClose = vi.fn();
   push.mockClear();
+  replaceDocument.mockClear();
   deal = ready;
   contacts = [contact("bia", bia.name)];
   sent = [];
@@ -665,7 +669,7 @@ it("sends nothing more once it has finished", async () => {
 });
 
 describe("a held deal", () => {
-  const hold = { until: "2027-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: true, leaving_contact_ids: ["bia"] };
+  const hold = { until: "2027-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, leaving_contact_ids: ["bia"] };
   const changed = "O que sai da imobiliária mudou. Confira e confirme de novo.";
   const openHeld = (ending: Ending) => open(ending, ending === "lose" ? "perdido" : "fechado", everything, { ...card, held_until: hold.until });
   const lose = async () => userEvent.click(await screen.findByRole("button", { name: "Marcar como perdido" }));
@@ -693,6 +697,20 @@ describe("a held deal", () => {
       { confirms_customer_leaves: true },
       "Negócio marcado como perdido. Caio Teste foi entregue ao corretor.",
     ],
+    [
+      "another person and someone out of the deal",
+      { deal_leaves: false, leaving_contact_ids: ["caio"], leaves_outside_deal: true },
+      "Ao marcar como perdido, Caio Teste e também um cliente do corretor que não está neste negócio saem da imobiliária na hora e são entregues a Davi Teste. O negócio continua. Não dá para desfazer.",
+      { confirms_customer_leaves: true },
+      "Negócio marcado como perdido. Caio Teste e também um cliente do corretor que não está neste negócio foram entregues ao corretor.",
+    ],
+    [
+      "the deal and only someone out of it",
+      { leaving_contact_ids: [], leaves_outside_deal: true },
+      "Ao marcar como perdido, o negócio e também um cliente do corretor que não está neste negócio saem da imobiliária na hora e são entregues a Davi Teste. Bia Inventada continua na imobiliária. Não dá para desfazer.",
+      { confirms_customer_leaves: true, confirms_deal_leaves: true },
+      "Negócio marcado como perdido. Um cliente do corretor que não está neste negócio foi entregue ao corretor.",
+    ],
   ])("says that %s leave before losing, and confirms only that", async (_, change, warning, confirms, done) => {
     deal = { ...ready, hold: { ...hold, ...change } };
     openHeld("lose");
@@ -702,9 +720,11 @@ describe("a held deal", () => {
     expect(Boolean(screen.queryByText(/Você pode voltar com ele/))).toBe(!deal.hold!.deal_leaves);
     await userEvent.click(screen.getByRole("radio", { name: "Preço" }));
     await userEvent.click(button);
-    expect(await screen.findByText(done)).toBeInTheDocument();
+    // A page that read a customer who left is replaced whole, so that nothing of them stays in memory.
+    if (deal.hold!.customer_leaves) await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", done));
+    else expect(await screen.findByText(done)).toBeInTheDocument();
     expect(sent).toEqual([{ path: "lose", body: { ...lost, ...confirms } }]);
-    await waitFor(() => expect(onClose).toHaveBeenCalledWith(deal.hold!.deal_leaves));
+    if (!deal.hold!.customer_leaves) await waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
   });
 
   it("does not let it be lost before reading what leaves", async () => {
@@ -737,6 +757,88 @@ describe("a held deal", () => {
     );
   });
 
+  it("tells the page when the deal left after the sheet was closed", async () => {
+    deal = { ...ready, hold: { ...hold, customer_leaves: false, leaving_contact_ids: [] } };
+    let release = () => {};
+    const waiting = new Promise<void>((resolve) => (release = resolve));
+    server.use(http.post("*/api/deals/:id/lose", () => waiting.then(() => HttpResponse.json({ data: { id: deal.id, version: 9, stage_id: "x" } }))));
+    const onLeft = vi.fn();
+    renderSignedIn(
+      <EndingSheet ending="lose" deal={{ ...card, held_until: hold.until }} stage={stages[3]!} onClose={onClose} onLeft={onLeft} />,
+      everything,
+    );
+    await screen.findByRole("note");
+    await userEvent.click(screen.getByRole("radio", { name: "Preço" }));
+    await lose();
+    await press("Cancelar");
+    await press("Descartar");
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith(false));
+    expect(onLeft).not.toHaveBeenCalled();
+    release();
+    await waitFor(() => expect(onLeft).toHaveBeenCalledOnce());
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it.each(["lose", "close"] as const)("asks for a new click when a read changes what leaves (%s)", async (ending) => {
+    deal = { ...ready, hold: { ...hold, leaving_contact_ids: ["caio"] } };
+    const { client } = openHeld(ending);
+    expect(await screen.findByRole("note")).toHaveTextContent(/Caio Teste/);
+    expect(screen.queryByText(changed)).not.toBeInTheDocument();
+    deal = { ...deal, hold };
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal"] }));
+    await waitFor(() => expect(screen.getByText(changed).closest("[tabindex='-1']")).toHaveFocus());
+    expect(screen.getByRole("note")).not.toHaveTextContent(/Caio Teste/);
+    expect(sent).toEqual([]);
+  });
+
+  it("goes from the page of a deal that left to the list, and tells the other tabs by id", async () => {
+    window.history.replaceState(null, "", `/negocios/${card.id}`);
+    onTestFinished(() => window.history.replaceState(null, "", "/"));
+    const otherTab = new BroadcastChannel("customer-erasure");
+    onTestFinished(() => otherTab.close());
+    const heard: unknown[] = [];
+    otherTab.onmessage = ({ data }) => heard.push(data);
+    deal = { ...ready, hold };
+    openHeld("lose");
+    await screen.findByRole("note");
+    await userEvent.click(screen.getByRole("radio", { name: "Preço" }));
+    await lose();
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/negocios", expect.any(String)));
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
+    await waitFor(() =>
+      expect(heard).toEqual([
+        { id: "bia", reason: "delivered" },
+        { id: card.id, reason: "delivered" },
+      ]),
+    );
+  });
+
+  it.each([
+    ["replaces the page of the deal", `/negocios/${card.id}`, "/negocios"],
+    ["leaves the person alone where nothing of the customer was shown", "/agenda", undefined],
+  ])("%s when a customer left after the sheet was closed", async (_, path, goes) => {
+    window.history.replaceState(null, "", path);
+    onTestFinished(() => window.history.replaceState(null, "", "/"));
+    deal = { ...ready, hold };
+    let release = () => {};
+    const waiting = new Promise<void>((resolve) => (release = resolve));
+    const heard = vi.fn();
+    const otherTab = new BroadcastChannel("customer-erasure");
+    onTestFinished(() => otherTab.close());
+    otherTab.onmessage = heard;
+    server.use(http.post("*/api/deals/:id/lose", () => waiting.then(() => HttpResponse.json({ data: { id: deal.id, version: 9, stage_id: "x" } }))));
+    openHeld("lose");
+    await screen.findByRole("note");
+    await userEvent.click(screen.getByRole("radio", { name: "Preço" }));
+    await lose();
+    await press("Cancelar");
+    await press("Descartar");
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    release();
+    await waitFor(() => expect(heard).toHaveBeenCalledTimes(2));
+    expect(replaceDocument.mock.calls.map(([to]) => to)).toEqual(goes ? [goes] : []);
+  });
+
   it("says who leaves when it closes, and never confirms the deal, which stays", async () => {
     deal = { ...ready, hold };
     openHeld("close");
@@ -746,10 +848,11 @@ describe("a held deal", () => {
     expect(screen.getByText(/O cliente não volta\.$/)).toBeInTheDocument();
     await fill("Honorários em %", "2,6");
     await confirm();
-    expect(await screen.findByText("Negócio fechado. O cliente foi entregue ao corretor.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", "Negócio fechado. O cliente foi entregue ao corretor."),
+    );
     expect(sent[0]!.body).toMatchObject({ confirms_customer_leaves: true });
     expect(sent[0]!.body).not.toHaveProperty("confirms_deal_leaves");
-    await waitFor(() => expect(onClose).toHaveBeenCalledWith(false));
   });
 
   it("asks again when a customer starts to leave while it closes, and keeps what was typed", async () => {
@@ -769,6 +872,61 @@ describe("a held deal", () => {
     expect(sent[0]!.body).not.toHaveProperty("confirms_customer_leaves");
     await confirm();
     await waitFor(() => expect(sent[1]?.body).toMatchObject({ confirms_customer_leaves: true }));
+  });
+});
+
+describe("losing a deal without a hold, with its page reading behind", () => {
+  function Page() {
+    const { data } = useQuery({
+      queryKey: ["customers", "deal", card.id],
+      queryFn: async () => {
+        const response = await fetch(new URL(`/api/deals/${card.id}`, window.location.origin));
+        if (!response.ok) throw new Error("read");
+        return (await response.json()).data as Schemas["DealDto"];
+      },
+    });
+    return <p>Versão {data?.version}</p>;
+  }
+  async function openOverPage() {
+    const { client } = renderSignedIn(
+      <>
+        <Page />
+        <EndingSheet ending="lose" deal={ready} stage={stages[3]!} onClose={onClose} />
+      </>,
+      everything,
+    );
+    await screen.findByText("Versão 4");
+    await userEvent.click(screen.getByRole("radio", { name: "Preço" }));
+    return () => client.refetchQueries({ queryKey: ["customers", "deal"] });
+  }
+  const sentOld = [{ path: "lose", body: { version: 4, reason: "price" } }];
+
+  it("sends the version it opened with, so that the change of someone else is not hidden", async () => {
+    const readAgain = await openOverPage();
+    deal = { ...ready, version: 5 };
+    await act(readAgain);
+    expect(await screen.findByText("Versão 5")).toBeInTheDocument();
+    await press("Marcar como perdido");
+    await waitFor(() => expect(sent).toEqual(sentOld));
+  });
+
+  it("sends also when that read failed", async () => {
+    const readAgain = await openOverPage();
+    answers.read = () => refuse(500);
+    await act(readAgain);
+    expect(screen.queryByText("Não foi possível ver o que sai da imobiliária.")).not.toBeInTheDocument();
+    await press("Marcar como perdido");
+    await waitFor(() => expect(sent).toEqual(sentOld));
+  });
+
+  it("does not wait for that read", async () => {
+    const readAgain = await openOverPage();
+    server.use(http.get("*/api/deals/:id", () => new Promise<never>(() => {})));
+    act(() => void readAgain());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByText("Verificando…")).not.toBeInTheDocument();
+    await press("Marcar como perdido");
+    await waitFor(() => expect(sent).toEqual(sentOld));
   });
 });
 

@@ -25337,6 +25337,7 @@
           "until",
           "customer_leaves",
           "leaving_contact_ids",
+          "leaves_outside_deal",
           "deal_leaves"
         ],
         "properties": {
@@ -25354,6 +25355,10 @@
           "deal_leaves": {
             "type": "boolean",
             "description": "Marking it lost, releasing it or the end of the term takes the deal out of the agency, also when the customer\nstays for another held deal: warn, and send confirms_deal_leaves. Closing never does."
+          },
+          "leaves_outside_deal": {
+            "type": "boolean",
+            "description": "Someone who is no longer in the deal leaves the agency too. Who is not said."
           },
           "leaving_contact_ids": {
             "type": "array",

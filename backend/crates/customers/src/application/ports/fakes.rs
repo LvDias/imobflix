@@ -101,9 +101,12 @@ impl MemberDirectory for InMemoryMemberDirectory {
         Ok(own.map(|(workspace_id, _)| *workspace_id))
     }
 
-    async fn account_names(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, UseCaseError> {
-        let name = |id: &Uuid| (*id, "Imobiliária Inventada".to_owned());
-        Ok(ids.iter().map(name).collect())
+    async fn accepted_names(
+        &self,
+        memberships: &[(Uuid, Uuid)],
+    ) -> Result<HashMap<Uuid, String>, UseCaseError> {
+        let name = |(_, member_id): &(Uuid, Uuid)| (*member_id, "Imobiliária Inventada".to_owned());
+        Ok(memberships.iter().map(name).collect())
     }
 }
 

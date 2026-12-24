@@ -38,6 +38,7 @@ struct SummaryRow {
     id: Uuid,
     workspace_id: Uuid,
     user_id: Uuid,
+    member_id: Uuid,
     left_at: OffsetDateTime,
     ended_by_member_id: Option<Uuid>,
     hold_days: Option<i16>,
@@ -53,6 +54,7 @@ impl From<SummaryRow> for DepartureSummary {
             id: row.id,
             workspace_id: row.workspace_id,
             user_id: row.user_id,
+            member_id: row.member_id,
             left_at: row.left_at,
             ended_by_member_id: row.ended_by_member_id,
             hold_days: row.hold_days,
@@ -243,7 +245,7 @@ fn is_of(side: DepartureSide) -> (&'static str, Uuid) {
 
 fn summary_of(condition: &str) -> String {
     format!(
-        "SELECT e.id, e.workspace_id, e.user_id, e.left_at, e.hold_days, \
+        "SELECT e.id, e.workspace_id, e.user_id, e.member_id, e.left_at, e.hold_days, \
          CASE WHEN e.ended_by_member_id <> e.member_id THEN e.ended_by_member_id END AS ended_by_member_id, \
          counted.* FROM customers.departures e CROSS JOIN LATERAL (SELECT \
          count(*) FILTER (WHERE k.status = 'held') AS held_deals, \
@@ -278,6 +280,7 @@ async fn lock_departure(
 }
 
 /// Whether someone who is or was in the deal was already anonymized: then the words are not kept.
+/// The history is never removed, so `deleted_at` only lets the index of the activities be used.
 async fn holds_someone_erased(
     conn: &mut PgConnection,
     user_id: Uuid,
@@ -291,7 +294,7 @@ async fn holds_someone_erased(
          WHERE e.user_id = $1 AND e.id = $2 \
          UNION ALL SELECT gone.workspace_id, gone.contact_id FROM customers.departures e \
          JOIN customers.activities gone ON gone.workspace_id = e.workspace_id AND gone.deal_id = $3 \
-         AND gone.kind = 'party_removed' WHERE e.user_id = $1 AND e.id = $2) \
+         AND gone.kind = 'party_removed' AND gone.deleted_at IS NULL WHERE e.user_id = $1 AND e.id = $2) \
          ORDER BY c.id FOR SHARE",
     )
     .bind(user_id)
@@ -456,7 +459,6 @@ impl DepartureRecordRepository for PostgresDepartureRecordRepository {
         actor: &Actor,
         key: SettlementKey,
         value: Fee,
-        now: OffsetDateTime,
     ) -> Result<(), UseCaseError> {
         let scope = Scope::from(actor);
         let side = DepartureSide::Agency(scope.workspace_id());
@@ -492,7 +494,8 @@ impl DepartureRecordRepository for PostgresDepartureRecordRepository {
         .bind(key.deal_id)
         .bind(cents)
         .bind(percentage)
-        .bind(now)
+        // After the lock: the newest is the one that waited.
+        .bind(clock::now())
         .bind(scope.agency_member_id())
         .execute(&mut *tx)
         .await?;
