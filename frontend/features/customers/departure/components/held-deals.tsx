@@ -46,13 +46,13 @@ export function HeldDeals({ deals, who }: { deals: HeldDeal[]; who?: string }) {
                 )}
               </p>
             )}
-            {!deal.contact && <p>{unseenCustomer}</p>}
+            {!deal.contact && <p>{who ? "Sem cliente informado." : unseenCustomer}</p>}
             {deal.reasons.map((reason) => (
               <p key={reason.reason}>{reasonText(reason, who ?? "Você")}</p>
             ))}
             {!deal.customer_is_mine && (
               <p className="text-muted-foreground">
-                Cliente da imobiliária. O negócio continua {who ? "aqui" : "lá"} mesmo depois do prazo.
+                {(deal.contact || !who) && "Cliente da imobiliária. "}O negócio continua {who ? "aqui" : "lá"} mesmo depois do prazo.
               </p>
             )}
           </li>

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -148,6 +148,44 @@ describe("leaving", () => {
     expect(asked).not.toContain("stays bia");
   });
 
+  it("does not answer a search with the empty result of the one before", async () => {
+    let release: (() => void) | undefined;
+    server.use(
+      http.get("*/api/departure-preview/customers", async ({ request }) => {
+        const text = new URL(request.url).searchParams.get("text");
+        if (text === "bi") await new Promise<void>((resolve) => (release = resolve));
+        const data = text === "zz" ? [] : [bia];
+        return HttpResponse.json({ data, meta: { page: 1, per_page: 20, total: data.length } });
+      }),
+    );
+    renderSignedIn(<LeavePage />, broker, "agency");
+    const going = within(await region("Vão com você"));
+    const search = going.getByRole("searchbox");
+    await userEvent.type(search, "zz");
+    expect(await going.findByText("Nenhum cliente com este nome.")).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "bi" } });
+    await waitFor(() => expect(release).toBeDefined());
+    expect(going.queryByText(/^Nenhum cliente/)).not.toBeInTheDocument();
+    release?.();
+    expect(await going.findByRole("heading", { name: "Bia Inventada" })).toBeInTheDocument();
+  });
+
+  it("goes back to the last page that exists when the list gets shorter", async () => {
+    let total = 21;
+    server.use(
+      http.get("*/api/departure-preview/customers", ({ request }) => {
+        const page = Number(new URL(request.url).searchParams.get("page"));
+        if (page === 2) total = 20;
+        return HttpResponse.json({ data: page === 2 ? [] : [bia], meta: { page, per_page: 20, total } });
+      }),
+    );
+    renderSignedIn(<LeavePage />, broker, "agency");
+    const going = within(await region("Vão com você"));
+    await userEvent.click(await going.findByRole("button", { name: /próxima/i }));
+    await waitFor(() => expect(going.queryByRole("button", { name: /próxima/i })).not.toBeInTheDocument());
+    expect(going.getByRole("heading", { name: "Bia Inventada" })).toBeInTheDocument();
+  });
+
   it("says field by field what goes and what stays, with the reason and no value", async () => {
     parts = {
       goes: [
@@ -254,6 +292,25 @@ describe("removing", () => {
     expect(deals).toHaveTextContent("O negócio continua aqui mesmo depois do prazo.");
     expect(within(deals).getByRole("link", { name: "Bia Inventada" })).toHaveAttribute("href", "/clientes/bia");
     expect(document.body).not.toHaveTextContent(/conta individual/i);
+  });
+
+  it("says that a deal has no customer, in words for the agency", async () => {
+    preview = { ...base, member: caio, held_deals: [{ ...held, contact: null, customer_is_mine: false }] };
+    renderSignedIn(<RemovePage memberId={caio.id} />, admin, "agency");
+    const deals = await region("Negócios retidos");
+    expect(deals).toHaveTextContent("Sem cliente informado.");
+    expect(deals).toHaveTextContent("O negócio continua aqui mesmo depois do prazo.");
+    expect(deals).not.toHaveTextContent(/você não atende mais|Cliente da imobiliária/);
+  });
+
+  it("drops the preview when the person left meanwhile", async () => {
+    preview = { ...base, member: caio };
+    const { client } = renderSignedIn(<RemovePage memberId={caio.id} />, admin, "agency");
+    await region("Negócios retidos");
+    server.use(http.get("*/api/departure-preview", () => refuse(404)));
+    void client.invalidateQueries();
+    expect(await screen.findByText("Esta pessoa já não faz parte da conta.")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Negócios retidos" })).not.toBeInTheDocument();
   });
 
   it("says that the person already left, and refuses who cannot remove", async () => {

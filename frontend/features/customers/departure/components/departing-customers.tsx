@@ -28,7 +28,12 @@ export function DepartingCustomers({ group, title }: { group: Group; title: stri
   // The search is only by name, and goes in the address of the request.
   const refused = staysOutOfAddress(search);
   const query = useDepartingCustomers(group, refused ? "" : search, page);
-  const total = query.data?.meta.total;
+  // The empty answer of an earlier search says nothing about this one.
+  const awaited = query.isPlaceholderData && query.data?.meta.total === 0;
+  const total = awaited ? undefined : query.data?.meta.total;
+  const totalPages = Math.max(1, Math.ceil((total ?? 0) / customersPerPage));
+  // The list got shorter while the person was on its last page.
+  if (query.isSuccess && !query.isFetching && page > totalPages) setPage(totalPages);
 
   return (
     <Section ref={headingRef} id={`grupo-${group}`} title={title}>
@@ -56,7 +61,7 @@ export function DepartingCustomers({ group, title }: { group: Group; title: stri
           Busque pelo nome do cliente. Números não entram nesta busca.
         </p>
       )}
-      {query.isPending && <LoadingRows rows={4} />}
+      {!refused && (query.isPending || awaited) && <LoadingRows rows={4} />}
       {query.isError && (
         <LoadFailure
           retrying={query.isFetching}
@@ -113,7 +118,7 @@ export function DepartingCustomers({ group, title }: { group: Group; title: stri
           {total !== undefined && total > customersPerPage && (
             <Pagination
               page={page}
-              totalPages={Math.ceil(total / customersPerPage)}
+              totalPages={totalPages}
               total={total}
               onPageChange={(next) => {
                 setPage(next);

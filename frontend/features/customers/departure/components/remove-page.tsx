@@ -40,7 +40,7 @@ export function RemovePage({ memberId }: { memberId: string }) {
       />
       {forbidden && <ErrorState {...pageForbidden} />}
       {!forbidden && query.isPending && <LoadingRows rows={6} />}
-      {!forbidden && query.isError && !query.data && status === 404 && (
+      {!forbidden && status === 404 && (
         <ErrorState title="Pessoa não encontrada" description="Esta pessoa já não faz parte da conta." />
       )}
       {!forbidden && query.isError && !query.data && status !== 404 && (
@@ -50,7 +50,7 @@ export function RemovePage({ memberId }: { memberId: string }) {
           onRetry={() => void query.refetch()}
         />
       )}
-      {!forbidden && query.data && name && <Preview preview={query.data} name={name} />}
+      {!forbidden && status !== 404 && query.data && name && <Preview preview={query.data} name={name} />}
     </div>
   );
 }
