@@ -363,3 +363,64 @@ test("the copy of the own data is saved as a file, and nothing of it stays in th
   await expect(button(page, "Baixar meus dados")).toBeFocused();
   await expect(page).toHaveURL("/configuracoes/seguranca");
 });
+
+for (const width of [360, 1280]) {
+  for (const { answer, path, landing, refusal } of [
+    { answer: "the key", path: "**/api/two-factor", landing: "Etapa 2 de 4: adicione ao aplicativo" },
+    {
+      answer: "a wrong password",
+      path: "**/api/two-factor",
+      landing: "Senha incorreta.",
+      refusal: (route: Route) => refuse(route, 422, "validation_error", "current_password", "Senha incorreta."),
+    },
+    {
+      answer: "the recovery codes",
+      path: "**/api/two-factor/confirm",
+      landing: "Etapa 4 de 4: guarde os códigos de recuperação",
+    },
+    {
+      answer: "a wrong code",
+      path: "**/api/two-factor/confirm",
+      landing: "Código incorreto. Confira também se o horário do celular está certo.",
+      refusal: (route: Route) => refuse(route, 422, "code_invalid", "code"),
+    },
+    {
+      answer: "an expired setup",
+      path: "**/api/two-factor/confirm",
+      landing: "Esta ativação não vale mais. Comece de novo.",
+      refusal: (route: Route) => refuse(route, 409, "conflict"),
+    },
+  ]) {
+    test(`${answer} arriving under the open chat leaves the focus in it at ${width}px`, async ({ page, context }) => {
+      await mockSecurity(context);
+      await withConversations(context);
+      let arrive = () => {};
+      const arrived = new Promise<void>((resolve) => (arrive = resolve));
+      await context.route(path, async (route) => {
+        if (route.request().method() === "GET") return route.fallback();
+        await arrived;
+        return refusal ? refusal(route) : route.fallback();
+      });
+      await openPage(page, width);
+      await button(page, "Ativar").click();
+      await page.getByLabel("Senha atual").fill("senha");
+      await page.keyboard.press("Enter");
+      if (path.endsWith("/confirm")) {
+        await button(page, "Continuar").click();
+        await page.getByLabel("Código do aplicativo").fill("123456");
+        await page.keyboard.press("Enter");
+      }
+      // Nothing is touched inside the chat: only then its own focus trap is not armed yet.
+      const entry = button(page, "Ajuda com IA").filter({ visible: true });
+      await entry.click();
+      const focused = page.getByRole("dialog", { name: "Ajuda com IA" }).locator(":focus");
+      await expect(focused).toHaveCount(1);
+      arrive();
+      await expect(page.getByText(landing)).toBeVisible();
+      await expect(focused).toHaveCount(1);
+      await page.keyboard.press("Escape");
+      await expect(entry).toBeFocused();
+      await expect(page.getByText(landing)).toBeVisible();
+    });
+  }
+}
