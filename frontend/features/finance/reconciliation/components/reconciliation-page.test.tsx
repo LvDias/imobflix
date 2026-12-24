@@ -311,6 +311,7 @@ describe("lists", () => {
     unpaired = [row("a", { suggestions: Array.from({ length: 20 }, (_, day) => personalEntry(`s${day}`, "2026-12-18")) })];
     open();
     expect(await screen.findByText("Aqui aparecem só os 20 de data mais próxima.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "no livro pessoal" }).getAttribute("href")).toMatch(/livro=pessoal&.*mes=todos/);
     expect(screen.queryByText(/As datas são mantidas/)).not.toBeInTheDocument();
   });
 

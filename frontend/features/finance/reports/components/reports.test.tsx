@@ -429,6 +429,9 @@ describe("CashFlowPage", () => {
     cashFlow = { ...cashFlow, months: cashFlow.months.map(({ month }) => ({ month, statement: zeros })), year: zeros };
     open(<CashFlowPage />);
     expect(await screen.findByText("Sem lançamentos em 2026.")).toBeInTheDocument();
+    for (const [name, path] of [["Novo lançamento", "/financeiro/lancamentos?"], ["Importar extrato", "/financeiro/importar"]]) {
+      expect(screen.getByRole("link", { name }).getAttribute("href")).toContain(path);
+    }
     expect(screen.getByRole("table")).toBeInTheDocument();
   });
 

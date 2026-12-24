@@ -106,7 +106,14 @@ function LinkedForm({ book, entry, catalog, headingRef, onClose, onOpenTransfer 
       headingRef={headingRef}
       onClose={onClose}
     >
-      <OriginNote bookId={book.id} entry={entry} unsaved={isDirty} headingRef={headingRef} onOpenTransfer={onOpenTransfer} />
+      <OriginNote
+        bookId={book.id}
+        entry={entry}
+        catalog={catalog}
+        unsaved={isDirty}
+        headingRef={headingRef}
+        onOpenTransfer={onOpenTransfer}
+      />
       <EntryFacts entry={entry} />
       <SelectField
         form={form}
@@ -137,11 +144,14 @@ function LinkedForm({ book, entry, catalog, headingRef, onClose, onOpenTransfer 
   );
 }
 
-type Origin = { text: string; action: string; path?: string; params?: Record<string, string> };
+type Origin = { text: string; action?: string; path?: string; params?: Record<string, string> };
 
-function originOf(entry: Entry): Origin | undefined {
+function originOf(entry: Entry, hasInvoice: boolean): Origin | undefined {
   const { origin, transfer_id, invoice_payment_id, card } = entry;
   if (invoice_payment_id && card) {
+    if (!hasInvoice) {
+      return { text: "O cartão desta compra foi excluído e a fatura está paga. Valor, data e situação não mudam mais." };
+    }
     return {
       text: "Esta fatura está paga. Para desfazer o pagamento e alterar,",
       action: "abra a fatura",
@@ -171,12 +181,14 @@ function originOf(entry: Entry): Origin | undefined {
 function OriginNote({
   bookId,
   entry,
+  catalog,
   unsaved,
   headingRef,
   onOpenTransfer,
 }: {
   bookId: string;
   entry: Entry;
+  catalog: Catalog;
   unsaved: boolean;
   headingRef: HeadingRef;
   onOpenTransfer: (id: string) => void;
@@ -184,8 +196,10 @@ function OriginNote({
   const [asking, setAsking] = useState(false);
   const router = useRouter();
   const { href } = useFinanceAddress();
-  const { data: invoice } = useEntryInvoice(bookId, entry.id, Boolean(entry.invoice_payment_id));
-  const origin = originOf(entry);
+  // The catalog has only the cards in use: the invoices of a removed card cannot be opened.
+  const hasInvoice = Boolean(entry.invoice_payment_id) && catalog.cards.some(({ id }) => id === entry.card?.id);
+  const { data: invoice } = useEntryInvoice(bookId, entry.id, hasInvoice);
+  const origin = originOf(entry, hasInvoice);
   const address =
     origin?.path && href(origin.path, { ...origin.params, ...(invoice && { fatura: invoice.current.closing_on }) });
   const leave = () => {
@@ -194,6 +208,7 @@ function OriginNote({
   };
 
   if (!origin) return null;
+  if (!origin.action) return <p className="text-sm">{origin.text}</p>;
   return (
     <>
       <p className="text-sm">

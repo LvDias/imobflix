@@ -33,7 +33,7 @@ export function ReconciliationList({
   year: number;
   paired: boolean;
 }) {
-  const { pagina, setAddress } = useFinanceAddress();
+  const { pagina, setAddress, href } = useFinanceAddress();
   const page = /^[1-9]\d{0,5}$/.test(pagina ?? "") ? Number(pagina) : 1;
   const query = useReconciliation(company.id, personal.id, { year, paired, page });
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -118,7 +118,14 @@ export function ReconciliationList({
                     </ul>
                     {!paired && (
                       <p className="text-sm text-muted-foreground">
-                        Não achou o par? Confira a data e o valor do lançamento no livro pessoal.
+                        Não achou o par? Confira a data e o valor do lançamento{" "}
+                        <Link
+                          href={href("/financeiro/lancamentos", { livro: personal.id, mes: "todos" })}
+                          className="text-primary underline underline-offset-4"
+                        >
+                          no livro pessoal
+                        </Link>
+                        .
                       </p>
                     )}
                     {pages > 1 && <Pagination page={page} totalPages={pages} total={total} onPageChange={openPage} />}
