@@ -13,6 +13,8 @@ use crate::enterprise::value_objects::{
     Amount, BillingDay, ChargeSchedule, Frequency, PaymentMethod,
 };
 
+const MAX_OPEN: i64 = 500;
+
 macro_rules! charge_columns {
     () => {
         "id, workspace_id, book_id, name, payment_method, card_id, amount_cents, frequency, \
@@ -349,6 +351,20 @@ impl ChargeRepository for PostgresChargeRepository {
                 .ok_or(UseCaseError::NotFound("charge"));
         }
         hold_references(&mut tx, charge.workspace_id(), references(charge)).await?;
+        let open: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM finance.recurring_charges \
+             WHERE workspace_id = $1 AND book_id = $2 AND ended_on IS NULL",
+        )
+        .bind(charge.workspace_id())
+        .bind(charge.book_id())
+        .fetch_one(&mut *tx)
+        .await?;
+        if open >= MAX_OPEN {
+            return Err(UseCaseError::Refused(
+                "Este livro já tem 500 cobranças em aberto. Encerre alguma antes de incluir outra."
+                    .into(),
+            ));
+        }
         insert(&mut tx, charge).await?;
         outbox::publish(&mut tx, event).await?;
         tx.commit().await?;

@@ -87,6 +87,38 @@ async fn entries(pool: &PgPool) -> i64 {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_book_keeps_at_most_500_open_charges(pool: PgPool) {
+    let stored = stored(&pool, |_, data| data).await;
+    sqlx::query(concat!(
+        "INSERT INTO finance.recurring_charges (",
+        charge_columns!(),
+        ") SELECT gen_random_uuid(), workspace_id, book_id, name, payment_method, card_id, \
+         amount_cents, frequency, due_month, due_day, notice_day, category_id, subcategory_id, \
+         responsible_id, is_active, notify, starts_on, paid_until, ended_on, external_reference, \
+         version FROM finance.recurring_charges, generate_series(1, 498) WHERE id = $1"
+    ))
+    .bind(stored.charge.id())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let another = || {
+        let (workspace_id, book_id) = (stored.charge.workspace_id(), stored.charge.book_id());
+        RecurringCharge::new(workspace_id, book_id, stored.charge.data().clone()).unwrap()
+    };
+    stored.create(&another()).await.unwrap();
+    let refused = stored.create(&another()).await;
+    assert!(matches!(refused, Err(UseCaseError::Refused(_))));
+
+    let ended = stored.charge.changed(ChargeData {
+        ended_on: Some(TODAY),
+        ..stored.charge.data().clone()
+    });
+    let end = stored.change(&stored.charge, ended.unwrap());
+    stored.repository.save(&end).await.unwrap();
+    stored.create(&another()).await.unwrap();
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_charge_reads_back_as_written_only_in_its_workspace_and_book(pool: PgPool) {
     let stored = stored(&pool, |catalog, data| ChargeData {
         payment_method: PaymentMethod::CreditCard,

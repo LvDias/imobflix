@@ -18,6 +18,13 @@ services:
     environment:
       TRUSTED_PROXIES: 10.231.78.10/32
       AGENCY_CREATION_ENABLED: "false"
+      # Not even one exported in the terminal: without it the chat does not exist.
+      ANTHROPIC_API_KEY: ""
+      # Few enough for a test to reach the end of the day, and more than any other test sends.
+      FILE_UPLOADS_PER_PERSON_PER_DAY: "30"
+      FILE_UPLOADS_PER_ACCOUNT_PER_DAY: "60"
+      SIGN_UP_OPEN: "true"
+      PROPERTIES_ENABLED: "true"
   web:
     container_name: !reset null
     image: imobflix-web:e2e

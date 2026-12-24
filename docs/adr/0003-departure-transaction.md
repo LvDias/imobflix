@@ -1,0 +1,44 @@
+# ADR 0003: One transaction for the departure of a broker
+
+- **Status:** Accepted by the Maestro, Luan may revisit. Accepted by `security-qa` with adjustments, written below
+- **Date:** 2026-12-23
+- **Phase:** 4 (agencies, T6)
+- **Spec:** `docs/product/accounts-and-team.md`, criteria 38 and 56
+
+## Context
+
+A module never depends on another, and a write that crosses modules goes through an event (`docs/conventions/backend-architecture.md`). The departure crosses two:
+
+- `auth` ends the membership;
+- `customers` hides the customers who leave, freezes the list of what goes, ends every assignment of the broker and cancels their open requests.
+
+Criterion 38 asks for all of it in the same transaction.
+
+## Decision
+
+The departure, and only the departure, writes in `auth` and `customers` in one Postgres transaction.
+
+- An adapter in `app` opens the transaction and calls one function of each module. Neither module knows the other, and each writes only in its own schema.
+- **Lock of the membership:** an advisory lock of the transaction, by the id of the membership. The departure takes it alone; the other writes share it, so they do not wait for each other.
+- **Order, for every write in an agency:** The memberships first, each by id. After them the order of today does not change: the customers by id, then their deals and requests, as the code of T5 does. The departure follows it too. A write that only learns the membership from the record reads it without a lock, takes the locks in order, reads again, and answers 409 when it changed.
+- **Who takes it:** every write of an agency, for who makes it and for each member who receives something: a registration, the person in charge of a customer, a deal or a follow-up, an accepted request, a merge, which inherits who brought and who attends. A test lists the routes, so a new one without a case fails.
+- **The membership is checked again after the lock,** in the same transaction, because the `Actor` was read before it. `customers` does not read the schema of `auth`: the departure writes its own row in `customers.departures` in this transaction, and a membership with that row has ended. Who comes back has a new membership.
+- **The departure is the only way to end a membership of an agency,** of a broker or of an admin, with a test. Another way, without that row, would leave the check blind.
+- **The routine that applies erasures has no membership and does not take this lock.** It already locks the customer and reads the request again after it. A test runs it at the same instant as the departure.
+- The copy to the individual account stays out of it. It runs afterwards and can be repeated.
+
+## Why an event does not serve
+
+An event is delivered after the commit, usually in seconds, and up to hours later when it fails and is tried again. Either order leaves a gap:
+
+- **Membership first:** the broker has no access, and the agency can still open, export, change or strip the customers who are leaving. What arrives is no longer what the broker saw before confirming.
+- **Customers first:** if the end of the membership fails, the customers are hidden from an agency whose broker never left.
+
+A compensation does not repair the first case: an export cannot be undone.
+
+## Consequences
+
+- This is **not a precedent.** Any other write that crosses modules goes through an event. Another exception needs its own ADR.
+- Both schemas must stay in the same database while this holds.
+- The transaction grows with the number of customers. It is measured with 5,000 before T6b is closed; if it holds the locks for too long, this decision is reviewed.
+- Tests hold the lock on purpose and run the departure against a registration, an edit, a file being sent, an export, a merge and an accepted request.

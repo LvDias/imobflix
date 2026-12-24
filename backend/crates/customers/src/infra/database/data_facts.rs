@@ -4,10 +4,13 @@ use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::postgres_ownership_request_repository::{COLUMNS, RequestRow};
 use super::stored;
-use crate::application::repositories::traits::{ContactOrigin, KeptValue, RepeatedContact};
+use crate::application::repositories::traits::{
+    ContactOrigin, KeptValue, OpenOwnershipRequest, RepeatedContact,
+};
 use crate::application::scope::Scope;
-use crate::enterprise::entities::{Contact, DataBlock};
+use crate::enterprise::entities::{Contact, DataBlock, OwnershipRequest};
 use crate::enterprise::value_objects::Ownership;
 
 const EMPTIED: &str =
@@ -175,6 +178,24 @@ struct FactRow {
     kept_value: Option<Vec<u8>>,
 }
 
+pub async fn owner_of_pair(
+    conn: &mut PgConnection,
+    scope: Scope,
+    [one, other]: [&Contact; 2],
+) -> Result<Option<Uuid>, UseCaseError> {
+    let Some(member_id) = scope.agency_member_id() else {
+        return Ok(None);
+    };
+    let owner = owner_of(conn, one).await?;
+    if owner != owner_of(conn, other).await? {
+        return Err(UseCaseError::Refused(OTHER_OWNER.into()));
+    }
+    if scope.only_member().is_some() && owner != Some(member_id) {
+        return Err(UseCaseError::Forbidden);
+    }
+    Ok(owner)
+}
+
 pub async fn merge(
     conn: &mut PgConnection,
     encryption: &Encryption,
@@ -184,13 +205,7 @@ pub async fn merge(
     let Some(member_id) = scope.agency_member_id() else {
         return Ok(());
     };
-    let owner = owner_of(conn, before).await?;
-    if owner != owner_of(conn, removed).await? {
-        return Err(UseCaseError::Refused(OTHER_OWNER.into()));
-    }
-    if scope.only_member().is_some() && owner != Some(member_id) {
-        return Err(UseCaseError::Forbidden);
-    }
+    let owner = owner_of_pair(conn, scope, [before, removed]).await?;
     let facts: Vec<FactRow> = sqlx::query_as(
         "SELECT contact_id, block, member_id, recorded_at, replaced_at, kept_value \
          FROM customers.contact_data_facts WHERE workspace_id = $1 AND contact_id = ANY ($2)",
@@ -323,6 +338,36 @@ pub async fn erase_kept_before(
     Ok(())
 }
 
+async fn open_request_of(
+    conn: &mut PgConnection,
+    scope: Scope,
+    contact_id: Uuid,
+) -> Result<Option<OpenOwnershipRequest>, UseCaseError> {
+    let sql = format!(
+        "SELECT {COLUMNS} FROM customers.ownership_requests r \
+         WHERE r.workspace_id = $1 AND r.contact_id = $2 AND r.status = 'open'"
+    );
+    let row: Option<RequestRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(scope.workspace_id())
+        .bind(contact_id)
+        .fetch_optional(conn)
+        .await?;
+    let Some((row, who)) = row.zip(scope.agency_member()) else {
+        return Ok(None);
+    };
+    let request = OwnershipRequest::try_from(row)?;
+    let change = request.change;
+    Ok(change.is_seen_by(who).then_some(OpenOwnershipRequest {
+        id: request.id,
+        to: change.to,
+        requested_by: change.requested_by,
+        reason: request.reason,
+        created_at: request.created_at,
+        can_answer: change.can_answer(who),
+        can_cancel: change.can_cancel(who),
+    }))
+}
+
 pub async fn origin_of(
     conn: &mut PgConnection,
     scope: Scope,
@@ -352,6 +397,7 @@ pub async fn origin_of(
     .bind(member_id)
     .fetch_all(&mut *conn)
     .await?;
+    let open_request = open_request_of(conn, scope, contact_id).await?;
     let repeated = if scope.only_member().is_none() {
         let rows: Vec<(Uuid, String, Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
             "SELECT other.id, other.name, other.owner_member_id, other.assignee_member_id FROM customers.contacts own \
@@ -380,6 +426,7 @@ pub async fn origin_of(
     };
     Ok(Some(ContactOrigin {
         repeated,
+        open_request,
         ownership: stored("contacts.ownership", Ownership::parse(&ownership))?,
         owner_member_id,
         assignee_member_id,

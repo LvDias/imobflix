@@ -45,7 +45,7 @@ export function HomeBlock({
                 void query.refetch();
               }}
             >
-              Tentar de novo
+              Tentar novamente
             </Button>
           </div>
         )}

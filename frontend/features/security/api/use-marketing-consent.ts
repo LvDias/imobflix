@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
-import { legalVersion } from "@/lib/legal";
+import { marketingConsentVersion } from "@/lib/legal";
 
 export type MarketingConsent = components["schemas"]["MarketingConsentDto"];
 
@@ -24,7 +24,7 @@ export function useSaveMarketingConsent() {
     networkMode: "always",
     mutationFn: async (granted: boolean) => {
       const { data, error, response } = await api.PUT("/api/marketing-consent", {
-        body: { granted, version: legalVersion.number },
+        body: { granted, version: marketingConsentVersion },
       });
       if (!data) throw new ApiError(response, error);
       return data.data;

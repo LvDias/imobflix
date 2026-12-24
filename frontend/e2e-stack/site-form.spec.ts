@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:https";
 import type { AddressInfo } from "node:net";
 import type { Page, TestInfo } from "@playwright/test";
-import { webUrl } from "./stack";
+import { resetLimits, webUrl } from "./stack";
 import { button, expect, get, newPhone, region, signUpOwner, test, type Schemas } from "./test";
 
 // The form accepts only https sites with a domain, so the site is a real https server under an invented domain.
@@ -229,6 +229,80 @@ site("only the listed site and the current key of a form that is on are accepted
   });
 
   expect(await contactsOf(page)).toEqual(["Chave Nova", "Ligado de Novo", "Texto Antigo"]);
+});
+
+site("what each lead was shown is kept with it, whatever the form shows later", async ({ page, context, newContext, site }) => {
+  await signUpOwner(context, "Ana");
+  const address = site.address("corretora");
+  const policy = `${address}/privacidade`;
+  const bia = { name: "Bia Inventada", whatsapp: newPhone() };
+  const visitor = await (await newContext()).newPage();
+  const readForm = async () => (await get<Form[]>(context, "/lead-forms"))[0];
+  const readConsents = async () => {
+    const [{ id }, ...others] = await get<Schemas["ContactSummaryDto"][]>(context, "/contacts");
+    expect(others).toEqual([]);
+    return { id, consents: await get<Schemas["ContactConsentDto"][]>(context, `/contacts/${id}/consents`) };
+  };
+  const sendAs = async (html: string, notice: string) => {
+    site.pages["/contato"] = { html };
+    // With the same address and a "#", the browser would stay on the page of before.
+    await visitor.goto("about:blank");
+    await visitor.goto(`${address}/contato?utm_source=instagram&email=bia@example.com#formulario`);
+    await expect(visitor.getByText(notice, { exact: true })).toBeVisible();
+    resetLimits(); // one address sends 5 an hour, and other tests send from it too
+    const sentAt = Date.now();
+    await submit(visitor, bia);
+    await expect(status(visitor)).toHaveText(received);
+    const { id, consents } = await readConsents();
+    expect(Math.abs(Date.parse(consents[0].accepted_at) - sentAt)).toBeLessThan(30_000);
+    return { id, consents };
+  };
+  const shown = (form: Form) => ({
+    consent_version: form.consent_version,
+    text: form.consent_text,
+    notice: form.notice,
+    policy_url: form.policy_url,
+    page_url: `${address}/contato`,
+    form_name: "Contato do site",
+  });
+
+  const firstHtml = await createForm(page, "Contato do site", address);
+  const first = await readForm();
+  const notice = first.notice ?? "";
+  expect([first.consent_version, notice.length > 0, first.policy_url ?? null]).toEqual([1, true, null]);
+  const [firstConsent, ...none] = (await sendAs(firstHtml, notice)).consents;
+  expect(none).toEqual([]);
+  expect(firstConsent).toMatchObject(shown(first));
+
+  await button(page, /^Editar/).click();
+  await page.getByLabel("Link da sua política de privacidade (opcional)").fill(policy);
+  await page.getByRole("dialog").getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText(/^O código do site mudou\. Copie e cole de novo\./)).toBeVisible();
+  const secondHtml = await copyCode(page);
+  const second = await readForm();
+  expect([second.consent_version, second.policy_url]).toEqual([2, policy]);
+  const [secondConsent, ...older] = (await sendAs(secondHtml, notice)).consents;
+  await expect(visitor.getByRole("link", { name: /^Política de privacidade/ })).toHaveAttribute("href", policy);
+  expect(secondConsent).toMatchObject(shown(second));
+  expect(older).toEqual([firstConsent]);
+
+  // A code changed by hand: a number the form never had, and the whole address of the page.
+  const changed = secondHtml
+    .replace('data-version="2"', 'data-version="999"')
+    .replace("page_url: location.origin + location.pathname", "page_url: location.href");
+  expect(changed).toContain('data-version="999"');
+  expect(changed).toContain("page_url: location.href");
+  const { id, consents } = await sendAs(changed, notice);
+  const [unknown, ...known] = consents;
+  expect(unknown).toMatchObject({ page_url: `${address}/contato`, form_name: "Contato do site" });
+  expect([unknown.consent_version ?? null, unknown.text ?? null, unknown.notice ?? null, unknown.policy_url ?? null]).toEqual([null, null, null, null]);
+  expect(known).toEqual([secondConsent, firstConsent]);
+
+  await page.goto(`/clientes/${id}`);
+  const origin = region(page, "Perfil e origem");
+  await expect(origin.getByRole("listitem").filter({ hasText: /^Autorização pelo site em/ })).toHaveCount(2);
+  await expect(origin.getByText(`na página ${address}/contato.`)).toHaveCount(2);
+  await expect(origin.getByText("Autorização sem comprovante", { exact: true })).toHaveCount(1);
 });
 
 site("without its script the form sends nothing and leaves nothing in the address", async ({ page, context, browser, site }) => {

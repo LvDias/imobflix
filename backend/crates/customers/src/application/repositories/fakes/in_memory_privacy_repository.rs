@@ -16,6 +16,7 @@ use crate::enterprise::entities::Contact;
 pub struct InMemoryPrivacyRepository {
     contacts: Mutex<Vec<Contact>>,
     events: Mutex<Vec<OutboxEvent>>,
+    pub has_other_origins: bool,
     pub refuses_merge: Option<MergeResult>,
     pub refuses_erasure: Option<AnonymizeResult>,
     pub erased: Erased,
@@ -50,6 +51,17 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
         Ok(self.require(workspace_id, id).ok())
     }
 
+    async fn refuse_other_origins(
+        &self,
+        _scope: Scope,
+        _pair: [&Contact; 2],
+    ) -> Result<(), UseCaseError> {
+        if self.has_other_origins {
+            return Err(UseCaseError::Refused("Mantenha os dois.".into()));
+        }
+        Ok(())
+    }
+
     async fn erase_kept_before(&self, _limit: OffsetDateTime) -> Result<(), UseCaseError> {
         Ok(())
     }
@@ -76,6 +88,9 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
         self.events.lock().unwrap().push(audit);
         Ok(ContactExport {
             kept_values: Vec::new(),
+            ownership_requests: Vec::new(),
+            erasure_requests: Vec::new(),
+            previous_contacts: Vec::new(),
             contact,
             merged_contacts: Vec::new(),
             labels: Vec::new(),
@@ -105,10 +120,16 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
                 name: contact.data().name.clone(),
                 whatsapp_last_digits: None,
                 removed_at: OffsetDateTime::UNIX_EPOCH,
+                takes_a_request: false,
+                has_open_request: false,
             })
             .collect();
         let total = removed.len() as u64;
         Ok((removed, total))
+    }
+
+    async fn is_brought_by_another(&self, _: Scope, _: Uuid) -> Result<bool, UseCaseError> {
+        Ok(false)
     }
 
     async fn list_shared_deals(

@@ -15,6 +15,9 @@ Also reached from "Pode ser repetido" and from "documento já cadastrado", with 
 | Only the one that stays has it, or both | the value, "Fica como está" |
 | Only the other has it | the value, "Vem do outro cadastro" |
 | Different values | the value that stays, and "Será descartado: {valor}" |
+| Different RG that looks the same when masked | "Será descartado: RG diferente, com o mesmo final", and the issuer of the other one, if any. Without "com o mesmo final" when the RG is too short to show one |
+| Different CPF or CNPJ with the same ending | "É diferente no outro cadastro, com o mesmo final. Assim não dá para unir." |
+| Same ending, and the person cannot read documents | "Só comparamos o final. Se os números forem diferentes, o do outro cadastro será descartado."; for CPF or CNPJ, "…, não dá para unir." |
 
 Documents appear masked. ≥ md: table "Dado", "Resultado", "O que acontece". 360 px: a list with the same three parts. Then: "Negócios, linha do tempo, follow-ups, arquivos e etiquetas dos dois ficam juntos.". In an agency, when the two have different people in charge: "**{nome}, responsável pelo cadastro descartado, deixa de ver este cliente.** Continua vendo os negócios de que cuida, mas perde os follow-ups sem negócio, que ficam sem responsável.". It does not appear when nobody loses access: the record that stays has nobody in charge and inherits, or that person brought the customer, or is owner or admin. The skeleton stays until the members answer. If they fail: "**A pessoa responsável pelo cadastro descartado pode deixar de ver este cliente.** Nesse caso, continua vendo…". The confirmation repeats only the first sentence, before "Não dá para desfazer.". Changing the radio redoes the list and says "Resultado atualizado.".
 
@@ -38,7 +41,7 @@ Failure: "Não foi possível preparar o arquivo. Tente de novo." Closing the she
 
 ## Anonimizar
 
-`FormSheet` "Anonimizar {nome}", for when the person asks for their data to be removed.
+`FormSheet` "Anonimizar {nome}", for when the person asks for their data to be removed. In an agency, for a customer that somebody else brought, "Pedir para apagar" takes its place: `phase-4-erasure-requests.md`.
 
 - "Apaga de vez:" nome, contatos, documentos, endereço, nascimento, anotações, arquivos, dados do interesse e o texto da linha do tempo e dos follow-ups.
 - "Continua:" os negócios, com valor, datas e etapa, em nome de "Pessoa removida". "A descrição, o checklist e os comentários também são apagados quando não há outra pessoa no negócio."
@@ -56,11 +59,12 @@ Failure: "Não foi possível preparar o arquivo. Tente de novo." Closing the she
 
 For when a person who was removed asks for their data, or asks to erase it. Owner and admin only. There is no way to bring a customer back. In Clientes, the link "Clientes removidos" comes after the list and also below the empty states.
 
-- "← Clientes", `h1` "Clientes removidos", "Eles saíram das listas, mas os dados continuam guardados até alguém anonimizar.".
+- "← Clientes", `h1` "Clientes removidos", "Eles saíram das listas, mas os dados continuam guardados até serem apagados de vez.".
 - Search "Buscar por nome ou WhatsApp", whole or part. **What is typed never goes to the address of the page**: it names somebody who may ask to be forgotten. Only `pagina` does. What may be a CPF or CNPJ, even half of one, is not sent: "Aqui não dá para buscar por CPF, CNPJ ou só uma parte do telefone. Digite o telefone inteiro, com o DDD entre parênteses.".
 - 20 per page, last removed first. The name is not a link: the record no longer opens. ≥ md: table "Nome", "WhatsApp" ("final 1234"), "Removido em" and the buttons "Exportar dados" and "Anonimizar". 360 px: cards. The accessible name of each button says the person and the end of the WhatsApp, or the day of the removal when there is none.
 - **Empty:** "Nenhum cliente removido", "Quando alguém remover um cliente, ele aparece aqui.". **Nothing found:** "Nenhum cliente removido com esta busca", "Se ele foi unido a outro cadastro, procure em Clientes.", "Limpar busca". **Error:** "Não foi possível carregar os clientes removidos.".
-- The two sheets are the ones above, with these differences: anonymizing returns to this list; a 404 says "Não encontramos este cliente. Os dados dele podem já ter sido apagados." and the list is read again; the export has no "Arquivos desta pessoa".
+- The two sheets are the ones above, with these differences: anonymizing returns to this list; a 404, also when asking, says "Não encontramos este cliente. Os dados dele podem já ter sido apagados." and the list is read again; the export has no "Arquivos desta pessoa".
+- **Brought by somebody else** (`takes_a_request`): "Pedir para apagar" in place of "Anonimizar", with the sheet of `phase-4-erasure-requests.md`. It leaves out "Até lá, o cadastro não pode ser unido nem removido.", and after a lost answer it points to "Pedidos para apagar dados", because the record no longer opens. With such a row on the page, the link "Ver pedidos para apagar dados" comes above the list. While a request for the whole customer is open (`has_open_request`), the row says "Pedido em aberto" in place of the button; focus that was on it goes to the row.
 
 ## States
 

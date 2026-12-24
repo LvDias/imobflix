@@ -7,13 +7,6 @@ const CNPJ: &str = "11222333000181";
 const CPF_C: &str = "39053344705";
 const BEFORE_THE_KIND: i64 = 20261222120000;
 
-async fn drop_the_single_membership_index(pool: &PgPool) {
-    sqlx::query("DROP INDEX auth.members_user_key")
-        .execute(pool)
-        .await
-        .unwrap();
-}
-
 async fn own(
     conn: &mut PgConnection,
     workspace: Uuid,
@@ -113,13 +106,6 @@ async fn the_migration_makes_old_accounts_individual_without_touching_a_row(pool
     let second = insert_workspace(&pool, CPF_C).await;
     let mut conn = pool.acquire().await.unwrap();
     assert_eq!(
-        own(&mut conn, second, caio, "individual")
-            .await
-            .unwrap_err(),
-        "members_user_key"
-    );
-    drop_the_single_membership_index(&pool).await;
-    assert_eq!(
         own(&mut conn, second, ana, "individual").await.unwrap_err(),
         "members_individual_owner_key"
     );
@@ -128,7 +114,6 @@ async fn the_migration_makes_old_accounts_individual_without_touching_a_row(pool
 
 #[sqlx::test(migrations = "./migrations")]
 async fn the_database_lets_only_one_of_two_simultaneous_individual_accounts_in(pool: PgPool) {
-    drop_the_single_membership_index(&pool).await;
     let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
     let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
     let first = insert_workspace(&pool, CPF_A).await;
@@ -159,7 +144,6 @@ async fn the_database_lets_only_one_of_two_simultaneous_individual_accounts_in(p
 
 #[sqlx::test(migrations = "./migrations")]
 async fn simultaneous_creations_with_other_documents_leave_one_account(pool: PgPool) {
-    drop_the_single_membership_index(&pool).await;
     let api = Api::new(pool.clone()).await;
     let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
     let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
@@ -217,7 +201,6 @@ async fn an_agency_is_not_created_while_turned_off(pool: PgPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn accounts_with_the_same_name_differ_by_kind_and_role(pool: PgPool) {
-    drop_the_single_membership_index(&pool).await;
     let api = Api::new(pool.clone()).await;
     let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
     let own = insert_workspace(&pool, CPF_A).await;
@@ -308,7 +291,10 @@ async fn an_agency_is_created_once_and_joined_through_an_invitation(pool: PgPool
             path,
             Some(nova),
             Some(&cookie),
-            json!({ "rule": { "accepted": true, "text_version": 1, "hold_days": 90 } }),
+            json!({
+                "invitation_id": invited.body["data"]["id"],
+                "rule": { "accepted": true, "text_version": 1, "hold_days": 90 },
+            }),
         )
         .await;
     assert_eq!(joined.status, StatusCode::OK);
@@ -319,4 +305,24 @@ async fn an_agency_is_created_once_and_joined_through_an_invitation(pool: PgPool
     }
     let kinds = "SELECT count(*) FROM auth.members WHERE kind = 'agency'";
     assert_eq!(api.count(kinds).await, 2);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn properties_show_only_when_turned_on_and_never_in_an_agency(pool: PgPool) {
+    let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
+    let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
+    let nova = insert_user(&pool, "nova@example.com", "62900000003").await;
+    let own = insert_workspace(&pool, CPF_A).await;
+    let agency = insert_agency(&pool, CNPJ).await;
+    insert_member(&pool, own, ana, Role::Owner).await;
+    insert_member(&pool, agency, bia, Role::Owner).await;
+    for is_on in [true, false] {
+        let mut context = context(pool.clone());
+        context.config.properties_enabled = is_on;
+        let api = Api::with(context).await;
+        for (person, expected) in [(ana, is_on), (bia, false), (nova, false)] {
+            let me = api.get("/me", person).await.body;
+            assert_eq!(me["data"]["properties_enabled"], expected, "{is_on}");
+        }
+    }
 }

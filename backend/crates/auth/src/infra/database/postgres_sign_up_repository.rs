@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::postgres_person_event_repository::insert_person_event;
 use crate::application::repositories::traits::{Confirmation, SignUpRepository};
 use crate::enterprise::entities::{
-    MARKETING_CONSENT_VERSION, MarketingConsent, PersonEvent, ResendBlock, SignUp, TERMS_VERSION,
+    MARKETING_CONSENT_VERSION, MarketingConsent, PersonEvent, ResendBlock, SignUp,
     VerificationCode, VerificationCodeData,
 };
 use crate::enterprise::value_objects::{ContactAddress, ContactChannel, Phone};
@@ -139,10 +139,18 @@ impl SignUpRepository for PostgresSignUpRepository {
         .bind(sign_up.email().normalized())
         .bind(sign_up.phone().as_e164())
         .bind(password_hash)
-        .bind(TERMS_VERSION)
+        .bind(sign_up.terms_version())
         .bind(sign_up.created_at())
         .bind(consent.then_some(MARKETING_CONSENT_VERSION))
         .bind(consent.then_some(sign_up.created_at()))
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "INSERT INTO auth.terms_acceptances (user_id, version, accepted_at) VALUES ($1, $2, $3)",
+        )
+        .bind(sign_up.id())
+        .bind(sign_up.terms_version())
+        .bind(sign_up.created_at())
         .execute(&mut *tx)
         .await?;
         for code in codes {

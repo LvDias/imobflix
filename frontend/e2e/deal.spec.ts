@@ -38,6 +38,7 @@ const openDeal: Schemas["DealDto"] = {
   due_on: "2026-12-01",
   assignees: [{ id: "ana", name: "Ana Exemplo" }],
   labels: [vip],
+  erasure_request_ids: [],
   leads: [
     {
       id: "interesse",

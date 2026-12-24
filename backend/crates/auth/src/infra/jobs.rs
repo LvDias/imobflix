@@ -5,10 +5,15 @@ use tokio::time::sleep;
 
 use crate::application::usecases::cleanup::run::RunCleanupUseCase;
 use crate::application::usecases::notice::send_due::SendDueNoticesUseCase;
+use crate::application::usecases::terms::announce::AnnounceTermsUseCase;
 use crate::context::AuthContext;
-use crate::infra::database::{PostgresCleanupRepository, PostgresNoticeRepository};
+use crate::infra::database::{
+    PostgresCleanupRepository, PostgresNoticeRepository, PostgresTermsEmailRepository,
+};
 
 const NOTICE_INTERVAL: Duration = Duration::from_secs(1);
+const TERMS_EMAIL_INTERVAL: Duration = Duration::from_secs(1);
+const TERMS_EMAIL_PAUSE: Duration = Duration::from_secs(60);
 const CLEANUP_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
 pub fn notices(context: &AuthContext) -> SendDueNoticesUseCase {
@@ -27,6 +32,29 @@ pub async fn send_notices(context: AuthContext) {
             tracing::error!(%error, "notices were not read, will retry");
         }
         sleep(NOTICE_INTERVAL).await;
+    }
+}
+
+pub async fn announce_terms(context: AuthContext) {
+    if context.config.terms.is_empty() {
+        return;
+    }
+    let announce = AnnounceTermsUseCase {
+        schedule: context.config.terms.clone(),
+        terms_email_repository: Arc::new(PostgresTermsEmailRepository::new(context.pool.clone())),
+        email_gateway: context.email_gateway.clone(),
+        web_url: context.config.web_url.clone(),
+    };
+    loop {
+        let wait = match announce.handle().await {
+            Ok(true) => TERMS_EMAIL_INTERVAL,
+            Ok(false) => TERMS_EMAIL_PAUSE,
+            Err(error) => {
+                tracing::warn!(%error, "an e-mail about the terms was not sent, will retry");
+                TERMS_EMAIL_PAUSE
+            }
+        };
+        sleep(wait).await;
     }
 }
 
@@ -50,7 +78,7 @@ mod tests {
     use super::*;
     use crate::application::gateways::InMemoryEmailGateway;
     use crate::application::repositories::traits::{NoticeRepository, UserRepository};
-    use crate::enterprise::entities::{Notice, NoticeKind};
+    use crate::enterprise::entities::{Notice, NoticeKind, TermsSchedule};
     use crate::infra::database::PostgresUserRepository;
     use crate::test_support::{context, insert_user};
 
@@ -91,6 +119,29 @@ mod tests {
 
         assert_eq!(emails.sent().len(), 1);
         assert_eq!(emails.sent()[0].id, notice.id);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn an_announced_version_reaches_the_person_by_email(pool: PgPool) {
+        insert_user(&pool, "ana@example.com", "62900000001").await;
+        let emails = Arc::new(InMemoryEmailGateway::default());
+        let mut context = context(pool.clone());
+        context.email_gateway = emails.clone();
+        context.config.terms = TermsSchedule::parse("1.0@2999-01-15").unwrap();
+
+        let job = tokio::spawn(announce_terms(context));
+        let sent = "SELECT count(*) FROM auth.terms_emails WHERE sent_at IS NOT NULL";
+        for _ in 0..500 {
+            let told: i64 = sqlx::query_scalar(sent).fetch_one(&pool).await.unwrap();
+            if told == 1 {
+                break;
+            }
+            sleep(Duration::from_millis(10)).await;
+        }
+        job.abort();
+
+        assert_eq!(emails.sent().len(), 1);
+        assert_eq!(emails.sent()[0].to, "ana@example.com");
     }
 
     #[sqlx::test(migrations = "./migrations")]

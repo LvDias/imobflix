@@ -167,9 +167,9 @@ describe("books", () => {
     const submit = () => userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Criar livro" }));
     await submit();
     expect(await screen.findAllByText("Preencha este campo.")).toHaveLength(2);
-    await userEvent.click(screen.getByRole("radio", { name: "Pessoal (PF)" }));
+    await userEvent.click(screen.getByRole("radio", { name: /^Pessoal \(PF\)/ }));
     expect(screen.getByLabelText("Nome do livro")).toHaveValue("Pessoal");
-    await userEvent.click(screen.getByRole("radio", { name: "Empresa (PJ)" }));
+    await userEvent.click(screen.getByRole("radio", { name: /^Empresa \(PJ\)/ }));
     expect(screen.getByLabelText("Nome do livro")).toHaveValue("Empresa");
     await press("Ver as 2 categorias");
     await userEvent.click(screen.getByRole("checkbox", { name: "Marketing" }));
@@ -179,6 +179,19 @@ describe("books", () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/financeiro?livro=novo"));
     expect(bodies[0]).toMatchObject({ kind: "business", name: "Empresa", left_out_categories: ["Marketing"] });
     expect(bodies[1]).toEqual(bodies[0]);
+  });
+
+  it("says what each kind of book is for, with none chosen", async () => {
+    open("?secao=livros&novo=1");
+    const dialog = await sheet("Criar livro");
+    const [business, personal] = within(dialog).getAllByRole("radio");
+    expect(business).toHaveAccessibleDescription(
+      "Para o dinheiro do trabalho. As comissões dos seus negócios só entram aqui, mesmo que você trabalhe sem empresa aberta.",
+    );
+    expect(personal).toHaveAccessibleDescription("Para as contas da casa e da família.");
+    expect(business).not.toBeChecked();
+    expect(personal).not.toBeChecked();
+    expect(within(dialog).getByText("Não dá para mudar o tipo depois.")).toBeInTheDocument();
   });
 
   it("asks for another book when the content changes after a lost answer", async () => {
@@ -192,7 +205,7 @@ describe("books", () => {
     );
     const dialog = await sheet("Criar livro");
     const submit = () => userEvent.click(within(dialog).getByRole("button", { name: "Criar livro" }));
-    for (const kind of ["Empresa (PJ)", "Pessoal (PF)", "Empresa (PJ)"]) {
+    for (const kind of [/^Empresa \(PJ\)/, /^Pessoal \(PF\)/, /^Empresa \(PJ\)/]) {
       const sentBefore = bodies.length;
       await userEvent.click(within(dialog).getByRole("radio", { name: kind }));
       await submit();
@@ -221,7 +234,7 @@ describe("books", () => {
     );
     const dialog = await sheet("Criar livro");
     const submit = () => userEvent.click(within(dialog).getByRole("button", { name: "Criar livro" }));
-    await userEvent.click(within(dialog).getByRole("radio", { name: "Empresa (PJ)" }));
+    await userEvent.click(within(dialog).getByRole("radio", { name: /^Empresa \(PJ\)/ }));
     await press("Ver as 2 categorias");
     await userEvent.click(screen.getByRole("checkbox", { name: "Marketing" }));
     await submit();

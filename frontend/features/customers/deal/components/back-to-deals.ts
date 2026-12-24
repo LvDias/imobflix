@@ -17,6 +17,8 @@ export function useBackToDeals() {
   const router = useRouter();
   return {
     onClick(event: React.MouseEvent) {
+      // The question about what was typed already held this click.
+      if (event.defaultPrevented) return;
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !cameFromDeals()) return;
       event.preventDefault();
       router.back();

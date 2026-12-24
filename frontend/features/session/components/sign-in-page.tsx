@@ -9,7 +9,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
-import { requiredField, submitFailed, tooManyAttempts } from "@/components/shared/messages";
+import { requiredField, serverFailed, submitFailed, tooManyAttempts } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { PasswordField } from "@/components/shared/password-field";
 import { SubmitButton } from "@/components/shared/submit-button";
@@ -137,5 +137,5 @@ function failureText(error: Error) {
     );
   }
   if (error instanceof ApiError && status === 429) return tooManyAttempts(error.retryAfter);
-  return submitFailed;
+  return status ? serverFailed : submitFailed;
 }

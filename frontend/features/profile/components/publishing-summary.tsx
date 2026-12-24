@@ -10,14 +10,14 @@ export function PublishingSummary({ profile, onOpen }: { profile: Profile; onOpe
     return (
       <Card className="flex-row items-center gap-3 p-4">
         <CircleCheck className="size-5 shrink-0 text-success" aria-hidden />
-        <p className="font-semibold">Seu perfil tem tudo o que é preciso para publicar.</p>
+        <p className="font-semibold">Seu perfil está completo.</p>
       </Card>
     );
   }
   return (
     <Card className="gap-2 p-4">
       <h2 className="text-base font-semibold">
-        {gaps.length === 1 ? "Falta 1 item" : `Faltam ${gaps.length} itens`} para publicar imóveis
+        {gaps.length === 1 ? "Falta 1 item" : `Faltam ${gaps.length} itens`} no seu perfil
       </h2>
       <ul className="flex flex-col md:flex-row md:flex-wrap md:gap-x-6">
         {gaps.map(({ item, label, step, field, note }) => (
@@ -34,7 +34,7 @@ export function PublishingSummary({ profile, onOpen }: { profile: Profile; onOpe
           </li>
         ))}
       </ul>
-      <p className="text-sm text-muted-foreground">Você pode usar o restante do sistema normalmente.</p>
+      <p className="text-sm text-muted-foreground">Você pode usar o sistema normalmente. Isso será pedido quando der para publicar imóveis.</p>
     </Card>
   );
 }

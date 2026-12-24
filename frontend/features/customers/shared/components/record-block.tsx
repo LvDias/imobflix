@@ -5,12 +5,14 @@ import { LoadingRows } from "./loading-rows";
 export function RecordBlock<Data>({
   query,
   headingRef,
+  what = "",
   children,
 }: {
   query: Pick<UseQueryResult<Data>, "data" | "isLoadingError" | "isRefetchError" | "isFetching" | "refetch"> & {
     isFetchNextPageError?: boolean;
   };
   headingRef: React.RefObject<HTMLElement | null>;
+  what?: string;
   children: (data: Data) => React.ReactNode;
 }) {
   const { data, isFetching, isFetchNextPageError, isLoadingError, isRefetchError, refetch } = query;
@@ -26,7 +28,7 @@ export function RecordBlock<Data>({
             void refetch();
           }}
         >
-          {isLoadingError ? "Não foi possível carregar." : "Não foi possível atualizar."}
+          {`Não foi possível ${isLoadingError ? "carregar" : "atualizar"}${what && ` ${what}`}.`}
         </LoadFailure>
       )}
       {data !== undefined && children(data)}

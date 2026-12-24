@@ -1,7 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { businessDate } from "@/components/shared/business-date";
 import {
   account,
   atWidth,
@@ -27,15 +26,16 @@ vi.mock("next/navigation", () => ({
 }));
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
   vi.restoreAllMocks();
   atWidth(false);
   push.mockReset();
   resetScene();
+  return () => vi.useRealTimers();
 });
 
-const today = businessDate();
-const [year, month] = today.split("-").map(Number);
-const thisMonth = `?livro=empresa&ano=${year}&mes=${month}`;
+const today = "2026-12-22";
+const thisMonth = "?livro=empresa&ano=2026&mes=12";
 const newEntry = `${thisMonth}&novo=1`;
 
 const fillQuick = async () => {
@@ -133,7 +133,7 @@ describe("quick entry", () => {
     expect(screen.getByText(/Informe só o valor que você tinha investido/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Cadastrar em Ajustes" })).toHaveAttribute(
       "href",
-      `/financeiro/ajustes?livro=empresa&ano=${year}&mes=${month}&secao=categorias`,
+      "/financeiro/ajustes?livro=empresa&ano=2026&mes=12&secao=categorias",
     );
   });
 

@@ -18,6 +18,7 @@ const heading = (page: Page, name: string, level = 1) => page.getByRole("heading
 async function mockEntry(page: Page, start: { user: Schemas["CurrentUserDto"] | null; invitation?: boolean }) {
   const api = { user: start.user, tokens: [] as string[], opened: start.invitation ?? false };
   const invitation = (): Schemas["OpenedInvitationDto"] => ({
+    id: "0197a000-0000-7000-8000-000000000001",
     workspace_name: `Corretora ${"Exemplo".repeat(8)}`,
     workspace_kind: "individual",
     role: "assistant",
@@ -247,12 +248,12 @@ test("creating the workspace leads to the profile with one notice, by keyboard a
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Criar conta" })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL("/configuracoes/perfil?etapa=identificacao");
-  await expect(page.getByText("Conta criada. Agora complete seu perfil.")).toBeVisible();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByText("Conta criada.")).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(page.getByText("Conta criada. Agora complete seu perfil.")).toHaveCount(0);
+  await expect(page.getByText("Conta criada.")).toHaveCount(0);
 });
 
 test("trying again after a lost answer leads into the workspace created", async ({ page }) => {

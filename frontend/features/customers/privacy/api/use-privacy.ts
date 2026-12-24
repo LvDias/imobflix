@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { answer } from "@/features/customers/shared/api/answer";
+import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
@@ -7,6 +8,7 @@ type Schemas = components["schemas"];
 
 export type Contact = Schemas["ContactDto"];
 export type Compared = { contact: Contact; deals: number };
+export type DifferentField = Schemas["RevealableFieldDto"];
 export type DealLink = Schemas["DealLinkDto"];
 export type Retention = { closed_on: string; allowed_on: string };
 
@@ -20,9 +22,23 @@ async function readCompared(id: string, signal: AbortSignal): Promise<Compared> 
 }
 
 export function useComparison(id: string, otherId: string) {
+  const canSeeDocuments = useCanSeeDocuments();
   return useQuery({
     queryKey: ["customers", "merge-comparison", id, otherId],
-    queryFn: ({ signal }) => Promise.all([readCompared(id, signal), readCompared(otherId, signal)]),
+    queryFn: async ({ signal }): Promise<{ compared: [Compared, Compared]; different?: DifferentField[] }> => {
+      const compared = await Promise.all([readCompared(id, signal), readCompared(otherId, signal)]);
+      const [{ contact }, { contact: other }] = compared;
+      // Two origins never merge, and only who reads documents may compare them.
+      if (!canSeeDocuments || contact.origin?.owner_id !== other.origin?.owner_id) return { compared };
+      const { different } = await answer(
+        api.POST("/api/contacts/{id}/merge-comparison", {
+          params: { path: { id } },
+          body: { version: contact.version, other_id: otherId, other_version: other.version },
+          signal,
+        }),
+      );
+      return { compared, different };
+    },
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     gcTime: 0,
@@ -61,14 +77,6 @@ export function useRemovedContacts(text: string, page: number, enabled: boolean)
     placeholderData: keepPreviousData,
     // A search names somebody who may ask to be forgotten.
     gcTime: text ? 0 : undefined,
-  });
-}
-
-export function useAnonymizationPreview(id: string) {
-  return useQuery({
-    queryKey: ["customers", "anonymization-preview", id],
-    queryFn: ({ signal }) => answer(api.GET("/api/contacts/{id}/anonymize", { params: { path: { id } }, signal })),
-    gcTime: 0,
   });
 }
 

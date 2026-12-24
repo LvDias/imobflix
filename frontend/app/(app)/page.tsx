@@ -2,11 +2,16 @@ import type { Metadata } from "next";
 import {
   BirthdaysBlock,
   FirstCustomer,
+  NoticesBlock,
+  ErasuresBlock,
+  RequestsBlock,
   StoppedDealsBlock,
   TodayBlock,
 } from "@/features/customers/agenda/components/home-blocks";
 import { ChargesBlock } from "@/features/finance/charges/components/home-block";
 import { HomePage, type HomeEntry } from "@/features/home/components/home-page";
+import { FirstStepsBook } from "@/features/finance/shared/components/first-steps-book";
+import { FirstStepsProfile } from "@/features/profile/components/first-steps-profile";
 
 export const metadata: Metadata = { title: "Início" };
 
@@ -18,5 +23,16 @@ const entries: HomeEntry[] = [
 ];
 
 export default function Page() {
-  return <HomePage entries={entries} start={<FirstCustomer />} />;
+  const start = (
+    <>
+      <ErasuresBlock />
+      <RequestsBlock />
+      <NoticesBlock />
+      <FirstCustomer>
+        <FirstStepsBook />
+        <FirstStepsProfile />
+      </FirstCustomer>
+    </>
+  );
+  return <HomePage entries={entries} start={start} />;
 }

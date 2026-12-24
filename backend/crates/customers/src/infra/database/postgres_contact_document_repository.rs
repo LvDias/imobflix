@@ -288,7 +288,9 @@ impl ContactDocumentRepository for PostgresContactDocumentRepository {
     ) -> Result<Vec<String>, UseCaseError> {
         Ok(sqlx::query_scalar(
             "SELECT storage_key FROM customers.contact_documents \
-             WHERE workspace_id = $1 AND storage_key = ANY ($2) AND deleted_at IS NULL",
+             WHERE workspace_id = $1 AND storage_key = ANY ($2) AND deleted_at IS NULL \
+             UNION ALL SELECT attachment_key FROM customers.erasure_requests \
+             WHERE workspace_id = $1 AND attachment_key = ANY ($2)",
         )
         .bind(workspace_id)
         .bind(keys)
@@ -554,6 +556,30 @@ mod tests {
             .remove(Scope::everything_in(ana), removed.id(), deleted)
             .await
             .unwrap();
+        let mut proofs = Vec::new();
+        for (status, closed_at) in [("open", None), ("applied", Some(clock::now()))] {
+            let key = format!("erasure-requests/{}.pdf", old_id());
+            sqlx::query(
+                "INSERT INTO customers.erasure_requests (id, workspace_id, contact_id, target, \
+                 broker_member_id, requested_by_member_id, requested_by_user_id, status, created_at, \
+                 contest_until, attachment_key, attachment_sha256, attached_at, attached_by_member_id, \
+                 closed_at) VALUES ($1, $2, $3, 'contact', $1, $2, $2, $4, now(), current_date, $5, \
+                 decode(repeat('07', 32), 'hex'), now(), $2, $6)",
+            )
+            .bind(Uuid::now_v7())
+            .bind(ana)
+            .bind(in_use[0].data().contact_id)
+            .bind(status)
+            .bind(&key)
+            .bind(closed_at)
+            .execute(&pool)
+            .await
+            .unwrap();
+            put(ana, &key).await;
+            proofs.push(key);
+        }
+        let of_nobody = format!("erasure-requests/{}.pdf", old_id());
+        put(ana, &of_nobody).await;
         let never_saved = format!("contact-documents/{}.pdf", old_id());
         let sending_now = format!("contact-documents/{}.pdf", Uuid::now_v7());
         let of_ana_in_bia = in_use[0].storage_key().to_string();
@@ -575,6 +601,10 @@ mod tests {
             let kept = storage.get(document.workspace_id(), document.storage_key());
             assert!(kept.is_some(), "{document:?}");
         }
+        for proof in &proofs {
+            assert!(storage.get(ana, proof).is_some(), "{proof}");
+        }
+        assert!(storage.get(ana, &of_nobody).is_none());
         assert!(storage.get(ana, &sending_now).is_some());
         assert!(storage.get(ana, removed.storage_key()).is_none());
         assert!(storage.get(ana, &never_saved).is_none());

@@ -21,7 +21,7 @@ export function LoadFailure({
         aria-disabled={retrying}
         onClick={retrying ? undefined : onRetry}
       >
-        {retrying ? "Tentando…" : "Tentar de novo"}
+        {retrying ? "Tentando…" : "Tentar novamente"}
       </Button>
     </div>
   );

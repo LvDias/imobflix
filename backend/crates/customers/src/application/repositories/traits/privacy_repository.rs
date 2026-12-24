@@ -6,7 +6,11 @@ use uuid::Uuid;
 
 use super::{ContactConsent, LabelTag};
 use crate::application::scope::Scope;
-use crate::enterprise::entities::{Contact, ContactDocument, DataBlock, Deal, Lead};
+use crate::enterprise::entities::{
+    Contact, ContactDocument, DataBlock, Deal, ErasureStatus, ErasureTarget, Lead, PreviousContact,
+    RequestStatus,
+};
+use crate::enterprise::value_objects::Ownership;
 
 pub type DealAudit<'a> =
     &'a (dyn Fn(&Deal, &Deal) -> Result<OutboxEvent, UseCaseError> + Send + Sync);
@@ -37,6 +41,8 @@ pub struct Erased {
     pub deal_ids: Vec<Uuid>,
     pub contact_document_ids: Vec<Uuid>,
     pub storage_keys: Vec<String>,
+    /// The other open requests about the customer, which ended with it.
+    pub erasure_request_ids: Vec<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,7 +93,31 @@ pub struct KeptValue {
     pub replaced_at: OffsetDateTime,
 }
 
+pub struct ExportedOwnershipRequest {
+    pub to: Ownership,
+    pub status: RequestStatus,
+    pub reason: Option<String>,
+    pub created_at: OffsetDateTime,
+}
+
+/// Without who asked or contested.
+pub struct ExportedErasureRequest {
+    pub target: ErasureTarget,
+    pub status: ErasureStatus,
+    pub reason: Option<String>,
+    pub contest_reason: Option<String>,
+    pub created_at: OffsetDateTime,
+}
+
+pub struct ExportedPreviousContact {
+    pub previous: PreviousContact,
+    pub replaced_at: OffsetDateTime,
+}
+
 pub struct ContactExport {
+    pub previous_contacts: Vec<ExportedPreviousContact>,
+    pub ownership_requests: Vec<ExportedOwnershipRequest>,
+    pub erasure_requests: Vec<ExportedErasureRequest>,
     pub kept_values: Vec<KeptValue>,
     pub contact: Contact,
     pub merged_contacts: Vec<Contact>,
@@ -107,11 +137,22 @@ pub struct RemovedContact {
     pub name: String,
     pub whatsapp_last_digits: Option<String>,
     pub removed_at: OffsetDateTime,
+    /// Another broker brought it: erasing gives them time to contest.
+    pub takes_a_request: bool,
+    /// About the whole customer. One about a single item does not stop another.
+    pub has_open_request: bool,
 }
 
 #[async_trait]
 pub trait PrivacyRepository: Send + Sync {
     async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<Contact>, UseCaseError>;
+
+    /// Before telling anything about the two: who may not merge them learns nothing.
+    async fn refuse_other_origins(
+        &self,
+        scope: Scope,
+        pair: [&Contact; 2],
+    ) -> Result<(), UseCaseError>;
 
     async fn erase_kept_before(&self, limit: OffsetDateTime) -> Result<(), UseCaseError>;
 
@@ -131,6 +172,9 @@ pub trait PrivacyRepository: Send + Sync {
         text: Option<&str>,
         page: PageRequest,
     ) -> Result<(Vec<RemovedContact>, u64), UseCaseError>;
+
+    /// Then erasing takes a request, with time to contest.
+    async fn is_brought_by_another(&self, scope: Scope, id: Uuid) -> Result<bool, UseCaseError>;
 
     async fn list_shared_deals(
         &self,

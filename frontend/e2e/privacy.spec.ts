@@ -103,11 +103,12 @@ async function serve(context: BrowserContext, { retained = false, limited = fals
     if (path.endsWith("/checklist") || path === "labels") return route.fulfill({ json: { data: [] } });
     if (path === "stages") return route.fulfill({ json: { data: [{ id: "visita", name: "Visita", kind: "open" }] } });
     if (path === "contact-documents") return route.fulfill({ json: { data: [file] } });
-    if (path === "follow-ups" || path === "members" || path.endsWith("/timeline")) return list([]);
+    if (path === "follow-ups" || path === "members" || /\/(timeline|consents)$/.test(path)) return list([]);
     const [, id = "", action] = path.split("/");
     const contact = people.get(id);
     if (!contact) return refuse(404, { code: "not_found" });
     if (!action) return route.fulfill({ json: { data: contact } });
+    if (action === "merge-comparison") return route.fulfill({ json: { data: { different: [] } } });
     if (action === "merge") {
       const body = request.postDataJSON();
       merges.push([id, body]);

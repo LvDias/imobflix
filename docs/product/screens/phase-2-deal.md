@@ -59,6 +59,8 @@ One block per interest, newest first: "Quer" ("Comprar" / "Vender"), "Origem", "
 
 ### Descrição
 
+- With text typed and not saved, leaving by a link, closing or reloading the tab asks first, as in the profile (`useLeaveGuard`).
+
 Plain text with line breaks. "Editar" turns into a textarea in place, with "Salvar" and "Cancelar". Empty: "Sem descrição." + "Adicionar".
 
 ### Checklist
@@ -79,7 +81,7 @@ As in `phase-2-contacts.md`, for the deal. When sending: "De quem é?" with "Do 
 
 ### Remover negócio
 
-Last on the page, for open and lost deals. `ConfirmDialog`: "Remover este negócio?", "O cartão sai do quadro. Os clientes continuam cadastrados.", "Remover negócio". Then back to the board, toast "Negócio removido.". On a closed deal, in place of the button: "Para remover, reabra o negócio antes."
+Last on the page, for open and lost deals. `ConfirmDialog`: "Remover este negócio?", "O cartão sai do quadro, com o histórico, o checklist e os arquivos dele. Não dá para desfazer. Os clientes continuam cadastrados.", "Remover negócio". Then back to the board, toast "Negócio removido.". On a closed deal, in place of the button: "Para remover, reabra o negócio antes."
 
 ## Closed deal
 

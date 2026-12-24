@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use super::delete_file;
 use crate::application::repositories::traits::ContactDocumentRepository;
+use crate::application::usecases::erasure;
 use crate::enterprise::entities::ContactDocument;
 
 const UNUSED_FILE_RETENTION: Duration = Duration::hours(12);
@@ -41,10 +42,10 @@ impl CleanUpContactDocumentsUseCase {
         workspace_id: Uuid,
         sent_before: OffsetDateTime,
     ) -> Result<(), UseCaseError> {
-        let mut keys = self
-            .storage
-            .list(workspace_id, ContactDocument::FOLDER)
-            .await?;
+        let mut keys = Vec::new();
+        for folder in [ContactDocument::FOLDER, erasure::FOLDER] {
+            keys.extend(self.storage.list(workspace_id, folder).await?);
+        }
         keys.retain(|key| ContactDocument::sent_at(key).is_some_and(|at| at < sent_before));
         let in_use = self
             .contact_document_repository
@@ -78,6 +79,7 @@ mod tests {
         let recent = key(Duration::hours(11));
         let unnamed = "contact-documents/rg.pdf".to_string();
         let profile = old.replace("contact-documents/", "profiles/");
+        let unasked = old.replace("contact-documents/", "erasure-requests/");
         let storage = Arc::new(InMemoryStorage::default());
         for (workspace_id, key) in [
             (failing, &old),
@@ -85,6 +87,7 @@ mod tests {
             (workspace_id, &recent),
             (workspace_id, &unnamed),
             (workspace_id, &profile),
+            (workspace_id, &unasked),
         ] {
             let stored = storage.put(workspace_id, key, vec![1], "application/pdf");
             stored.await.unwrap();
@@ -102,6 +105,7 @@ mod tests {
 
         assert!(storage.get(failing, &old).is_some());
         assert!(storage.get(workspace_id, &old).is_none());
+        assert!(storage.get(workspace_id, &unasked).is_none());
         for key in [&recent, &unnamed, &profile] {
             assert!(storage.get(workspace_id, key).is_some(), "{key}");
         }

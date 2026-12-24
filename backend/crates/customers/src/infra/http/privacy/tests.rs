@@ -2,13 +2,14 @@ use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use axum::{Extension, Router};
 use serde_json::{Value, json};
-use shared_kernel::{InMemoryStorage, Storage, clock};
+use shared_kernel::{Document, DocumentType, InMemoryStorage, Storage, clock};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::*;
 use crate::application::ports::fakes::{InMemoryLimits, InMemoryMemberDirectory};
 use crate::enterprise::entities::{Contact, ContactData};
+use crate::enterprise::value_objects::Rg;
 use crate::infra::database::contacts;
 use crate::test_support::{actor, encryption, full_contact_data, insert_contact, insert_deal};
 
@@ -22,9 +23,11 @@ const MANAGER: &[&str] = &[
 async fn app(pool: &PgPool, storage: Arc<InMemoryStorage>) -> Router {
     shared_kernel::migrate(pool).await.unwrap();
     crate::infra::http::router(&CustomersContext {
+        managers: Arc::new(crate::infra::database::TheseManagers::default()),
         pool: pool.clone(),
         encryption: encryption(),
         members: Arc::new(InMemoryMemberDirectory::default()),
+        passwords: Arc::new(crate::application::ports::fakes::FakePasswordCheck),
         limits: Arc::new(InMemoryLimits::default()),
         deal_stopped_after_days: 7,
         storage,
@@ -88,6 +91,10 @@ async fn merged_exported_and_anonymized_over_http(pool: PgPool) {
     let body =
         |version: i64| json!({ "version": 1, "other_id": removed.id(), "other_version": version });
 
+    let comparison = uri(&kept, "/merge-comparison");
+    let (status, compared) = send(&app, &manager, "POST", &comparison, body(1)).await;
+    assert_eq!(status, 200, "{compared}");
+    assert_eq!(compared, json!({ "data": { "different": [] } }));
     let merge = uri(&kept, "/merge");
     let (status, stale) = send(&app, &manager, "POST", &merge, body(9)).await;
     assert_eq!((status, &stale["error"]["code"]), (409, &json!("conflict")));
@@ -172,6 +179,10 @@ async fn each_refusal_says_what_the_screen_needs(pool: PgPool) {
     .await
     .unwrap();
     let anonymize = format!("/contacts/{}/anonymize", ana.id());
+    let with_null = json!({ "name": format!("{}\0", ana.data().name) });
+    let (status, refused) = send(&app, &manager, "POST", &anonymize, with_null).await;
+    assert_eq!(status, 422);
+    assert_eq!(refused["error"]["code"], "validation_error");
     let name = json!({ "name": ana.data().name });
     let (status, refused) = send(&app, &manager, "POST", &anonymize, name.clone()).await;
     assert_eq!(status, 409);
@@ -209,6 +220,46 @@ async fn each_refusal_says_what_the_screen_needs(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn the_comparison_names_what_differs_and_shows_no_number(pool: PgPool) {
+    let app = app(&pool, Arc::new(InMemoryStorage::default())).await;
+    let workspace_id = Uuid::now_v7();
+    let manager = actor(workspace_id, MANAGER);
+    let ana = insert_full(&pool, workspace_id).await;
+    let other = ContactData {
+        document: Some(Document::parse(DocumentType::Cpf, "11144477735").unwrap()),
+        rg: Some(Rg::parse("7654367").unwrap()),
+        ..full_contact_data()
+    };
+    let other = Contact::new(workspace_id, other, clock::now()).unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    contacts::insert(&mut conn, &encryption(), &other, None)
+        .await
+        .unwrap();
+    drop(conn);
+    let uri = format!("/contacts/{}/merge-comparison", ana.id());
+    let body =
+        |version: i64| json!({ "version": 1, "other_id": other.id(), "other_version": version });
+
+    let (status, compared) = send(&app, &manager, "POST", &uri, body(1)).await;
+
+    assert_eq!(status, 200, "{compared}");
+    assert_eq!(
+        compared,
+        json!({ "data": { "different": ["document", "rg"] } })
+    );
+    let without_documents = actor(workspace_id, &["customer:write", "customer:manage"]);
+    let stranger = actor(Uuid::now_v7(), MANAGER);
+    for (who, version, expected) in [
+        (&manager, 9, 409),
+        (&without_documents, 1, 403),
+        (&stranger, 1, 404),
+    ] {
+        let (status, _) = send(&app, who, "POST", &uri, body(version)).await;
+        assert_eq!(status, expected);
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn a_form_opened_before_the_erasure_cannot_write_the_text_back(pool: PgPool) {
     let app = app(&pool, Arc::new(InMemoryStorage::default())).await;
     let workspace_id = Uuid::now_v7();
@@ -228,7 +279,10 @@ async fn a_form_opened_before_the_erasure_cannot_write_the_text_back(pool: PgPoo
     let anonymize = format!("/contacts/{}/anonymize", ana.id());
     let (status, preview) = send(&app, &manager, "GET", &anonymize, json!({})).await;
     assert_eq!(status, 200);
-    assert_eq!(preview["data"], json!({ "deals_with_other_people": [] }));
+    assert_eq!(
+        preview["data"],
+        json!({ "deals_with_other_people": [], "contest_until": null })
+    );
     let name = json!({ "name": ana.data().name });
     assert_eq!(send(&app, &manager, "POST", &anonymize, name).await.0, 204);
 
@@ -321,7 +375,9 @@ async fn a_customer_removed_from_the_list_is_found_exported_and_erased(pool: PgP
     assert_eq!(shown["id"], json!(ana.id()));
     let last = &whatsapp[whatsapp.len() - 4..];
     assert_eq!(shown["whatsapp_last_digits"], last);
-    assert_eq!(shown.as_object().unwrap().len(), 4, "nothing else is shown");
+    assert_eq!(shown.as_object().unwrap().len(), 6, "nothing else is shown");
+    assert_eq!(shown["takes_a_request"], false);
+    assert_eq!(shown["has_open_request"], false);
     let ana_name = json!(ana.data().name);
     let only_ana = (vec![ana_name.clone()], json!(1));
     let whole = format!("?text={}", whatsapp.trim_start_matches('+'));
