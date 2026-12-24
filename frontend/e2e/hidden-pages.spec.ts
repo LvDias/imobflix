@@ -957,3 +957,130 @@ test.describe("what was typed is there after more minutes than the cache keeps",
     });
   }
 });
+
+test.describe("a customer that this tab already knows to be gone does not come back", () => {
+  const typed = "Texto digitado";
+  const failure = { status: 500, json: { error: { code: "internal", field: null, message: "x" } } };
+  const gone = { status: 404, json: { error: { code: "not_found", field: null, message: "x" } } };
+  const never = new Promise<undefined>(() => {});
+  const bia = `contacts/${uuid("b1")}`;
+  const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first().click();
+  const open = async (page: Page, name: string) => {
+    await page.getByRole("link", { name }).filter({ visible: true }).first().click();
+    await expect(title(page, name)).toBeVisible();
+  };
+  const goTo = async (page: Page, name: string) => {
+    await page.getByRole("link", { name, exact: true }).filter({ visible: true }).first().click();
+    await expect(title(page, name)).toBeVisible();
+  };
+  async function expectNothingOf(page: Page, name: string) {
+    await expect(title(page, name)).toHaveCount(0);
+    await expect(page.locator("#contato").filter({ visible: true })).toHaveCount(0);
+    const isTyped = (text: string) => [...document.querySelectorAll("input")].some(({ value }) => value === text);
+    expect(await page.evaluate(isTyped, typed)).toBe(false);
+  }
+
+  test("removed here, and back with no network", async ({ page, context }) => {
+    let isRemoved = false;
+    await serve(page, {
+      special: (path, method) => {
+        if (path === bia && isRemoved) return never;
+        if (path !== bia || method !== "DELETE") return;
+        isRemoved = true;
+        return { json: { data: contact("b1", "Bia Teste") } };
+      },
+    });
+    await page.goto("/clientes");
+    await open(page, "Bia Teste");
+    await goTo(page, "Negócios");
+    await goTo(page, "Clientes");
+    await open(page, "Bia Teste");
+    await press(page, "Remover cliente");
+    await press(page, "Remover");
+    await expect(title(page, "Clientes")).toBeVisible();
+    await context.setOffline(true);
+    await page.evaluate(() => history.go(-3));
+    await expect(page).toHaveURL(new RegExp(uuid("b1")));
+    await page.waitForTimeout(500);
+    await expectNothingOf(page, "Bia Teste");
+  });
+
+  test("handed over from here, and back with no network", async ({ page, context }) => {
+    const accepted = Promise.withResolvers<void>();
+    let isAccepted = false;
+    await serve(page, {
+      contacts: [contact("b1", "Bia Teste", request("pedido-1")), contact("b2", "Leo Teste")],
+      special: async (path, method) => {
+        if (path === bia && isAccepted) return never;
+        if (method !== "POST" || path !== "ownership-requests/pedido-1/accept") return;
+        await accepted.promise;
+        isAccepted = true;
+        return { status: 204 };
+      },
+    });
+    await page.goto("/clientes");
+    await open(page, "Bia Teste");
+    await press(page, "Aceitar");
+    await press(page, "Aceitar pedido");
+    await goTo(page, "Clientes");
+    accepted.resolve();
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
+    await context.setOffline(true);
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(uuid("b1")));
+    await page.waitForTimeout(500);
+    await expectNothingOf(page, "Bia Teste");
+  });
+
+  test("another page was told that the customer is gone, and this one fails to read", async ({ page }) => {
+    let answer: Reply;
+    const closed = { id: uuid("f3"), kind: "closed", name: "Fechado" };
+    const special: Special = (path, method) => {
+      if (path === "stages" && method === "GET") return { json: { data: [...stages, closed] } };
+      if (path === bia && method === "GET") return answer;
+      const missing = { deal: [], contacts: [{ contact_id: uuid("b1"), name: "Bia Teste", fields: ["document"] }] };
+      if (path === `deals/${uuid("d1")}`) return { json: { data: { ...deal("d1", "Bia Teste"), missing } } };
+    };
+    await serve(page, { reader: ana, special });
+    await page.goto("/clientes");
+    await open(page, "Bia Teste");
+    await press(page, "Editar Contato");
+    await page.getByRole("dialog").getByLabel("Nome", { exact: true }).fill(typed);
+    await page.goBack();
+    await expect(title(page, "Clientes")).toBeVisible();
+    await goTo(page, "Negócios");
+    await open(page, "Bia Teste");
+    const refused = page.waitForResponse((response) => response.url().endsWith(bia) && response.status() === 404);
+    answer = gone;
+    await press(page, "Fechar negócio");
+    await refused;
+    answer = failure;
+    const failed = page.waitForResponse((response) => response.url().endsWith(bia) && response.status() === 500);
+    await press(page, "Tentar novamente");
+    await failed;
+    await page.keyboard.press("Escape");
+    await goTo(page, "Clientes");
+    await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(new RegExp(uuid("b1")));
+    await page.waitForTimeout(500);
+    await expectNothingOf(page, "Bia Teste");
+  });
+
+  test("the history of the customer is gone, and the record fails to read", async ({ page }) => {
+    let isGone = false;
+    await serve(page, {
+      special: (path) => (!isGone ? undefined : path === bia ? failure : path === `${bia}/timeline` ? gone : undefined),
+    });
+    await page.goto("/clientes");
+    await open(page, "Bia Teste");
+    await press(page, "Editar Contato");
+    await page.getByRole("dialog").getByLabel("Nome", { exact: true }).fill(typed);
+    await page.goBack();
+    await expect(title(page, "Clientes")).toBeVisible();
+    isGone = true;
+    await page.goForward();
+    await expect(title(page, "Não encontramos este cliente")).toBeFocused();
+    await expectNothingOf(page, "Bia Teste");
+    await expect(page.locator("[data-sonner-toast]").filter({ hasText: "O que você digitou não foi salvo." })).toHaveCount(1);
+  });
+});

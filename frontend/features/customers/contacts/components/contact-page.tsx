@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { BackLink } from "@/components/shared/back-link";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -238,7 +238,13 @@ function Privacy({
   const router = useRouter();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [failure, setFailure] = useState<Error>();
-  const { remove } = useContactWrites();
+  const { remove, forget } = useContactWrites();
+  const isRemoved = useRef(false);
+  // The page keeps the customer until the list takes its place, and nothing after that: the history may come back here.
+  const leave = useEffectEvent(() => {
+    if (isRemoved.current) forget(contact.id);
+  });
+  useLayoutEffect(() => () => leave(), []);
   const canManage = useCanManagePrivacy();
   const { canRead: readsProperties } = usePropertyAccess();
   const { ofSomeoneElse } = useBroughtBySomeoneElse(contact.origin?.owner_id, canManage);
@@ -253,6 +259,7 @@ function Privacy({
         return;
       }
     }
+    isRemoved.current = true;
     toast.success("Cliente removido.");
     router.replace("/clientes");
   }

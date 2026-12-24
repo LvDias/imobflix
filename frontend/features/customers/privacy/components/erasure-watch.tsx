@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { showNotice } from "@/components/shared/lasting-notice";
 import { useUnsavedText } from "@/components/shared/use-unsaved-text";
 import { replaceDocument } from "@/lib/session";
+import { forgetRefused } from "@/features/customers/shared/api/forget-refused";
 import { dropPersonalData, mustReload, onErasure, rememberShown, replaceWithoutAsking, type Erasure, type ErasureNotice } from "@/features/customers/shared/api/erasure";
 
 const reopen = (notice?: ErasureNotice) => replaceDocument(window.location.pathname + window.location.search, notice);
@@ -35,6 +36,7 @@ export function ErasureWatch({ children }: { children: React.ReactNode }) {
     if (notice) showNotice(notice);
   });
   useEffect(() => rememberShown(queryClient, shown), [queryClient, shown]);
+  useEffect(() => forgetRefused(queryClient), [queryClient]);
   useEffect(() => onErasure((erasure, notice) => forget(erasure, notice)), []);
   useEffect(() => {
     if (leaving) reopen();

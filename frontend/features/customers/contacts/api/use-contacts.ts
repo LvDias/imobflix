@@ -113,6 +113,11 @@ export function useContactWrites() {
         predicate: ({ queryKey }) => !queryKey.includes(id),
       });
     },
+    forget: (id: string) =>
+      queryClient.removeQueries({
+        queryKey: ["customers"],
+        predicate: ({ queryKey }) => JSON.stringify(queryKey).includes(id),
+      }),
     async reload(id: string) {
       const queryKey = contactKey(id);
       await queryClient.refetchQueries({ queryKey }, { throwOnError: true });
