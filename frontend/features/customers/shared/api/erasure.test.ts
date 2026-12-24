@@ -1,0 +1,31 @@
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { describe, expect, it, vi } from "vitest";
+import { dropPersonalData, type Erasure } from "./erasure";
+
+const personal = [
+  ["customers", "contacts"],
+  ["properties", "list"],
+  ["finance", "commissions", "all", 1],
+];
+
+describe.each<Erasure["reason"]>(["merged", "anonymized", "delivered"])("after an erasure (%s)", (reason) => {
+  it.each(personal)("forgets what no page shows: %s", (...queryKey) => {
+    const client = new QueryClient();
+    client.setQueryData(queryKey, [{ name: "Bia Inventada" }]);
+    client.setQueryData(["finance", "books"], []);
+    dropPersonalData(client, reason);
+    expect(client.getQueryData(queryKey)).toBeUndefined();
+    expect(client.getQueryData(["finance", "books"])).toEqual([]);
+  });
+
+  it.each(personal)("reads again what a page shows: %s", async (...queryKey) => {
+    const client = new QueryClient();
+    const queryFn = vi.fn(() => Promise.resolve([{ name: "Pessoa removida" }]));
+    client.setQueryData(queryKey, [{ name: "Bia Inventada" }]);
+    const stop = new QueryObserver(client, { queryKey, queryFn, staleTime: Infinity }).subscribe(() => {});
+    expect(queryFn).not.toHaveBeenCalled();
+    dropPersonalData(client, reason);
+    await vi.waitFor(() => expect(client.getQueryData(queryKey)).toEqual([{ name: "Pessoa removida" }]));
+    stop();
+  });
+});
