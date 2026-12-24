@@ -1,0 +1,807 @@
+# Decisions
+
+Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
+
+## 2026-12-23 — Chat with Claude: stored conversations while the server has no chat
+
+**Decided by the Maestro; Luan may revisit:**
+
+- **For now every route of the chat answers 404** without the key, or for an account out of the list, also the ones that list, read and erase conversations. Only one account, with invented data, uses it.
+- **Before the first real account, a person lists, reads and erases their own conversations in both cases.** Why: whoever stored texts must be able to read and erase them at any time, even after the server closes the chat. Every other route keeps the 404.
+## 2026-12-23 — Properties and the captor
+
+Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:**
+
+- **Properties of an agency (P3) are a condition to turn agencies on,** besides T6, the legal review and his GO.
+- **The owner of a property is a customer record,** not a second registry, so CPF, RG, export and anonymization follow the rules that exist.
+- **P1 is only for individual accounts,** and is built in three parts. P1a, without owner and deal, starts now, off by configuration until P1b.
+- **The registry number is protected like a CPF:** with it anyone can get the owner's data at the registry office.
+- **Anonymizing the only owner erases almost everything about the property;** with another owner, the property stays as it is without that person. [confirmar]
+
+## 2026-12-23 — Rule of the agency (T4)
+
+**Assumed by the Maestro; Luan may revisit:**
+
+- **T4 goes out in two deliveries.** T4a (the rule, the deadline, the acceptances and the new index) keeps `members_user_key`. T4b drops it, and is merged only after Luan says that `main` was published and which commit is in production.
+- **The new index is `(user_id, workspace_id)`,** not the reverse: the rule is the same, and every request looks up the memberships of a person.
+- **Each acceptance is a row of `auth.rule_acceptances`,** never changed or erased. Accepting a new deadline keeps the proof of the one before.
+- **A new deadline also holds for invitations already sent** and not yet accepted. If it changed after the person opened the page, the acceptance is refused and the page shows the new number.
+
+**For whoever writes the legal texts, before agencies are turned on:** the whole text of version 1, whether ticking the box is enough, and what to keep as proof. [confirmar]
+
+Taken by the developer of the task; reversible:
+
+- **An agency without a deadline takes nobody in** until the owner sets one. The API never assumes 90.
+- **Any member of an agency reads its rule;** only the owner changes the deadline.
+
+## 2026-12-23 — Agencies, team and new look
+
+Spec: `docs/product/accounts-and-team.md`.
+
+**Said directly by Luan:** the request for agencies and for the new palette may be published, merged into `main` when the tests and the reviews pass, and change the recorded rules of the project. This replaces "Target user is the individual broker, not agencies" (Phase 1 GO). The deploy stays with him.
+
+**Answered by Luan, relayed to the Maestro:**
+
+- **The colors are approved:** black, white and gold, in place of the teal.
+- **The customer follows the origin,** marked at registration: whoever the broker brought leaves with the broker; whoever the agency delivered stays. Changing the origin needs both sides to accept.
+- **The broker takes the CPF, RG, address and files** of their own customers when leaving, besides contact and history. Without them the procedure is delayed, which can harm the customer.
+- **The agency's copy is erased after 30 days,** keeping only what a closed deal requires. The erasure starts turned off and is only turned on after T6 passes its review.
+
+**Assumed by the Maestro; Luan may revisit** (numbers of the questions at the end of the spec):
+
+- **Deals held at a departure** (1, 2): only those in which the broker recorded a proposal or reached Documentação, for 90 days, a number the owner can set from 1 to 180.
+- **Customers waiting for a broker without an individual account** (8): 90 days, with notices by e-mail. T6 is not turned on before he answers.
+- **What goes with the broker** (9): only what the broker recorded; birth date, marital status and profession follow the same rule; the contract always stays; if the agency changed one of these data in the 30 days before the departure, the broker's value goes, with a warning.
+- **Requests for erasure that involve the broker** (11): 5 days to contest, 10 to attach the written request, 10 for a broker who already left. [confirmar]
+- **The sign-ins of an assistant leave the audit of the broker** they work for (12) and go to a record that only the assistant sees.
+- **A broker of an agency sees only their own customers and deals;** owner and admin see all.
+- **"Cadastro repetido" compares only the CPF or CNPJ.** The same WhatsApp counts only in the review of who brought each customer, because families share it.
+- The other recommendations (3 to 7) and the order of the tasks.
+- **Segurança opens without an active account,** with everything below it and nothing else: who sees a sign-in they do not recognise must be able to change the password. Profile and the rest stay closed.
+- **A stopped page is also dropped by a merge in another tab,** not only by an anonymization, and the text not yet copied is lost: rare, and it fails to the safe side. The same happens when either was announced less than one second before the page stopped, because the screen may not have forgotten the customer yet.
+
+**Criteria that change,** corrected in the phase files:
+
+| Criterion | Becomes |
+|---|---|
+| Phase 1, 45 | A person may belong to several workspaces, from T4 on |
+| Phase 1, 59 | The events of the person go to a record of their own, from T3.1 on |
+| Phase 2, 4 | In an agency, the same CPF or CNPJ may exist once per side |
+| Phase 2, 75 | In an agency, a broker sees only their own deals |
+
+The table "What changes in approved criteria" of the spec has the others, which apply when the task of each one is delivered.
+
+**Agencies stay off** (`AGENCY_CREATION_ENABLED`) until T6 is delivered, the legal review is read and Luan gives the GO. This is an exception to "Legal confirmations do not block the deploy" (2026-12-22): the code can be deployed, turned off.
+
+## 2026-12-23 — Record of the person (T3.1)
+
+**Assumed by the Maestro; Luan may revisit:**
+
+- **The entries already in the audit stay visible to the owner and admins,** neither copied nor erased. From this version on, the events of the person stay only with them, and the screen says so.
+- **The marketing consent enters the record too.** Its proof stays where it was, in `auth.users`.
+
+**For whoever writes the legal texts; the answer is a condition of the deploy of T4, not of T3.1:**
+
+- **For how long the record is kept.** The period is a setting, `PERSON_EVENT_RETENTION_DAYS`, empty for now: nothing is erased. A value under 180 days is refused, so that a typing mistake erases nothing: 180 is our reading of article 15 of the Marco Civil. [confirmar]
+- **Whether the record is enough without the IP address,** which is not stored now. An IP not stored cannot be recovered later. [confirmar]
+
+Taken by the developer of the task; all reversible.
+
+- **The record holds no values and no names of fields:** "Perfil alterado", not which part of it. The bank data and the Pix key have an event of their own, because that is the change a person most needs to notice. The audit used to keep the names and masked values.
+- **Turning off the two-step verification through support** (`docs/ops/two-factor-reset.md`) writes in the record of the person, not in the audit.
+
+## 2026-12-23 — Phase 3, commissions screen (3W9)
+
+All reversible. frontend-dev.
+
+- **"Ver lançamentos" opens Lançamentos with `comissao` in the address,** in every date and without the period, because the installments may cover years. "Ver todos os lançamentos" goes back to the period.
+- **An amount or date the person edited stays** when the total or the date of the first installment changes. Another number of installments, or "Dividir igualmente", starts over. The date of "Parcela 1" and "Data da 1ª parcela" are always the same.
+- **The amount of an installment gets more width than its date,** instead of 164 px each, so that R$ 999.999.999,99 fits at 360 px.
+- **The fee percentage shows up to 4 decimals,** as in Negócios: it is what was agreed, not a calculated share.
+- **The sheet starts on the book of the address when it is a company one,** otherwise on the first.
+- **A confirmation answered as reopened or with a pending matter gets a warning,** not "Comissão confirmada." The same when the answer has another amount or book than the ones sent: the API keeps the first confirmation.
+
+## 2026-12-23 — Phase 3, commissions (3B10)
+
+- **A reopened deal with an installment linked to a transfer changes nothing and opens a pending matter,** even with nothing received. Cancelling one side would leave the other book counting it alone, and cancelling both would change a book the commission does not control. It is all or nothing: with one installment linked, none is cancelled. The pending matter has its own reason and does not reveal the other book. Assumed by the Maestro; Luan may review it.
+
+Taken by the developer of the task; all reversible.
+
+- **Parts that do not add up to the commission are refused by the API** until the request says that the person agreed.
+- **The entries are described as "Comissão: {imóvel}",** or by the closing date, and never by the buyer: people of the book may have no access to customers. Their payment method is "Outro", because the sheet does not ask for it.
+- **An installment the person cancelled or removed does not hold the reopening.** Only a received or a linked one does.
+- **A commission with a pending matter keeps its book from being removed,** or the matter would disappear with it.
+- **Confirming is safe to repeat for the same person.** Another person gets "Esta comissão já foi revisada."
+
+## 2026-12-23 — Phase 2, privacy (C8)
+
+**Assumed by the Maestro; Luan may revisit:**
+
+1. **The discarded record of a merge stays, removed, with `merged_into_id`,** and is anonymized together with the one that stayed, in the same transaction, however long the chain of merges. An export brings what was left of those records in a section of its own. The old link answers 404.
+2. **A deal is erased (description, contract link, reference, checklist, comments, files) only when nobody else is in it,** or when everybody else was already anonymized. **Known limit:** with another person in the deal, its description, comments, checklist, contract link and the files sent only to the deal stay, and may still mention or belong to who asked for the erasure. The API lists those deals (`GET /contacts/{id}/anonymize`) and the W7 screen shows them before confirming. If the other person leaves the deal later, the texts still stay. [confirmar] whether the notice is enough.
+3. **The 5 years of a closed deal (criterion 72) come before everything,** also when the deal came from a merged record, was removed later or was **reopened**: then they count from the last closing in the history. The history has the day the closing was registered, which can be later than the close date but never earlier, so the data may be kept a little longer, never less. Taking the person out of the reopened deal does not free the data either. [confirmar]
+4. **What stays after anonymizing has no personal value:** type of customer, first contact, source, legal basis, property and amounts of the deals, dates, and the proof of the consent (date, form, version of the text).
+5. **A removed deal is always erased, texts and files, even with another person in it,** after the 5 years. This may delete text that speaks of the other person; the list before confirming includes these deals.
+6. **The export includes what was removed and is still in the database,** marked `is_removed`: it is a copy of what exists.
+7. **Activities have a version,** sent back on every edit, so a form opened before the erasure cannot write the text back.
+8. **Audit records written before keep their masked values.** The record of the erasure has only ids, never the old name. The contact keeps its id, so the masked values can still be linked to the record. [confirmar]
+9. **A contact removed with "Remover" (criterion 11) keeps its data in the database** until an owner or admin anonymizes it, and the text of "Remover" says so. They find it in a list of removed customers, and export or anonymize it with the same rules. Nothing is erased by itself or by date, and nothing brings the record back. Approved by the Maestro on 2026-12-23; until then, whoever was removed could not be anonymized.
+
+Taken by the developer of the task; all reversible, except for what was already merged or erased:
+
+- **Only owner and admin, only on the web:** an MCP token never merges, exports or anonymizes. Exporting also needs `customer:document`, since CPF, CNPJ and RG go unmasked.
+- **At most 10 exports per person and hour.** Each one is audited as `revealed`.
+- **A merge fills the address and the RG with its issuer as a block:** when a line that both have differs, the one that stays is not touched, so two addresses are never mixed.
+- **A deal where everybody was anonymized takes no new comment, checklist item or file** until another person enters it.
+- **Two different CPF or CNPJ refuse the merge** (422 on `document`).
+- **The export leaves out the fee, the names of other people, the people in charge and authors.** With another person in the deal, it also leaves out the loss reason, the description, the contract link, the reference, the checklist and the comments, and says so in `has_other_people`.
+- **Open follow-ups of the anonymized person are removed;** the done ones stay without text.
+- **"Pode ser repetido" stays on the card after a merge,** until someone dismisses it.
+
+## 2026-12-23 — Phase 2, privacy screens (W7)
+
+All reversible. frontend-dev.
+
+- **Merging or anonymizing opens the next page as a new document,** and the other tabs of the same browser are told. On another device, the old data leaves the screen when the page asks the server again (on focus, for example).
+- **An anonymization reloads every tab of the browser that has shown the person,** also on an earlier page, because the browser keeps earlier pages hidden in the document with the name. A tab that has shown commissions, or a history with who joined or left a deal, reloads too: they carry a name, but not the id. So does a tab told of a merge and not reloaded since. Text not saved in that tab is lost: an anonymization is rare. A tab remembers only ids, in memory.
+- **The confirmation of a merge says "cadastro atual" and "outro cadastro",** with name, WhatsApp, e-mail and number of deals, because two records of one person often have the same name and WhatsApp.
+- **The comparison shows "Primeiro contato em",** not the registration date, which the API does not return.
+- **Two RGs with the same ending look the same in the comparison:** the screen only has the masked numbers. The one that stays is never changed. If only the other one has the issuer, the comparison says "Completado com o outro cadastro", but the API brings it only when the numbers are really the same.
+- **Anonymizing reloads every tab of the browser that shows the person,** and what was being typed there is lost. A merge reloads only a tab on the page of the discarded record; the others refresh and keep the text. If that refresh fails, they show the old data until the next one.
+- **Different CPF or CNPJ already show in the comparison** that the merge will be refused; the API decides.
+- **While a merge or an erasure is being sent, the sheet does not close:** it can no longer be cancelled.
+- **The address of the exported file is dropped 40 seconds after the download starts,** because Safari may read it only after asking the person.
+- **Who leaves the page while a merge or an erasure is sent is told what happened,** without the name of the customer: done, refused with the reason, or, when the answer is lost, that it could not be confirmed and where to check. In that last case the other tabs are not told: if it was done and nobody tries again, they keep the old data until they read it again.
+- **A cancelled export may still count in the limit of the hour and in the audit,** if the request had already arrived.
+- **The highlight "Pode ser repetido" on the board card is still missing** (`screens/phase-2-board.md`); the open card has the notice.
+
+## 2026-12-23 — Phase 2, closing screens (W4)
+
+All reversible. frontend-dev.
+
+- **Fechado and Perdido now take cards,** and "Fechar negócio" and "Reabrir" appear in the open card. This replaces what W2 and W3 decided while the sheets did not exist.
+- **"Faltam N itens para fechar" counts each empty or invalid field of the closing and each item of a person** (CPF or CNPJ, RG, address), as in the open card. The address is one item, whatever is missing in it.
+- **Only the empty parts of an address are asked for.** The complement, optional, comes along when the number is missing.
+- **The issuer of the RG is asked for but not required,** because the API does not require it.
+- **The field is called "Valor de venda em reais",** as the shared rule for money fields asks, since the "R$" is hidden from screen readers.
+- **The note about what gets locked is above the buttons,** not under them: the buttons stay fixed at the bottom of the sheet.
+- **When "Recarregar" shows a deal that was already closed or lost, the sheet closes** and says that someone else changed it.
+- **"Adicionar comprador" only finds registered customers.** A new one is registered in the open card, in "Adicionar participante".
+
+## 2026-12-22 — Luan's answers to the Maestro's questions
+
+- **Redemption of an investment:** a sixth group, Resgate, in this phase. It adds to the balance, stays outside Resultado and lowers the accumulated investments of its risk (Phase 3, criterion 95). Replaces F26. Decided by Luan.
+- **Legal confirmations do not block the deploy.** A16, A17 and the Resend transfer stay as recorded and are reviewed later, without waiting for a lawyer. Decided by Luan.
+- **A3 confirmed:** "Unir cadastros" stays, owner and admin only, cannot be undone, with a confirmation that lists what moves. Decided by Luan.
+- External setup (Resend, Evolution, EasyPanel proxy, off-server backup) and the machine load hook are with Luan.
+
+## 2026-12-23 — Phase 2, settings screens (W6)
+
+Taken by the developer of the task; all reversible.
+
+- **After a conflict the message is "Estes dados foram alterados em outro lugar. A lista já mostra a versão atual.",** because the lists reload by themselves and there is nothing left for the person to reload.
+- **The confirmation to remove a label also says how many customers and deals use it** (criterion 81).
+- **The ready HTML sends `consent_version` as a number,** as the published contract asks. The spec sent text, which the API refuses.
+- **Line breaks of the consent text become `<br>` in the ready HTML,** without blank lines, which some WordPress editors change.
+- **After creating, changing the key, or changing the text or the intent, the same sheet shows the code,** with a notice that takes the focus.
+- **The ready HTML only sends through its script:** the button starts disabled, or a site without the script would put personal data in the address. Raised by security-qa.
+- **The suggested consent asks for who uses the data and a contact,** and does not save with the words in brackets. The text still depends on whoever writes the legal texts.
+- **Site forms are cards at every width,** because four buttons and up to 10 addresses do not fit a table row.
+
+## 2026-12-22 — Phase 2, closing (C6)
+
+Taken by the developer of the task; all reversible.
+
+- **Anyone who works on customers can mark a deal as lost;** only who has `deal:close` closes and reopens.
+- **Full address is CEP, street, number, district, city and state.** The complement is optional. The issuer of the RG is not required.
+- **Only the typed fee is stored;** the other is always calculated from the sale value.
+- **Someone without `deal:close` can lower the value below the fee.** Refusing would reveal the fee. The closing checks it again.
+- **The contract link, the due date, the description and the people in charge can change in a closed deal.** The rest of what was agreed is locked.
+- **The reason text belongs only to "Outro",** and stays only in the history.
+- **A repeated closing answers 409,** without a second event: the page reloads and shows the closed deal.
+- **Days to close count from the first contact of the main customer.**
+
+## 2026-12-22 — Phase 2, site forms (C7)
+
+Taken by the developer of the task; all reversible.
+
+- **A submission does not count as movement of the deal.** There is no notice of a new lead (A12); counting it would take a stopped card out of "parados" with nobody having answered.
+- **Every submission leaves an entry in the timeline,** also the one that made the card, with the name the form had on the day.
+- **"Same intent" is the role in the deal:** buyer or co-buyer, or seller. Among several open deals, the last changed.
+- **Who already is a contact is never changed by the site,** not even an empty e-mail: anyone can type someone else's WhatsApp.
+- **The same answer for new, known, repeated, trapped and over the WhatsApp limit,** so that nobody uses the form to find out who is a customer.
+- **Accepted risk: response time.** A known person with an open deal takes fewer writes than a new one, so a patient script could guess who is a customer. The limits make it slow; storing after the answer would close it, at the cost of losing a lead on a failure nobody sees. Raised by security-qa, not blocking.
+- **Campaign and UTM are cut at 120 characters** instead of refused: the visitor cannot fix them.
+- **The page keeps only its address,** without what comes after `?` or `#`, which may carry personal data.
+- **Sites need https,** and `www` and no `www` are registered separately.
+- **A form is turned off, never removed:** its consent texts are the proof of what each person accepted. Old versions of the text stay valid, because the broker may take time to update the site.
+- **Only owner and admin see and manage forms** (`workspace:write`). Dismissing "Pode ser repetido" needs only `customer:write`, and is audited.
+- **The proxy needed no change:** the 16 KB limit and CORS are in the API, where the sites of each form are known.
+
+## 2026-12-22 — Phase 2, board (C2)
+
+Taken by the developer of the task; all reversible.
+
+- **A new card made for someone who wants to sell enters with the role `seller`,** as in the public form. Quick creation keeps `buyer` (A23).
+- **A new contact made by a card gets the source chosen for the card.**
+- **Moving never closes, loses or reopens.** Those need data or a reason and have their own routes (C6); the move answers 409 with what to do.
+- **What makes a deal "stopped" (A6):** calls, messages, visits, proposals, notes, stage changes and completed follow-ups count as movement. Changing value, people in charge or parties does not.
+- **A new participant who is not registered yet is saved first as a contact,** in a separate request, and stays registered if adding to the deal fails.
+- **Interests (leads) carry their own version,** so that editing one does not conflict with editing the deal. One from the site can be edited, except for its source.
+- **Saving the list of people in charge drops who already left the workspace;** until then they are only hidden. The history keeps both.
+- **Two administrators changing the stages at the same moment:** the second gets 409, whatever the change.
+
+## 2026-12-22 — Phase 2, labels and checklist (C5)
+
+Taken by the developer of the task; all reversible.
+
+- **A checklist item has up to 200 characters,** in one line. The spec does not say.
+- **Each checklist item has its own version,** so that two people ticking different items never conflict, and two editing the same one get 409. Changing only its place moves no version.
+- **Labels of a contact or a deal are saved as what enters and what leaves,** not as the whole list, so that two people never undo each other. It moves no version of the contact or the deal.
+- **Labels have no version:** the last save wins, and an omitted field stays. Two saves at the same instant give 409 to the second.
+- **The audit says that a label name or an item text changed, without the text,** because people write names there and audit records cannot be erased.
+- **"Desfazer" adds the item again,** as a new item with the same text, tick and place, as the screen spec says.
+- **The checklist does not count as movement** and is not in the deal history (A6 and criterion 40 do not list it).
+
+## 2026-12-22 — Phase 2, contacts (C1)
+
+Taken by the developer of the task, except the first; all reversible.
+
+- **A number that is both a mobile and a valid CPF** is searched as document or WhatsApp. Without `customer:document` only the WhatsApp is searched, and nothing tells that a document exists. Decided by the Maestro.
+- **The issuer of the RG follows the RG:** writing it needs `customer:document`.
+- **Matches never mention the document,** only WhatsApp, e-mail and name.
+- **Birthdays go from today to 30 days ahead,** without companies. Who was born on February 29 also turns a year older on the 28th in common years, so that the record and the agenda agree.
+- **Saving without changing anything** writes no version and no audit record.
+
+## 2026-12-22 — Phase 2, files (C4)
+
+Taken by the developer of the task; all reversible.
+
+- **The keys of the file kinds are the ones of the frontend** (`proof_of_address`, `proof_of_income`). The table changed, because nothing had written to it yet.
+- **The file name goes in a header, not in the address,** so that it does not reach a log.
+- **Opening a file is only for the web channel and limited to 60 per person per hour,** like the reveal of CPF and RG (30), and counted apart.
+- **Removing a file also erases its name,** because the screen promises that it is erased for good.
+- **The cleanup deletes unused files after 12 hours, every 6 hours,** so that even one failed attempt fits in the day of criterion 58.
+- **The proxy accepts bodies up to 21 MB** (it was 11 MB). Each route keeps its own limit in the API.
+- **Open:** a file sent only to a deal stays in the bucket after the deal is removed, out of reach.
+
+## 2026-12-22 — Phase 2, customers base (C0)
+
+Taken by the developer of the task; all reversible.
+
+- **The base also creates the tables of follow-ups, labels, checklist and files,** only as schema. The board and the contact list read them while their owners are still being built.
+- **A stage list is not paginated:** the board needs all of them and a workspace has at most 20.
+- **The seven first stages have no audit record.** Nobody chose them, and the public form creates them without an `Actor`.
+- **The audit of a contact says that the name changed, without the name,** because audit records cannot be erased and an anonymized person must not remain there.
+- **WhatsApp accepts the same numbers as the client:** Brazilian mobiles and landlines, and any E.164 number with a known country code.
+
+## 2026-12-22 — Phase 2, activities and follow-ups (C3)
+
+Taken by the developer of the task; all reversible. Contract in `docs/conventions/customers-activities.md`.
+
+- **The action of a follow-up has up to 200 characters,** in one line.
+- **A follow-up with a time is late once that minute passes,** on the board, in the agenda and on the screen alike.
+- **A removed deal takes its follow-ups and its timeline off the screens.** The rows stay in the database.
+- **The contact of a follow-up must take part in its deal,** so that the next action on a card is always about someone in it.
+- **Everyone with `customer:read` sees the follow-ups left by who is gone, without a person in charge,** in the list of all and in the record. Only owner and admin have the "Sem responsável" filter.
+- **Activities and follow-ups have no version:** the last save wins. Completing or removing happens only once, and the second attempt gets 409 or 404.
+
+## 2026-12-22 — Phase 2, agenda and Início (W5)
+
+Taken by the developer of the task; all reversible.
+
+- **When the filter "De quem" hides everything,** the agenda says "Nada encontrado com estes filtros" with "Limpar filtros", and keeps "Nenhum follow-up" for the person's own list.
+- **An address with someone who is no longer a member,** or with "Sem responsável" for who cannot manage, shows the person's own follow-ups.
+- **After the last item of a group is completed,** the group disappears and the focus goes to the list as a whole, not to a heading that is gone.
+- **"Comece pelo primeiro cliente" appears while there is no customer at all.**
+
+## 2026-12-22 — Phase 2, open card (W3)
+
+All reversible. frontend-dev.
+
+- **"← Negócios" goes back in the browser history** when the page before was the board or the list, so filters and scroll return. Otherwise, and in browsers without the Navigation API, it is a plain link to `/negocios`.
+- **"Fechar negócio" and "Reabrir" appear only when W4 brings its sheet.** Until then a closed deal shows its notice with no button, and "Mover para" lists only the stages a card can simply move to.
+- **"Pode ser repetido" waits for C7**, which adds the mark and the route.
+- **A missing document is "CPF" when the RG is also missing, and "CPF ou CNPJ" otherwise:** the API does not say whether the buyer is a company.
+- **Clearing the fee is allowed in the card.** It is only required to close (criterion 41).
+- **A change to the due date never sends the people in charge**, because the page does not show who left the workspace and would remove them.
+- **A comment is dated at the start of the current minute**, so that a clock a few seconds ahead is not refused as the future.
+- **A new customer stays registered when adding them to the deal fails**, and trying again uses the same record.
+- **The filter of the history is in the address** (`historico`), like the other filters.
+
+## 2026-12-22 — Phase 2, contacts screens (W1)
+
+Taken by the developer of the task; all reversible.
+
+- **Any text that looks like a whole or partly typed CPF or CNPJ stays out of the address,** not only a complete one: nine digits already give the rest away. A mobile number that is also a valid CPF stays out too. The API is not asked about unfinished numbers either, since the text goes in its address; the page asks for the whole number, or for the area code in parentheses when it is a phone.
+- **Known limits of that rule:** eleven digits with a 9 in the third place count as a mobile number even when they are a mistyped CPF, and a name stuck to a number ("Construtora7") counts as an unfinished CNPJ and is not searched.
+- **The same rule holds in the shared customer search** used by the follow-up form. Asked by the Maestro after a finding of the review.
+- **If the labels of a new customer fail to save,** the customer stays registered and the record opens with a warning. Nothing is sent twice.
+- **A search by document ignores the filters,** because the API takes none there, and the page says so.
+- **The role of the customer in each deal is read from the deal itself,** one request per deal shown (10 at a time): `GET /deals?contact_id=` does not return it.
+- **A document already in use shows who has it,** with a link that opens in a new tab, so that what was typed is not lost. Only for who can see documents.
+- **"Remover cliente" is in "Dados e privacidade",** the last section, where the actions of W7 will be.
+- **A revealed number is hidden again after any change to the documents.**
+
+## 2026-12-23 — E2E on the real stack in CI
+
+- **`make e2e-stack` runs on GitHub on push to `main`, nightly and on demand, never on PRs.** Maestro. It adds to "CI on GitHub Actions, pull requests only" (2026-12-21). It is not a required check. It uses no secret, only the public development values of `.env.example`.
+
+## 2026-12-23 — Backend job in parallel parts in CI
+
+- **`backend` is now the result of `backend-checks` (format, clippy, cargo-deny) and three `backend-tests` parts:** `app`, `customers` with `finance`, and every other crate. Maestro. The single job took 7 to 10 minutes. A new crate falls into the last part by itself.
+- **The CI also runs on push to `main` when the backend changes,** which replaces "pull requests only" (2026-12-21): the repository is public, so the minutes are free. Only `main` saves the Rust cache. Before, each pull request saved its own 520 MB, which no other could read, and its first run compiled everything.
+- **The Postgres of the CI does not wait for the disk** (`fsync=off`), because its data is thrown away. Never copy this to another environment.
+
+## 2026-12-23 — Simulated E2E in three parts in CI
+
+- **The simulated E2E runs in three parallel parts on PRs, each with its own build.** Maestro. One job reached its 20-minute limit with every test green. The build takes about 30 s, less trouble than handing it over between jobs. Lint, types, unit tests and audit are in `frontend-checks`.
+- **The job `frontend` only sums up:** it is green when `frontend-checks` and every part are green. It is the name to look at before a merge.
+
+## 2026-12-22 — Phase 2, board (W2)
+
+Taken by the developer of the task; all reversible.
+
+- **Fechado and Perdido do not take a card yet.** The screens to close, lose and reopen are of W4; until then these stages refuse the drop and are absent from "Mover para".
+- **By keyboard the card stays where it is until dropped,** with an outline, and a gap with the customer's name shows where it goes. The focus never leaves the handle.
+- **Entering another column by keyboard starts at its first position,** and coming back returns to the original one.
+- **Dragging uses pointer events, with no new dependency.** The native drag of the browser does not work on touch screens and gives no control over the gap.
+- **"Buscar por cliente" refuses a CPF or CNPJ, also half typed:** the search is only by name, and the number would go to the address.
+- **A name of a person, label or stage that no longer exists in the address is ignored,** as if there were no filter.
+- **The column that refuses the card loses its 60% opacity while it is the destination,** so that "Não aceita este cartão." is readable; the other refusing columns stay faded.
+- **"Mover para" waits for the answer before closing,** and says "Negócio de {cliente} movido para {etapa}." in a toast, because at 360 px the card leaves the screen.
+
+## 2026-12-22 — Phase 2 spec
+
+### Assumed by Maestro (Luan may revisit)
+
+Recommendations of the PO for what the brief leaves open. All reversible. Details in `docs/product/phase-2.md`.
+
+- **A1. Every card is a deal and starts from a lead.** Leads have no list of their own: they are the cards in Novo, also for "Quero vender".
+- **A2. WhatsApp and e-mail can repeat between contacts**, because couples share them. CPF and CNPJ cannot. The system shows likely matches and the user decides.
+- **A3. "Unir cadastros" exists from this phase**, for owner and admin. Without it, a duplicate found late would have no way out. It cannot be undone.
+- **A4. Sources:** the five of the brief plus Site and Outro.
+- **A5. Funnel:** at most 20 stages; a stage is removed only when empty.
+- **A6. A deal is "stopped" after 7 days** without activity, stage change or completed follow-up. In configuration.
+- **A7. A deal accepts several people in charge.** The brief says "responsável" on the card and "responsáveis" inside it.
+- **A8. Sellers' documents and the contract file are not required to close.** Property title, sale value, fee and close date are.
+- **A9. The fee accepts amount or percentage; the amount in cents rules.** Zero is accepted when typed and creates no commission.
+- **A10. A closed deal can be reopened, with a reason,** by whoever can close it. Closed data is locked until then, so that finance never disagrees with the deal.
+- **A11. Loss reasons are a fixed list:** Preço, Crédito não aprovado, Comprou com outra pessoa, Desistiu, Sem resposta, Outro.
+- **A12. No e-mail notices from customers yet,** neither for follow-ups nor for a new lead. They appear on Início, agenda and board.
+- **A13. Files:** PDF, JPG, PNG or WebP, 20 MB, 50 per contact or deal.
+- **A14. A site lead with a known WhatsApp joins the existing contact** without changing its data, and joins the open deal of the same intent. With several matches it creates a new contact marked "Pode ser repetido".
+- **A15. Site form limits:** 5 per IP per hour, 3 per WhatsApp per form per day, 200 per form per day. In configuration. No CAPTCHA.
+- **A16. Legal basis (LGPD):** consent for form leads, pre-contract procedures by default for contacts registered by the user, legitimate interest as an option. **[confirmar]** with whoever writes the legal texts.
+- **A17. A contact in a closed deal cannot be anonymized for 5 years.** **[confirmar]** against Lei 9.613/98 and the COFECI rules before the deploy.
+- **A18. Permissions:** the assistant works on customers and deals but sees neither documents nor the fee; the finance role sees no customers; only owner and admin merge, export, anonymize and change the funnel and the forms.
+- **A19. Everyone with access to customers sees every deal of the workspace.**
+- **A20. `deal.closed` and `deal.reopened` are the only contract between customers and finance,** keyed by `closing_id`. The outbox dispatcher takes only event types that have a consumer, so closings made before Phase 3 wait for it.
+- **A21. Site forms come as ready HTML to paste into the site.** Imobflix hosts no form page.
+- **A22. Início starts in this phase** with follow-ups, stopped deals and birthdays; each later module adds its own block.
+- **A23. Quick creation assumes the person wants to buy;** the role changes in the card. A deal always keeps at least one participant.
+- **A24. Labels:** 8 fixed colors, names up to 40 characters, 50 per workspace, managed by whoever works on customers.
+- **A25. Closed and lost deals are never "late" or "stopped",** and a lost deal goes back to an open stage before closing.
+- **A26. Customer names stay out of page titles and exported file names,** and a CPF or CNPJ typed in the search stays out of addresses and logs, because both remain in browser history. Site addresses of a form are https only.
+
+## 2026-12-22 — Phase 3 spec
+
+**Assumed by Maestro (Luan may revisit).** Recommendations of the PO for points the brief leaves open, taken because Luan asked not to be waited for. All reversible before the real data comes in (Phase 5). Criteria in `docs/product/phase-3.md`.
+
+- **F1. Only Cancelado stays out of the totals.** Efetivado and Aguardando both count, because rule 2 excludes only Cancelado and rule 9 says "efetivados" when it means them. Screens always show the settled part too.
+- **F2. The month is that of the entry's date.** A card purchase counts in the month of the purchase, and paying the invoice moves nothing.
+- **F3. Access per book.** `finance:access` opens the area; the owner opens each book to each person, with reading and writing together. A new book starts with the owner alone. Only the owner (`finance:manage`) creates books. Someone who loses and regains `finance:access` finds the books they had.
+- **F4. Audit records of finance are visible only to the owner.** An admin has `audit:read` but may not have finance access, and would read personal amounts there.
+- **F5. The two sides of a transfer.** Withdrawal: Retiradas dos sócios in PJ, Outras receitas in PF. Contribution: Empresa (Gasto) in PF, Aportes dos sócios in PJ. Both can be changed. Pró-labore is a transfer from Pessoas to Trabalho.
+- **F6. Company expense paid with personal money** creates the expense and the contribution, as in rule 6; choosing the personal book also creates the expense there, so it is not typed twice.
+- **F7. Who sees only one side of a transfer** sees neither the other book's name nor its category, and cannot change it.
+- **F8. Splitting in installments** is offered for any entry, not only the commission: leftover cents go to the first, and day 31 becomes the last day of shorter months. Removing one part can also remove the next ones still pending.
+- **F9. Invoices.** The closing day belongs to the invoice that closes; the invoice has the name of the month it is due; an entry can be moved to a neighbouring invoice. Only full payment and only after the closing; what was left unpaid becomes a card debt by hand. Paying that debt later, only the interest is an expense, because the purchases already counted.
+- **F10. Ended charge.** Ending freezes the late amount, takes it out of the totals and keeps it visible under Encerradas. There is no reopening.
+- **F11. Paying a charge** creates the expense and moves one cycle, the oldest first. The last payment can be undone.
+- **F12. Notices** go by e-mail and on screen (brief, assumption 4): one e-mail per person per day from 8:00, without amounts, to the person in charge or, if they lost access to the book, to the owner.
+- **F13. Budgets** exist only for categories of Gasto and hold until changed. Exactly 100% is "Atenção"; the excess starts above it. Percentages are cut to one decimal place, never rounded up.
+- **F14. Reserve goal** = months × average of the last 12 complete months, or of the months since the book's first expense. Expenses only.
+- **F15. Risk is a field of the investment category**, so renaming "Baixo risco" does not break the reserve.
+- **F16. Loan.** The next installment is one month away in the present value. Paying one creates the expense and counts the installment.
+- **F17. Payoff plan.** Ties go to the lowest balance. Payments of settled debts pass to the next one, with and without the extra, so the saving measures only the extra. Limit of 600 months.
+- **F18. Net worth** uses settled investments, loans and card debts. Open invoices stay out and the screen says so. One book at a time.
+- **F19. Reconciliation** suggests equal amounts up to 5 days apart and never pairs alone.
+- **F20. Import** covers bank accounts only, up to 5 MB and 5,000 lines. Everything enters as Efetivado and needs a category. The same amount and direction up to 3 days apart "looks repeated" and starts unselected. The file is not stored; the preview lasts 24 hours.
+- **F21. Commission to review** counts nowhere until confirmed. Confirming chooses the book, category and installments, so a closing works even without a company book.
+- **F22. Deal reopened.** Not confirmed: closed. Confirmed with nothing received: its entries are cancelled. With something received: a pending matter for the person, with no automatic reversal, like the affiliate commission in the brief. What the system does alone on an event has no `Actor`, so it is dated in the commission itself; the audit record of who reopened is that of the deal.
+- **F23. The buyer's name** on a commission needs `customer:read`, which the Financeiro role does not have. Contract of `deal.closed` and `deal.reopened` agreed with the Phase 2 PO.
+- **F24. No account or card numbers.** Only the last 4 digits, optional, so there is no bank data to encrypt.
+- **F25. Opening balance** of a year is typed or, if not, the accumulated of the previous December. Investments made before using Imobflix enter as entries of an earlier year, with the opening balance of the first year typed so that they do not lower it.
+- **F26. (Replaced on 2026-12-22 by Luan: Resgate group, Phase 3 criterion 95.) No redemption of investments in this phase.** The brief has no rule for it; it is question 1 of the spec, to be decided before the import of Phase 5.
+- **F27. Starting categories of Resgate,** one per risk, in PJ and PF: "Resgate de alto risco", "Resgate de médio risco" and "Resgate de baixo risco". Without them a new book has no category for its first redemption. The names differ from those of Investimento because active names are unique in a book. Accepted by the Maestro on 2026-12-22.
+- **F28. A redemption carries only the amount invested; the yield is a Receita,** so the gain enters Resultado. In this phase a statement line that joins the two stays out of the import and is entered by hand, with a warning on the screen. Accepted by the Maestro on 2026-12-22.
+- **Books and lists (3B1), all reversible.** backend-dev.
+  - Giving `finance:access` back returns the books the person had, as F3 says. The owner can see which ones before giving it. Saving who sees a book clears whoever is not on the list, also who has no finance access at that moment, so "Só você" stays true later.
+  - Name and access of a book are saved together, with one version, as in the screen's single button.
+  - A subcategory never changes category (422): the person removes it and creates another. A change made while an entry is being saved would leave the entry with a subcategory of another category.
+  - Removing a category takes its subcategories out of the choices too.
+  - The old days of a card are kept only if it already has an entry: with none there is no closed invoice to protect, and a typing mistake in a new card would stay forever in past invoices.
+  - Book names may repeat; a repeated request to create a book gives the same one, by the id of the action.
+  - The audit says that the bank and the last 4 digits of an account or card changed, not what they are.
+
+- **Invoices (3B4), all reversible.** backend-dev.
+  - An invoice is identified by its closing date. The month of the due date is only its name, because two invoices can be due in the same month (closing 30 and due 31, in February and March).
+  - When the days of a card change, the open invoice runs until the next closing by the new days. It never closes on a date already past.
+  - An entry moves at most one invoice away from the one of its date, and can go back. Changing its date or card later forgets the move for good. Changing the days of the card may forget it too, but only while that invoice is still open; the person can move the entry again.
+  - The payment date cannot be in the future. A payment already made before the closing can be recorded with its real date, after the closing.
+  - An invoice that closed with nothing in it has no state.
+  - Two payments of the same invoice are undone one at a time.
+  - The payment settles an entry paired with another book even for who does not open that book: only the side of the card changes.
+  - The entries of an invoice come all at once, without pages, because it is paid as a whole.
+- **Transfers and reconciliation (3B3), all reversible.** backend-dev.
+  - An expense paid with personal money without the personal book waits in Conciliação as a contribution without a pair, as the screen says. Pairing it later adds the personal side to the same transfer.
+  - "Desfazer par" on it separates only the personal side: the expense and the contribution of the company stay together.
+  - Undoing a pair gives each entry back the normal visibility of its book, description included: who opens the book may see what is in it. Assumed by the Maestro on 2026-12-22.
+  - Pairing keeps the date and also the status of each side until someone edits the transfer. It accepts an entry of a card, a charge or a loan, as criterion 67 lists only the groups; then changing or removing the transfer waits for the pair to be undone.
+  - A new transfer never uses a card: its method is Transferência, and Outro in an expense paid with personal money, because the form does not ask. A purchase on the personal card is entered in the PF and paired.
+  - When a transfer with an entry of a card becomes Efetivado, that entry stays Aguardando: only its invoice settles it.
+  - A withdrawal paired with any other book counts as paired, not only with the one chosen on the screen. If the person cannot open that book, nothing of it appears.
+  - Up to 20 suggestions per entry, nearest date first.
+  - Known limit: no test creates more than 20 candidates to check that cut.
+  - Known limit: a double tap on "Criar o lado que falta" may answer the second request with 409 "Este lançamento já tem par." instead of the transfer just created; nothing is duplicated.
+  - Known limit: an error in `description` or `note` of `PUT /finance/transfers/{id}` does not say which side it belongs to; 3W2 takes it into account.
+
+### Finance base (3B), all reversible. backend-dev.
+
+- Access to a book belongs to the membership, not to the user, so an invitation after a removal starts from zero without finance listening to `auth`.
+- The group is stored in the entry too, tied to the category by a foreign key. The database itself then refuses to change the group of a category in use; an entry already removed counts as use.
+- A new entry on something removed a moment before gets 409, instead of entering a removed card or book.
+- A payment of an invoice cannot be undone after its card was removed: the entries would wait on a card that is no longer there (criterion 14).
+- The id of an action belongs to who sent it and to the kind of action, and is kept without an expiry date: one small row per creation.
+- An entry has a date from 1900 to 2199, a description of up to 200 characters, "(1/N)" included, and a note of up to 2,000. Names have up to 60. A monthly rate goes from 0 to 100% with 4 places.
+- The audit of an entry has its values, description included, because only the owner reads it. Of the note, it only says that it changed.
+
+### Entries (3B2), all reversible. backend-dev.
+
+- Saving an entry sends the whole form (`PUT`), and a field left out is refused instead of erased. The external reference is not in the form, so a change keeps it.
+- An entry controlled by another action also keeps its description, form of payment, account and frequency: only category of the same group, subcategory and note change in it (criterion 24).
+- "This one and the next ones" skips whatever is not pending, the chosen part included, and is refused when nothing is left to remove.
+- Removing also takes the version on the screen, so nobody deletes a change they have not seen.
+- Marking as Efetivado is only for an entry Aguardando. One Cancelado comes back through the form.
+- Who opens only one side of a transfer does not see its description, note or external reference, because they may name the other book, and the search does not find it by them. Not even category or note can be changed (criterion 34).
+- The search ignores accents and case, in description and note.
+
+### Finance results (3B5), all reversible. backend-dev.
+
+- A carried opening balance has one value per column: the counted accumulated of December and the settled one. With a single value, pending entries of last year would enter "Efetivado" of this year. A typed one is the same in both.
+- Whoever opens a book may type its opening balance: access to a book is reading and writing (F3).
+- Totals are calculated from the entries on each reading, not stored: nothing to keep in step when an entry changes.
+- The opening balances screen lists the current year and those with an entry or a typed balance, not every year in between.
+
+### Finance settings (3W1), all reversible. frontend-dev.
+
+- Without `?secao=`, the list of sections takes the full width also on the desktop. With a section open, from lg on, the list goes to the left and the link "← Ajustes" disappears, because the list does the same.
+- Accounts, cards, categories and balances are one list at every width, not a table from md on: few rows, two or three facts each.
+- "Nova conta bancária" and "Novo cartão" stay above the list and are not repeated in the empty state, so the focus always has where to return.
+- "Voltar ao calculado" is inside "Alterar" and asks for confirmation, because it discards a typed amount.
+- A carried opening balance shows Total and Efetivado, as the rest of the area. A typed one is the same in both and shows one amount.
+- Groups of categories are `h3`, under the `h2` of the section.
+
+### Cards and invoices (3W4), all reversible. frontend-dev.
+
+- The address of an invoice carries its closing date (`?cartao={id}&fatura=2027-01-05`), not the month of the screen spec, because two invoices can be due in the same month (3B4). Without it, or with something that is not a date, the invoice to pay first opens.
+- "Lançar no cartão" waits for the entry sheet of 3W2: today it would lead to a page that does not exist.
+- Until then, opening an entry of an invoice shows its data, read only, with the two buttons that move it to another invoice. 3W2 replaces this sheet by its own.
+- An invoice pending again also shows its earlier payments, each with its own "Desfazer pagamento": the API undoes them one at a time.
+- The payment keeps the total the person saw when opening the sheet. It only changes after a refusal, together with the message that says the new total.
+- With a single bank account in the book, it comes chosen.
+- "O usado soma tudo…" appears once above the cards, not in each one.
+
+### Recurring charges (3B6), all reversible. backend-dev.
+
+- **The daily e-mail has its own table in finance, not the `auth.notices` queue** (approved by the Maestro on 2026-12-22). It keeps the durable pattern: atomic claim per person and day, growing retries and a stable id as idempotency key. The list is built again on each attempt, so a book lost or a charge paid in between never goes out. It uses the same `EmailGateway`, through a port implemented in `app`; `auth` is not touched.
+- A person in two workspaces gets one e-mail from each, because an e-mail never mixes accounts.
+- Without "pago até", the first cycle is the next due date from the day of registration on. Emptying it later starts again from the day it is emptied.
+- The next due date is always the first one after "pago até", also when the due day changes.
+- "Pago até" does not go behind a recorded payment, and a payment is not undone after the due day or "pago até" changed: the cycle it paid is no longer the same.
+- A charge can be paid in advance, one cycle at a time, and also while deactivated. An ended one cannot, but its last payment can still be undone.
+- Paying is refused while the category, subcategory or card of the charge is removed: the person edits the charge first.
+- A payment on a credit card whose invoice is paid is undone only after the invoice, and one whose expense is paired with another book only after the pair.
+- The people of an e-mail round are read once, at its start, just before sending. Who loses access while a slow round is sending may still get the names and dates of those charges, never amounts. Accepted in the security review.
+- A charge is ended and never removed. Its book then cannot be removed either.
+
+### Charges screen (3W5), all reversible. frontend-dev.
+
+- The block of Início uses the shared `HomeBlock`, with its texts for error and its number in the title, and comes after "Para hoje". Empty, it has no link.
+- Who has `finance:access` but no book does not see the block. If that person has no other block either, Início says "Nada para mostrar no Início ainda."
+- While the form of a charge has unsaved changes, the actions on it (pay, undo, deactivate, end) give way to a sentence asking to save or cancel first: each of them closes the sheet and would drop what was typed.
+- When this due date was already paid by someone else, the payment sheet keeps the due date it was opened with and shows the last payments. A second click asks for the same due date and is refused again.
+- A category, subcategory or card that was removed, and a person who lost the book, come empty in the form with the reason, because the API does not take them back.
+- There is no address for one entry, so a payment links to Lançamentos of its month, searching for the name of the charge.
+- "Ver as faturas" appears on a refused undo when the charge has a card and the expense is settled: the API has one code for every refusal.
+- The table of charges starts at 1280 px. Below that the list is used, because the table would scroll and hide "Registrar pagamento".
+- When editing, emptying "Pago até" says that the count starts again from today, and a charge that never had it says that the count starts on the day of registration. Both are what the API does.
+
+### Debts, assets and net worth (3B8), all reversible. backend-dev.
+
+- The expense of a loan installment has the form of payment "Outro", because the sheet does not ask for it, and the description "Carro (13/48)".
+- A loan goes up to 600 installments, the same limit as the payoff plan.
+- A loan with installments recorded here is removed only after undoing them: its expenses are changed only at their origin (criterion 24).
+- The number of paid installments may be corrected by hand, but not below the last one recorded here.
+- The day of the first due date stays through shorter months: 31/01, 28/02, 31/03.
+- In a plan, a debt whose balance passes the largest amount accepted counts as one that never ends, but the others still get their term. The totals are then empty. While it is within that amount it still takes the extra when it comes first.
+- A removed card stays, with its name, in the debt that already used it.
+- Each list has at most 500 active records per book and is not paginated: the plan needs every debt.
+
+### Writing many entries at once (finance base and kernel). backend-dev.
+
+- Approved by the Maestro on 2026-12-23. `shared_kernel::outbox::publish_all` and `write_entries` insert many rows in one statement, instead of one per row: 5.000 lines of a statement kept the bank account locked during 10.000 statements. Same transaction, events, order and errors. Only when two rows break different rules at once may the other error be the one shown.
+
+### Statement import (3B9), all reversible. backend-dev.
+
+- No new dependency: OFX and CSV are read by two small readers in `finance`. The OFX one knows only a few tags and refuses every `<!` declaration, so there is no DTD or entity to expand.
+- The 5.000 lines are transactions (OFX) or rows (CSV, without the header), not lines of text of the file.
+- A CSV file is sent twice: without columns, only to read its first lines, and then with them. Keeping it in between would store the file (criterion 77).
+- A card invoice, more than one bank account in the same file and a file cut in the middle are refused whole.
+- "Já importada" looks at what the bank sent, so it holds after the person edits the entry. After the entry is removed, the line comes back as Nova. When the bank repeats identifier, date and amount, each imported entry explains one line.
+- "Parece repetida" takes the nearest entry first. An entry Aguardando counts, a cancelled one does not.
+- The entries have the form of payment "Outro", because the statement does not say it in a safe way, and no external reference. Without a description, the line says "Sem descrição"; a long one is cut at 200 characters.
+- Confirming deletes the preview at once. The lines left out need the file again.
+- Each person has at most 30 previews open in a workspace (429 after that), so that they do not fill the database.
+- The preview comes whole, without pages: the screen adds up and changes lines of every page.
+
+### Import screen (3W8), all reversible. frontend-dev.
+
+- The bar with the import button says how many ticked lines look repeated, with "Conferir", and the preview asks to check also the new ones, because the mark can be wrong when amounts repeat on near dates.
+- "Sem categoria" and "Mudaram" become options of "Mostrar" when the person needs them. The list is that of the moment it was opened, so a line does not vanish while it is being filled in.
+- When a line changes situation, its tick goes back to the default of the new one. Its category stays.
+- The example of the columns is the first of the 5 lines that can be read, because many banks start the file with a balance line. An unreadable example does not stop the person: the preview shows the reasons.
+- Changing the file while it is sent drops the first one. "Voltar" and "Continuar" without changes open the same preview, so they do not use up the limit of 30.
+- The file picker does not filter by type: phones do not know `.ofx` and would hide it. The API recognizes the content.
+- A confirmation that ends after the person left becomes a toast. When its answer was lost, the toast says to check Lançamentos before sending the file again.
+- Known limit: the back button of the browser does not ask before leaving, as in the other screens. "Conciliar com o livro pessoal" leads to a page of 3W10.
+
+### Finance results screens (3W3), all reversible. frontend-dev.
+
+- In the statement of the year, "Saldo do mês" reads "Saldo do ano" and "Saldo acumulado" is the last line, "Saldo no fim do ano": in a whole year the two are the same number.
+- "Outras ({N})" opens in place and shows the remaining categories, each with its link. Without that, its number would lead to no list (criterion 28).
+- Each category also shows its Efetivado, as every total of the area does.
+- On the phone, the cash flow also has "Saldo inicial" above the months and "Total do ano" after them, and the link to the Resumo of a month is inside the open row, because the row itself is a button.
+- The table of the cash flow starts with "Saldo do mês" and "Acumulado", as the list on the phone does; the other columns come after them. Asked by the designer: they were out of sight at 1280 px.
+- The statements stand side by side from xl (1280 px), not lg: at 1024 px the column Efetivado was cut.
+- The chart of Resumo fails with its own text, "Não foi possível carregar o gráfico.", because it is another request.
+- A year with entries but no Receitas or Gastos shows "Sem receitas nem gastos em {ano}." in that chart.
+- "Novo lançamento" on Resumo leads to `/financeiro/lancamentos?novo=1` until the entry form exists (3W2). "Mais ações" comes with it.
+
+### Entries screen (3W2), all reversible. frontend-dev.
+
+- `origem` in the address is `conta-{id}` or `cartao-{id}`, because the API has one filter for each and the address must work before the catalog arrives.
+- On the phone, "Marcar como efetivado" is a third line of the row, as text: an icon alone would take the width of the description.
+- The totals show the sign of each group, as Resumo does.
+- Below `xl`, the table shows the account or card under the description instead of in its own column, because the largest amount would not fit.
+- In the entry sheet, an entry of a paid invoice links to that invoice, and one paired by hand reads "Faz parte de uma transferência entre livros", because the transfer did not create it.
+- An entry of a card cannot be moved to another invoice with unsaved changes in the form: moving would make them out of date.
+- Editing a transfer changes both sides with one form. While the descriptions are equal there is one field; after a pairing that joined different ones there is one per side. An error of the API in `description` that does not say the side names the books it may be in, and one in `note` says to correct it in the entry.
+- When the sides of a pair have different dates or statuses, the form says that saving makes them equal.
+- Without "Aportes dos sócios" or "Empresa", the form of personal money asks for that category; otherwise it is not shown when creating.
+- Pending: "Mais ações" and the fixed button on Resumo, "Lançar no cartão" on Cartões, and opening an entry of an invoice in this sheet. They belong to other areas.
+
+### Reconciliation screen (3W10), all reversible. frontend-dev.
+
+- The menu carries the open book. When it is a personal one, it becomes "Livro pessoal" and the first company book opens beside it.
+- When the access to one of the two books ends, the page says only "Livro não encontrado", never which one, and forgets the answers of both.
+- On wide screens the second column of "Pareados" is "Outro lado", not "Pessoal": a withdrawal may be paired with any book. The name of the book shows when it is not the chosen one.
+- A pair with a book the person cannot open shows only the side of the company, without "Desfazer par".
+- With 20 suggestions, the most the API sends, the entry says that only the nearest are there.
+- The lists have pages of 20. A page that empties after a pairing gives way to the last one.
+- After an action, the focus moves to the next entry only if the person has not gone elsewhere. A refusal is a toast, and the list reloads.
+- The fields and rules of a transfer moved from Lançamentos to `shared`, so that "Criar o lado que falta" uses the same.
+
+### Finance goals and reserve (3B7), all reversible. backend-dev.
+
+- Changing a goal in one month leaves a later change already made as it was: it holds until changed, and that change exists. Ending it drops the later ones too, because "from the chosen month on" has no end.
+- Removing a category does not end its goal: the past months keep it, and the person ends it when they want. A removed category does not accept a new goal.
+- A category that ever had a goal does not change group (409), as with entries: the goals of past months are of Gasto.
+- The month of the first counted Gasto is a complete month as soon as it is over, even if the expense was on its last day.
+- With no Gasto in the last 12 complete months the reserve goal is not calculated, instead of a goal of zero already reached.
+- The reserve sends how many months it covers, in halves, rounded down.
+- The reserve goal is rounded up to the cent, not half up: otherwise the screen could say "Meta atingida" and "Hoje cobre 2 meses e meio" for a goal of 3 months. The fictional year does not change.
+- For 3W6, assumed by the Maestro: the list says the next month in which a goal has an amount of its own, even an equal one, or ends, so that the screen does not promise "até você mudar" when a change already exists; and a reserve without a goal says why, no complete month yet or no Gasto in the last 12.
+
+### Goals and reserve screen (3W6), all reversible. frontend-dev.
+
+- With no goal in the month, "Definir meta" is only in the empty state, not also beside the title.
+- When a later month already has its own amount or the end of the goal, the sheet says "Já existe uma mudança em {mês}, e ela continua valendo." instead of "até você mudar".
+- For a category without a goal in the month, the API does not say whether one starts later. So the sheet of a new goal always adds "Uma meta já definida para um mês seguinte continua valendo." Asked by QA.
+- A removed category says "Categoria excluída" and, without a goal, does not offer "Definir meta".
+- Without a reserve goal in reais, the card shows "Meta escolhida: {N} meses de gastos.", so that "Alterar meta" has a visible result. With nothing saved, it does not say how many months are covered.
+- With no Gasto in the last 12 complete months: "Não dá para calcular a meta agora, porque não há gastos nos últimos 12 meses completos."
+
+## 2026-12-21 — Phase 1 GO
+
+- **Password change notice by e-mail.** Luan. After a change or a reset, the person gets the date and time and what to do if it was not them.
+- **Sessions have an absolute cap of 90 days from sign-in.** Luan. Implemented in I1; the 30 days without use still apply.
+- **Unfinished sign-ups are never deleted.** Luan. A future platform admin screen (Luan and his team) will use them for remarketing.
+- **Sign-up gets an optional, unchecked marketing consent checkbox** ("Quero receber novidades e ofertas do Imobflix"), storing date and text version, revocable later. Luan. Only people who opted in may be used for remarketing (LGPD).
+
+Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 question list (PO Q1–Q13, design a–i, research), except:
+
+- **Password requires at least one special character**, on top of 10–128 chars and refusing common passwords.
+- **Target user is the individual broker**, not agencies. (Replaced on 2026-12-23.) Roles stay, for the team that works behind a broker (assistant, finance); copy and priorities focus on the owner.
+- **WhatsApp through Evolution API**, supporting both of its modes, chosen by configuration: the official Cloud API (template message) and Baileys (plain text, unofficial; the number can be banned by Meta). Behind the WhatsApp gateway, with a fake for dev and tests.
+- **No SMS for now.** The SMS gateway trait stays with a fake only; the user retries WhatsApp.
+- **E-mail through Resend**, behind the e-mail gateway, with Mailpit/fake in dev.
+- **Support e-mail is a config value**, filled by Luan before deploy.
+
+- **Only an "Ativo" CRECI unlocks publishing**; Suspenso, Cancelado and Estagiário do not. Maestro (reversible). Decree 81.871/78 requires a regular registration to advertise, and the brief already takes listings down when the CRECI lapses.
+
+- **Phase 1 config defaults set by the PO** (reversible, in config): 5 refused documents per person/day; 20 invitation e-mails per workspace/day; second sign-in step valid 10 min; a wrong current password counts as a failed sign-in; the R$ 20/day ceiling uses a configured unit price in Baileys mode too; auditing starts at workspace creation. Maestro accepted.
+- **Parallel worktrees use one Postgres per worktree** (`#[sqlx::test]` database names collide across worktrees on one server); only one `make dev` at a time (fixed container names).
+
+- **Auth base (A0), all reversible.** backend-dev.
+  - An unfinished sign-up is a row in `auth.users` without verified channels; only verified channels are unique.
+  - Limits live in one struct (`AuthLimits`), injected by `app`, not in environment variables. Those written "per day" follow the calendar day in `America/Sao_Paulo`; the others are rolling windows. When several refuse, the longest wait is reported.
+  - IPv6 clients are limited by their /64 network. An unreadable `X-Forwarded-For` behind the proxy has its own shared bucket, never the proxy's.
+  - Authentication cookies use the `__Host-` prefix.
+  - `AUTH_HMAC_KEY` and `AUTH_ENCRYPTION_KEY` (64 hexadecimal digits) are required in every environment and must differ. Outside development the API refuses to start with the keys of `.env.example` or with in-memory gateways.
+  - The common-password list keeps only entries that pass the other rules, plus about 40 Brazilian ones added by hand.
+  - `shortcut:` the Sao Paulo business date (`shared_kernel::clock`) uses a fixed UTC-3 offset, since Brazil has had no daylight saving since 2019. If it comes back, use a time zone database.
+  - The API believes `X-Forwarded-For` only from `TRUSTED_PROXIES`. In Compose that is Caddy alone, at a fixed address; production must also list only its proxy.
+
+- **Gateways (G1), all reversible.** backend-dev.
+  - `EMAIL_GATEWAY` and `WHATSAPP_GATEWAY` choose the implementation. Outside development only `resend`, `cloud_api` and `baileys` start.
+  - Development sends through Mailpit's HTTP API, not SMTP, so no SMTP library is needed.
+  - Resend is retried up to 3 times with the same idempotency key. WhatsApp is retried once, only when Meta answers with a temporary error; with an unknown outcome the user asks for a new code.
+  - Delivery statuses are logged, not stored: no screen shows them and they never verify a phone. The log has a hash of the Meta message id, because the id itself contains the phone number.
+  - `cargo deny` checks only the Linux and macOS targets we build. It keeps the CDLA-licensed certificate bundle, used by `reqwest` on other systems, out of the policy.
+- **Sessions (A2), all reversible.** backend-dev.
+  - CSRF: a write is accepted only with `Sec-Fetch-Site: same-origin` or, when the browser does not send it, with an `Origin` whose host equals `Host`. With neither, 403. No token to fetch or send, so the frontend does nothing.
+  - Access tokens are signed with Ed25519. `AUTH_JWT_KEY` is a 32-byte seed in hexadecimal and the `kid` comes from the public key. `AUTH_JWT_PREVIOUS_KEY` is set only during a rotation (`docs/ops/access-token-keys.md`).
+  - A refresh token replaced less than 10 seconds ago gets a new access cookie, but no refresh cookie: that is how two tabs refresh at once. After that, reusing it ends the whole session. The cost: a token stolen and used inside those 10 seconds yields one access token of at most 15 minutes, still tied to a session the user can end. If the answer to a refresh is lost on the network, the browser keeps the old token and the next refresh signs that session out, audited as reuse.
+  - `POST /api/webhooks/evolution` is the only write outside the CSRF check: a server calls it, with its own JWT.
+  - Sign-out accepts the access or the refresh cookie and always clears both, so it works after the access token expires.
+  - "Last use" is the last refresh, so it lags real use by up to 15 minutes.
+  - Session changes are audited when the person has a workspace (`session`, `created`/`deleted`); refreshes are not.
+  - Only the device name ("Chrome no Windows") is stored, never the raw user agent or the IP.
+  - New dependency `jsonwebtoken` (with the `aws-lc-rs` backend already in use), instead of writing JWT parsing by hand.
+- **Sign-up (A1), all reversible.** backend-dev.
+  - Every sign-up creates its own `auth.users` row, also when the e-mail already has a login: that row's e-mail code is never sent (the owner gets a notice) and cannot confirm it even if guessed.
+  - A phone is held only by a finished sign-up. A sign-up whose e-mail was never confirmed loses its confirmed phone to whoever proves the same number later, so an abandoned attempt never locks a number.
+  - A code's hash covers the code id, the address and the digits. The fifth wrong attempt already answers `code_blocked`.
+  - A send refused by the provider gives back the address limits, the 60 s interval and the spending, but still counts for the 30 codes per IP per day, so the provider cannot be hammered. A WhatsApp send with an unknown outcome (timeout) counts as sent: the code works, the 60 s hold and it enters the ceiling.
+  - The spending ceiling is `PHONE_CODE_DAILY_CEILING_CENTS` over `PHONE_CODE_PRICE_MILLS` (thousandths of a real, because one message costs R$ 0.035). The alert goes to `ALERT_EMAIL` on the first refused send of the day; outside development the API refuses to start without a valid one.
+  - The confirmation that completes the sign-up opens the session, exactly once: the database decides which one completed it. The sign-up cookie is removed and is worth nothing afterwards, so it can never replace the password or the second step.
+  - The accepted terms and marketing versions are constants in `auth` (`0.1`); a test compares the terms version with `frontend/lib/legal.ts`.
+- **Workspace, members and invitations (A3), all reversible.** backend-dev.
+  - Only the owner hands out finance access: an admin can neither change the grant nor give, invite to or resend the `finance` role. Otherwise an admin could reach the finances through a second person.
+  - Nobody changes or removes their own membership; the owner's cannot be changed at all. A role that does not accept the finance grant drops it.
+  - The daily limit of refused documents counts documents already in use. A document with wrong check digits reveals nothing and does not count. A request in progress holds one of the 5 places until it ends, so a sixth simultaneous one from the same person may get 429.
+  - A refused invitation e-mail keeps no invitation and does not count in the limit. On a resend the invitation stays, but the old link is already dead.
+  - An expired invitation stays in the list until resent or cancelled.
+  - A workspace name goes into invitation e-mails, so it accepts no links, e-mail addresses or line separators (security-qa A3 #1).
+  - Known limit: the role of whoever acts is read just before the write, so two admins who remove each other at the same instant both leave. The owner is never affected (security-qa A3 #2).
+  - `WEB_URL` (required) is the origin used in e-mail links; https only outside development. Maestro approved.
+- **Session on the web (F2), all reversible.** frontend-dev.
+  - One refresh across tabs: the refresh runs inside a Web Lock, and a tab skips it when `localStorage` shows another tab has just done it. Only the time of the last refresh is stored there, never a token.
+  - Sign-in, sign-out and an ended session load a full page instead of using the router, so no data or typed password of the previous person stays in memory.
+  - One page belongs to one person and workspace. A sign-in or sign-out in another tab makes every open page drop its content and start over at `/`; so does a `GET /api/me` that answers with somebody else. Every write asks `GET /api/me` first, under the lock that sign-in and sign-out also take, and is not sent if the person changed. The cost is one more request per write.
+  - A refresh gives up after 10 s and sign-in or sign-out after 15 s, so a stuck request in one tab does not hold the others.
+  - The route guard runs in the browser and is only for navigation; the API is what protects the data.
+  - "Sua sessão terminou" shows only when the page was already open. Someone who opens the site with an old session sees the plain sign-in form.
+  - The Configurações rows follow the permissions of `GET /api/me`, not the role name.
+- **Workspace, members and invitation screens (F5), all reversible.** frontend-dev.
+  - The token leaves the address of `/convite` before it is sent. It stays only in the page's memory, for a retry; a reload after a failed attempt needs the e-mail link again.
+  - An administrator who manages a member with the Financeiro role sees that role selected, because it is the current one. It is offered nowhere else to an administrator.
+  - Results that outlive a page change (workspace created, invitation accepted) travel as one text in `sessionStorage`, removed when the next page shows it.
+  - A page number beyond the end of a list goes to the last page.
+  - A resend refused by the e-mail provider says that the old link is already dead.
+- **Sign-up screens (F1), all reversible.** frontend-dev.
+  - "Corrigir meus dados" gets the name from memory only, never from browser storage. After a reload the e-mail and phone come back from the API and the name is empty. The password never comes back and leaves memory when the page is left.
+  - A sign-up refused by the daily limit says "tente de novo amanhã" instead of a wait in minutes. It is the same text for IP, e-mail and phone.
+  - The links to the legal pages sit under the terms checkbox, with the version, so tapping one never ticks the box. The marketing checkbox comes after them and carries "(opcional)".
+  - An incomplete code is refused on the screen ("Digite os 6 números do código."), so it does not spend an attempt.
+  - "Código enviado para…" shows only while a code is out; after a failed send only the address shows.
+  - When the last confirmation gets no answer, the screen reads the sign-up again and then `GET /api/me`: signed in goes on, signed out goes to `/entrar`. If the sign-up is still open, it stays on the page with the error.
+
+- **Password recovery and second step screens (F3), all reversible.** frontend-dev.
+  - The reset token stays only in the memory of the open page. A reload, or leaving and coming back, shows "Este link não vale mais" although the link still works: the person opens it again from the e-mail or asks for another.
+  - "Enviar de novo" has no countdown, because the API sends no waiting time for recovery; the 3 per hour limit answers with the shared 429 text.
+  - `/entrar/verificacao` checks on the server only that the second-step cookie exists. Whether it is still valid is known when the code is sent; then the person goes back to `/entrar`, keeping the page they wanted.
+  - An incomplete app code is refused on the screen, so it does not spend an attempt. With one recovery code left the notice says "Resta 1.".
+  - The tab title stays that of the route when a form gives way to a message ("Confira seu e-mail", "Este link não vale mais"), as on `/convite`: Next writes the route title after the page loads. The new `h1` gets the focus and is announced.
+
+- **Password change and recovery (A6), all reversible.** backend-dev.
+  - A recovery request is answered before the account is looked up and the e-mail sent, so neither the answer nor its time tells whether the e-mail has a login. `shortcut:` the send lives only in memory: if it fails or the API restarts, the person asks again. If that happens often, move it to a queue that never stores the plain token.
+  - A failed send still counts in the limit of 3 per hour; otherwise known and unknown e-mails would be limited differently.
+  - Besides the 3 per e-mail of criterion 14, recovery requests stop at 10 per IP in 1 h (security-qa A6 #1), counted the same for any e-mail.
+  - The password change notice is sent after the commit and after the answer. A failed send is logged and does not undo the change. The three password routes run in their own task, so a client that disconnects in the middle cannot cancel the notice or the link.
+  - Each user has one link: a new request replaces it, and a password change or an e-mail change kills it.
+  - Someone with the e-mail confirmed and the phone still pending can recover the password too, since they can already sign in to continue.
+  - An expired, used, replaced or invalid link returns the same 404.
+- **Broker profile (A4), all reversible.** backend-dev.
+  - A step is "Completa" when it has what a broker is expected to have, not every field. Identificação: names, document and photo. CRECI: one that counts to publish, plus the card photo. Contato: the address. Atuação: cities and specialties. Apresentação: text, languages and experience. Dados bancários: the full account or a Pix key.
+  - Each step has its own version; the photo and the CRECI card save on their own and do not cause a 409.
+  - Opening the CRECI card photo also writes an audit record, like revealing the document or bank data. Its link lasts 2 minutes; the profile photo link, 15.
+  - Values are revealed only through the web channel, never MCP or the extension.
+  - Limits: 120 characters in short fields, 2,000 in long texts, 20 in the CRECI, branch and account numbers and in the name of a social network, 50 tags of 60 characters, 5 extra phones, 10 social links.
+  - Signed URLs use `S3_PUBLIC_ENDPOINT`; without it, `S3_ENDPOINT`.
+- **Broker profile screens (F6), all reversible.** frontend-dev.
+  - "Alterar" on a saved sensitive value and saving it empty deletes it. The field says so, and "Cancelar" keeps the saved value. It is the only way for the person to erase it.
+  - A tag typed but not added is saved with the step.
+  - The browser's Back between steps asks before losing changes. Back to another page does not ask (Next has no way to hold it): the draft stays in the tab's memory and is there on return. Reloading or closing the tab shows the browser's own question.
+  - A revealed value hides on leaving the step or the page and is never kept in the query cache.
+  - The CRECI card photo is not requested again by itself when it fails to load, unlike the profile photo: each request is audited, so one click is one record. This replaces the silent retry of the screen spec for the card.
+
+- **E-mail and phone change (A7), all reversible.** backend-dev.
+  - A change waits 30 minutes for its code and only the session that gave the password can confirm it or ask for another code. A password change ends the other sessions, so it also kills what they had started.
+  - An e-mail that has another login gets the same answers; its owner receives a notice instead of a code. A phone in use is told only after the right code, and that ends the attempt.
+  - The disposable-domain rule of sign-up applies to the new e-mail too.
+  - Writing the current e-mail in another way (capitals, or dots and `+` in Gmail) is refused as "Este já é o seu e-mail."
+  - The notice has the date and time, as in the password one, and never shows the new address. It is sent after the commit; a failed send is logged and does not undo the change.
+  - Other sessions stay open after an e-mail or phone change: no criterion asks to end them.
+- **Two-step verification (A5), all reversible.** backend-dev.
+  - TOTP is the common profile (SHA-1, 6 digits, 30 s), the only one every authenticator app reads, written over `aws-lc-rs` and tested with the RFC 6238 vectors: no new dependency. One step early or late is accepted.
+  - The API returns the secret and the `otpauth://` URI, and the frontend draws the QR code with a local library.
+  - A recovery code is 12 hexadecimal characters (48 bits), shown as `a1b2-c3d4-e5f6`. One `code` field takes app and recovery codes.
+  - Codes older than the last one used are refused too, and the code that turned the feature on does not sign in.
+  - Turning it off deletes the secret and the recovery codes instead of a soft delete: a secret nobody uses should not stay stored. The audit record remains.
+  - Audited, when the person has a workspace: on, off and each recovery code used. An unfinished setup is not.
+- **Backend integration (I1a), all reversible.** backend-dev.
+  - Notices of changes wait in `auth.notices`, not in `kernel.outbox`: they exist for people without a workspace, hold the address the change replaced, and a slow e-mail provider must not hold a transaction or delay the audit. A row is deleted when sent, or after 12 attempts (about 6 hours) with an error in the log.
+  - The notice of too many wrong second-step codes goes out at most once per hour and account. Wrong codes while setting it up do not count.
+  - No notice for "recovery codes regenerated": no route does that. Turning the verification off and on sends both notices.
+  - Outside development the API refuses to start without `TRUSTED_PROXIES` (or with a network wider than /24 in IPv4 or /64 in IPv6), `NEXT_PUBLIC_SUPPORT_EMAIL`, or an https `S3_PUBLIC_ENDPOINT` on another host than `WEB_URL`.
+  - Cleanups run at startup and every 6 hours inside the API process. Several processes may run them together.
+  - At most 30 revealed profile values per person and hour.
+  - Withdrawing the marketing consent needs no version: nothing may stand in the way of a withdrawal.
+- **Security screen (F4), all reversible.** frontend-dev.
+  - The QR code is drawn by `qrcode.react`, as an SVG inside the page. It has no dependencies of its own and makes no request; a QR encoder is too much code to write and maintain by hand.
+  - Opening another form closes the open one and drops what was typed. While a form is being sent, or while the recovery codes are on screen, the other buttons of the page are disabled so the codes cannot be lost.
+  - While the recovery codes are on screen, a link of the site loads a full page, so the browser asks before leaving. The browser's Back does not ask: the codes stay in the tab's memory and are there on return.
+  - Leaving the page closes every form and forgets the password and the key.
+  - If the answer that turns two-step verification on is lost, the page checks the status and says that the codes did not arrive, and how to get new ones.
+  - After an e-mail or phone change, the card offers "Encerrar todas as sessões", since the other sessions stay open.
+  - An error on the last step of a phone change (number in use) or a change no longer open goes back to the first step, with the password empty.
+  - The marketing consent (criterion 78) is a checkbox saved on click, in its own card before the sessions. Sign-up and Segurança show the same consent text, kept next to its version in `lib/legal.ts`; "(opcional)" is a hint of the sign-up field, outside the text. It sends that version and shows the date it was given.
+  - A notice for the next page can be a warning (`replaceDocument(path, { warning })`): it stays until the person closes it. Used for the last recovery code.
+
+- **Web and ops integration (I1b), all reversible.** devops.
+  - Every page renders on request, with nothing prebuilt: a static page cannot carry a nonce. The cost: a click made before the page's prefetch ends can wait for one more round trip to the server. `style-src` keeps `'unsafe-inline'`, which components need for inline styles.
+  - Production is one Compose file for EasyPanel, with Caddy behind it, as in development. Evolution runs in the same file, on a network shared only with the API, so its webhook stays private and the public site answers 404 for `/api/webhooks/*`. Files are public only through Caddy, and only to read the bucket.
+  - Only pages are compressed. `/api/*` answers are small and now carry secrets (two-step setup, recovery codes), so they are not (BREACH).
+  - Only sign-in, sign-out and the confirmation of a sign-up code take the exclusive session lock, for up to 15 s.
+- **Deploy hardening (I1c), all reversible.** backend-dev.
+  - Migrations left the API's startup: a `migrate` service runs them once, as `imobflix_owner`, before the API starts. The API container never holds a password that can change the schema.
+  - The permissions of `imobflix_app` are one file, applied again on every deploy, table by table. A new table without a permission fails a test instead of being open by default.
+  - The API's bucket key is created again on every deploy, and every other key with the same permission is removed. To change it: change `S3_ACCESS_KEY` and `S3_SECRET_KEY` and deploy.
+  - Audit actions are a closed list in the code: `created`, `updated`, `deleted`, `revealed`. Records written before keep the old words (development only).
+  - Postgres logs errors without the detail line, which carried the refused CPF, e-mail or phone.
+
+Accepted recommendations worth naming: no birth date in the broker profile; specialties and languages are public; enabling 2FA asks for the password too; "end all sessions" includes the current one; an intern CRECI does not unlock publishing; HEIC decoding off at launch (Phase 4); `serde_json::Value` allowed in `enterprise`; R$ 20/day messaging ceiling with e-mail alert to Luan.
+
+## 2026-12-21
+
+- **The Maestro merges PRs without asking** once CI is green and the required reviews approved. Luan. Luan deploys manually; agents never deploy and keep `docs/ops/` ready for him.
+- **Compose puts Caddy in front of web and api** (`/api/*` → api, everything else → web, web runs the production build). Maestro. Mirrors the same-origin production layout; the Next dev rewrite stays only for `pnpm dev` on the host.
+- **API image gets an `app healthcheck` subcommand** instead of mounting busybox into the distroless image (an experimental Compose feature). Maestro.
+- **RustFS console must be disabled explicitly** (`RUSTFS_CONSOLE_ENABLE=false`). Verified by Andaime on 1.0.7: the console is on by default, contrary to the CLI help. Production uses the same setting.
+- **`time` instead of `chrono`, `aws-sdk-s3` instead of `object_store`.** backend-dev. `cargo deny` flags chrono as unmaintained (RUSTSEC-2026-0543) and `object_store` depends on it; now no crate in the tree uses chrono.
+- **Each module keeps its own sqlx migrations table** (`<schema>._sqlx_migrations`). backend-dev. Keeps migration ownership per module.
+- **Dev actor is a middleware** (`inject_dev_actor`, only when `APP_ENV=development`); handlers extract `Actor` or return 401. backend-dev. Phase 1 replaces only that layer.
+- **Outbox retry policy:** a failed event retries after 2^attempts seconds, capped at 1 h; after 15 attempts (about 4 h) it gets `failed_at` and leaves the queue, with one error log. Dead-lettered events have no requeue or alert yet; revisit when business modules publish events. Forja, verified by Ferrugem.
+- **`serde_path_to_error` as a direct backend dependency:** reads the failing field from axum's query rejection so 422 points at it; it was already in the lockfile through axum. Forja.
+- **Host ports are configurable in `.env`** (`POSTGRES_PORT`, `RUSTFS_PORT`, `MAILPIT_SMTP_PORT`, `MAILPIT_UI_PORT`) because the host is shared with other projects.
+- **No `party` crate for now.** Luan. `customers` and `referrals` own their own person entities; create it only when a concrete need appears.
+- **Phase 0 example module is `audit`** (record and list audit entries). Luan. It is real, every phase uses it, and nothing gets thrown away.
+- **Same-origin deployment: the web app serves the API under `/api`** through one reverse proxy. Luan. Auth cookies stay `SameSite=Lax` with no CORS. The real domain is chosen at deploy time.
+- **Transactional email starts as a fake gateway plus Mailpit in Compose.** Maestro. No paid provider until Luan's GO, before the first deploy.
+- **CI on GitHub Actions, pull requests only**, running lint and tests. Maestro. Keeps private-repo minutes low.
+- **Repository made private** before the first push. Luan.
+
+### Debts and net worth screens (3W7), all reversible. frontend-dev.
+
+- The list of card debts always shows the current plan. With an extra in the simulator, a sentence says so, because the numbers of each debt are not those of the simulation.
+- An extra of zero, or an address with an invalid `extra`, is the same as no extra. When only one of the two plans ends, or the extra changes nothing, the result has its own sentence.
+- Without one of the two lists, the total of debts is not shown: a partial sum would read as the whole.
+- The button that records an installment says its number, "Registrar parcela 13". When someone else has just recorded it, the sheet moves to the next one, and the label is what tells a retry from a new payment. It never moves without that refusal.
+- "Desfazer última parcela" is in the sheet of the loan, also for a paid-off one, and gives way to a sentence while there are changes to save, as in Avisos.
+- The next due date of a new loan starts empty, not today: today would almost always be wrong.
+- A removed card stays selectable in the debt that already uses it, because the API accepts it.
+- The table of card debts starts at 1280 px, and the two columns of Patrimônio too: with the menu open, neither fits at 1024 px.
+- The balance of a debt cannot be zero, so its help says "Quitou? Exclua a dívida."
