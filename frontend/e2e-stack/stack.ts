@@ -92,6 +92,11 @@ export async function withErasuresApplied(work: () => Promise<void>) {
 export const databaseDump = () =>
   docker("exec", `${project}-postgres-1`, "pg_dump", "-U", "imobflix", "--data-only", "--inserts", "imobflix");
 
+/** The 24 hours of the preview of a statement are over. */
+export const expirePreview = (id: string) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `UPDATE finance.statement_imports SET expires_at = now() - interval '1 minute' WHERE id = '${id}'`);
+
 export const serviceLogs = (service: string) => {
   const name = `${project}-${service}-1`;
   return execFileSync("sh", ["-c", `docker logs ${name} 2>&1`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
