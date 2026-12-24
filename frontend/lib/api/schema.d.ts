@@ -11544,7 +11544,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Something chosen was removed meanwhile */
+            /** @description Something chosen was removed meanwhile, or the card changed */
             409: {
                 headers: {
                     [name: string]: unknown;

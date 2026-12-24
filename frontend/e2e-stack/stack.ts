@@ -16,6 +16,11 @@ const docker = (...args: string[]) =>
 export const resetLimits = () =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-qc", "TRUNCATE auth.rate_limits");
 
+/** Leaves the parts of a purchase as they were saved before each one had its own invoice: the date alone says it. */
+export const forgetInvoicesOf = (entryIds: string[]) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `DELETE FROM finance.invoice_moves WHERE entry_id IN (${entryIds.map((id) => `'${id}'`).join(", ")})`);
+
 export const databaseDump = () =>
   docker("exec", `${project}-postgres-1`, "pg_dump", "-U", "imobflix", "--data-only", "--inserts", "imobflix");
 
