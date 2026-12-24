@@ -195,8 +195,12 @@ function WhatChanges({ deal, property }: { deal: Deal; property: FoundProperty }
   const { linked_property: replaced } = from;
   const wasReplaced = replaced && !replaced.is_removed && replaced.id !== property.id;
   const { data: oldOwners = [] } = useLinkedOwners(wasReplaced ? replaced.id : undefined);
+  const { data: newOwners = [], isPending } = useLinkedOwners(property.id);
+  const owns = (owners: typeof oldOwners, contactId: string) => owners.some(({ contact_id }) => contact_id === contactId);
+  // Who owns both still sells: nothing is said until the owners of the new one are read.
   const oldSellers = from.parties.filter(
-    ({ contact_id, role }) => role === "seller" && oldOwners.some((owner) => owner.contact_id === contact_id),
+    ({ contact_id, role }) =>
+      !isPending && role === "seller" && owns(oldOwners, contact_id) && !owns(newOwners, contact_id),
   );
   const useText = (use: FoundProperty["use"] | undefined) => (use ? propertyUseLabels[use] : "não informado");
   const changes = [

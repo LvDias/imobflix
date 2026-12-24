@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -157,6 +157,32 @@ describe("linking", () => {
     if (said) expect(await screen.findByText(stays(rui.name))).toBeInTheDocument();
     else expect(screen.queryByText(stays(rui.name))).not.toBeInTheDocument();
     expect(screen.queryByText(stays(caio.name))).not.toBeInTheDocument();
+  });
+
+  it("on a change, says nothing of who owns both properties", async () => {
+    const before = { ...linked, id: "antes", code: "IM-0007", lacks_owner_in_deal: false };
+    const sells = { whatsapp: "+5562999990000", is_main: false, role: "seller" as const };
+    deal = { ...deal, linked_property: before, parties: [...deal.parties, { ...rui, ...sells }, { ...caio, ...sells }] };
+    server.use(
+      http.get("*/api/properties/:id/owners", async ({ params }) => {
+        if (params.id !== "antes") await delay(50);
+        const people = params.id === "antes" ? [rui, caio] : [rui];
+        const data = { property_version: 1, owners: people.map((owner) => ({ ...owner, whatsapp: null, is_removed: false })) };
+        return HttpResponse.json({ data });
+      }),
+    );
+    open();
+    await press("Trocar o imóvel ligado");
+    await press(flat.title);
+    const seen = vi.fn();
+    const observer = new MutationObserver(() => {
+      if (screen.queryByText(stays(rui.name))) seen();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    expect(await screen.findByText(stays(caio.name))).toBeInTheDocument();
+    observer.disconnect();
+    expect(screen.queryByText(stays(rui.name))).not.toBeInTheDocument();
+    expect(seen).not.toHaveBeenCalled();
   });
 
   it("has no checkbox for an owner who is already there", async () => {
