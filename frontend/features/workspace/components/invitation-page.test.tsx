@@ -134,6 +134,22 @@ describe("InvitationPage", () => {
     expect(dismissed).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    [500, 0],
+    [404, 1],
+    [409, 1],
+  ])("reads the kept invitation before forgetting it: %i", async (status, forgotten) => {
+    const dismissed = vi.fn(() => new HttpResponse(null, { status: 204 }));
+    server.use(http.delete(url, dismissed));
+    renderPage(<InvitationPage />);
+    const button = await screen.findByRole("button", { name: "Agora não" });
+    server.use(http.get(url, () => fail(status)));
+    await userEvent.click(button);
+    if (forgotten) await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/"));
+    else expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir.");
+    expect(dismissed).toHaveBeenCalledTimes(forgotten);
+  });
+
   it("says that the person is already in this account only when accepting", async () => {
     server.use(signedIn({ id: "outra", role: "owner", permissions: [] }), accept(() => fail(409)));
     renderPage(<InvitationPage />);
