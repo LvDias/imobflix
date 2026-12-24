@@ -11,10 +11,10 @@ use crate::context::PropertiesContext;
 use crate::infra::database::PostgresPhotoRepository;
 use crate::infra::images::WebpPreparer;
 
-const WATCH_INTERVAL: Duration = Duration::from_secs(60 * 60);
+const HOURLY: Duration = Duration::from_secs(60 * 60);
 const PREPARE_INTERVAL: Duration = Duration::from_secs(2);
 
-/// One photo at a time: a photo of 48 megapixels takes about 300 MB of memory.
+/// One photo at a time: it takes up to 570 MB of memory (`docs/delivery/decisions.md`).
 pub async fn prepare_photos(context: PropertiesContext) {
     let photos = PostgresPhotoRepository::new(context.pool, context.photo_space);
     let prepare =
@@ -29,19 +29,27 @@ pub async fn prepare_photos(context: PropertiesContext) {
     }
 }
 
-/// Erases the files that no photo points to and tells the operator when the space is ending.
-pub async fn watch_photos(context: PropertiesContext, alert: Arc<dyn SpaceAlert>) {
-    let space = context.photo_space;
-    let photos = Arc::new(PostgresPhotoRepository::new(context.pool, space.clone()));
-    let clean_up = CleanUpPhotosUseCase::new(photos.clone(), context.storage);
-    let watch = WatchPhotoSpaceUseCase::new(photos, space, alert);
+/// Erases the files that no photo points to, also those that did not leave when their photo was erased.
+pub async fn clean_up_photos(context: PropertiesContext) {
+    let photos = PostgresPhotoRepository::new(context.pool, context.photo_space);
+    let clean_up = CleanUpPhotosUseCase::new(Arc::new(photos), context.storage);
     loop {
         if let Err(error) = clean_up.handle().await {
             tracing::error!(%error, "photo files were not cleaned, will run again");
         }
+        sleep(HOURLY).await;
+    }
+}
+
+/// Tells the operator when the space is ending.
+pub async fn watch_photo_space(context: PropertiesContext, alert: Arc<dyn SpaceAlert>) {
+    let space = context.photo_space;
+    let photos = PostgresPhotoRepository::new(context.pool, space.clone());
+    let watch = WatchPhotoSpaceUseCase::new(Arc::new(photos), space, alert);
+    loop {
         if let Err(error) = watch.handle().await {
             tracing::error!(%error, "the space of photos was not checked, will run again");
         }
-        sleep(WATCH_INTERVAL).await;
+        sleep(HOURLY).await;
     }
 }

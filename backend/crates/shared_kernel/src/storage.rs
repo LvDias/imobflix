@@ -22,7 +22,8 @@ pub trait Storage: Send + Sync {
         bytes: Vec<u8>,
         content_type: &str,
     ) -> Result<(), UseCaseError>;
-    async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Vec<u8>, UseCaseError>;
+    /// `None` when there is no such file.
+    async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Option<Vec<u8>>, UseCaseError>;
     async fn presigned_get(
         &self,
         workspace_id: Uuid,
@@ -114,17 +115,28 @@ impl Storage for S3Storage {
         Ok(())
     }
 
-    async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Vec<u8>, UseCaseError> {
+    async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Option<Vec<u8>>, UseCaseError> {
         let object = self
             .client
             .get_object()
             .bucket(&self.bucket)
             .key(scoped_key(workspace_id, key)?)
             .send()
-            .await
-            .map_err(external)?;
-        let bytes = object.body.collect().await.map_err(external)?;
-        Ok(bytes.to_vec())
+            .await;
+        match object {
+            Ok(object) => {
+                let bytes = object.body.collect().await.map_err(external)?;
+                Ok(Some(bytes.to_vec()))
+            }
+            Err(error)
+                if error
+                    .as_service_error()
+                    .is_some_and(|error| error.is_no_such_key()) =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(external(error)),
+        }
     }
 
     async fn presigned_get(
@@ -226,11 +238,9 @@ impl Storage for InMemoryStorage {
         Ok(())
     }
 
-    async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Vec<u8>, UseCaseError> {
-        let key = scoped_key(workspace_id, key)?;
-        let objects = self.objects()?;
-        let object = objects.get(&key).ok_or(UseCaseError::NotFound("file"))?;
-        Ok(object.bytes.clone())
+    async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Option<Vec<u8>>, UseCaseError> {
+        scoped_key(workspace_id, key)?;
+        Ok(self.get(workspace_id, key))
     }
 
     async fn presigned_get(
@@ -300,11 +310,10 @@ mod tests {
             .unwrap();
 
         assert_eq!(storage.get(other, "a.pdf"), None);
-        assert_eq!(storage.read(owner, "a.pdf").await.unwrap(), b"pdf");
-        assert!(matches!(
-            storage.read(other, "a.pdf").await,
-            Err(UseCaseError::NotFound(_))
-        ));
+        assert_eq!(storage.read(other, "a.pdf").await.unwrap(), None);
+        let read = storage.read(owner, "a.pdf").await.unwrap();
+        assert_eq!(read, Some(b"pdf".to_vec()));
+        assert_invalid(storage.read(owner, "../a.pdf").await, "key");
         assert_eq!(
             storage.content_type(owner, "a.pdf").as_deref(),
             Some("application/pdf")
@@ -320,6 +329,36 @@ mod tests {
 
         storage.delete(owner, "a.pdf").await.unwrap();
         assert_eq!(storage.get(owner, "a.pdf"), None);
+    }
+
+    #[tokio::test]
+    async fn s3_storage_tells_a_missing_file_from_a_failure() {
+        let missing = "<Error><Code>NoSuchKey</Code><Message>no</Message></Error>";
+        let server = axum::Router::new().fallback(async move |uri: axum::http::Uri| {
+            let path = uri.path();
+            if path.ends_with("a.png") {
+                (axum::http::StatusCode::OK, "png")
+            } else if path.ends_with("gone.png") {
+                (axum::http::StatusCode::NOT_FOUND, missing)
+            } else {
+                (axum::http::StatusCode::FORBIDDEN, "")
+            }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async { axum::serve(listener, server).await.unwrap() });
+        let storage = S3Storage::new(S3Config {
+            endpoint,
+            region: "us-east-1".into(),
+            bucket: "imobflix".into(),
+            access_key: "dev-access".into(),
+            secret_key: "dev-secret".into(),
+        });
+        let read = async |key| storage.read(Uuid::now_v7(), key).await;
+
+        assert_eq!(read("a.png").await.unwrap(), Some(b"png".to_vec()));
+        assert_eq!(read("gone.png").await.unwrap(), None);
+        assert_eq!(read("other.png").await.unwrap_err().status().as_u16(), 502);
     }
 
     #[tokio::test]

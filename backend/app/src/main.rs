@@ -143,19 +143,20 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Arc::new(charge_mailer),
     ));
     tokio::spawn(assistant::clean_up(pool.clone()));
+    let properties = properties_context(
+        pool.clone(),
+        &auth,
+        customers.storage.clone(),
+        config.photo_space.clone(),
+    );
+    tokio::spawn(properties::clean_up_photos(properties.clone()));
     if auth.properties_enabled() {
-        let properties = properties_context(
-            pool.clone(),
-            &auth,
-            customers.storage.clone(),
-            config.photo_space.clone(),
-        );
         let space_alert = EmailSpaceAlert {
             to: alert_email,
             email_gateway,
             rate_limiter: auth.rate_limiter(),
         };
-        tokio::spawn(properties::watch_photos(
+        tokio::spawn(properties::watch_photo_space(
             properties.clone(),
             Arc::new(space_alert),
         ));

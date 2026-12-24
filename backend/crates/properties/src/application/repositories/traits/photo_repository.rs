@@ -72,6 +72,8 @@ pub trait PhotoRepository: Send + Sync {
         photo: &Photo,
         versions: &[PreparedVersion],
     ) -> Result<Recorded, UseCaseError>;
+    /// Not the fault of the photo: this time does not count, and the next one waits as long as it already waited.
+    async fn postpone(&self, photo: &Photo) -> Result<(), UseCaseError>;
     async fn record_failure(&self, photo: &Photo) -> Result<(), UseCaseError>;
     /// Of every account, originals and versions.
     async fn used_bytes(&self) -> Result<i64, UseCaseError>;

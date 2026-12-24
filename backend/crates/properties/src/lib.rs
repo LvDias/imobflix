@@ -8,7 +8,7 @@ pub use application::ports::{
 };
 pub use context::PropertiesContext;
 pub use infra::http::{ApiDoc, router};
-pub use infra::jobs::{prepare_photos, watch_photos};
+pub use infra::jobs::{clean_up_photos, prepare_photos, watch_photo_space};
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     let mut migrator = sqlx::migrate!("./migrations");
