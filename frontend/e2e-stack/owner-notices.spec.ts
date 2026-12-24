@@ -129,8 +129,8 @@ test("who brought a customer is told what others did to it, and keeps the contac
     await expect(previous(page, "Nome anterior")).toHaveText("Bia Inventada");
     await expect(previous(page, "E-mail anterior")).toHaveText(email);
     await expect(previous(page, "Nome que ficou de fora")).toHaveText("Bia Repetida");
-    expect(digits(bia.whatsapp)).toContain(digits(await previous(page, "WhatsApp anterior").innerText()).slice(-10));
-    expect(digits(repeated.whatsapp)).toContain(digits(await previous(page, "WhatsApp que ficou de fora").innerText()).slice(-10));
+    expect(digits(await previous(page, "WhatsApp anterior").innerText()).slice(-11)).toBe(digits(bia.whatsapp).slice(-11));
+    expect(digits(await previous(page, "WhatsApp que ficou de fora").innerText()).slice(-11)).toBe(digits(repeated.whatsapp).slice(-11));
 
     await expect.poll(() => unseenBy(bruno)).toBe(0);
     await expect(page.getByRole("navigation", { name: "Pedidos e avisos" }).getByRole("link", { name: "Avisos", exact: true })).toBeVisible();
@@ -158,7 +158,7 @@ test("who brought a customer is told what others did to it, and keeps the contac
 });
 
 test("who brought the customer is told of its deal, and out of it only what happened", async ({ context, newContext }) => {
-  const { ana, bruno, caio } = await team(context, newContext);
+  const { ana, davi, bruno, caio } = await team(context, newContext);
   const bia = await register(bruno, "Bia Inventada", { ...cpf(newCpf()), rg: "1234567", ...address });
   const { id } = await send<{ id: string }>(bruno.context, "POST", "/deals", {
     contact_id: bia.id,
@@ -206,7 +206,8 @@ test("who brought the customer is told of its deal, and out of it only what happ
   const told = JSON.stringify(await noticesOf(bruno));
   for (const hidden of ["Casa", id, "property_title"]) expect(told).not.toContain(hidden);
   expect((await call(bruno.context, "GET", `/deals/${id}`)).status).toBe(404);
-  for (const member of [ana, caio]) expect(await noticesOf(member)).toEqual([]);
+  // Ana did it all, so only Davi shows that an admin is not told.
+  for (const member of [ana, davi, caio]) expect(await noticesOf(member), member.name).toEqual([]);
 });
 
 test("after the customer goes to the agency, no notice shows it or its old contact, not even with Voltar", async ({
@@ -291,7 +292,7 @@ test("the broker of a request is told of its steps, and a request that ended by 
     ["request_cancelled", ana.id],
     ["request_opened", ana.id],
   ]);
-  expect(await noticesOf(caio)).toEqual([]);
+  for (const member of [ana, davi, caio]) expect(await noticesOf(member), member.name).toEqual([]);
   const page = await bruno.context.newPage();
   await page.goto("/clientes/avisos");
   await expect(items(page)).toHaveCount(4);
@@ -302,6 +303,16 @@ test("the broker of a request is told of its steps, and a request that ended by 
   // Whose customer it is now is not told.
   await expect(items(page).getByText(noLongerSeen)).toHaveCount(4);
   await expect(page.getByRole("main")).not.toContainText("Cliente da Casa");
+
+  const accepted = await register(bruno, "Outro da Casa", { ownership: "agency" });
+  const request = await ask(bruno, accepted.id);
+  await send(davi.context, "POST", `/ownership-requests/${request}/accept`, { version: accepted.version });
+  const [last] = await noticesOf(bruno);
+  expect([last.kind, last.actor_id, last.about?.contact_id]).toEqual(["request_accepted", davi.id, accepted.id]);
+  await page.reload();
+  await expect(items(page).first()).toContainText("Pedido para mudar quem trouxe o cliente: aceito");
+  await expect(items(page).first()).toContainText(davi.name);
+  for (const member of [ana, davi, caio]) expect(await noticesOf(member), member.name).toEqual([]);
 });
 
 test("twenty notices per page, and only the ones on the screen are marked", async ({ context, newContext }) => {
@@ -337,11 +348,17 @@ test("the link of the e-mail opens its account only after asking, and marks noth
   await open(first!.id);
 
   const page = await bruno.context.newPage();
-  await page.goto(`/clientes/avisos?conta=${linked}`, { waitUntil: "networkidle" });
+  const marked: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/owner-notices/seen")) marked.push(request.postData() ?? "");
+  });
+  await page.goto(`/clientes/avisos?conta=${linked}`);
   const question = page.getByRole("alertdialog", { name: `Abrir a conta ${second.account}?` });
   await expect(question).toBeVisible();
-  // Nobody read the list behind the question.
+  // The list is there, hidden from the roles by the question, and nobody read it.
+  await expect(page.locator("main li")).toContainText(["Bia da Primeira"]);
   await page.waitForTimeout(2_000);
+  expect(marked).toEqual([]);
   expect(await unseenBy(bruno)).toBe(1);
   await question.getByRole("button", { name: "Abrir a conta" }).click();
   await expect(items(page).getByRole("link", { name: "Beto da Segunda" })).toBeVisible();
