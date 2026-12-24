@@ -45,7 +45,10 @@ async fn a_departure_and_a_card_moved_at_the_same_time_never_stop_each_other(poo
         stage.commit().await.unwrap();
         left
     };
-    let (moved, left) = tokio::join!(call(&router, &of_ana, "POST", &uri, place), left);
+    let both = async { tokio::join!(call(&router, &of_ana, "POST", &uri, place), left) };
+    let (moved, left) = tokio::time::timeout(Duration::from_secs(10), both)
+        .await
+        .expect("the departure waited for the stage");
     left.unwrap();
     assert_conflict(moved);
     let stage_id = text(&pool, "SELECT stage_id::text FROM customers.deals").await;

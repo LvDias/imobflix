@@ -716,6 +716,85 @@ async fn who_leaves_takes_the_customers_they_brought_and_nothing_else_changes(po
     assert_eq!(text(&pool, notices).await, told);
 }
 
+/// Bia attends two customers of Caio, one of the agency and a deal that stays, and brought one customer.
+#[sqlx::test(migrations = false)]
+async fn each_owner_is_told_of_the_customers_who_lost_who_attended_them(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, caio]) = agency(&pool).await;
+    let [of_ana, of_bia, of_caio] = [
+        ana.sign_in(&router).await,
+        bia.sign_in(&router).await,
+        caio.sign_in(&router).await,
+    ];
+    let [bia_id, caio_id] = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
+    let mut of_caio_ids = [
+        register(&router, &of_caio, "Um do Caio", Some("me")).await,
+        register(&router, &of_caio, "Outro do Caio", Some("me")).await,
+    ];
+    of_caio_ids.sort_unstable();
+    let house = register(&router, &of_ana, "Cliente da casa", Some("agency")).await;
+    let own = register(&router, &of_bia, "Cliente da Bia", Some("me")).await;
+    let deal = json!({ "contact_id": house });
+    let deal = create(&router, &of_ana, "/api/deals", deal).await;
+    sqlx::query("UPDATE customers.contacts SET assignee_member_id = $1")
+        .bind(bia_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO customers.deal_assignees (workspace_id, deal_id, user_id, position) \
+         VALUES ($1, $2, $3, 9)",
+    )
+    .bind(workspace_id)
+    .bind(deal)
+    .bind(bia.user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let versions = async || -> Vec<(Uuid, i64, bool, bool)> {
+        sqlx::query_as(
+            "SELECT id, version, assignee_member_id IS NULL, transferred_at IS NOT NULL \
+             FROM customers.contacts ORDER BY id",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    let before = versions().await;
+    let mine = preview(&router, &of_bia, "").await;
+    leave(&app, workspace_id, &bia, bia_id, version(&mine))
+        .await
+        .unwrap();
+
+    let told: Vec<(Uuid, Uuid, String, Uuid)> = sqlx::query_as(
+        "SELECT contact_id, member_id, kind, actor_member_id FROM customers.owner_notices \
+         ORDER BY contact_id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let expected = of_caio_ids.map(|id| (id, caio_id, "contact_assigned".to_owned(), bia_id));
+    assert_eq!(told, expected);
+    let written: Vec<String> = sqlx::query_scalar(
+        "SELECT concat_ws(' ', kind, coalesce(contact_id::text, '-'), coalesce(deal_id::text, '-'), author_id, \
+         details->'user'->>'user_id') FROM customers.activities \
+         WHERE kind IN ('contact_assigned', 'assignee_removed') ORDER BY kind DESC, contact_id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let user = bia.user_id;
+    let [one, other] = of_caio_ids.map(|id| format!("contact_assigned {id} - {user}"));
+    let removed = format!("assignee_removed - {deal} {user} {user}");
+    assert_eq!(written, [one, other, removed]);
+    let after: Vec<_> = before
+        .into_iter()
+        .map(|(id, version, ..)| (id, version + 1, true, id == own))
+        .collect();
+    assert_eq!(versions().await, after);
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_customer_who_left_is_named_only_in_a_closed_deal_and_to_who_sees_all(pool: PgPool) {
     const GONE: &str = "Pessoa que foi";
