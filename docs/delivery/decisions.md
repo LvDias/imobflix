@@ -122,6 +122,7 @@ Spec: `docs/product/accounts-and-team.md`.
 - **Closing, losing or releasing a held deal asks for an explicit confirmation** when the customer leaves the agency because of it (45).
 - **The broker's commission is recorded after the departure,** and never delays the cut of access (43).
 - **A deal closed after a request for erasure** only holds it with the confirmation of an owner or admin who is not the broker of the request; closed by one of them, it is born confirmed. Without an answer the request waits, with reminders, and nothing is erased. A "Não" holds for the whole request, and reopening ends the hold (36). [confirmar] The silence of the broker, before or after leaving, does not stop an erasure.
+- **Whoever answers "Não" reads when another deal holds the data anyway,** and until what day: one already confirmed, or one closed before the request, also if it was reopened, from its last closing (36).
 - **A request for erasure still open when the broker leaves** goes on, and the broker answers it on the departure page (72).
 - **Requests for erasure that involve the broker** (11): 10 days for a broker who already left, and the same 5 and 10 for a single item. [confirmar]
 - **The sign-ins of an assistant leave the audit of the broker** they work for (12) and go to a record that only the assistant sees.
