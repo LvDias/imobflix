@@ -9,13 +9,15 @@ use crate::channel_routes;
 
 const READS_SENT_AS_WRITES: [&str; 2] =
     ["POST /api/contacts/matches", "POST /api/contacts/searches"];
-pub(super) const ONLY_THE_ROUTE_LOCK: [&str; 14] = [
+pub(super) const ONLY_THE_ROUTE_LOCK: [&str; 16] = [
     "PUT /api/active-workspace",
     "PUT /api/contact-changes/email",
     "PUT /api/contact-changes/phone",
     "POST /api/contact-changes/{channel}/codes",
     "POST /api/contact-changes/{channel}/confirm",
     "PUT /api/marketing-consent",
+    "POST /api/me/terms-acceptances",
+    "POST /api/me/terms-notices",
     "POST /api/opened-invitation/accept",
     "PUT /api/password",
     "DELETE /api/sessions",
@@ -39,7 +41,7 @@ const WITHOUT_ANY_PERSON: [&str; 11] = [
     "PUT /api/sign-ups/current/phone",
 ];
 
-fn operations() -> Vec<(String, String)> {
+pub(super) fn operations() -> Vec<(String, String)> {
     let doc = serde_json::to_value(http::ApiDoc::openapi()).unwrap();
     let mut found = Vec::new();
     for (path, operations) in doc["paths"].as_object().unwrap() {

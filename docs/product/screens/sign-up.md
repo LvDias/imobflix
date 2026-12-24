@@ -43,7 +43,9 @@ Access layout, one column at every width. The checkbox row is at least 44 px tal
 
 ## States
 
-- **Loading:** skeleton while the page asks whether sign-up is open.
+- **Loading:** skeleton while the page asks whether sign-up is open. Then "Continuar" waits for the version of the terms in force (`GET /api/terms`).
+- **The version could not be read:** under the links of the terms, "Não foi possível conferir a versão dos termos. O que você digitou continua aqui." with "Tentar de novo" / "Tentando…". Nothing is sent. After trying again, focus goes to the checkbox of the terms only if the version read is the one on this page; otherwise, to the notice.
+- **The version in force is not the one on this page:** "Os termos mudaram. Recarregue a página, leia de novo e aceite. Você vai precisar preencher de novo." Nothing is sent, and no draft or password is kept for the reload.
 - **Success:** goes to `/cadastro/verificacao`, with the same status, body and next screen for a new or an already used e-mail or phone.
 - **422 / 429 / network:** shared patterns. The 429 text is the same whether the limit is by IP, e-mail or phone.
 - **Verification already in progress in this browser:** `Alert` at the top: "Você tem um cadastro em andamento." with the link "Continuar de onde parei" → `/cadastro/verificacao`. The form stays usable to start again.

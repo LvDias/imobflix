@@ -23,6 +23,7 @@ use crate::application::repositories::fakes::{
     InMemoryRateLimitRepository, InMemorySessionRepository, InMemorySignUpRepository,
 };
 use crate::application::session_starter::SessionStarter;
+use crate::enterprise::entities::TermsSchedule;
 use crate::enterprise::value_objects::{ContactChannel, Phone, RateLimit};
 use crate::test_support::{code_in, secrets};
 
@@ -121,9 +122,13 @@ impl Scenario {
         &self,
         request: RegisterSignUpRequest,
     ) -> Result<RegisterSignUpResponse, UseCaseError> {
-        RegisterSignUpUseCase::new(self.delivery.clone(), Arc::new(FakePasswordHasher))
-            .handle(request)
-            .await
+        RegisterSignUpUseCase::new(
+            self.delivery.clone(),
+            Arc::new(FakePasswordHasher),
+            TermsSchedule::default(),
+        )
+        .handle(request)
+        .await
     }
 
     pub async fn resend(&self, user_id: Uuid, channel: &str) -> Result<Verification, UseCaseError> {

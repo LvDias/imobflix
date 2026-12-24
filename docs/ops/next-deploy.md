@@ -14,9 +14,9 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 
 | Subject | What to do |
 |---|---|
-| Variables | None to add, none renamed. Leave `AGENCY_CREATION_ENABLED` out, so that agencies stay off, `SIGN_UP_OPEN` too, unless new sign-ups should start closed (`false`), `PERSON_EVENT_RETENTION_DAYS` too, so that nothing is erased, and the six `FILE_UPLOAD*`, which have defaults (`deploy.md`, section 3) |
+| Variables | None to add, none renamed. Leave `AGENCY_CREATION_ENABLED` out, so that agencies stay off, `SIGN_UP_OPEN` too, unless new sign-ups should start closed (`false`), `TERMS_VERSIONS`, so that nobody is asked to accept new terms and because the site has only the text of version 0.1, and nobody could sign up under another, `PERSON_EVENT_RETENTION_DAYS` too, so that nothing is erased, and the six `FILE_UPLOAD*`, which have defaults (`deploy.md`, section 3) |
 | Service names | Already `imobflix-<name>` in the branch of #42 |
-| Migrations | Customers, finance, the active account in the sessions, the kind of each account (the existing ones become individual), the record of each person and the rule of an agency, with its deadline and who accepted it. They only add. `imobflix-migrate` applies them alone |
+| Migrations | Customers, finance, the active account in the sessions, the kind of each account (the existing ones become individual), the record of each person, the rule of an agency, with its deadline and who accepted it, and the versions of the terms each one accepted, was told of or dismissed. They only add. `imobflix-migrate` applies them alone |
 | Volumes | The same four |
 | Postgres | Both containers (Imobflix and Evolution) are created again, once, because they now start with `init: true`. The volumes and the data stay, and the site is down for a moment |
 | Jobs | Inside the API, nothing to schedule: cleanups, and the charge reminder e-mails, which go out through Resend |

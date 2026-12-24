@@ -1,0 +1,65 @@
+use auth::TermsOutdated;
+use axum::Router;
+use axum::extract::Request;
+use axum::middleware::{self, Next};
+use axum::response::Response;
+use shared_kernel::UseCaseError;
+
+use crate::channel_routes::{self, OpenRoutes};
+
+pub const OPEN: OpenRoutes = &[
+    ("GET", "/api/terms"),
+    ("GET", "/api/me/terms-acceptances"),
+    ("POST", "/api/me/terms-acceptances"),
+    ("GET", "/api/me"),
+    ("GET", "/api/me/security-events"),
+    ("GET", "/api/sessions"),
+    ("DELETE", "/api/sessions"),
+    ("DELETE", "/api/sessions/{id}"),
+    ("POST", "/api/sessions/refresh"),
+    ("POST", "/api/sign-out"),
+    ("PUT", "/api/password"),
+    ("GET", "/api/two-factor"),
+    ("POST", "/api/two-factor"),
+    ("POST", "/api/two-factor/confirm"),
+    ("POST", "/api/two-factor/disable"),
+    ("PUT", "/api/contact-changes/email"),
+    ("PUT", "/api/contact-changes/phone"),
+    ("POST", "/api/contact-changes/{channel}/codes"),
+    ("POST", "/api/contact-changes/{channel}/confirm"),
+    ("GET", "/api/marketing-consent"),
+    ("PUT", "/api/marketing-consent"),
+];
+
+pub const WITHOUT_SIGNING_IN: OpenRoutes = &[
+    ("GET", "/api/health"),
+    ("GET", "/api/openapi.json"),
+    ("POST", "/api/sign-in"),
+    ("POST", "/api/sign-in/second-step"),
+    ("GET", "/api/sign-ups"),
+    ("POST", "/api/sign-ups"),
+    ("GET", "/api/sign-ups/current"),
+    ("PUT", "/api/sign-ups/current/phone"),
+    ("POST", "/api/sign-ups/current/{channel}/codes"),
+    ("POST", "/api/sign-ups/current/{channel}/confirm"),
+    ("POST", "/api/password-recoveries"),
+    ("POST", "/api/password-resets"),
+    ("GET", "/api/opened-invitation"),
+    ("POST", "/api/opened-invitation"),
+    ("DELETE", "/api/opened-invitation"),
+    ("POST", "/api/public/lead-forms/{key}/leads"),
+];
+
+pub fn close(api: Router) -> Router {
+    api.layer(middleware::from_fn(refuse_outdated_terms))
+}
+
+async fn refuse_outdated_terms(request: Request, next: Next) -> Result<Response, UseCaseError> {
+    let is_closed = [OPEN, WITHOUT_SIGNING_IN]
+        .iter()
+        .all(|open| !channel_routes::is_open(&request, open));
+    if is_closed && request.extensions().get::<TermsOutdated>().is_some() {
+        return Err(UseCaseError::TermsOutdated);
+    }
+    Ok(next.run(request).await)
+}

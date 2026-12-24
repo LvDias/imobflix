@@ -28,6 +28,7 @@ mod agency_rule;
 mod sent_invitations;
 mod several_accounts;
 mod sign_up_switch;
+mod terms;
 mod workspace_kind;
 
 const CPF_A: &str = "52998224725";

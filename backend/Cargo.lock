@@ -40,6 +40,7 @@ dependencies = [
  "billing",
  "customers",
  "finance",
+ "jsonwebtoken",
  "serde",
  "serde_json",
  "shared_kernel",

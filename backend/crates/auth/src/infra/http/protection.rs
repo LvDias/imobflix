@@ -9,6 +9,7 @@ use shared_kernel::{Actor, ActorRefusal, Channel, UseCaseError, clock};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::SessionRepository;
+use crate::application::usecases::terms::TermsCheck;
 use crate::context::AuthContext;
 use crate::enterprise::entities::ActiveAccount;
 use crate::infra::crypto::AccessTokenKeys;
@@ -20,16 +21,21 @@ const PROVIDER_WEBHOOK: &str = "/webhooks/evolution";
 const SHOWN_WORKSPACE: HeaderName = HeaderName::from_static("x-workspace-id");
 const SEC_FETCH_SITE: HeaderName = HeaderName::from_static("sec-fetch-site");
 
+#[derive(Clone, Copy)]
+pub struct TermsOutdated;
+
 #[derive(Clone)]
 struct Authentication {
     keys: AccessTokenKeys,
     session_repository: Arc<dyn SessionRepository>,
+    terms: TermsCheck,
 }
 
 pub fn protect(router: Router, context: &AuthContext) -> Router {
     let authentication = Authentication {
         keys: context.config.access_token_keys.clone(),
         session_repository: Arc::new(PostgresSessionRepository::new(context.pool.clone())),
+        terms: context.terms_check(),
     };
     router
         .layer(middleware::from_fn_with_state(authentication, authenticate))
@@ -60,6 +66,9 @@ async fn authenticate(
             .active_account(&user, now)
             .await?
     {
+        if authentication.terms.is_outdated(user.user_id).await? {
+            request.extensions_mut().insert(TermsOutdated);
+        }
         let is_read = request.method().is_safe();
         let refusal = match &account {
             ActiveAccount::Chosen(member) => {

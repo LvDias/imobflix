@@ -113,6 +113,7 @@ What the script copies from the current database:
 | E-mail, phone, password, two-step verification, consent, bank data | as they are now |
 | Links and codes in progress, sessions | cancelled; everyone signs in again |
 | Roles, who left, invitations, deadline and rules accepted | as they are now |
+| Versions of the terms: accepted, notices seen, e-mails | as they are now, and no e-mail already sent goes out again. A version from before `auth.terms_acceptances` has no place for them: the proof is only in the copy of step 4 |
 | Finance access | what was taken away stays away; what was given after the backup does not come |
 | Forms: key, on or off, and every consent text | as they are now |
 | Document of a customer, who brought and who attends each one, who attends each deal | as they are now |
@@ -141,7 +142,7 @@ It ends with a list of what needs a person:
 
 ## 7. Open again
 
-1. Deploy the previous version. It starts the site.
+1. If the chat with Claude is on, keep it off first: "The chat with Claude after a restore", in `backup.md`. Its key only goes back after the Anthropic Console was read. Then deploy the previous version. It starts the site.
 2. Do the checks of `deploy.md`, section 4.
 3. Work through the list, and tell the people affected what was lost.
 4. On the day written down, and never before the site was checked, Luan deletes by hand the folder of step 4, with every dump in it, and every database put aside. List the databases: the site uses `imobflix`, which stays. For each of the others (`imobflix_before`, `imobflix_failed_…`, `imobflix_broken`), `docker exec <postgres> psql -U imobflix -d postgres -c 'DROP DATABASE <name>'`.

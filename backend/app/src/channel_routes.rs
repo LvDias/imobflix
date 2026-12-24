@@ -41,7 +41,7 @@ async fn refuse_other_channels(
     Ok(next.run(request).await)
 }
 
-fn is_open(request: &Request, open: OpenRoutes) -> bool {
+pub fn is_open(request: &Request, open: OpenRoutes) -> bool {
     request
         .extensions()
         .get::<MatchedPath>()

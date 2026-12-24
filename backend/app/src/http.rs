@@ -21,6 +21,7 @@ use crate::channel_routes;
 use crate::deals::CustomersDealDirectory;
 use crate::finance_members::AuthFinanceMembers;
 use crate::personal_books::AssistantPersonalBooks;
+use crate::terms_routes;
 use crate::uploads::{self, UploadLimits};
 
 #[derive(OpenApi)]
@@ -49,7 +50,7 @@ pub fn router(
     let api = uploads::limit(api, upload_limits, auth.rate_limiter());
     let api = channel_routes::close(api, channel_routes::OPEN);
     Router::new()
-        .nest("/api", auth::protect(api, &auth))
+        .nest("/api", auth::protect(terms_routes::close(api), &auth))
         .fallback(async || UseCaseError::NotFound("route"))
         .method_not_allowed_fallback(async || UseCaseError::MethodNotAllowed)
         .layer(middleware::map_response(no_store))
