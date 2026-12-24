@@ -520,6 +520,7 @@ mod tests {
 
     use super::super::erasure::erase_contact;
     use super::*;
+    use crate::application::repositories::traits::Arriving;
     use crate::enterprise::entities::{Contact, Deal};
     use crate::test_support::{encryption, insert_contact, insert_deal};
 
@@ -552,10 +553,13 @@ mod tests {
              SELECT $1, $2, $5, 'left', true, false, false WHERE num_nonnulls($3, $4, $6) = 3",
             "INSERT INTO customers.contact_documents (id, workspace_id, deal_id, kind, file_name, storage_key, \
              content_type, size_bytes, sender_member_id, created_at, updated_at) \
-             SELECT $6, $1, $5, 'other', 'rg.pdf', 'contact-documents/rg.pdf', 'application/pdf', 2, $3, now(), now() \
+             SELECT $6, $1, $5, 'other', 'rg.pdf', 'contact-documents/' || $6, 'application/pdf', 2, $3, now(), now() \
              WHERE num_nonnulls($2, $4) = 2",
             "INSERT INTO customers.departure_files (workspace_id, departure_id, contact_id, document_id) \
              SELECT $1, $2, id, $6 FROM customers.contacts WHERE workspace_id = $1 AND num_nonnulls($3, $4, $5) = 3",
+            "INSERT INTO customers.departure_fields (workspace_id, departure_id, contact_id, block) \
+             SELECT $1, $2, id, block FROM customers.contacts, unnest(ARRAY['name', 'whatsapp', 'document']) block \
+             WHERE workspace_id = $1 AND num_nonnulls($3, $4, $5, $6) = 4",
             "INSERT INTO customers.activities (id, workspace_id, deal_id, author_id, kind, body, occurred_at, \
              created_at, updated_at) SELECT $2, $1, $5, $4, 'note', 'Nota do corretor', now(), now(), now() \
              WHERE num_nonnulls($3, $6) = 2",
@@ -615,12 +619,49 @@ mod tests {
             (files.len(), deal.contains("Nota do corretor"))
         }
 
+        /// In the individual account `own_id`, not committed yet.
+        async fn arrive(&self, conn: &mut PgConnection, contact: &Contact, own_id: Uuid) {
+            let package_id = sqlx::query_scalar(
+                "SELECT id FROM customers.departure_packages WHERE contact_id = $1",
+            )
+            .bind(contact.id())
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap();
+            let arriving = Arriving {
+                package_id,
+                departed: self.of(contact),
+                user_id: self.broker,
+            };
+            let (encryption, now) = (encryption(), clock::now());
+            let arrived = arrival::insert(conn, &encryption, arriving, own_id, &[], now);
+            arrived.await.unwrap();
+        }
+
         async fn copied(&self, pool: &PgPool) -> i64 {
             sqlx::query_scalar("SELECT count(*) FROM customers.departure_package_files")
                 .fetch_one(pool)
                 .await
                 .unwrap()
         }
+    }
+
+    async fn commit_when_awaited(pool: &PgPool, writing: sqlx::Transaction<'_, sqlx::Postgres>) {
+        for _ in 0..1_000 {
+            let waiting: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM pg_stat_activity \
+                 WHERE datname = current_database() AND wait_event_type = 'Lock'",
+            )
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            if waiting == 1 {
+                writing.commit().await.unwrap();
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("nobody waited for the other transaction");
     }
 
     #[sqlx::test(migrations = "./migrations")]
@@ -698,24 +739,128 @@ mod tests {
         erase_contact(&mut erasing, left.workspace_id, left.ana.id(), clock::now())
             .await
             .unwrap();
-        let erase = async {
-            for _ in 0..1_000 {
-                let waiting: i64 = sqlx::query_scalar(
-                    "SELECT count(*) FROM pg_stat_activity \
-                     WHERE datname = current_database() AND wait_event_type = 'Lock'",
-                )
-                .fetch_one(&pool)
-                .await
-                .unwrap();
-                if waiting == 1 {
-                    erasing.commit().await.unwrap();
-                    return;
-                }
-                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-            }
-            panic!("the copy did not wait for the erasure");
-        };
+        let erase = commit_when_awaited(&pool, erasing);
         tokio::join!(left.copy(&pool, &left.bia), erase);
         assert_eq!(left.copied(&pool).await, 0);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn two_customers_of_a_deal_arrive_in_it_at_different_moments(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        let left = left(&pool).await;
+        let own_id = Uuid::now_v7();
+        for contact in [&left.ana, &left.bia] {
+            left.copy(&pool, contact).await;
+        }
+        let read = async || -> (i64, i64, i64, i64, i64) {
+            sqlx::query_as(
+                "SELECT (SELECT count(*) FROM customers.contacts WHERE workspace_id = $1), \
+                 (SELECT count(*) FROM customers.deals WHERE workspace_id = $1), \
+                 (SELECT count(*) FROM customers.deal_parties WHERE workspace_id = $1), \
+                 (SELECT count(*) FROM customers.activities WHERE workspace_id = $1 AND body = 'Nota do corretor'), \
+                 (SELECT count(content) FROM customers.departure_package_deals)",
+            )
+            .bind(own_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        };
+
+        let mut interrupted = pool.begin().await.unwrap();
+        left.arrive(&mut interrupted, &left.ana, own_id).await;
+        interrupted.rollback().await.unwrap();
+        assert_eq!(read().await, (0, 0, 0, 0, 1));
+
+        let mut conn = pool.acquire().await.unwrap();
+        left.arrive(&mut conn, &left.ana, own_id).await;
+        assert_eq!(read().await, (1, 1, 1, 1, 1));
+        left.arrive(&mut conn, &left.ana, own_id).await;
+        assert_eq!(
+            read().await,
+            (1, 1, 1, 1, 1),
+            "an empty package brings nothing"
+        );
+        left.arrive(&mut conn, &left.bia, own_id).await;
+        assert_eq!(read().await, (2, 1, 2, 1, 0));
+
+        let missing: Vec<(Uuid, Vec<String>)> = sqlx::query_as(
+            "SELECT contact_id, missing_files FROM customers.arrivals WHERE missing_files <> '{}'",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let [(ana_there, files)] = &missing[..] else {
+            panic!("{missing:?}");
+        };
+        assert_eq!(*files, ["rg.pdf"]);
+        erase_contact(&mut conn, own_id, *ana_there, clock::now())
+            .await
+            .unwrap();
+        let (named, kept): (i64, bool) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM customers.arrivals WHERE missing_files <> '{}'), \
+             (SELECT anonymized_at IS NULL FROM customers.contacts WHERE id = $1)",
+        )
+        .bind(left.ana.id())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!((named, kept), (0, true));
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_document_the_account_already_has_does_not_repeat(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        for (state, repeats) in [
+            ("deleted_at = NULL", true),
+            ("deleted_at = now()", false),
+            ("deleted_at = now(), merged_into_id = $2", false),
+            ("at the same instant", true),
+        ] {
+            let left = left(&pool).await;
+            let own_id = Uuid::now_v7();
+            let there = insert_contact(&pool, own_id, "Quem já estava").await;
+            let other = insert_contact(&pool, own_id, "Outra pessoa").await;
+            let give = "UPDATE customers.contacts SET document_type = 'cpf', document = '52998224725' WHERE id = $1";
+            let origin = sqlx::query(give).bind(left.ana.id());
+            origin.execute(&pool).await.unwrap();
+            left.copy(&pool, &left.ana).await;
+            let mut registering = pool.begin().await.unwrap();
+            let given = sqlx::query(give).bind(there.id());
+            given.execute(&mut *registering).await.unwrap();
+            if state != "at the same instant" {
+                let sql = format!(
+                    "UPDATE customers.contacts SET {state} WHERE id = $1 AND $2::uuid IS NOT NULL"
+                );
+                sqlx::query(sqlx::AssertSqlSafe(sql))
+                    .bind(there.id())
+                    .bind(other.id())
+                    .execute(&mut *registering)
+                    .await
+                    .unwrap();
+                registering.commit().await.unwrap();
+                let mut conn = pool.acquire().await.unwrap();
+                left.arrive(&mut conn, &left.ana, own_id).await;
+            } else {
+                let arrive = async {
+                    let mut conn = pool.acquire().await.unwrap();
+                    left.arrive(&mut conn, &left.ana, own_id).await;
+                };
+                tokio::join!(arrive, commit_when_awaited(&pool, registering));
+            }
+            let arrived: (Option<String>, Option<Uuid>) = sqlx::query_as(
+                "SELECT c.document, a.repeated_document_of FROM customers.arrivals a \
+                 JOIN customers.contacts c ON c.id = a.contact_id WHERE a.workspace_id = $1",
+            )
+            .bind(own_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            let expected = if repeats {
+                (None, Some(there.id()))
+            } else {
+                (Some("52998224725".into()), None)
+            };
+            assert_eq!(arrived, expected, "{state}");
+        }
     }
 }

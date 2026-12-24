@@ -1447,3 +1447,32 @@ async fn leaving_a_reopened_deal_does_not_free_the_data_but_leaving_before_the_c
     let done = anonymize(&repository, &caio, clock::now()).await.unwrap();
     assert!(matches!(done, AnonymizeResult::Anonymized(_)));
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_merge_takes_the_arrival_and_what_points_to_the_removed_one(pool: PgPool) {
+    let repository = repository(&pool).await;
+    let workspace_id = Uuid::now_v7();
+    let kept = insert_contact(&pool, workspace_id, "Ana I.").await;
+    let removed = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let third = insert_contact(&pool, workspace_id, "Bia Inventada").await;
+    for (arrived, same) in [(&removed, &kept), (&third, &removed)] {
+        let arrival = "INSERT INTO customers.arrivals (workspace_id, contact_id, package_id, arrived_at, \
+             repeated_document_of, changes, missing_files, files_may_name_others) \
+             VALUES ($1, $2, gen_random_uuid(), now(), $3, '{}', '{}', false)";
+        run(&pool, arrival, [workspace_id, arrived.id(), same.id()]).await;
+    }
+
+    merge(&repository, &kept, &removed).await.unwrap();
+
+    let arrivals: Vec<(Uuid, Option<Uuid>)> =
+        sqlx::query_as("SELECT contact_id, repeated_document_of FROM customers.arrivals")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(arrivals.len(), 2);
+    assert!(arrivals.contains(&(kept.id(), None)), "{arrivals:?}");
+    assert!(
+        arrivals.contains(&(third.id(), Some(kept.id()))),
+        "{arrivals:?}"
+    );
+}
