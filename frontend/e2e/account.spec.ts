@@ -34,6 +34,7 @@ async function serve(context: BrowserContext, start: { active?: string | null; m
       return route.fulfill({ status: 201, json: { data: { id: created.id, name } } });
     }
     if (path === "opened-invitation") {
+      if (session.mine.some((account) => account.id === id("b8"))) return route.fulfill(refuse(409, "conflict"));
       return route.fulfill({
         json: { data: { workspace_name: second.name, workspace_kind: "individual", role: "assistant", viewer: "recipient" } },
       });
@@ -426,13 +427,37 @@ for (const width of [360, 1280]) {
       await expect(switcher(page)).toHaveAccessibleName(/^Conta ativa: I{80}, Conta individual\./);
       expect(session.active).toBe(id("b8"));
       await page.goto("/convite");
-      await page.getByRole("button", { name: "Aceitar convite" }).click();
-      await expect(page.getByText("Você já participa desta conta. Ela aparece na sua lista de contas.")).toBeVisible();
+      await expect(title(page, "Você já aceitou este convite")).toBeVisible();
       await expectAccessible(page, width);
       await shoot(page, `convite-repetido-${width}-${colorScheme}`);
     });
   }
 }
+
+test("an accepted invitation says so in a second tab, after a reload and from its link", async ({ page, context }) => {
+  const session = await serve(context, { mine: [first] });
+  const other = await context.newPage();
+  await open(other, "/convite", 360);
+  const accept = other.getByRole("button", { name: "Aceitar convite" });
+  await expect(accept).toBeVisible();
+  await open(page, "/convite");
+  await page.getByRole("button", { name: "Aceitar convite" }).click();
+  await expect(title(page, "Convite aceito")).toBeVisible();
+  await accept.click();
+  await expect(other.getByText("Você já participa desta conta. Ela aparece na sua lista de contas.")).toBeVisible();
+  await expect(other.getByRole("button", { name: "Ir para o Início" })).toBeFocused();
+  await expectAccessible(other, 360);
+  await other.reload();
+  await expect(title(other, "Você já aceitou este convite")).toBeVisible();
+  await other.goto("/entrar");
+  await other.goto("/convite#token=usado");
+  await expect(title(other, "Você já aceitou este convite")).toBeVisible();
+  await expect(other).toHaveURL("/convite");
+  await other.getByRole("button", { name: "Ir para o Início" }).click();
+  await expect(other).toHaveURL("/");
+  expect(session.mine).toHaveLength(2);
+  expect(session.active).toBe(first.id);
+});
 
 test("the new account is left for later by keyboard at 320x256", async ({ page, context }) => {
   await serve(context, { mine: [first], agencies: true });
