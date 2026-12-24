@@ -32,6 +32,29 @@ async fn upload(
     (status, body["error"]["code"].clone(), says_when)
 }
 
+#[test]
+fn every_route_that_takes_a_file_has_the_limits() {
+    let doc = serde_json::to_value(http::ApiDoc::openapi()).unwrap();
+    let mut taking_files = Vec::new();
+    for (path, operations) in doc["paths"].as_object().unwrap() {
+        for (method, operation) in operations.as_object().unwrap() {
+            if !operation["requestBody"]["content"]["application/octet-stream"].is_null() {
+                taking_files.push((method.to_uppercase(), path.clone()));
+            }
+        }
+    }
+    let with_own_limit = ("POST", "/api/finance/books/{book_id}/statement-imports");
+    let mut limited: Vec<(String, String)> = uploads::FILE_ROUTES
+        .iter()
+        .map(|(method, path, _)| (*method, *path))
+        .chain([with_own_limit])
+        .map(|(method, path)| (method.to_string(), path.to_string()))
+        .collect();
+    taking_files.sort();
+    limited.sort();
+    assert_eq!(taking_files, limited);
+}
+
 #[sqlx::test(migrations = false)]
 async fn files_are_limited_per_person_and_per_account_before_they_are_read(pool: PgPool) {
     migrate(&pool).await.unwrap();

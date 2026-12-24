@@ -9,7 +9,7 @@ use shared_kernel::{Actor, UseCaseError, clock};
 use time::Duration;
 use uuid::Uuid;
 
-const FILE_ROUTES: [(&str, &str, Option<&str>); 3] = [
+pub const FILE_ROUTES: [(&str, &str, Option<&str>); 3] = [
     ("POST", "/api/contact-documents", Some("customer:document")),
     ("PUT", "/api/profile/photo", None),
     ("PUT", "/api/profile/creci-card", None),
