@@ -3,9 +3,9 @@ import { answer } from "@/features/customers/shared/api/answer";
 import { announceErasure, departed, forgetHere } from "@/features/customers/shared/api/erasure";
 import type { ArrivalNotice } from "@/lib/session";
 import { api, ApiError } from "@/lib/api/client";
-import { tellAccountChange } from "@/lib/api/send";
+import { activeAccountId, tellAccountChange } from "@/lib/api/send";
 import type { components } from "@/lib/api/schema";
-import { currentUserKey } from "@/lib/session";
+import { currentUserKey, startDepartureKey } from "@/lib/session";
 
 type Schemas = components["schemas"];
 
@@ -21,14 +21,12 @@ export type Group = "goes" | "stays";
 export const customersPerPage = 20;
 const departureKey = ["customers", "departure"];
 
-const startKey = ["start-departure"];
-
 export function useDepartureStart() {
   const queryClient = useQueryClient();
   // Of the whole tab: the page may close and open again while the first request is on its way.
-  const isStarting = useIsMutating({ mutationKey: startKey }) > 0;
+  const isStarting = useIsMutating({ mutationKey: startDepartureKey }) > 0;
   const { mutateAsync } = useMutation({
-    mutationKey: startKey,
+    mutationKey: startDepartureKey,
     networkMode: "always",
     // The password must not wait in the cache.
     gcTime: 0,
@@ -43,9 +41,9 @@ export function useDepartureStart() {
     // Drops the page by itself when the account is gone.
     // The other tabs are told only when the account is gone: told without a connection, they would drop what was typed.
     checkOwnAccount: async () => {
-      const before = queryClient.getQueryData<Schemas["CurrentUserDto"]>(currentUserKey)?.workspace?.id;
+      const before = queryClient.getQueryData<Schemas["CurrentUserDto"]>(currentUserKey);
       const { data } = await api.GET("/api/me").catch(() => ({ data: undefined }));
-      if (data && data.data.workspace?.id !== before) tellAccountChange();
+      if (data && activeAccountId(data.data) !== (before && activeAccountId(before))) tellAccountChange();
       await queryClient.refetchQueries({ queryKey: currentUserKey });
     },
     // The person already went to another page, which stays, with what was typed.

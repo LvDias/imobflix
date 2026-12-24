@@ -7,11 +7,18 @@ export const lastingNotice = {
   classNames: { actionButton: "h-11! md:h-9!" },
 };
 
+let last: { notice: ArrivalNotice; isShown: () => boolean } | undefined;
+
 // Returns whether the notice is still on the screen.
 export function showNotice(notice: ArrivalNotice) {
   const id = show(notice);
-  return () => toast.getToasts().some((shown) => shown.id === id);
+  const isShown = () => toast.getToasts().some((shown) => shown.id === id);
+  last = { notice, isShown };
+  return isShown;
 }
+
+// For a new document that the person did not ask for: it shows again what they may still be reading.
+export const noticeOnScreen = () => (last?.isShown() ? last.notice : undefined);
 
 function show(notice: ArrivalNotice) {
   if (typeof notice === "string") return toast.success(notice);

@@ -4,6 +4,8 @@ import { confirmPerson, leavePage } from "@/lib/api/send";
 import type { components } from "@/lib/api/schema";
 
 export const currentUserKey = ["current-user"];
+// The request that ends a membership: TermsWatch lets the person read its answer.
+export const startDepartureKey = ["start-departure"];
 
 export const signInNotices = {
   "sessao-encerrada": "Sua sessão terminou. Entre de novo.",

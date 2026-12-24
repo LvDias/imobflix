@@ -47,10 +47,16 @@ function stopPage(): never {
   throw new AccountChangedError("Another account is active in this session");
 }
 
-export function confirmPerson({ id, workspace, workspaces = [], pending_terms }: components["schemas"]["CurrentUserDto"]) {
+type CurrentUser = components["schemas"]["CurrentUserDto"];
+
+// The accounts are left out until the person accepts the new terms, but the active one still counts.
+export const activeAccountId = ({ workspace, pending_terms }: CurrentUser) =>
+  (pending_terms?.outdated ? pending_terms.active_workspace_id : workspace?.id) ?? undefined;
+
+export function confirmPerson(user: CurrentUser) {
+  const { id, workspace, workspaces = [], pending_terms } = user;
   const nameOf = (accountId: string) => workspaces.find((account) => account.id === accountId)?.name;
-  // The accounts are left out until the person accepts the new terms, but the active one still counts.
-  const activeId = pending_terms?.outdated ? (pending_terms.active_workspace_id ?? undefined) : workspace?.id;
+  const activeId = activeAccountId(user);
   page ??= { personId: id, account: activeId ? { id: activeId, name: nameOf(activeId) } : undefined };
   const { account, personId } = page;
   if (personId === id && account?.id === activeId) return;

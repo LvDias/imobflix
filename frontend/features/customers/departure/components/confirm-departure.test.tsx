@@ -5,6 +5,7 @@ import { Activity, useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { freezePage } from "@/components/shared/freeze-page";
+import { TermsPageNotice, TermsWatch } from "@/components/shared/terms-watch";
 import { Toaster } from "@/components/ui/sonner";
 import { ErasureWatch } from "@/features/customers/privacy/components/erasure-watch";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
@@ -47,6 +48,14 @@ const base: DeparturePreview = {
   member: null,
   ownership_reviews: null,
 };
+
+const terms = (active_workspace_id: string | null) => ({
+  version: "1.1",
+  effective_on: "2027-01-15",
+  outdated: true,
+  owns_an_account: true,
+  active_workspace_id,
+});
 
 let preview: DeparturePreview;
 let sent: Record<string, unknown>[];
@@ -252,15 +261,17 @@ describe("leaving", () => {
   });
 
   it.each([
-    ["tells the other tabs when the account is gone", null, 1],
-    ["tells nobody when the account is still there", { id: "conta", role: "broker", permissions: broker }, 0],
-  ])("after a lost answer, %s", async (_, workspace, times) => {
+    ["tells the other tabs when the account is gone", { workspace: null }, 1],
+    ["tells nobody when the account is still there", { workspace: { id: "conta", role: "broker", permissions: broker } }, 0],
+    ["tells nobody when only the terms are waiting", { workspace: null, pending_terms: terms("conta") }, 0],
+    ["tells the other tabs when the account is gone and the terms are waiting", { workspace: null, pending_terms: terms(null) }, 1],
+  ])("after a lost answer, %s", async (_, session, times) => {
     answer = () => HttpResponse.error();
     let checks = 0;
     server.use(
       http.get("*/api/me", () => {
         checks += 1;
-        return HttpResponse.json({ data: { id: "pessoa-ana", name: "Ana Exemplo", workspaces: [], workspace } });
+        return HttpResponse.json({ data: { id: "pessoa-ana", name: "Ana Exemplo", workspaces: [], ...session } });
       }),
     );
     openLeave();
@@ -268,6 +279,43 @@ describe("leaving", () => {
     await confirm();
     await waitFor(() => expect(checks).toBeGreaterThan(1));
     expect(tellAccountChange).toHaveBeenCalledTimes(times);
+  });
+
+  it.each([
+    ["the password was wrong", () => refuse(422, "validation", "current_password", "Senha incorreta."), "Senha incorreta."],
+    ["the page changed", () => refuse(409, "conflict"), /^Algo mudou desde que você abriu esta página\./],
+    ["the answer was lost", () => HttpResponse.error(), /^Não deu para confirmar se você saiu\./],
+  ])("shows the answer before the new terms, when %s", async (_, response, text) => {
+    let send: (response: Response) => void = () => {};
+    answer = () => new Promise<Response>((resolve) => (send = resolve));
+    server.use(
+      http.get("*/api/me", () =>
+        HttpResponse.json({ data: { id: "pessoa-ana", name: "Ana Exemplo", workspace: null, pending_terms: terms("conta") } }),
+      ),
+    );
+    const page = () => (
+      <TermsWatch>
+        <TermsPageNotice />
+        <LeavePage />
+      </TermsWatch>
+    );
+    const { client, rerender } = renderSignedIn(page(), broker, "agency");
+    await ask();
+    await confirm();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    // Coming back to the tab reads the person.
+    await act(() => client.refetchQueries({ queryKey: currentUserKey }));
+    expect(await screen.findByText("Os Termos de uso mudaram.")).toBeInTheDocument();
+    expect(replaceDocument).not.toHaveBeenCalled();
+
+    send(response());
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    await act(() => client.refetchQueries({ queryKey: currentUserKey }));
+    expect(replaceDocument).not.toHaveBeenCalled();
+
+    route.path = "/clientes";
+    rerender(page());
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith(expect.stringMatching(/^\/novos-termos/)));
   });
 
   it("goes to the departures when it had been done before", async () => {

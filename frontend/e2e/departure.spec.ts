@@ -268,3 +268,41 @@ test("a removal keeps what was typed in another tab, which reads the customers a
   await expect.poll(() => reads).toBeGreaterThan(before);
   await expect(name).toHaveValue("Cliente Inventado");
 });
+
+for (const width of [360, 1280]) {
+  test(`the answer of a removal comes before the new terms at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await serveRemoval(page);
+    let answer = () => {};
+    const waiting = new Promise<void>((resolve) => (answer = resolve));
+    await page.route("**/api/member-departures/start", async (route) => {
+      await waiting;
+      await route.fulfill({ status: 201, json: { data: { id: "saida" } } });
+    });
+    await page.goto(`/configuracoes/membros/${member.id}/remover`);
+    await page.getByRole("button", { name: "Remover Caio Teste" }).click();
+    const sheet = page.getByRole("dialog", { name: "Remover Caio Teste?" });
+    await sheet.getByLabel("Senha atual").fill("senha-de-teste");
+    await page.keyboard.press("Enter");
+    await expect(sheet.getByRole("button", { name: "Removendo…" })).toBeVisible();
+
+    const pending_terms = {
+      version: "1.1",
+      effective_on: "2027-01-15",
+      outdated: true,
+      owns_an_account: true,
+      active_workspace_id: owner.workspace?.id,
+    };
+    const user = { ...owner, departures_enabled: true, workspace: null, workspaces: undefined, pending_terms };
+    await page.route("**/api/me", (route) => route.fulfill({ json: { data: user } }));
+    const read = page.waitForResponse("**/api/me");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await read;
+    await expect(page.locator("[data-terms-notice]")).toContainText("Os Termos de uso mudaram.");
+    await expect(page).toHaveURL(/\/remover$/);
+
+    answer();
+    await expect(page).toHaveURL(/\/novos-termos\?/);
+    await expect(page.getByText("Caio Teste não faz mais parte da imobiliária.")).toBeVisible();
+  });
+}
