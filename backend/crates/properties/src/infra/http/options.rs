@@ -1,7 +1,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use utoipa::ToSchema;
 
-use crate::application::repositories::traits::PropertySort;
+use crate::application::repositories::traits::{AuthorizationFilter, PropertySort};
 use crate::enterprise::entities::{Missing, Standing};
 use crate::enterprise::value_objects::{
     AreaUnit, AuthorizationEventKind, AuthorizationField, Category, DocumentKind, Guarantee,
@@ -60,6 +60,7 @@ option_dtos! {
     impl shown PropertyAuthorizationFieldDto = AuthorizationField { Signers, GivenTo, Purpose, Exclusivity, Start, End, Fee }
     impl shown PropertyAuthorizationEventKindDto = AuthorizationEventKind { Registered, Corrected, FileSent, FileReplaced, Ended }
     impl shown PropertyPhotoStatusDto = PhotoStatus { Preparing, Ready, Failed }
+    impl chosen PropertyAuthorizationFilterDto = AuthorizationFilter { InForce, Expiring, Missing }
     impl chosen PropertySortDto = PropertySort { Updated, PriceAsc, PriceDesc, AreaAsc, AreaDesc }
 }
 

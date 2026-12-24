@@ -3,6 +3,7 @@ pub mod end;
 pub mod get_situation;
 pub mod list;
 pub mod list_changes;
+pub mod list_notices;
 pub mod register;
 pub mod reveal;
 pub mod send_file;

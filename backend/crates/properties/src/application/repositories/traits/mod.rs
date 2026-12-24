@@ -6,13 +6,15 @@ mod property_repository;
 mod registry_number_repository;
 
 pub use authorization_repository::{
-    AuthorizationChange, AuthorizationEvent, AuthorizationRepository, AuthorizationUpdate,
+    AuthorizationChange, AuthorizationEvent, AuthorizationNotice, AuthorizationRepository,
+    AuthorizationUpdate,
 };
 pub use document_repository::{DocumentRepository, MAX_DOCUMENTS};
 pub use owner_repository::{OwnerRepository, OwnersUpdate};
 pub use photo_repository::{PhotoAlbum, PhotoOrder, PhotoRepository, Recorded, Registered};
 pub use property_repository::{
-    AddressMatch, HistoryEvent, HistoryLine, PricedLine, PropertyAddress, PropertyChange,
-    PropertyFilter, PropertyRepository, PropertySort, RemovedProperty, StatePlaces, StoredProperty,
+    AddressMatch, AuthorizationFilter, HistoryEvent, HistoryLine, PricedLine, PropertyAddress,
+    PropertyChange, PropertyFilter, PropertyRepository, PropertySort, RemovedProperty, StatePlaces,
+    StoredProperty,
 };
 pub use registry_number_repository::{RegistryNumberRepository, RegistryNumberUpdate};

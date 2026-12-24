@@ -115,6 +115,7 @@ fn everything() -> PropertyFilter {
         price_from: None,
         price_to: None,
         bedrooms_from: None,
+        authorization: None,
         sort: PropertySort::Updated,
     }
 }

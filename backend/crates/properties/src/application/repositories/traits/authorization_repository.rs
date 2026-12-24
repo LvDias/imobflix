@@ -1,10 +1,10 @@
 use async_trait::async_trait;
 use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError};
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::enterprise::entities::Authorization;
-use crate::enterprise::value_objects::{AuthorizationEventKind, AuthorizationField};
+use crate::enterprise::value_objects::{AuthorizationEventKind, AuthorizationField, PriceKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthorizationEvent {
@@ -17,6 +17,16 @@ pub struct AuthorizationChange {
     pub event: AuthorizationEvent,
     pub member_id: Uuid,
     pub occurred_at: OffsetDateTime,
+}
+
+/// Of the one that counts for these purposes of an offered property.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuthorizationNotice {
+    pub property_id: Uuid,
+    pub code: String,
+    pub title: String,
+    pub kinds: Vec<PriceKind>,
+    pub ends_on: Date,
 }
 
 pub struct AuthorizationUpdate<'a> {
@@ -60,5 +70,12 @@ pub trait AuthorizationRepository: Send + Sync {
         id: Uuid,
         page: PageRequest,
     ) -> Result<(Vec<AuthorizationChange>, u64), UseCaseError>;
+    /// The ones that ended, or end until then, unless by hand. The first to end comes first.
+    async fn list_notices(
+        &self,
+        workspace_id: Uuid,
+        today: Date,
+        page: PageRequest,
+    ) -> Result<(Vec<AuthorizationNotice>, u64), UseCaseError>;
     async fn record_reveal(&self, audit: OutboxEvent) -> Result<(), UseCaseError>;
 }

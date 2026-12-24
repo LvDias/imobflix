@@ -9,6 +9,7 @@ use super::document::{file_name, storage_key};
 use crate::enterprise::value_objects::{AuthorizationField, PriceKind, Purpose, text};
 
 const NOTICE: Duration = Duration::days(30);
+const LAST_DAYS: Duration = Duration::days(7);
 const FEE_PLACES: u32 = 4;
 const MAX_SIGNERS: usize = 10;
 
@@ -186,7 +187,7 @@ impl Authorization {
             _ if !self.started(today) => Standing::Scheduled,
             Some(last) if last < today && is_ended => Standing::Ended,
             Some(last) if last < today => Standing::Expired,
-            Some(last) if !is_ended && last - today <= NOTICE => Standing::Expiring,
+            Some(last) if !is_ended && last <= noticed_until(today) => Standing::Expiring,
             _ => Standing::InForce,
         }
     }
@@ -316,6 +317,16 @@ pub fn is_replaced(all: &[Authorization], one: &Authorization, today: Date) -> b
     one.started(today) && !PriceKind::ALL.iter().any(counts)
 }
 
+/// The notice is given of what ends until this day.
+pub fn noticed_until(today: Date) -> Date {
+    today + NOTICE
+}
+
+/// In the last 7 days and after the end.
+pub fn is_urgent(ends_on: Date, today: Date) -> bool {
+    ends_on - today <= LAST_DAYS
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Situation {
     pub kind: PriceKind,
@@ -401,6 +412,9 @@ mod tests {
             let one = given(Purpose::Sale, date!(2026 - 01 - 01), Some(ends_on));
             assert_eq!(alone(&one), expected, "{ends_on}");
         }
+        let urgent = |ends_on| is_urgent(ends_on, TODAY);
+        assert!(urgent(date!(2026 - 12 - 23)) && urgent(TODAY) && urgent(date!(2026 - 12 - 31)));
+        assert!(!urgent(date!(2027 - 01 - 01)));
         let endless = given(Purpose::Sale, date!(2016 - 01 - 01), None);
         assert_eq!(alone(&endless), Standing::InForce);
         let today = given(Purpose::Sale, TODAY, None);

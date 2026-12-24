@@ -20,9 +20,10 @@ use uuid::Uuid;
 use self::dto::{
     CorrectPropertyAuthorizationBody, EndPropertyAuthorizationBody,
     PropertyAuthorizationChangeListResponse, PropertyAuthorizationListResponse,
-    PropertyAuthorizationResponse, PropertyAuthorizationSituationResponse,
-    PropertyAuthorizationTerms, RegisterPropertyAuthorizationForm,
-    RegisterPropertyAuthorizationQuery, SendPropertyAuthorizationFileQuery, date,
+    PropertyAuthorizationNoticeListResponse, PropertyAuthorizationResponse,
+    PropertyAuthorizationSituationResponse, PropertyAuthorizationTerms,
+    RegisterPropertyAuthorizationForm, RegisterPropertyAuthorizationQuery,
+    SendPropertyAuthorizationFileQuery, date,
 };
 use super::document::dto::PropertyFileLinkResponse;
 use super::document::unreadable_file;
@@ -42,6 +43,9 @@ use crate::application::usecases::authorization::list::{
 };
 use crate::application::usecases::authorization::list_changes::{
     ListAuthorizationChangesRequest, ListAuthorizationChangesUseCase,
+};
+use crate::application::usecases::authorization::list_notices::{
+    ListAuthorizationNoticesRequest, ListAuthorizationNoticesUseCase,
 };
 use crate::application::usecases::authorization::register::{
     RegisterAuthorizationRequest, RegisterAuthorizationUseCase,
@@ -68,7 +72,8 @@ const MAX_TERMS_BYTES: usize = 16 * 1024;
     send_property_authorization_file,
     reveal_property_authorization_file,
     end_property_authorization,
-    list_property_authorization_changes
+    list_property_authorization_changes,
+    list_property_authorization_notices
 ))]
 pub struct ApiDoc;
 
@@ -82,6 +87,7 @@ struct AuthorizationState {
     reveal: Arc<RevealAuthorizationFileUseCase>,
     end: Arc<EndAuthorizationUseCase>,
     list_changes: Arc<ListAuthorizationChangesUseCase>,
+    list_notices: Arc<ListAuthorizationNoticesUseCase>,
 }
 
 pub fn router(context: &PropertiesContext) -> Router {
@@ -103,9 +109,14 @@ pub fn router(context: &PropertiesContext) -> Router {
         send_file: Arc::new(SendAuthorizationFileUseCase::new(desk.clone())),
         end: Arc::new(EndAuthorizationUseCase::new(desk.clone())),
         list_changes: Arc::new(ListAuthorizationChangesUseCase::new(desk.clone())),
+        list_notices: Arc::new(ListAuthorizationNoticesUseCase::new(desk.clone())),
         reveal: Arc::new(RevealAuthorizationFileUseCase::new(desk, limit)),
     };
     Router::new()
+        .route(
+            "/properties/authorization-notices",
+            get(list_property_authorization_notices),
+        )
         .route(
             "/properties/{id}/authorizations",
             get(list_property_authorizations)
@@ -445,6 +456,34 @@ async fn list_property_authorization_changes(
     let response = state.list_changes.handle(&actor, request).await?;
     Ok(Json(PropertyAuthorizationChangeListResponse::new(
         response.data,
+        response.meta,
+    )))
+}
+
+#[utoipa::path(
+    get,
+    path = "/properties/authorization-notices",
+    tag = "property authorization",
+    operation_id = "listPropertyAuthorizationNotices",
+    params(PropertyPageQuery),
+    responses(
+        (status = 200, description = "For Início: what ended, or ends in up to 30 days, of available and reserved properties, the first to end first. Not the ones without an end, replaced or ended by hand", body = PropertyAuthorizationNoticeListResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "Properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 422, description = "Invalid page", body = ErrorBody),
+    )
+)]
+async fn list_property_authorization_notices(
+    State(state): State<AuthorizationState>,
+    actor: Actor,
+    query: Result<Query<PropertyPageQuery>, QueryRejection>,
+) -> Result<Json<PropertyAuthorizationNoticeListResponse>, UseCaseError> {
+    let request = ListAuthorizationNoticesRequest { page: page(query)? };
+    let response = state.list_notices.handle(&actor, request).await?;
+    Ok(Json(PropertyAuthorizationNoticeListResponse::new(
+        response.data,
+        response.today,
         response.meta,
     )))
 }

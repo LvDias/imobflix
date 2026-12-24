@@ -18,9 +18,9 @@ use crate::application::usecases::property::register::RegisterPropertyRequest;
 use crate::enterprise::entities::PriceChange;
 use crate::enterprise::value_objects::{Guarantee, Status};
 use crate::infra::http::options::{
-    PropertyAreaUnitDto, PropertyCategoryDto, PropertyGuaranteeDto, PropertyMissingDto,
-    PropertyPriceKindDto, PropertyPurposeDto, PropertySectionDto, PropertySortDto,
-    PropertyStatusDto, PropertyStatusFilterDto, PropertyTaxPeriodDto, sent,
+    PropertyAreaUnitDto, PropertyAuthorizationFilterDto, PropertyCategoryDto, PropertyGuaranteeDto,
+    PropertyMissingDto, PropertyPriceKindDto, PropertyPurposeDto, PropertySectionDto,
+    PropertySortDto, PropertyStatusDto, PropertyStatusFilterDto, PropertyTaxPeriodDto, sent,
 };
 use crate::infra::http::photo::dto::PropertyPhotoDto;
 
@@ -354,6 +354,10 @@ pub struct ListPropertiesQuery {
     price_to: Option<i64>,
     #[param(minimum = 1, maximum = 5)]
     bedrooms_from: Option<i16>,
+    /// expiring: from 30 days before the end, and after it. missing: also when it was ended by hand.
+    /// With purpose, only what counts for it.
+    #[param(inline)]
+    authorization: Option<PropertyAuthorizationFilterDto>,
     #[param(inline)]
     sort: Option<PropertySortDto>,
 }
@@ -375,6 +379,7 @@ impl ListPropertiesQuery {
             price_from: self.price_from,
             price_to: self.price_to,
             bedrooms_from: self.bedrooms_from,
+            authorization: self.authorization.map(Into::into),
             sort: self.sort.map_or(PropertySort::Updated, Into::into),
         }
     }

@@ -6,9 +6,9 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::application::ports::OwnerContact;
-use crate::application::repositories::traits::AuthorizationChange;
+use crate::application::repositories::traits::{AuthorizationChange, AuthorizationNotice};
 use crate::application::usecases::authorization::{AuthorizationForm, AuthorizationView};
-use crate::enterprise::entities::{Fee, SignedFile, Situation, Terms};
+use crate::enterprise::entities::{Fee, SignedFile, Situation, Terms, is_urgent};
 use crate::infra::http::options::{
     PropertyAuthorizationEventKindDto, PropertyAuthorizationFieldDto,
     PropertyAuthorizationStandingDto, PropertyPriceKindDto, PropertyPurposeDto,
@@ -312,6 +312,46 @@ impl PropertyAuthorizationChangeListResponse {
         };
         Self {
             data: changes.into_iter().map(dto).collect(),
+            meta,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "purposes: what the authorization that ends counts for. is_urgent: in the last 7 days, and after ends_on, which is still in force"
+)]
+struct PropertyAuthorizationNoticeDto {
+    property_id: Uuid,
+    #[schema(example = "IM-0042")]
+    code: String,
+    title: String,
+    purposes: Vec<PropertyPriceKindDto>,
+    #[schema(format = Date)]
+    ends_on: String,
+    has_ended: bool,
+    is_urgent: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct PropertyAuthorizationNoticeListResponse {
+    data: Vec<PropertyAuthorizationNoticeDto>,
+    meta: PageMeta,
+}
+
+impl PropertyAuthorizationNoticeListResponse {
+    pub fn new(notices: Vec<AuthorizationNotice>, today: Date, meta: PageMeta) -> Self {
+        let dto = |notice: AuthorizationNotice| PropertyAuthorizationNoticeDto {
+            property_id: notice.property_id,
+            code: notice.code,
+            title: notice.title,
+            purposes: notice.kinds.into_iter().map(Into::into).collect(),
+            ends_on: notice.ends_on.to_string(),
+            has_ended: notice.ends_on < today,
+            is_urgent: is_urgent(notice.ends_on, today),
+        };
+        Self {
+            data: notices.into_iter().map(dto).collect(),
             meta,
         }
     }

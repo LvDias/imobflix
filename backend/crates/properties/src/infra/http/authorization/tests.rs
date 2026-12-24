@@ -470,3 +470,127 @@ async fn a_removed_property_takes_no_authorization(pool: PgPool) {
     assert_eq!(hidden.0, 404);
     assert!(scene.files().await.is_empty());
 }
+
+#[sqlx::test(migrations = false)]
+async fn the_filter_and_the_notices_say_the_same_as_the_situation(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let api = &scene.api;
+    let ends = |days: i64| json!({ "has_no_end": false, "ends_on": in_days(days) });
+    let filters = async || {
+        let mut found = Vec::new();
+        for filter in ["in_force", "expiring", "missing"] {
+            let uri = format!("/properties?authorization={filter}");
+            let (status, listed) = api.call(&scene.owner, "GET", &uri, vec![]).await;
+            assert_eq!(status, 200, "{listed}");
+            if listed["meta"]["total"] == 1 {
+                found.push(filter);
+            }
+        }
+        found
+    };
+    let notices = async || {
+        let uri = "/properties/authorization-notices";
+        let (status, listed) = api.call(&scene.owner, "GET", uri, vec![]).await;
+        assert_eq!(status, 200, "{listed}");
+        assert_eq!(
+            listed["meta"]["total"],
+            listed["data"].as_array().unwrap().len()
+        );
+        let shown = |one: &Value| (one["has_ended"] == true, one["is_urgent"] == true);
+        let listed = listed["data"].as_array().unwrap().iter().map(shown);
+        listed.collect::<Vec<_>>()
+    };
+    assert_eq!(filters().await, ["missing"]);
+    scene.given(json!({ "starts_on": in_days(1) }), None).await;
+    assert_eq!(
+        (filters().await, notices().await),
+        (vec!["missing"], vec![])
+    );
+
+    for (days, expected, notice) in [
+        (31, vec!["in_force"], None),
+        (30, vec!["in_force", "expiring"], Some((false, false))),
+        (8, vec!["in_force", "expiring"], Some((false, false))),
+        (7, vec!["in_force", "expiring"], Some((false, true))),
+        (0, vec!["in_force", "expiring"], Some((false, true))),
+        (-1, vec!["expiring"], Some((true, true))),
+    ] {
+        // The last to start: each one takes the place of the one before it.
+        let one = scene.given(ends(days), None).await;
+        let notice: Vec<_> = notice.into_iter().collect();
+        assert_eq!(
+            (filters().await, notices().await),
+            (expected, notice),
+            "{days}"
+        );
+        let uri = scene.uri("/situation");
+        let (_, seen) = api.call(&scene.owner, "GET", &uri, vec![]).await;
+        assert_eq!(seen["data"][0]["last_day"], one["ends_on"]);
+    }
+
+    for (change, count) in [
+        ("UPDATE properties.properties SET status = 'sold'", 0),
+        ("UPDATE properties.properties SET status = 'off_market'", 0),
+        ("UPDATE properties.properties SET status = 'reserved'", 1),
+    ] {
+        api.run(change).await;
+        assert_eq!(notices().await.len(), count, "{change}");
+    }
+    let one = scene.given(ends(20), None).await;
+    let ended = scene.end(&one, &in_days(0)).await;
+    assert_eq!(
+        (filters().await, notices().await),
+        (vec!["in_force"], vec![])
+    );
+    assert_eq!(scene.end(&ended.1["data"], &in_days(-1)).await.0, 200);
+    assert_eq!(
+        (filters().await, notices().await),
+        (vec!["missing"], vec![])
+    );
+    scene.given(json!({}), None).await;
+    assert_eq!(
+        (filters().await, notices().await),
+        (vec!["in_force"], vec![])
+    );
+
+    let stranger = api.person(Uuid::now_v7(), &WHOLE);
+    let finance = api.person(scene.owner.workspace_id(), &[DOCUMENTS, CUSTOMERS]);
+    let uri = "/properties/authorization-notices";
+    let (_, theirs) = api.call(&stranger, "GET", uri, vec![]).await;
+    assert_eq!(theirs["meta"]["total"], 0);
+    assert_eq!(api.call(&finance, "GET", uri, vec![]).await.0, 403);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_property_for_sale_and_rent_is_found_by_either_and_told_once(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let api = &scene.api;
+    api.run("UPDATE properties.properties SET purpose = 'sale_and_rent'")
+        .await;
+    let both = json!({ "purpose": "sale_and_rent", "has_no_end": false, "ends_on": in_days(3) });
+    scene.given(both, None).await;
+    let uri = "/properties/authorization-notices";
+    let told = async || api.call(&scene.owner, "GET", uri, vec![]).await.1["data"].clone();
+    let first = told().await;
+    assert_eq!(first.as_array().unwrap().len(), 1);
+    assert_eq!(first[0]["purposes"], json!(["sale", "rent"]));
+    assert!(!first.to_string().contains("nventad"));
+
+    let rent = json!({ "purpose": "rent", "starts_on": in_days(-1) });
+    scene.given(rent, None).await;
+    assert_eq!(told().await[0]["purposes"], json!(["sale"]));
+    let found = async |query: &str| {
+        let uri = format!("/properties?authorization={query}");
+        let listed = api.call(&scene.owner, "GET", &uri, vec![]).await;
+        listed.1["meta"]["total"] == 1
+    };
+    for (query, expected) in [
+        ("in_force", true),
+        ("expiring", true),
+        ("missing", false),
+        ("expiring&purpose=sale", true),
+        ("expiring&purpose=rent", false),
+    ] {
+        assert_eq!(found(query).await, expected, "{query}");
+    }
+}

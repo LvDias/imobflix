@@ -11,9 +11,12 @@ use super::OwnerLock;
 use super::postgres_document_repository::{find_property, hold_property};
 use super::property_row::stored;
 use crate::application::repositories::traits::{
-    AuthorizationChange, AuthorizationEvent, AuthorizationRepository, AuthorizationUpdate,
+    AuthorizationChange, AuthorizationEvent, AuthorizationNotice, AuthorizationRepository,
+    AuthorizationUpdate,
 };
-use crate::enterprise::entities::{Authorization, AuthorizationRecord, Fee, SignedFile, Terms};
+use crate::enterprise::entities::{
+    Authorization, AuthorizationRecord, Fee, SignedFile, Terms, noticed_until, property_code,
+};
 use crate::enterprise::value_objects::{
     AuthorizationEventKind, AuthorizationField, PriceKind, Purpose,
 };
@@ -328,6 +331,45 @@ async fn record_event(
     outbox::publish(conn, &update.audit).await
 }
 
+/// The one that counts is the one of `situations`: the last to start of the ones that started.
+const NOTICED: &str = "SELECT property_id, code_number, title, ends_on, \
+     array_agg(kind ORDER BY kind DESC) AS kinds FROM (\
+     SELECT DISTINCT ON (p.id, kind.name) a.id, a.ends_on, a.ended_on, kind.name AS kind, \
+     p.id AS property_id, p.code_number, p.title \
+     FROM properties.authorizations a JOIN properties.properties p \
+     ON p.workspace_id = a.workspace_id AND p.id = a.property_id \
+     JOIN (VALUES ('sale'), ('rent')) AS kind (name) \
+     ON a.purpose IN (kind.name, 'sale_and_rent') AND p.purpose IN (kind.name, 'sale_and_rent') \
+     WHERE a.workspace_id = $1 AND a.starts_on <= $2 AND p.deleted_at IS NULL \
+     AND p.status IN ('available', 'reserved') \
+     ORDER BY p.id, kind.name, a.starts_on DESC, a.created_at DESC, a.id DESC) current \
+     WHERE ended_on IS NULL AND ends_on <= $3 \
+     GROUP BY id, property_id, code_number, title, ends_on";
+
+#[derive(sqlx::FromRow)]
+struct NoticeRow {
+    property_id: Uuid,
+    code_number: i32,
+    title: String,
+    ends_on: Date,
+    kinds: Vec<String>,
+}
+
+impl TryFrom<NoticeRow> for AuthorizationNotice {
+    type Error = UseCaseError;
+
+    fn try_from(row: NoticeRow) -> Result<Self, UseCaseError> {
+        let kind = |name: &String| stored("authorizations.purpose", PriceKind::parse(name));
+        Ok(Self {
+            property_id: row.property_id,
+            code: property_code(row.code_number),
+            title: row.title,
+            kinds: row.kinds.iter().map(kind).collect::<Result<_, _>>()?,
+            ends_on: row.ends_on,
+        })
+    }
+}
+
 #[async_trait]
 impl AuthorizationRepository for PostgresAuthorizationRepository {
     async fn list(
@@ -452,6 +494,32 @@ impl AuthorizationRepository for PostgresAuthorizationRepository {
         .await?;
         let changes = rows.into_iter().map(TryInto::try_into);
         Ok((changes.collect::<Result<_, _>>()?, total.unsigned_abs()))
+    }
+
+    async fn list_notices(
+        &self,
+        workspace_id: Uuid,
+        today: Date,
+        page: PageRequest,
+    ) -> Result<(Vec<AuthorizationNotice>, u64), UseCaseError> {
+        let sql = format!("SELECT count(*) FROM ({NOTICED}) noticed");
+        let total: i64 = sqlx::query_scalar(AssertSqlSafe(sql))
+            .bind(workspace_id)
+            .bind(today)
+            .bind(noticed_until(today))
+            .fetch_one(&self.pool)
+            .await?;
+        let sql = format!("{NOTICED} ORDER BY ends_on, property_id, id LIMIT $4 OFFSET $5");
+        let rows: Vec<NoticeRow> = sqlx::query_as(AssertSqlSafe(sql))
+            .bind(workspace_id)
+            .bind(today)
+            .bind(noticed_until(today))
+            .bind(page.limit())
+            .bind(page.offset())
+            .fetch_all(&self.pool)
+            .await?;
+        let notices = rows.into_iter().map(TryInto::try_into);
+        Ok((notices.collect::<Result<_, _>>()?, total.unsigned_abs()))
     }
 
     async fn record_reveal(&self, audit: OutboxEvent) -> Result<(), UseCaseError> {
