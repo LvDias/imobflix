@@ -21,6 +21,12 @@ macro_rules! options {
     };
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AreaUnit {
+    SquareMeter,
+    Hectare,
+}
+
 options!(Purpose { Sale = "sale", Rent = "rent", SaleAndRent = "sale_and_rent" });
 options!(Status {
     Available = "available",
@@ -57,7 +63,6 @@ options!(Guarantee {
     InvestmentFundShares = "investment_fund_shares",
 });
 options!(PriceKind { Sale = "sale", Rent = "rent" });
-options!(AreaUnit { SquareMeter = "square_meter", Hectare = "hectare" });
 options!(HistoryKind {
     Registered = "registered",
     Updated = "updated",

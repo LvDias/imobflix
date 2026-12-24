@@ -71,10 +71,17 @@ async fn each_role_does_what_the_matrix_says_with_the_api_role(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn turned_off_or_in_an_agency_the_routes_do_not_exist(pool: PgPool) {
     migrate(&pool).await.unwrap();
-    let ana = Person::ana(&pool).await;
+    let individual = Person::insert(
+        &pool,
+        "dani@example.com",
+        "+5562900000004",
+        "52998224725",
+        "owner",
+    )
+    .await;
     let (_, [owner, _, _]) = customer_ownership::agency(&pool).await;
     for (router, person) in [
-        (turned_off(&pool), &ana),
+        (turned_off(&pool), &individual),
         (turned_off(&pool), &owner),
         (router(pool.clone()), &owner),
     ] {

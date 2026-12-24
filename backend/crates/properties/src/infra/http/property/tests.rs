@@ -268,6 +268,25 @@ async fn every_field_comes_back_as_it_was_sent(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn repeating_the_action_of_a_removed_property_is_404_and_creates_nothing(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    let ana = api.person(Uuid::now_v7(), "Ana Inventada", &[READ, WRITE, MANAGE]);
+    let body = required_fields();
+    let created = api.ok(&ana, "POST", "/properties", body.clone()).await;
+    let removal = format!("{}?version=1", uri_of(&created));
+    api.ok(&ana, "DELETE", &removal, Value::Null).await;
+
+    let (status, _) = api.send(&ana, "POST", "/properties", &body).await;
+
+    assert_eq!(status, 404);
+    let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM properties.properties")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stored, 1);
+}
+
+#[sqlx::test(migrations = false)]
 async fn each_route_is_closed_to_another_account_an_agency_and_who_has_no_permission(pool: PgPool) {
     let api = Api::new(&pool).await;
     let all = [READ, WRITE, MANAGE];

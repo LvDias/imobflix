@@ -163,18 +163,14 @@ impl Scene {
         Ok(response.await?.data)
     }
 
-    pub async fn remove(
-        &self,
-        actor: &Actor,
-        id: Uuid,
-        version: i64,
-    ) -> Result<Uuid, UseCaseError> {
+    pub async fn remove(&self, actor: &Actor, id: Uuid, version: i64) -> Result<(), UseCaseError> {
         let request = RemovePropertyRequest {
             id,
             version: Some(version),
         };
-        let response = RemovePropertyUseCase::new(self.desk()).handle(actor, request);
-        Ok(response.await?.data)
+        RemovePropertyUseCase::new(self.desk())
+            .handle(actor, request)
+            .await
     }
 
     pub async fn restore(&self, actor: &Actor, id: Uuid) -> Result<PropertyDetails, UseCaseError> {

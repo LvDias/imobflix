@@ -11,10 +11,6 @@ pub struct RemovePropertyRequest {
     pub version: Option<i64>,
 }
 
-pub struct RemovePropertyResponse {
-    pub data: Uuid,
-}
-
 pub struct RemovePropertyUseCase {
     desk: PropertyDesk,
 }
@@ -28,7 +24,7 @@ impl RemovePropertyUseCase {
         &self,
         actor: &Actor,
         request: RemovePropertyRequest,
-    ) -> Result<RemovePropertyResponse, UseCaseError> {
+    ) -> Result<(), UseCaseError> {
         actor.require(WRITE)?;
 
         let version = request
@@ -50,7 +46,7 @@ impl RemovePropertyUseCase {
             audit,
         };
         self.desk.property_repository.save(change).await?;
-        Ok(RemovePropertyResponse { data: request.id })
+        Ok(())
     }
 }
 
