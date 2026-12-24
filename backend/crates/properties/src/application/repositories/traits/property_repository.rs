@@ -44,6 +44,7 @@ pub struct PropertyFilter {
     pub price_from: Option<i64>,
     pub price_to: Option<i64>,
     pub bedrooms_from: Option<i16>,
+    pub without_anonymized: bool,
     pub sort: PropertySort,
 }
 

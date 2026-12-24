@@ -104,6 +104,7 @@ pub(super) fn paged<T>(all: Vec<T>, page: PageRequest) -> (Vec<T>, u64) {
 fn keeps(property: &Property, filter: &PropertyFilter) -> bool {
     let data = property.data();
     filter.statuses.contains(&property.record().status)
+        && !(filter.without_anonymized && property.record().anonymized_at.is_some())
         && match filter.purpose {
             Some(PriceKind::Sale) => data.purpose.has_sale(),
             Some(PriceKind::Rent) => data.purpose.has_rent(),

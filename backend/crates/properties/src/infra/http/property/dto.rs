@@ -352,6 +352,8 @@ pub struct ListPropertiesQuery {
     price_to: Option<i64>,
     #[param(minimum = 1, maximum = 5)]
     bedrooms_from: Option<i16>,
+    /// Leaves out, also from the total, the ones emptied with an anonymized owner, which no deal can take.
+    without_anonymized: Option<bool>,
     #[param(inline)]
     sort: Option<PropertySortDto>,
 }
@@ -373,6 +375,7 @@ impl ListPropertiesQuery {
             price_from: self.price_from,
             price_to: self.price_to,
             bedrooms_from: self.bedrooms_from,
+            without_anonymized: self.without_anonymized.unwrap_or(false),
             sort: self.sort.map_or(PropertySort::Updated, Into::into),
         }
     }

@@ -17124,6 +17124,15 @@
             }
           },
           {
+            "name": "without_anonymized",
+            "in": "query",
+            "description": "Leaves out, also from the total, the ones emptied with an anonymized owner, which no deal can take.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "required": false,
