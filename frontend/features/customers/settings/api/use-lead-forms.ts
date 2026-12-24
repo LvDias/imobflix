@@ -7,6 +7,7 @@ import type { components } from "@/lib/api/schema";
 type Schemas = components["schemas"];
 
 export type LeadForm = Schemas["LeadFormDto"];
+export type ListedLeadForm = Schemas["ListedLeadFormDto"];
 export type LeadFormBody = Schemas["CreateLeadFormBody"];
 type LeadFormChange = Omit<Schemas["UpdateLeadFormBody"], "version">;
 
@@ -24,7 +25,7 @@ export function useLeadForms() {
       if (!data) throw new ApiError(response, error);
       return data;
     },
-    select: joinPages<LeadForm>,
+    select: joinPages<ListedLeadForm>,
   });
 }
 
@@ -52,7 +53,7 @@ export function useLeadFormWrites() {
       saved(answer(api.PUT("/api/lead-forms/{id}/key", { params: { path: { id } }, body: { version } }))),
     async reload(id: string) {
       await queryClient.refetchQueries({ queryKey: leadFormsKey }, { throwOnError: true });
-      const data = queryClient.getQueryData<InfiniteData<Page<LeadForm>>>(leadFormsKey);
+      const data = queryClient.getQueryData<InfiniteData<Page<ListedLeadForm>>>(leadFormsKey);
       return data && joinPages(data).rows.find((form) => form.id === id);
     },
   };

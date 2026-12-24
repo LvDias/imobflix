@@ -8,7 +8,7 @@ type Schemas = components["schemas"];
 const id = (end: string) => `0193e0a0-0000-7000-8000-0000000000${end}`;
 const longName = "Etapa com nome comprido de 40 caracteres";
 const stage = (end: string, name: string, kind: Schemas["StageKindDto"] = "open") => ({ id: id(end), name, kind });
-const siteForm: Schemas["LeadFormDto"] = {
+const siteForm: Schemas["ListedLeadFormDto"] = {
   id: id("f0"),
   version: 1,
   key: id("f1"),
@@ -18,10 +18,14 @@ const siteForm: Schemas["LeadFormDto"] = {
   is_active: true,
   consent_text: `Autorizo o uso destes dados para "falar comigo" & <nada mais>.`,
   consent_version: 4,
-  is_notice_current: false,
+  notice: "Com o envio, também ficam guardados o endereço desta página e a campanha que trouxe você até ela.",
+  is_notice_current: true,
+  policy_url: "https://www.sitedeexemplo.com.br/privacidade",
+  policy_name: "Ana Imóveis",
+  has_old_code: false,
 };
 
-async function serve(page: Page, { empty = false } = {}) {
+async function serve(page: Page, { empty = false, old = false } = {}) {
   let stages = [
     stage("a0", "Novo", "new"),
     stage("a1", "Em contato"),
@@ -36,7 +40,8 @@ async function serve(page: Page, { empty = false } = {}) {
         { id: id("b0"), name: "VIP", color: "blue", contacts: 3, deals: 1 },
         { id: id("b1"), name: "Etiqueta com nome comprido de 40 letras.", color: "mustard", contacts: 0, deals: 0 },
       ];
-  let forms = empty ? [] : [siteForm, { ...siteForm, id: id("f2"), name: "Vendas", intent: "sell" as const, is_active: false }];
+  const first = old ? { ...siteForm, notice: null, is_notice_current: false, has_old_code: true } : siteForm;
+  let forms = empty ? [] : [first, { ...siteForm, id: id("f2"), name: "Vendas", intent: "sell" as const, is_active: false }];
   await page.route(/\/api\/(stages|labels|lead-forms)([/?].*)?$/, (route) => {
     const request = route.request();
     const [, resource, target] = new URL(request.url()).pathname.split("/").slice(1);
@@ -59,7 +64,11 @@ async function serve(page: Page, { empty = false } = {}) {
       if (method === "DELETE") labels = labels.filter(({ id }) => id !== target);
       return route.fulfill({ json: { data: labels } });
     }
-    if (method === "PATCH") forms = [{ ...forms[0], ...request.postDataJSON(), version: 2 }, ...forms.slice(1)];
+    if (method === "PATCH") {
+      const { notice, is_notice_current } = siteForm;
+      const renewed = request.postDataJSON().update_notice ? { notice, is_notice_current, consent_version: 5 } : {};
+      forms = [{ ...forms[0], ...request.postDataJSON(), ...renewed, version: 2 }, ...forms.slice(1)];
+    }
     if (method === "POST") forms = [{ ...siteForm, ...request.postDataJSON() }];
     if (method !== "GET") return route.fulfill({ json: { data: forms[0] } });
     return route.fulfill({ json: { data: forms, meta: { page: 1, per_page: 20, total: forms.length } } });
@@ -111,6 +120,24 @@ for (const width of [360, 768, 1024, 1280]) {
       await button(page, "Novo formulário").click();
       await page.getByRole("dialog").getByRole("button", { name: "Salvar" }).click();
       await expect(page.getByText("Dê um nome ao formulário.")).toBeVisible();
+      await expectAccessible(page, width);
+    });
+
+    test(`a site form with an old code has no axe violations at ${at}`, async ({ page }) => {
+      await serve(page, { old: true });
+      await open(page, "formularios", width, colorScheme);
+      await expect(page.getByText(/^Nos últimos 30 dias, chegaram envios de um código antigo\./)).toBeVisible();
+      await expectAccessible(page, width);
+      await button(page, `Editar ${siteForm.name}`).click();
+      await button(page, "Ver o texto sugerido").click();
+      await expectAccessible(page, width);
+      await page.keyboard.press("Escape");
+      await button(page, `Incluir o aviso de privacidade ${siteForm.name}`).click();
+      await expectAccessible(page, width);
+      await button(page, "Incluir aviso").click();
+      const notice = page.getByText(/^O código do site mudou\./);
+      await expect(notice).toBeFocused();
+      await expect(page.getByRole("textbox", { name: "Código do formulário" })).toHaveValue(/Como o Imobflix trata os dados/);
       await expectAccessible(page, width);
     });
 
@@ -217,6 +244,15 @@ test("the exact code works on another origin: labels, consent, retry and answers
   const { site, sent } = await pasteIntoSite(page, siteForm.name);
   const consent = site.getByRole("checkbox", { name: siteForm.consent_text });
   const send = site.getByRole("button", { name: "Enviar" });
+  await expect(consent).not.toBeChecked();
+  await expect(site.getByText(siteForm.notice!)).toBeVisible();
+  const ours = site.getByRole("link", { name: "Como o Imobflix trata os dados (abre em nova aba)" });
+  await expect(ours).toHaveAttribute("href", `${baseURL}/privacidade`);
+  const [policy] = await Promise.all([
+    site.waitForEvent("popup"),
+    site.getByRole("link", { name: "Política de privacidade de Ana Imóveis (abre em nova aba)" }).click(),
+  ]);
+  await policy.close();
   await expect(consent).not.toBeChecked();
   await expect(site.getByRole("textbox")).toHaveCount(7);
   await expect(site.getByLabel("Não preencha")).toHaveAttribute("tabindex", "-1");

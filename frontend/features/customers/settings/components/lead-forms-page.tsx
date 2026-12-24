@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, CircleOff, Globe, Plus } from "lucide-react";
+import { CircleCheck, CircleOff, Globe, Plus, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -10,6 +10,7 @@ import { failureText } from "@/components/shared/failure-text";
 import { useLandingAfterRow } from "@/components/shared/focus-next";
 import { FormSheet } from "@/components/shared/form-sheet";
 import { StatusBadge, type Status } from "@/components/shared/status-badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
@@ -17,8 +18,9 @@ import { LoadMore } from "@/features/customers/shared/components/load-more";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { isGone } from "@/features/customers/shared/components/is-gone";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
-import { useLeadForms, useLeadFormWrites, type LeadForm } from "../api/use-lead-forms";
+import { useLeadForms, useLeadFormWrites, type LeadForm, type ListedLeadForm } from "../api/use-lead-forms";
 import { intentLabels } from "../schemas/lead-form";
+import { AddNotice } from "./add-notice";
 import { changedElsewhere } from "./changed-elsewhere";
 import { LeadFormCode } from "./lead-form-code";
 import { LeadFormEditor } from "./lead-form-editor";
@@ -106,13 +108,23 @@ function LeadForms() {
 
   function onSaved(saved: LeadForm) {
     const before = view.form;
-    if (before && before.intent === saved.intent && before.consent_text === saved.consent_text) {
+    if (before && before.intent === saved.intent && before.consent_version === saved.consent_version) {
       toast.success("Formulário salvo.");
       if (shown.current === view) onOpenChange(false);
       return;
     }
-    const notice = noticeAfter(before, saved);
+    showNewCode(saved, noticeAfter(before, saved));
+  }
+
+  function showNewCode(saved: LeadForm, notice: string) {
     if (shown.current === view) change({ kind: "code", form: saved, notice });
+    else toast.success(notice, { duration: 10_000 });
+  }
+
+  function showNoticeAdded(button: HTMLElement | null, saved: LeadForm) {
+    const notice = noticeAfter(saved, saved);
+    const confirming = document.querySelector("[role=alertdialog][data-state=open]");
+    if (button && !shown.current && !confirming) open(button, { kind: "code", form: saved, notice });
     else toast.success(notice, { duration: 10_000 });
   }
 
@@ -179,6 +191,7 @@ function LeadForms() {
                 headingRef={headingRef}
                 onEdit={(button) => open(button, { kind: "editor", form, reloads: 0 })}
                 onShowCode={showCode}
+                onNoticeAdded={showNoticeAdded}
               />
             ))}
           </ul>
@@ -189,7 +202,11 @@ function LeadForms() {
       )}
       <FormSheet title={titleOf(view)} {...sheet} onOpenChange={onOpenChange}>
         {view.kind === "code" ? (
-          <LeadFormCode form={view.form} notice={view.notice} />
+          <LeadFormCode
+            form={view.form}
+            notice={view.notice}
+            onNoticeAdded={(saved) => showNewCode(saved, noticeAfter(view.form, saved))}
+          />
         ) : (
           <LeadFormEditor key={`${view.form?.id} ${view.reloads}`} leadForm={view.form} onSaved={onSaved} onReload={onReload} />
         )}
@@ -203,17 +220,20 @@ function LeadFormCard({
   headingRef,
   onEdit,
   onShowCode,
+  onNoticeAdded,
 }: {
-  form: LeadForm;
+  form: ListedLeadForm;
   headingRef: React.RefObject<HTMLElement | null>;
   onEdit: (button: HTMLElement) => void;
   onShowCode: (button: HTMLElement | null, form: LeadForm, notice?: string) => void;
+  onNoticeAdded: (button: HTMLElement | null, saved: LeadForm) => void;
 }) {
   const { name, intent, sites, is_active } = form;
   const id = useId();
   const rowRef = useRef<HTMLLIElement>(null);
   const switchRef = useRef<HTMLButtonElement>(null);
   const turned = useRef(false);
+  const codeRef = useRef<HTMLButtonElement>(null);
   const keyRef = useRef<HTMLButtonElement>(null);
   const dialogClosed = useRef(() => {});
   const [busy, setBusy] = useState(false);
@@ -285,8 +305,27 @@ function LeadFormCard({
             ))}
           </ul>
         </div>
+        {form.has_old_code && (
+          <Alert role={undefined}>
+            <TriangleAlert className="text-warning!" aria-hidden />
+            <AlertDescription className="text-foreground">
+              <p>
+                Nos últimos 30 dias, chegaram envios de um código antigo. Copie e cole o novo no seu site. O formulário
+                continua recebendo.
+              </p>
+              <Button {...button} onClick={(event) => void showCode(event.currentTarget)}>
+                Ver código {hidden}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+        {!form.is_notice_current && (
+          <div>
+            <AddNotice form={form} headingRef={headingRef} onAdded={(saved) => onNoticeAdded(codeRef.current, saved)} />
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-2 md:flex">
-          <Button {...button} onClick={(event) => void showCode(event.currentTarget)}>
+          <Button {...button} ref={codeRef} onClick={(event) => void showCode(event.currentTarget)}>
             Ver código {hidden}
           </Button>
           <Button {...button} aria-disabled={false} onClick={(event) => onEdit(event.currentTarget)}>

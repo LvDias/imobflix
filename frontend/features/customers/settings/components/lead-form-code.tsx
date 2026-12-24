@@ -1,13 +1,24 @@
 "use client";
 
+import { useRef } from "react";
 import { CopyButton } from "@/components/shared/copy-button";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { Textarea } from "@/components/ui/textarea";
 import type { LeadForm } from "../api/use-lead-forms";
+import { AddNotice } from "./add-notice";
 import { leadFormHtml } from "./lead-form-html";
 
-export function LeadFormCode({ form, notice }: { form: LeadForm; notice?: string }) {
+export function LeadFormCode({
+  form,
+  notice,
+  onNoticeAdded,
+}: {
+  form: LeadForm;
+  notice?: string;
+  onNoticeAdded: (saved: LeadForm) => void;
+}) {
+  const copyRef = useRef<HTMLDivElement>(null);
   const code = leadFormHtml(form, window.location.origin);
   return (
     <>
@@ -16,7 +27,8 @@ export function LeadFormCode({ form, notice }: { form: LeadForm; notice?: string
           {notice}
         </p>
       )}
-      <div className="space-y-2">
+      {!form.is_notice_current && <AddNotice form={form} headingRef={copyRef} onAdded={onNoticeAdded} />}
+      <div ref={copyRef} tabIndex={-1} className="space-y-2">
         <CopyButton text={code}>Copiar código</CopyButton>
       </div>
       <FormField label="Código do formulário">

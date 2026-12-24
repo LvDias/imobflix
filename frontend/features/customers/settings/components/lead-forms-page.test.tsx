@@ -12,7 +12,8 @@ import { LeadFormsPage } from "./lead-forms-page";
 
 type Schemas = components["schemas"];
 
-const site: Schemas["LeadFormDto"] = {
+const notice = "Com o envio, também ficam guardados o endereço desta página e a campanha.";
+const site: Schemas["ListedLeadFormDto"] = {
   id: "0193e0a0-0000-7000-8000-0000000000f0",
   version: 2,
   key: "0193e0a0-0000-7000-8000-0000000000f1",
@@ -22,12 +23,16 @@ const site: Schemas["LeadFormDto"] = {
   is_active: true,
   consent_text: "Autorizo o contato.",
   consent_version: 1,
-  is_notice_current: false,
+  notice,
+  is_notice_current: true,
+  policy_url: null,
+  policy_name: null,
+  has_old_code: false,
 };
 const refuse = (status: number, code: string, message = "Erro", field: string | null = null) =>
   HttpResponse.json({ error: { code, message, field } }, { status });
 
-let forms: Schemas["LeadFormDto"][];
+let forms: Schemas["ListedLeadFormDto"][];
 let sent: unknown[];
 
 beforeEach(() => {
@@ -46,9 +51,15 @@ beforeEach(() => {
       return HttpResponse.json({ data }, { status: 201 });
     }),
     http.patch("*/api/lead-forms/:id", async ({ request }) => {
-      const body = (await request.json()) as Partial<Schemas["LeadFormDto"]>;
+      const body = (await request.json()) as Partial<Schemas["LeadFormDto"]> & { update_notice?: boolean };
       sent.push(body);
-      forms = [{ ...forms[0], ...body, version: forms[0].version + 1 }];
+      const { update_notice, ...changes } = body;
+      const [form] = forms;
+      const after = { ...form, ...changes, version: form.version + 1 };
+      if (update_notice || after.consent_text !== form.consent_text || after.policy_url !== form.policy_url) {
+        Object.assign(after, { consent_version: form.consent_version + 1, notice, is_notice_current: true });
+      }
+      forms = [after];
       return HttpResponse.json({ data: forms[0] });
     }),
     http.put("*/api/lead-forms/:id/key", async ({ request }) => {
@@ -87,7 +98,7 @@ it("creates a form with the suggested consent and opens its code", async () => {
   expect(screen.getByText("Formulário criado. Agora copie o código e cole no seu site.")).toHaveFocus();
   expect((await code()).value).toContain("Imóvel que quer vender");
   expect(sent).toEqual([
-    { name: "Vendas", intent: "sell", sites: ["https://exemplo.com.br"], consent_text: "Autorizo a Imobiliária Exemplo." },
+    { name: "Vendas", intent: "sell", sites: ["https://exemplo.com.br"], consent_text: "Autorizo a Imobiliária Exemplo.", policy_url: null },
   ]);
   await userEvent.keyboard("{Escape}");
   await waitFor(() => expect(screen.getByRole("heading", { name: "Seus formulários" })).toHaveFocus());
@@ -125,6 +136,77 @@ it.each([
       `A partir de agora, quem enviar entra como quem quer ${verb}, mesmo pelo código antigo. Copie e cole o novo agora.`,
     ),
   ).toHaveFocus();
+});
+
+it("asks for the address of the policy and shows the new code with it", async () => {
+  open();
+  await userEvent.click(await button("Editar Página inicial"));
+  const policy = await screen.findByLabelText("Link da sua política de privacidade (opcional)");
+  expect(policy).toHaveAccessibleDescription("Aparece no formulário, para quem for preencher.");
+  await userEvent.type(policy, "http://exemplo.com.br{Enter}");
+  expect(await screen.findByText("Use um endereço que comece com https://.")).toBeInTheDocument();
+  await userEvent.clear(policy);
+  await userEvent.type(policy, "https://exemplo.com.br/privacidade{Enter}");
+  expect(await screen.findByText(/^O código do site mudou\. Copie e cole de novo\./)).toHaveFocus();
+  expect((await code()).value).toContain('href="https://exemplo.com.br/privacidade"');
+  expect(sent).toMatchObject([{ policy_url: "https://exemplo.com.br/privacidade" }]);
+});
+
+it("suggests the text of today and only changes it when asked", async () => {
+  open();
+  await userEvent.click(await button("Editar Página inicial"));
+  const consent = await screen.findByLabelText("Texto de autorização");
+  const see = await button("Ver o texto sugerido");
+  expect(see).toHaveAttribute("aria-expanded", "false");
+  await userEvent.click(see);
+  expect(see).toHaveAttribute("aria-expanded", "true");
+  expect(consent).toHaveValue("Autorizo o contato.");
+  await userEvent.click(await button("Usar este texto"));
+  expect(consent).toHaveValue(suggestedConsent);
+  expect(consent).toHaveFocus();
+  expect(screen.queryByRole("button", { name: "Ver o texto sugerido" })).not.toBeInTheDocument();
+});
+
+const addNotice = async () => {
+  await userEvent.click(await button("Incluir o aviso de privacidade Página inicial"));
+  const dialog = await screen.findByRole("alertdialog", { name: "Incluir o aviso no formulário?" });
+  await userEvent.click(within(dialog).getByRole("button", { name: "Incluir aviso" }));
+};
+
+it.each(["the list", "the code"])("gives the notice to an old form only when asked, from %s", async (place) => {
+  forms = [{ ...site, notice: null, is_notice_current: false }];
+  open();
+  if (place === "the code") {
+    await userEvent.click(await button("Ver código Página inicial"));
+    expect((await code()).value).not.toContain("Como o Imobflix trata os dados");
+  }
+  await addNotice();
+  await waitFor(() => expect(screen.getByText(/^O código do site mudou\. Copie e cole de novo\./)).toHaveFocus());
+  expect((await code()).value).toContain(notice);
+  expect(sent).toEqual([{ update_notice: true, version: 2 }]);
+  await userEvent.keyboard("{Escape}");
+  await waitFor(async () => expect(await button("Ver código Página inicial")).toHaveFocus());
+  expect(screen.queryByRole("button", { name: /^Incluir o aviso/ })).not.toBeInTheDocument();
+});
+
+it("keeps the form as it was when the notice is not saved", async () => {
+  const error = vi.spyOn(toast, "error");
+  forms = [{ ...site, notice: null, is_notice_current: false }];
+  server.use(http.patch("*/api/lead-forms/:id", () => refuse(500, "error")));
+  open();
+  await addNotice();
+  await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringMatching(/^Não foi possível concluir\./)));
+  expect(await button("Incluir o aviso de privacidade Página inicial")).toBeInTheDocument();
+});
+
+it("says that a site still sends an old code, and opens the new one", async () => {
+  forms = [{ ...site, has_old_code: true }];
+  open();
+  const warning = await screen.findByText(
+    "Nos últimos 30 dias, chegaram envios de um código antigo. Copie e cole o novo no seu site. O formulário continua recebendo.",
+  );
+  await userEvent.click(within(warning.parentElement!).getByRole("button", { name: "Ver código Página inicial" }));
+  expect((await code()).value).toContain('data-version="1"');
 });
 
 it("shows the current key even when someone else changed it", async () => {

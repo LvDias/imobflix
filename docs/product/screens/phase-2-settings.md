@@ -51,13 +51,18 @@ Colors and their contrast are in `design-system.md`, "Label colors": Cinza, Verm
 | "O que a pessoa quer?" | radios "Quero comprar" / "Quero vender" |
 | "Endereços do site" | `TagField`; help: "Exemplo: https://www.seusite.com.br. Inclua com e sem www, se os dois funcionarem." Keeps only the origin and drops the path. Error: "Use um endereço que comece com https://" |
 | "Texto de autorização" | textarea with the suggestion below; help: "Diga quem vai usar os dados e para quê. Confira o texto com quem cuida da parte jurídica." It does not save while the words in brackets of the suggestion are there: "Troque [seu nome ou imobiliária] e [seu contato] pelos seus dados." |
+| "Link da sua política de privacidade (opcional)" | `type="url"`, up to 500, only `https://`; help: "Aparece no formulário, para quem for preencher." Error: "Use um endereço que comece com https://." |
 
-Suggested text **[confirmar]** with whoever writes the legal texts: "Autorizo [seu nome ou imobiliária] a usar estes dados para falar comigo sobre imóveis por WhatsApp, telefone ou e-mail. Posso pedir a exclusão a qualquer momento por [seu contato]."
+When editing, if the text is not the suggested one: "Ver o texto sugerido" (`aria-expanded`), then the text and "Usar este texto". It never changes alone.
+
+Suggested text **[confirmar]** with whoever writes the legal texts: "Autorizo [seu nome ou imobiliária] a guardar os dados deste formulário, inclusive no sistema Imobflix, para falar comigo sobre imóveis por WhatsApp, telefone ou e-mail. Posso pedir a exclusão a qualquer momento por [seu contato]."
 
 After creating, the code opens. Editing the text or the intent of an existing form shows: "O código do site mudou. Copie e cole de novo. Enquanto isso, o formulário antigo continua funcionando." When the intent changes, because the API uses the current one even for the old code: "A partir de agora, quem enviar entra como quem quer {comprar|vender}, mesmo pelo código antigo. Copie e cole o novo agora." When the form is off: "O código do site mudou. Copie e cole de novo. O formulário está desligado: ligue para voltar a receber." When it is off and the intent changes: "O formulário está desligado. Quando você ligar, quem enviar entra como quem quer {comprar|vender}, mesmo pelo código antigo. Copie e cole o novo antes de ligar."
 
 An answer that arrives late never replaces a sheet, or covers a confirmation, opened after the request. A late new key shows a warning that stays until closed: "A chave de {nome} foi trocada e o código antigo parou de funcionar. Abra "Ver código" e cole o novo no seu site."
 
+- **`has_old_code`:** warning `Alert` in the card: "Nos últimos 30 dias, chegaram envios de um código antigo. Copie e cole o novo no seu site. O formulário continua recebendo." + "Ver código".
+- **`is_notice_current` false:** the card and "Ver código" offer "Incluir o aviso de privacidade". `ConfirmDialog` "Incluir o aviso no formulário?", "O código do site muda, e você precisa colar de novo. O texto de autorização continua o mesmo.", "Incluir aviso". Then the new code opens.
 - **Desligar:** `ConfirmDialog` "Desligar este formulário?", "Quem tentar enviar verá uma mensagem de erro no seu site.".
 - **Trocar chave:** `ConfirmDialog` "Trocar a chave deste formulário?", "O código que está no site para de funcionar agora. Você precisará colar o novo.". Then the new code opens.
 
@@ -79,6 +84,7 @@ __BUY_FIELDS__
 <p><label>Mensagem (opcional)<br><textarea name="message" rows="4" maxlength="2000"></textarea></label></p>
 <div style="position:absolute;left:-9999px" aria-hidden="true"><label>Não preencha<input name="website" tabindex="-1" autocomplete="off"></label></div>
 <p><label><input name="consent" type="checkbox" required> __CONSENT_TEXT__</label></p>
+__NOTICE__
 <p><button type="submit" disabled>Enviar</button></p>
 <p role="status" tabindex="-1"></p>
 </form>
@@ -161,6 +167,7 @@ __BUY_FIELDS__
 </script>
 ```
 
+- `__NOTICE__`: the `notice` of the API, then the links "Como o Imobflix trata os dados" (`/privacidade` of Imobflix) and, with `policy_url`, "Política de privacidade de {policy_name}" or only "Política de privacidade". Outside the label, new tab, underlined, in the color of the site, "(abre em nova aba)" in the accessible name. `notice` null: the line is not there at all, because the proof of that number says that nothing was shown. The name of the form never goes to the code.
 - `__PROPERTY_LABEL__`: "Imóvel de interesse" (buy) or "Imóvel que quer vender" (sell).
 - `__BUY_FIELDS__`, only for "Quero comprar", removed with its line for "Quero vender":
 
