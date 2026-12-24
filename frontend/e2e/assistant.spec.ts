@@ -121,8 +121,45 @@ test("the whole text opens from the notice, on the phone, and the sheet leaves",
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1, name: "Ajuda com IA" })).toBeFocused();
   await expect(button(page, "Desligar")).toHaveCount(0);
-  await expect(page).toHaveTitle("Ajuda com IA · Imobflix");
+  await expect(page).toHaveTitle("Configurações · Imobflix");
   await page.getByRole("main").getByRole("link", { name: "Configurações" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Configurações" })).toBeVisible();
   await expect(page).toHaveTitle("Configurações · Imobflix");
 });
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    for (const status of ["off", "on"] as const) test(`the conversations while the chat is ${status}, before going on in the text, have no axe violations at ${width}-${colorScheme}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await serve(page, { status, can_manage: false, has_conversations: true });
+      const at = "2026-12-23T17:05:00Z";
+      const dates = { created_at: at, last_message_at: at };
+      const closed = { id: "fechada", status: "read_only", read_only_reason: "personal_book", ...dates };
+      const lost = { id: "perdida", status: "unavailable", read_only_reason: null, created_at: null, last_message_at: null };
+      await page.route("**/api/assistant/conversations?*", (route) =>
+        route.fulfill({ json: { data: [closed, lost], meta: { page: 1, per_page: 20, total: 2 } } }),
+      );
+      const messages = [
+        { id: "1", author: "person", text: "Quanto gastei?", created_at: at },
+        { id: "2", author: "assistant", text: `Total: ${"1234567890".repeat(12)}`, created_at: at },
+      ];
+      await page.route("**/api/assistant/conversations/fechada", (route) =>
+        route.fulfill({ json: { data: { ...closed, messages } } }),
+      );
+      await page.goto("/");
+      await button(page, "Ajuda com IA").click();
+      if (status === "on") await button(page, "Conversas").click();
+      await expect(page.getByRole("heading", { name: "Suas conversas" })).toBeFocused();
+      const toText = button(page, "Ler as informações");
+      await expect(toText).toHaveCount(status === "on" ? 1 : 0);
+      await expect(page.getByText("Conversa indisponível")).toBeVisible();
+      await expectAccessible(page, width);
+      await shot(page, `conversas-${status}-${width}-${colorScheme}`, false);
+      await page.getByRole("button", { name: /^Conversa de/ }).click();
+      await expect(page.getByText(/^Esta conversa usou o seu financeiro pessoal/)).toBeVisible();
+      await expectAccessible(page, width);
+      await shot(page, `conversa-${status}-${width}-${colorScheme}`, false);
+    });
+  }
+}
