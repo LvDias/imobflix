@@ -79,7 +79,7 @@ describe("the request that who left records for a customer", () => {
     open();
     const sheet = await openSheet("Corrigir dados");
     const notice =
-      "Depois de registrar, os textos do negócio e os arquivos sem nome de cliente que ainda não foram copiados não vão mais para a sua conta. Isso não se desfaz.";
+      "Assim que você registrar, mesmo que a imobiliária recuse, o que ainda falta chegar à sua conta dos negócios deste cliente vai sem as anotações e sem os arquivos que não dizem de qual cliente são, porque podem ter dados dele. Não dá para desfazer.";
     const button = sheet.getByRole("button", { name: "Registrar pedido" });
     expect(sheet.queryByText(notice)).not.toBeInTheDocument();
     expect(button).not.toHaveAccessibleDescription();

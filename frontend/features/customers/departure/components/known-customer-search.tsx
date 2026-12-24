@@ -30,7 +30,7 @@ export function KnownCustomerSearch({ departureId }: { departureId: string }) {
         noteHelp: "Não escreva o dado novo: a imobiliária fala com o cliente.",
         // The same for every customer: it must not tell whether the agency still has this one.
         erasureNotice:
-          "Depois de registrar, os textos do negócio e os arquivos sem nome de cliente que ainda não foram copiados não vão mais para a sua conta. Isso não se desfaz.",
+          "Assim que você registrar, mesmo que a imobiliária recuse, o que ainda falta chegar à sua conta dos negócios deste cliente vai sem as anotações e sem os arquivos que não dizem de qual cliente são, porque podem ter dados dele. Não dá para desfazer.",
         unsureOf,
         record: (body) => recordBrokerRequest(departureId, contact_id, body),
         // This page already asks about that customer, and may have been read before.
