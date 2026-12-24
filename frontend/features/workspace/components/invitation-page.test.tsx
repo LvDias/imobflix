@@ -1,8 +1,10 @@
-import { screen, waitFor } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { replaceDocument } from "@/lib/session";
+import { createQueryClient } from "@/components/shared/providers";
+import { currentUserKey, replaceDocument } from "@/lib/session";
 import { server } from "@/test/server";
 import type { OpenedInvitation } from "../api/use-opened-invitation";
 import { InvitationPage } from "./invitation-page";
@@ -166,6 +168,34 @@ describe("InvitationPage", () => {
     );
     expect(screen.queryByText(/Você continua na conta atual até trocar\./) !== null).toBe(active !== null);
     expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it("goes on as a first account when the person is read again after joining", async () => {
+    let joined = false;
+    const account = { id: "conta", name: "Corretora Exemplo", kind: "individual", role: "assistant" } as const;
+    server.use(
+      http.get("*/api/me", () =>
+        HttpResponse.json({ data: { id: "ana", name: "Ana Exemplo", workspaces: joined ? [account] : [] } }),
+      ),
+      accept(() => {
+        joined = true;
+        return HttpResponse.json({ data: { id: account.id, name: account.name, role: account.role } });
+      }),
+    );
+    const client = createQueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <InvitationPage />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Aceitar convite" }));
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", "Agora você participa da conta Corretora Exemplo."));
+    await act(async () => {
+      await client.refetchQueries({ queryKey: currentUserKey });
+      await new Promise((done) => setTimeout(done, 20));
+    });
+    expect(client.getQueryData(currentUserKey)).toMatchObject({ workspaces: [account] });
+    expect(screen.getByRole("button", { name: "Aceitando…" })).toBeInTheDocument();
   });
 
   it("uses one text for every invitation that no longer works, also when it dies while open", async () => {

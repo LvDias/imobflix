@@ -57,7 +57,13 @@ export function AccountSwitcher({
   side: "left" | "bottom";
 }) {
   const [open, setOpen] = useState(false);
-  const [asking, setAsking] = useState<{ account: Account } | { path: string }>();
+  const [asking, setAsking] = useState(false);
+  // It outlives the question, whose text would change while it closes.
+  const [asked, setAsked] = useState<{ account: Account } | { path: string }>();
+  const ask = (next: typeof asked) => {
+    setAsked(next);
+    setAsking(true);
+  };
   const titleRef = useRef<HTMLHeadingElement>(null);
   const hasUnsavedText = useUnsavedText();
   const switching = useSwitchAccount();
@@ -124,7 +130,7 @@ export function AccountSwitcher({
             switching={switching}
             onPick={(account) => {
               if (account.id === activeId) setOpen(false);
-              else if (hasUnsavedText()) setAsking({ account });
+              else if (hasUnsavedText()) ask({ account });
               else void switching.open(account);
             }}
           />
@@ -139,7 +145,7 @@ export function AccountSwitcher({
                   onClick={() => {
                     const { path } = newAccounts[each];
                     if (switching.pendingId) return;
-                    if (hasUnsavedText()) setAsking({ path });
+                    if (hasUnsavedText()) ask({ path });
                     else leavePage(path);
                   }}
                 >
@@ -151,21 +157,21 @@ export function AccountSwitcher({
           )}
         </div>
         <LeaveDialog
-          open={asking !== undefined}
-          onStay={() => setAsking(undefined)}
+          open={asking}
+          onStay={() => setAsking(false)}
           onLeave={() => {
-            if (asking && "path" in asking) leavePage(asking.path);
-            else if (asking) void switching.open(asking.account);
-            setAsking(undefined);
+            if (asked && "path" in asked) leavePage(asked.path);
+            else if (asked) void switching.open(asked.account);
+            setAsking(false);
           }}
           fallbackFocus={titleRef}
           title="Descartar o que você digitou?"
           description={
-            asking && "account" in asking
-              ? `Ao trocar para ${asking.account.name}, o que não foi salvo se perde.`
+            asked && "account" in asked
+              ? `Ao trocar para ${asked.account.name}, o que não foi salvo se perde.`
               : "Ao sair desta página, o que não foi salvo se perde."
           }
-          leaveLabel={asking && "account" in asking ? "Descartar e trocar" : "Descartar e sair"}
+          leaveLabel={asked && "account" in asked ? "Descartar e trocar" : "Descartar e sair"}
         />
       </SheetContent>
     </Sheet>
