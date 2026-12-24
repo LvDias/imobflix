@@ -222,7 +222,7 @@ test("an erasure takes the place of a page that is sending a photo in another ta
   let isErased = false;
   let startSending = () => {};
   const isSending = new Promise<void>((resolve) => (startSending = resolve));
-  await tab.route("**/api/properties/imovel/photos", (route) => {
+  await tab.route(/\/api\/properties\/imovel\/photos/, (route) => {
     // The photo is never answered: it is on its way when the erasure comes.
     if (route.request().method() === "POST") return startSending();
     return route.fulfill({ json: { data: [], meta: { version: 1 } } });
