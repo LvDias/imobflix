@@ -13,7 +13,12 @@ impl Asked {
         call(&self.router, &session, "POST", &uri, body).await
     }
 
-    async fn passes_on(&self, person: &Person, contact: &str, body: Value) -> (u16, Value) {
+    pub(super) async fn passes_on(
+        &self,
+        person: &Person,
+        contact: &str,
+        body: Value,
+    ) -> (u16, Value) {
         let session = person.sign_in(&self.router).await;
         let page = self.departure_of(person).await;
         let uri = page.replace("/requests", &format!("/customers/{contact}/requests"));

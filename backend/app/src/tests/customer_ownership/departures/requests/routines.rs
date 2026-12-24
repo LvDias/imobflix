@@ -31,6 +31,26 @@ async fn turned_off_nothing_is_copied_and_the_requests_still_run(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn turned_off_who_left_and_the_agency_are_still_told(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let bia = &asked.people[1];
+    let (_, found) = asked.looks_for(bia, CPFS[0]).await;
+    let contact = found["data"][0]["contact_id"].as_str().unwrap();
+    let correction = json!({ "kind": "correction", "note": "O telefone" });
+    let (status, answer) = asked.passes_on(bia, contact, correction).await;
+    assert_eq!(status, 204, "{answer}");
+    sqlx::query("UPDATE customers.broker_requests SET told_on = told_on - 6")
+        .execute(&asked.pool)
+        .await
+        .unwrap();
+    let state = "SELECT format('%s %s', (SELECT count(told_at) FROM customers.departures), \
+                 (SELECT count(*) FROM customers.broker_requests WHERE told_on > now()::date - 3))";
+    assert_eq!(text(&asked.pool, state).await, "0 0");
+    run(&asked, false).await;
+    assert_eq!(text(&asked.pool, state).await, "1 1");
+}
+
+#[sqlx::test(migrations = false)]
 async fn turned_off_nobody_arrives(pool: PgPool) {
     let asked = Asked::begin(pool, 1).await;
     asked.copy().await;
