@@ -478,7 +478,7 @@ async fn who_left_the_owner_and_the_admins_are_told_at_the_address_of_that_day(p
     let app = app_role_pool(&pool).await;
     let emails = Arc::new(InMemoryEmailGateway::default());
     let (router, auth) = departing_with(&app, AuthLimits::default(), emails.clone());
-    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let (workspace_id, [ana, bia, caio]) = agency(&pool).await;
     let [of_ana, of_bia, of_caio] = [
         ana.sign_in(&router).await,
         bia.sign_in(&router).await,
@@ -487,18 +487,7 @@ async fn who_left_the_owner_and_the_admins_are_told_at_the_address_of_that_day(p
     let caio_id = member_of(&pool, &caio).await;
     promote(&router, &of_ana, caio_id).await;
     register(&router, &of_bia, "Cliente Reservado", Some("me")).await;
-    let sent = async || {
-        // The routine never ends by itself.
-        let routine = auth::send_notices(auth.clone());
-        let _ = tokio::time::timeout(Duration::from_millis(500), routine).await;
-        let mut sent: Vec<_> = emails
-            .sent()
-            .into_iter()
-            .map(|email| (email.to, email.text))
-            .collect();
-        sent.sort();
-        sent
-    };
+    let sent = async || delivered(&auth, &emails).await;
 
     let mine = preview(&router, &of_bia, "").await;
     emails.refuse(true);
@@ -512,6 +501,11 @@ async fn who_left_the_owner_and_the_admins_are_told_at_the_address_of_that_day(p
     .execute(&pool)
     .await
     .unwrap();
+    sqlx::query("UPDATE auth.workspaces SET name = 'Nome Novo' WHERE id = $1")
+        .bind(workspace_id)
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query("UPDATE auth.notices SET next_attempt_at = now()")
         .execute(&pool)
         .await
@@ -525,11 +519,12 @@ async fn who_left_the_owner_and_the_admins_are_told_at_the_address_of_that_day(p
         expected
     );
     for (to, text) in &told {
-        let page = if to == bia.email {
-            "seguranca"
-        } else {
-            "membros"
+        // Who left does not learn the new name.
+        let (page, name) = match to == bia.email {
+            true => ("seguranca", "Imobiliária Inventada"),
+            false => ("membros", "Nome Novo"),
         };
+        assert!(text.contains(&format!("saiu de {name} em")), "{text}");
         assert!(
             text.contains(&format!("/configuracoes/{page}/saidas/{departure}")),
             "{text}"
@@ -550,4 +545,192 @@ async fn who_left_the_owner_and_the_admins_are_told_at_the_address_of_that_day(p
         .collect();
     assert_eq!(of_the_second.len(), 1, "who confirmed is not told");
     assert_eq!((told.len(), of_the_second[0].0.as_str()), (4, caio.email));
+}
+
+/// Everything sent until now, by address.
+async fn delivered(auth: &AuthContext, emails: &InMemoryEmailGateway) -> Vec<(String, String)> {
+    // The routine never ends by itself.
+    let routine = auth::send_notices(auth.clone());
+    let _ = tokio::time::timeout(Duration::from_millis(500), routine).await;
+    let sent = emails.sent().into_iter();
+    let mut sent: Vec<_> = sent.map(|email| (email.to, email.text)).collect();
+    sent.sort();
+    sent
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_owner_is_told_when_an_admin_removes_somebody(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let emails = Arc::new(InMemoryEmailGateway::default());
+    let (router, auth) = departing_with(&app, AuthLimits::default(), emails.clone());
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let [of_ana, of_caio] = [ana.sign_in(&router).await, caio.sign_in(&router).await];
+    let [bia_id, caio_id] = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
+    promote(&router, &of_ana, caio_id).await;
+    sqlx::query("UPDATE auth.users SET name = 'Caio Inventado' WHERE id = $1")
+        .bind(caio.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let of_leaver = preview(&router, &of_caio, &format!("?member_id={bia_id}")).await;
+    let removes = body(Some(bia_id), version(&of_leaver), PASSWORD, None);
+    started(&router, &of_caio, removes).await;
+
+    let told = delivered(&auth, &emails).await;
+    let [(to_owner, of_owner), (to_bia, of_bia)] = &told[..] else {
+        panic!("{told:?}");
+    };
+    assert_eq!((to_owner.as_str(), to_bia.as_str()), (ana.email, bia.email));
+    assert!(
+        of_owner.contains("Quem confirmou: Caio Inventado."),
+        "{of_owner}"
+    );
+    assert!(!of_bia.contains("Caio Inventado"), "{of_bia}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_same_departure_sent_twice_at_once_happens_once(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = departing(&app, AuthLimits::default());
+    let (_, [_, bia, _]) = agency(&pool).await;
+    let of_bia = bia.sign_in(&router).await;
+    let contact = register(&router, &of_bia, "Cliente que vai", Some("me")).await;
+    let mine = preview(&router, &of_bia, "").await;
+    let codes = turn_on_second_step(&router, &of_bia).await;
+    let leaves = body(None, version(&mine), PASSWORD, Some(&codes[0]));
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM customers.contacts WHERE id = $1 FOR UPDATE")
+        .bind(contact)
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let release = async {
+        wait_for_locks(&pool, 2).await;
+        held.commit().await.unwrap();
+    };
+    let (one, other, ()) = tokio::join!(
+        call(&router, &of_bia, "POST", START, leaves.clone()),
+        call(&router, &of_bia, "POST", START, leaves),
+        release
+    );
+    let mut statuses = [one.0, other.0];
+    statuses.sort_unstable();
+    assert_eq!(statuses[0], 201, "{} {}", one.1, other.1);
+    assert!(
+        [403, 404, 409].contains(&statuses[1]),
+        "{} {}",
+        one.1,
+        other.1
+    );
+    assert_eq!(departures(&pool).await.len(), 1);
+    let used = "SELECT count(*)::text FROM auth.recovery_codes WHERE used_at IS NOT NULL";
+    assert_eq!(text(&pool, used).await, "1");
+    let told = "SELECT string_agg(kind, ' ' ORDER BY kind) FROM auth.notices WHERE departure_id IS NOT NULL";
+    assert_eq!(text(&pool, told).await, "left_agency member_left");
+}
+
+#[sqlx::test(migrations = false)]
+async fn of_two_admins_who_remove_each_other_only_one_leaves(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = departing(&app, AuthLimits::default());
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let [of_ana, of_bia, of_caio] = [
+        ana.sign_in(&router).await,
+        bia.sign_in(&router).await,
+        caio.sign_in(&router).await,
+    ];
+    let [bia_id, caio_id] = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
+    promote(&router, &of_ana, bia_id).await;
+    promote(&router, &of_ana, caio_id).await;
+    let of_caio_leaving = preview(&router, &of_bia, &format!("?member_id={caio_id}")).await;
+    let of_bia_leaving = preview(&router, &of_caio, &format!("?member_id={bia_id}")).await;
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM auth.members ORDER BY id FOR UPDATE")
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let release = async {
+        wait_for_locks(&pool, 2).await;
+        held.commit().await.unwrap();
+    };
+    let removes_caio = body(Some(caio_id), version(&of_caio_leaving), PASSWORD, None);
+    let removes_bia = body(Some(bia_id), version(&of_bia_leaving), PASSWORD, None);
+    let (one, other, ()) = tokio::join!(
+        call(&router, &of_bia, "POST", START, removes_caio),
+        call(&router, &of_caio, "POST", START, removes_bia),
+        release
+    );
+    let mut statuses = [one.0, other.0];
+    statuses.sort_unstable();
+    assert_eq!(statuses[0], 201, "{} {}", one.1, other.1);
+    assert!(
+        [403, 404, 409].contains(&statuses[1]),
+        "{} {}",
+        one.1,
+        other.1
+    );
+    assert_eq!(departures(&pool).await.len(), 1);
+    assert_ne!(
+        is_active(&pool, bia_id).await,
+        is_active(&pool, caio_id).await
+    );
+}
+
+/// The agency reads its audit, and must not learn there, nor from the answer or an e-mail, that who
+/// left has an account of their own.
+#[sqlx::test(migrations = false)]
+async fn an_individual_account_changes_nothing_that_the_agency_reads(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let emails = Arc::new(InMemoryEmailGateway::default());
+    let (router, auth) = departing_with(&app, AuthLimits::default(), emails.clone());
+    let (_, [_, bia, caio]) = agency(&pool).await;
+    let sessions = [bia.sign_in(&router).await, caio.sign_in(&router).await];
+    // The first request records the account of the session, before there is another one to choose.
+    preview(&router, &sessions[0], "").await;
+    let own_id = Uuid::now_v7();
+    for sql in [
+        "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, created_at, updated_at) \
+         SELECT $1, 'Conta Inventada', 'individual', 'cpf', '11144477735', now(), now() WHERE $2::uuid IS NOT NULL",
+        "INSERT INTO auth.members (id, workspace_id, user_id, role, kind, created_at, updated_at) \
+         VALUES (gen_random_uuid(), $1, $2, 'owner', 'individual', now(), now())",
+    ] {
+        let run = sqlx::query(sql).bind(own_id).bind(bia.user_id);
+        run.execute(&pool).await.unwrap();
+    }
+    let mut seen = Vec::new();
+    for (session, person) in sessions.iter().zip([&bia, &caio]) {
+        register(&router, session, "Cliente que vai", Some("me")).await;
+        let mine = preview(&router, session, "").await;
+        sqlx::query("DELETE FROM kernel.outbox")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let leaves = body(None, version(&mine), PASSWORD, None);
+        let (status, answer) = call(&router, session, "POST", START, leaves).await;
+        let departure = id_of(&answer).to_string();
+        let answer = answer.to_string().replace(&departure, "id");
+        // The ids and the hours differ in any two departures.
+        let events = text(
+            &pool,
+            "SELECT string_agg(event, E'\\n' ORDER BY event) FROM (SELECT event_type || \
+             regexp_replace(regexp_replace(payload::text, \
+             '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', 'id', 'g'), \
+             '[0-9]{4}-[0-9]{2}-[0-9]{2}T[^\"]*', 'at', 'g') AS event FROM kernel.outbox) AS events",
+        )
+        .await;
+        sqlx::query("UPDATE auth.notices SET occurred_at = '2026-01-01'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let told: Vec<_> = delivered(&auth, &emails)
+            .await
+            .into_iter()
+            .filter(|(_, text)| text.contains(&departure))
+            .map(|(to, text)| (to == person.email, text.replace(&departure, "id")))
+            .collect();
+        assert_eq!((status, told.len()), (201, 2), "{answer}");
+        assert!(!events.is_empty());
+        seen.push((answer, events, told));
+    }
+    assert_eq!(seen[0], seen[1]);
 }

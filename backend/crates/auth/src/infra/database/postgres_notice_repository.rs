@@ -40,12 +40,18 @@ impl NoticeRow {
     }
 }
 
+/// Who left never learns a name the agency took later: they read the one of the rule they accepted last,
+/// as on the page of the departure.
 async fn names_of(
     conn: &mut PgConnection,
     departure: EndedMembership,
+    is_for_the_agency: bool,
 ) -> Result<Option<DepartureNames>, UseCaseError> {
     let names: Option<(String, String, String)> = sqlx::query_as(
-        "SELECT w.name, who.name, ended_by.name FROM auth.members m \
+        "SELECT CASE WHEN $3 THEN w.name ELSE coalesce((SELECT a.workspace_name \
+         FROM auth.rule_acceptances a WHERE a.workspace_id = m.workspace_id AND a.member_id = m.id \
+         ORDER BY a.accepted_at DESC, a.id DESC LIMIT 1), 'uma imobiliária') END, \
+         who.name, ended_by.name FROM auth.members m \
          JOIN auth.workspaces w ON w.id = m.workspace_id \
          JOIN auth.users who ON who.id = m.user_id \
          JOIN auth.members author ON author.workspace_id = m.workspace_id AND author.id = $2 \
@@ -54,6 +60,7 @@ async fn names_of(
     )
     .bind(departure.member_id)
     .bind(departure.ended_by_member_id)
+    .bind(is_for_the_agency)
     .fetch_optional(conn)
     .await?;
     Ok(
@@ -120,7 +127,14 @@ impl NoticeRepository for PostgresNoticeRepository {
             .await?;
         let departure = row.departure();
         let names = match departure {
-            Some(departure) => names_of(&mut tx, departure).await?,
+            Some(departure) => {
+                names_of(
+                    &mut tx,
+                    departure,
+                    row.kind == NoticeKind::MemberLeft.as_str(),
+                )
+                .await?
+            }
             None => None,
         };
         tx.commit().await?;
