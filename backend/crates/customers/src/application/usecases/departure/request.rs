@@ -181,10 +181,16 @@ impl CustomerRequestUseCase {
         let kind = self.requests.kind_of(user_id, key).await?;
         let kind = kind.ok_or(UseCaseError::NotFound("customer request"))?;
         let reply = match reply {
-            CustomerRequestReply::Contested { reason } => {
+            CustomerRequestReply::Contested {
+                reason,
+                saw_document,
+            } => {
                 let reason = text::paragraph("reason", Some(reason), MAX_TEXT)?
                     .ok_or_else(|| UseCaseError::validation("reason", "Escreva o motivo."))?;
-                CustomerRequestReply::Contested { reason }
+                CustomerRequestReply::Contested {
+                    reason,
+                    saw_document,
+                }
             }
             CustomerRequestReply::Done => {
                 if kind == CustomerRequestKind::Erasure {

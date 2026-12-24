@@ -53,7 +53,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `departure_follow_ups` | nothing | no | stay: ids |
 | `departure_settlements`, `departure_commissions` | refused (409) while the customer is in a held deal | no | stay: the property, amounts and days, no data of the customer |
 | `departure_contests` | same | no | the reason is erased in every deal the person is or was in, also under a merged record |
-| `departure_requests` | nothing: who left is not merged | no | the short name, what to correct and the reason erased, also when who arrived is anonymized in the account of the broker, which ends the request; ids, days and the kind of answer stay |
+| `departure_requests` | nothing: who left is not merged | no | the short name, what to correct and the reason erased, also when who arrived is anonymized in the account of the broker, which ends the request; ids, days, the block or file asked for and the kind of answer stay |
 | `departure_packages`, `departure_package_fields`, `departure_package_files`, `departure_package_deals` | nothing: who left is not merged | no [to confirm: LGPD, art. 18, II] | the content erased, with `erased_at`; the lines of the values, of the files and of the deals of this customer alone deleted. So are, in the package of anybody else, the files without a customer named of the deals the person is or was in. A request about one item or file deletes only its line. The objects in the bucket leave with the cleanup of the departures, up to 18 hours later. The arrival does the same with the package it delivers; the lines of `departure_fields` stay until the original goes, for a restore. The content of a deal goes with the last of its customers |
 | `arrivals` | moves, unless the kept one also arrived; `repeated_document_of` follows the merge | no | `missing_files` emptied: a file name may say who the person is. The rest is ids, days and names of items, never which account they came from |
 | `departure_wait_emails` | nothing | no | nothing: the person who waits and the day, never a customer |
@@ -61,7 +61,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 
 Rows already removed are treated too. Outside `customers`, the outbox and the audit only ever had masked values, and keep them.
 
-**No request to erase is opened when who brought the customer has left** (409 `refused`), until the page of the departure lets them contest it. The ones already open run with 10 days. **A customer that broker had removed before leaving** stayed in the agency, so it is anonymized directly, with the name typed and the 5 years of a closed deal, unless a request is already open. `takes_a_request` is false for it.
+**When who brought the customer has left,** a request to erase is opened only about a customer still held here, who that broker answers on the page of the departure (`customers-ownership.md`); any other is 409 `refused`. The ones already open run with 10 days. **A customer that broker had removed before leaving** stayed in the agency, so it is anonymized directly, with the name typed and the 5 years of a closed deal, unless a request is already open. `takes_a_request` is false for it.
 
 **Who left with a broker** answers 404 to every route here, as a customer that does not exist. What ends a hold or copies the lists of a departure must skip `anonymized_at IS NOT NULL`.
 

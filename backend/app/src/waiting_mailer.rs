@@ -67,13 +67,18 @@ impl WaitingMailer for EmailWaitingMailer {
             Some(day) => format!("Responda até o fim do dia {} em", written(day)),
             None => "Veja em".into(),
         };
+        let again = if email.contested_before {
+            "\nA contestação que você fez antes de sair não vale para a sua cópia. Responda de novo.\n"
+        } else {
+            ""
+        };
         let message = EmailMessage {
             id: email.id,
             to: self.address_of(email.user_id).await?,
             subject: "Um cliente pediu para corrigir ou apagar dados".into(),
             text: format!(
                 "Na sua saída de {agency}, há um pedido de um cliente. {answer}:\n\
-                 {}/configuracoes/seguranca/saidas/{}\n",
+                 {}/configuracoes/seguranca/saidas/{}\n{again}",
                 self.web_url, email.departure_id
             ),
         };

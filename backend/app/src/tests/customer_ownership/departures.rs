@@ -967,8 +967,9 @@ async fn a_customer_removed_before_the_departure_is_anonymized_without_a_request
     assert_eq!(anonymize(removed, "Removido").await.0, 204);
 
     // Nobody of the requests has to be in the account for the routine to end them.
+    // Who left was told by nobody here, so the term goes to its last day, the 15th.
     for _ in 0..2 {
-        erasure_requests::days_later(&app, 11).await;
+        erasure_requests::days_later(&app, 16).await;
     }
     let names = "SELECT string_agg(name, ', ' ORDER BY name) FROM customers.contacts WHERE deleted_at IS NOT NULL";
     assert_eq!(
@@ -1059,7 +1060,10 @@ async fn a_request_to_erase_a_held_customer_also_erases_what_would_go(pool: PgPo
         (SELECT count(*) FROM customers.departure_deals))";
     let before = text(&pool, lists).await;
 
-    erasure_requests::days_later(&app, 11).await;
+    erasure_requests::days_later(&app, 15).await;
+    assert_eq!(text(&pool, lists).await, before);
+    assert_eq!(listed(whole).await.1, 1, "the last day still counts");
+    erasure_requests::days_later(&app, 16).await;
     assert_eq!(listed(whole).await, (String::new(), 0));
     assert_eq!(listed(block).await, ("name whatsapp".into(), 1));
     assert_eq!(text(&pool, lists).await, before);
@@ -1069,7 +1073,7 @@ async fn a_request_to_erase_a_held_customer_also_erases_what_would_go(pool: PgPo
 }
 
 #[sqlx::test(migrations = false)]
-async fn no_request_to_erase_is_opened_about_who_left_without_a_way_to_contest(pool: PgPool) {
+async fn a_request_to_erase_is_opened_about_who_is_held_and_not_about_who_left(pool: PgPool) {
     let app = app_role_pool(&pool).await;
     let router = router(app.clone());
     let ([_, _, held], goes, [of_ana, _]) = held_customers(&pool, &router, &app).await;
@@ -1078,13 +1082,6 @@ async fn no_request_to_erase_is_opened_about_who_left_without_a_way_to_contest(p
     let block: (&str, &[u8]) = ("block", b"profession");
     let before = snapshot(&pool).await;
     for fields in [vec![reason, password], vec![reason, password, block]] {
-        let (status, answer) =
-            erasure_requests::ask_to_erase(&router, &of_ana, held, &fields).await;
-        assert_eq!(
-            (status, &answer["error"]["code"]),
-            (409, &json!("refused")),
-            "{answer}"
-        );
         let (status, _) = erasure_requests::ask_to_erase(&router, &of_ana, goes, &fields).await;
         assert_eq!(status, 404);
     }
@@ -1097,6 +1094,14 @@ async fn no_request_to_erase_is_opened_about_who_left_without_a_way_to_contest(p
         "{answer}"
     );
     assert_eq!(snapshot(&pool).await, before);
+
+    let (status, answer) =
+        erasure_requests::ask_to_erase(&router, &of_ana, held, &[reason, password]).await;
+    assert_eq!(status, 201, "{answer}");
+    let days = "SELECT concat_ws(' ', o.contest_until - (now() AT TIME ZONE 'America/Sao_Paulo')::date, \
+         r.answer_until = o.contest_until, r.waits_for_hold) FROM customers.erasure_requests o \
+         JOIN customers.departure_requests r ON r.erasure_request_id = o.id ORDER BY o.created_at DESC LIMIT 1";
+    assert_eq!(text(&pool, days).await, "10 t f");
 }
 
 #[sqlx::test(migrations = false)]

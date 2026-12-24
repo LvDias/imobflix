@@ -53,6 +53,7 @@ impl SettleCustomerRequestsUseCase {
                 departure_id: untold.departure_id,
                 agency_name: names.get(&untold.member_id).cloned(),
                 answer_until: untold.answer_until,
+                contested_before: untold.contested_before,
             };
             match self.mailer.tell_of_request(&email).await {
                 Ok(()) => self.requests.told(request_id, now).await?,

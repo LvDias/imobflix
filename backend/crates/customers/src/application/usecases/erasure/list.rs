@@ -51,6 +51,7 @@ impl ListErasuresUseCase {
             .into_iter()
             .map(|mut listed| {
                 let is_open = listed.status == ErasureStatus::Open;
+                let changes = is_open && !listed.is_only_agency_copy;
                 let is_broker = who.id == listed.broker_member_id;
                 let is_manager = manages && !is_broker;
                 // The broker only learns that the account has something to decide.
@@ -71,10 +72,10 @@ impl ListErasuresUseCase {
                     nobody_can_answer: reads_it
                         && since.is_some()
                         && !people.can_answer(listed.broker_member_id),
-                    can_contest: writes && is_broker && is_open && listed.terms.can_contest(now),
-                    can_attach: is_manager && is_open && listed.terms.can_attach(now),
+                    can_contest: writes && is_broker && changes && listed.terms.can_contest(now),
+                    can_attach: is_manager && changes && listed.terms.can_attach(now),
                     attaching_takes_the_password: listed.terms.attaching_takes_the_password(now),
-                    can_cancel: is_manager && is_open,
+                    can_cancel: is_manager && changes,
                     can_open_document: is_manager && listed.terms.is_attached,
                     listed,
                 }

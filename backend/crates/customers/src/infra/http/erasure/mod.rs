@@ -57,7 +57,10 @@ struct ErasureState {
 }
 
 pub fn router(context: &CustomersContext) -> Router {
-    let requests = Arc::new(PostgresErasureRequestRepository::new(context.pool.clone()));
+    let requests = Arc::new(PostgresErasureRequestRepository::new(
+        context.pool.clone(),
+        context.encryption.clone(),
+    ));
     let state = ErasureState {
         request: Arc::new(RequestErasureUseCase {
             requests: requests.clone(),

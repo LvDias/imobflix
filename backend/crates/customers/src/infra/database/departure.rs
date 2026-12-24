@@ -8,7 +8,9 @@ use uuid::Uuid;
 use super::owner_notices::Notice;
 use super::ownership_requests::add_history;
 use super::postgres_departure_repository::{MINE, deals_of_the_departure, files_of, read_snapshot};
-use super::{activities, contacts, data_facts, membership, owner_notices, stored};
+use super::{
+    activities, contacts, data_facts, departure_requests, membership, owner_notices, stored,
+};
 use crate::application::audit::{
     ContactAtDeparture, contact_assigned, contact_departed, deal_left_by, with_cancelled_request,
 };
@@ -20,7 +22,6 @@ use crate::application::usecases::departure::{Plan, version_of};
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityData, BlockAtDeparture, BlockFate, DataBlock, DealFate,
     HistoryChange, HoldFact, HoldReason, OwnerNoticeKind, RequestStatus,
-    answered_after_leaving_until,
 };
 use crate::enterprise::value_objects::Ownership;
 
@@ -140,7 +141,14 @@ pub async fn depart(
     let mut events = end_assignments(conn, actor, leaver, &left_deals, &mine, now).await?;
     let cancelled = cancel_ownership_requests(conn, workspace_id, leaver.member_id, now).await?;
     end_notices(conn, workspace_id, leaver.member_id).await?;
-    give_time_to_answer(conn, workspace_id, leaver.member_id, &held, today).await?;
+    let requests = departure_requests::Leaving {
+        workspace_id,
+        departure_id,
+        member_id: leaver.member_id,
+        held: &held,
+        going: &going,
+    };
+    departure_requests::pass_on(conn, encryption, requests, now).await?;
 
     let mut listed: HashMap<Uuid, ContactAtDeparture<'_>> = mine
         .iter()
@@ -620,31 +628,5 @@ async fn end_notices(
             .execute(&mut *conn)
             .await?;
     }
-    Ok(())
-}
-
-/// The transfer does not wait for a request of the person concerned, and the broker still answers
-/// it, also about a customer already removed. The terms already running for the agency stay: a
-/// contested request, the written request of a held customer, and the years a closed deal keeps
-/// the data.
-async fn give_time_to_answer(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    member_id: Uuid,
-    held: &[Uuid],
-    today: Date,
-) -> Result<(), UseCaseError> {
-    sqlx::query(
-        "UPDATE customers.erasure_requests SET contest_until = $4 WHERE workspace_id = $1 \
-         AND broker_member_id = $2 AND status = 'open' \
-         AND contested_at IS NULL AND retained_until IS NULL \
-         AND NOT (attached_at IS NOT NULL AND contact_id = ANY ($3))",
-    )
-    .bind(workspace_id)
-    .bind(member_id)
-    .bind(held)
-    .bind(answered_after_leaving_until(today))
-    .execute(conn)
-    .await?;
     Ok(())
 }

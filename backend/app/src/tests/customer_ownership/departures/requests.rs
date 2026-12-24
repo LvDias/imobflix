@@ -1,3 +1,5 @@
+mod on_leaving;
+
 use super::*;
 
 const ALERTS: &str = "operacao@imobflix.example";

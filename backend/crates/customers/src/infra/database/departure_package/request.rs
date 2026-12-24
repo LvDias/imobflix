@@ -6,6 +6,7 @@ use uuid::Uuid;
 use super::hold_people;
 use crate::application::audit::contact_anonymized;
 use crate::application::repositories::traits::{Departed, Erased};
+use crate::enterprise::entities::ErasureTarget;
 use crate::enterprise::value_objects::retention;
 use crate::infra::database::erasure::{
     Closings, Reach, erase, erase_package, last_closing, lock_deals,
@@ -99,6 +100,56 @@ async fn erase_original(
     let reach = Reach::OnlyTheAgency;
     let erased = erase(conn, workspace_id, contact_id, &deal_ids, &[], reach, now).await?;
     Ok(Some(erased))
+}
+
+/// One item leaves what waits, also before the copy, which then never has it. A whole customer is
+/// `erase_what_waits`. The caller called `hold`, or holds the customer.
+pub async fn erase_item_that_waits(
+    conn: &mut PgConnection,
+    departed: Departed,
+    target: ErasureTarget,
+) -> Result<(), UseCaseError> {
+    let (lists, block, document_id) = match target {
+        ErasureTarget::Contact => {
+            return Err(UseCaseError::Internal(
+                "a whole customer is not one item".into(),
+            ));
+        }
+        ErasureTarget::Block(block) => (
+            [
+                "DELETE FROM customers.departure_fields WHERE workspace_id = $1 AND departure_id = $2 \
+                 AND contact_id = $3 AND block = $4 AND $5::uuid IS NULL",
+                "DELETE FROM customers.departure_package_fields f USING customers.departure_packages p \
+                 WHERE p.workspace_id = $1 AND p.departure_id = $2 AND p.contact_id = $3 \
+                 AND f.package_id = p.id AND f.block = $4 AND $5::uuid IS NULL",
+            ],
+            Some(block.as_str()),
+            None,
+        ),
+        // Also when it is going with another customer of the same departure.
+        ErasureTarget::File(id) => (
+            [
+                "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND departure_id = $2 \
+                 AND $3::uuid IS NOT NULL AND $4::text IS NULL AND document_id = $5",
+                "DELETE FROM customers.departure_package_files f USING customers.departure_packages p \
+                 WHERE p.workspace_id = $1 AND p.departure_id = $2 AND $3::uuid IS NOT NULL \
+                 AND f.package_id = p.id AND $4::text IS NULL AND f.document_id = $5",
+            ],
+            None,
+            Some(id),
+        ),
+    };
+    for sql in lists {
+        sqlx::query(sql)
+            .bind(departed.workspace_id)
+            .bind(departed.departure_id)
+            .bind(departed.contact_id)
+            .bind(block)
+            .bind(document_id)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
 }
 
 /// What waits for the broker is erased, and the customer never arrives: without a package yet, an empty

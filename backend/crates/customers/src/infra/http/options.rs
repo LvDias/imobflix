@@ -88,7 +88,7 @@ option_dtos! {
     CommissionAnswerDto = CommissionAnswer { Accepted, Disagreed }
     ContestAnswerDto = ContestAnswer { Kept, Accepted, Refused }
     CustomerRequestKindDto = CustomerRequestKind { Correction, Erasure }
-    CustomerRequestAnswerDto = CustomerRequestAnswer { Done, Contested, Expired }
+    CustomerRequestAnswerDto = CustomerRequestAnswer { Done, Contested, Expired, Cancelled }
     StayReasonDto = StayReason { RecordedByTheAgency, ClosedDeal, Contract, NamesSomeoneElse }
 }
 

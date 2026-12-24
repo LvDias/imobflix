@@ -235,6 +235,18 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - **Locks:** the people of the deals, the package, the request; the same order of the copy and of the arrival.
 - The event of the erased copy is in the name of who recorded the request, now or later. The answer of the person leaves no event in the agency, and neither does the id of a correction repeated while open: the agency reads the audit. **Known limit:** the time of the erased copy tells that it was not ready before.
 
+### A request that was open when the broker left
+
+`infra/database/departure_requests.rs`. Each `erasure_requests` open in the departure gets one line in `departure_requests` (`erasure_request_id`), which who left answers on the page. It may be about one block or one file.
+
+- **The customer goes** (`erasure_requests.departed_at`): the old request erases only the copy of the agency, once the package was checked. It waits for nobody and does not fall, but still obeys the 5 years and the question about a closing. The agency no longer attaches or cancels (409 `refused`), and reads `is_only_agency_copy`. The line decides what waits for the broker, with the term above. One item answered before the copy is never copied.
+- **Contested before leaving:** it does not count for what the broker takes (`contested_before`). The page and the e-mail ask again.
+- **The customer is held:** the answer counts in the agency, which reads it. A contest follows the rules of a member, with `saw_document` (409 `conflict`); `done`, with the password, ends the term at the next run. Contested, attached or kept by a closed deal before leaving: nothing to answer while the hold lasts (`waits_for_hold`), and the line is not on the page.
+- **The hold ends:** what was `done` is erased at once from what goes. The others keep what was left of the term, with at least 3 days after a new e-mail, and at most 15 days after the end of the hold; one contested before leaving starts again with 10. A contest made after leaving still counts.
+- **A new request about a held customer** is opened with 10 days, on the page and by its e-mail. When the agency cancels it, or it falls, the line ends as `cancelled`.
+- The search hides a customer only when the whole customer was asked to be erased; an item does not hide them.
+- **Locks:** opening, answering and the end of a hold take the customer first.
+
 ## A customer who left, in the deals that stay
 
 - **WhatsApp:** nobody sees it. **Name:** only in a closed deal, to who sees every customer; elsewhere a neutral text, and the search does not find it. The same goes for their files, their leads and what they wrote in the form of the site. The rule is `scope::names_who_left`.

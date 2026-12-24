@@ -141,8 +141,9 @@ INSERT INTO customers.arrivals (workspace_id, contact_id, package_id, arrived_at
 SELECT id('a', 2), id('c', n + 20), id('p', n), now(), '{}', '{}', false FROM generate_series(3, 7) n;
 -- One who arrives again had asked to be erased, long ago.
 INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contact_id, kind, customer_name, recorded_by_member_id,
-    recorded_by_user_id, created_at, answer_until, told_at, next_tell_at)
-VALUES (id('r', 3), id('a', 1), id('x', 1), id('c', 9), 'erasure', '\x08', id('m', 1), id('u', 1), now() - interval '30 days', current_date - 20, now(), now());
+    recorded_by_user_id, created_at, answer_until, told_at, next_tell_at, erasure_request_id, contested_before, answer_at_most)
+VALUES (id('r', 3), id('a', 1), id('x', 1), id('c', 9), 'erasure', '\x08', id('m', 1), id('u', 1), now() - interval '30 days', current_date - 20, now(), now(),
+    id('er', 9), true, current_date - 15);
 INSERT INTO customers.departure_package_deals (workspace_id, departure_id, deal_id, content, arrived_as)
 VALUES (id('a', 1), id('x', 1), id('d', 6), NULL, gen_random_uuid()), (id('a', 1), id('x', 1), id('d', 7), '\x06', gen_random_uuid());
 

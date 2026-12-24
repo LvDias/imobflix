@@ -22,6 +22,8 @@ pub struct RequestEmail {
     pub agency_name: Option<String>,
     /// None: the request has no term.
     pub answer_until: Option<Date>,
+    /// Contested before leaving, and asked again.
+    pub contested_before: bool,
 }
 
 #[async_trait]
