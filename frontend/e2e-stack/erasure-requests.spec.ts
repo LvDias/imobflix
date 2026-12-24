@@ -285,11 +285,11 @@ test("contested with the document, it is erased only after the days to contest, 
   expect(message(await attach(davi, id))).toEqual([409, "Este pedido já tem o documento."]);
 
   const path = `/erasure-requests/${id}/attachment`;
+  const openings = async () =>
+    (await auditRecords(context)).filter(({ action, changes }) => action === "revealed" && JSON.stringify(changes).includes(id)).length;
   await test.step("owner and admin open it; the broker only knows that it is there", async () => {
     for (const member of [ana, davi]) expect(await inStorage(member, await addressOf(member, path)), member.name).toBe(200);
     for (const member of [bruno, caio]) expect((await call(member.context, "POST", `${path}/reveals`)).status, member.name).toBe(403);
-    const openings = async () =>
-      (await auditRecords(context)).filter(({ action, changes }) => action === "revealed" && JSON.stringify(changes).includes(id)).length;
     await expect.poll(openings).toBe(2);
     expect(await erasure(bruno, id)).toMatchObject({ attached_by_id: ana.id, can_open_document: false, can_cancel: false, can_attach: false });
     const theirs = await bruno.context.newPage();
@@ -307,6 +307,8 @@ test("contested with the document, it is erased only after the days to contest, 
   await runRoutines(people);
   expect((await erasure(ana, id)).status).toBe("applied");
   expect(await toldTo(bruno)).toEqual(["erasure_requested", "erasure_attached", "erasure_applied"]);
+  // Long after the refused ones, which are not openings.
+  expect(await openings()).toBe(2);
   // The proof that the person asked outlives the data.
   expect(await inStorage(ana, await addressOf(ana, path))).toBe(200);
 });
@@ -565,7 +567,90 @@ test("a closed deal keeps the data, asked before or after it", async ({ context,
   await send(bruno.context, "POST", `/deals/${deal}/reopen`, { version: closed, reason: "De novo", stage_id: stage.id });
   await send(bruno.context, "DELETE", `/deals/${deal}`);
   await send(bruno.context, "DELETE", `/contacts/${bia.id}`);
-  expect(await erasure(ana, request)).toMatchObject({ status: "open", retained_until: item.body.data.allowed_on });
+  expect(await erasure(ana, request)).toMatchObject({ status: "open", retained_until: item.body.data.allowed_on, is_contact_removed: true });
+  await page.reload();
+  await expect(page.getByRole("main").getByText(bia.name)).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: bia.name })).toHaveCount(0);
+});
+
+test("removing the customer of a broker first does not skip the request, nor what the broker is told", async ({
+  page,
+  context,
+  newContext,
+}) => {
+  const people = await team(context, newContext);
+  const { ana, davi, bruno, caio } = people;
+  const mark = unique();
+  const bia = await register(bruno, `Bia Inventada ${mark}`, { notes: `Observação ${mark}` });
+  const house = await register(bruno, "Cliente da Casa", { ownership: "agency" });
+  for (const { id } of [bia, house]) await send(bruno.context, "DELETE", `/contacts/${id}`);
+  const removedPeople = () => get<Schemas["RemovedContactDto"][]>(context, "/contacts/removed");
+  const rowOf = (name: string) => page.getByRole("row").filter({ hasText: name });
+
+  await test.step("nobody erases it at once, by the screen or by the API", async () => {
+    expect((await removedPeople()).map(({ id, takes_a_request }) => [id, takes_a_request])).toEqual([
+      [house.id, false],
+      [bia.id, true],
+    ]);
+    for (const member of [ana, davi]) {
+      const atOnce = await call<Failure>(member.context, "POST", `/contacts/${bia.id}/anonymize`, { name: bia.name });
+      expect(refusal(atOnce), member.name).toEqual([409, "refused", null]);
+    }
+    for (const member of [bruno, caio]) expect((await tryToAsk(member, bia.id)).status, member.name).toBe(403);
+    expect(message(await tryToAsk(ana, house.id))).toEqual([409, "Este apagamento não precisa de pedido. Faça direto na ficha."]);
+    await page.goto("/clientes/removidos");
+    await expect(rowOf(house.name).getByRole("button", { name: /^Anonimizar/ })).toBeVisible();
+    await expect(rowOf(house.name).getByRole("button", { name: /^Pedir para apagar/ })).toHaveCount(0);
+    await expect(rowOf(bia.name).getByRole("button", { name: `Pedir para apagar dados de ${bia.name}, WhatsApp final` })).toBeVisible();
+    await expect(rowOf(bia.name).getByRole("button", { name: /^Anonimizar/ })).toHaveCount(0);
+  });
+
+  const theirs = await bruno.context.newPage();
+  await test.step("the broker is told that it was exported, with no record to open", async () => {
+    await send(context, "POST", `/contacts/${bia.id}/exports`);
+    const told = await noticesOf(bruno);
+    expect(told.map(({ kind, actor_id }) => [kind, actor_id])).toEqual([["contact_exported", ana.id]]);
+    await theirs.goto("/clientes/avisos");
+    await expect(theirs.getByRole("main").getByText("Dados do cliente exportados")).toBeVisible();
+    await expect(theirs.getByRole("main").getByRole("link", { name: bia.name })).toHaveCount(0);
+  });
+
+  await test.step("the owner asks on the list, and the broker contests it, though the record is gone", async () => {
+    await rowOf(bia.name).getByRole("button", { name: /^Pedir para apagar/ }).click();
+    await sendAsking(page, ana);
+    const [{ id }] = await erasuresOf(ana);
+    expect(await erasure(bruno, id)).toMatchObject({ contact_name: bia.name, is_contact_removed: true, can_contest: true, block: null, document_id: null });
+    expect(await toldTo(bruno)).toEqual(["erasure_requested"]);
+    await theirs.goto("/clientes/apagamentos");
+    await expect(theirs.getByRole("heading", { name: `Apagar ${wholeCustomer}` })).toBeVisible();
+    await expect(theirs.getByRole("main").getByText(bia.name)).toBeVisible();
+    await expect(theirs.getByRole("main").getByRole("link", { name: bia.name })).toHaveCount(0);
+    await button(theirs, "Contestar").click();
+    const sheet = theirs.getByRole("dialog", { name: "Contestar o pedido" });
+    await sheet.getByLabel("Motivo da contestação").fill("Ela ainda quer comprar");
+    await sheet.getByRole("button", { name: "Enviar contestação" }).click();
+    await expect(theirs.getByText("Contestação enviada.")).toBeVisible();
+  });
+
+  await test.step("with the document, it is erased only after the days to contest", async () => {
+    const [{ id }] = await erasuresOf(ana);
+    expect((await attach(ana, id)).status).toBe(204);
+    moveTerm(id, "contest_until", "today");
+    await runRoutines(people);
+    expect((await erasure(ana, id)).status).toBe("open");
+    expect((await removedPeople()).map(({ id }) => id)).toContain(bia.id);
+    expect(databaseDump()).toContain(mark);
+
+    moveTerm(id, "contest_until", "yesterday");
+    await runRoutines(people);
+    expect(await erasure(ana, id)).toMatchObject({ status: "applied", contact_name: null, reason: null });
+    expect((await removedPeople()).map(({ id }) => id)).toEqual([house.id]);
+    expect(databaseDump()).not.toContain(mark);
+    expect(await toldTo(bruno)).toEqual(["erasure_requested", "erasure_attached", "erasure_applied"]);
+    await page.goto("/clientes/removidos");
+    await expect(rowOf(house.name)).toBeVisible();
+    await expect(page.getByRole("main")).not.toContainText(mark);
+  });
 });
 
 test("in an individual account nothing changes: it is erased at once, and there is nothing to ask", async ({ page, context }) => {
