@@ -1,0 +1,32 @@
+-- All of them arrived, and then the agency erased its copy by the term.
+INSERT INTO customers.departure_contacts (workspace_id, departure_id, contact_id, left_at)
+VALUES (id('a', 1), id('x', 1), id('c', 33), now() - interval '20 days');
+INSERT INTO customers.departure_packages (id, workspace_id, departure_id, contact_id, content, checked_at)
+SELECT id('p', n), id('a', 1), id('x', 1), id('c', n), '\x01', now() FROM unnest(ARRAY[32, 33, 38]) n;
+UPDATE customers.departure_packages SET content = NULL, arrived_at = now();
+DELETE FROM customers.departure_package_files;
+DELETE FROM customers.departure_package_fields;
+DELETE FROM customers.departure_package_deals;
+INSERT INTO customers.contacts (id, workspace_id, contact_type, name, whatsapp, profiles, first_contact_on, legal_basis, version, created_at, updated_at)
+SELECT id('c', n + 20), id('a', 2), 'person', 'Cliente', '', '{}', current_date, 'pre_contract', 1, now(), now() FROM generate_series(31, 38) n;
+INSERT INTO customers.arrivals (workspace_id, contact_id, package_id, arrived_at, changes, missing_files, files_may_name_others)
+SELECT id('a', 2), id('c', n + 20), id('p', n), now(), '{}', '{}', false FROM generate_series(31, 38) n;
+UPDATE customers.contacts SET name = 'Pessoa removida', whatsapp = '', rg = NULL, anonymized_at = now(), deleted_at = now(), version = 2
+ WHERE id IN (SELECT id('c', n) FROM generate_series(31, 38) n);
+UPDATE customers.deals SET description = NULL, version = 2 WHERE id IN (SELECT id('d', n) FROM generate_series(31, 38) n);
+UPDATE customers.activities SET body = NULL, version = 2 WHERE id IN (SELECT id('v', n) FROM generate_series(31, 38) n);
+DELETE FROM customers.departure_fields;
+DELETE FROM customers.departure_files;
+UPDATE customers.departure_contacts SET original_erased_at = now();
+UPDATE customers.contact_documents SET file_name = '', deleted_at = now() WHERE id IN (SELECT id('b', n) FROM generate_series(31, 38) n);
+-- In the individual account 34 was erased and 35 was removed. The broker passed on that 36 asked to be erased.
+UPDATE customers.contacts SET anonymized_at = now(), deleted_at = now() WHERE id = id('c', 54);
+UPDATE customers.contacts SET deleted_at = now() WHERE id = id('c', 55);
+INSERT INTO customers.broker_requests (id, workspace_id, departure_id, contact_id, kind, customer_name, created_at, told_on, answer, answered_at)
+VALUES (id('br', 1), id('a', 1), id('x', 1), id('c', 36), 'erasure', NULL, now(), current_date, 'refused', now());
+-- 31 had asked too, and nobody answered yet. The package of 38 was erased because they asked while they waited.
+INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contact_id, kind, customer_name, recorded_by_member_id,
+    recorded_by_user_id, created_at, answer_until, told_at)
+VALUES (id('r', 1), id('a', 1), id('x', 1), id('c', 31), 'erasure', '\x05', id('m', 1), id('u', 1), now(), current_date - 3, now()),
+       (id('r', 2), id('a', 1), id('x', 1), id('c', 38), 'erasure', NULL, id('m', 1), id('u', 1), now(), current_date - 3, now());
+UPDATE customers.departure_requests SET answer = 'done', answered_at = now() WHERE id = id('r', 2);

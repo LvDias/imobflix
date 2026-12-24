@@ -122,13 +122,13 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
    ```
    docker exec <postgres container> psql -U imobflix -d imobflix_before -v ON_ERROR_STOP=1 -At \
-     -c "SELECT format('UPDATE customers.contacts SET deleted_at = now() WHERE id = %L AND deleted_at IS NULL RETURNING workspace_id, id;', id) FROM customers.contacts WHERE anonymized_at IS NOT NULL" \
+     -c "SELECT format('UPDATE customers.contacts SET deleted_at = now() WHERE id = %L AND deleted_at IS NULL RETURNING workspace_id, id;', c.id) FROM customers.contacts c WHERE c.anonymized_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM customers.departure_contacts l WHERE l.contact_id = coalesce(c.merged_into_id, c.id) AND l.original_erased_at IS NOT NULL AND l.contact_id NOT IN (SELECT contact_id FROM customers.broker_requests WHERE kind = 'erasure' UNION ALL SELECT contact_id FROM customers.departure_requests WHERE kind = 'erasure' AND answer IN ('done', 'expired')))" \
      -c "SELECT format('UPDATE auth.members SET deleted_at = now() WHERE id = %L AND deleted_at IS NULL;', id) FROM auth.members WHERE deleted_at IS NOT NULL" \
      -c "SELECT format('UPDATE auth.members SET role = %L, finance_granted = %L WHERE id = %L AND deleted_at IS NULL;', role, finance_granted, id) FROM auth.members WHERE deleted_at IS NULL" > hide.sql
    docker exec -i <postgres container> psql -U imobflix -d imobflix -qAt -v ON_ERROR_STOP=1 --single-transaction < hide.sql
    ```
 
-   The customers that had come back are shown with the account (`workspace_id`) and their `id`: keep this for step 8. **With an `ERROR`, nothing was applied: do not open the site, ask for help.** **On a new server, or if the old database cannot be read, the list is empty or missing:** ask every account who was erased and who left before opening.
+   The customers that had come back are shown with the account (`workspace_id`) and their `id`: keep this for step 8. Who left with a broker and whose copy the agency erased by the term, 30 days later, is not on it: nobody asked for that, and the routine does it again. **If it says that `departure_contacts`, `original_erased_at` or `broker_requests` does not exist,** the version in use is from before them: take `AND NOT EXISTS (…)` out of the first line and run both commands again. **With an `ERROR`, nothing was applied: do not open the site, ask for help.** **On a new server, or if the old database cannot be read, the list is empty or missing:** ask every account who was erased and who left before opening.
 
    **The proof of who accepted the terms after the copy is only in the database put aside** (`auth.terms_acceptances`), and step 9 deletes it. Save it now:
 
@@ -152,7 +152,8 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    docker run --rm -i --network none -v <project>_rustfs-data:/data postgres:18.7 sh -c 'find /data -mindepth 1 -delete && tar x -C /data' < rustfs.tar
    ```
 
-7. **Leave `DEPARTURE_PACKAGES_ENABLED` and `DEPARTURE_WAIT_TERM_ENABLED` off until step 8 is done**, even if they were on. With the first, the API would deliver customers who were erased after the copy, or deliver again the ones already received, and end by the term a hold that somebody had already released or closed. With the second, an individual account created after the copy is lost, and the API would erase the documents of customers who wait for somebody who had already created it. As soon as it starts, the API also erases the files, of customers and of who waits after a departure, that no row of the restored database points to: decide before this whether to go back to `imobflix_before`. Press **Deploy**. It starts everything again, runs the missing migrations, and creates the API's bucket key again, removing old ones that came back with the files. Then do the checks of `deploy.md`, section 4.
+   **When the files were not lost, some may still be missing:** the ones of customers who left with a broker and that the system erased after the copy. Put them back now: "Files that left the bucket", below. After step 7 it is too late: the API erases what is left of them.
+7. **Leave `DEPARTURE_PACKAGES_ENABLED`, `DEPARTURE_ORIGINALS_TERM_ENABLED` and `DEPARTURE_WAIT_TERM_ENABLED` off until step 8 is done**, even if they were on. With the first, the API would deliver customers who were erased after the copy, or deliver again the ones already received, and end by the term a hold that somebody had already released or closed. With the second, the agency would lose its copy while what is outside was not checked again. With the third, an individual account created after the copy is lost, and the API would erase the documents of customers who wait for somebody who had already created it. As soon as it starts, the API also erases the files, of customers and of who waits after a departure, that no row of the restored database points to: decide before this whether to go back to `imobflix_before`. Press **Deploy**. It starts everything again, runs the missing migrations, and creates the API's bucket key again, removing old ones that came back with the files. Then do the checks of `deploy.md`, section 4.
 8. The same day:
    - the owner or an administrator of each account shown in step 4 opens **Clientes removidos**, where they are the first ones, and anonymizes them again;
    - ask each account to look for customers who were only removed after the copy, because they are visible again, and the same for properties, to check its team and who sees each finance book, to invite again who was waiting, and tell everybody that an old password may be back;
@@ -165,6 +166,54 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    ```
    docker exec <postgres container> psql -U imobflix -d postgres -c 'DROP DATABASE imobflix_before'
    ```
+
+### Files that left the bucket
+
+A customer who leaves an agency with a broker has their files copied. When they arrive in the individual account the copy is erased, and 30 days after the departure the files of the agency are too. A database from before that points to files that are gone, and **the only ones left may be in the `rustfs.tar` of the same copy.** Take only these out of it: the whole of it would bring back the files of erased customers.
+
+1. Write the list, with no names. In a plain restore, from both databases:
+
+   ```
+   docker exec -i <postgres container> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix_before -At > files-to-put-back.txt <<'SQL'
+   SELECT DISTINCT d.workspace_id || '/' || d.storage_key FROM customers.contact_documents d
+     JOIN customers.departure_contacts l ON l.workspace_id = d.workspace_id AND d.deleted_at >= l.original_erased_at
+    WHERE (l.contact_id IN (SELECT coalesce(c.merged_into_id, c.id) FROM customers.contacts c WHERE c.id = d.contact_id)
+           OR (d.contact_id IS NULL AND d.deal_id IN (SELECT p.deal_id FROM customers.deal_parties p WHERE p.contact_id = l.contact_id)))
+      AND l.contact_id NOT IN (SELECT contact_id FROM customers.broker_requests WHERE kind = 'erasure'
+            UNION ALL SELECT contact_id FROM customers.departure_requests WHERE kind = 'erasure' AND answer IN ('done', 'expired'));
+   SQL
+   docker exec -i <postgres container> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix -At >> files-to-put-back.txt <<'SQL'
+   SELECT p.departure_id || '/' || f.storage_key FROM customers.departure_package_files f
+     JOIN customers.departure_packages p ON p.id = f.package_id WHERE p.content IS NOT NULL AND f.storage_key IS NOT NULL;
+   SQL
+   ```
+
+   After `restore-after-changes.md`, instead, from the `id` of each line `file of a customer who arrives again, to put back`:
+
+   ```
+   docker exec -i <postgres container> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix -At > files-to-put-back.txt <<'SQL'
+   WITH listed (id) AS (VALUES ('<id>'::uuid), ('<id>'))
+   SELECT p.departure_id || '/' || f.storage_key FROM customers.departure_package_files f
+     JOIN customers.departure_packages p ON p.id = f.package_id WHERE f.id IN (SELECT id FROM listed)
+   UNION ALL
+   SELECT d.workspace_id || '/' || d.storage_key FROM customers.contact_documents d WHERE d.id IN (SELECT id FROM listed);
+   SQL
+   ```
+
+   If a table does not exist, nobody left by the version in use: skip this section. An empty list has nothing to put back: skip the next step, which would take **everything** out.
+2. Take them out of the `rustfs.tar` of **the same copy** as the database, with the storage stopped:
+
+   ```
+   test -s files-to-put-back.txt && docker stop <rustfs container> &&
+     docker run --rm -i --network none -v <project>_rustfs-data:/data postgres:18.7 \
+       tar xv -C /data $(sed 's|^|./imobflix-private/|' files-to-put-back.txt) < rustfs.tar
+   docker start <rustfs container>
+   ```
+
+   It shows each file it put back. `Not found in archive` names the ones that the copy does not have either: the others are back all the same. The package waits, and the operation gets an e-mail once a day about it: "A file that nobody can read", at the end of `restore-after-changes.md`.
+3. A customer whom somebody erased after the copy may have a file on the list of the packages: anonymizing them again, in step 8, erases it.
+
+Tried on 2026-12-24 with invented files, in the version of the storage used in production: a small file and a large one came back equal, and one that was not on the list did not.
 
 ### Requests to erase and the chat
 

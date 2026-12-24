@@ -42,6 +42,8 @@ struct PackagedLabel {
 #[derive(Serialize, Deserialize, sqlx::FromRow)]
 struct PackagedFollowUp {
     deal_id: Option<Uuid>,
+    /// The one it was about, also when that deal stays in the agency.
+    of_deal_id: Option<Uuid>,
     action: String,
     due_on: Date,
     due_time: Option<Time>,
@@ -280,7 +282,7 @@ pub async fn insert(
         history: history(conn, departed, None, broker, false, &listed).await?,
         // The text may name who is left out of the deal.
         follow_ups: sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT d.deal_id, f.action, f.due_on, f.due_time, f.completed_at \
+            "SELECT d.deal_id, f.deal_id AS of_deal_id, f.action, f.due_on, f.due_time, f.completed_at \
              FROM customers.departure_follow_ups l JOIN customers.follow_ups f \
              ON f.workspace_id = l.workspace_id AND f.id = l.follow_up_id \
              LEFT JOIN customers.departure_deals d ON d.departure_id = l.departure_id \
@@ -1286,6 +1288,87 @@ mod tests {
             .await
             .unwrap();
             assert_eq!(parties, [(deal_there, "Bia Inventada".into())], "{state}");
+        }
+    }
+
+    /// Ana arrived and was erased in the account of the broker, also in another record, before Bia arrives.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn what_may_be_of_who_was_erased_there_does_not_come_with_another_customer(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        for state in ["there", "erased", "merged", "restored"] {
+            let left = left(&pool).await;
+            let own_id = Uuid::now_v7();
+            let follow_up = Uuid::now_v7();
+            sqlx::query(
+                "INSERT INTO customers.follow_ups (id, workspace_id, contact_id, deal_id, assignee_id, action, \
+                 due_on, created_at, updated_at) SELECT id, $2, $3, deal_id, $5, action, now()::date, now(), now() \
+                 FROM (VALUES ($1, $4, 'Do negócio'), (gen_random_uuid(), NULL, 'Da Bia')) one (id, deal_id, action)",
+            )
+            .bind(follow_up)
+            .bind(left.workspace_id)
+            .bind(left.bia.id())
+            .bind(left.deal.id())
+            .bind(left.broker)
+            .execute(&pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO customers.departure_follow_ups (workspace_id, departure_id, follow_up_id) \
+                 SELECT $1, $2, id FROM customers.follow_ups WHERE workspace_id = $1",
+            )
+            .bind(left.workspace_id)
+            .bind(left.departure_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+            left.copy(&pool, &left.ana).await;
+            // The file with no name goes with Bia.
+            sqlx::query("DELETE FROM customers.departure_package_files")
+                .execute(&pool)
+                .await
+                .unwrap();
+            left.copy(&pool, &left.bia).await;
+
+            let mut conn = pool.acquire().await.unwrap();
+            left.arrive(&mut conn, &left.ana, own_id).await;
+            let other = insert_contact(&pool, own_id, "Ana Repetida").await;
+            let sql = match state {
+                "there" => "SELECT $1, $2",
+                "restored" => {
+                    "DELETE FROM customers.arrivals WHERE workspace_id = $1 AND contact_id <> $2"
+                }
+                "erased" => {
+                    "UPDATE customers.contacts SET anonymized_at = now(), deleted_at = now() \
+                     WHERE workspace_id = $1 AND id <> $2"
+                }
+                _ => {
+                    "UPDATE customers.contacts SET deleted_at = now(), anonymized_at = CASE WHEN id = $2 THEN now() END, \
+                     merged_into_id = CASE WHEN id <> $2 THEN $2 END WHERE workspace_id = $1"
+                }
+            };
+            sqlx::query(sql)
+                .bind(own_id)
+                .bind(other.id())
+                .execute(&pool)
+                .await
+                .unwrap();
+            left.arrive(&mut conn, &left.bia, own_id).await;
+
+            let (follow_ups, missing): (Vec<String>, i64) = sqlx::query_as(
+                "SELECT (SELECT array_agg(action ORDER BY action) FROM customers.follow_ups WHERE workspace_id = $1), \
+                 (SELECT sum(cardinality(missing_files)) FROM customers.arrivals WHERE workspace_id = $1)",
+            )
+            .bind(own_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            let expected = if state == "there" {
+                (vec!["Da Bia", "Do negócio"], 1)
+            } else {
+                (vec!["Da Bia"], 0)
+            };
+            let follow_ups: Vec<&str> = follow_ups.iter().map(String::as_str).collect();
+            assert_eq!((follow_ups, missing), expected, "{state}");
         }
     }
 

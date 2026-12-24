@@ -173,7 +173,7 @@ With a row there, keep the new indexes or restore the backup made before the dep
 
 ## Who waits without an individual account
 
-`usecases/departure::WaitForAccountsUseCase` tells the person and, at the end, erases the documents of the package. The numbers are in `enterprise/entities/waiting_term.rs`. Nothing starts it: `DEPARTURE_WAIT_TERM_ENABLED` is refused while the erasure of the originals (criterion 74) does not exist.
+`usecases/departure::WaitForAccountsUseCase` tells the person and, at the end, erases the documents of the package. The numbers are in `enterprise/entities/waiting_term.rs`. `DEPARTURE_WAIT_TERM_ENABLED` starts it, only with the term of the copy of the agency (criterion 74), and is refused outside development.
 
 - **90 days for each customer,** in days of São Paulo, from the day they left the agency. On day 90 they arrive whole; the documents go on day 91.
 - **The e-mail of the departure** goes out with it, on every departure, and has no switch and no term (`TellWhoLeftUseCase`). It counts every customer who waits, also without documents. Who was held and leaves later makes it go out again, with the new count. When the term is turned on, this e-mail must also say the date.
@@ -222,13 +222,14 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - **Contest:** once per deal, of a hold still in progress or, with the commission asked, of a deal someone else ended in the 30 days before. It changes no term. The agency answers `kept` to a hold, or releases the deal by its own route, and `accepted` or `refused` to a commission.
 - The reason is not kept when someone who is or was in the deal was already anonymized, and is erased with them later.
 - **Erased on request or by the term.** `departure_contacts.original_erased_at` marks the customer whose copy in the agency goes by its term (criterion 74). The record reads as erased everywhere, but `erased_on_request` tells the two apart: only a request takes the texts and files that another customer of the same deal would carry, and the reason of a contest. A new reading of `anonymized_at` is classified in `departure_columns.rs`.
-- **The term of the copy of the agency** (criterion 74, `usecases/departure/erase_originals.rs`). From the 31st day the customer reads as anonymized in the agency. Nothing starts it: its switch comes with the guides of the restore. The days are in `enterprise/value_objects/original_term.rs` [to confirm with the lawyer].
-  - It has no way back, so it needs a package checked at least 7 days before, whose files are read again from the folder and compared by SHA-256. A file missing there or that cannot be read, or an arrival with `missing_files`, keeps the copy and alerts the operation once a day.
+- **The term of the copy of the agency** (criterion 74, `usecases/departure/erase_originals.rs`). From the 31st day the customer reads as anonymized in the agency. `DEPARTURE_ORIGINALS_TERM_ENABLED` starts it, only with `DEPARTURE_PACKAGES_ENABLED`, and is refused outside development until the legal list exists. **What has no copy outside goes too:** the file of a colleague, the contract of a deal that did not close and what only the agency recorded. "Stays", in criteria 39 and 41, says that it does not go with the broker, not that it is kept. The days are in `enterprise/value_objects/original_term.rs` [to confirm with the lawyer].
+  - It has no way back, so it needs a package checked at least 7 days before, whose files are read again from the folder and compared by SHA-256. A file missing there or that cannot be read, or an arrival with `missing_files`, keeps the copy and alerts the operation once a day. Whose file is missing is read again only the next day, or when the API starts. After 3 customers in a row whose files cannot be read, the run ends.
   - It waits for a held customer, for the 5 years of a closed deal, and for any request to erase the customer or one item that the agency or the customer made, also one that the 5 years keep and a yes with `waits_for_copy`: the request erases, and `original_erased_at` stays empty.
   - Nobody is told. What who left passed on without an answer becomes `expired`, never a yes. The event names no one and does not say whether the customer arrived.
   - A deal loses its texts, and a file with no customer named goes, only after everyone who is or was in the deal was erased. The file also waits for every package that has it to arrive or end. No event says when it went, because the day would tell when the last one arrived; the log of the API has the ids.
   - The reason of a contest goes after the answer. **Known limit:** without an answer it stays with no term [to confirm with the lawyer: a limit of time].
-  - An erasure that who left passed on does not hold the term, and counts as asked for with any answer, also a refusal or none: from then on the texts of the deal and the files with no name do not go with another customer of the same broker, and the term erases the reason of a contest at once. A correction does not count.
+  - An erasure that who left passed on does not hold the term, and counts as asked for with any answer, also a refusal or none: the texts of the deal and the files with no name that were not copied yet do not go any more, neither with that customer nor with another one of the same broker, and the term erases the reason of a contest at once. A correction does not count. **Known limit:** the texts and the files with no name that did not go are lost for good when the copy of the agency goes, also when the agency refused because the request was a mistake, like the wrong person. What was recorded cannot be undone, so the page says it before sending. **Known limit:** a package of another customer that was already copied arrives as it is; only a yes of the agency takes them out of it.
+  - Erased in the individual account without passing it on: the agency is not told, and who arrives there later from the same deal comes without the follow-ups of that deal and the files with no name.
 - **Known limit:** after the term, a reason that vanishes from the page lets the agency deduce that what waited for the broker was erased. While the agency keeps its copy, the reason stays with it.
 - **Locks:** the customers of the deal (only to contest), the departure, then `departure_deals`. The audit has ids and the step, without the amount or the reason.
 - Known limit: the name of the customer is the current one, not the one of the day of the departure. A departure shows at most 500 deals.
@@ -281,3 +282,45 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - **WhatsApp:** nobody sees it. **Name:** only in a closed deal, to who sees every customer; elsewhere a neutral text, and the search does not find it. The same goes for their files, their leads and what they wrote in the form of the site. The rule is `scope::names_who_left`.
 - Nobody changes their lead, and the deal is not marked as repeated when they are the main customer.
 - **Known limit** [to confirm with the lawyer]: In a deal that stays, what the team wrote stays as it was: notes, calls, visits and proposals, the text of a follow-up, the description, the checklist, and a file with no customer named. It may mention a customer who left. Nobody can tell which text does, so nothing is hidden. The agency can edit or remove it.
+
+## Before the copies of the agencies are erased by a term
+
+Before a version accepts `DEPARTURE_ORIGINALS_TERM_ENABLED` outside development: the list of what a closed deal requires, from the lawyer; Luan's yes to what nobody keeps; and the texts of the screens that say the term. Then, before turning it on, read how many customers would go at once, and what has no copy outside. It answers only numbers:
+
+```
+docker exec -i <postgres> psql -U imobflix -d imobflix -x <<'SQL'
+WITH due AS (
+    SELECT l.workspace_id, l.departure_id, l.contact_id, l.left_at, c.document, c.rg, c.birth_date, c.marital_status, c.profession,
+           num_nonnulls(c.zip_code, c.street, c.district, c.city, c.state) > 0 AS has_address,
+           ARRAY(SELECT p.deal_id FROM customers.deal_parties p WHERE p.workspace_id = l.workspace_id AND p.contact_id = l.contact_id) AS deal_ids
+      FROM customers.departure_contacts l
+      JOIN customers.contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id
+      JOIN customers.departure_packages k ON k.departure_id = l.departure_id AND k.contact_id = l.contact_id
+     WHERE (l.left_at AT TIME ZONE 'America/Sao_Paulo')::date < (now() AT TIME ZONE 'America/Sao_Paulo')::date - 30
+       AND k.checked_at <= now() - interval '7 days' AND l.original_erased_at IS NULL AND c.anonymized_at IS NULL
+), going AS (
+    SELECT * FROM due WHERE NOT EXISTS (
+        SELECT 1 FROM customers.deals d WHERE d.id = ANY (due.deal_ids) AND d.closed_on + interval '5 years' > now())
+), files AS (
+    SELECT d.id, d.kind, g.contact_id FROM going g JOIN customers.contact_documents d ON d.workspace_id = g.workspace_id
+       AND d.deleted_at IS NULL AND (d.contact_id = g.contact_id OR (d.contact_id IS NULL AND d.deal_id = ANY (g.deal_ids)))
+     WHERE NOT EXISTS (SELECT 1 FROM customers.departure_files f WHERE f.departure_id = g.departure_id AND f.document_id = d.id)
+), links AS (
+    SELECT d.id, g.contact_id FROM going g JOIN customers.deals d ON d.id = ANY (g.deal_ids) AND d.contract_url IS NOT NULL
+), only_here AS (
+    SELECT contact_id FROM files UNION SELECT contact_id FROM links
+    UNION SELECT g.contact_id FROM going g CROSS JOIN LATERAL (VALUES
+        ('document', g.document IS NOT NULL), ('rg', g.rg IS NOT NULL), ('birth_date', g.birth_date IS NOT NULL),
+        ('marital_status', g.marital_status IS NOT NULL), ('profession', g.profession IS NOT NULL), ('address', g.has_address)) v (block, has_value)
+     WHERE v.has_value AND NOT EXISTS (SELECT 1 FROM customers.departure_fields f
+         WHERE f.departure_id = g.departure_id AND f.contact_id = g.contact_id AND f.block = v.block)
+)
+SELECT (SELECT count(*) FROM going) AS customers_that_go, (SELECT min(left_at)::date FROM going) AS oldest_departure,
+       (SELECT count(*) FROM due) - (SELECT count(*) FROM going) AS kept_by_a_closed_deal,
+       (SELECT count(*) FROM only_here) AS customers_with_something_only_here,
+       (SELECT count(DISTINCT id) FROM files) AS files_only_here,
+       (SELECT count(DISTINCT id) FROM files WHERE kind = 'contract') + (SELECT count(DISTINCT id) FROM links) AS contracts_only_here;
+SQL
+```
+
+The routine reads the closed deals again, also the ones a customer was taken out of, and waits for the open requests: it may erase fewer. Notes and comments that the agency wrote are erased and are not counted.

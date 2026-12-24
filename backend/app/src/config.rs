@@ -6,6 +6,7 @@ use auth::{
     AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits, Email, PhoneCodeBudget, TermsSchedule,
 };
 use axum::http::Uri;
+use customers::DepartureSwitches;
 use shared_kernel::S3Config;
 use time::Duration;
 
@@ -27,7 +28,7 @@ pub struct Config {
     pub gateways: Gateways,
     pub storage: StorageConfig,
     pub upload_limits: UploadLimits,
-    pub departure_packages_enabled: bool,
+    pub departures: DepartureSwitches,
 }
 
 impl Config {
@@ -44,7 +45,8 @@ impl Config {
         let gateways = gateways(development, |name| {
             env::var(name).ok().filter(|value| !value.is_empty())
         })?;
-        let departure_packages_enabled = departure_packages_enabled(
+        let departures = departure_switches(
+            development,
             env::var("DEPARTURE_PACKAGES_ENABLED").ok().as_deref(),
             env::var("DEPARTURE_WAIT_TERM_ENABLED").ok().as_deref(),
             env::var("DEPARTURE_ORIGINALS_TERM_ENABLED").ok().as_deref(),
@@ -95,7 +97,7 @@ impl Config {
             gateways,
             storage: storage(&web_url, development)?,
             upload_limits: upload_limits(|name| env::var(name).ok())?,
-            departure_packages_enabled,
+            departures,
         })
     }
 }
@@ -263,31 +265,39 @@ fn agency_creation_enabled(value: Option<&str>) -> Result<bool, String> {
     }
 }
 
-/// The two terms erase for good, and neither may be on yet. The documents that wait never go before the
-/// original: the CPF would leave the package and stay hidden in the agency.
-fn departure_packages_enabled(
+/// The two terms erase for good. The documents that wait never go before the original: the CPF would leave
+/// the package and stay hidden in the agency.
+fn departure_switches(
+    development: bool,
     packages: Option<&str>,
-    wait: Option<&str>,
+    waits: Option<&str>,
     originals: Option<&str>,
-) -> Result<bool, String> {
+) -> Result<DepartureSwitches, String> {
     let is_on = |name: &str, value: Option<&str>| match value {
         None | Some("" | "false") => Ok(false),
         Some("true") => Ok(true),
         Some(_) => Err(format!("{name} must be true or false")),
     };
-    let packages = is_on("DEPARTURE_PACKAGES_ENABLED", packages)?;
-    let wait = is_on("DEPARTURE_WAIT_TERM_ENABLED", wait)?;
-    if is_on("DEPARTURE_ORIGINALS_TERM_ENABLED", originals)? {
-        return Err(
-            "DEPARTURE_ORIGINALS_TERM_ENABLED: this version cannot erase the originals".into(),
-        );
-    }
-    if wait {
+    let switches = DepartureSwitches {
+        packages: is_on("DEPARTURE_PACKAGES_ENABLED", packages)?,
+        originals: is_on("DEPARTURE_ORIGINALS_TERM_ENABLED", originals)?,
+        waits: is_on("DEPARTURE_WAIT_TERM_ENABLED", waits)?,
+    };
+    if switches.waits && !switches.originals {
         return Err(
             "DEPARTURE_WAIT_TERM_ENABLED needs DEPARTURE_ORIGINALS_TERM_ENABLED".to_string(),
         );
     }
-    Ok(packages)
+    if switches.originals && !switches.packages {
+        return Err(
+            "DEPARTURE_ORIGINALS_TERM_ENABLED needs DEPARTURE_PACKAGES_ENABLED".to_string(),
+        );
+    }
+    // What a closed deal requires (criterion 74) is not a final list yet.
+    if switches.originals && !development {
+        return Err("DEPARTURE_ORIGINALS_TERM_ENABLED: this version only accepts it when APP_ENV=development".to_string());
+    }
+    Ok(switches)
 }
 
 fn sign_up_open(value: Option<&str>) -> Result<bool, String> {
@@ -538,20 +548,37 @@ mod tests {
     }
 
     #[test]
-    fn the_terms_of_a_departure_cannot_be_turned_on_yet() {
+    fn the_terms_of_a_departure_are_off_in_order_and_only_in_development() {
+        let on = Some("true");
         for off in [None, Some(""), Some("false")] {
-            assert_eq!(departure_packages_enabled(off, off, off), Ok(false));
-            assert_eq!(departure_packages_enabled(Some("true"), off, off), Ok(true));
+            for development in [true, false] {
+                let switches = |packages| departure_switches(development, packages, off, off);
+                assert_eq!(switches(off), Ok(DepartureSwitches::default()));
+                assert!(switches(on).unwrap().packages);
+            }
         }
-        let refused =
-            |wait, originals| departure_packages_enabled(None, wait, originals).unwrap_err();
-        assert!(refused(Some("true"), None).contains("needs"));
-        assert!(refused(Some("true"), Some("true")).contains("cannot"));
-        assert!(refused(None, Some("true")).contains("cannot"));
-        assert!(refused(Some("1"), None).contains("true or false"));
-        for value in ["1", "TRUE", " true"] {
-            let error = departure_packages_enabled(Some(value), None, None).unwrap_err();
-            assert!(error.contains("true or false"), "{error}");
+        let originals = departure_switches(true, on, None, on).unwrap();
+        assert!(originals.originals && !originals.waits);
+        assert!(departure_switches(true, on, on, on).unwrap().waits);
+        for (development, packages, waits, originals, says) in [
+            (true, on, on, None, "needs DEPARTURE_ORIGINALS_TERM_ENABLED"),
+            (true, None, on, on, "needs DEPARTURE_PACKAGES_ENABLED"),
+            (true, None, None, on, "needs DEPARTURE_PACKAGES_ENABLED"),
+            (false, on, None, on, "APP_ENV=development"),
+            (false, on, on, on, "APP_ENV=development"),
+        ] {
+            let error = departure_switches(development, packages, waits, originals).unwrap_err();
+            assert!(error.contains(says), "{error}");
+        }
+        for value in ["1", "TRUE", " true"].map(Some) {
+            for [packages, waits, originals] in [
+                [value, None, None],
+                [None, value, None],
+                [None, None, value],
+            ] {
+                let error = departure_switches(true, packages, waits, originals).unwrap_err();
+                assert!(error.contains("must be true or false"), "{error}");
+            }
         }
         for compose in [
             include_str!("../../../deploy/compose.dev.yml"),

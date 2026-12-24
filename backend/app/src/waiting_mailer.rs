@@ -153,8 +153,8 @@ impl WaitingMailer for EmailWaitingMailer {
             to,
             subject: "Imobflix: falta arquivo de cliente que saiu com o corretor".into(),
             text: "Um cliente saiu da imobiliária com o corretor, e algum arquivo da cópia dele falta ou não pôde ser lido.\n\n\
-                   Nada foi apagado na imobiliária. Procure \"a file is missing outside it\" nos registros \
-                   da API para ver qual é, e recupere o arquivo antes de resolver.\n"
+                   Nada foi apagado na imobiliária. Procure \"the copy of the agency was kept\" nos registros \
+                   da API para ver qual é, e recupere o arquivo como diz o guia restore-after-changes.md, no fim.\n"
                 .into(),
         };
         self.email_gateway.send(&message).await

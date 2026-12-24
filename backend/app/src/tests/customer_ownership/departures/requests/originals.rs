@@ -44,6 +44,11 @@ impl Storage for UnreadableStorage {
 impl Asked {
     /// The term of the copy of the agency, this many days after leaving.
     async fn originals(&self, days: i64) {
+        self.originals_at(clock::now() + time::Duration::days(days))
+            .await;
+    }
+
+    async fn originals_at(&self, now: time::OffsetDateTime) {
         let mailer = EmailWaitingMailer {
             pool: self.app.clone(),
             email_gateway: self.emails.clone(),
@@ -51,7 +56,6 @@ impl Asked {
             alert_email: Some(ALERTS.into()),
         };
         let originals = customers::departure_originals(&self.context, Arc::new(mailer));
-        let now = clock::now() + time::Duration::days(days);
         originals.handle(now).await.unwrap();
     }
 
@@ -187,6 +191,31 @@ async fn the_copy_waits_while_something_still_needs_it(pool: PgPool) {
     }
     asked.originals(40).await;
     assert_eq!(asked.copies().await, "agency false, waits 1");
+}
+
+/// At 23:30 in São Paulo it is already the next day in UTC.
+#[sqlx::test(migrations = false)]
+async fn the_days_are_the_ones_of_sao_paulo(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    asked.copy().await;
+    asked
+        .run(
+            "UPDATE customers.departure_contacts SET left_at = \
+             ((now() AT TIME ZONE 'America/Sao_Paulo')::date + time '23:30') AT TIME ZONE 'America/Sao_Paulo'",
+        )
+        .await;
+    for (days, time, kept) in [(30, "23:50", true), (31, "00:10", false)] {
+        let now: time::OffsetDateTime = sqlx::query_scalar(
+            "SELECT ((now() AT TIME ZONE 'America/Sao_Paulo')::date + $1::int + $2::time) AT TIME ZONE 'America/Sao_Paulo'",
+        )
+        .bind(days)
+        .bind(time)
+        .fetch_one(&asked.pool)
+        .await
+        .unwrap();
+        asked.originals_at(now).await;
+        assert_eq!(asked.copies().await, format!("agency {kept}, waits 1"));
+    }
 }
 
 /// The request erases it, and not the term: the mark would say that nobody asked.
@@ -441,6 +470,26 @@ async fn a_contest_behind_the_term_keeps_its_reason_until_the_answer(pool: PgPoo
         )
         .await;
     asked.originals(32).await;
+    assert_eq!(text(&asked.pool, REASON).await, "1 none");
+}
+
+/// Bia said that Ana asked, and the agency did not answer.
+#[sqlx::test(migrations = false)]
+async fn a_contest_after_the_term_keeps_no_reason_about_who_asked(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let bia = &asked.people[1];
+    asked.copy().await;
+    asked.can_be_contested().await;
+    let (_, found) = asked.looks_for(bia, CPFS[0]).await;
+    let contact = found["data"][0]["contact_id"].as_str().unwrap();
+    let erasure = json!({ "kind": "erasure" });
+    let (status, answer) = asked.passes_on(bia, contact, erasure).await;
+    assert_eq!(status, 204, "{answer}");
+    asked.originals(31).await;
+    assert_eq!(asked.copies().await, "agency false, waits 1");
+    let session = bia.sign_in(&asked.router).await;
+    let (status, answer) = asked.is_contested(&session).await;
+    assert_eq!(status, 204, "{answer}");
     assert_eq!(text(&asked.pool, REASON).await, "1 none");
 }
 

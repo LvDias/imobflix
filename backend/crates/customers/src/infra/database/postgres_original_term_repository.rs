@@ -168,6 +168,9 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
              JOIN customers.deal_parties p ON p.workspace_id = l.workspace_id AND p.contact_id = l.contact_id \
              JOIN customers.contact_documents t ON t.workspace_id = p.workspace_id AND t.deal_id = p.deal_id \
              WHERE l.original_erased_at IS NOT NULL AND t.contact_id IS NULL AND t.deleted_at IS NULL \
+             AND NOT EXISTS (SELECT FROM customers.deal_parties o JOIN customers.contacts c \
+             ON c.workspace_id = o.workspace_id AND c.id = o.contact_id WHERE o.workspace_id = t.workspace_id \
+             AND o.deal_id = t.deal_id AND c.anonymized_at IS NULL) \
              ORDER BY t.workspace_id, t.deal_id",
         )
         .fetch_all(&self.pool)
