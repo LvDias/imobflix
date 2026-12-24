@@ -1,0 +1,431 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
+import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
+import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
+import { server } from "@/test/server";
+import { broker, flat, list, refuse, renderSignedIn, servePlaces, summary } from "../../shared/test-support";
+import { PropertiesPage } from "./properties-page";
+
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+
+let asked: Record<string, string>[];
+let sent: Record<string, unknown>[];
+
+function open(searchParams = "", permissions?: string[], onUrlUpdate?: OnUrlUpdateFunction) {
+  return renderSignedIn(
+    <NuqsTestingAdapter searchParams={searchParams} onUrlUpdate={onUrlUpdate} hasMemory>
+      <PropertiesPage />
+      <Toaster />
+    </NuqsTestingAdapter>,
+    permissions,
+  );
+}
+
+const main = () => asked.filter(({ per_page }) => per_page === "20");
+const lastAsked = () => main().at(-1);
+const openFilters = async () => {
+  await userEvent.click(screen.getByRole("button", { name: /^Filtros/ }));
+  return screen.findByRole("dialog", { name: "Filtros" });
+};
+
+afterEach(() => {
+  toast.dismiss();
+});
+
+beforeEach(() => {
+  push.mockReset();
+  asked = [];
+  sent = [];
+  servePlaces();
+  server.use(
+    http.get("*/api/properties/removed", () => list([])),
+    http.get("*/api/properties", ({ request }) => {
+      asked.push(Object.fromEntries(new URL(request.url).searchParams));
+      return list([summary()]);
+    }),
+    http.post("*/api/properties", async ({ request }) => {
+      sent.push((await request.json()) as Record<string, unknown>);
+      return HttpResponse.json({ data: flat }, { status: 201 });
+    }),
+  );
+});
+
+describe("list", () => {
+  it("shows each property with one link, and only what is on the market at first", async () => {
+    open();
+    const table = await screen.findByRole("table", { name: "Imóveis" });
+    expect(within(table).getAllByRole("link")).toHaveLength(1);
+    expect(within(table).getByRole("link", { name: flat.title })).toHaveAttribute("href", `/imoveis/${flat.id}`);
+    for (const text of ["IM-0042", "Setor Bueno", "Goiânia", "R$ 650.000,00", "82 m² · 3 quartos · 2 vagas", "Disponível"]) {
+      expect(within(table).getByText(text)).toBeInTheDocument();
+    }
+    expect(asked).toEqual([{ page: "1", per_page: "20" }]);
+    expect(screen.queryByText("1 imóvel encontrado.")).not.toBeInTheDocument();
+    await userEvent.type(screen.getByRole("searchbox"), "parque");
+    expect(await screen.findByText("1 imóvel encontrado.")).toBeInTheDocument();
+  });
+
+  it("reads every filter of the address", async () => {
+    open(
+      "?busca=parque&finalidade=venda&situacao=vendido&categoria=casa-em-condominio&cidade=Goiânia-GO&bairro=Setor Bueno&de=100&ate=200&quartos=3&ordem=menor-preco&pagina=2",
+    );
+    await screen.findByRole("table");
+    expect(asked[0]).toEqual({
+      text: "parque",
+      purpose: "sale",
+      status: "sold",
+      category: "condominium_house",
+      state: "GO",
+      city: "Goiânia",
+      district: "Setor Bueno",
+      price_from: "100",
+      price_to: "200",
+      bedrooms_from: "3",
+      sort: "price_asc",
+      page: "2",
+      per_page: "20",
+    });
+    expect(screen.getByRole("button", { name: "Filtros (7)" })).toBeInTheDocument();
+  });
+
+  it("ignores in the address what the API would refuse", async () => {
+    open("?de=200&ate=100&ordem=maior-preco&quartos=9&cidade=Goiânia&bairro=Centro&situacao=outra");
+    await screen.findByRole("table");
+    expect(asked[0]).toEqual({ page: "1", per_page: "20" });
+  });
+
+  it("forgets a city the account has no more", async () => {
+    open("?cidade=Anápolis-GO&bairro=Centro");
+    await waitFor(() => expect(lastAsked()).toEqual({ page: "1", per_page: "20" }));
+    expect(await screen.findByRole("button", { name: "Filtros" })).toBeInTheDocument();
+  });
+
+  it("offers price and its order only with a purpose, and clears them when it changes", async () => {
+    open("?pagina=3");
+    const dialog = await openFilters();
+    expect(within(dialog).getByLabelText("Preço de")).toBeDisabled();
+    expect(within(dialog).getByLabelText("até")).toHaveAccessibleDescription("Escolha Venda ou Locação para filtrar por preço.");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Finalidade"), "Venda");
+    await userEvent.type(within(dialog).getByLabelText("Preço de"), "300000");
+    await waitFor(() => expect(lastAsked()).toMatchObject({ purpose: "sale", price_from: "30000000", page: "1" }));
+    await userEvent.type(within(dialog).getByLabelText("até"), "200000");
+    expect(await within(dialog).findByText("O valor final não pode ser menor que o inicial.")).toBeInTheDocument();
+    await userEvent.clear(within(dialog).getByLabelText("até"));
+    await userEvent.type(within(dialog).getByLabelText("até"), "500000");
+    await waitFor(() => expect(lastAsked()).toMatchObject({ price_from: "30000000", price_to: "50000000" }));
+    expect(asked.some(({ price_to }) => price_to === "20000000")).toBe(false);
+    await userEvent.selectOptions(within(dialog).getByLabelText("Finalidade"), "Locação");
+    await waitFor(() => expect(lastAsked()).toEqual({ purpose: "rent", page: "1", per_page: "20" }));
+    expect(within(dialog).getByLabelText("Preço de")).toHaveValue("");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Ver resultados" }));
+    await userEvent.selectOptions(screen.getByLabelText("Ordenar"), "Maior preço");
+    await waitFor(() => expect(lastAsked()).toMatchObject({ purpose: "rent", sort: "price_desc" }));
+    await userEvent.selectOptions(screen.getByLabelText("Finalidade"), "Todas");
+    await waitFor(() => expect(lastAsked()).toEqual({ page: "1", per_page: "20" }));
+    expect(within(screen.getByLabelText("Ordenar")).queryByRole("option", { name: "Menor preço" })).not.toBeInTheDocument();
+  });
+
+  it("waits for the city to offer its neighborhoods", async () => {
+    open();
+    const dialog = await openFilters();
+    expect(within(dialog).getByLabelText("Bairro")).toBeDisabled();
+    expect(within(dialog).getByLabelText("Bairro")).toHaveAccessibleDescription("Escolha a cidade antes.");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Cidade"), "Goiânia");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Bairro"), "Setor Bueno");
+    await waitFor(() => expect(lastAsked()).toMatchObject({ state: "GO", city: "Goiânia", district: "Setor Bueno" }));
+    await userEvent.selectOptions(within(dialog).getByLabelText("Cidade"), "São Paulo");
+    await waitFor(() => expect(lastAsked()).toEqual({ state: "SP", city: "São Paulo", page: "1", per_page: "20" }));
+  });
+
+  it.each(["0042", "42", "529.982.247-25", "529.982", "Bia 529.982.247-25", "11.222.333/0001-81"])(
+    "keeps %s out of every address",
+    async (text) => {
+      const updates = vi.fn<OnUrlUpdateFunction>();
+      open("", undefined, updates);
+      await screen.findByRole("table");
+      const before = asked.length;
+      await userEvent.click(screen.getByRole("searchbox"));
+      await userEvent.paste(text);
+      expect(await screen.findByText("Aqui não dá para buscar por CPF ou CNPJ. Para buscar pelo código, digite IM-0042.")).toBeInTheDocument();
+      expect(asked).toHaveLength(before);
+      expect(updates.mock.calls.every(([{ queryString }]) => !/\d/.test(queryString))).toBe(true);
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    },
+  );
+});
+
+it("searches by the code", async () => {
+  open();
+  await screen.findByRole("table");
+  await userEvent.type(screen.getByRole("searchbox"), "IM-0042");
+  await waitFor(() => expect(lastAsked()).toMatchObject({ text: "IM-0042" }));
+});
+
+describe("removed properties", () => {
+  const link = () => screen.queryByRole("link", { name: "Imóveis removidos" });
+
+  it("are linked for who manages them, also in an empty list", async () => {
+    server.use(http.get("*/api/properties", () => list([])));
+    open("", [...broker, "property:manage"]);
+    await screen.findByText("Nenhum imóvel ainda");
+    expect(link()).toHaveAttribute("href", "/imoveis/removidos");
+  });
+
+  it("are linked for the others only when there is one to restore", async () => {
+    const { unmount } = open();
+    await screen.findByRole("table");
+    expect(link()).not.toBeInTheDocument();
+    unmount();
+    server.use(http.get("*/api/properties/removed", () => list([{}], 1)));
+    open();
+    await waitFor(() => expect(link()).toBeInTheDocument());
+  });
+});
+
+describe("filters sheet", () => {
+  it("applies the price that was just typed", async () => {
+    open("?finalidade=venda");
+    const dialog = await openFilters();
+    await userEvent.type(within(dialog).getByLabelText("Preço de"), "300000");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Ver resultados" }));
+    await waitFor(() => expect(lastAsked()).toMatchObject({ price_from: "30000000" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("does not close over a mistake in the price", async () => {
+    open("?finalidade=venda&de=30000000");
+    const dialog = await openFilters();
+    const [from, to] = [within(dialog).getByLabelText("Preço de"), within(dialog).getByLabelText("até")];
+    const results = within(dialog).getByRole("button", { name: "Ver resultados" });
+    await userEvent.type(to, "200000");
+    await userEvent.click(results);
+    expect(to).toHaveFocus();
+    expect(to).toHaveAccessibleDescription("O valor final não pode ser menor que o inicial.");
+    await userEvent.type(from, "x");
+    await userEvent.click(results);
+    expect(from).toHaveFocus();
+    expect(dialog).toBeInTheDocument();
+  });
+
+  it("says that the cities did not load, and tries again", async () => {
+    server.use(http.get("*/api/properties/places", () => refuse(400)));
+    open();
+    const dialog = await openFilters();
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent("Não foi possível carregar as cidades.");
+    servePlaces();
+    await userEvent.click(within(alert).getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(within(dialog).getByLabelText("Cidade")).toHaveFocus());
+    expect(within(dialog).getByRole("option", { name: "Goiânia" })).toBeInTheDocument();
+    expect(alert).not.toBeInTheDocument();
+  });
+});
+
+describe("nothing to show", () => {
+  const answer = (everything: number) =>
+    server.use(
+      http.get("*/api/properties", ({ request }) => {
+        const query = new URL(request.url).searchParams;
+        return list([], query.get("status") === "all" ? everything : 0);
+      }),
+    );
+
+  it("invites to register the first one", async () => {
+    answer(0);
+    open();
+    expect(await screen.findByText("Nenhum imóvel ainda")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Cadastrar imóvel" })).toHaveLength(2);
+  });
+
+  it("says that the default filter hides the others", async () => {
+    answer(2);
+    const updates = vi.fn<OnUrlUpdateFunction>();
+    open("", undefined, updates);
+    expect(await screen.findByText("Nenhum imóvel no mercado")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ver todos" }));
+    await waitFor(() => expect(updates.mock.lastCall?.[0].queryString).toBe("?situacao=todas"));
+  });
+
+  it("waits for the answer before saying that nothing was found", async () => {
+    answer(2);
+    open();
+    await screen.findByText("Nenhum imóvel no mercado");
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.get("*/api/properties", async () => {
+        await held;
+        return list([summary()]);
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Ver todos" }));
+    await waitFor(() => expect(screen.queryByText("Nenhum imóvel no mercado")).not.toBeInTheDocument());
+    expect(await screen.findByText("Carregando…")).toBeInTheDocument();
+    expect(screen.queryByText("Nada encontrado com estes filtros")).not.toBeInTheDocument();
+    release();
+    expect(await screen.findByRole("table")).toBeInTheDocument();
+  });
+
+  it("clears the filters that hide everything", async () => {
+    answer(2);
+    const updates = vi.fn<OnUrlUpdateFunction>();
+    open("?busca=nada&quartos=5", undefined, updates);
+    expect(await screen.findByText("Nada encontrado com estes filtros")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    await waitFor(() => expect(updates.mock.lastCall?.[0].queryString).toBe(""));
+    expect(screen.getByRole("searchbox")).toHaveFocus();
+  });
+
+  it("offers to try again when it fails", async () => {
+    server.use(http.get("*/api/properties", () => refuse(404)));
+    open();
+    expect(await screen.findByText("Não foi possível carregar seus imóveis.")).toBeInTheDocument();
+    server.use(http.get("*/api/properties", () => list([summary()])));
+    await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(await screen.findByRole("table")).toBeInTheDocument();
+  });
+
+  it("does not offer to register without property:write", async () => {
+    answer(0);
+    open("?novo=1", ["property:read"]);
+    expect(await screen.findByText("Nenhum imóvel ainda")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cadastrar imóvel" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("registering", () => {
+  const sheet = () => screen.findByRole("dialog", { name: "Cadastrar imóvel" });
+  const save = (dialog: HTMLElement) => userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+
+  async function fillRequired(dialog: HTMLElement, { purpose = "Venda", category = "Apartamento" } = {}) {
+    await userEvent.click(within(dialog).getByRole("radio", { name: purpose }));
+    await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), category);
+    await userEvent.selectOptions(within(dialog).getByLabelText("Estado (UF)"), "GO");
+    await userEvent.type(within(dialog).getByLabelText("Cidade"), "Goiânia");
+    await userEvent.type(within(dialog).getByLabelText("Bairro"), "Setor Bueno");
+  }
+
+  it("asks only for the five required fields, and goes to the record", async () => {
+    open("?novo=1");
+    const dialog = await sheet();
+    expect(within(dialog).queryByRole("button", { name: "Mais dados" })).not.toBeInTheDocument();
+    await save(dialog);
+    for (const text of ["Escolha a finalidade.", "Escolha a categoria.", "Escolha o estado.", "Informe a cidade.", "Informe o bairro."]) {
+      expect(within(dialog).getByText(text)).toBeInTheDocument();
+    }
+    await fillRequired(dialog);
+    await save(dialog);
+    await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith(`/imoveis/${flat.id}`));
+    expect(sent).toEqual([
+      {
+        action_id: expect.any(String),
+        purpose: "sale",
+        category: "apartment",
+        state: "GO",
+        city: "Goiânia",
+        district: "Setor Bueno",
+        sale_price_cents: null,
+      },
+    ]);
+    expect(await screen.findByText("Imóvel cadastrado: IM-0042.")).toBeInTheDocument();
+  });
+
+  it("sends only what the purpose and the category have, and gives back what was typed", async () => {
+    open("?novo=1");
+    const dialog = await sheet();
+    await fillRequired(dialog, { purpose: "Venda e locação" });
+    await userEvent.type(within(dialog).getByLabelText("Preço de venda (opcional)"), "650000");
+    await userEvent.type(within(dialog).getByLabelText("Aluguel por mês (opcional)"), "2500");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Mais dados" }));
+    await userEvent.type(within(dialog).getByLabelText("Área total (m²)"), "95,5");
+    await userEvent.type(within(dialog).getByLabelText("Quartos"), "3");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Fazenda");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Locação" }));
+    expect(within(dialog).queryByLabelText("Preço de venda (opcional)")).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Área do terreno (hectares)")).toHaveValue("");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Lote");
+    expect(within(dialog).queryByLabelText("Quartos")).not.toBeInTheDocument();
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ purpose: "rent", category: "lot", total_area: "95.5", rent_cents: 250_000 });
+    expect(Object.keys(sent[0])).not.toEqual(expect.arrayContaining(["bedrooms"]));
+    expect(sent[0]).not.toHaveProperty("sale_price_cents");
+  });
+
+  it("brings back what was typed when the category returns", async () => {
+    open("?novo=1");
+    const dialog = await sheet();
+    await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Casa");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Mais dados" }));
+    await userEvent.type(within(dialog).getByLabelText("Quartos"), "4");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Terreno");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Casa");
+    expect(within(dialog).getByLabelText("Quartos")).toHaveValue("4");
+  });
+
+  it("opens the closed part when the mistake is there", async () => {
+    open("?novo=1");
+    const dialog = await sheet();
+    await fillRequired(dialog);
+    const more = within(dialog).getByRole("button", { name: "Mais dados" });
+    await userEvent.click(more);
+    await userEvent.type(within(dialog).getByLabelText("Quartos"), "1");
+    await userEvent.type(within(dialog).getByLabelText("Suítes"), "2");
+    await userEvent.type(within(dialog).getByLabelText("Área privativa (m²)"), "82.5");
+    await userEvent.click(more);
+    await save(dialog);
+    expect(await within(dialog).findByText("As suítes não podem passar do número de quartos.")).toBeVisible();
+    expect(within(dialog).getByText("Informe a área, como 82,5.")).toBeVisible();
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    expect(sent).toEqual([]);
+  });
+
+  it("repeats the same action after a lost answer, and shows a refusal in its field", async () => {
+    let answers = 0;
+    server.use(
+      http.post("*/api/properties", async ({ request }) => {
+        sent.push((await request.json()) as Record<string, unknown>);
+        answers += 1;
+        if (answers === 1) return refuse(500);
+        return refuse(422, "Informe um valor maior que zero, até R$ 999.999.999,99.", "sale_price_cents", "validation_error");
+      }),
+    );
+    open("?novo=1");
+    const dialog = await sheet();
+    await fillRequired(dialog);
+    await save(dialog);
+    await within(dialog).findByRole("alert");
+    await save(dialog);
+    expect(await within(dialog).findByText("Informe um valor maior que zero, até R$ 999.999.999,99.")).toBeInTheDocument();
+    expect(sent[0].action_id).toBe(sent[1].action_id);
+  });
+
+  it("offers the cities and the neighborhoods already used", async () => {
+    open("?novo=1");
+    const dialog = await sheet();
+    const options = (label: string) => {
+      const id = within(dialog).getByLabelText(label).getAttribute("list") ?? "";
+      return [...(document.getElementById(id)?.children ?? [])].map((option) => option.getAttribute("value"));
+    };
+    await waitFor(() => expect(options("Cidade")).toEqual(["Goiânia", "São Paulo"]));
+    await userEvent.selectOptions(within(dialog).getByLabelText("Estado (UF)"), "GO");
+    expect(options("Cidade")).toEqual(["Goiânia"]);
+    await userEvent.type(within(dialog).getByLabelText("Cidade"), "goiania");
+    expect(options("Bairro")).toEqual(["Centro", "Setor Bueno"]);
+  });
+
+  it("says in a notice that it failed after being discarded", async () => {
+    const { release, fail } = heldRequest();
+    server.use(http.post("*/api/properties", fail));
+    open("?novo=1");
+    const dialog = await sheet();
+    await fillRequired(dialog);
+    await expectFailureAfterDiscarding(dialog, { title: "Cadastrar imóvel", release });
+  });
+});

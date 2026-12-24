@@ -1,0 +1,219 @@
+"use client";
+
+import { cn } from "cn";
+import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
+import { useBackToList } from "@/components/shared/back-to-list";
+import { CopyButton } from "@/components/shared/copy-button";
+import { ErrorState } from "@/components/shared/error-state";
+import { LoadFailure } from "@/components/shared/load-failure";
+import { LoadingRows } from "@/components/shared/loading-rows";
+import { PageHeader } from "@/components/shared/page-header";
+import { SectionJump } from "@/components/shared/record-section";
+import { shownTitle } from "@/components/shared/shown-element";
+import { StatusBadge } from "@/components/shared/status-badge";
+import { Button } from "@/components/ui/button";
+import { ApiError } from "@/lib/api/client";
+import { useCurrentUser } from "@/lib/session";
+import { useProperty, usePropertyPermissions, type Property } from "../../shared/api/use-properties";
+import { PriceText } from "../../shared/components/price-text";
+import { totalAreaField } from "../../shared/details";
+import { hasField } from "../../shared/fields";
+import { categoryLabels, hasSale, purposeLabels, statuses } from "../../shared/options";
+import { FeaturesSection } from "./features-section";
+import { HistorySection } from "./history-section";
+import { LocationSection } from "./location-section";
+import { MissingSection, type MissingField } from "./missing-section";
+import { PricesSection } from "./prices-section";
+import { PurposeSection } from "./purpose-section";
+import { RemovalSection } from "./removal-section";
+import { StatusAction } from "./status-action";
+import { DescriptionSection, NotesSection } from "./text-sections";
+import { useEditors } from "./use-editors";
+
+const sections = {
+  missing: { id: "falta-preencher", title: "Falta preencher" },
+  purpose: { id: "finalidade", title: "Finalidade e título" },
+  prices: { id: "precos", title: "Preços" },
+  features: { id: "caracteristicas", title: "Características" },
+  location: { id: "localizacao", title: "Localização" },
+  description: { id: "descricao", title: "Descrição" },
+  notes: { id: "anotacoes", title: "Anotações internas" },
+  history: { id: "historico", title: "Histórico" },
+  removal: { id: "remover", title: "Remover imóvel" },
+};
+type SectionName = keyof typeof sections;
+
+// A section of another feature, which the route in app/ gives to this page.
+export type ExtraSection = {
+  id: string;
+  title: string;
+  // Beside the others in a wide window and before them in a narrow one, or right after one of them.
+  place: "side" | { after: SectionName };
+  // Without it the section is neither shown nor listed in "Ir para".
+  permission?: string;
+  Content: React.ComponentType<{ id: string; title: string; property: Property }>;
+};
+
+export function PropertyPage({ id, extra = [] }: { id: string; extra?: ExtraSection[] }) {
+  const query = useProperty(id);
+  const back = useBackToList("/imoveis");
+  const { canWrite } = usePropertyPermissions();
+  const editorOf = useEditors();
+  const gone = query.error instanceof ApiError && query.error.status === 404;
+  const property = gone ? undefined : query.data;
+
+  function retry() {
+    shownTitle()?.focus();
+    void query.refetch();
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={gone ? "Não encontramos este imóvel" : (property?.title ?? "Imóvel")}
+        description={gone ? "Ele pode ter sido removido." : undefined}
+        before={
+          <Link
+            href="/imoveis"
+            onClick={back.onClick}
+            className="inline-flex h-11 items-center gap-1 rounded-md text-sm text-primary underline md:h-auto"
+          >
+            <ArrowLeft className="size-4" aria-hidden />
+            Imóveis
+          </Link>
+        }
+        details={property && <PropertyDetails property={property} />}
+        actions={property && canWrite && <StatusAction property={property} editor={editorOf("situacao")} />}
+      />
+      {gone && (
+        <Button asChild className="h-11 md:h-9">
+          <Link href="/imoveis">Ver imóveis</Link>
+        </Button>
+      )}
+      {!property && !gone && query.isError && (
+        <ErrorState
+          description="Não foi possível carregar este imóvel."
+          retrying={query.isFetching}
+          onRetry={retry}
+        />
+      )}
+      {property && query.isRefetchError && (
+        <LoadFailure retrying={query.isFetching} onRetry={retry}>
+          Não foi possível atualizar.
+        </LoadFailure>
+      )}
+      {!property && query.isPending && <LoadingRows rows={8} />}
+      {property && <Sections property={property} extra={extra} editorOf={editorOf} />}
+    </div>
+  );
+}
+
+function PropertyDetails({ property }: { property: Property }) {
+  const { category, city, code, district, purpose, status } = property;
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-muted-foreground wrap-anywhere">
+        {purposeLabels[purpose]} · {categoryLabels[category]} · {district}, {city}
+      </p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+        <StatusBadge status={statuses[status]} />
+        <span className="tabular-nums">{code}</span>
+        <CopyButton text={code}>{`Copiar código ${code}`}</CopyButton>
+      </div>
+      <div className="text-xl">
+        <PriceText property={property} charges={property} />
+      </div>
+    </div>
+  );
+}
+
+function placeOf(field: MissingField, { category, purpose, sale_price_cents, zip_code }: Property) {
+  const places: Record<MissingField, { section: SectionName; field: string }> = {
+    price: {
+      section: "prices",
+      field: hasSale(purpose) && typeof sale_price_cents !== "number" ? "sale_price" : "rent",
+    },
+    area: {
+      section: "features",
+      field: hasField(category, "private_area") ? "private_area" : totalAreaField(category),
+    },
+    bedrooms: { section: "features", field: "bedrooms" },
+    address: { section: "location", field: zip_code ? "number" : "zip_code" },
+    description: { section: "description", field: "text" },
+  };
+  return places[field];
+}
+
+function Sections({
+  property,
+  extra,
+  editorOf,
+}: {
+  property: Property;
+  extra: ExtraSection[];
+  editorOf: ReturnType<typeof useEditors>;
+}) {
+  const { canWrite } = usePropertyPermissions();
+  const permissions = useCurrentUser().data?.workspace?.permissions ?? [];
+  const { can_manage, id, missing } = property;
+
+  const allowed = extra.filter(({ permission }) => !permission || permissions.includes(permission));
+  const side = allowed.filter(({ place }) => place === "side");
+  const editable = (name: SectionName) => ({ ...sections[name], property, editor: editorOf(sections[name].id) });
+  const main: [SectionName, React.ReactNode][] = [
+    ["purpose", <PurposeSection key="purpose" {...editable("purpose")} />],
+    ["prices", <PricesSection key="prices" {...editable("prices")} />],
+    ["features", <FeaturesSection key="features" {...editable("features")} />],
+    ["location", <LocationSection key="location" {...editable("location")} />],
+    ["description", <DescriptionSection key="description" {...editable("description")} />],
+    ["notes", canWrite && <NotesSection key="notes" {...editable("notes")} />],
+    ["history", <HistorySection key="history" {...sections.history} propertyId={id} />],
+    ["removal", can_manage && <RemovalSection key="removal" {...sections.removal} property={property} />],
+  ];
+  const rows = main
+    .filter(([, content]) => content)
+    .map(([name, content]) => ({
+      name,
+      content,
+      following: allowed.filter(({ place }) => place !== "side" && place.after === name),
+    }));
+  const hasMissing = canWrite && missing.length > 0;
+  const jumps = [
+    ...(hasMissing ? [sections.missing] : []),
+    ...side,
+    ...rows.flatMap(({ name, following }) => [sections[name], ...following]),
+  ];
+  const draw = ({ Content, id, title }: ExtraSection) => <Content key={id} id={id} title={title} property={property} />;
+
+  return (
+    <>
+      <SectionJump sections={jumps} />
+      <div
+        className={cn(
+          "grid gap-6",
+          side.length > 0 && "lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:items-start",
+        )}
+      >
+        {hasMissing && (
+          <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+            <MissingSection
+              {...sections.missing}
+              missing={missing}
+              onSolve={(missingField, opener) => {
+                const { section, field } = placeOf(missingField, property);
+                editorOf(sections[section].id).show(opener, field);
+              }}
+            />
+          </div>
+        )}
+        {side.length > 0 && (
+          <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">{side.map(draw)}</div>
+        )}
+        <div className="min-w-0 space-y-6 lg:col-start-1">
+          {rows.flatMap(({ content, following }) => [content, ...following.map(draw)])}
+        </div>
+      </div>
+    </>
+  );
+}

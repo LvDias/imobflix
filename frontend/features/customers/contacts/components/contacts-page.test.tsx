@@ -173,6 +173,25 @@ describe("list", () => {
     await waitFor(() => expect(searches).toEqual([{ document_or_whatsapp: "62999989970", page: 1, per_page: 20 }]));
   });
 
+  it("waits for the answer before saying that nothing was found", async () => {
+    server.use(http.get("*/api/contacts", () => list([])));
+    open("?perfil=vendedor");
+    await screen.findByText("Nada encontrado com estes filtros");
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.get("*/api/contacts", async () => {
+        await held;
+        return list([]);
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    await waitFor(() => expect(screen.queryByText("Nada encontrado com estes filtros")).not.toBeInTheDocument());
+    expect(await screen.findByText("Carregando…")).toBeInTheDocument();
+    release();
+    expect(await screen.findByText("Nenhum cliente ainda")).toBeInTheDocument();
+  });
+
   it("tells an empty account from filters that hide everything, and clears them", async () => {
     server.use(http.get("*/api/contacts", () => list([])));
     open("?perfil=vendedor");

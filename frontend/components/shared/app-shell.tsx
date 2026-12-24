@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Ellipsis } from "lucide-react";
 import { cn } from "cn";
 import { brandName } from "@/lib/brand";
@@ -30,7 +30,7 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const { data: user, isPending } = useCurrentUser();
-  const allowed = (item: NavItem) => canOpen(item, user?.workspace?.permissions);
+  const allowed = (item: NavItem) => canOpen(item, user);
   const hasPlace = (item: NavItem) => isPending || allowed(item);
 
   const { direct, more } = phoneItems(hasPlace);
@@ -173,7 +173,12 @@ function BottomBar({ pathname, items, more, allowed, counters, help }: NavProps 
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger className={cn(bottomItemClass, moreActive && bottomActiveClass)}>
               <BottomIcon icon={Ellipsis} active={moreActive} />
-              Mais
+              <span data-corner>
+                Mais
+                {more.filter(allowed).map(({ href }) => (
+                  <Fragment key={href}>{counters[href]}</Fragment>
+                ))}
+              </span>
             </SheetTrigger>
             <SheetContent
               side="bottom"
