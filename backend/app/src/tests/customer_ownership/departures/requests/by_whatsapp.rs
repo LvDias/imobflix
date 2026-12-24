@@ -105,6 +105,20 @@ async fn two_of_the_same_broker_with_the_name_are_not_found(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn who_already_asked_to_be_erased_still_counts(pool: PgPool) {
+    let asked = family(pool, &["Pedro Inventado", "Pedro Inventado Filho"], &[]).await;
+    let father = "SELECT '/api/member-departures/' || l.departure_id || '/customers/' || c.id || '/requests' \
+                  FROM customers.contacts c JOIN customers.departure_contacts l ON l.contact_id = c.id \
+                  WHERE c.name = 'Pedro Inventado'";
+    let uri = text(&asked.pool, father).await;
+    let body = json!({ "kind": "erasure", "current_password": PASSWORD });
+    let (status, answer) = call(&asked.router, &asked.of_ana, "POST", &uri, body).await;
+    assert_eq!(status, 204, "{answer}");
+    assert_eq!(asked.copies().await, "agency true true, waits 0");
+    assert!(found(&asked, "Pedro Inventado").await.is_empty());
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_name_of_who_asks_is_not_audited(pool: PgPool) {
     let asked = family(pool, &["Ana Inventada"], &[]).await;
     sqlx::query("DELETE FROM kernel.outbox")
