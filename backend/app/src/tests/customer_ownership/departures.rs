@@ -711,6 +711,11 @@ async fn a_customer_who_left_is_named_only_in_a_closed_deal_and_to_who_sees_all(
         .unwrap();
     }
 
+    sqlx::query("UPDATE customers.deals SET possible_duplicate = true")
+        .execute(&pool)
+        .await
+        .unwrap();
+
     let mine = preview(&router, &of_bia, "").await;
     leave(&app, workspace_id, &bia, bia_id, version(&mine))
         .await
@@ -731,6 +736,8 @@ async fn a_customer_who_left_is_named_only_in_a_closed_deal_and_to_who_sees_all(
         for (deal, is_named) in [(closed, sees_all), (open, false)] {
             let (status, detail) = get_as(&router, session, &format!("/api/deals/{deal}")).await;
             assert_eq!(status, 200, "{detail}");
+            let is_marked = sees_all && deal == open;
+            assert_eq!(detail["data"]["possible_duplicate"], is_marked);
             let parties = detail["data"]["parties"].as_array().unwrap();
             let party = parties
                 .iter()

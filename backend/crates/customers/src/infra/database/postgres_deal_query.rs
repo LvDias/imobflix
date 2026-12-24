@@ -287,12 +287,13 @@ async fn cards(
          next.due_time AS next_due_time, \
          ARRAY(SELECT a.user_id FROM customers.deal_assignees a \
                WHERE a.workspace_id = d.workspace_id AND a.deal_id = d.id ORDER BY a.position) AS assignees, \
-         checklist.done AS checklist_done, checklist.total AS checklist_total, d.possible_duplicate, \
+         checklist.done AS checklist_done, checklist.total AS checklist_total, \
+         d.possible_duplicate AND NOT main.has_left AS possible_duplicate, \
          {LAST_MOVEMENT} AS last_movement_at, d.updated_at \
          FROM unnest($2::uuid[]) WITH ORDINALITY AS picked (id, place) \
          JOIN customers.deals d ON d.id = picked.id AND d.workspace_id = $1 AND d.deleted_at IS NULL \
          JOIN customers.stages s ON s.workspace_id = d.workspace_id AND s.id = d.stage_id \
-         CROSS JOIN LATERAL (SELECT p.contact_id, {main_name} AS name FROM customers.deal_parties p \
+         CROSS JOIN LATERAL (SELECT p.contact_id, c.transferred_at IS NOT NULL AS has_left, {main_name} AS name FROM customers.deal_parties p \
           JOIN customers.contacts c ON c.workspace_id = p.workspace_id AND c.id = p.contact_id \
           WHERE p.workspace_id = d.workspace_id AND p.deal_id = d.id \
           ORDER BY CASE p.role WHEN 'buyer' THEN 0 WHEN 'seller' THEN 1 ELSE 2 END, p.position LIMIT 1) main \
