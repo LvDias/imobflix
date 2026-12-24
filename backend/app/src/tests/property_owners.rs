@@ -1,3 +1,8 @@
+use std::time::Duration;
+
+use async_trait::async_trait;
+use shared_kernel::{Storage, UseCaseError};
+
 use super::uploads::{JPG, upload};
 use super::*;
 
@@ -486,11 +491,16 @@ async fn nobody_becomes_an_owner_while_being_removed_merged_or_anonymized(pool: 
     app.close().await;
 }
 
+/// Gray, 640 pixels wide, so it has two versions.
+const WIDE_PNG: &[u8] = b"\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52\x00\x00\x02\x80\x00\x00\x00\x02\x08\x00\x00\x00\x00\xed\x41\x32\x05\x00\x00\x00\x16\x49\x44\x41\x54\x78\xda\x63\x68\x18\x05\xa3\x60\x00\x01\xc3\x68\x10\x8c\x82\x81\x04\x00\xe2\xe0\x80\x1f\x5b\x07\x4d\x2a\x00\x00\x00\x00\x49\x45\x4e\x44\xae\x42\x60\x82";
+
 #[sqlx::test(migrations = false)]
 async fn the_photos_leave_with_the_owner_and_an_emptied_property_takes_no_more(pool: PgPool) {
     let app = app_role_pool(&pool).await;
     let (auth, customers) = assistant_locks::contexts(&app);
     let storage = customers.storage.clone();
+    let context =
+        crate::property_members::properties_context(app.clone(), &auth, &customers, roomy());
     let router = showing_the_active_account(http::router(
         app.clone(),
         auth,
@@ -515,7 +525,7 @@ async fn the_photos_leave_with_the_owner_and_an_emptied_property_takes_no_more(p
     let send = async |id: &str| {
         let key = Uuid::now_v7();
         let uri = format!("/api/properties/{id}/photos?action_id={key}&batch_id={key}&place=1");
-        let bytes = [JPG, key.as_bytes()].concat();
+        let bytes = [WIDE_PNG, key.as_bytes()].concat();
         upload(&router, &session, ("POST", &uri), bytes).await
     };
     for id in &ids {
@@ -525,7 +535,14 @@ async fn the_photos_leave_with_the_owner_and_an_emptied_property_takes_no_more(p
         let listed = storage.list(ana.workspace_id, "property-photos").await;
         listed.unwrap()
     };
-    assert_eq!(files().await.len(), 2);
+    let preparing = tokio::spawn(::properties::prepare_photos(context));
+    let mut waited = 0;
+    while files().await.len() < 6 || still_preparing(&pool).await {
+        waited += 1;
+        assert!(waited < 200, "{:?}", files().await);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    preparing.abort();
 
     let anonymization = format!("/api/contacts/{rui}/anonymize");
     let name = json!({ "name": "Rui Inventado" });
@@ -539,10 +556,109 @@ async fn the_photos_leave_with_the_owner_and_an_emptied_property_takes_no_more(p
             .unwrap();
     assert_eq!(left.len(), 1);
     assert_eq!(left[0].0, ids[1]);
-    let kept = format!("property-photos/{}/original", left[0].1);
-    assert_eq!(files().await, [kept]);
+    let mut kept = files().await;
+    kept.sort_unstable();
+    let folder = format!("property-photos/{}", left[0].1);
+    let expected = ["320.webp", "640.webp", "original"].map(|name| format!("{folder}/{name}"));
+    assert_eq!(kept, expected);
     assert_eq!(send(&ids[0]).await, (409, json!("refused"), false));
     assert_eq!(send(&ids[1]).await.0, 201);
-    assert_eq!(files().await.len(), 2);
+    assert_eq!(files().await.len(), 4);
+    app.close().await;
+}
+
+async fn still_preparing(pool: &PgPool) -> bool {
+    sqlx::query_scalar("SELECT bool_or(status = 'preparing') FROM properties.photos")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Anonymizes the owner when the file of a photo arrives: after the first check and before the photo is recorded.
+struct AnonymizesMeanwhile {
+    storage: Arc<dyn Storage>,
+    router: Router,
+    session: String,
+    contact_id: String,
+}
+
+#[async_trait]
+impl Storage for AnonymizesMeanwhile {
+    async fn put(
+        &self,
+        workspace_id: Uuid,
+        key: &str,
+        bytes: Vec<u8>,
+        content_type: &str,
+    ) -> Result<(), UseCaseError> {
+        let stored = self.storage.put(workspace_id, key, bytes, content_type);
+        stored.await?;
+        let uri = format!("/api/contacts/{}/anonymize", self.contact_id);
+        let name = json!({ "name": "Rui Inventado" });
+        let done = call(&self.router, &self.session, "POST", &uri, name).await;
+        assert_eq!(done.0, 204, "{}", done.1);
+        Ok(())
+    }
+    async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Option<Vec<u8>>, UseCaseError> {
+        self.storage.read(workspace_id, key).await
+    }
+    async fn presigned_get(
+        &self,
+        workspace_id: Uuid,
+        key: &str,
+        expires_in: Duration,
+    ) -> Result<String, UseCaseError> {
+        self.storage
+            .presigned_get(workspace_id, key, expires_in)
+            .await
+    }
+    async fn delete(&self, workspace_id: Uuid, key: &str) -> Result<(), UseCaseError> {
+        self.storage.delete(workspace_id, key).await
+    }
+    async fn list(&self, workspace_id: Uuid, folder: &str) -> Result<Vec<String>, UseCaseError> {
+        self.storage.list(workspace_id, folder).await
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_photo_on_its_way_while_the_owner_is_anonymized_leaves_nothing(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&router).await;
+    let rui = json!({ "name": "Rui Inventado", "whatsapp": "62900000008" });
+    let rui = contact(&router, &session, rui).await;
+    let id = property(&router, &session, json!({})).await;
+    let set = set_owners(&router, &session, &id, (1, &[&rui])).await;
+    assert_eq!(set.0, 200, "{}", set.1);
+
+    let (auth, mut customers) = assistant_locks::contexts(&app);
+    let storage = customers.storage.clone();
+    customers.storage = Arc::new(AnonymizesMeanwhile {
+        storage: storage.clone(),
+        router,
+        session: session.clone(),
+        contact_id: rui,
+    });
+    let sending = showing_the_active_account(http::router(
+        app.clone(),
+        auth,
+        customers,
+        assistant_on(),
+        roomy(),
+        UploadLimits::default(),
+    ));
+    let key = Uuid::now_v7();
+    let uri = format!("/api/properties/{id}/photos?action_id={key}&batch_id={key}&place=1");
+    let refused = upload(&sending, &session, ("POST", &uri), JPG.to_vec()).await;
+    assert_eq!(refused, (409, json!("refused"), false));
+
+    let photos: i64 = sqlx::query_scalar("SELECT count(*) FROM properties.photos")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(photos, 0);
+    let files = storage.list(ana.workspace_id, "property-photos").await;
+    assert!(files.unwrap().is_empty());
     app.close().await;
 }
