@@ -1,5 +1,5 @@
 import type { BrowserContext } from "@playwright/test";
-import { agencyApiUrl, countMail, databaseDump, emailCode, emailLink, expireInvitation, takeMail, webUrl, whatsAppCode } from "./stack";
+import { agencyApiUrl, countMail, databaseDump, emailCode, emailLink, expireInvitation, resetLimits, takeMail, webUrl, whatsAppCode } from "./stack";
 import { call, expect, get, newPerson, newPhone, send, signUpBody, signUpOwner, test, type Person, type Schemas } from "./test";
 
 /** The API with SIGN_UP_OPEN=false, over the same database and cookies as the open one behind the web. */
@@ -53,17 +53,18 @@ test("closed, a free e-mail and a used one get the same refusal, and nothing is 
   }
   expect(databaseDump()).not.toContain(free.email);
   const sent = () =>
-    Promise.all([countMail(free.email, "Seu código do Imobflix"), countMail(ana.email, notice), countMail(`55${free.phone}@whatsapp.localhost`, "WhatsApp para")]);
+    Promise.all([countMail(free.email, "Imobflix"), countMail(ana.email, notice), countMail(`55${free.phone}@whatsapp.localhost`, "WhatsApp para")]);
   expect(await sent()).toEqual([0, 0, 0]);
 
   await test.step("the same forms are taken by the open one, which does not tell them apart either", async () => {
+    resetLimits(); // the e-mail and the number of Ana got a code seconds ago
     const answers = [];
     for (const person of [free, used]) {
       const { status, body } = await call<Schemas["SignUpResponse"]>(await newContext(), "POST", "/sign-ups", signUpBody(person));
       answers.push([status, body.data?.email.state, body.data?.phone.state, body.data?.completed]);
     }
     expect(answers).toEqual([[201, "code_sent", "code_sent", false], [201, "code_sent", "code_sent", false]]);
-    expect(await sent()).toEqual([1, 1, 1]);
+    await expect.poll(sent).toEqual([1, 1, 1]);
   });
 });
 
