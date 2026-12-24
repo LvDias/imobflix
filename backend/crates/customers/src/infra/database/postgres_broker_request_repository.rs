@@ -228,6 +228,7 @@ struct RequestRow {
     left_at: OffsetDateTime,
     contact_id: Uuid,
     place: String,
+    is_copy_erased: bool,
     kind: String,
     customer_name: Vec<u8>,
     note: Option<String>,
@@ -376,7 +377,7 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
         // shortcut: the first 500 open ones; page them if there are ever more.
         let rows: Vec<RequestRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT r.id, r.departure_id, e.user_id, e.left_at, r.contact_id, {PLACE} AS place, \
-             r.kind, r.customer_name, r.note, r.created_at FROM customers.broker_requests r \
+             l.original_erased_at IS NOT NULL AS is_copy_erased, r.kind, r.customer_name, r.note, r.created_at FROM customers.broker_requests r \
              JOIN customers.departures e ON e.id = r.departure_id \
              LEFT JOIN customers.departure_contacts l ON l.departure_id = r.departure_id AND l.contact_id = r.contact_id \
              WHERE r.workspace_id = $1 AND r.answer IS NULL AND r.customer_name IS NOT NULL \
@@ -398,6 +399,7 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
                     user_id: row.user_id,
                     left_at: row.left_at,
                     contact_id: row.contact_id,
+                    is_copy_erased: row.is_copy_erased,
                     note: row.note,
                     recorded_at: row.created_at,
                 })

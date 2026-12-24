@@ -56,6 +56,8 @@ pub struct BrokerRequest {
     pub left_at: OffsetDateTime,
     pub contact_id: Uuid,
     pub place: CustomerPlace,
+    /// By its term, before anybody answered. The person is still in a property or an authorization.
+    pub is_copy_erased: bool,
     pub kind: CustomerRequestKind,
     pub customer_name: String,
     pub note: Option<String>,
