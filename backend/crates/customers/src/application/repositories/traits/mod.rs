@@ -52,7 +52,7 @@ pub use privacy_repository::{
     ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact, ExportedProperty,
     ExportedPropertyDocument, ExportedPropertyPhoto, KeptPropertyFile, KeptPropertyPhotos,
     KeptValue, MergeResult, OwnedProperty, PrivacyRepository, PropertiesPreview,
-    PropertyAuthorizations, RemovedContact, SharedDeal,
+    PropertyAuthorizations, RemovedContact, SharedDeal, ShownToErase,
 };
 pub use site_lead_repository::{
     Arrival, ContactConsent, SiteLead, SiteLeadRepository, SiteSubmission,

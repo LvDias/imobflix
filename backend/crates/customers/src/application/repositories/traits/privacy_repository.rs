@@ -57,15 +57,25 @@ pub struct Erased {
     pub erasure_request_ids: Vec<Uuid>,
 }
 
+/// What the preview said that would be erased, as who asks saw it.
+#[derive(Debug, Clone, Default)]
+pub struct ShownToErase {
+    pub property_ids: Vec<Uuid>,
+    pub authorization_ids: Vec<Uuid>,
+}
+
 impl Erased {
-    /// Who asked did not see that one more authorization goes, and it does not come back.
-    pub fn require_shown(&self, authorization_ids: &[Uuid]) -> Result<(), UseCaseError> {
-        let mut erased = self.authorization_ids.iter();
-        if erased.all(|id| authorization_ids.contains(id)) {
+    /// Who asked did not see that one more goes, and it does not come back.
+    pub fn require_shown(&self, shown: &ShownToErase) -> Result<(), UseCaseError> {
+        let was_shown =
+            |erased: &[Uuid], shown: &[Uuid]| erased.iter().all(|id| shown.contains(id));
+        if was_shown(&self.property_ids, &shown.property_ids)
+            && was_shown(&self.authorization_ids, &shown.authorization_ids)
+        {
             return Ok(());
         }
         Err(UseCaseError::Conflict(
-            "authorizations changed since the preview".into(),
+            "properties or authorizations changed since the preview".into(),
         ))
     }
 }
@@ -332,13 +342,13 @@ pub trait PrivacyRepository: Send + Sync {
         id: Uuid,
     ) -> Result<Vec<SharedDeal>, UseCaseError>;
 
-    /// `Conflict`, with nothing changed, when it would erase an authorization that was not shown.
+    /// `Conflict`, with nothing changed, when it would erase a property or an authorization that was not shown.
     async fn anonymize(
         &self,
         scope: Scope,
         id: Uuid,
         typed_name: &str,
-        shown_authorization_ids: &[Uuid],
+        shown: &ShownToErase,
         now: OffsetDateTime,
         audit: ErasureAudit<'_>,
     ) -> Result<AnonymizeResult, UseCaseError>;

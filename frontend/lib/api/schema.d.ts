@@ -3483,6 +3483,8 @@ export interface components {
         AnonymizeContactBody: {
             /** @description The ids of every line of erased_property_authorizations, as the preview showed them. Without it, a customer with any authorization to erase answers 409 conflict. */
             erased_authorization_ids?: string[];
+            /** @description The ids of the properties that the preview showed with has_other_owners false. Without it, a customer who is the only owner of any answers 409 conflict. */
+            erased_property_ids?: string[];
             name: string;
         };
         /** @description closed_on and allowed_on come only with the code retention_period; every other 409 has the usual shape */
@@ -9912,7 +9914,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed. conflict: it would erase an authorization that is not in erased_authorization_ids, and nothing changed; read the preview again */
+            /** @description retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed. conflict: it would erase a property that is not in erased_property_ids or an authorization that is not in erased_authorization_ids, and nothing changed; read the preview again */
             409: {
                 headers: {
                     [name: string]: unknown;

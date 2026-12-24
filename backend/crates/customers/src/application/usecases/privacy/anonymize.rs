@@ -6,15 +6,16 @@ use uuid::Uuid;
 
 use super::authorize;
 use crate::application::audit::contact_anonymized;
-use crate::application::repositories::traits::{AnonymizeResult, Erased, PrivacyRepository};
+use crate::application::repositories::traits::{
+    AnonymizeResult, Erased, PrivacyRepository, ShownToErase,
+};
 use crate::application::usecases::contact_document::delete_file;
 use crate::enterprise::value_objects::retention;
 
 pub struct AnonymizeContactRequest {
     pub id: Uuid,
     pub name: String,
-    /// The ones that the preview said would be erased.
-    pub erased_authorization_ids: Vec<Uuid>,
+    pub shown: ShownToErase,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -55,7 +56,7 @@ impl AnonymizeContactUseCase {
                 actor.into(),
                 request.id,
                 &request.name,
-                &request.erased_authorization_ids,
+                &request.shown,
                 clock::now(),
                 &audit,
             )
@@ -97,7 +98,7 @@ mod tests {
         AnonymizeContactRequest {
             id: contact.id(),
             name: name.into(),
-            erased_authorization_ids: Vec::new(),
+            shown: ShownToErase::default(),
         }
     }
 
