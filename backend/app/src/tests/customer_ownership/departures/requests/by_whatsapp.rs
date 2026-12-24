@@ -1,0 +1,132 @@
+use super::*;
+
+const SHARED: &str = "62987654321";
+
+/// Customers with the same WhatsApp, of Bia and of Caio, who both left.
+async fn family(pool: PgPool, of_bia: &[&str], of_caio: &[&str]) -> Asked {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, people) = agency(&pool).await;
+    let of_ana = people[0].sign_in(&router).await;
+    for (person, names) in people[1..].iter().zip([of_bia, of_caio]) {
+        let session = person.sign_in(&router).await;
+        for name in names {
+            register(&router, &session, name, Some("me")).await;
+        }
+        let mine = preview(&router, &session, "").await;
+        let member_id = member_of(&pool, person).await;
+        leave(&app, workspace_id, person, member_id, version(&mine))
+            .await
+            .unwrap();
+    }
+    let emails = Arc::new(InMemoryEmailGateway::default());
+    let auth = auth_context(app.clone(), emails.clone(), Arc::default());
+    Asked {
+        context: customers_context(&app, &auth),
+        pool,
+        app,
+        router,
+        emails,
+        of_ana,
+        people,
+    }
+}
+
+/// The names of the records found, which the answer never has.
+async fn found(asked: &Asked, name: &str) -> Vec<String> {
+    let (status, answer) = asked.search_named(&asked.of_ana, SHARED, Some(name)).await;
+    assert_eq!(status, 200, "{answer}");
+    let mut names = Vec::new();
+    for one in answer["data"].as_array().unwrap() {
+        let id: Uuid = one["contact_id"].as_str().unwrap().parse().unwrap();
+        let name = sqlx::query_scalar("SELECT name FROM customers.contacts WHERE id = $1");
+        names.push(name.bind(id).fetch_one(&asked.pool).await.unwrap());
+    }
+    names
+}
+
+#[sqlx::test(migrations = false)]
+async fn each_one_of_a_couple_finds_only_their_own_record(pool: PgPool) {
+    let asked = family(pool, &["Ana Souza Inventada", "Rui Inventado"], &[]).await;
+    for name in ["ana  SOUZA", "Ána", "Ana Inventada Souza de Teste"] {
+        assert_eq!(found(&asked, name).await, ["Ana Souza Inventada"], "{name}");
+    }
+    assert_eq!(found(&asked, "Rui").await, ["Rui Inventado"]);
+    for name in ["Ana Lima", "Souza", "An"] {
+        assert!(found(&asked, name).await.is_empty(), "{name}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_is_not_registered_reads_the_same_as_a_number_of_nobody(pool: PgPool) {
+    let asked = family(pool, &["Ana Inventada"], &[]).await;
+    let of_ana = &asked.of_ana;
+    let nobody = asked.search_named(of_ana, "62911112222", Some("Rui")).await;
+    assert_eq!(nobody, (200, json!({ "data": [] })));
+    assert_eq!(
+        asked.search_named(of_ana, SHARED, Some("Rui")).await,
+        nobody
+    );
+    for name in [None, Some("  ")] {
+        let (status, answer) = asked.search_named(of_ana, SHARED, name).await;
+        assert_eq!(status, 422, "{answer}");
+        assert_eq!(answer["error"]["field"], "name", "{answer}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_of_the_same_broker_with_the_name_are_not_found(pool: PgPool) {
+    let of_bia = ["Pedro Inventado", "Pedro Inventado Filho"];
+    let asked = family(pool, &of_bia, &["Pedro Inventado"]).await;
+    let of_caio: Uuid = sqlx::query_scalar(
+        "SELECT c.id FROM customers.contacts c JOIN customers.departures e ON e.member_id = c.owner_member_id \
+         WHERE e.user_id = $1",
+    )
+    .bind(asked.people[2].user_id)
+    .fetch_one(&asked.pool)
+    .await
+    .unwrap();
+    let search = asked.search_named(&asked.of_ana, SHARED, Some("Pedro Inventado"));
+    let (_, answer) = search.await;
+    let [one] = &answer["data"].as_array().unwrap()[..] else {
+        panic!("{answer}");
+    };
+    assert_eq!(
+        one["contact_id"],
+        json!(of_caio),
+        "another broker counts apart"
+    );
+
+    // They have the same short name for Bia too.
+    let bia = &asked.people[1];
+    let (status, answer) = asked.looks_for(bia, SHARED).await;
+    assert_eq!(status, 422, "{answer}");
+    assert_eq!(answer["error"]["field"], "number", "{answer}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_name_of_who_asks_is_not_audited(pool: PgPool) {
+    let asked = family(pool, &["Ana Inventada"], &[]).await;
+    sqlx::query("DELETE FROM kernel.outbox")
+        .execute(&asked.pool)
+        .await
+        .unwrap();
+    assert_eq!(found(&asked, "Ana Inventada").await.len(), 1);
+    assert!(found(&asked, "Pessoa Estranha").await.is_empty());
+    let audited = "SELECT string_agg(payload::text, ' ') FROM kernel.outbox";
+    let audited = text(&asked.pool, audited).await;
+    for word in ["Inventada", "Estranha", SHARED] {
+        assert!(!audited.contains(word), "{audited}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_left_reads_the_short_names_when_they_differ(pool: PgPool) {
+    let asked = family(pool, &["Ana Inventada", "Rui Inventado"], &[]).await;
+    let (status, answer) = asked.looks_for(&asked.people[1], SHARED).await;
+    assert_eq!(status, 200, "{answer}");
+    let rows = answer["data"].as_array().unwrap().iter();
+    let mut names: Vec<_> = rows.map(|row| row["name"].as_str().unwrap()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["Ana I.", "Rui I."]);
+}

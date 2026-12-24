@@ -154,6 +154,8 @@ pub trait DepartureRequestRepository: Send + Sync {
         &self,
         actor: &Actor,
         number: &SearchedNumber,
+        /// Of who asks. By WhatsApp it has to be the name of the record too.
+        name: Option<&str>,
     ) -> Result<Vec<DepartedCustomer>, UseCaseError>;
 
     /// The same words again, while open, are not another request. Answers the files of the agency to delete. The caller

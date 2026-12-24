@@ -271,6 +271,7 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
             .fetch_all(&mut *conn)
             .await?;
         let mut found: Vec<KnownCustomer> = Vec::new();
+        let mut by_whatsapp: Vec<String> = Vec::new();
         for (workspace_id, contact_id, name, block, replaced) in rows {
             if found
                 .last()
@@ -278,6 +279,7 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
             {
                 continue;
             }
+            let is_whatsapp = block == DataBlock::Whatsapp.as_str();
             if let Some(value) = replaced {
                 let block = stored("contact_data_facts.block", DataBlock::parse(&block))?;
                 let known = data_facts::decrypted(&self.encryption, contact_id, block, &value)?;
@@ -291,6 +293,15 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
                 contact_id,
             };
             let name = name_for_the_broker(&mut conn, &self.encryption, departed, &name).await?;
+            if is_whatsapp {
+                if by_whatsapp.contains(&name) {
+                    return Err(UseCaseError::validation(
+                        "number",
+                        "Mais de um cliente seu tem este WhatsApp e este nome. Digite o CPF ou CNPJ inteiro.",
+                    ));
+                }
+                by_whatsapp.push(name.clone());
+            }
             found.push(KnownCustomer { contact_id, name });
         }
         Ok(found)

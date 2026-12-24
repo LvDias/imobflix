@@ -5,7 +5,7 @@ const OF_THE_AGENCY: &str = "/api/broker-requests";
 
 /// What who left does for a customer on the page of the departure.
 impl Asked {
-    async fn looks_for(&self, person: &Person, number: &str) -> (u16, Value) {
+    pub(super) async fn looks_for(&self, person: &Person, number: &str) -> (u16, Value) {
         let session = person.sign_in(&self.router).await;
         let page = self.departure_of(person).await;
         let uri = page.replace("/requests", "/customers/search");
@@ -578,6 +578,14 @@ async fn a_contest_after_the_yes_stays_on_the_page(pool: PgPool) {
     assert_eq!(answer, SENT);
     left.agency_settles(1).await;
     assert_eq!(asked.copies().await, "agency false, waits 0");
+    let page = asked.page_of(left.bia()).await;
+    let mut rows = page.as_array().unwrap().iter();
+    let contested = rows.find(|row| row["id"] == open["id"]).unwrap();
+    assert_eq!(
+        (&contested["answer"], &contested["was_applied"]),
+        (&json!("contested"), &json!(false)),
+        "it would tell the yes"
+    );
 }
 
 #[sqlx::test(migrations = false)]
