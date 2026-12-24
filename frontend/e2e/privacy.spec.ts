@@ -170,7 +170,8 @@ async function expectNothingCut(page: Page) {
   const cut = await page.getByRole("dialog").evaluate((dialog) => {
     const { left, right } = dialog.getBoundingClientRect();
     return [...dialog.querySelectorAll<HTMLElement>("*")]
-      .filter((element) => !element.closest(".sr-only, input[type=radio]"))
+      // Radix keeps the native input of a radio and of a checkbox invisible, beside the button that is drawn.
+      .filter((element) => !element.closest(".sr-only, input[type=radio], input[type=checkbox][aria-hidden=true]"))
       .filter((element) => {
         const box = element.getBoundingClientRect();
         return box.right > right + 1 || box.left < left - 1;
