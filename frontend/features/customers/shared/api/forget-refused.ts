@@ -1,9 +1,10 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { refusalOf } from "./use-refused-record";
 
-// The readings under the address of one customer: the API answers "not found" to all of them when it does so to the record.
+// The readings that answer "not found" only when the customer is gone. The properties of an owner do it also when the
+// account has no properties.
 function customerOf([, area, first, second]: QueryKey) {
-  if (area === "contact" || area === "contact-consents" || area === "contact-properties") return first;
+  if (area === "contact" || area === "contact-consents") return first;
   if (area === "timeline" && first === "contact") return second;
 }
 

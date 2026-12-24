@@ -1066,6 +1066,21 @@ test.describe("a customer that this tab already knows to be gone does not come b
     await expectNothingOf(page, "Bia Teste");
   });
 
+  test("an account without properties keeps the page of the customer", async ({ page }) => {
+    const owned = `properties/of-owner/${uuid("b1")}`;
+    const workspace = owner.workspace && { ...owner.workspace, permissions: [...owner.workspace.permissions, "property:read"] };
+    // The page still thinks that the account has them.
+    const workspaces = workspace && [{ id: workspace.id, name: "Imobiliária Exemplo", kind: "agency", role: ana.role }];
+    const me = { ...owner, properties_enabled: true, workspace, workspaces };
+    await serve(page, { reader: ana, special: (path) => (path === owned ? gone : path === "me" ? { json: { data: me } } : undefined) });
+    const refused = page.waitForResponse((response) => response.url().includes(owned));
+    await page.goto(`/clientes/${uuid("b1")}`);
+    await refused;
+    await page.waitForTimeout(500);
+    await expect(title(page, "Bia Teste")).toBeVisible();
+    await expect(page.locator("#contato").filter({ visible: true })).toHaveCount(1);
+  });
+
   test("the history of the customer is gone, and the record fails to read", async ({ page }) => {
     let isGone = false;
     await serve(page, {
