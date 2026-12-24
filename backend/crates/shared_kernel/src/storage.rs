@@ -14,8 +14,9 @@ use uuid::Uuid;
 use crate::UseCaseError;
 
 const MAX_URL_EXPIRY: Duration = Duration::from_secs(15 * 60);
-/// With the retries. The SDK has no limit of its own for S3 after the connection is open.
-const OPERATION_TIMEOUT: Duration = Duration::from_secs(60);
+/// Until the answer starts, with the retries: the SDK has no limit of its own for S3. A body that stops
+/// halfway is ended by its protection against stalled streams. Shorter than the 60 s of Caddy.
+const OPERATION_TIMEOUT: Duration = Duration::from_secs(45);
 
 #[async_trait]
 pub trait Storage: Send + Sync {
