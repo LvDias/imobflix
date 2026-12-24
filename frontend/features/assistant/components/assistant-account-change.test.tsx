@@ -11,6 +11,8 @@ const accounts = [
   { id: "conta-a", name: "Conta A", kind: "agency", role: "owner" },
   { id: "conta-b", name: "Conta B", kind: "agency", role: "owner" },
 ];
+const at = "2026-12-23T17:05:00Z";
+const conversation = { id: "conversa", status: "open", read_only_reason: null, created_at: at, last_message_at: at };
 let active: string;
 let status: "off" | "on";
 let sent: string[];
@@ -31,7 +33,15 @@ beforeEach(() => {
       }),
     ),
     http.get("*/api/assistant", () =>
-      HttpResponse.json({ data: { status, text_version: 1, accepted: false, can_manage: true } }),
+      HttpResponse.json({ data: { status, text_version: 1, accepted: false, can_manage: true, has_conversations: true } }),
+    ),
+    http.get("*/api/assistant/conversations", () =>
+      HttpResponse.json({ data: [conversation], meta: { page: 1, per_page: 20, total: 1 } }),
+    ),
+    http.get("*/api/assistant/conversations/:id", () =>
+      HttpResponse.json({
+        data: { ...conversation, messages: [{ id: "1", author: "person", text: "Quem ligar hoje?", created_at: at }] },
+      }),
     ),
     http.put("*/api/assistant", write),
     http.post("*/api/assistant/acceptances", write),
@@ -85,4 +95,14 @@ it("does not record the notice of a person for the account chosen in another tab
   before.click();
   await new Promise((resolve) => setTimeout(resolve, 100));
   expect(sent).toEqual([]);
+});
+
+it("leaves no message of a conversation on the page that stopped", async () => {
+  status = "off";
+  await openPage();
+  await userEvent.click(await screen.findByRole("button", { name: "Ver as minhas conversas" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Conversa de 23/12/2026 14:05" }));
+  expect(await screen.findByText(/Quem ligar hoje/)).toBeInTheDocument();
+  await switchInAnotherTab();
+  expect(document.body).not.toHaveTextContent("Quem ligar hoje");
 });
