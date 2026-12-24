@@ -60,7 +60,7 @@ DECLARE
     names text;
 BEGIN
     SELECT string_agg(format('%1$I = CASE WHEN w.%1$I IS NULL THEN NULL ELSE t.%1$I END', name), ', ') INTO names
-      FROM unnest(columns) name;
+      FROM unnest(columns) name JOIN pg_attribute ON attrelid = target AND attname = name AND NOT attisdropped;
     EXECUTE format('UPDATE %s t SET %s FROM was_%s w WHERE w.%I = t.%I', target, names, target, key, key);
 END $$;
 
@@ -301,7 +301,7 @@ DO $$ BEGIN
     IF to_regclass('properties.properties') IS NOT NULL AND to_regclass('was_properties.properties') IS NOT NULL THEN
         CALL pg_temp.copy_rows('properties.properties', '{workspace_id,action_id,code_number}', 'w.deleted_at IS NOT NULL');
         CALL pg_temp.keep_empty('properties.properties',
-            '{condominium_name,zip_code,street,street_number,complement,block,unit,description,private_notes}');
+            '{condominium_name,zip_code,street,street_number,complement,block,unit,description,private_notes,registry_number,registry_number_hash}');
         INSERT INTO properties.price_changes
         SELECT w.* FROM was_properties.price_changes w JOIN was_properties.properties o ON o.id = w.property_id AND o.deleted_at IS NOT NULL
           JOIN properties.properties p ON p.id = o.id ON CONFLICT DO NOTHING;

@@ -21,7 +21,7 @@ UPDATE properties.properties SET title = 'new', street = 'new', private_notes = 
 DELETE FROM properties.owners WHERE property_id = id('i', 2);
 -- The second customer was created after the backup, which is lost.
 INSERT INTO properties.owners SELECT id('a', 1), id('i', 3), contact_id, id('m', 3), '2026-01-02T12:00Z' FROM unnest(ARRAY[id('c', 5), id('c', 99)]) contact_id;
-UPDATE properties.properties SET street = NULL, private_notes = NULL, version = 2 WHERE id = id('i', 2);
+UPDATE properties.properties SET street = NULL, private_notes = NULL, registry_number = NULL, registry_number_hash = NULL, version = 2 WHERE id = id('i', 2);
 UPDATE properties.properties SET title = 'new', street = 'new', private_notes = 'new', sale_price_cents = 200, version = 2 WHERE id = id('i', 3);
 INSERT INTO properties.price_changes
 SELECT id('ip', n + 3), id('a', 1), id('i', n), 'sale', 100, 200, id('m', 3), '2026-01-02T12:00Z' FROM unnest(ARRAY[1, 3]) n;

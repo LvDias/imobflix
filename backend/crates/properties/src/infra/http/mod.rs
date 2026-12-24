@@ -1,6 +1,7 @@
 mod options;
 mod owner;
 mod property;
+mod registry_number;
 
 use axum::Router;
 use axum::extract::Request;
@@ -17,12 +18,15 @@ impl OpenApi for ApiDoc {
     fn openapi() -> utoipa::openapi::OpenApi {
         let mut doc = property::ApiDoc::openapi();
         doc.merge(owner::ApiDoc::openapi());
+        doc.merge(registry_number::ApiDoc::openapi());
         doc
     }
 }
 
 pub fn router(context: &PropertiesContext) -> Router {
-    let routes = property::router(context).merge(owner::router(context));
+    let routes = property::router(context)
+        .merge(owner::router(context))
+        .merge(registry_number::router(context));
     routes.layer(middleware::from_fn(hide_from_agencies))
 }
 

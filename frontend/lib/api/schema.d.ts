@@ -2615,6 +2615,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/matches/registry-number": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["listRegistryNumberMatches"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/of-owner/{contact_id}": {
         parameters: {
             query?: never;
@@ -2721,6 +2737,38 @@ export interface paths {
         get: operations["listPropertyPriceChanges"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/registry-number": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPropertyRegistryNumber"];
+        put: operations["setPropertyRegistryNumber"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/registry-number/reveals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revealPropertyRegistryNumber"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5215,6 +5263,12 @@ export interface components {
             /** @example cpf */
             type?: string | null;
         };
+        MaskedRegistryNumberDto: {
+            /** @example ••.•45 */
+            masked?: string | null;
+            /** Format: int64 */
+            property_version: number;
+        };
         /** @description The ending is null when the number is too short to show part of it */
         MaskedRgDto: {
             /** @example 67 */
@@ -5819,7 +5873,7 @@ export interface components {
             data: components["schemas"]["PropertyDto"];
         };
         /** @enum {string} */
-        PropertySectionDto: "purpose_and_title" | "prices" | "features" | "location" | "description" | "private_notes" | "owners";
+        PropertySectionDto: "purpose_and_title" | "prices" | "features" | "location" | "description" | "private_notes" | "owners" | "registry_number";
         /** @enum {string} */
         PropertyStatusDto: "available" | "reserved" | "sold" | "rented" | "off_market";
         PropertySummaryDto: {
@@ -6191,6 +6245,15 @@ export interface components {
         RegisteredStatementResponse: {
             data: components["schemas"]["RegisteredStatementDto"];
         };
+        /** @description except_id is the property being edited */
+        RegistryNumberMatchesBody: {
+            /** Format: uuid */
+            except_id?: string | null;
+            registry_number?: string | null;
+        };
+        RegistryNumberResponse: {
+            data: components["schemas"]["MaskedRegistryNumberDto"];
+        };
         RemovedContactDto: {
             /** @description There already is an open request to erase the whole customer: another one is refused. */
             has_open_request: boolean;
@@ -6326,6 +6389,12 @@ export interface components {
         RevealedDto: {
             value: string;
         };
+        RevealedRegistryNumberDto: {
+            value: string;
+        };
+        RevealedRegistryNumberResponse: {
+            data: components["schemas"]["RevealedRegistryNumberDto"];
+        };
         /** @description is_repeated is what the list showed. If it is no longer so, the contact comes back to the list */
         ReviewOwnershipBody: {
             is_repeated: boolean;
@@ -6445,6 +6514,12 @@ export interface components {
         };
         SetPropertyStatusBody: {
             status: components["schemas"]["PropertyStatusDto"];
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description null or empty clears it. version is the one of the property */
+        SetRegistryNumberBody: {
+            registry_number?: string | null;
             /** Format: int64 */
             version: number;
         };
@@ -20276,6 +20351,66 @@ export interface operations {
             };
         };
     };
+    listRegistryNumberMatches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistryNumberMatchesBody"];
+            };
+        };
+        responses: {
+            /** @description At most 5 properties with the same registry number, without the number. Saving is never refused by it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyMatchListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field registry_number: longer than 40 characters or without a digit */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listPropertiesOfOwner: {
         parameters: {
             query?: {
@@ -20863,6 +20998,184 @@ export interface operations {
             };
             /** @description Invalid query */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPropertyRegistryNumber: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Masked; null when it was not informed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryNumberResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setPropertyRegistryNumber: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetRegistryNumberBody"];
+            };
+        };
+        responses: {
+            /** @description Saved, with the new version of the property */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryNumberResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or without property:write */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else saved the property first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field registry_number: longer than 40 characters or without a digit */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    revealPropertyRegistryNumber: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plain value; writes an audit record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevealedRegistryNumberResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or without a registry number */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 30 reveals in an hour, counted with the ones of customers */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

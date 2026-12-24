@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use shared_kernel::{Actor, UseCaseError};
 use uuid::Uuid;
 
-use super::{Member, MemberDirectory, OwnerContact, OwnerDirectory};
+use super::{Member, MemberDirectory, OwnerContact, OwnerDirectory, RevealLimit};
 
 #[derive(Default)]
 pub struct InMemoryMemberDirectory {
@@ -69,5 +69,20 @@ impl OwnerDirectory for InMemoryOwnerDirectory {
             .collect();
         found.sort_by(|one, other| one.name.cmp(&other.name));
         Ok(found)
+    }
+}
+
+#[derive(Default)]
+pub struct InMemoryRevealLimit {
+    pub is_reached: bool,
+}
+
+#[async_trait]
+impl RevealLimit for InMemoryRevealLimit {
+    async fn reserve(&self, _: &Actor) -> Result<(), UseCaseError> {
+        match self.is_reached {
+            true => Err(UseCaseError::Forbidden),
+            false => Ok(()),
+        }
     }
 }

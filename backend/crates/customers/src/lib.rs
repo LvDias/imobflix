@@ -7,6 +7,7 @@ pub use application::ports::{
     ErasureEmail, Limit, Limits, Member, MemberDirectory, OwnerNoticeEmail, OwnerNoticeMailer,
     PasswordCheck, SiteFormLimits,
 };
+pub use application::usecases::contact::reveal::REVEALS_PER_PERSON;
 pub use application::usecases::owner_notice::send_emails::SendOwnerNoticeEmailsUseCase;
 pub use context::CustomersContext;
 pub use infra::database::departure::{Leaving, depart, hold_for_departure};

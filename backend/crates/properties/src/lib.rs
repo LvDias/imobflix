@@ -3,7 +3,7 @@ mod context;
 mod enterprise;
 mod infra;
 
-pub use application::ports::{Member, MemberDirectory, OwnerContact, OwnerDirectory};
+pub use application::ports::{Member, MemberDirectory, OwnerContact, OwnerDirectory, RevealLimit};
 pub use context::PropertiesContext;
 pub use infra::database::OwnerLock;
 pub use infra::http::{ApiDoc, router};

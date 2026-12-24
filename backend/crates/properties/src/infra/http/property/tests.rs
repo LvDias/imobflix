@@ -2,12 +2,15 @@ use axum::Extension;
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use serde_json::{Value, json};
+use shared_kernel::Encryption;
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::*;
 use crate::application::ports::Member;
-use crate::application::ports::fakes::{InMemoryMemberDirectory, InMemoryOwnerDirectory};
+use crate::application::ports::fakes::{
+    InMemoryMemberDirectory, InMemoryOwnerDirectory, InMemoryRevealLimit,
+};
 use crate::application::usecases::property::{MANAGE, READ, WRITE};
 use crate::infra::database::OwnerLock;
 use crate::test_support::{actor, migrated};
@@ -40,6 +43,8 @@ impl Api {
             members: members.clone(),
             owners: Arc::new(InMemoryOwnerDirectory::default()),
             owner_lock: Arc::new(NoCustomers),
+            reveal_limit: Arc::new(InMemoryRevealLimit::default()),
+            encryption: Encryption::from_hex(&"02".repeat(32)).unwrap(),
         });
         Self { router, members }
     }
