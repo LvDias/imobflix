@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import type { FieldValues, Path, UseFormReturn } from "react-hook-form";
 import { failureText, focusOnMount, isTermsOutdated } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
@@ -32,10 +32,13 @@ export function SaveFailure({
   onReload?: () => Promise<unknown>;
   children?: React.ReactNode;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Also when Next shows the page again, after it says where the focus goes.
+  useEffect(() => focusOnMount(ref.current), []);
   if (isTermsOutdated(error)) return <TermsRefusal />;
   const stale = error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
   return (
-    <div ref={focusOnMount} data-slot="save-failure" tabIndex={-1}>
+    <div ref={ref} data-slot="save-failure" tabIndex={-1}>
       <FormAlert>
         {stale && onReload ? <StaleVersion text={staleText} onReload={onReload} /> : failureText(error)}
         {children}

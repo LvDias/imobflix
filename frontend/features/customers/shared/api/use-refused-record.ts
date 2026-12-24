@@ -45,7 +45,7 @@ export function useErasedRecord(
     // Only of the sheets of this page: not the draft of the assistant, nor a sheet of the page that comes after it.
     // One that is sending has its own notice of what came of it.
     const sheet = `[data-slot=form-sheet-footer][data-page="${id}"][data-dirty]:not([data-pending])`;
-    losesText.current = document.querySelector(sheet) !== null || hasUnsavedText();
+    losesText.current = document.querySelector(sheet) !== null || hasUnsavedText({ ignoresSending: true });
   });
 
   // A page left behind may come back without its record: what it held is asked before it is hidden.

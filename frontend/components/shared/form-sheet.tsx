@@ -62,23 +62,22 @@ export function lateText(error: Error) {
 export const isUnconfirmed = (error: Error) =>
   !isTermsOutdated(error) && (!(error instanceof ApiError) || error.status >= 500);
 
-// Says in a notice that a request failed when its sheet was discarded while sending. False while the form can still show it.
-// `unconfirmed` takes the place of the failure when repeating the request blindly would be wrong.
-export function useLateFailure(unconfirmed?: string) {
-  const { open, title } = useContext(SheetState);
-  const closed = useRef(false);
-  useLayoutEffect(() => {
-    closed.current = !open;
-    return () => {
-      closed.current = true;
-    };
-  }, [open]);
+// Says in a notice that a request failed when nobody can see it in the form. True when the sheet was closed. On a page left
+// behind the form is still there, so it keeps the failure too, for whoever comes back.
+// `unconfirmed` takes the place of the failure when repeating the request blindly would be wrong. `name` is for a form that
+// is not in a sheet.
+export function useLateFailure(unconfirmed?: string, name?: string) {
+  const { title } = useContext(SheetState);
+  const placeOf = useSheetPlace();
   return (error: unknown, unconfirmedNow = unconfirmed) => {
-    if (closed.current && error instanceof Error && unconfirmedNow && isUnconfirmed(error)) toast.error(unconfirmedNow);
-    else if (closed.current && error instanceof Error) {
-      toast.error(lateText(error), { description: `O envio de “${title}” falhou depois que você fechou.` });
+    const place = placeOf();
+    if (place === "shown") return false;
+    if (error instanceof Error && unconfirmedNow && isUnconfirmed(error)) toast.error(unconfirmedNow);
+    else if (error instanceof Error) {
+      const how = place === "closed" ? "fechou" : "saiu da página";
+      toast.error(lateText(error), { description: `O envio de “${name ?? title}” falhou depois que você ${how}.` });
     }
-    return closed.current;
+    return place === "closed";
   };
 }
 

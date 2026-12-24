@@ -12,7 +12,7 @@ import { ErrorState } from "@/components/shared/error-state";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, useLateFailure, useSheetPlace } from "@/components/shared/form-sheet";
 import type { Role } from "@/components/shared/role-labels";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
@@ -224,7 +224,7 @@ function AcceptForm({
   accepted?: RuleAcceptance | null;
   onClose: () => void;
 }) {
-  const formRef = useRef<HTMLFormElement>(null);
+  const placeOf = useSheetPlace();
   const saidLate = useLateFailure();
   const { refetch } = useAgencyRule();
   const accept = useAcceptRule();
@@ -254,11 +254,11 @@ function AcceptForm({
       }
     }
     toast.success(`Você aceitou a nova regra, com prazo de ${formatDays(answer.hold_days)}.`);
-    if (formRef.current) onClose();
+    if (placeOf() !== "closed") onClose();
   };
 
   return (
-    <form ref={formRef} noValidate method="post" onSubmit={(event) => void save(event)} className="space-y-6">
+    <form noValidate method="post" onSubmit={(event) => void save(event)} className="space-y-6">
       {!checking && changed && (
         <div key={accept.submittedAt} ref={focusOnMount} tabIndex={-1}>
           <FormAlert>{ruleChangedText}</FormAlert>
@@ -336,7 +336,7 @@ function DeadlineForm({
   onClose: () => void;
 }) {
   const [before] = useState(current);
-  const formRef = useRef<HTMLFormElement>(null);
+  const placeOf = useSheetPlace();
   const saidLate = useLateFailure();
   const { refetch } = useAgencyRule();
   const update = useUpdateHoldDays();
@@ -358,11 +358,11 @@ function DeadlineForm({
     toast.success(before ? `Prazo alterado para ${formatDays(hold_days)}.` : `Prazo definido: ${formatDays(hold_days)}.`, {
       description: hasTeam ? "Avise a equipe: cada pessoa vê o novo prazo em Membros." : undefined,
     });
-    if (formRef.current) onClose();
+    if (placeOf() !== "closed") onClose();
   })(event);
 
   return (
-    <form ref={formRef} noValidate method="post" onSubmit={(event) => void save(event)} className="space-y-6">
+    <form noValidate method="post" onSubmit={(event) => void save(event)} className="space-y-6">
       {update.error && (
         <SaveFailure
           key={update.submittedAt}

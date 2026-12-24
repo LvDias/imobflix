@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { FormField } from "@/components/shared/form-field";
+import { useLateFailure } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { TermsChanged } from "@/components/shared/terms-watch";
@@ -91,6 +92,7 @@ export function TimelineSection({ dealId, ...section }: { id: string; title: str
 
 function CommentForm({ onSave }: { onSave: ReturnType<typeof useTimelineWrites>["register"] }) {
   const [failure, setFailure] = useState<Error>();
+  const saidLate = useLateFailure(undefined, "Escreva um comentário");
   const form = useForm({ resolver: zodResolver(commentSchema), defaultValues: { text: "" } });
   const { errors, isDirty, isSubmitting } = form.formState;
 
@@ -100,7 +102,7 @@ function CommentForm({ onSave }: { onSave: ReturnType<typeof useTimelineWrites>[
     try {
       await onSave({ kind: "note", occurred_at: toInstant(date, time), amount_cents: null, text });
     } catch (error) {
-      if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+      if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
     toast.success("Comentário salvo.");
@@ -111,6 +113,7 @@ function CommentForm({ onSave }: { onSave: ReturnType<typeof useTimelineWrites>[
   return (
     <form
       noValidate
+      data-sending={isSubmitting || undefined}
       className="space-y-3"
       onSubmit={(event) => {
         event.preventDefault();

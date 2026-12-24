@@ -1040,6 +1040,54 @@ test.describe("what was typed is there after more minutes than the cache keeps",
     }
   }
 
+  for (const list of ["/negocios", "/clientes"]) {
+    for (const how of ["with the page in sight", "on the way back"]) {
+      for (const isTyped of [true, false]) {
+        test(`${list}: the files are not seen any more ${how}: the request to erase one, ${isTyped ? "typed" : "untouched"}, goes away`, async ({ page }) => {
+          if (how === "on the way back") await page.setViewportSize({ width: 320, height: 800 });
+          const file = {
+            id: uuid("f9"),
+            contact_id: uuid("b1"),
+            file_name: "documento-teste.pdf",
+            kind: "other",
+            content_type: "application/pdf",
+            size_bytes: 1000,
+            created_at: "2026-12-20T15:00:00Z",
+          };
+          const kept = { status: 409, json: { error: { code: "refused", field: null, message: "Só quem enviou pode remover este arquivo." } } };
+          const term = { json: { data: { contest_until: "2099-01-03", deals_with_other_people: [], properties: [] } } };
+          await serve(page, {
+            reader: ana,
+            special: (path, method, query) => {
+              if (path === "contact-documents") return { json: { data: [file] } };
+              if (path === `contact-documents/${file.id}`) return kept;
+              return path.endsWith("/anonymize") ? term : special(path, method, query);
+            },
+          });
+          const lose = await seeDocuments(page);
+          await page.goto(list);
+          await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+          await expect(title(page, "Bia Teste")).toBeVisible();
+          await press(page, "Remover documento-teste.pdf");
+          await page.getByRole("alertdialog").getByRole("button", { name: "Remover" }).click();
+          await press(page, "Pedir para apagar um arquivo (Outro)");
+          const box = sheet(page).getByLabel(/^Motivo/);
+          await expect(box).toBeVisible();
+          if (isTyped) await box.fill(typed);
+          if (how === "on the way back") {
+            await page.goBack();
+            await expect(page).toHaveURL(new RegExp(`${list}$`));
+          }
+          await lose();
+          if (how === "on the way back") await page.goForward();
+          await expect(page.getByText(noAccess)).toHaveText(isTyped ? `${noAccess} O que você digitou não foi salvo.` : noAccess);
+          await expect(sheet(page)).toHaveCount(0);
+          await expect(title(page, "Bia Teste")).toBeFocused();
+        });
+      }
+    }
+  }
+
   test("documents are not seen any more after they were saved: nothing was lost", async ({ page }) => {
     await serve(page, { special });
     const lose = await seeDocuments(page);
@@ -1638,3 +1686,86 @@ for (const failure of ["is still loading", "fails"]) {
     expect(saved).toHaveLength(1);
   });
 }
+
+test.describe("an answer that arrives with the page left behind", () => {
+  const typed = "Texto digitado";
+  const internal = { status: 500, json: { error: { code: "internal", field: null, message: "x" } } };
+  const outdated = { status: 403, json: { error: { code: "terms_outdated", field: null, message: "x" } } };
+  const gone = { status: 404, json: { error: { code: "not_found", field: null, message: "x" } } };
+  const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first().click();
+  const lost = (page: Page) => page.getByText("O que você digitou não foi salvo.");
+  const forms = {
+    Contato: { list: "/clientes", path: `contacts/${uuid("b1")}`, name: "Editar Contato", label: "Nome", save: "Salvar", saved: undefined },
+    Comentário: { list: "/negocios", path: `deals/${uuid("d1")}`, name: "Escreva um comentário", label: "Escreva um comentário", save: "Comentar", saved: "Comentário salvo." },
+    Descrição: { list: "/negocios", path: `deals/${uuid("d1")}`, name: "Descrição", label: "Descrição", save: "Salvar", saved: "Dados salvos." },
+  };
+  type Form = (typeof forms)[keyof typeof forms];
+
+  // Sends with the page in sight, and leaves it before the answer.
+  async function sendAndLeave(page: Page, { list, path, name, label, save }: Form) {
+    const answer = Promise.withResolvers<Reply>();
+    const state = { sent: 0, isGone: false };
+    await serve(page, {
+      reader: ana,
+      special: async (asked, method) => {
+        if (method === "GET") return state.isGone && asked === path ? gone : undefined;
+        state.sent += 1;
+        return answer.promise;
+      },
+    });
+    await page.goto(list);
+    await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+    if (name === "Editar Contato") await press(page, name);
+    if (name === "Descrição") await press(page, "Adicionar descrição");
+    const box = page.getByRole("textbox", { name: label, exact: true }).filter({ visible: true });
+    await box.fill(typed);
+    await press(page, save);
+    await expect.poll(() => state.sent).toBe(1);
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${list}$`));
+    return { answer, box, state };
+  }
+
+  for (const [area, form] of Object.entries(forms)) {
+    for (const [what, reply] of [["a failure", internal], ["new terms", outdated]] as const) {
+      test(`${area}: ${what} is said there, and is in the form on the way back, with the focus`, async ({ page }) => {
+        const { answer, box, state } = await sendAndLeave(page, form);
+        answer.resolve(reply);
+        await expect(page.getByText(`O envio de “${form.name}” falhou depois que você saiu da página.`)).toHaveCount(1);
+        await page.goForward();
+        await expect(box).toHaveValue(typed);
+        await expect(page.locator("[data-slot=save-failure]").filter({ visible: true })).toBeFocused();
+        expect(state.sent).toBe(1);
+      });
+    }
+  }
+
+  for (const area of ["Comentário", "Descrição"] as const) {
+    for (const isSaved of [true, false]) {
+      test(`${area}: the deal is gone while it is sent, and only the sending says what came of it, ${isSaved ? "saved" : "failed"}`, async ({ page }) => {
+        const { saved } = forms[area];
+        const { answer, state } = await sendAndLeave(page, forms[area]);
+        state.isGone = true;
+        await page.goForward();
+        await expect(title(page, "Não encontramos este negócio")).toBeVisible();
+        await page.waitForTimeout(300);
+        await expect(lost(page)).toHaveCount(0);
+        answer.resolve(isSaved ? { json: { data: { id: uuid("d1"), version: 2 } } } : internal);
+        await expect(page.getByText(isSaved ? saved : `O envio de “${forms[area].name}” falhou`)).toHaveCount(1);
+        await expect(lost(page)).toHaveCount(0);
+      });
+    }
+
+    test(`${area}: with the page in sight, the deal is gone and the text that was not sent is said to be lost, once`, async ({ page }) => {
+      let isGone = false;
+      await serve(page, { reader: ana, special: (asked) => (isGone && asked === `deals/${uuid("d1")}` ? gone : undefined) });
+      await page.goto(`/negocios/${uuid("d1")}`);
+      if (area === "Descrição") await press(page, "Adicionar descrição");
+      await page.getByRole("textbox", { name: forms[area].label, exact: true }).fill(typed);
+      isGone = true;
+      await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+      await expect(title(page, "Não encontramos este negócio")).toBeVisible();
+      await expect(lost(page)).toHaveCount(1);
+    });
+  }
+});

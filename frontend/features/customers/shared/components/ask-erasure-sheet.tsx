@@ -39,6 +39,7 @@ import { LoadingRows } from "./loading-rows";
 import { MemberName } from "./member-name";
 import type { Person } from "./privacy-slots";
 import { useIsWaitingForNetwork, WithoutNetwork } from "./refresh-notice";
+import type { OnTyped } from "./use-lost-documents";
 import type { SheetControl } from "./use-sheet";
 
 type Preview = components["schemas"]["AnonymizationPreviewDto"];
@@ -52,6 +53,8 @@ type Asked = {
   // Out of the lists: there is no record to open, merge or remove.
   isRemoved?: boolean;
   children?: (id: string, deals: Preview["deals_with_other_people"]) => React.ReactNode;
+  // For who takes the sheet away.
+  onTyped?: OnTyped;
 };
 
 const schema = z.object({
@@ -164,6 +167,7 @@ function AskSteps(props: AskProps & { openingId: string }) {
   const sayLoss = useEffectEvent(() => {
     if (isTyped.current) toast.warning("O que você digitou não foi salvo.", lastingNotice);
     isTyped.current = false;
+    props.onTyped?.(false);
   });
   useEffect(() => {
     if (refusal) sayLoss();
@@ -227,6 +231,7 @@ function AskForm({
   fileRequired,
   onRefused,
   onRetained,
+  onTyped,
   onDone,
   openingId,
 }: Asked & {
@@ -259,7 +264,8 @@ function AskForm({
   useLayoutEffect(() => {
     // What is being sent says by itself what came of it.
     isTypedRef.current = isDirty && !isSubmitting;
-  }, [isDirty, isSubmitting, isTypedRef]);
+    onTyped?.(isTypedRef.current);
+  }, [isDirty, isSubmitting, isTypedRef, onTyped]);
   const broker = brokerId ? <MemberName id={brokerId} /> : "Quem trouxe o cliente";
   const { contest_until } = preview;
   const afterTerm = contest_until ? "dessa data" : "do prazo";

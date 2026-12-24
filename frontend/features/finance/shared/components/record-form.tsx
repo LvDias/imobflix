@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
-import { FormSheetFooter } from "@/components/shared/form-sheet";
+import { FormSheetFooter, useSheetPlace } from "@/components/shared/form-sheet";
 import { useLateSubmit } from "@/components/shared/late-submit";
 import { serverFailed, staleVersion } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
@@ -78,18 +78,21 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   const removing = remove.isPending || remove.isSuccess;
   const error = save.error ?? remove.error;
 
-  const isClosed = () => !element.current || element.current.closest("[data-state=closed]") !== null;
+  const placeOf = useSheetPlace();
+  const isClosed = () => placeOf() === "closed";
 
   const settleFailure = async (failure: unknown, conflictText: string) => {
     sending.current = false;
     const gone = failure instanceof ApiError && failure.status === 404;
-    const closed = isClosed();
+    const place = placeOf();
+    const closed = place === "closed";
     if (gone) toast.error(recordGone);
-    else if (closed && failure instanceof Error) toast.error(isStale(failure) ? conflictText : failureMessage(failure));
+    else if (place !== "shown" && failure instanceof Error) toast.error(isStale(failure) ? conflictText : failureMessage(failure));
     if (!closed && (!(failure instanceof ApiError) || isStale(failure))) return;
     await reload();
     if (gone && !isClosed()) onClose();
-    if (!gone && !closed && isClosed() && failure instanceof Error) toast.error(failureMessage(failure));
+    // What was read again may have taken the form away.
+    if (!gone && place === "shown" && placeOf() !== "shown" && failure instanceof Error) toast.error(failureMessage(failure));
   };
 
   const send = async (values: Output) => {
@@ -171,7 +174,7 @@ export function WriteFailure({ error, onReload }: { error: Error; onReload: () =
   if (error instanceof ApiError && error.status === 404) return null;
   if (!isConflict(error)) return <SaveFailure error={error} />;
   return (
-    <div ref={focusOnMount} tabIndex={-1}>
+    <div ref={focusOnMount} data-slot="save-failure" tabIndex={-1}>
       <FormAlert>
         <p>{failureMessage(error)}</p>
         {isStale(error) && (

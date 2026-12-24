@@ -1,8 +1,9 @@
-import { useState } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { Activity, useEffect, useState } from "react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { FormSheet, FormSheetFooter } from "./form-sheet";
+import { Toaster } from "@/components/ui/sonner";
+import { FormSheet, FormSheetFooter, useLateFailure } from "./form-sheet";
 
 function NameForm({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState("");
@@ -106,5 +107,68 @@ describe("FormSheet", () => {
     await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
     await expectClosed();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("useLateFailure", () => {
+  const sending = { fail: () => {} };
+  function Sending({ name }: { name?: string }) {
+    const saidLate = useLateFailure(undefined, name);
+    const [said, setSaid] = useState("");
+    useEffect(() => {
+      sending.fail = () => setSaid(saidLate(new Error("Falhou")) ? "only in the notice" : "in the form");
+    });
+    return <p>{said}</p>;
+  }
+  function Page({ isLeft = false, isClosed = false }) {
+    return (
+      <>
+        <Toaster />
+        <Activity mode={isLeft ? "hidden" : "visible"}>
+          <FormSheet title="Contato" open={!isClosed} onOpenChange={() => undefined}>
+            <Sending />
+          </FormSheet>
+        </Activity>
+      </>
+    );
+  }
+
+  it("says nothing while the form is on screen", async () => {
+    render(<Page />);
+    act(() => sending.fail());
+    expect(screen.getByText("in the form")).toBeInTheDocument();
+    expect(screen.queryByText(/falhou depois/)).not.toBeInTheDocument();
+  });
+
+  it("says it on another page, and the form that was left keeps the failure", async () => {
+    const { rerender } = render(<Page />);
+    rerender(<Page isLeft />);
+    act(() => sending.fail());
+    expect(await screen.findByText("O envio de “Contato” falhou depois que você saiu da página.")).toBeInTheDocument();
+    rerender(<Page />);
+    expect(await screen.findByText("in the form")).toBeInTheDocument();
+  });
+
+  it("is the only one to say it when the sheet was closed", async () => {
+    const { rerender } = render(<Page />);
+    rerender(<Page isClosed />);
+    act(() => sending.fail());
+    expect(await screen.findByText("O envio de “Contato” falhou depois que você fechou.")).toBeInTheDocument();
+    expect(screen.queryByText("in the form")).not.toBeInTheDocument();
+  });
+
+  it("takes the name of a form that is not in a sheet", async () => {
+    const page = (mode: "visible" | "hidden") => (
+      <>
+        <Toaster />
+        <Activity mode={mode}>
+          <Sending name="Descrição" />
+        </Activity>
+      </>
+    );
+    const { rerender } = render(page("visible"));
+    rerender(page("hidden"));
+    act(() => sending.fail());
+    expect(await screen.findByText("O envio de “Descrição” falhou depois que você saiu da página.")).toBeInTheDocument();
   });
 });

@@ -15,18 +15,22 @@ export function ActionFailure({
 }) {
   if (!isStale(error)) {
     return (
-      <FormAlert>
-        {failureText(error)}
-        {children}
-      </FormAlert>
+      <div data-slot="save-failure" tabIndex={-1}>
+        <FormAlert>
+          {failureText(error)}
+          {children}
+        </FormAlert>
+      </div>
     );
   }
   return (
-    <FormAlert>
-      <p>{staleVersion}</p>
-      <Button type="button" variant="outline" className="mt-2 h-11 text-foreground md:h-9" onClick={onReload}>
-        Recarregar
-      </Button>
-    </FormAlert>
+    <div data-slot="save-failure" tabIndex={-1}>
+      <FormAlert>
+        <p>{staleVersion}</p>
+        <Button type="button" variant="outline" className="mt-2 h-11 text-foreground md:h-9" onClick={onReload}>
+          Recarregar
+        </Button>
+      </FormAlert>
+    </div>
   );
 }

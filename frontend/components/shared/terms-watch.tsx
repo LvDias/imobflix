@@ -78,7 +78,7 @@ export function TermsRefusal({ isQuestion = false }: { isQuestion?: boolean }) {
     if (accepted && document.activeElement === document.body) ref.current?.focus();
   }, [accepted]);
   return (
-    <div ref={ref} tabIndex={-1} data-terms-refusal>
+    <div ref={ref} tabIndex={-1} data-terms-refusal data-slot={accepted ? undefined : "save-failure"}>
       {!accepted && (
         <FormAlert>
           <p>

@@ -296,3 +296,36 @@ for (const form of forms) {
     });
   });
 }
+
+test.describe("the answer to a record of the finance area arrives with the page left behind", () => {
+  const commissionForm = forms.find(({ name }) => name === "commission") as Form;
+  for (const [status, code] of [[500, "internal"], [409, "conflict"], [200, ""]] as const) {
+    test(`${status}: ${status === 200 ? "the sheet is closed" : "the failure has the focus"} on the way back`, async ({ page }) => {
+      const { sheet, sent, list, reply } = await openForm(page, commissionForm);
+      const answer = Promise.withResolvers<void>();
+      const seen = { count: 0 };
+      await page.route("**/api/**", async (route) => {
+        if (route.request().method() === "GET") return route.fallback();
+        seen.count += 1;
+        await answer.promise;
+        if (status === 200) return route.fulfill({ json: { data: commission } });
+        return route.fulfill({ status, json: { error: { code, field: null, message: "x" } } });
+      });
+      reply.resolve();
+      list.resolve();
+      await expect.poll(() => seen.count).toBe(1);
+      await page.evaluate(() => {
+        (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push("/configuracoes/perfil");
+      });
+      await expect(page).toHaveURL(/\/configuracoes\/perfil$/);
+      answer.resolve();
+      await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
+      await page.goBack();
+      await expect(page).toHaveURL(/comissoes/);
+      if (status === 200) await expect(sheet).toHaveCount(0);
+      else await expect(sheet.locator("[data-slot=save-failure]")).toBeFocused();
+      expect(seen.count).toBe(1);
+      expect(sent).toEqual([]);
+    });
+  }
+});
