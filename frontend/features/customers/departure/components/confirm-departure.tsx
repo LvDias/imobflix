@@ -8,10 +8,11 @@ import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { CodeField } from "@/components/shared/code-field";
-import { focusOnMount } from "@/components/shared/failure-text";
+import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheet, FormSheetFooter, isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, isUnconfirmed } from "@/components/shared/form-sheet";
+import { lastingNotice } from "@/components/shared/lasting-notice";
 import { requiredField } from "@/components/shared/messages";
 import { PasswordField } from "@/components/shared/password-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
@@ -41,6 +42,8 @@ type Texts = {
   effect: string;
   submit: string;
   pending: string;
+  // For who is already on another page, before the reason.
+  notDone: string;
   // The answer was lost: where to see whether it was done.
   unsure: string;
   proof: { label: string; href: string };
@@ -154,8 +157,7 @@ function ConfirmForm({
   const [failure, setFailure] = useState<Error>();
   // Only asked for when the API says that this person has the two steps on.
   const [codeKind, setCodeKind] = useState<CodeKind>();
-  const { start, tellOtherTabs, checkOwnAccount, reloadAll } = useDepartureStart();
-  const isLate = useLateFailure(texts.unsure);
+  const { start, tellOtherTabs, checkOwnAccount, forgetInThisTab } = useDepartureStart();
   const form = useForm({
     resolver: zodResolver(schemaOf(codeKind)),
     defaultValues: { current_password: "", code: "" },
@@ -171,18 +173,26 @@ function ConfirmForm({
   }, []);
 
   // Who left cannot stay on any page of the account. Who removed somebody and went to another page may be typing there.
-  function land({ path, notice }: Texts["done"], arrival: string | { warning: string }) {
-    if (!memberId) tellOtherTabs();
+  function land(path: string, arrival: string | { warning: string }) {
+    tellOtherTabs(!memberId);
     if (!memberId || here.current) return leavePage(path, arrival);
-    toast(notice);
-    void reloadAll();
+    forgetInThisTab(arrival);
   }
 
   async function fail(error: Error) {
-    if (isRefusal(error, 404)) return land(texts.gone, { warning: texts.gone.notice });
-    if (!memberId && isUnconfirmed(error)) void checkOwnAccount();
-    if (isLate(error)) return;
-    if (isRefusal(error, 409, "conflict")) {
+    if (isRefusal(error, 404)) return land(texts.gone.path, { warning: texts.gone.notice });
+    if (isUnconfirmed(error)) {
+      tellOtherTabs(!memberId);
+      if (!memberId) void checkOwnAccount();
+    }
+    const isConflict = isRefusal(error, 409, "conflict");
+    // The sheet does not close while sending: the person went to another page.
+    if (!here.current) {
+      const reason = isConflict ? "Algo mudou desde que você abriu a página. Confira de novo." : failureText(error);
+      toast.error(isUnconfirmed(error) ? texts.unsure : `${texts.notDone} ${reason}`, lastingNotice);
+      return;
+    }
+    if (isConflict) {
       form.reset();
       return onChanged();
     }
@@ -206,7 +216,7 @@ function ConfirmForm({
         current_password,
         ...(codeKind && { code }),
       });
-      land({ ...texts.done, path: `${texts.done.path}/${departureId}` }, texts.done.notice);
+      land(`${texts.done.path}/${departureId}`, texts.done.notice);
     } catch (error) {
       if (error instanceof Error) await fail(error);
     } finally {

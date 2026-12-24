@@ -1,5 +1,7 @@
 import { keepPreviousData, useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { answer } from "@/features/customers/shared/api/answer";
+import { announceErasure, departed, forgetHere } from "@/features/customers/shared/api/erasure";
+import type { ArrivalNotice } from "@/lib/session";
 import { api, ApiError } from "@/lib/api/client";
 import { tellAccountChange } from "@/lib/api/send";
 import type { components } from "@/lib/api/schema";
@@ -36,10 +38,15 @@ export function useDepartureStart() {
   return {
     isStarting,
     start: mutateAsync,
-    tellOtherTabs: tellAccountChange,
+    // Who leaves: the other tabs check the account. Who removes: they read the customers again.
+    tellOtherTabs: (isLeaving: boolean) => (isLeaving ? tellAccountChange() : announceErasure(departed)),
     // Drops the page by itself when the account is gone.
     checkOwnAccount: () => queryClient.refetchQueries({ queryKey: currentUserKey }),
-    reloadAll: () => queryClient.invalidateQueries(),
+    // The person already went to another page, which stays, with what was typed.
+    forgetInThisTab: (notice: ArrivalNotice) => {
+      forgetHere(departed, notice);
+      void queryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== "customers" });
+    },
   };
 }
 

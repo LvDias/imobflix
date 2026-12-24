@@ -70,6 +70,7 @@ export function RemovePage({ memberId }: { memberId: string }) {
             effect: removeEffect(query.data, name),
             submit: "Remover",
             pending: "Removendo…",
+            notDone: `A remoção de ${name} não foi feita.`,
             unsure: `Não deu para confirmar se ${name} saiu da imobiliária. Confira em Quem saiu antes de tentar de novo.`,
             proof: { label: "Ver quem saiu", href: "/configuracoes/membros/saidas" },
             done: { path: "/configuracoes/membros/saidas", notice: `${name} não faz mais parte da imobiliária.` },

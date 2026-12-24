@@ -68,6 +68,28 @@ const parts: Schemas["DepartureCustomerDetailDto"] = {
   has_mixed_deal: true,
 };
 
+async function serveRemoval(page: Page, name = member.name) {
+  await serve(page, "owner");
+  await page.route("**/api/departure-preview?*", (route) =>
+    route.fulfill({ json: { data: { ...preview, member: { ...member, name }, ownership_reviews: { total: 3, repeated: 1 } } } }),
+  );
+  await page.route("**/api/member-departures/saida**", (route) =>
+    route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Não encontrado" } } }),
+  );
+  const sent: Schemas["StartDepartureBody"][] = [];
+  await page.route("**/api/member-departures/start", (route) => {
+    const body = route.request().postDataJSON() as Schemas["StartDepartureBody"];
+    sent.push(body);
+    return body.code
+      ? route.fulfill({ status: 201, json: { data: { id: "saida" } } })
+      : route.fulfill({
+          status: 422,
+          json: { error: { code: "validation", field: "code", message: "Digite o código do aplicativo." } },
+        });
+  });
+  return sent;
+}
+
 async function serve(page: Page, role: Schemas["RoleDto"]) {
   await page.route("**/api/me", (route) =>
     route.fulfill({
@@ -173,6 +195,49 @@ for (const width of [360, 1280]) {
         await expectAccessible(page, width);
         await shot(page, `remover-${width}-${colorScheme}`);
       });
+
+      test("the owner removes a person, with the code of the second step", async ({ page }) => {
+        const sent = await serveRemoval(page);
+        await page.goto(`/configuracoes/membros/${member.id}/remover`);
+        await page.getByRole("button", { name: "Remover Caio Teste" }).click();
+        const sheet = page.getByRole("dialog", { name: "Remover Caio Teste?" });
+        await expect(sheet.getByLabel("Código do aplicativo")).toBeHidden();
+        await sheet.getByLabel("Senha atual").fill("senha-de-teste");
+        await page.keyboard.press("Enter");
+        const code = sheet.getByLabel("Código do aplicativo");
+        await expect(code).toBeFocused();
+        await expect(sheet.getByLabel("Senha atual")).toHaveValue("senha-de-teste");
+        await expectAccessible(page, width);
+        await shot(page, `remover-codigo-${width}-${colorScheme}`);
+        await code.fill("123456");
+        await page.keyboard.press("Enter");
+        await expect(page).toHaveURL(/\/configuracoes\/membros\/saidas\/saida$/);
+        await expect(page.getByText("Caio Teste não faz mais parte da imobiliária.")).toBeVisible();
+        expect(sent).toEqual([
+          { member_id: member.id, version: "marca", current_password: "senha-de-teste" },
+          { member_id: member.id, version: "marca", current_password: "senha-de-teste", code: "123456" },
+        ]);
+      });
     });
   }
 }
+
+test("the last step fits 320 px with a long name", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const name = "Caio-".repeat(20) + "Teste";
+  await serveRemoval(page, name);
+  await page.goto(`/configuracoes/membros/${member.id}/remover`);
+  const button = page.getByRole("button", { name: `Remover ${name}` });
+  await page.getByRole("button", { name: "Ir para o fim da página" }).click();
+  await expect(button).toBeFocused();
+  await expectAccessible(page, 320);
+  await button.click();
+  const sheet = page.getByRole("dialog", { name: `Remover ${name}?` });
+  await sheet.getByLabel("Senha atual").fill("senha-de-teste");
+  await page.keyboard.press("Enter");
+  await expect(sheet.getByLabel("Código do aplicativo")).toBeFocused();
+  await expectAccessible(page, 320);
+  const cut = await sheet.evaluate((node) => [...node.querySelectorAll("*")].some((child) => child.getBoundingClientRect().right > 320.5));
+  expect(cut).toBe(false);
+});

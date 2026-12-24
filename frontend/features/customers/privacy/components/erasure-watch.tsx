@@ -23,7 +23,8 @@ export function ErasureWatch({ children }: { children: React.ReactNode }) {
   const forget = useEffectEvent((erasure: Erasure, notice?: ErasureNotice) => {
     // After a merge, a hidden page may show who is erased now under the id of the discarded record.
     if (erasure.reason === "merged") hidesMerged.current ||= shown.has(erasure.id);
-    if ((hidesMerged.current && erasure.reason !== "merged") || mustReload(queryClient, shown, erasure)) {
+    const mayHideMerged = hidesMerged.current && !["merged", "departed"].includes(erasure.reason);
+    if (mayHideMerged || mustReload(queryClient, shown, erasure)) {
       if (erasure.reason === "merged") return reopen(notice);
       // Each customer who leaves comes by itself, and after the first the browser is no longer held.
       lostText.current ||= hasUnsavedText() || document.querySelector("[data-dirty]") !== null;

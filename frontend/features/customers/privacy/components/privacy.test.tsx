@@ -1018,6 +1018,23 @@ describe("other tabs", () => {
       expect(asks()).toBe(true);
     });
 
+    it("reads again and keeps the text when somebody left the agency, and reloads on leaving the page", async () => {
+      const page = (text: string) => <ErasureWatch><Typed /><p>{text}</p></ErasureWatch>;
+      const { client, rerender } = renderSignedIn(page("Esta página"), owner);
+      client.setQueryData(["customers", "contact", bia.id], bia);
+      otherTab.postMessage({ id: "", reason: "departed" });
+      await waitFor(() => expect(client.getQueryData(["customers", "contact", bia.id])).toBeUndefined());
+      expect(screen.getByText("Esta página")).toBeInTheDocument();
+      expect(replaceDocument).not.toHaveBeenCalled();
+      expect(asks()).toBe(true);
+      // Next keeps the earlier pages hidden, with the text of who left.
+      const before = route.path;
+      onTestFinished(() => void (route.path = before));
+      route.path = "/clientes";
+      rerender(page("Outra página"));
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledOnce());
+    });
+
     it.each([
       ["mine", "delivered"],
       ["mine", "anonymized"],

@@ -38,10 +38,12 @@ const heldText = ({ deals }: Amounts) =>
   deals === 0 ? "" : ` ${deals === 1 ? "Fica retido" : "Ficam retidos"} ${dealsText(deals)}.`;
 
 export function leaveEffect({ goes, held }: Record<"goes" | "held", Amounts>) {
-  const going =
-    goes.customers + goes.deals === 0
-      ? "Nenhum cliente vai com você."
-      : `Vão com você ${lowerFirst(customersText(goes.customers))} e ${lowerFirst(seenDealsText(goes.deals))}.`;
+  const { customers, deals } = goes;
+  const verb = customers + deals === 1 ? "Vai" : "Vão";
+  let going = `Vão com você ${customersText(customers)} e ${seenDealsText(deals)}.`;
+  if (deals === 0) going = `${verb} com você ${customersText(customers)}, e nenhum negócio que você vê.`;
+  if (customers === 0) going = `${verb} com você ${seenDealsText(deals)}, e nenhum cliente.`;
+  if (customers + deals === 0) going = "Nenhum cliente vai com você.";
   return `Você perde o acesso na hora. ${going}${heldText(held)}`;
 }
 

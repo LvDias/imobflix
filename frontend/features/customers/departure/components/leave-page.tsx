@@ -76,6 +76,7 @@ export function LeavePage() {
             effect: leaveEffect(query.data),
             submit: "Sair da imobiliária",
             pending: "Saindo…",
+            notDone: `Você não saiu de ${accountName}.`,
             unsure: "Não deu para confirmar se você saiu. Confira em Suas saídas antes de tentar de novo.",
             proof: { label: "Ver suas saídas", href: "/configuracoes/seguranca/saidas" },
             done: { path: "/configuracoes/seguranca/saidas", notice: `Você saiu de ${accountName}.` },

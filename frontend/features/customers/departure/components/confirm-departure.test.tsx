@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { freezePage } from "@/components/shared/freeze-page";
 import { Toaster } from "@/components/ui/sonner";
+import { ErasureWatch } from "@/features/customers/privacy/components/erasure-watch";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
@@ -88,6 +89,12 @@ const openRemove = () => {
   preview = { ...base, member: caio as DeparturePreview["member"] };
   return renderSignedIn(<><RemovePage memberId="caio" /><Toaster /></>, admin, "agency");
 };
+const stillCopy = () => {
+  const { copies, restore } = freezePage();
+  const text = copies.map((copy) => copy.outerHTML + [...copy.querySelectorAll("input")].map(({ value }) => value)).join();
+  restore();
+  return text;
+};
 const leaving = "Sair da imobiliária";
 const ask = async (name = leaving) => {
   await userEvent.click(await screen.findByRole("button", { name }));
@@ -101,7 +108,10 @@ const confirm = async (name = leaving) => {
 
 it.each([
   [{ goes: { customers: 12, deals: 8 }, held: { customers: 2, deals: 2 } }, "Vão com você 12 clientes e 8 negócios que você vê. Ficam retidos 2 negócios.", "Saem 12 clientes e 8 negócios. Ficam retidos 2 negócios."],
-  [{ goes: { customers: 1, deals: 0 }, held: { customers: 0, deals: 1 } }, "Vão com você 1 cliente e nenhum negócio que você vê. Fica retido 1 negócio.", "Sai 1 cliente. Fica retido 1 negócio."],
+  [{ goes: { customers: 1, deals: 0 }, held: { customers: 0, deals: 1 } }, "Vai com você 1 cliente, e nenhum negócio que você vê. Fica retido 1 negócio.", "Sai 1 cliente. Fica retido 1 negócio."],
+  [{ goes: { customers: 2, deals: 0 }, held: { customers: 0, deals: 0 } }, "Vão com você 2 clientes, e nenhum negócio que você vê.", "Saem 2 clientes."],
+  [{ goes: { customers: 0, deals: 3 }, held: { customers: 0, deals: 0 } }, "Vão com você 3 negócios que você vê, e nenhum cliente.", "Saem 3 negócios."],
+  [{ goes: { customers: 0, deals: 1 }, held: { customers: 0, deals: 0 } }, "Vai com você 1 negócio que você vê, e nenhum cliente.", "Sai 1 negócio."],
   [{ goes: { customers: 0, deals: 0 }, held: { customers: 0, deals: 0 } }, "Nenhum cliente vai com você.", "Nenhum cliente sai da imobiliária."],
 ])("says what %o does", (amounts, leave, remove) => {
   expect(leaveEffect(amounts)).toBe(`Você perde o acesso na hora. ${leave}`);
@@ -230,6 +240,7 @@ describe("leaving", () => {
     expect(sheet.getByRole("link", { name: "Ver suas saídas" })).toHaveAttribute("href", "/configuracoes/seguranca/saidas");
     // The session says whether the account is gone, and then the page goes by itself.
     await waitFor(() => expect(reads).toContain("me"));
+    expect(tellAccountChange).toHaveBeenCalledOnce();
     expect(sent).toHaveLength(1);
     expect(password()).toHaveValue("");
   });
@@ -246,13 +257,26 @@ describe("leaving", () => {
     );
   });
 
+  it.each(["Código do aplicativo", "Código de recuperação"])("does not leave the %s in the still copy of the page", async (label) => {
+    answer = () => refuse(422, "validation", "code", "Digite o código.");
+    openLeave();
+    await ask();
+    await confirm();
+    await screen.findByLabelText("Código do aplicativo");
+    if (label === "Código de recuperação") {
+      await userEvent.click(screen.getByRole("button", { name: "Usar um código de recuperação" }));
+    }
+    await userEvent.type(screen.getByLabelText(label), "654321");
+    expect(stillCopy()).not.toContain("654321");
+    expect(screen.getByLabelText(label)).toHaveValue("654321");
+  });
+
   it("does not leave the password in the still copy of the page", async () => {
     openLeave();
     await ask();
     await userEvent.type(password(), "segredo");
     await userEvent.click(screen.getByRole("button", { name: "Mostrar senha" }));
-    const copies = freezePage().copies.map((copy) => copy.outerHTML + [...copy.querySelectorAll("input")].map(({ value }) => value));
-    expect(copies.join()).not.toContain("segredo");
+    expect(stillCopy()).not.toContain("segredo");
   });
 
   it("sends once also when the person goes away and comes back", async () => {
@@ -324,6 +348,97 @@ describe("removing", () => {
     await confirm("Remover");
     expect(await sheet.findByRole("link", { name: "Ver quem saiu" })).toHaveAttribute("href", "/configuracoes/membros/saidas");
     expect(reads).not.toContain("me");
+  });
+});
+
+describe("an answer that comes after the person went to another page", () => {
+  it.each([
+    ["a wrong password", () => refuse(422, "validation", "current_password", "Senha incorreta."), "Você não saiu de Conta Exemplo. Senha incorreta."],
+    ["a missing code", () => refuse(422, "validation", "code", "Digite o código."), "Você não saiu de Conta Exemplo. Digite o código."],
+    ["a change", () => refuse(409, "conflict"), "Você não saiu de Conta Exemplo. Algo mudou desde que você abriu a página. Confira de novo."],
+    ["too many tries", () => refuse(429, "rate_limited", null, "x", { "Retry-After": "120" }), "Você não saiu de Conta Exemplo. Muitas tentativas. Tente de novo em 2 minutos."],
+    ["nothing", () => HttpResponse.error(), "Não deu para confirmar se você saiu. Confira em Suas saídas antes de tentar de novo."],
+  ])("says that it was not done, and why: %s", async (_, response, text) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    answer = async () => {
+      await held;
+      return response();
+    };
+    const at = (mode: "visible" | "hidden") => (
+      <>
+        <Activity mode={mode}>
+          <LeavePage />
+        </Activity>
+        <Toaster />
+      </>
+    );
+    const { rerender } = renderSignedIn(at("visible"), broker, "agency");
+    await ask();
+    await confirm();
+    rerender(at("hidden"));
+    release();
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(/depois que você fechou/)).not.toBeInTheDocument();
+  });
+});
+
+describe("customers who left with somebody", () => {
+  const otherTab = new BroadcastChannel("customer-erasure");
+  const heard = vi.fn();
+  otherTab.onmessage = ({ data }) => heard(data);
+  beforeEach(() => heard.mockReset());
+
+  it.each([
+    ["it is done", done],
+    ["it had been done", () => refuse(404)],
+    ["the answer is lost", () => HttpResponse.error()],
+  ])("are read again in the other tabs when %s", async (_, response) => {
+    answer = response;
+    openRemove();
+    await ask("Remover Caio Teste");
+    await confirm("Remover");
+    await waitFor(() => expect(heard).toHaveBeenCalledExactlyOnceWith({ id: "", reason: "departed" }));
+  });
+
+  it("are not said to have left when nothing was done", async () => {
+    answer = () => refuse(422, "validation", "current_password", "Senha incorreta.");
+    openRemove();
+    await ask("Remover Caio Teste");
+    await confirm("Remover");
+    await screen.findByText("Senha incorreta.");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it("are forgotten here when the person already went to another page, which stays", async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    answer = async () => {
+      await held;
+      return done();
+    };
+    preview = { ...base, member: caio as DeparturePreview["member"] };
+    const at = (isAway: boolean) => (
+      <ErasureWatch>
+        <Activity mode={isAway ? "hidden" : "visible"}>
+          <RemovePage memberId="caio" />
+        </Activity>
+        {isAway && <input aria-label="Outra página" />}
+        <Toaster />
+      </ErasureWatch>
+    );
+    const { client, rerender } = renderSignedIn(at(false), admin, "agency");
+    client.setQueryData(["customers", "contacts"], [{ name: "Cliente Entregue" }]);
+    await ask("Remover Caio Teste");
+    await confirm("Remover");
+    rerender(at(true));
+    await userEvent.type(screen.getByLabelText("Outra página"), "digitado");
+    release();
+    expect(await screen.findByText("Caio Teste não faz mais parte da imobiliária.")).toBeInTheDocument();
+    expect(client.getQueryData(["customers", "contacts"])).toBeUndefined();
+    expect(screen.getByLabelText("Outra página")).toHaveValue("digitado");
+    expect(leavePage).not.toHaveBeenCalled();
   });
 });
 

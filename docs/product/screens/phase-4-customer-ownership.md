@@ -287,13 +287,16 @@ The block "Fica na imobiliária" of each customer opens, only when the API sends
 
 Only while `/me` says `departures_enabled`. Without it there is no way in and both addresses are "Página não encontrada".
 
-- **Ways in:** Membros ends with "Sair da imobiliária" and "Ver o que acontece", for who is not the owner. "Gerenciar" has "Remover da imobiliária", a link to the page.
-- **The last step** is at the end of the page: "Sair da imobiliária" or "Remover {nome}". On a phone, "Ir para o fim da página" after the summary takes the focus to it. The sheet says what happens, with the numbers that were on the page when it was opened: "Você perde o acesso na hora. Vão com você 12 clientes e 8 negócios que você vê. Ficam retidos 2 negócios. Não dá para desfazer." †
+- **Ways in:** Membros ends with "Sair da imobiliária" and "Ver o que acontece", for who is not the owner. "Gerenciar" has "Remover da imobiliária", a link to the page: it asks "Descartar a mudança?" † when the role was changed, and waits while it is saved.
+- **The last step** is at the end of the page: "Sair da imobiliária" or "Remover {nome}". On a phone, "Ir para o fim da página" after the summary takes the focus to it. The sheet says what happens, with the numbers that were on the page when it was opened: "Você perde o acesso na hora. Vão com você 12 clientes e 8 negócios que você vê. Ficam retidos 2 negócios. Não dá para desfazer." † With nothing on one side: "Vão com você 3 negócios que você vê, e nenhum cliente." †, "Vai com você 1 cliente, e nenhum negócio que você vê." †
 - **Password**, and the code only after the API asks for it (422 on `code`): `/me` does not say who has the two steps on. A recovery code is accepted †. Neither goes to the still copy of a page that stopped (`data-not-kept`), and both are emptied on a refusal and on leaving the page.
 - **The page changed** (409 `conflict`): the sheet closes, the page is read again, and the alert above the summary has the focus: "Algo mudou desde que você abriu esta página. Nada foi feito. Confira de novo antes de sair." When that read fails, it says so †. It never sends again by itself.
 - **One request:** the sheet does not close while it is on its way, and the button of the page waits also after leaving the page and coming back.
 - **Done:** who left goes to the page of the departure and every other tab drops the account. Who removed goes to the record of the departure, or only reads the notice when already on another page.
-- **A lost answer:** "Não deu para confirmar se você saiu. Confira em Suas saídas antes de tentar de novo." †, or "…se {nome} saiu da imobiliária. Confira em Quem saiu…" †. For who leaves, the session is read again too, and the page goes by itself when the account is gone.
+- **The customers who left with somebody:** the API does not say which. After a removal, also when its answer is lost, every other tab of who removed drops what it kept of customers and reads the page again; what was typed stays, and leaving that page opens a new document, because Next keeps earlier pages hidden. This tab does the same when the person is already on another page.
+- **Known limits:** colleagues, and the same person on another computer, only see the change at the next read. When a read of the page fails, what it showed stays until the next one.
+- **A lost answer:** "Não deu para confirmar se você saiu. Confira em Suas saídas antes de tentar de novo." †, or "…se {nome} saiu da imobiliária. Confira em Quem saiu…" †. For who leaves, every tab checks the account too, and the page goes by itself when the account is gone.
+- **An answer after the person went to another page:** a notice that stays says that it was not done, and why: "Você não saiu de {conta}. Senha incorreta.", "A remoção de {nome} não foi feita. …" †
 - **404:** who leaves goes to "Suas saídas"; who removes goes back to Membros, "Esta pessoa já não faz parte da conta."
 
 ## The record of a departure
