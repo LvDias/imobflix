@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
@@ -51,6 +51,16 @@ export function useEraseConversation() {
       // Already erased, in another tab for example: what the person asked for is done.
       if (!response.ok && response.status !== 404) throw new ApiError(response, error);
     },
-    onSettled: () => client.invalidateQueries({ queryKey: conversationsKey }),
+    // Leaves the list at once: reading it again may take long, or fail, and it is already erased.
+    onSuccess: (_, id) =>
+      client.setQueryData<InfiniteData<components["schemas"]["ConversationListResponse"]>>(
+        conversationsKey,
+        (list) =>
+          list && {
+            ...list,
+            pages: list.pages.map((page) => ({ ...page, data: page.data.filter((one) => one.id !== id) })),
+          },
+      ),
+    onSettled: () => void client.invalidateQueries({ queryKey: conversationsKey }),
   });
 }

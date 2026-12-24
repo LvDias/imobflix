@@ -83,6 +83,7 @@ async function openEntry() {
     <QueryClientProvider client={createQueryClient()}>
       <AssistantProvider>
         <AssistantEntry place="bar" />
+        <h1 tabIndex={-1}>Início</h1>
       </AssistantProvider>
       <Toaster />
     </QueryClientProvider>,
@@ -177,6 +178,18 @@ it("erases one by one, and the entry leaves only after the sheet closes", async 
   await waitFor(() => expect(screen.getByRole("heading", { name: "Suas conversas" })).toHaveFocus());
   await press("Fechar");
   await waitFor(() => expect(screen.queryByText("Ajuda com IA")).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Início" })).toHaveFocus());
+});
+
+it("takes the erased one off the list even when the list cannot be read again", async () => {
+  await openEntry();
+  await button("Conversa de 23/12/2026 14:05");
+  server.use(http.get(url, () => fail(500)));
+  await erase("Apagar conversa de 23/12/2026 14:05");
+  expect(await screen.findByText("Conversa apagada.")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText("Conversa de 23/12/2026 14:05")).not.toBeInTheDocument());
+  expect(await button("Conversa de 22/12/2026 14:05 Só leitura")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Suas conversas" })).toHaveFocus());
 });
 
 it("counts as erased what another tab already erased", async () => {
@@ -218,6 +231,38 @@ it("recovers from a list and a conversation that did not load", async () => {
   expect(await screen.findByText("Não foi possível carregar a conversa.")).toBeInTheDocument();
   await press("Tentar de novo");
   expect(await screen.findByText(/Quem ligar hoje/)).toBeInTheDocument();
+});
+
+it("lets read and erase before going on in the text, and accepts nothing by that", async () => {
+  assistant = { ...assistant, status: "on", accepted: false };
+  const accepted = vi.fn(() => new HttpResponse(null, { status: 204 }));
+  server.use(http.post("*/api/assistant/acceptances", accepted));
+  await openEntry();
+  expect(await screen.findByRole("heading", { name: "Antes de começar" })).toBeInTheDocument();
+  await press("Conversas");
+  const text = "Para perguntar, leia antes as informações da Ajuda com IA. Você já pode ler e apagar as suas conversas.";
+  expect(await screen.findByText(text)).toBeInTheDocument();
+  await press("Conversa de 23/12/2026 14:05");
+  expect(await screen.findByText(/Quem ligar hoje/)).toBeInTheDocument();
+  expect(screen.getByText(text)).toBeInTheDocument();
+  await press("Ler as informações");
+  expect(await screen.findByRole("heading", { name: "Antes de começar" })).toHaveFocus();
+  await press("Conversas");
+  await erase("Apagar conversa de 23/12/2026 14:05");
+  await waitFor(() => expect(screen.queryByText("Conversa de 23/12/2026 14:05")).not.toBeInTheDocument());
+  await erase("Apagar conversa de 22/12/2026 14:05");
+  expect(await screen.findByText("Nenhuma conversa guardada")).toBeInTheDocument();
+  await press("Voltar");
+  expect(await screen.findByRole("heading", { name: "Antes de começar" })).toHaveFocus();
+  expect(accepted).not.toHaveBeenCalled();
+});
+
+it("has no list to open before the first conversation", async () => {
+  assistant = { ...assistant, status: "on", accepted: false };
+  conversations = [];
+  await openEntry();
+  expect(await screen.findByRole("heading", { name: "Antes de começar" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Conversas" })).not.toBeInTheDocument();
 });
 
 it("has the conversations one step away while the chat is on", async () => {

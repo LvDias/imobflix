@@ -43,6 +43,12 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
   const [lastPathname, setLastPathname] = useState(pathname);
   const opener = useRef<HTMLElement>(null);
   const barRef = useRef<HTMLButtonElement>(null);
+  const closedRef = useRef(false);
+  const hasEntry = showsEntry(assistant);
+  useEffect(() => {
+    // Whoever erased their last conversation loses the entry right after the sheet gave the focus back to it.
+    if (!hasEntry && closedRef.current && document.activeElement === document.body) document.querySelector("h1")?.focus();
+  }, [hasEntry]);
   if (pathname !== lastPathname) {
     setLastPathname(pathname);
     setOpen(false);
@@ -57,8 +63,9 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (stopped) toast.warning(stopped);
   }, [stopped]);
-  // While it is stopped each person still reads and erases their own.
+  // Each person reads and erases their own also while it is stopped, or before going on in the text: only asking needs it.
   const shown = isOn ? conversation : (conversation ?? "");
+  const showChat = () => setConversation(null);
   const onSamePage = () => {
     if (pathname === settingsPath) setOpen(false);
   };
@@ -81,6 +88,7 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
             event.preventDefault();
             // The last conversation may have been erased, and the entry with it.
             void client.invalidateQueries({ queryKey: assistantKey });
+            closedRef.current = true;
             // A link of the sheet opened another page, which already has the focus.
             if (document.activeElement !== document.body) return;
             // The row of "Mais" is gone with its sheet: the button of the top bar does the same.
@@ -92,24 +100,29 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
               <SheetTitle>{name}</SheetTitle>
               <SheetDescription>Usa o Claude, da Anthropic.</SheetDescription>
             </div>
-            {assistant?.accepted && shown === null && (
+            {shown === null && (assistant?.accepted || assistant?.has_conversations) && (
               <Button variant="ghost" className="-mt-2 size-11" aria-label="Conversas" onClick={() => setConversation("")}>
                 <History aria-hidden />
               </Button>
             )}
           </SheetHeader>
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-6">
-            {!assistant ? null : isOn && !assistant.accepted ? (
+            {!assistant ? null : shown === null && !assistant.accepted ? (
               <FirstUse outdated={assistant.text_version !== assistantTextVersion} onSamePage={onSamePage} />
             ) : shown ? (
               <>
                 <BackButton onClick={() => setConversation("")} />
-                <ConversationView id={shown} assistant={assistant} onSamePage={onSamePage} />
+                <ConversationView id={shown} assistant={assistant} onSamePage={onSamePage} onReadText={showChat} />
               </>
             ) : shown === "" ? (
               <>
-                {isOn && <BackButton onClick={() => setConversation(null)} />}
-                <ConversationList assistant={assistant} onOpen={setConversation} onSamePage={onSamePage} />
+                {isOn && <BackButton onClick={showChat} />}
+                <ConversationList
+                  assistant={assistant}
+                  onOpen={setConversation}
+                  onSamePage={onSamePage}
+                  onReadText={showChat}
+                />
               </>
             ) : (
               <div ref={focusOnMount} tabIndex={-1}>
@@ -184,12 +197,14 @@ const places = {
   more: `w-full ${moreItemClass}`,
 };
 
+const showsEntry = (assistant: Assistant | null | undefined) =>
+  Boolean(assistant && (assistant.status === "on" || assistant.can_manage || assistant.has_conversations));
+
 export function AssistantEntry({ place }: { place: keyof typeof places }) {
   const { data: assistant } = useAssistant();
   const opener = useContext(OpenerContext);
-  if (!assistant || !opener) return null;
+  if (!assistant || !opener || !showsEntry(assistant)) return null;
   const isOn = assistant.status === "on";
-  if (!isOn && !assistant.can_manage && !assistant.has_conversations) return null;
 
   const content = (
     <>

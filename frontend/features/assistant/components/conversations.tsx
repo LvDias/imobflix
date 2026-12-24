@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { ArrowLeft, Info, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -50,8 +50,22 @@ function Notice({ children }: { children: React.ReactNode }) {
   );
 }
 
-function StoppedNotice({ assistant: { status, can_manage }, onSamePage }: { assistant: Assistant; onSamePage: () => void }) {
-  if (status === "on") return null;
+type NoticeProps = { assistant: Assistant; onSamePage: () => void; onReadText: () => void };
+
+function ReadOnlyNotice({ assistant: { status, accepted, can_manage }, onSamePage, onReadText }: NoticeProps) {
+  if (status === "on") {
+    if (accepted) return null;
+    return (
+      <Notice>
+        <p>
+          Para perguntar, leia antes as informações da Ajuda com IA. Você já pode ler e apagar as suas conversas.
+        </p>
+        <Button type="button" variant="outline" className="mt-2 h-11 md:h-9" onClick={onReadText}>
+          Ler as informações
+        </Button>
+      </Notice>
+    );
+  }
   if (status === "off") {
     return (
       <Notice>A Ajuda com IA está desligada nesta conta. Você ainda pode ler e apagar as suas conversas.</Notice>
@@ -89,15 +103,8 @@ function Failure({ children, retrying, onRetry }: { children: string; retrying: 
   );
 }
 
-export function ConversationList({
-  assistant,
-  onOpen,
-  onSamePage,
-}: {
-  assistant: Assistant;
-  onOpen: (id: string) => void;
-  onSamePage: () => void;
-}) {
+export function ConversationList({ onOpen, ...notice }: NoticeProps & { onOpen: (id: string) => void }) {
+  const { status, accepted } = notice.assistant;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const afterRedraw = useAfterRedraw();
@@ -122,12 +129,12 @@ export function ConversationList({
           As conversas ficam guardadas até você apagar. Ninguém mais da conta lê as suas conversas.
         </p>
       </div>
-      <StoppedNotice assistant={assistant} onSamePage={onSamePage} />
+      <ReadOnlyNotice {...notice} />
       {data ? (
         <>
           {data.length === 0 && (
             <p className="py-6 text-center text-sm">
-              {assistant.status === "on" ? "Nenhuma conversa ainda" : "Nenhuma conversa guardada"}
+              {status === "on" && accepted ? "Nenhuma conversa ainda" : "Nenhuma conversa guardada"}
             </p>
           )}
           <ul ref={listRef} className="divide-y empty:hidden">
@@ -181,6 +188,11 @@ function Loading({ children }: { children: string }) {
   );
 }
 
+// The sheet takes the focus of a row that leaves, so it moves on from there.
+function landOnHeading(row: HTMLElement | null, { current: heading }: HeadingRef) {
+  if (!row?.isConnected && heading && document.activeElement?.contains(heading)) heading.focus();
+}
+
 function Row({
   conversation,
   headingRef,
@@ -192,16 +204,18 @@ function Row({
 }) {
   const rowRef = useRef<HTMLLIElement>(null);
   const { isPending, mutateAsync } = useEraseConversation();
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    return () => {
+      setTimeout(landOnHeading, 0, row, headingRef);
+    };
+  }, [headingRef]);
   const { id, status } = conversation;
   const name = nameOf(conversation);
   const erase = async () => {
-    const row = rowRef.current;
     try {
       await mutateAsync(id);
       toast.success("Conversa apagada.");
-      // The sheet takes the focus of a row that leaves, so it moves on from there too.
-      const { activeElement } = document;
-      if (row?.contains(activeElement) || activeElement?.contains(headingRef.current)) headingRef.current?.focus();
     } catch (failure) {
       if (failure instanceof Error) toast.error(failureText(failure));
     }
@@ -245,15 +259,7 @@ function Row({
   );
 }
 
-export function ConversationView({
-  id,
-  assistant,
-  onSamePage,
-}: {
-  id: string;
-  assistant: Assistant;
-  onSamePage: () => void;
-}) {
+export function ConversationView({ id, ...notice }: NoticeProps & { id: string }) {
   const { data: conversation, isError, isFetching, refetch } = useConversation(id);
   if (conversation === undefined) {
     if (!isError) return <Loading>Carregando a conversa…</Loading>;
@@ -297,7 +303,7 @@ export function ConversationView({
       {read_only_reason ? (
         <Notice>{closedTexts[read_only_reason]}</Notice>
       ) : (
-        <StoppedNotice assistant={assistant} onSamePage={onSamePage} />
+        <ReadOnlyNotice {...notice} />
       )}
       <p className="text-xs text-muted-foreground">A IA pode errar. Confira antes de usar.</p>
     </div>
