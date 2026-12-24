@@ -3919,14 +3919,16 @@ export interface components {
             id: string;
             name: string;
         };
-        /** @description version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone */
+        /** @description version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals and contestable_deals bring the first 100: held.deals and contestable_total count all */
         DeparturePreviewDto: {
             attended_by_colleagues: number;
             contestable_deals: components["schemas"]["ContestableDealDto"][];
+            contestable_total: number;
             /** Format: date */
             documents_kept_until?: string | null;
             goes: components["schemas"]["DepartureAmountDto"];
             held: components["schemas"]["DepartureAmountDto"];
+            held_customers: components["schemas"]["HeldCustomerDto"][];
             held_deals: components["schemas"]["HeldDealDto"][];
             /** Format: date */
             held_until?: string | null;
@@ -4386,13 +4388,20 @@ export interface components {
         HealthResponse: {
             status: string;
         };
-        /** @description contact and property_title are null when the reader cannot see them. other_deals leave the agency now too, and arrive with the customer */
+        /** @description A held customer with other deals the reader opens: these leave the agency now too, and arrive with the customer. The first 100 customers and the first 20 deals of each */
+        HeldCustomerDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            other_deals: components["schemas"]["OtherDealDto"][];
+            other_deals_total: number;
+        };
+        /** @description contact and property_title are null when the reader cannot see them */
         HeldDealDto: {
             contact?: components["schemas"]["DepartureContactDto"] | null;
             customer_is_mine: boolean;
             /** Format: uuid */
             id: string;
-            other_deals: components["schemas"]["OtherDealDto"][];
             property_title?: string | null;
             reasons: components["schemas"]["HeldReasonDto"][];
         };

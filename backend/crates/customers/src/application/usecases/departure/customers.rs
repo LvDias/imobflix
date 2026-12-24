@@ -19,7 +19,7 @@ pub enum DepartureGroup {
 pub struct DepartureCustomer {
     pub id: Uuid,
     pub name: String,
-    /// The deals that have the same end as the customer.
+    /// The deals the reader opens that have the same end as the customer.
     pub deals: usize,
     pub closed_deals: Vec<(Option<String>, Date)>,
 }
@@ -91,7 +91,9 @@ fn customer(plan: &Plan, group: DepartureGroup, contact: &DepartureContact) -> D
             .deals
             .iter()
             .filter(|(deal, fate)| {
-                *fate == fate_of_the_group && deal.main_contact_id == Some(contact.id)
+                deal.is_seen
+                    && *fate == fate_of_the_group
+                    && deal.main_contact_id == Some(contact.id)
             })
             .count(),
         closed_deals: plan

@@ -22064,7 +22064,7 @@
       },
       "DeparturePreviewDto": {
         "type": "object",
-        "description": "version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone",
+        "description": "version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals and contestable_deals bring the first 100: held.deals and contestable_total count all",
         "required": [
           "version",
           "goes",
@@ -22073,7 +22073,9 @@
           "attended_by_colleagues",
           "removed_customers",
           "held_deals",
-          "contestable_deals"
+          "held_customers",
+          "contestable_deals",
+          "contestable_total"
         ],
         "properties": {
           "attended_by_colleagues": {
@@ -22085,6 +22087,10 @@
             "items": {
               "$ref": "#/components/schemas/ContestableDealDto"
             }
+          },
+          "contestable_total": {
+            "type": "integer",
+            "minimum": 0
           },
           "documents_kept_until": {
             "type": [
@@ -22098,6 +22104,12 @@
           },
           "held": {
             "$ref": "#/components/schemas/DepartureAmountDto"
+          },
+          "held_customers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeldCustomerDto"
+            }
           },
           "held_deals": {
             "type": "array",
@@ -23932,14 +23944,42 @@
           }
         }
       },
+      "HeldCustomerDto": {
+        "type": "object",
+        "description": "A held customer with other deals the reader opens: these leave the agency now too, and arrive with the customer. The first 100 customers and the first 20 deals of each",
+        "required": [
+          "id",
+          "name",
+          "other_deals",
+          "other_deals_total"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "other_deals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OtherDealDto"
+            }
+          },
+          "other_deals_total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "HeldDealDto": {
         "type": "object",
-        "description": "contact and property_title are null when the reader cannot see them. other_deals leave the agency now too, and arrive with the customer",
+        "description": "contact and property_title are null when the reader cannot see them",
         "required": [
           "id",
           "customer_is_mine",
-          "reasons",
-          "other_deals"
+          "reasons"
         ],
         "properties": {
           "contact": {
@@ -23958,12 +23998,6 @@
           "id": {
             "type": "string",
             "format": "uuid"
-          },
-          "other_deals": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/OtherDealDto"
-            }
           },
           "property_title": {
             "type": [

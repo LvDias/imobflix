@@ -9,7 +9,7 @@ use crate::application::usecases::departure::customer::{
 };
 use crate::application::usecases::departure::customers::ListDepartureCustomersResponse;
 use crate::application::usecases::departure::preview::{
-    Amount, ContestableDeal, DealShown, HeldDeal, PreviewDepartureResponse,
+    Amount, ContestableDeal, DealShown, HeldCustomer, HeldDeal, PreviewDepartureResponse,
 };
 use crate::infra::http::options::{
     ContestReasonDto, DataBlockDto, DepartureGroupDto, DocumentKindDto, HoldEndDto, HoldReasonDto,
@@ -41,7 +41,7 @@ pub struct DeparturePreviewResponse {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone"
+    description = "version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals and contestable_deals bring the first 100: held.deals and contestable_total count all"
 )]
 struct DeparturePreviewDto {
     version: String,
@@ -59,7 +59,9 @@ struct DeparturePreviewDto {
     attended_by_colleagues: usize,
     removed_customers: usize,
     held_deals: Vec<HeldDealDto>,
+    held_customers: Vec<HeldCustomerDto>,
     contestable_deals: Vec<ContestableDealDto>,
+    contestable_total: usize,
     ownership_reviews: Option<DepartureReviewsDto>,
 }
 
@@ -88,16 +90,24 @@ struct DepartureContactDto {
 }
 
 #[derive(Serialize, ToSchema)]
-#[schema(
-    description = "contact and property_title are null when the reader cannot see them. other_deals leave the agency now too, and arrive with the customer"
-)]
+#[schema(description = "contact and property_title are null when the reader cannot see them")]
 struct HeldDealDto {
     id: Uuid,
     property_title: Option<String>,
     contact: Option<DepartureContactDto>,
     customer_is_mine: bool,
     reasons: Vec<HeldReasonDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "A held customer with other deals the reader opens: these leave the agency now too, and arrive with the customer. The first 100 customers and the first 20 deals of each"
+)]
+struct HeldCustomerDto {
+    id: Uuid,
+    name: String,
     other_deals: Vec<OtherDealDto>,
+    other_deals_total: usize,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -161,6 +171,15 @@ impl From<HeldDeal> for HeldDealDto {
                     ended_as: reason.ended.map(|(_, how)| how.into()),
                 })
                 .collect(),
+        }
+    }
+}
+
+impl From<HeldCustomer> for HeldCustomerDto {
+    fn from(held: HeldCustomer) -> Self {
+        Self {
+            id: held.id,
+            name: held.name,
             other_deals: held
                 .other_deals
                 .into_iter()
@@ -169,6 +188,7 @@ impl From<HeldDeal> for HeldDealDto {
                     property_title: deal.property_title,
                 })
                 .collect(),
+            other_deals_total: held.other_deals_total,
         }
     }
 }
@@ -208,6 +228,8 @@ impl From<PreviewDepartureResponse> for DeparturePreviewResponse {
                 attended_by_colleagues: preview.attended_by_colleagues,
                 removed_customers: preview.removed_customers,
                 held_deals: preview.held_deals.into_iter().map(Into::into).collect(),
+                held_customers: preview.held_customers.into_iter().map(Into::into).collect(),
+                contestable_total: preview.contestable_total,
                 contestable_deals: preview
                     .contestable_deals
                     .into_iter()

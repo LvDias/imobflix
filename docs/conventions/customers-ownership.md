@@ -138,4 +138,6 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - One `REPEATABLE READ` transaction reads everything. `version` is a hash of it, with the day and the days accepted.
 - `held_until` counts from the rule this person accepted, never from the one the agency has now.
 - The person is never told what they could not already see: a deal they do not open has no title, and what stays without them seeing it is left out.
+- Without `customer:read_all`, a deal the person does not open is not counted nor listed among those that go: a count would already say that a colleague has a deal with their customer.
+- The lists have limits (100 deals held, 100 to contest, 100 held customers with 20 other deals each) and come with the total. The other deals of a held customer come once per customer, never once per held deal.
 - The owner has no departure (403). Owner and admin see the summary of someone else, not the customers one by one.
