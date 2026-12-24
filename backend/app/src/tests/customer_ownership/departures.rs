@@ -1419,3 +1419,94 @@ async fn a_broker_who_tries_to_end_a_colleague_waits_for_nothing(pool: PgPool) {
         "{refused:?}"
     );
 }
+
+#[sqlx::test(migrations = false)]
+async fn who_leaves_has_their_pending_invitations_cancelled_and_nobody_elses(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let emails = Arc::new(InMemoryEmailGateway::default());
+    let router = router_with(
+        app.clone(),
+        emails.clone(),
+        Arc::new(InMemoryWhatsAppGateway::default()),
+    );
+    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    sqlx::query("UPDATE auth.workspaces SET hold_days = 90 WHERE id = $1")
+        .bind(workspace_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let bia_id = member_of(&pool, &bia).await;
+    let of_ana = ana.sign_in(&router).await;
+    let uri = format!("/api/members/{bia_id}");
+    let (status, answer) = call(&router, &of_ana, "PATCH", &uri, json!({ "role": "admin" })).await;
+    assert_eq!(status, 200, "{answer}");
+    let of_bia = bia.sign_in(&router).await;
+    let davi = "davi@example.com";
+    let davi = Person::insert(&pool, davi, "+5562900000004", "52998224725", "owner").await;
+    let eva = "eva@example.com";
+    let eva = Person::insert(&pool, eva, "+5562900000005", "11144477735", "owner").await;
+    let invite = async |session: &str, person: &Person| {
+        let body = json!({ "email": person.email, "role": "broker" });
+        let id = create(&router, session, "/api/invitations", body).await;
+        let sent = emails.sent().pop().unwrap();
+        assert_eq!(sent.to, person.email);
+        let link = sent.text.split_once("#token=").unwrap().1;
+        (id, link.split_whitespace().next().unwrap().to_owned())
+    };
+    let by_bia = invite(&of_bia, &davi).await;
+    let by_ana = invite(&of_ana, &eva).await;
+
+    let mine = preview(&router, &of_bia, "").await;
+    leave(&app, workspace_id, &bia, bia_id, version(&mine))
+        .await
+        .unwrap();
+
+    let cancelled: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM auth.invitations WHERE deleted_at IS NOT NULL")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(cancelled, [by_bia.0]);
+    dispatch_all(&pool).await;
+    let audited: Vec<(Uuid, Uuid, Value)> = sqlx::query_as(
+        "SELECT entity_id, actor_id, changes FROM audit.records \
+         WHERE entity = 'invitation' AND action = 'deleted'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(audited.len(), 1, "{audited:?}");
+    let (invitation, author, changes) = &audited[0];
+    assert_eq!((*invitation, *author), (by_bia.0, bia.user_id));
+    assert_eq!(changes["role"], "broker");
+    assert!(!changes.to_string().contains(davi.email), "{changes}");
+
+    let accept = async |person: &Person, (id, token): &(Uuid, String)| {
+        let session = person.sign_in(&router).await;
+        let cookies = format!("{session}; __Host-invitation={token}");
+        let rule = json!({ "accepted": true, "text_version": 1, "hold_days": 90 });
+        let body = json!({ "invitation_id": id, "rule": rule });
+        call(
+            &router,
+            &cookies,
+            "POST",
+            "/api/opened-invitation/accept",
+            body,
+        )
+        .await
+    };
+    let (status, answer) = accept(&davi, &by_bia).await;
+    assert_eq!(status, 404, "{answer}");
+    let (status, answer) = accept(&eva, &by_ana).await;
+    assert_eq!(status, 200, "{answer}");
+    let joined: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT user_id FROM auth.members \
+         WHERE workspace_id = $1 AND user_id = ANY($2) AND deleted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(vec![davi.user_id, eva.user_id])
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(joined, [eva.user_id]);
+}

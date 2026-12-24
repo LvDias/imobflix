@@ -16,7 +16,13 @@ pub(super) fn api(pool: &PgPool) -> Router {
     let (auth, customers) = contexts(pool);
     Router::new().nest(
         "/api",
-        http::closed_api(pool.clone(), &auth, customers, assistant_on()),
+        http::closed_api(
+            pool.clone(),
+            &auth,
+            customers,
+            assistant_on(),
+            UploadLimits::default(),
+        ),
     )
 }
 
