@@ -4,8 +4,14 @@ import { useLeavingSheet } from "./form-sheet";
 import { lastingNotice } from "./lasting-notice";
 import { leftBeforeSaved } from "./messages";
 
-// One for every form: the sheet may come back closed, and saving in the next one takes the notice away.
-const noticeId = "left-before-saved";
+// One notice for every form: the sheet may come back closed, and saving in the next one takes the notice away.
+// Each has an id of its own: sonner removes a dismissed one later, by the id, and would take a new one with it.
+let notice: string | number | undefined;
+
+function dismissNotice() {
+  if (notice !== undefined) toast.dismiss(notice);
+  notice = undefined;
+}
 
 // For "Salvar" clicked while a list the form needs still loads. `wait` keeps the click, which submits the form again when
 // the list arrives or fails. Spread `giveUpProps` on the form: changing something, or starting to leave, drops the click.
@@ -24,7 +30,8 @@ export function useLateSubmit(form: React.RefObject<HTMLFormElement | null>, arr
   }
   function sayUnsaved() {
     if (window.location.pathname === path.current) return;
-    toast.warning(leftBeforeSaved, { ...lastingNotice, id: noticeId });
+    dismissNotice();
+    notice = toast.warning(leftBeforeSaved, lastingNotice);
   }
   useEffect(() => {
     shown.current = true;
@@ -62,7 +69,7 @@ export function useLateSubmit(form: React.RefObject<HTMLFormElement | null>, arr
       onClick: ({ target }: React.MouseEvent) => {
         const button = target instanceof Element ? target.closest("button") : null;
         if (button?.type === "button") giveUp();
-        else if (button) toast.dismiss(noticeId);
+        else if (button) dismissNotice();
       },
     },
   };

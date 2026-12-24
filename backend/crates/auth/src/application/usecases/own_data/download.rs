@@ -5,6 +5,7 @@ use time::OffsetDateTime;
 
 use super::file::{self, Images, StoredImage};
 use super::held_until;
+use crate::application::copy_slots::{CopySlot, CopySlots};
 use crate::application::current_password::CurrentPasswordCheck;
 use crate::application::rate_limiter::RateLimiter;
 use crate::application::repositories::traits::{
@@ -22,6 +23,11 @@ pub struct DownloadOwnDataRequest {
     pub ip_subject: String,
 }
 
+pub struct OwnDataCopy {
+    pub archive: Vec<u8>,
+    pub slot: CopySlot,
+}
+
 pub struct DownloadOwnDataUseCase {
     pub user_repository: Arc<dyn UserRepository>,
     pub two_factor_repository: Arc<dyn TwoFactorRepository>,
@@ -32,6 +38,7 @@ pub struct DownloadOwnDataUseCase {
     pub codes: TwoFactorCodes,
     pub rate_limiter: Arc<RateLimiter>,
     pub copies_per_user: RateLimit,
+    pub slots: Arc<CopySlots>,
 }
 
 impl DownloadOwnDataUseCase {
@@ -39,7 +46,7 @@ impl DownloadOwnDataUseCase {
         &self,
         signed_in: &SignedInUser,
         request: DownloadOwnDataRequest,
-    ) -> Result<Vec<u8>, UseCaseError> {
+    ) -> Result<OwnDataCopy, UseCaseError> {
         let user = self
             .user_repository
             .find_by_id(signed_in.user_id)
@@ -63,7 +70,7 @@ impl DownloadOwnDataUseCase {
         let Some(two_factor) = two_factor else {
             password?;
             return self
-                .copy(signed_in, &user, None, now)
+                .copy(signed_in, &user, None, &request.ip_subject, now)
                 .await?
                 .ok_or_else(CurrentPasswordCheck::wrong);
         };
@@ -79,7 +86,8 @@ impl DownloadOwnDataUseCase {
             .filter(|_| password_matches);
         let copy = match factor {
             Some(factor) => {
-                self.copy(signed_in, &user, Some((&two_factor, factor)), now)
+                let factor = Some((&two_factor, factor));
+                self.copy(signed_in, &user, factor, &request.ip_subject, now)
                     .await
             }
             None => Ok(None),
@@ -102,8 +110,10 @@ impl DownloadOwnDataUseCase {
         signed_in: &SignedInUser,
         user: &User,
         factor: Option<(&TwoFactor, SecondFactor)>,
+        ip_subject: &str,
         now: OffsetDateTime,
-    ) -> Result<Option<Vec<u8>>, UseCaseError> {
+    ) -> Result<Option<OwnDataCopy>, UseCaseError> {
+        let slot = self.slots.take(user.id(), ip_subject)?;
         let reservation = self
             .rate_limiter
             .reserve(&[(self.copies_per_user, &user.id().to_string())], now)
@@ -113,7 +123,7 @@ impl DownloadOwnDataUseCase {
         if !matches!(copy, Ok(Some(_))) {
             self.rate_limiter.release(reservation).await?;
         }
-        copy
+        Ok(copy?.map(|archive| OwnDataCopy { archive, slot }))
     }
 
     async fn build_and_record(

@@ -117,9 +117,11 @@ const cutInTheMiddle = () =>
     { headers: { "Content-Type": "application/zip" } },
   );
 const limit = "Você já baixou os seus dados hoje o número máximo de vezes. Tente de novo amanhã.";
+const busy = "Há muitos downloads agora. Tente de novo em alguns minutos.";
 it.each([
   ["a wrong password", wrongPassword, "Senha incorreta."],
   ["the fourth of the day", () => fail(429, "data_copy_limit", null, limit, 3600), limit],
+  ["too many copies open", () => fail(429, "data_copy_busy", null, busy, 60), busy],
   ["a server failure", () => fail(500), notReady],
   ["storage out of reach", () => fail(502, "external_service_error"), notReady],
   ["no connection", () => HttpResponse.error(), didNotArrive],
