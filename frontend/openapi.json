@@ -17322,6 +17322,97 @@
         }
       }
     },
+    "/api/properties/of-owner/{contact_id}": {
+      "get": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "listPropertiesOfOwner",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What this customer owns, in any status, the last changed first. Without the removed ones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The customer is not in this workspace or was removed; or properties are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/properties/places": {
       "get": {
         "tags": [
@@ -17765,6 +17856,156 @@
           },
           "422": {
             "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/properties/{id}/owners": {
+      "get": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "listPropertyOwners",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "By name. Everything else about an owner is in the customer's record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyOwnersResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "setPropertyOwners",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPropertyOwnersBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved, with the new version of the property",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyOwnersResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else saved the property first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field contact_ids: more than 10, repeated, or a customer that is not in this workspace or was removed",
             "content": {
               "application/json": {
                 "schema": {
@@ -27246,6 +27487,7 @@
           "repurchase",
           "action",
           "agency_list",
+          "capture",
           "site",
           "other"
         ]
@@ -29744,6 +29986,62 @@
           "description"
         ]
       },
+      "PropertyOwnerDto": {
+        "type": "object",
+        "description": "is_removed: the customer was taken out of the list of customers, and their page does not open",
+        "required": [
+          "contact_id",
+          "name",
+          "whatsapp",
+          "is_removed"
+        ],
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_removed": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "whatsapp": {
+            "type": "string",
+            "example": "+5562900000001"
+          }
+        }
+      },
+      "PropertyOwnersDto": {
+        "type": "object",
+        "required": [
+          "property_version",
+          "owners"
+        ],
+        "properties": {
+          "owners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PropertyOwnerDto"
+            }
+          },
+          "property_version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PropertyOwnersResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PropertyOwnersDto"
+          }
+        }
+      },
       "PropertyPlaceDto": {
         "type": "object",
         "required": [
@@ -29889,7 +30187,8 @@
           "features",
           "location",
           "description",
-          "private_notes"
+          "private_notes",
+          "owners"
         ]
       },
       "PropertyStatusDto": {
@@ -32247,6 +32546,27 @@
               "null"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "SetPropertyOwnersBody": {
+        "type": "object",
+        "description": "Every owner the property has after saving, at most 10. Each one is a customer already registered. version is the one of the property",
+        "required": [
+          "version",
+          "contact_ids"
+        ],
+        "properties": {
+          "contact_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

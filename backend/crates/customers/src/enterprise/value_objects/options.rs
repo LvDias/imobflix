@@ -47,6 +47,7 @@ options! {
         Repurchase = "repurchase",
         Action = "action",
         AgencyList = "agency_list",
+        Capture = "capture",
         Site = "site",
         Other = "other",
     }

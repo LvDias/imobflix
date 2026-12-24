@@ -1,4 +1,5 @@
 pub mod activities;
+mod contact_names;
 pub mod contacts;
 mod data_facts;
 mod deal_names;
@@ -36,6 +37,7 @@ mod scope;
 pub mod stages;
 mod targets;
 
+pub use contact_names::{NamedContact, contact_names, hold_contacts};
 pub use deal_names::{NamedDeal, deal_names};
 pub use erasure_closings::needs_answer_of;
 pub use postgres_activity_repository::PostgresActivityRepository;

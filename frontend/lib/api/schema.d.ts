@@ -2615,6 +2615,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/of-owner/{contact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertiesOfOwner"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/places": {
         parameters: {
             query?: never;
@@ -2672,6 +2688,22 @@ export interface paths {
         };
         get: operations["listPropertyHistory"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/owners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyOwners"];
+        put: operations["setPropertyOwners"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5068,7 +5100,7 @@ export interface components {
             data: components["schemas"]["LeadDto"];
         };
         /** @enum {string} */
-        LeadSourceDto: "organic" | "ad" | "repurchase" | "action" | "agency_list" | "site" | "other";
+        LeadSourceDto: "organic" | "ad" | "repurchase" | "action" | "agency_list" | "capture" | "site" | "other";
         /** @enum {string} */
         LegalBasisDto: "consent" | "pre_contract" | "legitimate_interest";
         /** @enum {string} */
@@ -5735,6 +5767,23 @@ export interface components {
         };
         /** @enum {string} */
         PropertyMissingDto: "price" | "area" | "bedrooms" | "address" | "description";
+        /** @description is_removed: the customer was taken out of the list of customers, and their page does not open */
+        PropertyOwnerDto: {
+            /** Format: uuid */
+            contact_id: string;
+            is_removed: boolean;
+            name: string;
+            /** @example +5562900000001 */
+            whatsapp: string;
+        };
+        PropertyOwnersDto: {
+            owners: components["schemas"]["PropertyOwnerDto"][];
+            /** Format: int64 */
+            property_version: number;
+        };
+        PropertyOwnersResponse: {
+            data: components["schemas"]["PropertyOwnersDto"];
+        };
         PropertyPlaceDto: {
             city: string;
             districts: string[];
@@ -5770,7 +5819,7 @@ export interface components {
             data: components["schemas"]["PropertyDto"];
         };
         /** @enum {string} */
-        PropertySectionDto: "purpose_and_title" | "prices" | "features" | "location" | "description" | "private_notes";
+        PropertySectionDto: "purpose_and_title" | "prices" | "features" | "location" | "description" | "private_notes" | "owners";
         /** @enum {string} */
         PropertyStatusDto: "available" | "reserved" | "sold" | "rented" | "off_market";
         PropertySummaryDto: {
@@ -6387,6 +6436,12 @@ export interface components {
             amount: number;
             /** Format: int32 */
             version?: number | null;
+        };
+        /** @description Every owner the property has after saving, at most 10. Each one is a customer already registered. version is the one of the property */
+        SetPropertyOwnersBody: {
+            contact_ids: string[];
+            /** Format: int64 */
+            version: number;
         };
         SetPropertyStatusBody: {
             status: components["schemas"]["PropertyStatusDto"];
@@ -20221,6 +20276,67 @@ export interface operations {
             };
         };
     };
+    listPropertiesOfOwner: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                contact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What this customer owns, in any status, the last changed first. Without the removed ones */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The customer is not in this workspace or was removed; or properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listPropertyPlaces: {
         parameters: {
             query?: never;
@@ -20565,6 +20681,126 @@ export interface operations {
                 };
             };
             /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyOwners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description By name. Everything else about an owner is in the customer's record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyOwnersResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setPropertyOwners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPropertyOwnersBody"];
+            };
+        };
+        responses: {
+            /** @description Saved, with the new version of the property */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyOwnersResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else saved the property first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field contact_ids: more than 10, repeated, or a customer that is not in this workspace or was removed */
             422: {
                 headers: {
                     [name: string]: unknown;

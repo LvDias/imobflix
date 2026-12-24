@@ -296,7 +296,7 @@ CALL pg_temp.replace_rows('assistant.conversation_records', 'w.conversation_id I
 -- Every call, also of an account that was lost: the general ceiling adds them all.
 CALL pg_temp.replace_rows('assistant.model_calls');
 
--- Properties: the removed ones as they are now, with their history, and what was emptied. A code is never given twice.
+-- Properties: the removed ones as they are now, with their history, what was emptied, and who owns each one. A code is never given twice.
 DO $$ BEGIN
     IF to_regclass('properties.properties') IS NOT NULL AND to_regclass('was_properties.properties') IS NOT NULL THEN
         CALL pg_temp.copy_rows('properties.properties', '{workspace_id,action_id,code_number}', 'w.deleted_at IS NOT NULL');
@@ -308,6 +308,10 @@ DO $$ BEGIN
         INSERT INTO properties.history
         SELECT w.* FROM was_properties.history w JOIN was_properties.properties o ON o.id = w.property_id AND o.deleted_at IS NOT NULL
           JOIN properties.properties p ON p.id = o.id ON CONFLICT DO NOTHING;
+        IF to_regclass('properties.owners') IS NOT NULL THEN
+            CALL pg_temp.replace_rows('properties.owners', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)
+                AND EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.contact_id)');
+        END IF;
         INSERT INTO properties.code_counters AS t (workspace_id, last_number)
         SELECT w.workspace_id, w.last_number FROM was_properties.code_counters w JOIN auth.workspaces a ON a.id = w.workspace_id
             ON CONFLICT (workspace_id) DO UPDATE SET last_number = greatest(t.last_number, excluded.last_number);

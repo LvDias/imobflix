@@ -140,19 +140,30 @@ async fn record_event(
     if kind == HistoryKind::Updated && sections.is_empty() {
         return Ok(());
     }
-    let status =
-        |of: &Property| (kind == HistoryKind::StatusChanged).then(|| of.record().status.as_str());
+    let statuses = (kind == HistoryKind::StatusChanged)
+        .then(|| [before, after].map(|property| property.record().status));
+    insert_event(conn, kind, statuses, &sections, after.record(), member_id).await
+}
+
+pub(super) async fn insert_event(
+    conn: &mut PgConnection,
+    kind: HistoryKind,
+    statuses: Option<[Status; 2]>,
+    sections: &[Section],
+    property: &PropertyRecord,
+    member_id: Uuid,
+) -> Result<(), UseCaseError> {
     sqlx::query(
         "INSERT INTO properties.history (id, workspace_id, property_id, kind, from_status, \
          to_status, sections, changed_by_member_id, changed_at) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())",
     )
     .bind(Uuid::now_v7())
-    .bind(after.record().workspace_id)
-    .bind(after.record().id)
+    .bind(property.workspace_id)
+    .bind(property.id)
     .bind(kind.as_str())
-    .bind(status(before))
-    .bind(status(after))
+    .bind(statuses.map(|[from, _]| from.as_str()))
+    .bind(statuses.map(|[_, to]| to.as_str()))
     .bind(
         sections
             .iter()

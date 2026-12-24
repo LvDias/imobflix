@@ -11,8 +11,8 @@ pub use application::usecases::owner_notice::send_emails::SendOwnerNoticeEmailsU
 pub use context::CustomersContext;
 pub use infra::database::departure::{Leaving, depart, hold_for_departure};
 pub use infra::database::{
-    AccountManagers, LastAnonymized, NamedDeal, RecordIds, RecordLock, deal_names, lock_records,
-    needs_answer_of, records_seen,
+    AccountManagers, LastAnonymized, NamedContact, NamedDeal, RecordIds, RecordLock, contact_names,
+    deal_names, hold_contacts, lock_records, needs_answer_of, records_seen,
 };
 pub use infra::http::{ApiDoc, router};
 pub use infra::jobs::{

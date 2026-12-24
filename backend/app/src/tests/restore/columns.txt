@@ -86,5 +86,6 @@ finance.transfers: created_at id workspace_id
 kernel.outbox: attempts event_type failed_at id last_error next_attempt_at occurred_at payload processed_at workspace_id
 properties.code_counters: last_number workspace_id
 properties.history: changed_at changed_by_member_id from_status id kind property_id sections to_status workspace_id
+properties.owners: contact_id linked_at linked_by_member_id property_id workspace_id
 properties.price_changes: changed_at changed_by_member_id from_cents id kind property_id to_cents workspace_id
 properties.properties: accepts_exchange accepts_financing action_id available_from bathrooms bedrooms block built_in category city code_number complement condominium_fee_cents condominium_name created_at deleted_at description district floor floors furnished guarantees id parking_spaces private_area private_bathroom private_notes property_tax_cents property_tax_period purpose reference_points registered_by_member_id removed_by_member_id rent_cents rooms sale_price_cents search_text state status street street_number suites title title_is_manual total_area unit updated_at version workspace_id zip_code

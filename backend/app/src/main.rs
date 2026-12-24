@@ -21,6 +21,7 @@ mod owner_notice_mailer;
 mod passwords;
 mod personal_books;
 mod property_members;
+mod property_owners;
 mod storage;
 mod terms_routes;
 mod uploads;

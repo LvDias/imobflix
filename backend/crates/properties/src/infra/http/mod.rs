@@ -1,4 +1,5 @@
 mod options;
+mod owner;
 mod property;
 
 use axum::Router;
@@ -14,12 +15,15 @@ pub struct ApiDoc;
 
 impl OpenApi for ApiDoc {
     fn openapi() -> utoipa::openapi::OpenApi {
-        property::ApiDoc::openapi()
+        let mut doc = property::ApiDoc::openapi();
+        doc.merge(owner::ApiDoc::openapi());
+        doc
     }
 }
 
 pub fn router(context: &PropertiesContext) -> Router {
-    property::router(context).layer(middleware::from_fn(hide_from_agencies))
+    let routes = property::router(context).merge(owner::router(context));
+    routes.layer(middleware::from_fn(hide_from_agencies))
 }
 
 async fn hide_from_agencies(

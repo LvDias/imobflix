@@ -23,6 +23,7 @@ use crate::deals::CustomersDealDirectory;
 use crate::finance_members::AuthFinanceMembers;
 use crate::personal_books::AssistantPersonalBooks;
 use crate::property_members::AuthPropertyMembers;
+use crate::property_owners::CustomersAsOwners;
 use crate::terms_routes;
 use crate::uploads::{self, UploadLimits};
 
@@ -105,10 +106,15 @@ fn routes(
         }),
     };
     let properties = match auth.properties_enabled() {
-        true => properties::router(&PropertiesContext {
-            pool: pool.clone(),
-            members: Arc::new(AuthPropertyMembers(auth.clone())),
-        }),
+        true => {
+            let owners = Arc::new(CustomersAsOwners { pool: pool.clone() });
+            properties::router(&PropertiesContext {
+                pool: pool.clone(),
+                members: Arc::new(AuthPropertyMembers(auth.clone())),
+                owners: owners.clone(),
+                owner_lock: owners,
+            })
+        }
         false => Router::new(),
     };
     Router::new()

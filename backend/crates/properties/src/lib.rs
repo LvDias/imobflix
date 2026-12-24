@@ -3,8 +3,9 @@ mod context;
 mod enterprise;
 mod infra;
 
-pub use application::ports::{Member, MemberDirectory};
+pub use application::ports::{Member, MemberDirectory, OwnerContact, OwnerDirectory};
 pub use context::PropertiesContext;
+pub use infra::database::OwnerLock;
 pub use infra::http::{ApiDoc, router};
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {

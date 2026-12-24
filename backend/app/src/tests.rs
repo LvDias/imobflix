@@ -45,6 +45,7 @@ mod customer_privacy;
 mod old_data;
 mod person_record;
 mod properties;
+mod property_owners;
 mod restore;
 mod site_forms;
 mod terms;

@@ -7,9 +7,24 @@ use tower::ServiceExt;
 
 use super::*;
 use crate::application::ports::Member;
-use crate::application::ports::fakes::InMemoryMemberDirectory;
+use crate::application::ports::fakes::{InMemoryMemberDirectory, InMemoryOwnerDirectory};
 use crate::application::usecases::property::{MANAGE, READ, WRITE};
+use crate::infra::database::OwnerLock;
 use crate::test_support::{actor, migrated};
+
+struct NoCustomers;
+
+#[async_trait::async_trait]
+impl OwnerLock for NoCustomers {
+    async fn hold(
+        &self,
+        _: &mut sqlx::PgConnection,
+        _: &Actor,
+        _: &[Uuid],
+    ) -> Result<(), UseCaseError> {
+        Err(UseCaseError::NotFound("contact"))
+    }
+}
 
 struct Api {
     router: Router,
@@ -23,6 +38,8 @@ impl Api {
         let router = crate::router(&PropertiesContext {
             pool: pool.clone(),
             members: members.clone(),
+            owners: Arc::new(InMemoryOwnerDirectory::default()),
+            owner_lock: Arc::new(NoCustomers),
         });
         Self { router, members }
     }

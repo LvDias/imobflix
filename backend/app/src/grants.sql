@@ -121,3 +121,4 @@ GRANT SELECT, INSERT ON
     properties.price_changes,
     properties.history
     TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (contact_id), DELETE ON properties.owners TO imobflix_app;

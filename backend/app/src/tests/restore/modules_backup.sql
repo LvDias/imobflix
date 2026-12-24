@@ -17,6 +17,7 @@ INSERT INTO properties.properties (id, workspace_id, action_id, code_number, reg
     sale_price_cents, guarantees, state, city, district, street, reference_points, private_notes, version, created_at, updated_at)
 SELECT id('i', n), id('a', 1), id('ia', n), n, id('m', 3), 'sale', 'house', 'available', 'old', true,
        100, '{}', 'GO', 'Cidade', 'Bairro', 'old', '{}', 'old', 1, now(), now() FROM generate_series(1, 3) n;
+INSERT INTO properties.owners SELECT id('a', 1), id('i', n), id('c', 5), id('m', 3), '2026-01-01T12:00Z' FROM generate_series(1, 2) n;
 INSERT INTO properties.price_changes
 SELECT id('ip', n), id('a', 1), id('i', n), 'sale', NULL, 100, id('m', 3), '2026-01-01T12:00Z' FROM generate_series(1, 3) n;
 INSERT INTO properties.history

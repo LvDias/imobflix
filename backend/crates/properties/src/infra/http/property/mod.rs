@@ -1,4 +1,4 @@
-mod dto;
+pub mod dto;
 #[cfg(test)]
 mod tests;
 
@@ -82,11 +82,15 @@ struct PropertyState {
     restore: Arc<RestorePropertyUseCase>,
 }
 
-pub fn router(context: &PropertiesContext) -> Router {
-    let desk = PropertyDesk::new(
+pub fn desk(context: &PropertiesContext) -> PropertyDesk {
+    PropertyDesk::new(
         Arc::new(PostgresPropertyRepository::new(context.pool.clone())),
         context.members.clone(),
-    );
+    )
+}
+
+pub fn router(context: &PropertiesContext) -> Router {
+    let desk = desk(context);
     let state = PropertyState {
         list: Arc::new(ListPropertiesUseCase::new(desk.clone())),
         register: Arc::new(RegisterPropertyUseCase::new(desk.clone())),
@@ -122,12 +126,12 @@ pub fn router(context: &PropertiesContext) -> Router {
         .with_state(state)
 }
 
-fn property_id(id: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, UseCaseError> {
+pub fn property_id(id: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, UseCaseError> {
     id.map(|Path(id)| id)
         .map_err(|_| UseCaseError::NotFound("property"))
 }
 
-fn page(
+pub fn page(
     query: Result<Query<PropertyPageQuery>, QueryRejection>,
 ) -> Result<PageRequest, UseCaseError> {
     let Query(query) = query?;
