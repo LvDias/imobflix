@@ -689,15 +689,20 @@ async fn a_customer_who_left_is_named_only_in_a_closed_deal_and_to_who_sees_all(
         "action": "Ligar", "due_on": "2027-01-10", "assignee_id": caio_id, "contact_id": gone, "deal_id": open,
     });
     create(&router, &of_ana, "/api/follow-ups", task).await;
+    let mut leads = Vec::new();
     for deal in [closed, open] {
+        let id = Uuid::now_v7();
+        leads.push(id);
         sqlx::query(
-            "WITH file AS (INSERT INTO customers.contact_documents (id, workspace_id, contact_id, deal_id, kind, \
+            "WITH form AS (INSERT INTO customers.activities (id, workspace_id, contact_id, deal_id, kind, body, \
+             details, occurred_at, created_at, updated_at) VALUES ($1, $2, $3, $4, 'site_form', 'Recado de quem foi', \
+             '{\"form\": {\"form_name\": \"Contato\"}}', now(), now(), now())), file AS (INSERT INTO customers.contact_documents (id, workspace_id, contact_id, deal_id, kind, \
              file_name, storage_key, content_type, size_bytes, created_at, updated_at) \
              VALUES ($1, $2, $3, $4, 'cpf', 'cpf.pdf', 'contact-documents/' || $1::text, 'application/pdf', 1, now(), now())) \
              INSERT INTO customers.leads (id, workspace_id, contact_id, deal_id, intent, message, received_at, created_at, updated_at) \
              VALUES ($1, $2, $3, $4, 'buy', 'Recado de quem foi', now(), now(), now())",
         )
-        .bind(Uuid::now_v7())
+        .bind(id)
         .bind(workspace_id)
         .bind(gone)
         .bind(deal)
@@ -712,6 +717,15 @@ async fn a_customer_who_left_is_named_only_in_a_closed_deal_and_to_who_sees_all(
         .unwrap();
     let left = "SELECT name FROM customers.contacts WHERE transferred_at IS NOT NULL";
     assert_eq!(text(&pool, left).await, GONE);
+
+    let uri = format!("/api/contacts/{stays}/timeline");
+    let (status, other) = get_as(&router, &of_ana, &uri).await;
+    assert_eq!(status, 200, "{other}");
+    let other = other.to_string();
+    assert!(
+        other.contains("Contato") && !other.contains("Recado"),
+        "{other}"
+    );
 
     for (person, session, sees_all) in [(&ana, &of_ana, true), (&caio, &of_caio, false)] {
         for (deal, is_named) in [(closed, sees_all), (open, false)] {
@@ -735,11 +749,23 @@ async fn a_customer_who_left_is_named_only_in_a_closed_deal_and_to_who_sees_all(
                 let (status, read) = get_as(&router, session, &uri).await;
                 assert_eq!(status, 200, "{uri} {read}");
                 assert!(is_named || !read.to_string().contains(GONE), "{uri} {read}");
+                if uri.contains("timeline") {
+                    let read = read.to_string();
+                    assert!(read.contains("Contato"), "{read}");
+                    assert_eq!(read.contains("Recado de quem foi"), is_named, "{read}");
+                }
                 if uri.contains("documents") {
                     let files = read["data"].as_array().unwrap();
                     assert_eq!(files.len(), usize::from(is_named), "{uri} {read}");
                 }
             }
+        }
+
+        for lead in &leads {
+            let body = json!({ "version": 1, "message": "x" });
+            let uri = format!("/api/leads/{lead}");
+            let (status, _) = call(&router, session, "PATCH", &uri, body).await;
+            assert_eq!(status, 404);
         }
 
         let (_, board) = get_as(&router, session, "/api/deals").await;
