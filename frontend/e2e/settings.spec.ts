@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { allowClipboard } from "./clipboard";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -202,14 +203,16 @@ test("the link of the label picker lands on the labels", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Etiquetas", exact: true })).toBeInViewport();
 });
 
-const siteUrl = "https://www.sitedeexemplo.com.br/contato";
+// http, as the Imobflix of these tests: from an https page, WebKit sends nothing to an http address, not even localhost.
+const siteOrigin = "http://www.sitedeexemplo.com.br";
+const siteUrl = `${siteOrigin}/contato`;
 
 const once = (html: string) => html;
 const withoutScript = (html: string) => html.replace(/<script>[^]*<\/script>/, "");
 const twice = (html: string) => `${html}\n${html}`;
 
 async function pasteIntoSite(page: Page, form: string, paste = once, headers: Record<string, string> = {}) {
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await allowClipboard(page.context());
   await serve(page);
   await open(page, "formularios", 1280);
   await button(page, `Ver código ${form}`).click();
@@ -229,7 +232,7 @@ async function pasteIntoSite(page: Page, form: string, paste = once, headers: Re
       json: { data: { received: true } },
     });
   });
-  await site.route("https://www.sitedeexemplo.com.br/**", (route) =>
+  await site.route(`${siteOrigin}/**`, (route) =>
     route.fulfill({
       contentType: "text/html; charset=utf-8",
       headers,
@@ -276,7 +279,7 @@ test("the exact code works on another origin: labels, consent, retry and answers
   await expect(consent).not.toBeChecked();
 
   expect(sent[0].url).toBe(`${baseURL}/api/public/lead-forms/${siteForm.key}/leads`);
-  expect(sent[0].origin).toBe("https://www.sitedeexemplo.com.br");
+  expect(sent[0].origin).toBe(siteOrigin);
   expect(sent[0].cookie).toBeUndefined();
   expect(sent[0].body).toEqual({
     submission_id: expect.stringMatching(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/),
