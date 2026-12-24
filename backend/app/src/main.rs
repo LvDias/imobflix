@@ -130,6 +130,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         deal_stopped_after_days: 7,
         storage,
         site_form_limits: SiteFormLimits::default(),
+        departures: config.departures,
     };
     tokio::spawn(auth::send_notices(auth.clone()));
     tokio::spawn(auth::announce_terms(auth.clone()));
@@ -144,7 +145,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
     tokio::spawn(customers::deliver_packages(
         customers.clone(),
         waiting_mailer.clone(),
-        config.departures,
     ));
     tokio::spawn(customers::follow_departures(
         customers.clone(),

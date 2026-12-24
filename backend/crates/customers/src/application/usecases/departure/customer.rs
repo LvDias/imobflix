@@ -33,21 +33,25 @@ pub struct GetDepartureCustomerResponse {
     pub goes: Vec<GoingItem>,
     pub stays: Vec<(DepartureItem, StayReason)>,
     pub has_mixed_deal: bool,
+    pub agency_copy_days: Option<i64>,
 }
 
 pub struct GetDepartureCustomerUseCase {
     departure_repository: Arc<dyn DepartureRepository>,
     members: Arc<dyn MemberDirectory>,
+    agency_copy_days: Option<i64>,
 }
 
 impl GetDepartureCustomerUseCase {
     pub fn new(
         departure_repository: Arc<dyn DepartureRepository>,
         members: Arc<dyn MemberDirectory>,
+        agency_copy_days: Option<i64>,
     ) -> Self {
         Self {
             departure_repository,
             members,
+            agency_copy_days,
         }
     }
 
@@ -65,6 +69,7 @@ impl GetDepartureCustomerUseCase {
         let today = clock::business_date(clock::now());
         let mut response = GetDepartureCustomerResponse {
             has_mixed_deal: detail.has_mixed_deal,
+            agency_copy_days: self.agency_copy_days,
             ..Default::default()
         };
         for block in detail.blocks {
