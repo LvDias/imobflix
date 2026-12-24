@@ -11,7 +11,7 @@ const example = "/componentes/novos-termos";
 const outdated: User = { ...owner, workspace: null, workspaces: undefined, pending_terms: { ...terms, outdated: true } };
 
 async function serve(page: Page, user: User) {
-  const api = { user, sent: [] as unknown[] };
+  const api = { user, accepted: owner, sent: [] as unknown[] };
   await page.route("**/api/me", (route) => route.fulfill({ json: { data: api.user } }));
   await page.route("**/api/me/terms-acceptances**", (route) => {
     if (route.request().method() === "GET") {
@@ -19,7 +19,7 @@ async function serve(page: Page, user: User) {
       return route.fulfill({ json: { data, meta: { page: 1, per_page: 100, total: 1 } } });
     }
     api.sent.push(route.request().postDataJSON());
-    api.user = owner;
+    api.user = api.accepted;
     return route.fulfill({ json: { data: { version: terms.version, accepted_at: "2027-01-15T15:00:00Z" } } });
   });
   return api;
@@ -80,6 +80,48 @@ for (const width of [360, 1280]) {
     await expect(page.getByRole("link", { name: "Voltar" })).toBeVisible();
   });
 }
+
+const withoutAccount: User = { ...owner, workspace: null, workspaces: [] };
+
+for (const [path, accepted] of [
+  ["/clientes?pagina=2", owner],
+  ["/convite", owner],
+  ["/criar-conta", withoutAccount],
+] as const) {
+  test(`who came from ${path} accepts and goes back to it`, async ({ page }) => {
+    const api = await serve(page, outdated);
+    api.accepted = accepted;
+    await page.route("**/api/opened-invitation", (route) =>
+      route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Não encontrado", field: null } } }),
+    );
+    await page.goto(path);
+    const search = `?voltar=${encodeURIComponent(path)}`;
+    await expect(page).toHaveURL(`/novos-termos${search}`);
+    await page.goto(example + search);
+    await page.getByRole("checkbox").click();
+    await page.getByRole("button", { name: "Aceitar e continuar" }).click();
+    await expect(page.getByText("Aceite registrado.")).toBeVisible();
+    await expect(page).toHaveURL(path);
+  });
+}
+
+test("who does not want to accept opens Segurança", async ({ page }) => {
+  await serve(page, outdated);
+  await page.goto(example);
+  await page.getByRole("link", { name: "Abrir Segurança" }).click();
+  await expect(page).toHaveURL("/configuracoes/seguranca");
+  await expect(page.getByRole("heading", { level: 1, name: "Segurança" })).toBeVisible();
+});
+
+test("before the date, the page has a way back and nothing about refusing", async ({ page }) => {
+  await serve(page, { ...owner, pending_terms: { ...terms, outdated: false } });
+  await page.goto(`${example}?voltar=${encodeURIComponent("/clientes?pagina=2")}`);
+  await expect(page.getByText("Valem a partir de 15/01/2027.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Se você não quiser aceitar" })).toHaveCount(0);
+  await expectAccessible(page, 1280);
+  await page.getByRole("link", { name: "Voltar" }).click();
+  await expect(page).toHaveURL("/clientes?pagina=2");
+});
 
 test("a form open when the terms become required keeps what was typed", async ({ page }) => {
   const api = await serve(page, owner);
