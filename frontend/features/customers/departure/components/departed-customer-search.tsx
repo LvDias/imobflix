@@ -45,8 +45,8 @@ export function DepartedCustomerSearch() {
             cópia dele.
             {mayBeWhatsapp(searched) && (
               <span className="mt-2 block font-semibold">
-                Mais de uma pessoa pode usar este número. Antes de apagar, confirme com quem pediu o nome completo e o
-                corretor que atendia, ou procure pelo CPF ou CNPJ: apagar a pessoa errada não tem volta.
+                Mais de uma pessoa pode usar este número. Procure antes pelo CPF ou CNPJ. Se não aparecer, confirme
+                com quem pediu o nome completo e o corretor que atendia: apagar a pessoa errada não tem volta.
               </span>
             )}
           </>
