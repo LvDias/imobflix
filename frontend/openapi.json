@@ -21337,9 +21337,17 @@
         "type": "object",
         "required": [
           "deals_with_other_people",
-          "same_person"
+          "same_person",
+          "arrived_from"
         ],
         "properties": {
+          "arrived_from": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArrivedFromDto"
+            },
+            "description": "In the individual account, where a customer who arrived came from. When the customer asked the agency too, send each one a request before anonymizing; without it the agency is told nothing. Empty for any other customer, and while a closed deal does not let this one be erased. It does not say whether the agency still has a copy."
+          },
           "contest_until": {
             "type": [
               "string",
@@ -21656,6 +21664,24 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "ArrivedFromDto": {
+        "type": "object",
+        "description": "Of the page of a departure of this person: `POST /departures/{departure_id}/customers/{contact_id}/requests`.",
+        "required": [
+          "departure_id",
+          "contact_id"
+        ],
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "departure_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -25788,7 +25814,8 @@
           "was_removed",
           "was_applied",
           "is_attached",
-          "contested_before"
+          "contested_before",
+          "has_own_erasure_request"
         ],
         "properties": {
           "answer": {
@@ -25867,6 +25894,10 @@
           "has_arrived": {
             "type": "boolean",
             "description": "The customer is in the individual account of this person, and an erasure is answered there."
+          },
+          "has_own_erasure_request": {
+            "type": "boolean",
+            "description": "This person recorded that the customer asked to be erased, whatever the agency answered. If it agrees, the data is erased there also against a contest."
           },
           "id": {
             "type": "string",
@@ -30327,7 +30358,8 @@
           "was_removed",
           "held_deals",
           "commissions_to_answer",
-          "without_commission"
+          "without_commission",
+          "open_requests"
         ],
         "properties": {
           "agency_name": {
@@ -30359,6 +30391,19 @@
           "left_on": {
             "type": "string",
             "format": "date"
+          },
+          "open_requests": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requests of customers that this person has not answered."
+          },
+          "requests_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The nearest last day to answer one that erases: after it, without an answer, the data is erased. Null when no term runs."
           },
           "was_removed": {
             "type": "boolean",
