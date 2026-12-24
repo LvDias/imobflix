@@ -63,7 +63,7 @@ export function HeldDeals({ deals, who }: { deals: HeldDeal[]; who?: string }) {
 }
 
 // Only the deals that the reader can open; the API leaves out a customer without any.
-export function OtherDeals({ customers, total }: { customers: HeldCustomer[]; total: number }) {
+export function OtherDeals({ customers, total, who }: { customers: HeldCustomer[]; total: number; who?: string }) {
   const rest = firstOnesText(customers.length, total);
   return (
     <div className="space-y-4 text-sm wrap-anywhere">
@@ -72,7 +72,7 @@ export function OtherDeals({ customers, total }: { customers: HeldCustomer[]; to
         return (
           <div key={id} className="space-y-1">
             <p id={`outros-${id}`}>
-              Outros negócios de {name}, que também saem da imobiliária agora e chegam com o cliente:
+              Outros negócios de {name}, que também saem da imobiliária agora{!who && " e chegam com o cliente"}:
             </p>
             <ul aria-labelledby={`outros-${id}`} className="list-disc space-y-1 pl-5">
               {other_deals.map((deal) => (

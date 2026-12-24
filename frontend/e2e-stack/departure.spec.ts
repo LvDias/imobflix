@@ -142,6 +142,10 @@ test("a broker who leaves is told nothing of the deal that a colleague has with 
     await expect(heading(owner, `Remover ${brunoName}`)).toBeVisible();
     await expect(owner.getByText(mayBeMore)).toHaveCount(0);
     await expect(owner.getByText("1 cliente e 2 negócios", { exact: true })).toBeVisible();
+    const others = region(owner, "Negócios retidos").getByRole("list", {
+      name: "Outros negócios de Beto Inventado, que também saem da imobiliária agora:",
+    });
+    await expect(others.getByRole("listitem")).toHaveText(["Loja do Bruno", secret]);
     expect(ownerWrites).toEqual([]);
   });
 

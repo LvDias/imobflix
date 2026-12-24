@@ -15,7 +15,7 @@ import { useCurrentUser } from "@/lib/session";
 import { useDeparturePreview, type DeparturePreview } from "../api/use-departure";
 import { DepartureSummary } from "./departure-summary";
 import { amountsText, dealsText, firstOnesText } from "./departure-texts";
-import { HeldDeals, Section } from "./held-deals";
+import { HeldDeals, OtherDeals, Section } from "./held-deals";
 
 export function RemovePage({ memberId }: { memberId: string }) {
   const { data: user } = useCurrentUser();
@@ -57,7 +57,7 @@ export function RemovePage({ memberId }: { memberId: string }) {
 
 function Preview({ preview, name }: { preview: DeparturePreview; name: string }) {
   const { goes, held, stays, held_until, hold_days, held_deals, ownership_reviews } = preview;
-  const { attended_by_colleagues, removed_customers } = preview;
+  const { attended_by_colleagues, removed_customers, held_customers, held_customers_total } = preview;
   return (
     <>
       <DepartureSummary
@@ -136,6 +136,7 @@ function Preview({ preview, name }: { preview: DeparturePreview; name: string })
           {held.deals > held_deals.length && (
             <p className="text-sm text-muted-foreground">{firstOnesText(held_deals.length, held.deals)}</p>
           )}
+          {held_customers.length > 0 && <OtherDeals customers={held_customers} total={held_customers_total} who={name} />}
         </Section>
       )}
     </>

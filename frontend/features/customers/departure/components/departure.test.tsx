@@ -296,6 +296,34 @@ describe("removing", () => {
     expect(document.body).not.toHaveTextContent(/conta individual/i);
   });
 
+  it("shows the other deals of a held customer, which leave now", async () => {
+    const [first] = base.held_customers;
+    preview = {
+      ...base,
+      member: caio,
+      held_customers: [{ ...first, other_deals: [{ id: "loja", property_title: "Loja Exemplo" }, ...first.other_deals], other_deals_total: 34 }],
+      held_customers_total: 130,
+    };
+    renderSignedIn(<RemovePage memberId={caio.id} />, admin, "agency");
+    const deals = await region("Negócios retidos");
+    const list = within(deals).getByRole("list", {
+      name: "Outros negócios de Bia Inventada, que também saem da imobiliária agora:",
+    });
+    expect(within(list).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([
+      "Loja Exemplo",
+      "Negócio sem imóvel definido",
+    ]);
+    expect(deals).toHaveTextContent("Mostrando 2 de 34.");
+    expect(deals).toHaveTextContent("Mostrando 1 de 130.");
+    expect(document.body).not.toHaveTextContent(/chegam com o cliente|que você vê/);
+  });
+
+  it("says nothing of other deals when there are none", async () => {
+    preview = { ...base, member: caio, held_customers: [], held_customers_total: 0 };
+    renderSignedIn(<RemovePage memberId={caio.id} />, admin, "agency");
+    expect(await region("Negócios retidos")).not.toHaveTextContent(/Outros negócios|Mostrando/);
+  });
+
   it("says that a deal has no customer, in words for the agency", async () => {
     preview = { ...base, member: caio, held_deals: [{ ...held, contact: null, customer_is_mine: false }] };
     renderSignedIn(<RemovePage memberId={caio.id} />, admin, "agency");
