@@ -452,7 +452,8 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
     }
 }
 
-const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 17] = [
+const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 18] = [
+    "/api/departures",
     "/api/me/data-copy",
     "/api/terms",
     "/api/me/terms-acceptances",
@@ -676,6 +677,14 @@ fn openapi_documents_every_route() {
         "/api/deals/{id}/close",
         "/api/deals/{id}/lose",
         "/api/deals/{id}/release",
+        "/api/departures",
+        "/api/departures/{id}",
+        "/api/departures/{id}/deals/{deal_id}/commission-answer",
+        "/api/departures/{id}/deals/{deal_id}/contest",
+        "/api/member-departures",
+        "/api/member-departures/{id}",
+        "/api/member-departures/{id}/deals/{deal_id}/commission",
+        "/api/member-departures/{id}/deals/{deal_id}/contest-answer",
         "/api/deals/{id}/reopen",
         "/api/leads/{id}",
         "/api/contacts/{id}/timeline",

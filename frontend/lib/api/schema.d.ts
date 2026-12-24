@@ -950,6 +950,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/departures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMyDepartures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/departures/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMyDeparture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/departures/{id}/deals/{deal_id}/commission-answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["answerCommission"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/departures/{id}/deals/{deal_id}/contest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["contestSettlement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/erasure-requests": {
         parameters: {
             query?: never;
@@ -2311,6 +2375,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/member-departures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMemberDepartures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/member-departures/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMemberDeparture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/member-departures/{id}/deals/{deal_id}/commission": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordCommission"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/member-departures/{id}/deals/{deal_id}/contest-answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["answerContest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members": {
         parameters: {
             query?: never;
@@ -3419,6 +3547,18 @@ export interface components {
             /** @description true: the closed deals keep the data for 5 years. false: they do not, also the ones closed later, and the request goes on. */
             keeps_data: boolean;
         };
+        AnswerCommissionBody: {
+            answer: components["schemas"]["CommissionAnswerDto"];
+            /**
+             * Format: uuid
+             * @description The one the page showed: another may have been recorded since.
+             */
+            commission_id: string;
+        };
+        AnswerContestBody: {
+            /** @description kept: the hold goes on, and only for a deal still held; releasing it is its own route. accepted and refused: only for the commission asked for a contestable deal. */
+            answer: components["schemas"]["ContestAnswerDto"];
+        };
         AnswerEventDto: {
             /** Format: uuid */
             conversation_id: string;
@@ -4024,6 +4164,8 @@ export interface components {
             message: string;
             missing?: components["schemas"]["MissingToCloseDto"];
         };
+        /** @enum {string} */
+        CommissionAnswerDto: "accepted" | "disagreed";
         CommissionCountsDto: {
             /** Format: int64 */
             issues: number;
@@ -4093,6 +4235,13 @@ export interface components {
         };
         /** @enum {string} */
         CommissionStatusDto: "to_review" | "discarded" | "confirmed" | "issue" | "resolved" | "reopened";
+        /** @description Only the one that was typed. */
+        CommissionValueDto: {
+            /** Format: int64 */
+            amount_cents?: number | null;
+            /** @example 2.6000 */
+            percentage?: string | null;
+        };
         CompanyCategoryBody: {
             /** Format: uuid */
             category: string;
@@ -4339,6 +4488,18 @@ export interface components {
         ContactsResponse: {
             data: components["schemas"]["ContactsDto"];
         };
+        /** @enum {string} */
+        ContestAnswerDto: "kept" | "accepted" | "refused";
+        ContestDto: {
+            answer?: components["schemas"]["ContestAnswerDto"] | null;
+            /** Format: date */
+            answered_on?: string | null;
+            asked?: components["schemas"]["CommissionValueDto"] | null;
+            /** Format: date */
+            contested_on: string;
+            /** @description Null when the data of someone of the deal was erased. */
+            reason?: string | null;
+        };
         ContestErasureBody: {
             /** @description Whether the page said that the written request was attached. 409 conflict when that changed: contesting no longer stops it. */
             is_attached: boolean;
@@ -4346,6 +4507,10 @@ export interface components {
         };
         /** @enum {string} */
         ContestReasonDto: "lost" | "left_documentation";
+        ContestSettlementBody: {
+            commission?: components["schemas"]["FeeBody"] | null;
+            reason: string;
+        };
         ContestableDealDto: {
             contact?: components["schemas"]["DepartureContactDto"] | null;
             /** Format: date */
@@ -4354,6 +4519,11 @@ export interface components {
             id: string;
             is_seen: boolean;
             property_title?: string | null;
+            reason: components["schemas"]["ContestReasonDto"];
+        };
+        ContestableDto: {
+            /** Format: date */
+            on: string;
             reason: components["schemas"]["ContestReasonDto"];
         };
         ConversationDetailDto: components["schemas"]["ConversationDto"] & {
@@ -4606,6 +4776,8 @@ export interface components {
              *     stays for another held deal: warn, and send confirms_deal_leaves. Closing never does.
              */
             deal_leaves: boolean;
+            /** @description Someone who is not in this deal leaves the agency too. Who is not said. */
+            leaves_outside_deal: boolean;
             /** @description The customers of this deal who leave the agency when its hold ends. */
             leaving_contact_ids: string[];
             /**
@@ -4613,6 +4785,11 @@ export interface components {
              * @description The last day the deal can close. The day after, it is not held any more.
              */
             until: string;
+        };
+        DealInAgencyDto: {
+            /** @description Link to the deal only when true. */
+            can_open: boolean;
+            has_assignee: boolean;
         };
         DealLinkDto: {
             /** Format: uuid */
@@ -5288,6 +5465,8 @@ export interface components {
         HoldEndDto: "withdrawn" | "lost" | "removed";
         /** @enum {string} */
         HoldReasonDto: "proposal" | "documentation";
+        /** @enum {string} */
+        HoldStateDto: "in_progress" | "closed" | "returned" | "ended";
         IdentificationBody: {
             document?: components["schemas"]["TypedValueBody"] | null;
             full_name?: string | null;
@@ -5618,6 +5797,34 @@ export interface components {
             /** @example 67 */
             ending?: string | null;
         };
+        /** @description For owner and admin of the agency. */
+        MemberDepartureDto: {
+            /** Format: int64 */
+            contests_to_answer: number;
+            /** @description Who removed them. Null when they left by themselves. */
+            ended_by_name?: string | null;
+            /** Format: int64 */
+            held_deals: number;
+            /** Format: int32 */
+            hold_days?: number | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            left_on: string;
+            member_name?: string | null;
+            was_removed: boolean;
+            /** Format: int64 */
+            without_commission: number;
+        };
+        MemberDepartureListResponse: {
+            data: components["schemas"]["MemberDepartureDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        MemberDepartureResponse: {
+            data: components["schemas"]["MemberDepartureDto"];
+            /** @description The held ones first. At most 500. */
+            deals: components["schemas"]["SettledDealDto"][];
+        };
         MemberDto: {
             email?: string | null;
             finance_granted: boolean;
@@ -5691,6 +5898,36 @@ export interface components {
         MoveEntryBody: {
             /** Format: date */
             closing_on: string;
+        };
+        /** @description For the person who left. */
+        MyDepartureDto: {
+            agency_name?: string | null;
+            /** Format: int64 */
+            commissions_to_answer: number;
+            /** Format: int64 */
+            held_deals: number;
+            /**
+             * Format: int32
+             * @description The days of the rule this person accepted.
+             */
+            hold_days?: number | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            left_on: string;
+            /** @description The agency ended the membership, and not the person. */
+            was_removed: boolean;
+            /** Format: int64 */
+            without_commission: number;
+        };
+        MyDepartureListResponse: {
+            data: components["schemas"]["MyDepartureDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        MyDepartureResponse: {
+            data: components["schemas"]["MyDepartureDto"];
+            /** @description The held ones first. At most 500. */
+            deals: components["schemas"]["SettledDealDto"][];
         };
         /** @description In cents, without a sign: loans and card_debts are what is owed. net_worth may be negative */
         NetWorthDto: {
@@ -6372,8 +6609,21 @@ export interface components {
             unpaired_count: number;
             withdrawal: components["schemas"]["ReconciliationTotalDto"];
         };
+        RecordCommissionBody: {
+            commission: components["schemas"]["FeeBody"];
+        };
         /** @enum {string} */
         RecordKindDto: "call" | "message" | "visit" | "proposal" | "note";
+        RecordedCommissionDto: {
+            answer?: components["schemas"]["CommissionAnswerDto"] | null;
+            /** Format: date */
+            answered_on?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            recorded_on: string;
+            value: components["schemas"]["CommissionValueDto"];
+        };
         RecoveryCodesDto: {
             recovery_codes: string[];
         };
@@ -6950,6 +7200,32 @@ export interface components {
             date: string;
             /** Format: int32 */
             version: number;
+        };
+        SettledDealDto: {
+            commission?: components["schemas"]["RecordedCommissionDto"] | null;
+            contest?: components["schemas"]["ContestDto"] | null;
+            contestable?: components["schemas"]["ContestableDto"] | null;
+            /** @description For the person, the first name and the last initial, and only of the customer they brought. For the agency, null after the deal left, and in an open deal after the customer left. */
+            customer_name?: string | null;
+            /** Format: uuid */
+            deal_id: string;
+            has_left: boolean;
+            hold?: components["schemas"]["SettledHoldDto"] | null;
+            in_agency?: components["schemas"]["DealInAgencyDto"] | null;
+            /** @description Whether the person could open the deal on the day they left. When false, their page has no property. */
+            is_seen: boolean;
+            property_title?: string | null;
+            /** @description In progress at the departure: the agency records a commission, or it reads as not agreed yet. */
+            takes_commission: boolean;
+        };
+        SettledHoldDto: {
+            /** Format: date */
+            ended_on?: string | null;
+            reasons: components["schemas"]["HoldReasonDto"][];
+            /** @description ended: it was of the agency and stayed. How is not said. */
+            state: components["schemas"]["HoldStateDto"];
+            /** Format: date */
+            until: string;
         };
         /** @description A live deal keeps its description, contract link, checklist, comments and files. With is_removed they are all erased, even what speaks of the other person */
         SharedDealDto: {
@@ -12068,6 +12344,209 @@ export interface operations {
             };
             /** @description Not a customer that who asks brought */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listMyDepartures: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The agencies this person left, newest first, in whatever account they are now, or in none */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyDepartureListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getMyDeparture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What is still between this person and the agency they left */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyDepartureResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a departure of this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    answerCommission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                deal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerCommissionBody"];
+            };
+        };
+        responses: {
+            /** @description Recorded. It moves no money and changes no term */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a departure of this person, or not a deal of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: already answered, or the agency recorded another one */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid data */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    contestSettlement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                deal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContestSettlementBody"];
+            };
+        };
+        responses: {
+            /** @description Recorded, once per deal. The term of a hold does not change */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a departure of this person, or not a deal of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: already contested, the hold ended, or nothing to contest */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid data */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19425,6 +19904,245 @@ export interface operations {
             };
             /** @description Not a version in force that only tells (refused) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listMemberDepartures: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who left this agency, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberDepartureListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Only owner and admin of an agency */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getMemberDeparture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What is still between the agency and who left it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberDepartureResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Only owner and admin of an agency */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a departure of this agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    recordCommission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                deal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordCommissionBody"];
+            };
+        };
+        responses: {
+            /** @description Recorded in place of the one before, and the person is asked again. It moves no money */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Only owner and admin of an agency */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a departure of this agency, or not a deal of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: the person accepted one, or the deal takes none */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid data */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    answerContest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                deal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerContestBody"];
+            };
+        };
+        responses: {
+            /** @description Recorded, once */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Only owner and admin of an agency */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a departure of this agency, or not a deal of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: no contest waits for an answer, or the hold ended */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description An answer of the other kind of contest */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

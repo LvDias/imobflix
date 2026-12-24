@@ -403,6 +403,8 @@ pub struct DealHoldDto {
     customer_leaves: bool,
     /// The customers of this deal who leave the agency when its hold ends.
     leaving_contact_ids: Vec<Uuid>,
+    /// Someone who is not in this deal leaves the agency too. Who is not said.
+    leaves_outside_deal: bool,
     /// Marking it lost, releasing it or the end of the term takes the deal out of the agency, also when the customer
     /// stays for another held deal: warn, and send confirms_deal_leaves. Closing never does.
     deal_leaves: bool,
@@ -469,6 +471,7 @@ impl From<DealView> for DealDto {
                 broker_name: shown.broker_name,
                 customer_leaves: hold.customer_leaves,
                 leaving_contact_ids: hold.leaving_contact_ids,
+                leaves_outside_deal: hold.leaves_outside_deal,
                 deal_leaves: hold.deal_leaves,
             }),
         }

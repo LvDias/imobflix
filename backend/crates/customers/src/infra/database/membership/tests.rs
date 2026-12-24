@@ -69,7 +69,13 @@ async fn writes_share_the_lock_and_wait_for_a_departure_under_way(pool: PgPool) 
 }
 
 /// Each one says why it can go without the lock of a membership (ADR 0003).
-const WITHOUT_THE_LOCK: [(&str, &str); 14] = [
+const WITHOUT_THE_LOCK: [(&str, &str); 16] = [
+    // The person is no longer a member.
+    (
+        "postgres_departure_record_repository.rs",
+        "answer_commission",
+    ),
+    ("postgres_departure_record_repository.rs", "contest"),
     // Nobody signed in takes part.
     ("postgres_arrival_repository.rs", "arrive"),
     ("postgres_departure_package_repository.rs", "files"),

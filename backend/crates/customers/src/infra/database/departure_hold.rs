@@ -141,6 +141,7 @@ pub async fn of_deal(
         user_id,
         deal_leaves,
         customer_leaves: !leaving.is_empty(),
+        leaves_outside_deal: leaving.iter().any(|(_, is_in_the_deal)| !is_in_the_deal),
         leaving_contact_ids: leaving
             .into_iter()
             .filter_map(|(id, is_in_the_deal)| is_in_the_deal.then_some(id))

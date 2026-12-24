@@ -7,6 +7,7 @@ mod contact_repository;
 mod deal_repository;
 mod departure_notice_repository;
 mod departure_package_repository;
+mod departure_record_repository;
 mod departure_repository;
 mod erasure_request_repository;
 mod follow_up_repository;
@@ -38,6 +39,10 @@ pub use deal_repository::{
 pub use departure_notice_repository::{DepartureNoticeRepository, Untold};
 pub use departure_package_repository::{
     Departed, DepartedFile, DeparturePackageRepository, FileCopy, StoredCopy,
+};
+pub use departure_record_repository::{
+    CommissionAnswer, Contest, ContestAnswer, DepartureRecordRepository, DepartureSide,
+    DepartureSummary, HoldState, RecordedCommission, SettledDeal, SettledHold, SettlementKey,
 };
 pub use departure_repository::{
     DepartureContact, DepartureContactDetail, DepartureDeal, DepartureFile, DepartureRepository,

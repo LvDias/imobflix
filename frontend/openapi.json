@@ -5783,6 +5783,285 @@
         }
       }
     },
+    "/api/departures": {
+      "get": {
+        "tags": [
+          "departure"
+        ],
+        "operationId": "listMyDepartures",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The agencies this person left, newest first, in whatever account they are now, or in none",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyDepartureListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/departures/{id}": {
+      "get": {
+        "tags": [
+          "departure"
+        ],
+        "operationId": "getMyDeparture",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What is still between this person and the agency they left",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyDepartureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a departure of this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/departures/{id}/deals/{deal_id}/commission-answer": {
+      "post": {
+        "tags": [
+          "departure"
+        ],
+        "operationId": "answerCommission",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "deal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerCommissionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Recorded. It moves no money and changes no term"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a departure of this person, or not a deal of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused: already answered, or the agency recorded another one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/departures/{id}/deals/{deal_id}/contest": {
+      "post": {
+        "tags": [
+          "departure"
+        ],
+        "operationId": "contestSettlement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "deal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContestSettlementBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Recorded, once per deal. The term of a hold does not change"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a departure of this person, or not a deal of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused: already contested, the hold ended, or nothing to contest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/erasure-requests": {
       "get": {
         "tags": [
@@ -15643,6 +15922,325 @@
         }
       }
     },
+    "/api/member-departures": {
+      "get": {
+        "tags": [
+          "departure"
+        ],
+        "operationId": "listMemberDepartures",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Who left this agency, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberDepartureListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only owner and admin of an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/member-departures/{id}": {
+      "get": {
+        "tags": [
+          "departure"
+        ],
+        "operationId": "getMemberDeparture",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What is still between the agency and who left it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberDepartureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only owner and admin of an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a departure of this agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/member-departures/{id}/deals/{deal_id}/commission": {
+      "post": {
+        "tags": [
+          "departure"
+        ],
+        "operationId": "recordCommission",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "deal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordCommissionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Recorded in place of the one before, and the person is asked again. It moves no money"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only owner and admin of an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a departure of this agency, or not a deal of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused: the person accepted one, or the deal takes none",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/member-departures/{id}/deals/{deal_id}/contest-answer": {
+      "post": {
+        "tags": [
+          "departure"
+        ],
+        "operationId": "answerContest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "deal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerContestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Recorded, once"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only owner and admin of an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a departure of this agency, or not a deal of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused: no contest waits for an answer, or the hold ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "An answer of the other kind of contest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/members": {
       "get": {
         "tags": [
@@ -21506,6 +22104,35 @@
           }
         }
       },
+      "AnswerCommissionBody": {
+        "type": "object",
+        "required": [
+          "commission_id",
+          "answer"
+        ],
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/CommissionAnswerDto"
+          },
+          "commission_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The one the page showed: another may have been recorded since."
+          }
+        }
+      },
+      "AnswerContestBody": {
+        "type": "object",
+        "required": [
+          "answer"
+        ],
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/ContestAnswerDto",
+            "description": "kept: the hold goes on, and only for a deal still held; releasing it is its own route. accepted and refused: only for the commission asked for a contestable deal."
+          }
+        }
+      },
       "AnswerEventDto": {
         "oneOf": [
           {
@@ -23733,6 +24360,13 @@
           }
         }
       },
+      "CommissionAnswerDto": {
+        "type": "string",
+        "enum": [
+          "accepted",
+          "disagreed"
+        ]
+      },
       "CommissionCountsDto": {
         "type": "object",
         "required": [
@@ -23973,6 +24607,26 @@
           "resolved",
           "reopened"
         ]
+      },
+      "CommissionValueDto": {
+        "type": "object",
+        "description": "Only the one that was typed.",
+        "properties": {
+          "amount_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "percentage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "2.6000"
+          }
+        }
       },
       "CompanyCategoryBody": {
         "type": "object",
@@ -25008,6 +25662,61 @@
           }
         }
       },
+      "ContestAnswerDto": {
+        "type": "string",
+        "enum": [
+          "kept",
+          "accepted",
+          "refused"
+        ]
+      },
+      "ContestDto": {
+        "type": "object",
+        "required": [
+          "contested_on"
+        ],
+        "properties": {
+          "answer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ContestAnswerDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "answered_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "asked": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CommissionValueDto",
+                "description": "The commission the person asks. Null in the contest of a hold."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "contested_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null when the data of someone of the deal was erased."
+          }
+        }
+      },
       "ContestErasureBody": {
         "type": "object",
         "required": [
@@ -25031,6 +25740,30 @@
           "lost",
           "left_documentation"
         ]
+      },
+      "ContestSettlementBody": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "commission": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FeeBody",
+                "description": "Required for a contestable deal, and refused for a held one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1
+          }
+        }
       },
       "ContestableDealDto": {
         "type": "object",
@@ -25067,6 +25800,22 @@
               "string",
               "null"
             ]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ContestReasonDto"
+          }
+        }
+      },
+      "ContestableDto": {
+        "type": "object",
+        "required": [
+          "reason",
+          "on"
+        ],
+        "properties": {
+          "on": {
+            "type": "string",
+            "format": "date"
           },
           "reason": {
             "$ref": "#/components/schemas/ContestReasonDto"
@@ -26061,6 +26810,7 @@
           "until",
           "customer_leaves",
           "leaving_contact_ids",
+          "leaves_outside_deal",
           "deal_leaves"
         ],
         "properties": {
@@ -26079,6 +26829,10 @@
             "type": "boolean",
             "description": "Marking it lost, releasing it or the end of the term takes the deal out of the agency, also when the customer\nstays for another held deal: warn, and send confirms_deal_leaves. Closing never does."
           },
+          "leaves_outside_deal": {
+            "type": "boolean",
+            "description": "Someone who is not in this deal leaves the agency too. Who is not said."
+          },
           "leaving_contact_ids": {
             "type": "array",
             "items": {
@@ -26091,6 +26845,22 @@
             "type": "string",
             "format": "date",
             "description": "The last day the deal can close. The day after, it is not held any more."
+          }
+        }
+      },
+      "DealInAgencyDto": {
+        "type": "object",
+        "required": [
+          "can_open",
+          "has_assignee"
+        ],
+        "properties": {
+          "can_open": {
+            "type": "boolean",
+            "description": "Link to the deal only when true."
+          },
+          "has_assignee": {
+            "type": "boolean"
           }
         }
       },
@@ -28712,6 +29482,15 @@
           "documentation"
         ]
       },
+      "HoldStateDto": {
+        "type": "string",
+        "enum": [
+          "in_progress",
+          "closed",
+          "returned",
+          "ended"
+        ]
+      },
       "IdentificationBody": {
         "type": "object",
         "required": [
@@ -29863,6 +30642,100 @@
           }
         }
       },
+      "MemberDepartureDto": {
+        "type": "object",
+        "description": "For owner and admin of the agency.",
+        "required": [
+          "id",
+          "left_on",
+          "was_removed",
+          "held_deals",
+          "contests_to_answer",
+          "without_commission"
+        ],
+        "properties": {
+          "contests_to_answer": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ended_by_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who removed them. Null when they left by themselves."
+          },
+          "held_deals": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hold_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "left_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "member_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "was_removed": {
+            "type": "boolean"
+          },
+          "without_commission": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "MemberDepartureListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemberDepartureDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "MemberDepartureResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "deals"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MemberDepartureDto"
+          },
+          "deals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettledDealDto"
+            },
+            "description": "The held ones first. At most 500."
+          }
+        }
+      },
       "MemberDto": {
         "type": "object",
         "required": [
@@ -30126,6 +30999,95 @@
           "closing_on": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "MyDepartureDto": {
+        "type": "object",
+        "description": "For the person who left.",
+        "required": [
+          "id",
+          "left_on",
+          "was_removed",
+          "held_deals",
+          "commissions_to_answer",
+          "without_commission"
+        ],
+        "properties": {
+          "agency_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "commissions_to_answer": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "held_deals": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hold_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The days of the rule this person accepted."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "left_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "was_removed": {
+            "type": "boolean",
+            "description": "The agency ended the membership, and not the person."
+          },
+          "without_commission": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "MyDepartureListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyDepartureDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "MyDepartureResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "deals"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MyDepartureDto"
+          },
+          "deals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettledDealDto"
+            },
+            "description": "The held ones first. At most 500."
           }
         }
       },
@@ -32713,6 +33675,17 @@
           }
         }
       },
+      "RecordCommissionBody": {
+        "type": "object",
+        "required": [
+          "commission"
+        ],
+        "properties": {
+          "commission": {
+            "$ref": "#/components/schemas/FeeBody"
+          }
+        }
+      },
       "RecordKindDto": {
         "type": "string",
         "enum": [
@@ -32722,6 +33695,45 @@
           "proposal",
           "note"
         ]
+      },
+      "RecordedCommissionDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "value",
+          "recorded_on"
+        ],
+        "properties": {
+          "answer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CommissionAnswerDto",
+                "description": "Null while the person did not answer."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "answered_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "recorded_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "value": {
+            "$ref": "#/components/schemas/CommissionValueDto"
+          }
+        }
       },
       "RecoveryCodesDto": {
         "type": "object",
@@ -34895,6 +35907,128 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "SettledDealDto": {
+        "type": "object",
+        "required": [
+          "deal_id",
+          "is_seen",
+          "has_left",
+          "takes_commission"
+        ],
+        "properties": {
+          "commission": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordedCommissionDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "contest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ContestDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "contestable": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ContestableDto",
+                "description": "Someone else ended it in the 30 days before the departure: the person may ask for a commission."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "customer_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For the person, the first name and the last initial, and only of the customer they brought. For the agency, null after the deal left, and in an open deal after the customer left."
+          },
+          "deal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "has_left": {
+            "type": "boolean"
+          },
+          "hold": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SettledHoldDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "in_agency": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DealInAgencyDto",
+                "description": "Only for the agency."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_seen": {
+            "type": "boolean",
+            "description": "Whether the person could open the deal on the day they left. When false, their page has no property."
+          },
+          "property_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "takes_commission": {
+            "type": "boolean",
+            "description": "In progress at the departure: the agency records a commission, or it reads as not agreed yet."
+          }
+        }
+      },
+      "SettledHoldDto": {
+        "type": "object",
+        "required": [
+          "reasons",
+          "until",
+          "state"
+        ],
+        "properties": {
+          "ended_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HoldReasonDto"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/HoldStateDto",
+            "description": "ended: it was of the agency and stayed. How is not said."
+          },
+          "until": {
+            "type": "string",
+            "format": "date"
           }
         }
       },

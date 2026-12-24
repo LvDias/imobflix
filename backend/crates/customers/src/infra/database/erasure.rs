@@ -98,15 +98,16 @@ pub async fn last_closing(
             "SELECT max(day) FROM ( \
              SELECT coalesce(CASE WHEN {of_deal} THEN d.closed_on END, (SELECT max(a.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date \
              FROM customers.activities a WHERE a.workspace_id = d.workspace_id AND a.deal_id = d.id \
-             AND a.kind = 'deal_closed' AND ($5::timestamptz IS NULL OR a.occurred_at <= $5) AND {of_record})) AS day \
+             AND a.kind = 'deal_closed' AND a.deleted_at IS NULL AND ($5::timestamptz IS NULL OR a.occurred_at <= $5) AND {of_record})) AS day \
              FROM customers.deals d WHERE d.workspace_id = $1 AND d.id = ANY ($2) \
              UNION ALL \
              SELECT (closed.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date FROM customers.activities gone \
              JOIN customers.activities closed ON closed.workspace_id = gone.workspace_id \
-             AND closed.deal_id = gone.deal_id AND closed.kind = 'deal_closed' \
+             AND closed.deal_id = gone.deal_id AND closed.kind = 'deal_closed' AND closed.deleted_at IS NULL \
              AND closed.occurred_at <= gone.occurred_at \
              AND ($5 IS NULL OR closed.occurred_at <= $5) AND {of_past} \
              WHERE gone.workspace_id = $1 AND gone.contact_id = $3 AND gone.kind = 'party_removed' \
+             AND gone.deleted_at IS NULL \
              UNION ALL {of_owner}) AS closings"
         )))
         .bind(workspace_id)
@@ -292,12 +293,13 @@ pub async fn erase_contact(
     finish_deals(conn, workspace_id, id).await
 }
 
-/// The deals the person `$2` is or was in, also under a record that was merged into theirs.
+/// The deals the person `$2` is or was in, also under a record that was merged into theirs. The history
+/// is never removed, so `deleted_at` only lets the index of the activities be used.
 const DEALS_OF_PERSON: &str = "SELECT p.deal_id FROM customers.deal_parties p \
      WHERE p.workspace_id = $1 AND p.contact_id = $2 \
      UNION ALL SELECT gone.deal_id FROM customers.activities gone JOIN customers.contacts c \
      ON c.workspace_id = $1 AND c.id = gone.contact_id AND (c.id = $2 OR c.merged_into_id = $2) \
-     WHERE gone.workspace_id = $1 AND gone.kind = 'party_removed'";
+     WHERE gone.workspace_id = $1 AND gone.kind = 'party_removed' AND gone.deleted_at IS NULL";
 
 /// Takes out of a list of a departure what may be of this person, in a deal they are or were in,
 /// also when the file is going with somebody else.

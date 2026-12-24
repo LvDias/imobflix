@@ -2,6 +2,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use time::Date;
 use utoipa::ToSchema;
 
+use crate::application::repositories::traits::{CommissionAnswer, ContestAnswer, HoldState};
 use crate::application::usecases::departure::customers::DepartureGroup;
 use crate::application::usecases::departure::preview::HoldEnd;
 use crate::enterprise::entities::{
@@ -81,6 +82,9 @@ option_dtos! {
     HoldReasonDto = HoldReason { Proposal, Documentation }
     HoldEndDto = HoldEnd { Withdrawn, Lost, Removed }
     ContestReasonDto = ContestReason { Lost, LeftDocumentation }
+    HoldStateDto = HoldState { InProgress, Closed, Returned, Ended }
+    CommissionAnswerDto = CommissionAnswer { Accepted, Disagreed }
+    ContestAnswerDto = ContestAnswer { Kept, Accepted, Refused }
     StayReasonDto = StayReason { RecordedByTheAgency, ClosedDeal, Contract, NamesSomeoneElse }
 }
 

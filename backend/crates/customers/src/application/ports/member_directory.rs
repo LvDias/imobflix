@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use async_trait::async_trait;
 use shared_kernel::UseCaseError;
 use uuid::Uuid;
@@ -28,6 +30,13 @@ pub trait MemberDirectory: Send + Sync {
 
     /// The individual account this person owns, never one where they are only a member.
     async fn individual_account_of(&self, user_id: Uuid) -> Result<Option<Uuid>, UseCaseError>;
+
+    /// By member, of pairs of account and member: the name in the rule they accepted last, and not the one
+    /// the agency has now, for who left it.
+    async fn accepted_names(
+        &self,
+        memberships: &[(Uuid, Uuid)],
+    ) -> Result<HashMap<Uuid, String>, UseCaseError>;
 }
 
 /// Who hears about a request to erase, besides its broker.
