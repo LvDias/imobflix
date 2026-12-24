@@ -215,8 +215,15 @@ async fn one_customer_shows_the_names_of_what_goes_and_stays_and_never_a_value(p
         staying,
         expected.map(|(name, reason)| (name.to_owned(), reason.to_owned()))
     );
-    for value in ["1234567", "7654321", "Inventada", "1980"] {
-        assert!(!detail.to_string().contains(value), "{value}");
+    // Whole values: a few digits also turn up inside an id.
+    for value in [
+        "1234567",
+        "7654321",
+        "Inventada",
+        "1980-01-10",
+        "10/01/1980",
+    ] {
+        assert!(!detail.to_string().contains(value), "{value}: {detail}");
     }
     let (status, _) = get_as(&router, &of_ana, &uri).await;
     assert_eq!(status, 403);
