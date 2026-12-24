@@ -40,6 +40,13 @@ jobs:
           fi
         env:
           EVENT: ${{ github.event_name }}
+      # Without this job no side is green, so a problem here holds the merge.
+      - run: python3 .github/scripts/volume_owners_test.py
+      - name: The volumes of production stay with their services
+        if: github.event_name == 'pull_request'
+        run: |
+          git worktree add --quiet --detach "$RUNNER_TEMP/base" HEAD^1
+          python3 .github/scripts/volume_owners.py "$RUNNER_TEMP/base" .
 
   backend-checks:
     needs: changes
