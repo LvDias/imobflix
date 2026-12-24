@@ -1,6 +1,6 @@
 use customers::{Leaving, Member};
 use shared_kernel::{Actor, Encryption, UseCaseError};
-use sqlx::{PgConnection, PgPool};
+use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::members::{self, ManagersOfAccount};
@@ -15,14 +15,30 @@ pub async fn depart(
     version: &str,
 ) -> Result<(), UseCaseError> {
     let mut tx = pool.begin().await?;
-    let leaver = find(&mut tx, actor, member_id).await?;
-    if !leaver.is_active {
-        return Err(UseCaseError::NotFound("member"));
+    let active: Vec<Member> = members::list(&mut tx, actor.workspace_id())
+        .await?
+        .into_iter()
+        .filter(|member| member.is_active)
+        .collect();
+    let leaver = active
+        .iter()
+        .find(|member| member.id == member_id)
+        .ok_or(UseCaseError::NotFound("member"))?;
+    // Nobody else may hold the customers of a colleague. `end_membership` checks again, under lock.
+    let is_manager = active
+        .iter()
+        .any(|member| member.user_id == actor.user_id() && member.sees_all_customers);
+    if leaver.user_id != actor.user_id() && !is_manager {
+        return Err(UseCaseError::Forbidden);
     }
-    customers::hold_for_departure(&mut tx, actor, &leaver).await?;
+    customers::hold_for_departure(&mut tx, actor, leaver).await?;
     auth::end_membership(&mut tx, actor, member_id, &ManagersOfAccount).await?;
     // Again: the role may have changed while the locks were awaited.
-    let member = find(&mut tx, actor, member_id).await?;
+    let member = members::list(&mut tx, actor.workspace_id())
+        .await?
+        .into_iter()
+        .find(|member| member.id == member_id)
+        .ok_or(UseCaseError::NotFound("member"))?;
     let hold_days = members::accepted_hold_days(&mut tx, actor.workspace_id(), member_id).await?;
     let leaving = Leaving {
         actor,
@@ -33,16 +49,4 @@ pub async fn depart(
     customers::depart(&mut tx, encryption, leaving).await?;
     tx.commit().await?;
     Ok(())
-}
-
-async fn find(
-    conn: &mut PgConnection,
-    actor: &Actor,
-    member_id: Uuid,
-) -> Result<Member, UseCaseError> {
-    members::list(conn, actor.workspace_id())
-        .await?
-        .into_iter()
-        .find(|member| member.id == member_id)
-        .ok_or(UseCaseError::NotFound("member"))
 }

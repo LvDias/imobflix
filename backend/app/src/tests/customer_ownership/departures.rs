@@ -1359,3 +1359,26 @@ async fn a_lead_is_not_changed_while_its_customer_leaves(pool: PgPool) {
         "Antes"
     );
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_broker_who_tries_to_end_a_colleague_waits_for_nothing(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [_, bia, caio]) = agency(&pool).await;
+    let of_bia = bia.sign_in(&router).await;
+    let bia_id = member_of(&pool, &bia).await;
+    let contact = register(&router, &of_bia, "Cliente da Bia", Some("me")).await;
+    let mine = preview(&router, &of_bia, "").await;
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM customers.contacts WHERE id = $1 FOR UPDATE")
+        .bind(contact)
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let tried = leave(&app, workspace_id, &caio, bia_id, version(&mine));
+    let refused = tokio::time::timeout(Duration::from_secs(10), tried).await;
+    assert!(
+        matches!(refused, Ok(Err(UseCaseError::Forbidden))),
+        "{refused:?}"
+    );
+}
