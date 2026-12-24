@@ -14,5 +14,8 @@ export default defineConfig({
     locale: "pt-BR",
     actionTimeout: 30_000,
     trace: "retain-on-failure",
+    // Voltar as in a real browser, which may bring back the page as it was left. The headless shell never does.
+    channel: "chromium",
+    launchOptions: { ignoreDefaultArgs: ["--disable-back-forward-cache"] },
   },
 });

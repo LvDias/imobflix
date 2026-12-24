@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { legalVersion } from "../lib/legal";
-import { agencyApiUrl, emailCode, emailLink, newCnpj, newCpf, resetLimits, webUrl, whatsAppCode } from "./stack";
+import { agencyApiUrl, emailCode, emailLink, newCnpj, newCpf, resetLimits, resetSignUpsOfTheIp, webUrl, whatsAppCode } from "./stack";
 
 export type Schemas = components["schemas"];
 export type Person = { name: string; email: string; phone: string; password: string; cpf: string; account: string };
@@ -76,6 +76,7 @@ async function ok<Body>(...request: Parameters<typeof call>) {
 }
 
 export async function signUp(context: BrowserContext, person: Person) {
+  resetSignUpsOfTheIp();
   await ok(context, "POST", "/sign-ups", {
     name: person.name,
     email: person.email,

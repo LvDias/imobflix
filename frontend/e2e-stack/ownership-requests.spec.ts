@@ -233,15 +233,15 @@ test("of two answers at the same moment one counts, and the other is told so", a
 
   await test.step("a request cancelled under an open question closes it and says why", async () => {
     const { id } = await register(bruno, "Beto do Bruno");
-    for (const [label, question] of [
-      ["Aceitar", "Passar o cliente para a imobiliária?"],
-      ["Recusar", "Recusar o pedido?"],
+    for (const [label, question, confirm] of [
+      ["Aceitar", "Passar o cliente para a imobiliária?", "Aceitar pedido"],
+      ["Recusar", "Recusar o pedido?", "Recusar pedido"],
     ]) {
       const request = await opened(bruno, id);
       const page = await openRecord(davi, id);
       await button(page, label).click();
       const dialog = page.getByRole("alertdialog", { name: question });
-      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole("button", { name: confirm })).toBeEnabled();
       expect((await answer(bruno, request, "cancel")).status).toBe(204);
       await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
       await expect(attendance(page).getByText(noLongerValid)).toBeVisible();
@@ -259,10 +259,12 @@ test("a broker accepts with somebody else in charge, loses the customer, and Vol
   const { ana, bruno, caio } = await team(context, newContext);
   const { id } = await register(bruno, "Bia Inventada");
   expect((await handOver(ana, id, caio)).status).toBe(200);
-  await opened(ana, id, "Combinado na reunião");
+  const request = await opened(ana, id, "Combinado na reunião");
   // Who attends the customer without being a side reads that there is a request nowhere but in the history.
   expect((await read(caio, id)).origin?.open_request ?? null).toBeNull();
   expect(await requestsOf(caio)).toEqual([]);
+  expect((await ask(caio, id)).status).toBe(403);
+  for (const verb of ["accept", "refuse", "cancel"] as const) expect((await answer(caio, request, verb)).status).toBe(404);
 
   const page = await bruno.context.newPage();
   await page.goto("/");
@@ -361,13 +363,16 @@ test("a repeated customer the broker does not see looks like any request the sys
     ["cancelled", null],
     ["cancelled", null],
   ]);
+  const told = await get<Schemas["TimelineEntryDto"][]>(bruno.context, `/contacts/${repeated.id}/timeline`);
+  const [cancelled] = told.filter((entry) => entry.type === "history" && entry.change.kind === "ownership_answered");
+  expect([cancelled?.id, cancelled?.author ?? null]).toEqual([expect.any(String), null]);
   const page = await bruno.context.newPage();
   await page.goto("/clientes/pedidos");
   await page.getByLabel("Situação").selectOption({ label: "Cancelados" });
   await expect(page.getByText(/^Cancelado pelo sistema em /)).toHaveCount(2);
-  for (const told of [await history(bruno, repeated.id), await page.locator("main").innerText()]) {
-    expect(told).not.toContain("Berta");
-    expect(told).not.toContain("repeated");
+  for (const text of [JSON.stringify(told), await page.locator("main").innerText()]) {
+    expect(text).not.toContain("Berta");
+    expect(text).not.toContain("repeated");
   }
 });
 
@@ -388,6 +393,9 @@ test("nobody but the broker removes the customer they brought or its deals, unti
     for (const member of [ana, davi, caio]) {
       expect(said(await remove(member, `/contacts/${contact.id}`)), member.name).toEqual(contactRefusal);
     }
+    const waiting = await opened(ana, contact.id);
+    expect(said(await remove(ana, `/contacts/${contact.id}`))).toEqual(contactRefusal);
+    expect((await answer(ana, waiting, "cancel")).status).toBe(204);
     const page = await openRecord(davi, contact.id);
     await button(page, "Remover cliente").click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Remover" }).click();
@@ -410,10 +418,15 @@ test("nobody but the broker removes the customer they brought or its deals, unti
     await expect(page.getByText(dealRefusal[2] as string)).toBeVisible();
 
     const house = await register(ana, "Berta da Casa", { ownership: "agency" });
+    expect((await handOver(ana, house.id, bruno)).status).toBe(200);
     const { version: now } = await get<Schemas["DealDto"]>(ana.context, `/deals/${sold.id}`);
     const [{ role }] = parties;
-    const swapped = await call<Failure>(ana.context, "PATCH", `/deals/${sold.id}`, { version: now, parties: [{ contact_id: house.id, role }] });
-    expect([swapped.status, swapped.body.error.code]).toEqual([409, "refused"]);
+    for (const member of [ana, bruno]) {
+      const body = { version: now, parties: [{ contact_id: house.id, role }] };
+      const swapped = await call<Failure>(member.context, "PATCH", `/deals/${sold.id}`, body);
+      expect([swapped.status, swapped.body.error.code], member.name).toEqual([409, "refused"]);
+      expect(swapped.body.error.message).toMatch(/^O cliente principal deste negócio não pode passar a ser um cliente de outra origem\./);
+    }
     expect((await get<Schemas["DealDto"]>(bruno.context, `/deals/${sold.id}`)).parties[0].contact_id).toBe(contact.id);
   });
 

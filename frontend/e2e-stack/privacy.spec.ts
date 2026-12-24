@@ -348,6 +348,41 @@ test("an anonymized person leaves the screens, the other tabs, the database and 
   });
 });
 
+for (const [how, leave] of [
+  ["by a link", (page: Page) => page.getByRole("link", { name: "Negócios", exact: true }).first().click()],
+  ["to a new document", (page: Page) => page.goto("/negocios")],
+] as const) {
+  test(`Voltar to the record of someone anonymized meanwhile, left ${how}, never shows them`, async ({ page, context }) => {
+    await signUpOwner(context, "Ana");
+    const mark = unique();
+    const bia = await register(context, `Bia Inventada ${mark}`, { ...complete(), notes: `Observação ${mark}` });
+    await page.addInitScript((secret) => {
+      const look = () => {
+        if (sessionStorage.getItem("watching") && document.body?.innerText.includes(secret)) {
+          sessionStorage.setItem("seen", "yes");
+        }
+      };
+      new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true, attributes: true });
+      window.addEventListener("pageshow", look);
+    }, mark);
+    await page.goto(`/clientes/${bia.id}`);
+    await expect(heading(page, bia.name)).toBeVisible();
+    await expect(page.getByText(`Observação ${mark}`)).toBeVisible();
+    await leave(page);
+    await expect(heading(page, "Negócios")).toBeVisible();
+
+    const other = await context.newPage();
+    await erase(other, bia);
+    await expect(other.getByText("Dados apagados.")).toBeVisible();
+    await page.evaluate(() => sessionStorage.setItem("watching", "yes"));
+    await page.goBack();
+    await expect(page).toHaveURL(`/clientes/${bia.id}`);
+    await expect(heading(page, removed)).toBeVisible();
+    expect(await page.content()).not.toContain(mark);
+    expect(await page.evaluate(() => sessionStorage.getItem("seen"))).toBeNull();
+  });
+}
+
 test("the data of a closed deal is kept for five years, also after it is reopened", async ({ page, context, request }) => {
   await signUpOwner(context, "Ana");
   const bia = await register(context, "Bia Inventada", complete());

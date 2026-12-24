@@ -16,6 +16,11 @@ const docker = (...args: string[]) =>
 export const resetLimits = () =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-qc", "TRUNCATE auth.rate_limits");
 
+/** Tests that run side by side share the IP too, and together they pass its limit of sign-ups. */
+export const resetSignUpsOfTheIp = () =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-qc",
+    "DELETE FROM auth.rate_limits WHERE scope IN ('sign_ups_per_ip', 'codes_per_ip')");
+
 export const databaseDump = () =>
   docker("exec", `${project}-postgres-1`, "pg_dump", "-U", "imobflix", "--data-only", "--inserts", "imobflix");
 
