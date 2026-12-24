@@ -485,7 +485,7 @@
         "operationId": "getAssistant",
         "responses": {
           "200": {
-            "description": "The chat in this account. status is new_text while the owner has not accepted the current text: nobody sends messages. accepted is about the person asking and the current text_version. can_manage only for the owner, and so are enabled_at and enabled_by_name, while it is on, and personal_books: null for everybody else. enabled_by_name is null when that person left the account",
+            "description": "The chat in this account. status is new_text while the owner has not accepted the current text: nobody sends messages. accepted is about the person asking and the current text_version. can_manage only for the owner, and so are enabled_at and enabled_by_name, while it is on, personal_books, and used_percent, how much of the ceiling of this month this account used, from 0 to 100: null for everybody else. enabled_by_name is null when that person left the account",
             "content": {
               "application/json": {
                 "schema": {
@@ -20402,7 +20402,8 @@
           "has_conversations",
           "enabled_at",
           "enabled_by_name",
-          "personal_books"
+          "personal_books",
+          "used_percent"
         ],
         "properties": {
           "accepted": {
@@ -20442,6 +20443,13 @@
           },
           "text_version": {
             "type": "integer",
+            "format": "int32"
+          },
+          "used_percent": {
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int32"
           }
         }

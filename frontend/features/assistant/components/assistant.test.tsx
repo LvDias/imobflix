@@ -32,6 +32,7 @@ const off: Assistant = {
   enabled_at: null,
   enabled_by_name: null,
   personal_books: null,
+  used_percent: null,
 };
 const accounts = [{ id: "conta", name: "Conta Exemplo", kind: "individual", role: "owner" }];
 let workspaces: typeof accounts;

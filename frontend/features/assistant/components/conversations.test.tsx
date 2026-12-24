@@ -56,6 +56,7 @@ beforeEach(() => {
     enabled_at: null,
     enabled_by_name: null,
     personal_books: null,
+    used_percent: null,
   };
   conversations = [conversation("23"), conversation("22", { status: "read_only", read_only_reason: "anonymized" })];
   const workspace = { id: "conta", role: "broker", permissions: [] };

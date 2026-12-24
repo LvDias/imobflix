@@ -3291,6 +3291,8 @@ export interface components {
             status: components["schemas"]["AssistantStatusDto"];
             /** Format: int32 */
             text_version: number;
+            /** Format: int32 */
+            used_percent: number | null;
         };
         AssistantPersonalBooksDto: {
             enabled: boolean;
@@ -7572,7 +7574,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The chat in this account. status is new_text while the owner has not accepted the current text: nobody sends messages. accepted is about the person asking and the current text_version. can_manage only for the owner, and so are enabled_at and enabled_by_name, while it is on, and personal_books: null for everybody else. enabled_by_name is null when that person left the account */
+            /** @description The chat in this account. status is new_text while the owner has not accepted the current text: nobody sends messages. accepted is about the person asking and the current text_version. can_manage only for the owner, and so are enabled_at and enabled_by_name, while it is on, personal_books, and used_percent, how much of the ceiling of this month this account used, from 0 to 100: null for everybody else. enabled_by_name is null when that person left the account */
             200: {
                 headers: {
                     [name: string]: unknown;

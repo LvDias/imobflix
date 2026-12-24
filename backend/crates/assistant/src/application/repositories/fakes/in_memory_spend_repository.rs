@@ -4,6 +4,7 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use shared_kernel::{UseCaseError, clock};
 use time::{Date, OffsetDateTime};
+use uuid::Uuid;
 
 use crate::application::repositories::traits::SpendRepository;
 use crate::enterprise::entities::{Ceilings, ModelCall, Reached, Spent, Usage};
@@ -74,6 +75,18 @@ impl SpendRepository for InMemorySpendRepository {
             settled.get_or_insert(charged);
         }
         Ok(())
+    }
+
+    async fn account_spend(&self, workspace_id: Uuid, day: Date) -> Result<i64, UseCaseError> {
+        let calls = self.calls.lock().unwrap();
+        let calls = calls.iter().filter(|(call, _)| {
+            let spent_on = clock::business_date(call.started_at);
+            call.workspace_id == workspace_id
+                && (spent_on.year(), spent_on.month()) == (day.year(), day.month())
+        });
+        Ok(calls
+            .map(|(call, charged)| charged.unwrap_or(call.reserved))
+            .sum())
     }
 
     async fn forget_logins(&self, first_kept: Date) -> Result<(), UseCaseError> {
