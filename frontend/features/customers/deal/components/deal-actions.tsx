@@ -9,10 +9,11 @@ import { MoveSheet, type MoveChoice } from "@/features/customers/shared/componen
 import { isOpenStage, passage, type Ending, type Passage } from "@/features/customers/shared/components/stage-rules";
 import { ApiError } from "@/lib/api/client";
 import { useDealWrites, type Deal } from "../api/use-deal";
+import { useBackToDeals } from "./back-to-deals";
 import { useFailureReport } from "./failure-report";
 import { useCanClose } from "./property-section";
 
-export type EndingRequest = { ending: Ending; deal: Deal; stage: Stage; onClose: () => void };
+export type EndingRequest = { ending: Ending; deal: Deal; stage: Stage; onClose: (hasLeft?: boolean) => void };
 export type EndingSheetType = React.ComponentType<EndingRequest>;
 
 export function DealActions({
@@ -31,6 +32,7 @@ export function DealActions({
   const canClose = useCanClose();
   const { place } = useDealWrites(deal.id);
   const report = useFailureReport(deal.id);
+  const { leave } = useBackToDeals();
   const groupRef = useRef<HTMLDivElement>(null);
   const moveRef = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement>(null);
@@ -108,9 +110,10 @@ export function DealActions({
       {EndingSheet && ending && (
         <EndingSheet
           {...ending}
-          onClose={() => {
+          onClose={(hasLeft) => {
             setEnding(undefined);
-            requestAnimationFrame(focusBack);
+            if (hasLeft) leave();
+            else requestAnimationFrame(focusBack);
           }}
         />
       )}

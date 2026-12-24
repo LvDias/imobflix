@@ -264,4 +264,8 @@ Turned off: without a hold nothing changes. Rules in `../../conventions/customer
 - **Deal:** neutral notice with the day, who left ("O corretor" without the name) and what happens after it, by `hold.deal_leaves` and `hold.customer_leaves`: both go to the broker, only the deal, only somebody of the deal (named by `leaving_contact_ids`), or nothing, when it is of the agency and there may be a commission.
 - **Who already left with the broker** (`left_on`): the name without a link, and "O cadastro foi entregue ao corretor em {data}.".
 - **Record of the customer:** the same day, who brought them and left, "Se o negócio não fechar até lá, o cliente é entregue ao corretor. Use os dados do cliente só para este negócio.". "Pedir mudança" is not offered.
+- **Mark as lost, close, "Liberar":** each says what leaves before it is done, and sends only the confirmations of what it said (`confirms_customer_leaves`, `confirms_deal_leaves`). Closing never takes the deal, so it never sends the second. From the board, the sheet reads the deal first: the card has only the day.
+- **"Liberar"** is in the notice of the deal, for `customer:manage` (owner and administrator). It asks first, unless nothing leaves.
+- **Something else leaves (422 in a confirmation):** the page stays, reads the deal again and shows "O que sai da imobiliária mudou. Confira e confirme de novo." with the focus, above the new warning. What was typed stays, and nothing is sent without a new click.
+- **After the deal leaves:** back to the list. A deal that stays keeps its page, also when a customer was delivered.
 - **Refused (409):** the text of the API, where the action was. "Novo negócio" stays, and says why it was refused.

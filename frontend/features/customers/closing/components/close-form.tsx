@@ -17,11 +17,14 @@ import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure"
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { useAfterRedraw } from "@/components/shared/focus-next";
+import { confirmsLeaving, isLeavingRefusal, LeavingWarning } from "@/features/customers/shared/components/hold";
+import { capitalized, deliveredText, whoLeaves } from "@/features/customers/shared/components/hold-texts";
+import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { closingForbidden } from "@/features/customers/shared/components/stage-rules";
 import { ValueAndFee } from "@/features/customers/shared/components/value-and-fee";
 import { calculatedFee, toFeeBody, toFeeValues } from "@/features/customers/shared/schemas/fee";
 import { useCurrentUser } from "@/lib/session";
-import { useClosingWrites, useDealToClose, type Deal, type Missing, type Parties } from "../api/use-closing";
+import { useClosingWrites, useDealToEnd, type Deal, type Missing, type Parties } from "../api/use-closing";
 import { closingSchema, requiredToClose, type ClosingValues } from "../schemas/closing";
 import type { EndingFormProps } from "./ending-sheet";
 import { MissingToClose, type MissingHandle } from "./missing-to-close";
@@ -59,7 +62,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const router = useRouter();
   const client = useQueryClient();
   const { data: user } = useCurrentUser();
-  const query = useDealToClose(deal.id);
+  const query = useDealToEnd(deal.id);
   const loaded = query.data;
   const version = useRef<number>(undefined);
   const missingRef = useRef<MissingHandle>(null);
@@ -67,6 +70,12 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const [lacking, setLacking] = useState<{ fields?: number; turn: number }>({ turn: 0 });
   const [changing, setChanging] = useState(false);
   const [typingPeople, setTypingPeople] = useState(false);
+  const [changes, setChanges] = useState(0);
+  const [unread, setUnread] = useState(false);
+  const hold = loaded?.hold;
+  // Closing never takes the deal, only the customers.
+  const held = loaded && hold?.customer_leaves ? { ...loaded, hold: { ...hold, deal_leaves: false } } : undefined;
+  const leaving = held && whoLeaves(held);
   const { changeParties, close, keepMissing, missing, refresh } = useClosingWrites(deal.id);
   const rootRef = useRef<HTMLDivElement>(null);
   const { failure, attempt, finish } = useEnding({
@@ -124,8 +133,9 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
 
   function finishClosing(values: ClosingValues) {
     const fee = parseMoney(values.fee_typed === "percentage" ? calculatedFee(values) : values.fee_amount_cents) ?? 0;
-    if (fee === 0 || !user?.workspace?.permissions.includes("finance:manage")) return finish("Negócio fechado.");
-    return finish("Negócio fechado. A comissão vai para o Financeiro, em Comissões, para você revisar.", {
+    const closed = held ? deliveredText("Negócio fechado", held) : "Negócio fechado.";
+    if (fee === 0 || !user?.workspace?.permissions.includes("finance:manage")) return finish(closed);
+    return finish(`${closed} A comissão vai para o Financeiro, em Comissões, para você revisar.`, {
       duration: 10_000,
       action: {
         label: "Ver comissões",
@@ -158,12 +168,22 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
         closed_on: values.closed_on,
         // Only what the page warned about: another request asks its own question.
         erasure_request_ids: loaded.erasure_request_ids,
+        ...confirmsLeaving(held?.hold),
       };
+      let isRefused = false;
       const answer = await attempt(
         () => close(body),
-        (error) =>
-          showFieldFailure(form, error, { sale_value_cents: "value", value_cents: "value", fee: `fee_${values.fee_typed}` }),
+        (error) => {
+          isRefused = isLeavingRefusal(error);
+          const names = { sale_value_cents: "value", value_cents: "value", fee: `fee_${values.fee_typed}` };
+          return isRefused || showFieldFailure(form, error, names);
+        },
       );
+      if (isRefused) {
+        const { isSuccess } = await query.refetch();
+        setUnread(!isSuccess);
+        if (isSuccess) setChanges((turn) => turn + 1);
+      }
       if (answer?.missing) showMissing(answer.missing);
       else if (answer) await finishClosing(values);
     },
@@ -257,12 +277,36 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
           </Alert>
         )}
       </div>
+      {unread && (
+        <LoadFailure
+          retrying={query.isFetching}
+          onRetry={async () => {
+            const { isSuccess } = await query.refetch();
+            setUnread(!isSuccess);
+            if (isSuccess) setChanges((turn) => turn + 1);
+          }}
+        >
+          Não foi possível ver o que sai da imobiliária.
+        </LoadFailure>
+      )}
+      <LeavingWarning id={`${formId}-leaving`} changes={changes}>
+        {leaving && (
+          <>
+            O negócio fechado fica na imobiliária.{" "}
+            <strong className="font-semibold">
+              {capitalized(leaving.names)} {leaving.many ? "saem e são entregues" : "sai e é entregue"} {leaving.to}.
+            </strong>{" "}
+            Os dados que o fechamento exige continuam no negócio.
+          </>
+        )}
+      </LeavingWarning>
       <p className="text-sm text-muted-foreground">
         O valor, os honorários e os participantes ficam bloqueados. Dá para reabrir depois, informando o motivo.
+        {leaving && (leaving.many ? " Os clientes não voltam." : " O cliente não volta.")}
       </p>
       <FormSheetFooter
         form={formId}
-        describedBy={`${formId}-erasure`}
+        describedBy={leaving ? `${formId}-leaving ${formId}-erasure` : `${formId}-erasure`}
         dirty={isDirty || typingPeople}
         pending={isSubmitting || checking}
         pendingLabel={checking ? "Verificando…" : "Fechando…"}

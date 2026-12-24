@@ -20,17 +20,19 @@ const readDeal = (id: string, signal?: AbortSignal) =>
 const readContact = (id: string, signal?: AbortSignal) =>
   answer(api.GET("/api/contacts/{id}", { params: { path: { id } }, signal }));
 
-function useSinceOpening<Data>(queryKey: string[], read: (signal: AbortSignal) => Promise<Data>) {
+function useSinceOpening<Data>(queryKey: string[], read: (signal: AbortSignal) => Promise<Data>, enabled = true) {
   const [openedAt] = useState(() => Date.now());
   const { data, dataUpdatedAt, isError, isFetching, refetch } = useQuery({
     queryKey,
     queryFn: ({ signal }) => read(signal),
     refetchOnMount: "always",
+    enabled,
   });
   return { data: dataUpdatedAt >= openedAt ? data : undefined, isError, isFetching, refetch };
 }
 
-export const useDealToClose = (id: string) => useSinceOpening(dealKey(id), (signal) => readDeal(id, signal));
+export const useDealToEnd = (id: string, enabled?: boolean) =>
+  useSinceOpening(dealKey(id), (signal) => readDeal(id, signal), enabled);
 export const useBuyer = (id: string) => useSinceOpening(contactKey(id), (signal) => readContact(id, signal));
 
 export async function findByDocument(document: string) {
@@ -50,19 +52,42 @@ export function useClosingWrites(dealId: string) {
   const queryKey = dealKey(dealId);
   const path = { id: dealId };
 
-  async function refresh() {
+  // With `hasLeft` the deal is not of the agency any more: its page closes, and does not read it again.
+  async function refresh(hasLeft = false) {
     const awaited = ["board", "deals", "deal"];
     void queryClient.invalidateQueries({
       queryKey: ["customers"],
       predicate: ({ queryKey: [, area] }) => area !== "contact" && !awaited.includes(String(area)),
     });
-    await Promise.all(awaited.map((area) => queryClient.invalidateQueries({ queryKey: ["customers", area] })));
+    await Promise.all(
+      awaited.map((area) =>
+        queryClient.invalidateQueries({
+          queryKey: ["customers", area],
+          refetchType: hasLeft && area === "deal" ? "none" : "active",
+        }),
+      ),
+    );
+  }
+
+  // The records of who was just delivered are not kept in this browser.
+  function forgetCustomers({ confirms_customer_leaves }: Pick<Schemas["CloseDealBody"], "confirms_customer_leaves">) {
+    if (!confirms_customer_leaves) return;
+    queryClient.removeQueries({ queryKey: ["customers", "contact"], type: "inactive" });
+    void queryClient.invalidateQueries({ queryKey: ["customers", "contact"], refetchType: "none" });
   }
 
   return {
     refresh,
-    close: (body: Schemas["CloseDealBody"]) => closeDeal(dealId, body),
-    lose: (body: Schemas["LoseDealBody"]) => answer(api.POST("/api/deals/{id}/lose", { params: { path }, body })),
+    async close(body: Schemas["CloseDealBody"]) {
+      const result = await closeDeal(dealId, body);
+      if (!result.missing) forgetCustomers(body);
+      return result;
+    },
+    async lose(body: Schemas["LoseDealBody"]) {
+      const result = await answer(api.POST("/api/deals/{id}/lose", { params: { path }, body }));
+      forgetCustomers(body);
+      return result;
+    },
     reopen: (body: Schemas["ReopenDealBody"]) => answer(api.POST("/api/deals/{id}/reopen", { params: { path }, body })),
     changeParties: (version: number, parties: Parties) =>
       answer(api.PATCH("/api/deals/{id}", { params: { path }, body: { version, parties } })),

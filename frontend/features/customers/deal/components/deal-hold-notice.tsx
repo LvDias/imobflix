@@ -1,35 +1,119 @@
-import { HoldNotice } from "@/features/customers/shared/components/hold";
-import type { Deal } from "../api/use-deal";
+"use client";
 
-const list = new Intl.ListFormat("pt-BR");
+import { useRef, useState } from "react";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { focusOnMount } from "@/components/shared/failure-text";
+import { FormAlert } from "@/components/shared/form-alert";
+import { Button } from "@/components/ui/button";
+import { HoldNotice, isLeavingRefusal, leavingChanged } from "@/features/customers/shared/components/hold";
+import { capitalized, deliveredText, departureText, whoLeaves } from "@/features/customers/shared/components/hold-texts";
+import { useCanManagePrivacy } from "@/features/customers/shared/components/identity-fields";
+import { useDealWrites, type Deal } from "../api/use-deal";
+import { useBackToDeals } from "./back-to-deals";
+import { useFailureReport } from "./failure-report";
 
-function whatHappens({ hold, parties }: Deal) {
-  if (!hold) return;
-  const { customer_leaves, deal_leaves, leaving_contact_ids } = hold;
-  const broker = hold.broker_name;
+type HeldDeal = Deal & { hold: NonNullable<Deal["hold"]> };
+const isHeld = (deal: Deal): deal is HeldDeal => Boolean(deal.hold);
+
+function whatHappens(deal: HeldDeal) {
+  const { broker_name: broker, customer_leaves, deal_leaves } = deal.hold;
   const left = `${broker ?? "O corretor"} saiu da imobiliária`;
   const broughtAndLeft = `${broker ? `${broker}, que trouxe este cliente,` : "O corretor que trouxe este cliente"} saiu da imobiliária`;
-  const leaving = parties.filter(({ contact_id }) => leaving_contact_ids.includes(contact_id));
-  // Who leaves may not be in the deal any more: the API says that somebody does, without the id.
-  const leavingNames = leaving.length > 0 ? leaving.map(({ name }) => name) : ["um cliente que esteve neste negócio"];
-  const main = parties.find(({ is_main }) => is_main) ?? parties[0];
-  const mainLeaves = leaving.some(({ contact_id }) => contact_id === main?.contact_id);
-  if (deal_leaves && customer_leaves && !(mainLeaves && leaving.length === 1)) {
-    const stays = main && !mainLeaves ? ` ${main.name} continua na imobiliária.` : "";
-    return `${broughtAndLeft}. Se o negócio não fechar até lá, o negócio e também ${list.format(leavingNames)} são entregues ao corretor.${stays} Use os dados do cliente só para este negócio.`;
-  }
+  const { names, many, onlyMain, stays } = whoLeaves(deal);
   if (deal_leaves && customer_leaves) {
-    return `${broughtAndLeft}. Se o negócio não fechar até lá, o cliente e o negócio são entregues ao corretor. Use os dados do cliente só para este negócio.`;
+    const both = onlyMain ? "o cliente e o negócio" : `o negócio e também ${names}`;
+    return `${broughtAndLeft}. Se o negócio não fechar até lá, ${both} são entregues ao corretor.${onlyMain || !stays ? "" : ` ${stays}`} Use os dados do cliente só para este negócio.`;
   }
   if (deal_leaves) {
     return `${broughtAndLeft}. Se o negócio não fechar até lá, ele é entregue ao corretor. O cliente continua, por causa de outro negócio retido.`;
   }
   if (customer_leaves) {
-    return `${left}. Quando o negócio terminar, ou no fim do prazo, ${list.format(leavingNames)} ${leaving.length > 1 ? "são entregues" : "é entregue"} ao corretor. O negócio continua na imobiliária.`;
+    return `${left}. Quando o negócio terminar, ou no fim do prazo, ${names} ${many ? "são entregues" : "é entregue"} ao corretor. O negócio continua na imobiliária.`;
   }
   return `${left} e pode ter comissão neste negócio. O negócio continua na imobiliária depois do prazo.`;
 }
 
 export function DealHoldNotice({ deal }: { deal: Deal }) {
-  return deal.hold ? <HoldNotice until={deal.hold.until}>{whatHappens(deal)}</HoldNotice> : null;
+  const canRelease = useCanManagePrivacy();
+  if (!isHeld(deal)) return null;
+  return (
+    <HoldNotice until={deal.hold.until} action={canRelease && <Release deal={deal} />}>
+      {whatHappens(deal)}
+    </HoldNotice>
+  );
+}
+
+const titleRef = {
+  get current() {
+    return document.querySelector("h1");
+  },
+};
+
+function Release({ deal }: { deal: HeldDeal }) {
+  const { release, reload } = useDealWrites(deal.id);
+  const report = useFailureReport(deal.id);
+  const { leave } = useBackToDeals();
+  const pending = useRef(false);
+  const [isPending, setPending] = useState(false);
+  const [changes, setChanges] = useState(0);
+  const main = deal.parties.find(({ is_main }) => is_main) ?? deal.parties[0];
+  const leaving = departureText(deal, "agora");
+
+  async function confirm() {
+    if (pending.current) return;
+    pending.current = true;
+    setPending(true);
+    setChanges(0);
+    try {
+      await release(deal);
+      toast.success(leaving ? deliveredText("Negócio liberado", deal) : "Negócio liberado. O cliente continua na imobiliária.");
+      if (deal.hold.deal_leaves) leave();
+      else titleRef.current?.focus();
+    } catch (error) {
+      if (isLeavingRefusal(error)) {
+        const isRead = await reload().then(() => true, () => false);
+        if (isRead) setChanges((turn) => turn + 1);
+        else await report(error);
+      } else await report(error);
+    }
+    pending.current = false;
+    setPending(false);
+  }
+
+  const button = (
+    <Button
+      variant="outline"
+      className="h-11 w-full text-destructive aria-disabled:opacity-50 md:h-9 md:w-fit"
+      aria-disabled={isPending}
+      onClick={(event) => {
+        if (isPending) event.preventDefault();
+        else if (!leaving) void confirm();
+      }}
+    >
+      {isPending ? "Liberando…" : "Liberar"} <span className="sr-only">negócio de {main?.name}</span>
+    </Button>
+  );
+  return (
+    <div className="mt-3 space-y-3">
+      {changes > 0 && (
+        <div key={changes} ref={focusOnMount} tabIndex={-1}>
+          <FormAlert>{leavingChanged}</FormAlert>
+        </div>
+      )}
+      {leaving ? (
+        <ConfirmDialog
+          trigger={button}
+          title={`Liberar o negócio de ${main?.name}?`}
+          description={`${capitalized(leaving.what)} ${leaving.rest}`}
+          confirmLabel="Liberar"
+          cancelLabel="Voltar"
+          onConfirm={() => void confirm()}
+          headingRef={titleRef}
+        />
+      ) : (
+        button
+      )}
+    </div>
+  );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { FormSheet } from "@/components/shared/form-sheet";
 import type { Stage } from "@/features/customers/shared/api/use-stages";
@@ -16,7 +16,7 @@ type EndingDeal = Deal | components["schemas"]["DealCardDto"];
 export type EndingFormProps = {
   deal: EndingDeal;
   stage: Stage;
-  onFinished: () => void;
+  onFinished: (hasLeft?: boolean) => void;
   onReload: () => Promise<unknown>;
 };
 
@@ -40,8 +40,9 @@ export function EndingSheet({
   ending: Ending;
   deal: EndingDeal;
   stage: Stage;
-  onClose: () => void;
+  onClose: (hasLeft?: boolean) => void;
 }) {
+  const hasLeft = useRef(false);
   const { refresh, reload } = useClosingWrites(deal.id);
   const [open, setOpen] = useState(true);
   const [start, setStart] = useState({ deal, reloads: 0 });
@@ -58,7 +59,12 @@ export function EndingSheet({
     setOpen(false);
   }
 
-  const form = { deal: start.deal, stage, onFinished: () => setOpen(false), onReload };
+  function onFinished(left = false) {
+    hasLeft.current = left;
+    setOpen(false);
+  }
+
+  const form = { deal: start.deal, stage, onFinished, onReload };
   return (
     <FormSheet
       title={titles[ending](customerOf(deal))}
@@ -67,7 +73,7 @@ export function EndingSheet({
       onOpenChange={setOpen}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
-        onClose();
+        onClose(hasLeft.current);
       }}
     >
       {ending === "close" && <CloseForm key={start.reloads} {...form} />}

@@ -30,15 +30,15 @@ export function useEnding({
   forbidden?: string;
   undone: string;
   rootRef: React.RefObject<HTMLElement | null>;
-  onFinished: () => void;
+  onFinished: (hasLeft?: boolean) => void;
 }) {
   const { refresh } = useClosingWrites(dealId);
   const [failure, setFailure] = useState<Error>();
   const finished = useRef(false);
 
-  async function leave() {
+  async function leave(hasLeft = false) {
     finished.current = true;
-    await refresh();
+    await refresh(hasLeft);
   }
 
   return {
@@ -62,10 +62,10 @@ export function useEnding({
         }
       }
     },
-    async finish(text: string, options?: ExternalToast) {
-      await leave();
+    async finish(text: string, { hasLeft = false, ...options }: ExternalToast & { hasLeft?: boolean } = {}) {
+      await leave(hasLeft);
       toast.success(text, options);
-      onFinished();
+      onFinished(hasLeft);
     },
   };
 }
