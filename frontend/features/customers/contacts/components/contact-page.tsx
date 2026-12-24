@@ -19,6 +19,7 @@ import { formatDay } from "@/features/customers/shared/components/dates";
 import { AskErasureProvider } from "@/features/customers/shared/components/ask-erasure";
 import { FollowUpsBlock } from "@/features/customers/shared/components/follow-ups-block";
 import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
+import { HoldNotice } from "@/features/customers/shared/components/hold";
 import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { PrivacyActionsType } from "@/features/customers/shared/components/privacy-slots";
@@ -123,6 +124,7 @@ const titleRef = {
 function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?: PrivacyActionsType }) {
   const [mergeWith, setMergeWith] = useState<React.ComponentProps<PrivacyActionsType>["mergeWith"]>();
   const canMerge = useCanMerge(contact.origin);
+  const { hold } = contact;
   const source = useFollowUpSource();
   const timeline = useContactTimeline(contact.id);
   const canSeeDocuments = useCanSeeDocuments();
@@ -151,6 +153,13 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
   return (
     <AskErasureProvider brokerId={contact.origin?.owner_id ?? undefined} headingRef={titleRef}>
       <FollowUpProvider source={source} fixed={{ contact: { id: contactId, name: contact.name } }}>
+        {hold && (
+          <HoldNotice until={hold.until}>
+            {hold.broker_name ? `${hold.broker_name}, que trouxe este cliente,` : "O corretor que trouxe este cliente"} saiu
+            da imobiliária. Se o negócio não fechar até lá, o cliente é entregue ao corretor. Use os dados do cliente só
+            para este negócio.
+          </HoldNotice>
+        )}
         <ErasureNotices contactId={contactId} />
         <RepeatedNotice
           contact={contact}

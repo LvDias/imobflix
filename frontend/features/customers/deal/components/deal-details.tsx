@@ -8,6 +8,7 @@ import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
 import { useLabels } from "@/features/customers/shared/api/use-labels";
 import type { Stage } from "@/features/customers/shared/api/use-stages";
+import { HeldBadge } from "@/features/customers/shared/components/hold";
 import { LabelBadges } from "@/features/customers/shared/components/label-badge";
 import { LabelPicker } from "@/features/customers/shared/components/label-picker";
 import { useDealWrites, type Deal } from "../api/use-deal";
@@ -42,6 +43,7 @@ export function DealDetails({ deal, stage }: { deal: Deal; stage: Stage | undefi
             Parado há {stopped_days} {stopped_days === 1 ? "dia" : "dias"}
           </span>
         )}
+        <HeldBadge until={deal.hold?.until} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <LabelBadges labels={labels} />

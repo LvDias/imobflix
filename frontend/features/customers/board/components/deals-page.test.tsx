@@ -131,6 +131,16 @@ describe("DealsPage", () => {
     }
   });
 
+  it.each(["", "?ver=lista"])("says until when a card is held, and nothing on the others, at %o", async (address) => {
+    columns[0]!.deals[0] = deal("a", "novo", { held_until: "2027-01-10" });
+    open(address);
+    await screen.findAllByRole("link", { name: "Cliente a" });
+    for (const card of document.querySelectorAll<HTMLElement>("[data-deal]")) {
+      const said = [...card.querySelectorAll("[data-slot=badge]")].filter(({ textContent }) => /^Retido/.test(textContent));
+      expect(said.map(({ textContent }) => textContent)).toEqual(card.dataset.deal === "a" ? ["Retido até 10/01/2027"] : []);
+    }
+  });
+
   it("moves by keyboard, says each step and keeps the focus on the handle", async () => {
     open();
     const region = await stageRegion("Visita");

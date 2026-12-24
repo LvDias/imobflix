@@ -262,6 +262,36 @@ describe("the open card", () => {
   });
 });
 
+describe("a deal held because its broker left", () => {
+  it.each([
+    ["Caio Teste", "Caio Teste saiu da imobiliária."],
+    [null, "O corretor saiu da imobiliária."],
+  ])("says until when, and that %s left", async (broker_name, left) => {
+    deal = { ...openDeal, hold: { until: "2027-01-10", broker_name, customer_leaves: true } };
+    open();
+    expect(await screen.findByText(/^Retido até o fim do dia/)).toHaveTextContent("Retido até o fim do dia 10/01/2027.");
+    expect(screen.getByText(/saiu da imobiliária/)).toHaveTextContent(left);
+    expect(screen.getByText("10/01/2027", { selector: "[data-slot=badge] time" })).toBeInTheDocument();
+  });
+
+  it("says nothing without a hold", async () => {
+    open();
+    await section("Participantes");
+    expect(screen.queryByText(/Retido|saiu da imobiliária/)).not.toBeInTheDocument();
+  });
+
+  it("shows why the API refuses to remove it, and stays", async () => {
+    const why = "Este negócio está retido e não pode ser removido.";
+    deal = { ...openDeal, hold: { until: "2027-01-10", broker_name: "Caio Teste", customer_leaves: true } };
+    server.use(http.delete("*/api/deals/:id", () => refuse(409, "refused", null, why)));
+    open();
+    await press("Remover negócio");
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover negócio" }));
+    expect(await screen.findByText(why)).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  });
+});
+
 describe("what is missing", () => {
   it("names no data and opens no record for who came in only through the deal", async () => {
     deal = {

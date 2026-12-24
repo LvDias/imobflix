@@ -15,6 +15,7 @@ import { formatDay } from "@/features/customers/shared/components/dates";
 import { FollowUpsBlock } from "@/features/customers/shared/components/follow-ups-block";
 import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
+import { HoldNotice } from "@/features/customers/shared/components/hold";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { MergeSheetType } from "@/features/customers/shared/components/privacy-slots";
@@ -184,6 +185,9 @@ function OpenDeal({
             Negócio fechado em {formatDay(closed_on)}. Imóvel, valores e participantes estão bloqueados.
           </AlertDescription>
         </Alert>
+      )}
+      {deal.hold && (
+        <HoldNotice until={deal.hold.until}>{deal.hold.broker_name ?? "O corretor"} saiu da imobiliária.</HoldNotice>
       )}
       {deal.possible_duplicate && main?.whatsapp && (
         <DuplicateNotice dealId={id} customer={{ ...main, whatsapp: main.whatsapp }} MergeSheet={MergeSheet} />
