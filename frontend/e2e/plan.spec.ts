@@ -65,3 +65,27 @@ test("Configurações leads to Plano e uso by keyboard and back", async ({ page 
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Configurações" })).toBeFocused();
 });
+
+for (const [status, count] of [["on", 1], ["off", 0]] as const) {
+  test(`the owner sees how much of the month was used while the chat is ${status}`, async ({ page }) => {
+    const assistant: components["schemas"]["AssistantDto"] = {
+      status,
+      text_version: 1,
+      accepted: true,
+      can_manage: true,
+      has_conversations: false,
+      enabled_at: null,
+      enabled_by_name: null,
+      personal_books: null,
+      used_percent: 37,
+    };
+    await page.route("**/api/subscription", (route) => route.fulfill({ json: { data: active } }));
+    await page.route("**/api/assistant", (route) => route.fulfill({ json: { data: assistant } }));
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto("/configuracoes/plano");
+    await expect(page.getByText("Imóveis publicados")).toBeVisible();
+    await expect(page.getByText("37%")).toHaveCount(count);
+    await expect(page.getByText("do limite deste mês. Volta em 01/01/2027.")).toHaveCount(count);
+    await expectAccessible(page, 360);
+  });
+}

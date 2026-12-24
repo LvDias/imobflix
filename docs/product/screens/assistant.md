@@ -11,5 +11,6 @@ API: `../../conventions/assistant.md`, "The answer by lines". Code: `frontend/fe
 - Enter sends with a mouse, and breaks the line on a touch screen.
 - Under 600 px of visible height the whole sheet scrolls and only "Enviar" stays fixed. `use-visible-area.ts` measures it, because the keyboard of the iPhone does not make the page smaller.
 - `data-not-copied` keeps what was read out of the copy of a page that stopped; the text being typed is copied.
+- "Plano e uso" shows the owner `used_percent` while the chat is on, with the day it comes back and no money.
 
 Known limits: "Tentar novamente" after the question was stored stores it again; an answer that is cut with the sheet closed shows only the question on opening. Files come with A6.
