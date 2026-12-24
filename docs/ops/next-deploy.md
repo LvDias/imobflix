@@ -20,6 +20,7 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 | Volumes | The same four |
 | Jobs | Inside the API, nothing to schedule: cleanups, and the charge reminder e-mails, which go out through Resend |
 | Site forms | `POST /api/public/lead-forms/<key>/leads` is public, on the same domain. CORS is answered by the API, only to the sites listed in each form: do not add CORS in EasyPanel |
+| Notice in the site form | Publish only a commit that has both the API and the screen of L1 (`docs/delivery/decisions.md`). With the API alone, the proof of consent is wrong and cannot be corrected |
 | Upload | Caddy now accepts 21 MB, for files of up to 20 MB. If another proxy in front has a limit, it must be at least that |
 
 **Never go back to before the version that knows the channel `assistant`** once the chat has written to the audit: the older API does not know that channel, and the Auditoria screen of the account stops opening. So the version that adds the channel is published first, by itself, and the first one that writes with it only in a later deploy.

@@ -298,8 +298,9 @@ async fn the_proof_is_what_the_number_showed_and_an_unknown_one_keeps_the_lead(p
         let (_, list) = call(&router, &ana, "GET", "/api/lead-forms", json!({})).await;
         list["data"][0]["has_old_code"].clone()
     };
-    let send = async |version: Value| {
-        let body = with(visitor("62900000009"), "consent_version", version.clone());
+    let numbered = |version| with(visitor("62900000009"), "consent_version", version);
+    let send = async |body: Value| {
+        let version = body["consent_version"].clone();
         let mut visit = Visit::new(key, body);
         visit.ip = u8::try_from(stored(&pool).await + 1).unwrap();
         assert_eq!(visit.send(&router).await.status, 202, "{version}");
@@ -309,7 +310,7 @@ async fn the_proof_is_what_the_number_showed_and_an_unknown_one_keeps_the_lead(p
             .unwrap();
     };
     assert_eq!(has_old_code().await, false);
-    send(json!(1)).await;
+    send(numbered(json!(1))).await;
     assert_eq!(has_old_code().await, false);
 
     let policy = "https://www.exemplo.com.br/privacidade";
@@ -319,7 +320,9 @@ async fn the_proof_is_what_the_number_showed_and_an_unknown_one_keeps_the_lead(p
     assert_eq!(edited["data"]["consent_version"], 2);
     assert_eq!(edited["data"]["is_notice_current"], true);
     assert_eq!(has_old_code().await, true);
-    send(json!(2)).await;
+    send(numbered(json!(2))).await;
+    let mut absent = numbered(Value::Null);
+    absent.as_object_mut().unwrap().remove("consent_version");
     let unknown = [
         json!(3),
         json!(0),
@@ -329,9 +332,10 @@ async fn the_proof_is_what_the_number_showed_and_an_unknown_one_keeps_the_lead(p
         json!("x"),
         Value::Null,
     ];
-    for version in &unknown {
-        send(version.clone()).await;
+    for version in unknown.clone() {
+        send(numbered(version)).await;
     }
+    send(absent).await;
     let edit = json!({ "version": 2, "policy_url": null });
     assert_eq!(call(&router, &ana, "PATCH", &uri, edit).await.0, 200);
 
@@ -343,7 +347,7 @@ async fn the_proof_is_what_the_number_showed_and_an_unknown_one_keeps_the_lead(p
     let (_, consents) = call(&router, &ana, "GET", &uri, json!({})).await;
     let proofs = consents["data"].as_array().unwrap();
     assert_eq!(consents["meta"]["total"], proofs.len());
-    let (without_proof, proven) = proofs.split_at(unknown.len());
+    let (without_proof, proven) = proofs.split_at(unknown.len() + 1);
     for proof in without_proof {
         assert_eq!(proof["form_name"], "Contato");
         for field in ["text", "notice", "policy_url"] {

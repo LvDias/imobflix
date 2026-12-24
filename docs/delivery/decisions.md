@@ -2,6 +2,12 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-23 — Notice in the site form (L1)
+
+Spec: `docs/product/legal-and-own-account.md`, L1. Found in the review:
+
+- **The API and the screen of L1 are published together.** The older screen writes the code of the site without the notice. With only the new API published, each new or reworded form would record that the visitor read a notice that was not on the page, and that proof is never changed.
+
 ## 2026-12-23 — Properties and the captor
 
 Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:**

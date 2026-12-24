@@ -5,7 +5,7 @@ use shared_kernel::{Actor, AuditAction, UseCaseError};
 use super::site_addresses;
 use crate::application::audit::lead_form_event;
 use crate::application::repositories::traits::LeadFormRepository;
-use crate::enterprise::entities::{LeadForm, LeadFormData, SITE_FORM_NOTICE};
+use crate::enterprise::entities::{LeadForm, LeadFormData};
 use crate::enterprise::value_objects::LeadIntent;
 
 pub struct RegisterLeadFormRequest {
@@ -43,7 +43,7 @@ impl RegisterLeadFormUseCase {
             intent: request.intent,
             sites: site_addresses(&request.sites)?,
             consent_text: request.consent_text,
-            notice: Some(SITE_FORM_NOTICE.into()),
+            notice: None,
             policy_url: request.policy_url,
             is_active: true,
         };
@@ -62,6 +62,7 @@ mod tests {
 
     use super::*;
     use crate::application::repositories::fakes::InMemoryLeadFormRepository;
+    use crate::enterprise::entities::SITE_FORM_NOTICE;
     use crate::test_support::actor;
 
     fn request(site: &str) -> RegisterLeadFormRequest {
