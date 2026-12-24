@@ -53,7 +53,8 @@ impl CopyDeparturesUseCase {
         let storage_key = format!("{PACKAGE_FOLDER}/{id}.{extension}");
         let from = (workspace_id, file.storage_key.as_str());
         let to = (departure_id, storage_key.as_str());
-        let copied = copy_checked(self.storage.as_ref(), from, to, &file.content_type).await?;
+        let storage = self.storage.as_ref();
+        let copied = copy_checked(storage, from, to, &file.content_type, None).await?;
         let Some(sha256) = copied else {
             tracing::error!(%departure_id, %document_id, "a file of a customer who left does not exist");
             return Ok(FileCopy {
