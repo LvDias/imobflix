@@ -431,7 +431,7 @@ async function fillAccount(context: BrowserContext, mark: string): Promise<Accou
   };
 }
 
-const ofThePerson = /^\/api\/(health|me|marketing-consent|opened-invitation|profile|sessions|sign-ups|terms|two-factor)(\/|$)/;
+const ofThePerson = /^\/api\/(departures|health|me|marketing-consent|opened-invitation|profile|sessions|sign-ups|terms|two-factor)(\/|$)/;
 
 /** Every reading of an account in the contract, with the records of the given one in the address. */
 function readings({ ids, book, personal }: Account) {
@@ -458,6 +458,7 @@ const ofAnAgency = [
   "/api/agency-rule",
   "/api/contacts/ownership-reviews",
   "/api/erasure-requests",
+  "/api/member-departures",
   "/api/owner-notices",
   "/api/ownership-requests",
 ];
@@ -559,6 +560,7 @@ test("nothing of one account shows or changes in another of the same person", as
     "/api/finance/books/{book_id}/loans/{id}/payments",
     "/api/finance/books/{book_id}/statement-imports/{id}",
     "/api/finance/transfers/{id}",
+    "/api/member-departures/{id}",
   ]);
   const before: Record<string, unknown> = {};
 
