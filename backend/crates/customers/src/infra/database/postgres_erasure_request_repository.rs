@@ -7,7 +7,7 @@ use sqlx::{PgConnection, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::contacts::STILL_STORED;
+use super::contacts::{self, STILL_STORED};
 use super::erasure::{erase, erase_block, erase_file, last_closing, lock_deals};
 use super::membership;
 use super::owner_notices::tell_member;
