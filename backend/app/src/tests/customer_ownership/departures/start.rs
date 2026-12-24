@@ -479,11 +479,7 @@ async fn who_left_the_owner_and_the_admins_are_told_at_the_address_of_that_day(p
     let emails = Arc::new(InMemoryEmailGateway::default());
     let (router, auth) = departing_with(&app, AuthLimits::default(), emails.clone());
     let (workspace_id, [ana, bia, caio]) = agency(&pool).await;
-    let [of_ana, of_bia, of_caio] = [
-        ana.sign_in(&router).await,
-        bia.sign_in(&router).await,
-        caio.sign_in(&router).await,
-    ];
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
     let caio_id = member_of(&pool, &caio).await;
     promote(&router, &of_ana, caio_id).await;
     register(&router, &of_bia, "Cliente Reservado", Some("me")).await;
