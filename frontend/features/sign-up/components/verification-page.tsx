@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
+import { retryAdvice } from "@/components/shared/failure-text";
 import { PageHeader } from "@/components/shared/page-header";
 import { formatPhone } from "@/components/shared/phone-field";
 import { Button } from "@/components/ui/button";
@@ -48,7 +49,7 @@ function VerificationContent() {
         </>
       ) : error ? (
         <ErrorState
-          description="Verifique sua conexão e tente de novo."
+          description={retryAdvice(error)}
           onRetry={() => void refetch()}
           retrying={isFetching}
         />
@@ -76,7 +77,7 @@ function SessionCheck({ hadSignUp }: { hadSignUp: boolean }) {
       {error && !signedOut ? (
         <ErrorState
           title="Não foi possível abrir sua conta"
-          description="Verifique sua conexão e tente de novo."
+          description={retryAdvice(error)}
           onRetry={() => void refetch()}
           retrying={isFetching}
         />

@@ -207,7 +207,7 @@ describe("person in charge", () => {
     const attendance = within(await section("Atendimento"));
     expect(await attendance.findByText("Não foi possível carregar os nomes.")).toBeInTheDocument();
     expect(screen.getAllByText("Não foi possível carregar os nomes.")).toHaveLength(1);
-    await userEvent.click(attendance.getByRole("button", { name: "Tentar de novo" }));
+    await userEvent.click(attendance.getByRole("button", { name: "Tentar novamente" }));
     expect(await attendance.findByText("Caio Teste")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Atendimento" })).toHaveFocus();
   });
@@ -437,7 +437,7 @@ describe("reviewing who brought", () => {
     server.use(http.post("*/api/contacts/:id/ownership-review", () => refuse(500), { once: true }));
     openReviews();
     await press("Marcar como revisado: Cliente um");
-    expect(await screen.findByText(/Verifique sua conexão/)).toBeInTheDocument();
+    expect(await screen.findByText(/O problema é nosso/)).toBeInTheDocument();
     expect(screen.getByText("Cliente um")).toBeInTheDocument();
     server.use(
       http.post("*/api/contacts/:id/ownership-review", () => {

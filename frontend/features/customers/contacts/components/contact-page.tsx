@@ -224,7 +224,7 @@ function Privacy({
           </Button>
         }
         title={`Remover ${contact.name}?`}
-        description={`O cadastro sai das listas, mas os dados continuam guardados. ${
+        description={`O cadastro sai das listas, e não dá para trazer de volta por aqui. Os dados continuam guardados. Quem tem negócios ou arquivos não pode ser removido. ${
           canManage
             ? "Para apagar de vez, use Anonimizar, aqui na ficha ou depois em Clientes removidos."
             : "Só o titular e os administradores podem apagar de vez."

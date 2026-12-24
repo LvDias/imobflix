@@ -48,7 +48,7 @@ describe("LabelPicker", () => {
   it("tries again after a failure", async () => {
     const refetch = vi.fn();
     renderSignedIn(<Labels failed refetch={refetch} />);
-    await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
     expect(refetch).toHaveBeenCalledOnce();
     expect(screen.getByRole("group", { name: "Etiquetas (opcional)" })).toHaveFocus();
   });
@@ -90,7 +90,7 @@ describe("MemberPicker", () => {
   it("recovers from a failure", async () => {
     server.use(http.get("*/api/members", () => HttpResponse.json({}, { status: 500 })));
     renderSignedIn(<Several />);
-    const retry = await screen.findByRole("button", { name: "Tentar de novo" });
+    const retry = await screen.findByRole("button", { name: "Tentar novamente" });
     serveMembers();
     await userEvent.click(retry);
     expect(await screen.findByRole("checkbox", { name: "Caio Teste" })).toBeInTheDocument();

@@ -323,7 +323,7 @@ describe("new customer", () => {
     open("?novo=1");
     await fill();
     await save();
-    expect(await screen.findByText(/Verifique sua conexão/)).toBeInTheDocument();
+    expect(await screen.findByText(/O problema é nosso/)).toBeInTheDocument();
     expect(created).toEqual([]);
   });
 
