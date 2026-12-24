@@ -1,7 +1,7 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
+use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -10,6 +10,7 @@ use crate::application::repositories::traits::{
     MemberRepository, Membership, MembershipRepository, RuleRecording, UserRepository,
     WorkspaceInsertion, WorkspaceRepository,
 };
+use crate::application::usecases::invitation::cancellation;
 use crate::enterprise::entities::{Invitation, Member, RuleAcceptance, User, Workspace};
 use crate::enterprise::value_objects::{Email, HoldDays, Role, WorkspaceKind};
 
@@ -66,6 +67,24 @@ impl AccountState {
         self.acceptances
             .iter()
             .rfind(|acceptance| acceptance.member_id == member_id)
+    }
+
+    fn cancel_invitations_of(
+        &mut self,
+        member: &Member,
+        actor: &Actor,
+    ) -> Result<(), UseCaseError> {
+        let (cancelled, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.invitations)
+            .into_iter()
+            .partition(|invitation| {
+                invitation.workspace_id() == member.workspace_id()
+                    && invitation.invited_by() == member.user_id()
+            });
+        self.invitations = kept;
+        for invitation in &cancelled {
+            self.events.push(cancellation(actor, invitation)?);
+        }
+        Ok(())
     }
 
     fn take_invitation(&mut self, invitation: &Invitation) -> bool {
@@ -223,6 +242,7 @@ impl MemberRepository for InMemoryAccountStore {
         &self,
         before: &Member,
         after: &Member,
+        actor: &Actor,
         event: &OutboxEvent,
     ) -> Result<bool, UseCaseError> {
         let mut state = self.state();
@@ -231,16 +251,25 @@ impl MemberRepository for InMemoryAccountStore {
         };
         *stored = after.clone();
         state.events.push(event.clone());
+        if !after.role().can_invite() {
+            state.cancel_invitations_of(after, actor)?;
+        }
         Ok(true)
     }
 
-    async fn remove(&self, member: &Member, event: &OutboxEvent) -> Result<bool, UseCaseError> {
+    async fn remove(
+        &self,
+        member: &Member,
+        actor: &Actor,
+        event: &OutboxEvent,
+    ) -> Result<bool, UseCaseError> {
         let mut state = self.state();
         let Some(position) = state.members.iter().position(|other| other == member) else {
             return Ok(false);
         };
         state.members.remove(position);
         state.events.push(event.clone());
+        state.cancel_invitations_of(member, actor)?;
         Ok(true)
     }
 }

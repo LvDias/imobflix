@@ -1,11 +1,12 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, outbox};
+use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError, outbox};
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{MemberProfile, MemberRepository};
 use crate::enterprise::entities::{Member, MemberData};
 use crate::enterprise::value_objects::{Email, Role};
+use crate::infra::database::postgres_invitation_repository::cancel_invitations_of;
 use crate::infra::database::workspace_kind;
 
 pub struct PostgresMemberRepository {
@@ -115,6 +116,7 @@ impl MemberRepository for PostgresMemberRepository {
         &self,
         before: &Member,
         after: &Member,
+        actor: &Actor,
         event: &OutboxEvent,
     ) -> Result<bool, UseCaseError> {
         let mut tx = self.pool.begin().await?;
@@ -134,11 +136,19 @@ impl MemberRepository for PostgresMemberRepository {
             return Ok(false);
         }
         outbox::publish(&mut tx, event).await?;
+        if !after.role().can_invite() {
+            cancel_invitations_of(&mut tx, after, actor).await?;
+        }
         tx.commit().await?;
         Ok(true)
     }
 
-    async fn remove(&self, member: &Member, event: &OutboxEvent) -> Result<bool, UseCaseError> {
+    async fn remove(
+        &self,
+        member: &Member,
+        actor: &Actor,
+        event: &OutboxEvent,
+    ) -> Result<bool, UseCaseError> {
         let mut tx = self.pool.begin().await?;
         let removed = sqlx::query(
             "UPDATE auth.members SET deleted_at = now(), updated_at = now() \
@@ -153,6 +163,7 @@ impl MemberRepository for PostgresMemberRepository {
             return Ok(false);
         }
         outbox::publish(&mut tx, event).await?;
+        cancel_invitations_of(&mut tx, member, actor).await?;
         tx.commit().await?;
         Ok(true)
     }
@@ -162,7 +173,7 @@ impl MemberRepository for PostgresMemberRepository {
 mod tests {
     use serde_json::json;
 
-    use shared_kernel::AUDIT_RECORDED;
+    use shared_kernel::{AUDIT_RECORDED, Channel};
 
     use super::*;
     use crate::enterprise::value_objects::WorkspaceKind;
@@ -190,6 +201,7 @@ mod tests {
         let email = Email::parse("anasilva+x@gmail.com").unwrap();
         let stored = member(workspace, Role::Broker, false);
         let after = member(workspace, Role::Admin, true);
+        let actor = after.actor(Channel::Web);
 
         assert!(repository.find_by_id(other, id).await.unwrap().is_none());
         assert!(!repository.has_email(other, &email).await.unwrap());
@@ -199,19 +211,99 @@ mod tests {
             member(workspace, Role::Admin, false),
             member(workspace, Role::Broker, true),
         ] {
-            assert!(!repository.update(&stale, &after, &event).await.unwrap());
+            assert!(
+                !repository
+                    .update(&stale, &after, &actor, &event)
+                    .await
+                    .unwrap()
+            );
         }
         for stale in [
             member(other, Role::Broker, false),
             member(workspace, Role::Admin, false),
         ] {
-            assert!(!repository.remove(&stale, &event).await.unwrap());
+            assert!(!repository.remove(&stale, &actor, &event).await.unwrap());
         }
         let found = repository.find_by_id(workspace, id).await.unwrap().unwrap();
         assert_eq!(found.member, stored);
 
-        assert!(repository.update(&stored, &after, &event).await.unwrap());
+        assert!(
+            repository
+                .update(&stored, &after, &actor, &event)
+                .await
+                .unwrap()
+        );
         let found = repository.find_by_id(workspace, id).await.unwrap().unwrap();
         assert_eq!(found.member, after);
+    }
+
+    async fn insert_invitation(pool: &PgPool, workspace_id: Uuid, invited_by: Uuid, email: &str) {
+        sqlx::query(
+            "INSERT INTO auth.invitations \
+             (id, workspace_id, email, email_normalized, role, token_hash, invited_by, expires_at, created_at, updated_at) \
+             VALUES ($1, $2, $3, $3, 'admin', $4, $5, now() + interval '7 days', now(), now())",
+        )
+        .bind(Uuid::now_v7())
+        .bind(workspace_id)
+        .bind(email)
+        .bind(Uuid::now_v7().to_string())
+        .bind(invited_by)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn losing_the_right_to_invite_cancels_only_the_own_invitations_of_that_account(
+        pool: PgPool,
+    ) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        let repository = PostgresMemberRepository::new(pool.clone());
+        let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
+        let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
+        let workspace = insert_workspace(&pool, "52998224725").await;
+        let other = insert_workspace(&pool, "11144477735").await;
+        insert_member(&pool, workspace, bia, Role::Owner).await;
+        let id = insert_member(&pool, workspace, ana, Role::Admin).await;
+        let member = |role| {
+            let data = MemberData {
+                workspace_id: workspace,
+                workspace_kind: WorkspaceKind::Individual,
+                user_id: ana,
+                role,
+                finance_granted: false,
+            };
+            Member::restore(id, data)
+        };
+        let [admin, broker] = [Role::Admin, Role::Broker].map(member);
+        let actor = Actor::new(bia, workspace, Vec::new(), Channel::Web);
+        let event = || OutboxEvent::new(workspace, AUDIT_RECORDED, json!({}));
+        insert_invitation(&pool, workspace, bia, "da-bia@example.com").await;
+        insert_invitation(&pool, other, ana, "outra-conta@example.com").await;
+        insert_invitation(&pool, workspace, ana, "nova@example.com").await;
+
+        let demoted = repository.update(&admin, &broker, &actor, &event()).await;
+        assert!(demoted.unwrap());
+        insert_invitation(&pool, workspace, ana, "nova@example.com").await;
+        let removed = repository.remove(&broker, &actor, &event()).await;
+        assert!(removed.unwrap());
+
+        let pending: Vec<String> = sqlx::query_scalar(
+            "SELECT email FROM auth.invitations WHERE deleted_at IS NULL ORDER BY email",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(pending, ["da-bia@example.com", "outra-conta@example.com"]);
+        let audited: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM kernel.outbox WHERE workspace_id = $1 AND payload->>'actor_id' = $2 \
+             AND payload->>'entity' = 'invitation' AND payload->>'action' = 'deleted'",
+        )
+        .bind(workspace)
+        .bind(bia.to_string())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(audited, 2);
     }
 }

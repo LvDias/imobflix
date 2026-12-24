@@ -31,6 +31,20 @@ Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:*
 - **The registry number is protected like a CPF:** with it anyone can get the owner's data at the registry office.
 - **Anonymizing the only owner erases almost everything about the property;** with another owner, the property stays as it is without that person. [confirmar]
 
+## 2026-12-23 — Limits and invitations of who left
+
+Asked by the Maestro; the values were chosen by the developer of the task, and are reversible:
+
+- **Invitations.** Whoever is removed, or gets a role that cannot invite, has the pending invitations they sent in that account cancelled at once. Who stays may invite the person again.
+- **Files a day:** 200 per person and 1.000 per account. Customer files, profile photo and CRECI card count together. The limit of the account must be the larger, so that one colleague does not stop the other.
+- **Every route that takes a file has these limits,** and a test compares `FILE_ROUTES` with the OpenAPI document. The statement import is out, because it has a limit of its own. When T5 is merged, its two routes, `POST /contacts/{id}/erasure-requests` and `POST /erasure-requests/{id}/attachment`, both with `customer:manage`, enter `FILE_ROUTES`.
+- **Files at the same time:** 10 in the whole API, 3 per account and 2 per person, chosen by the Maestro for a small server. Each may take 20 MB of memory, so 200 MB of files at most. The count lives in the process: with two copies of the API, each has its own.
+- **Time to send one file:** 2 minutes, enough for 20 MB at about 1.4 Mbps, a slow mobile connection. After that the place goes to the next one.
+- **Known limit:** the daily limits count files, not space: 200 files of 20 MB are 4 GB a day per person. A limit by space is left for later.
+- **Wrong codes of the second step:** 20 a day, besides 5 in 15 minutes. After that the second step waits until midnight, and the notice by e-mail tells the person to change the password.
+- **Sign-up in progress:** a new password ends it, and signing in opens it again. Cookies from before the deploy end too.
+- **Account name:** only what is a site address is refused: `://`, `www.`, a known ending like `.com` or `.com.br`, or a dot in a word followed by a slash. "S/A", "J.Silva" and "Dr.Ana" are valid.
+
 ## 2026-12-23 — Rule of the agency (T4)
 
 **Assumed by the Maestro; Luan may revisit:**
