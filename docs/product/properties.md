@@ -1,6 +1,6 @@
 # Properties for sale and for rent, and the captor
 
-**Status, 2026-12-23: P1a is closed and may be built.** P1b and P1c wait for T5 in main. P2 is closed: P2a may be built after P1a, and P2b after P1b. P3 to P7 are not approved to build. `security-qa` accepted P1 and P2 with adjustments that are in the text; the code of each part has its own review. Where a recommendation is needed to build P1, it is assumed by Maestro, Luan may revisit. The **[confirmar]** points wait for the legal review. Track: Full in every delivery (migrations, the owner's personal data, isolation).
+**Status, 2026-12-23: P1a is closed and may be built.** P1b and P1c wait for T5 in main. P2 is closed: P2a may be built after P1a, and P2b after P1b. P3 to P8 are not approved to build. `security-qa` accepted P1 and P2 with adjustments that are in the text; the code of each part has its own review. Where a recommendation is needed to build P1, it is assumed by Maestro, Luan may revisit. The **[confirmar]** points wait for the legal review. Track: Full in every delivery (migrations, the owner's personal data, isolation).
 
 Goal: a broker or an agency keeps its properties in one place, links them to deals, and whoever captured a property keeps control of it.
 
@@ -34,10 +34,11 @@ Marks: **[L]** Luan said it. **[B]** already in the brief. **[R]** our recommend
 | **P5** | Captor's own sign-up, and sharing with other accounts | the captor offers a property outside their account | P2, CRECI reading |
 | **P6** | The captor follows the stage in another account | Luan's item 4, across accounts | P5, simplified stages of `referrals` |
 | **P7** | Developments and floor plans (launches) | launches stop being typed text | P2 |
+| **P8** | What publishing on portals asks of the property | the same property goes out without typing it again | P1, P2, the phase of the portals |
 
 P2 and P4 can run in parallel. **P3 is a condition to turn agencies on** (`AGENCY_CREATION_ENABLED`), besides T6, the legal review and Luan's GO [Maestro]. Without it the properties stay hidden in agency accounts (criterion 3). P7 is in the brief and gets its own spec; its place in the order is question 1.
 
-Only P1 to P3 are detailed enough to plan. P4 to P6 fix the rules that P1 cannot contradict, and are detailed again before their code.
+Only P1 to P3 are detailed enough to plan. P4 to P6 and P8 fix the rules that P1 cannot contradict, and are detailed again before their code.
 
 ## Who sees what
 
@@ -260,6 +261,19 @@ Both stay behind `PROPERTIES_ENABLED`. Whichever of P1b and P2a comes second mak
 73. As 53 to 55, when a deal of another account is linked to a shared property. **Until the legal reading, only the stage goes, without name or initial:** first name, initial, property and date are enough for the captor to recognize the person. The other broker is told, before linking, that the captor follows the stage. [L: sees the stage; the rest R]
 74. With a favorable reading, the first name and last initial may go too, if the customer was told. **[confirmar]**
 
+## P8. What publishing on portals asks of the property
+
+It is built with the phase of the portals of the brief, never before. It starts with the VRSync file, which ZAP, Viva Real and OLX read. Nothing here changes P1 or P2: **the limits of a portal are checked when publishing, never when registering.** [M]
+
+75. **What to show of the address:** "Só o bairro", "Até a rua" or "Completo", chosen per property, starting at "Só o bairro". The file asks for the full address even when the portal shows only part of it, so the screen says that the portal receives it, and the authorization of the owner must cover it **[confirmar]**.
+76. **Contact of the ad:** name, e-mail and WhatsApp with country code. It belongs to the **account**, not to the property, and is never the owner's.
+77. **Land says whether it is residential or commercial,** a field of lote and terreno, asked only when publishing. The other categories already tell.
+78. **Limits per channel,** each kept with its source and date. For ZAP, Viva Real and OLX: title from 10 to 100 characters, description from 50 to 3,000, postal code, price, area, and at least 5 photos in JPG of up to 7 MB. The screen says what is missing in one sentence: "Falta para o ZAP: CEP e 2 fotos." A long text is never cut in silence: the channel gets a text of its own. The CRECI goes at the end of the description, written by the system, and counts in the limit.
+79. Money goes in whole reais and areas in whole square meters, by one rounding rule written in the channel. The property keeps the exact value.
+80. **Photos at a stable address: a security decision, still open, for `security-qa`.** The portal downloads hours later and takes the address as the identity of the photo, so the signed address of 10 minutes (37) does not serve. Proposal: a public copy in JPG, only of the published photos, without metadata, at a random address that changes when the photo changes and that stops working when the property leaves the portal. The original stays private (36).
+81. **The file of the portal is open to whoever has its address.** Proposal, also for `security-qa`: a long random address per account and channel, which can be replaced, with published properties only, and never the owner, the registry number, private notes, files or authorization.
+82. **New categories only when brokers use them.** Portals also have warehouse, kitnet, whole building, garage, village house, medical office and hotel. P1a accepts a new one later; which ones is question 9.
+
 ## For the backend
 
 - **An ADR before P1b.** `security-qa` requires the anonymization to write in `properties` in the same transaction, without an asynchronous event. The backend proposed an event, because modules talk by events and ADR 0003 allows one transaction only for `auth` and `customers`. This spec follows `security-qa`; the ADR says who calls whom.
@@ -274,11 +288,7 @@ What stays after anonymizing an owner (20); the 5 years for an owner who is not 
 
 ## Out of scope
 
-Publishing on portals and on the site, the marketplace, content production and ads, map search, valuation, key control, electronic signature, importing properties (Phase 5), the referrer and the reviews.
-
-## Waiting for the research
-
-Fields brokers really fill in; how the known systems hide the owner and the address inside a team; usual terms of exclusivity; usual split with a captor; what a rent funnel has in Brazil. If something contradicts a criterion, the criterion changes and says why.
+Publishing itself, on portals and on the site (P8 only says what it needs from the property), the marketplace, content production and ads, map search, valuation, key control, electronic signature, importing properties (Phase 5), the referrer and the reviews.
 
 ## Questions for Luan
 
@@ -290,3 +300,5 @@ Fields brokers really fill in; how the known systems hide the owner and the addr
 6. **Can someone without a CRECI be a captor?** *Recommendation:* they register and manage, but only share with others after the CRECI is active, until the council answers.
 7. **How much does the captor earn?** *Recommendation:* no standard; each property says the amount or the percentage of the fee.
 8. **A broker without an individual account leaves, and 90 days pass: what happens to the properties that waited?** *Recommendation:* the same as the documents of the customers: photos, files and authorization may be erased, with the same notices, and the erasure starts turned off. **[confirmar]**
+9. **Do you work with a category that is not in the list,** such as galpão or kitnet? *Recommendation:* add only those two, if you do.
+10. **Where do you advertise today, and which portal brings the most contacts?** *Recommendation:* start with ZAP, Viva Real and OLX, which read the same file.
