@@ -42,10 +42,7 @@ pub fn router(context: &AuthContext) -> Router {
     let two_factors = Arc::new(PostgresTwoFactorRepository::new(context.pool.clone()));
     let own_data = Arc::new(PostgresOwnDataRepository::new(context.pool.clone()));
     let state = OwnDataState {
-        get: Arc::new(GetDataCopyUseCase::new(
-            two_factors.clone(),
-            own_data.clone(),
-        )),
+        get: Arc::new(GetDataCopyUseCase::new(own_data.clone())),
         download: Arc::new(DownloadOwnDataUseCase {
             user_repository: Arc::new(PostgresUserRepository::new(context.pool.clone())),
             two_factor_repository: two_factors,

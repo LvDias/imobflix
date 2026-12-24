@@ -108,6 +108,12 @@ async fn happened(pool: &PgPool, user_id: Uuid, event: &str, ago: Duration) {
     .unwrap();
 }
 
+async fn on_hold(browser: &mut Browser) -> bool {
+    let answer = browser.get(URI).await;
+    assert_eq!(answer.status, 200);
+    answer.body["data"]["available_at"].is_string()
+}
+
 async fn downloads(pool: &PgPool, user_id: Uuid) -> usize {
     let events = person_events(pool, user_id).await;
     events
@@ -216,11 +222,10 @@ async fn without_two_steps_a_recent_change_holds_the_copy_for_a_day(pool: PgPool
 async fn two_steps_ask_for_the_code_once_and_never_say_what_was_wrong(pool: PgPool) {
     let (ana, mut browser) = person(&pool).await;
     let two_steps = TwoSteps::enable(&mut browser).await;
-    happened(&pool, ana, "password_recovered", Duration::HOUR).await;
-    assert_eq!(
-        browser.get(URI).await.body["data"]["available_at"],
-        Value::Null
-    );
+    for event in ["password_recovered", "email_changed", "phone_changed"] {
+        happened(&pool, ana, event, Duration::ZERO).await;
+    }
+    assert!(!on_hold(&mut browser).await);
 
     let right = two_steps.next_code();
     for (password, code) in [
@@ -244,6 +249,58 @@ async fn two_steps_ask_for_the_code_once_and_never_say_what_was_wrong(pool: PgPo
     );
     let left = browser.get("/two-factor").await.body;
     assert_eq!(left["data"]["recovery_codes_left"], 9);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn two_steps_turned_on_after_a_change_do_not_lift_the_wait(pool: PgPool) {
+    let (ana, mut browser) = person(&pool).await;
+    for event in ["password_recovered", "email_changed", "phone_changed"] {
+        happened(&pool, ana, event, Duration::hours(23)).await;
+        let two_steps = TwoSteps::enable(&mut browser).await;
+        assert!(on_hold(&mut browser).await, "{event}");
+        // A later change, now with two steps on, does not lift the wait of the earlier one.
+        happened(&pool, ana, "phone_changed", Duration::ZERO).await;
+        assert!(on_hold(&mut browser).await, "{event}");
+        let refused = copy(&mut browser, PASSWORD, &two_steps.next_code()).await;
+        assert_eq!(
+            (refused.status, error(&refused).1),
+            (429, "data_copy_on_hold")
+        );
+
+        sqlx::query(
+            "UPDATE auth.person_events SET occurred_at = occurred_at - interval '2 hours' \
+             WHERE occurred_at < now() - interval '22 hours'",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert!(!on_hold(&mut browser).await, "{event}");
+        let allowed = copy(&mut browser, PASSWORD, &two_steps.next_code()).await;
+        assert_eq!(allowed.status, 200, "{event}");
+        for table in ["person_events", "two_factors"] {
+            sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM auth.{table}")))
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn two_steps_turned_off_and_on_again_count_from_the_last_time(pool: PgPool) {
+    let (ana, mut browser) = person(&pool).await;
+    let two_steps = TwoSteps::enable(&mut browser).await;
+    happened(&pool, ana, "password_recovered", Duration::ZERO).await;
+    assert!(!on_hold(&mut browser).await);
+
+    let body = json!({ "current_password": PASSWORD, "code": two_steps.recovery_codes[0] });
+    let off = browser
+        .write("POST", "/two-factor/disable", Some(body))
+        .await;
+    assert!(off.status < 300, "{}", off.status);
+    assert!(on_hold(&mut browser).await);
+    TwoSteps::enable(&mut browser).await;
+    assert!(on_hold(&mut browser).await);
 }
 
 #[sqlx::test(migrations = "./migrations")]

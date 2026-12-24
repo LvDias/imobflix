@@ -12,13 +12,9 @@ use crate::enterprise::entities::DATA_COPY_WAIT;
 async fn held_until(
     repository: &dyn OwnDataRepository,
     user_id: Uuid,
-    has_two_factor: bool,
     now: OffsetDateTime,
 ) -> Result<Option<OffsetDateTime>, UseCaseError> {
-    if has_two_factor {
-        return Ok(None);
-    }
-    let changed_at = repository.last_sensitive_change(user_id).await?;
+    let changed_at = repository.last_change_that_holds(user_id).await?;
     Ok(changed_at
         .map(|changed_at| changed_at + DATA_COPY_WAIT)
         .filter(|available_at| *available_at > now))

@@ -14,7 +14,8 @@ pub struct DataCopy<'a> {
 
 #[async_trait]
 pub trait OwnDataRepository: Send + Sync {
-    async fn last_sensitive_change(
+    /// Two-step verification only lifts the wait for the changes made after it was turned on.
+    async fn last_change_that_holds(
         &self,
         user_id: Uuid,
     ) -> Result<Option<OffsetDateTime>, UseCaseError>;

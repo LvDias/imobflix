@@ -230,13 +230,15 @@ impl TryFrom<AccountRow> for OwnAccount {
 
 #[async_trait]
 impl OwnDataRepository for PostgresOwnDataRepository {
-    async fn last_sensitive_change(
+    async fn last_change_that_holds(
         &self,
         user_id: Uuid,
     ) -> Result<Option<OffsetDateTime>, UseCaseError> {
         Ok(sqlx::query_scalar(
-            "SELECT max(occurred_at) FROM auth.person_events WHERE user_id = $1 \
-             AND event IN ('password_recovered', 'email_changed', 'phone_changed')",
+            "SELECT max(e.occurred_at) FROM auth.person_events e WHERE e.user_id = $1 \
+             AND e.event IN ('password_recovered', 'email_changed', 'phone_changed') \
+             AND NOT EXISTS (SELECT 1 FROM auth.two_factors t \
+                 WHERE t.user_id = e.user_id AND t.enabled_at < e.occurred_at)",
         )
         .bind(user_id)
         .fetch_one(&self.pool)

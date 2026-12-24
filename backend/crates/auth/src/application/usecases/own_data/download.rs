@@ -52,7 +52,7 @@ impl DownloadOwnDataUseCase {
             .filter(TwoFactor::is_enabled);
         let now = clock::now();
         let repository = self.own_data_repository.as_ref();
-        let held = held_until(repository, user.id(), two_factor.is_some(), now).await?;
+        let held = held_until(repository, user.id(), now).await?;
         if let Some(available_at) = held {
             return Err(on_hold(available_at, now));
         }

@@ -54,7 +54,7 @@ Tests: coming back to the tab with and without something typed; a customer erase
 ## L3. "Baixar meus dados"
 
 17. In Configurações → Segurança, for every role. It asks for the current password and, with 2FA on, a code. One `.zip`, with a page to read and the same data in JSON, made on request and **never stored**, never sent by e-mail. At most 3 per person per day, counted only when the file goes out. [R]
-    - Without 2FA, it is refused for 24 hours after the password was recovered or the e-mail or phone changed, and says why.
+    - It is refused for 24 hours after the password was recovered or the e-mail or phone changed, and says why, unless 2FA was already on when that change was made. Turned off and on again counts as turned on now.
     - POST, only on the web, answer `no-store`, nothing in the address, name of the file without the person's name, content never in a log. The photo and the card go inside it, never as links.
 18. **What it has, about the person only:** registration, complete profile (with CPF or CNPJ, bank details and Pix, photo and CRECI card), accounts and role in each, acceptances of the texts and of the agency rule, marketing consent, contact changes in progress, active sessions and the security record.
 19. **What it never has:** password, second step secrets, recovery codes, tokens; customers, deals and finance of the account; name or data of any colleague; anything of an account the person already left, besides its name and the dates. **Conversations with the AI do not go,** because they have data of customers; the screen says so and that the person reads them there **[confirmar]**.
