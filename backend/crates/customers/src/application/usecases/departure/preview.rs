@@ -11,6 +11,10 @@ use crate::application::repositories::traits::{DepartureDeal, DepartureRepositor
 use crate::enterprise::entities::{DealFate, HoldFact, HoldReason, still_counts};
 use crate::enterprise::value_objects::StageKind;
 
+/// The page never grows with the account: the totals say the rest.
+const SHOWN_DEALS: usize = 100;
+const SHOWN_OTHER_DEALS: usize = 20;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Amount {
     pub customers: usize,
@@ -34,7 +38,8 @@ pub struct HeldReason {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DealShown {
     pub id: Uuid,
-    /// None also when the reader cannot open the deal.
+    /// By the reader. The title is None when it is not, and also when the deal has none.
+    pub is_seen: bool,
     pub property_title: Option<String>,
     /// None when the reader does not see the main customer.
     pub contact: Option<(Uuid, String)>,
@@ -45,7 +50,15 @@ pub struct HeldDeal {
     pub deal: DealShown,
     pub is_customer_mine: bool,
     pub reasons: Vec<HeldReason>,
+}
+
+/// Its other deals leave the agency now too, and arrive with the customer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeldCustomer {
+    pub id: Uuid,
+    pub name: String,
     pub other_deals: Vec<DealShown>,
+    pub other_deals_total: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,7 +94,10 @@ pub struct PreviewDepartureResponse {
     pub attended_by_colleagues: usize,
     pub removed_customers: usize,
     pub held_deals: Vec<HeldDeal>,
+    pub held_customers: Vec<HeldCustomer>,
+    pub held_customers_total: usize,
     pub contestable_deals: Vec<ContestableDeal>,
+    pub contestable_total: usize,
 }
 
 pub struct PreviewDepartureUseCase {
@@ -124,14 +140,44 @@ impl PreviewDepartureUseCase {
         let (reviews, repeated_reviews) = snapshot.reviews;
         let plan = Plan::new(snapshot, today);
 
-        let held_deals: Vec<_> = plan
-            .deals
-            .iter()
-            .filter_map(|(deal, fate)| match fate {
-                DealFate::Held(facts) => Some(held_deal(&plan, deal, facts)),
-                _ => None,
+        let held = plan.deals.iter().filter_map(|(deal, fate)| match fate {
+            DealFate::Held(facts) => Some((deal, facts)),
+            _ => None,
+        });
+        let held_total = held.clone().count();
+        let held_deals = held
+            .take(SHOWN_DEALS)
+            .map(|(deal, facts)| held_deal(deal, facts))
+            .collect();
+        let held_customers: Vec<_> = plan
+            .mine()
+            .filter(|contact| plan.held.contains(&contact.id))
+            .map(|contact| (contact, plan.waiting_deals_of(contact.id).count()))
+            .filter(|(_, total)| *total > 0)
+            .collect();
+        let held_customers_total = held_customers.len();
+        let held_customers = held_customers
+            .into_iter()
+            .take(SHOWN_DEALS)
+            .map(|(contact, other_deals_total)| HeldCustomer {
+                id: contact.id,
+                name: contact.name.clone(),
+                other_deals: plan
+                    .waiting_deals_of(contact.id)
+                    .take(SHOWN_OTHER_DEALS)
+                    .map(shown)
+                    .collect(),
+                other_deals_total,
             })
             .collect();
+        let mut contestable_deals: Vec<_> = plan
+            .deals
+            .iter()
+            .filter(|(_, fate)| !matches!(fate, DealFate::Held(_)))
+            .filter_map(|(deal, _)| contestable(deal, today))
+            .collect();
+        let contestable_total = contestable_deals.len();
+        contestable_deals.truncate(SHOWN_DEALS);
         let is_about_another = actor.agency_member_id() != Some(member.id);
         Ok(PreviewDepartureResponse {
             version,
@@ -143,11 +189,14 @@ impl PreviewDepartureUseCase {
             }),
             goes: Amount {
                 customers: plan.going().count(),
-                deals: plan.going_deals().filter(|deal| !plan.waits(deal)).count(),
+                deals: plan
+                    .seen_going_deals()
+                    .filter(|deal| !plan.waits(deal))
+                    .count(),
             },
             held: Amount {
                 customers: plan.mine().count() - plan.going().count(),
-                deals: held_deals.len(),
+                deals: held_total,
             },
             stays: Amount {
                 customers: plan.staying().count(),
@@ -155,7 +204,7 @@ impl PreviewDepartureUseCase {
             },
             hold_days,
             held_until: hold_days
-                .filter(|_| !held_deals.is_empty())
+                .filter(|_| held_total > 0)
                 .map(|days| today + Duration::days(days)),
             attended_by_colleagues: plan
                 .mine()
@@ -166,13 +215,11 @@ impl PreviewDepartureUseCase {
                 .iter()
                 .filter(|contact| contact.is_mine && contact.is_removed)
                 .count(),
-            contestable_deals: plan
-                .deals
-                .iter()
-                .filter(|(_, fate)| !matches!(fate, DealFate::Held(_)))
-                .filter_map(|(deal, _)| contestable(deal, today))
-                .collect(),
             held_deals,
+            held_customers,
+            held_customers_total,
+            contestable_deals,
+            contestable_total,
         })
     }
 }
@@ -180,12 +227,13 @@ impl PreviewDepartureUseCase {
 fn shown(deal: &DepartureDeal) -> DealShown {
     DealShown {
         id: deal.id,
+        is_seen: deal.is_seen,
         property_title: deal.property_title.clone().filter(|_| deal.is_seen),
         contact: deal.main_contact_id.zip(deal.main_contact_name.clone()),
     }
 }
 
-fn held_deal(plan: &Plan, deal: &DepartureDeal, facts: &[HoldFact]) -> HeldDeal {
+fn held_deal(deal: &DepartureDeal, facts: &[HoldFact]) -> HeldDeal {
     let how_it_ended = if deal.at_departure.is_removed {
         HoldEnd::Removed
     } else if deal.at_departure.stage == StageKind::Lost {
@@ -205,15 +253,6 @@ fn held_deal(plan: &Plan, deal: &DepartureDeal, facts: &[HoldFact]) -> HeldDeal 
                     .ended_at
                     .map(|at| (clock::business_date(at), how_it_ended)),
             })
-            .collect(),
-        other_deals: plan
-            .going_deals()
-            .filter(|other| {
-                other
-                    .main_contact_id
-                    .is_some_and(|main| deal.contact_ids.contains(&main))
-            })
-            .map(shown)
             .collect(),
     }
 }

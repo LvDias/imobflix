@@ -3805,6 +3805,7 @@ export interface components {
             happened_on: string;
             /** Format: uuid */
             id: string;
+            is_seen: boolean;
             property_title?: string | null;
             reason: components["schemas"]["ContestReasonDto"];
         };
@@ -4079,9 +4080,10 @@ export interface components {
             has_mixed_deal: boolean;
             stays: components["schemas"]["StayingItemDto"][];
         };
-        /** @description closed_deals stay in the agency, and the person keeps these two facts */
+        /** @description closed_deals stay in the agency, and the person keeps these two facts. The first 20: closed_deals_total counts all */
         DepartureCustomerDto: {
             closed_deals: components["schemas"]["DepartureClosedDealDto"][];
+            closed_deals_total: number;
             deals: number;
             /** Format: uuid */
             id: string;
@@ -4105,14 +4107,17 @@ export interface components {
             id: string;
             name: string;
         };
-        /** @description version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone */
+        /** @description version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all */
         DeparturePreviewDto: {
             attended_by_colleagues: number;
             contestable_deals: components["schemas"]["ContestableDealDto"][];
+            contestable_total: number;
             /** Format: date */
             documents_kept_until?: string | null;
             goes: components["schemas"]["DepartureAmountDto"];
             held: components["schemas"]["DepartureAmountDto"];
+            held_customers: components["schemas"]["HeldCustomerDto"][];
+            held_customers_total: number;
             held_deals: components["schemas"]["HeldDealDto"][];
             /** Format: date */
             held_until?: string | null;
@@ -4614,13 +4619,21 @@ export interface components {
         HealthResponse: {
             status: string;
         };
-        /** @description contact and property_title are null when the reader cannot see them. other_deals leave the agency now too, and arrive with the customer */
+        /** @description A held customer with other deals the reader opens: these leave the agency now too, and arrive with the customer. The first 100 customers and the first 20 deals of each */
+        HeldCustomerDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            other_deals: components["schemas"]["OtherDealDto"][];
+            other_deals_total: number;
+        };
+        /** @description contact is null when the reader cannot see it, and is_seen is false when they cannot open the deal */
         HeldDealDto: {
             contact?: components["schemas"]["DepartureContactDto"] | null;
             customer_is_mine: boolean;
             /** Format: uuid */
             id: string;
-            other_deals: components["schemas"]["OtherDealDto"][];
+            is_seen: boolean;
             property_title?: string | null;
             reasons: components["schemas"]["HeldReasonDto"][];
         };

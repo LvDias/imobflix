@@ -105,6 +105,17 @@ impl Plan {
             .is_some_and(|contact_id| self.held.contains(&contact_id))
     }
 
+    /// The held customer the reader sees this deal leave with, now and not with the hold.
+    fn waiting_deals_of(&self, contact_id: Uuid) -> impl Iterator<Item = &DepartureDeal> {
+        self.seen_going_deals()
+            .filter(move |deal| deal.main_contact_id == Some(contact_id))
+    }
+
+    /// Not even a count says that a colleague has a deal with the customer.
+    fn seen_going_deals(&self) -> impl Iterator<Item = &DepartureDeal> {
+        self.going_deals().filter(|deal| deal.is_seen)
+    }
+
     fn staying_deals(&self) -> impl Iterator<Item = &DepartureDeal> {
         self.deals
             .iter()
