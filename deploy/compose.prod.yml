@@ -3,13 +3,21 @@ name: imobflix
 # EasyPanel puts services that have a domain on a network shared with every project on the server.
 # A plain name such as `web` can then resolve to another project, so every name here is prefixed.
 
+# Docker keeps logs forever by default. At most 100 MB for each container.
+x-logging: &logging
+  driver: json-file
+  options: {max-size: 20m, max-file: "5"}
+
 x-hardened: &hardened
   restart: unless-stopped
+  logging: *logging
   read_only: true
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
 
 x-postgres: &postgres
+  # Without it Postgres is process 1, adopts a health check that timed out, and restarts as if it had crashed.
+  init: true
   user: postgres
   command: ["-c", "log_error_verbosity=terse"]
   tmpfs:
@@ -92,6 +100,7 @@ services:
 
   imobflix-evolution:
     image: evoapicloud/evolution-api:v2.3.8@sha256:b2712c06caf333c7a7ade3bbbdd25f70c32abb74537ec75f786c24c99675deb3
+    logging: *logging
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]
     networks: [whatsapp]
@@ -149,8 +158,20 @@ services:
       AUTH_JWT_PREVIOUS_KEY: ${AUTH_JWT_PREVIOUS_KEY:-}
       WEB_URL: ${WEB_URL:?}
       AGENCY_CREATION_ENABLED: ${AGENCY_CREATION_ENABLED:-false}
+      SIGN_UP_OPEN: ${SIGN_UP_OPEN-true}
       TERMS_VERSIONS: ${TERMS_VERSIONS:-}
       PERSON_EVENT_RETENTION_DAYS: ${PERSON_EVENT_RETENTION_DAYS:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ASSISTANT_MONTHLY_BUDGET_USD: ${ASSISTANT_MONTHLY_BUDGET_USD:-}
+      ASSISTANT_ACCOUNT_MONTHLY_BUDGET_USD: ${ASSISTANT_ACCOUNT_MONTHLY_BUDGET_USD:-}
+      ASSISTANT_MODEL: ${ASSISTANT_MODEL:-}
+      ASSISTANT_WORKSPACES: ${ASSISTANT_WORKSPACES:-}
+      FILE_UPLOADS_PER_PERSON_PER_DAY: ${FILE_UPLOADS_PER_PERSON_PER_DAY:-}
+      FILE_UPLOADS_PER_ACCOUNT_PER_DAY: ${FILE_UPLOADS_PER_ACCOUNT_PER_DAY:-}
+      FILE_UPLOADS_AT_ONCE: ${FILE_UPLOADS_AT_ONCE:-}
+      FILE_UPLOADS_AT_ONCE_PER_PERSON: ${FILE_UPLOADS_AT_ONCE_PER_PERSON:-}
+      FILE_UPLOADS_AT_ONCE_PER_ACCOUNT: ${FILE_UPLOADS_AT_ONCE_PER_ACCOUNT:-}
+      FILE_UPLOAD_SECONDS: ${FILE_UPLOAD_SECONDS:-}
       S3_ENDPOINT: http://imobflix-rustfs:9000
       S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:?}
       S3_REGION: us-east-1

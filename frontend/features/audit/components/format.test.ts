@@ -14,6 +14,7 @@ describe("audit format", () => {
     expect(actionLabel("created")).toBe("Criou");
     expect(actionLabel("reveal")).toBe("Consultou");
     expect(actionLabel("revealed")).toBe("Consultou");
+    expect(actionLabel("consulted")).toBe("Consultou");
     expect(actionLabel("merged")).toBe("merged");
   });
 

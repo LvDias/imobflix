@@ -14,6 +14,7 @@ pub use context::{AuthConfig, AuthContext, MemberSummary};
 pub use enterprise::entities::TermsSchedule;
 pub use enterprise::value_objects::{Email, LimitWindow, Phone, RateLimit, Role, WorkspaceKind};
 pub use infra::crypto::{AccessTokenKeys, AuthKeys};
+pub use infra::database::ManagerGuard;
 pub use infra::gateways::{
     EvolutionWhatsAppGateway, MailpitGateway, ResendEmailGateway, WhatsAppMode,
 };

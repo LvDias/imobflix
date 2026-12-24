@@ -1,17 +1,21 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, UseCaseError};
+use shared_kernel::{Actor, UseCaseError, clock};
+use time::Date;
 use uuid::Uuid;
 
 use super::authorize;
 use crate::application::repositories::traits::{PrivacyRepository, SharedDeal};
+use crate::enterprise::entities::ErasureTerms;
 
 pub struct PreviewAnonymizationRequest {
     pub id: Uuid,
 }
 
 pub struct PreviewAnonymizationResponse {
-    pub data: Vec<SharedDeal>,
+    pub deals: Vec<SharedDeal>,
+    /// The last day to contest a request made today; None when erasing needs no request.
+    pub contest_until: Option<Date>,
 }
 
 pub struct PreviewAnonymizationUseCase {
@@ -30,19 +34,26 @@ impl PreviewAnonymizationUseCase {
     ) -> Result<PreviewAnonymizationResponse, UseCaseError> {
         authorize(actor)?;
 
-        let data = self
+        let deals = self
             .privacy_repository
             .list_shared_deals(actor.into(), request.id)
             .await?;
 
-        Ok(PreviewAnonymizationResponse { data })
+        let takes_a_request = self
+            .privacy_repository
+            .is_brought_by_another(actor.into(), request.id)
+            .await?;
+        let terms = ErasureTerms::starting(clock::now(), false);
+
+        Ok(PreviewAnonymizationResponse {
+            deals,
+            contest_until: takes_a_request.then_some(terms.contest_until),
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use shared_kernel::clock;
-
     use super::*;
     use crate::application::repositories::fakes::InMemoryPrivacyRepository;
     use crate::enterprise::entities::Contact;
@@ -65,6 +76,7 @@ mod tests {
         let stranger = actor(Uuid::now_v7(), &["customer:manage"]);
         assert_eq!(preview(stranger).await.err(), Some(404));
         let manager = actor(workspace_id, &["customer:manage"]);
-        assert_eq!(preview(manager).await.unwrap().data.len(), 1);
+        let shown = preview(manager).await.unwrap();
+        assert_eq!((shown.deals.len(), shown.contest_until), (1, None));
     }
 }

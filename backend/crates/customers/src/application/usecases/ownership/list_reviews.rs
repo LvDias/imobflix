@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use shared_kernel::{Actor, PageMeta, PageRequest, UseCaseError};
+use uuid::Uuid;
 
 use super::authorize_agency_manager;
 use crate::application::repositories::traits::{OwnershipRepository, OwnershipReview};
@@ -24,12 +25,13 @@ impl ListOwnershipReviewsUseCase {
     pub async fn handle(
         &self,
         actor: &Actor,
+        owner_member_id: Option<Uuid>,
         page: PageRequest,
     ) -> Result<ListOwnershipReviewsResponse, UseCaseError> {
         authorize_agency_manager(actor)?;
         let (data, total) = self
             .ownership_repository
-            .list_reviews(actor.into(), page)
+            .list_reviews(actor.into(), owner_member_id, page)
             .await?;
 
         Ok(ListOwnershipReviewsResponse {
@@ -41,8 +43,6 @@ impl ListOwnershipReviewsUseCase {
 
 #[cfg(test)]
 mod tests {
-    use uuid::Uuid;
-
     use super::*;
     use crate::application::repositories::fakes::InMemoryOwnershipRepository;
     use crate::test_support::{actor, broker};
@@ -59,7 +59,7 @@ mod tests {
             (&individual, false),
             (&manager, true),
         ] {
-            let listed = use_case.handle(who, PageRequest::default()).await;
+            let listed = use_case.handle(who, None, PageRequest::default()).await;
             assert_eq!(listed.is_ok(), is_allowed);
         }
     }

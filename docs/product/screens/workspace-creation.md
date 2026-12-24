@@ -33,6 +33,15 @@ Only while the server says `agency_creation_enabled`; otherwise the form above d
 - **Imobiliária:** the name starts empty, with the help "O nome da sua imobiliária."; no "Titular da conta", only "CNPJ": "Usamos o CNPJ para identificar a imobiliária e evitar contas repetidas. Ele é privado e não aparece nos anúncios." A name already typed stays when the kind changes; a CPF is cleared. Back to "Corretor individual" with no document typed, it starts on CPF again.
 - Turned off with the form open (403 `agency_unavailable`): alert "Ainda não é possível criar conta de imobiliária.", and the kind stays on the screen, to be changed.
 
+## Another account
+
+`/criar-conta?tipo=imobiliaria` or `?tipo=individual`, from the list of accounts, for who has one open. Without an account `tipo` is ignored, except by the title of the tab, which the server writes without knowing the person; with one, an address that is not offered to the person goes to `/`. This is decided once, when the page first knows the person.
+
+- "Voltar" to `/`; title and button "Criar imobiliária" or "Criar conta individual"; "Esta conta fica separada das suas outras. Só quem for convidado para ela vê o que for cadastrado nela. Não dá para mudar o tipo depois." No "Tipo da conta" and nothing below the form.
+- **Result:** "A conta está pronta", "Ela já aparece na sua lista de contas. Você continua na conta atual até trocar.", then "Conta nova" and "Conta atual" with the whole name, kind and role. "Abrir a conta" / "Trocando…" and "Ficar na conta atual", each described to screen readers by the account it is about. The API answers the same for an account the person already owned, so the title does not say "criada". Without an active account, only "Abrir a conta".
+- **The document of the open account**, which only its Titular gets as a success: "Esta conta já é sua", "Você já está em {conta}.", "Ir para o Início". Anyone else sees the common error on the field.
+- **409 `conflict`:** "Você já é titular de uma conta individual. Cada pessoa pode ter só uma." **409 `refused`** (limit of agencies): the text of the API, with the support link. What was typed stays.
+
 ## Layout
 
 - **360 px:** one column; the two radios stacked, 44 px rows.
@@ -44,8 +53,8 @@ Only while the server says `agency_creation_enabled`; otherwise the form above d
 - **Document already has a workspace**: on the field, "Não foi possível usar este documento. Fale com o suporte." It does not say why.
 - **429**: shared copy.
 - **Network or 5xx:** shared copy. If the first attempt did go through, trying again leads into the workspace created, not to an error.
-- **Already has a workspace:** redirect to `/`.
-- **Success:** `/configuracoes/perfil?etapa=identificacao`, with the toast "Conta criada. Agora complete seu perfil." The profile offers "Fazer depois".
+- **Already has a workspace, without `tipo`:** redirect to `/`. Created meanwhile in another tab: also `/`, with the text of the 409 `conflict` above.
+- **Success:** `/`, with the toast "Conta criada." Início invites to the first customer and, below, to the profile (`phase-2-agenda.md`).
 
 ## Keyboard and screen readers
 

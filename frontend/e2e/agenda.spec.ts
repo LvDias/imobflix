@@ -138,6 +138,10 @@ for (const width of [360, 1280]) {
 
     test(`empty and failed blocks have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await page.route("**/api/follow-ups?*", (route) => route.fulfill({ status: 404, json: {} }));
+      // Without any customer Início shows no block at all.
+      await page.route("**/api/contacts?*", (route) =>
+        route.fulfill({ json: { data: [], meta: { page: 1, per_page: 1, total: 1 } } }),
+      );
       await open(page, "/", width, colorScheme);
       await expect(page.getByText("Não foi possível carregar.")).toBeVisible();
       await expect(page.getByText("Nenhum negócio parado.")).toBeVisible();

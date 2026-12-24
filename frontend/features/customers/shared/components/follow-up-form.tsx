@@ -1,7 +1,8 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { isValidDate } from "@/components/shared/business-date";
@@ -13,6 +14,7 @@ import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useCurrentUser } from "@/lib/session";
 import { useCurrentMember } from "../api/use-members";
 import { followUpSchema, unassignedSchema } from "../schemas/follow-up";
 import { isValidTime } from "../schemas/text";
@@ -82,9 +84,15 @@ export function FollowUpForm({
       resetField("assignee_id", { defaultValue: currentMemberId });
     }
   }, [chooseSelf, currentMemberId, getValues, resetField]);
+  const contactId = contact?.id ?? "";
+  const deals = useQuery({
+    queryKey: ["customers", "open-deals", contactId],
+    queryFn: ({ signal }) => source.openDeals(contactId, signal),
+    enabled: contactId !== "" && !fixed?.deal,
+  });
   const formRef = useRef<HTMLFormElement>(null);
   // After the effect above: the click that waited must find the person already chosen.
-  const { waiting, wait, giveUpProps } = useLateSubmit(formRef, membersArriving);
+  const { waiting, wait, giveUpProps } = useLateSubmit(formRef, membersArriving || deals.isLoading);
 
   function chooseContact(next: { id: string; name: string } | undefined) {
     setContact(next);
@@ -93,6 +101,7 @@ export function FollowUpForm({
   }
 
   const submit = form.handleSubmit(async ({ assignee_id, due_time, deal_id, ...values }) => {
+    if (deals.isLoading) return wait();
     setFailure(undefined);
     try {
       await onSave({ ...values, assignee_id: assignee_id || null, due_time: due_time || null, deal_id: deal_id || null });
@@ -171,9 +180,8 @@ export function FollowUpForm({
         <DealSelect
           {...register("deal_id")}
           key={contact.id}
-          contactId={contact.id}
           current={contact.id === start.contact?.id ? start.deal : undefined}
-          openDeals={source.openDeals}
+          query={deals}
           error={errors.deal_id?.message}
         />
       )}
@@ -206,6 +214,8 @@ function ContactChoice({
   error?: string;
   inputRef: React.Ref<HTMLInputElement>;
 }) {
+  const { data: user } = useCurrentUser();
+  const canRegister = Boolean(user?.workspace?.permissions.includes("customer:write"));
   const groupRef = useRef<HTMLDivElement>(null);
   const focusControl = () =>
     requestAnimationFrame(() => groupRef.current?.querySelector<HTMLElement>("input, button")?.focus());
@@ -232,6 +242,22 @@ function ContactChoice({
           ref={inputRef}
           search={search}
           error={error}
+          whenNobody={
+            canRegister && (
+              <p className="text-sm">
+                <a
+                  href="/clientes?novo=1"
+                  target="_blank"
+                  rel="noopener"
+                  className="inline-flex min-h-11 items-center gap-1 text-primary underline"
+                >
+                  Cadastre em Clientes antes.{" "}
+                  <span className="sr-only">(abre em nova aba)</span>
+                  <ExternalLink className="size-3.5 shrink-0" aria-hidden />
+                </a>
+              </p>
+            )
+          }
           onPick={(picked) => {
             onChange(picked);
             focusControl();
@@ -243,21 +269,15 @@ function ContactChoice({
 }
 
 function DealSelect({
-  contactId,
   current,
-  openDeals,
+  query,
   error,
   ...props
 }: Omit<React.ComponentProps<"select">, "size"> & {
-  contactId: string;
   current: DealRef | null | undefined;
-  openDeals: FollowUpSource["openDeals"];
+  query: UseQueryResult<DealRef[]>;
   error?: string;
 }) {
-  const query = useQuery({
-    queryKey: ["customers", "open-deals", contactId],
-    queryFn: ({ signal }) => openDeals(contactId, signal),
-  });
   const deals = [...(query.data ?? [])];
   if (current && !deals.some(({ id }) => id === current.id)) deals.unshift(current);
   return (
@@ -265,7 +285,7 @@ function DealSelect({
       <FormField label="Negócio (opcional)" error={error}>
         {(control) => (
           <NativeSelect {...control} {...props} aria-busy={query.isPending}>
-            <NativeSelectOption value="">Nenhum</NativeSelectOption>
+            <NativeSelectOption value="">{query.isPending ? "Carregando…" : "Nenhum"}</NativeSelectOption>
             {deals.map(({ id, property_title }) => (
               <NativeSelectOption key={id} value={id}>
                 {property_title || "Imóvel não informado"}

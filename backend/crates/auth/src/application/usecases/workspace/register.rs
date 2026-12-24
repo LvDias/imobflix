@@ -9,11 +9,11 @@ use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 use crate::application::rate_limiter::RateLimiter;
-use crate::application::repositories::traits::{
-    MembershipRepository, WorkspaceInsertion, WorkspaceRepository,
-};
+use crate::application::repositories::traits::{WorkspaceInsertion, WorkspaceRepository};
 use crate::enterprise::entities::{Member, MemberData, Workspace};
-use crate::enterprise::value_objects::{Document, DocumentType, RateLimit, Role, WorkspaceKind};
+use crate::enterprise::value_objects::{
+    AccountLimits, Document, DocumentType, RateLimit, Role, WorkspaceKind,
+};
 
 pub struct RegisterWorkspaceRequest {
     pub kind: String,
@@ -29,30 +29,14 @@ pub struct RegisterWorkspaceResponse {
 }
 
 pub struct RegisterWorkspaceUseCase {
-    workspace_repository: Arc<dyn WorkspaceRepository>,
-    membership_repository: Arc<dyn MembershipRepository>,
-    rate_limiter: Arc<RateLimiter>,
-    refused_documents: RateLimit,
-    agency_creation_enabled: bool,
+    pub workspace_repository: Arc<dyn WorkspaceRepository>,
+    pub rate_limiter: Arc<RateLimiter>,
+    pub refused_documents: RateLimit,
+    pub limits: AccountLimits,
+    pub agency_creation_enabled: bool,
 }
 
 impl RegisterWorkspaceUseCase {
-    pub fn new(
-        workspace_repository: Arc<dyn WorkspaceRepository>,
-        membership_repository: Arc<dyn MembershipRepository>,
-        rate_limiter: Arc<RateLimiter>,
-        refused_documents: RateLimit,
-        agency_creation_enabled: bool,
-    ) -> Self {
-        Self {
-            workspace_repository,
-            membership_repository,
-            rate_limiter,
-            refused_documents,
-            agency_creation_enabled,
-        }
-    }
-
     pub async fn handle(
         &self,
         user: SignedInUser,
@@ -68,14 +52,19 @@ impl RegisterWorkspaceUseCase {
                 UseCaseError::validation("document_type", "Escolha pessoa física ou jurídica.")
             })
             .and_then(|document_type| Document::parse(document_type, &request.document));
-        let memberships = self.membership_repository.list(user.user_id).await?;
-        if !memberships.is_empty() {
-            let document = document.map_err(|_| already_member())?;
-            let data = self.repeated(user.user_id, kind, &document).await?;
-            return Ok(RegisterWorkspaceResponse { data });
+        if let Ok(document) = &document {
+            let repeated = self
+                .workspace_repository
+                .find_owned(user.user_id, kind, document)
+                .await?;
+            if let Some(data) = repeated {
+                return Ok(RegisterWorkspaceResponse { data });
+            }
         }
-        let document = document?;
         let now = clock::now();
+        let owned = self.workspace_repository.list_owned(user.user_id).await?;
+        self.limits.admit(kind, &owned, now)?;
+        let document = document?;
         let workspace = Workspace::new(&request.name, kind, document, now)?;
         let owner = Member::new(MemberData {
             workspace_id: workspace.id(),
@@ -129,38 +118,25 @@ impl RegisterWorkspaceUseCase {
     ) -> Result<Workspace, UseCaseError> {
         let outcome = self
             .workspace_repository
-            .insert(&workspace, owner, session_id, events)
+            .insert(&workspace, owner, session_id, events, &self.limits)
             .await?;
         match outcome {
             WorkspaceInsertion::Inserted => Ok(workspace),
-            WorkspaceInsertion::AlreadyMember => {
-                let document = workspace.holder_document();
-                self.repeated(owner.user_id(), workspace.kind(), document)
-                    .await
-            }
+            WorkspaceInsertion::AlreadyOwned => self
+                .workspace_repository
+                .find_owned(
+                    owner.user_id(),
+                    workspace.kind(),
+                    workspace.holder_document(),
+                )
+                .await?
+                .ok_or(UseCaseError::NotFound("workspace")),
             WorkspaceInsertion::DocumentTaken => Err(UseCaseError::validation(
                 "document",
                 "Não foi possível usar este documento. Fale com o suporte.",
             )),
         }
     }
-
-    async fn repeated(
-        &self,
-        user_id: Uuid,
-        kind: WorkspaceKind,
-        document: &Document,
-    ) -> Result<Workspace, UseCaseError> {
-        self.workspace_repository
-            .find_owned(user_id, kind)
-            .await?
-            .filter(|owned| owned.holder_document() == document)
-            .ok_or_else(already_member)
-    }
-}
-
-fn already_member() -> UseCaseError {
-    UseCaseError::Conflict("user already has a workspace".into())
 }
 
 fn created_event(workspace: &Workspace) -> Result<OutboxEvent, UseCaseError> {
@@ -192,16 +168,17 @@ mod tests {
         store: &Arc<InMemoryAccountStore>,
         agency_creation_enabled: bool,
     ) -> RegisterWorkspaceUseCase {
-        RegisterWorkspaceUseCase::new(
-            store.clone(),
-            store.clone(),
-            Arc::new(RateLimiter::new(
+        let limits = AuthLimits::default();
+        RegisterWorkspaceUseCase {
+            workspace_repository: store.clone(),
+            rate_limiter: Arc::new(RateLimiter::new(
                 Arc::new(InMemoryRateLimitRepository::default()),
                 secrets(),
             )),
-            AuthLimits::default().refused_documents_per_user,
+            refused_documents: limits.refused_documents_per_user,
+            limits: limits.accounts,
             agency_creation_enabled,
-        )
+        }
     }
 
     fn user() -> SignedInUser {
@@ -313,7 +290,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_member_of_another_workspace_cannot_create_one() {
+    async fn a_member_of_another_account_creates_their_own() {
         let store = Arc::new(InMemoryAccountStore::default());
         let user = user();
         let member = Member::new(MemberData {
@@ -325,18 +302,40 @@ mod tests {
         });
         store.state().members.push(member.unwrap());
 
-        let use_case = use_case(&store);
-        use_case
-            .handle(self::user(), request("52998224725"))
-            .await
-            .unwrap();
+        let created = use_case(&store).handle(user, request("52998224725")).await;
 
-        for document in ["52998224725", "11144477735", "123"] {
+        assert!(created.is_ok());
+        assert_eq!(store.state().members.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn the_fourth_agency_of_the_day_is_refused_before_its_document_is_read() {
+        let store = Arc::new(InMemoryAccountStore::default());
+        let use_case = use_case_with(&store, true);
+        let agency = |document: &str| RegisterWorkspaceRequest {
+            kind: "agency".into(),
+            document_type: "cnpj".into(),
+            ..request(document)
+        };
+        let owner = user();
+        for document in ["11222333000181", "12ABC34501DE35", "11444777000161"] {
+            use_case.handle(owner, agency(document)).await.unwrap();
+        }
+
+        for document in ["11222333000181", "11444777000161"] {
+            assert!(use_case.handle(owner, agency(document)).await.is_ok());
+        }
+        for document in ["00000000000191", "123", ""] {
             for _ in 0..6 {
-                let refused = use_case.handle(user, request(document)).await;
-                assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
+                let refused = use_case.handle(owner, agency(document)).await;
+                assert!(matches!(
+                    refused,
+                    Err(UseCaseError::DailyLimitReached { .. })
+                ));
             }
         }
+        assert_eq!(store.state().workspaces.len(), 3);
+        assert!(use_case.handle(owner, request("52998224725")).await.is_ok());
     }
 
     #[tokio::test]
@@ -378,6 +377,7 @@ mod tests {
             ..request("11222333000181")
         };
         let other_kind = on.handle(owner, individual).await;
-        assert!(matches!(other_kind, Err(UseCaseError::Conflict(_))));
+        let error = other_kind.unwrap_err().body().error;
+        assert_eq!(error.field.as_deref(), Some("document"));
     }
 }

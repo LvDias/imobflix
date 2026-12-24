@@ -82,7 +82,7 @@ Sources: `docs/delivery/decisions.md` ("Phase 1 GO"), which wins over the brief;
 | Recovery e-mails | 3 per e-mail in 1 h |
 | Wrong current password, signed in | counts as a failed sign-in |
 | Refused documents when creating a workspace * | 5 per person per day |
-| Invitation e-mails, resends included * | 20 per workspace per day |
+| Invitation e-mails, resends included * | 20 per workspace per day and, from T4 on, 40 per person per day across all accounts |
 
 \* Value set by the PO: the decisions ask for a limit on documents but give no number, and invitations send e-mail to any address.
 

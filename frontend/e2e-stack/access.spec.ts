@@ -44,8 +44,9 @@ test("sign-up, both codes, workspace, plan, profile step, two-step verification,
     await expect(page.getByLabel("Nome da conta")).toHaveValue(ana.name);
     await page.getByLabel("CPF", { exact: true }).fill(ana.cpf);
     await button(page, "Criar conta").click();
-    await expect(page).toHaveURL("/configuracoes/perfil?etapa=identificacao");
-    await expect(page.getByText("Conta criada. Agora complete seu perfil.")).toBeVisible();
+    await expect(page).toHaveURL("/");
+    await expect(page.getByText("Conta criada.")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Comece pelo primeiro cliente" })).toBeVisible();
     await page.goto("/configuracoes/plano");
     const plan = page.getByText("Gratuito", { exact: true });
     const preparing = page.getByText("Estamos preparando seu plano.");

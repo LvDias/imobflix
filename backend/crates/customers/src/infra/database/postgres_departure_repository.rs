@@ -1,0 +1,345 @@
+#[cfg(test)]
+mod tests;
+
+use std::collections::HashMap;
+
+use async_trait::async_trait;
+use shared_kernel::{Encryption, UseCaseError};
+use sqlx::{PgConnection, PgPool};
+use time::{Date, OffsetDateTime};
+use uuid::Uuid;
+
+use super::postgres_ownership_repository::TO_REVIEW;
+use super::scope::{sees_contact, sees_deal, sees_deal_of};
+use super::{contacts, stored};
+use crate::application::repositories::traits::{
+    DepartureContact, DepartureContactDetail, DepartureDeal, DepartureFile, DepartureRepository,
+    DepartureSnapshot, Leaver,
+};
+use crate::application::scope::Scope;
+use crate::enterprise::entities::{
+    BlockAtDeparture, DataBlock, DealAtDeparture, DealOfFile, FileAtDeparture, HoldFact, HoldReason,
+};
+use crate::enterprise::value_objects::{DocumentKind, StageKind};
+
+/// The customers of who leaves: $1 is the workspace, $2 the member.
+const MINE: &str = "c.workspace_id = $1 AND c.ownership = 'broker' AND c.owner_member_id = $2 \
+     AND c.transferred_at IS NULL AND c.merged_into_id IS NULL AND c.anonymized_at IS NULL";
+
+/// Someone in the deal of `deal_id` who is not a customer of who leaves.
+fn has_someone_left_out(deal_id: &str) -> String {
+    format!(
+        "EXISTS (SELECT FROM customers.deal_parties p JOIN customers.contacts c ON c.id = p.contact_id \
+         WHERE p.workspace_id = $1 AND p.deal_id = {deal_id} AND ({MINE}) IS NOT TRUE)"
+    )
+}
+
+pub struct PostgresDepartureRepository {
+    pool: PgPool,
+    encryption: Encryption,
+}
+
+impl PostgresDepartureRepository {
+    pub fn new(pool: PgPool, encryption: Encryption) -> Self {
+        Self { pool, encryption }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct DealRow {
+    id: Uuid,
+    property_title: Option<String>,
+    stage: String,
+    is_removed: bool,
+    closed_on: Option<Date>,
+    main_contact_id: Option<Uuid>,
+    main_contact_name: Option<String>,
+    is_main_mine: bool,
+    contact_ids: Vec<Uuid>,
+    is_attended: bool,
+    is_seen: bool,
+}
+
+#[derive(sqlx::FromRow)]
+struct FileRow {
+    id: Uuid,
+    file_name: String,
+    kind: String,
+    was_sent_by_the_broker: bool,
+    names_a_customer_of_the_broker: bool,
+    is_in_a_deal: bool,
+    is_closed: bool,
+    has_someone_left_out: bool,
+}
+
+async fn facts_of(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<HashMap<Uuid, Vec<HoldFact>>, UseCaseError> {
+    let rows: Vec<(Uuid, String, OffsetDateTime, Option<OffsetDateTime>, bool)> = sqlx::query_as(
+        "SELECT deal_id, reason, recorded_at, ended_at, ended_by_member_id IS NOT DISTINCT FROM $2 \
+         FROM customers.hold_facts WHERE workspace_id = $1 AND member_id = $2 ORDER BY recorded_at, id",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_all(conn)
+    .await?;
+    let mut facts: HashMap<Uuid, Vec<HoldFact>> = HashMap::new();
+    for (deal_id, reason, recorded_at, ended_at, was_ended_by_the_broker) in rows {
+        let reason = match reason.as_str() {
+            "proposal" => Some(HoldReason::Proposal),
+            "documentation" => Some(HoldReason::Documentation),
+            _ => None,
+        };
+        facts.entry(deal_id).or_default().push(HoldFact {
+            reason: stored("hold_facts.reason", reason)?,
+            recorded_at,
+            ended_at,
+            was_ended_by_the_broker,
+        });
+    }
+    Ok(facts)
+}
+
+#[async_trait]
+impl DepartureRepository for PostgresDepartureRepository {
+    async fn snapshot(
+        &self,
+        reader: Scope,
+        leaver: Leaver,
+        text: Option<&str>,
+    ) -> Result<DepartureSnapshot, UseCaseError> {
+        let workspace_id = reader.workspace_id();
+        let mut tx = self
+            .pool
+            .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            .await?;
+        let contacts: Vec<(Uuid, String, bool, bool, bool, bool)> =
+            sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "SELECT c.id, c.name, ({MINE}) IS TRUE, c.deleted_at IS NOT NULL, \
+                 c.assignee_member_id IS NOT NULL AND c.assignee_member_id <> $2, \
+                 $3::text IS NULL OR strpos(c.name_key, customers.search_key($3)) > 0 \
+                 FROM customers.contacts c WHERE c.workspace_id = $1 AND (({MINE}) \
+                 OR (c.assignee_member_id = $2 AND c.transferred_at IS NULL AND c.deleted_at IS NULL)) \
+                 ORDER BY c.name_key, c.id"
+            )))
+            .bind(workspace_id)
+            .bind(leaver.member_id)
+            .bind(text)
+            .fetch_all(&mut *tx)
+            .await?;
+
+        let (sees_deal, sees_main) = (sees_deal("d", 4), sees_contact("main", 5));
+        let deals: Vec<DealRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT d.id, d.property_title, s.kind AS stage, d.deleted_at IS NOT NULL AS is_removed, \
+             d.closed_on, main.id AS main_contact_id, \
+             CASE WHEN {sees_main} THEN main.name END AS main_contact_name, \
+             EXISTS (SELECT FROM customers.contacts c WHERE c.id = main.id AND {MINE}) AS is_main_mine, \
+             ARRAY(SELECT c.id FROM customers.deal_parties p JOIN customers.contacts c ON c.id = p.contact_id \
+             WHERE p.workspace_id = $1 AND p.deal_id = d.id AND {MINE} ORDER BY c.id) AS contact_ids, \
+             EXISTS (SELECT FROM customers.deal_assignees a WHERE a.workspace_id = $1 AND a.deal_id = d.id \
+             AND a.user_id = $3) AS is_attended, {sees_deal} AS is_seen \
+             FROM customers.deals d JOIN customers.stages s ON s.workspace_id = d.workspace_id AND s.id = d.stage_id \
+             LEFT JOIN LATERAL (SELECT c.* FROM customers.deal_parties p \
+             JOIN customers.contacts c ON c.workspace_id = p.workspace_id AND c.id = p.contact_id \
+             WHERE p.workspace_id = d.workspace_id AND p.deal_id = d.id \
+             ORDER BY CASE p.role WHEN 'buyer' THEN 0 WHEN 'seller' THEN 1 ELSE 2 END, p.position LIMIT 1) main ON true \
+             WHERE d.workspace_id = $1 AND d.transferred_at IS NULL AND (d.id IN ( \
+             SELECT p.deal_id FROM customers.deal_parties p JOIN customers.contacts c ON c.id = p.contact_id \
+             WHERE p.workspace_id = $1 AND {MINE}) \
+             OR d.id IN (SELECT h.deal_id FROM customers.hold_facts h WHERE h.workspace_id = $1 AND h.member_id = $2) \
+             OR d.id IN (SELECT a.deal_id FROM customers.deal_assignees a WHERE a.workspace_id = $1 AND a.user_id = $3)) \
+             ORDER BY d.created_at, d.id"
+        )))
+        .bind(workspace_id)
+        .bind(leaver.member_id)
+        .bind(leaver.user_id)
+        .bind(reader.only_user())
+        .bind(reader.only_member())
+        .fetch_all(&mut *tx)
+        .await?;
+        let mut facts = facts_of(&mut tx, workspace_id, leaver.member_id).await?;
+
+        let reviews: (i64, i64) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT count(*), count(older.id) {TO_REVIEW}"
+        )))
+        .bind(workspace_id)
+        .bind(leaver.member_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        let mark: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT md5(concat_ws('|', \
+             (SELECT string_agg(c.id || ':' || c.version, ',' ORDER BY c.id) FROM customers.contacts c WHERE {MINE}), \
+             (SELECT string_agg(f.contact_id || f.block || f.recorded_at || coalesce(f.replaced_at::text, ''), ',' \
+              ORDER BY f.contact_id, f.block) FROM customers.contact_data_facts f JOIN customers.contacts c \
+              ON c.id = f.contact_id WHERE f.member_id = $2 AND {MINE}), \
+             (SELECT string_agg(t.id::text, ',' ORDER BY t.id) FROM customers.contact_documents t \
+              WHERE t.workspace_id = $1 AND t.deleted_at IS NULL AND (t.contact_id IN (SELECT c.id FROM customers.contacts c WHERE {MINE}) \
+              OR t.deal_id IN (SELECT p.deal_id FROM customers.deal_parties p JOIN customers.contacts c ON c.id = p.contact_id \
+              WHERE p.workspace_id = $1 AND {MINE})))))"
+        )))
+        .bind(workspace_id)
+        .bind(leaver.member_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+
+        let contacts = contacts
+            .into_iter()
+            .map(
+                |(id, name, is_mine, is_removed, has_another_assignee, is_found)| {
+                    DepartureContact {
+                        id,
+                        name,
+                        is_mine,
+                        is_removed,
+                        has_another_assignee,
+                        is_found,
+                    }
+                },
+            )
+            .collect();
+        let deals = deals
+            .into_iter()
+            .map(|row| {
+                let facts = facts.remove(&row.id).unwrap_or_default();
+                let ended_by_others = facts
+                    .iter()
+                    .filter(|fact| fact.ended_at.is_some() && !fact.was_ended_by_the_broker)
+                    .copied()
+                    .collect();
+                Ok(DepartureDeal {
+                    id: row.id,
+                    property_title: row.property_title,
+                    main_contact_id: row.main_contact_id,
+                    main_contact_name: row.main_contact_name,
+                    closed_on: row.closed_on,
+                    contact_ids: row.contact_ids,
+                    is_attended: row.is_attended,
+                    is_seen: row.is_seen,
+                    at_departure: DealAtDeparture {
+                        stage: stored("stages.kind", StageKind::parse(&row.stage))?,
+                        is_removed: row.is_removed,
+                        is_main_customer_of_the_broker: row.is_main_mine,
+                        facts,
+                    },
+                    ended_by_others,
+                })
+            })
+            .collect::<Result<_, UseCaseError>>()?;
+        Ok(DepartureSnapshot {
+            contacts,
+            deals,
+            reviews,
+            mark,
+        })
+    }
+
+    async fn contact(
+        &self,
+        reader: Scope,
+        leaver: Leaver,
+        contact_id: Uuid,
+    ) -> Result<Option<DepartureContactDetail>, UseCaseError> {
+        let workspace_id = reader.workspace_id();
+        let mut tx = self
+            .pool
+            .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            .await?;
+        let is_mine: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT EXISTS (SELECT FROM customers.contacts c WHERE c.id = $3 AND c.deleted_at IS NULL AND {MINE})"
+        )))
+        .bind(workspace_id)
+        .bind(leaver.member_id)
+        .bind(contact_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if !is_mine {
+            return Ok(None);
+        }
+        let everything = Scope::everything_in(workspace_id);
+        let Some(contact) =
+            contacts::find(&mut tx, &self.encryption, everything, contact_id).await?
+        else {
+            return Ok(None);
+        };
+        let facts: Vec<(String, Option<OffsetDateTime>, bool)> = sqlx::query_as(
+            "SELECT block, replaced_at, kept_value IS NOT NULL FROM customers.contact_data_facts \
+             WHERE workspace_id = $1 AND member_id = $2 AND contact_id = $3",
+        )
+        .bind(workspace_id)
+        .bind(leaver.member_id)
+        .bind(contact_id)
+        .fetch_all(&mut *tx)
+        .await?;
+        let blocks = DataBlock::ALL
+            .into_iter()
+            .filter_map(|block| {
+                let fact = facts.iter().find(|fact| fact.0 == block.as_str());
+                let has_kept_value = fact.is_some_and(|fact| fact.2);
+                let has_value = block.value_in(contact.data()).is_some();
+                (has_value || has_kept_value).then(|| BlockAtDeparture {
+                    block,
+                    has_fact: fact.is_some(),
+                    replaced_at: fact.and_then(|fact| fact.1),
+                    has_kept_value,
+                })
+            })
+            .collect();
+
+        let (sees_file, left_out) = (sees_deal_of("t", 4), has_someone_left_out("t.deal_id"));
+        let files: Vec<FileRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT t.id, t.file_name, t.kind, t.sender_member_id IS NOT DISTINCT FROM $2 AS was_sent_by_the_broker, \
+             t.contact_id IS NOT NULL AS names_a_customer_of_the_broker, t.deal_id IS NOT NULL AS is_in_a_deal, \
+             d.closed_on IS NOT NULL AS is_closed, {left_out} AS has_someone_left_out \
+             FROM customers.contact_documents t LEFT JOIN customers.deals d \
+             ON d.workspace_id = t.workspace_id AND d.id = t.deal_id \
+             WHERE t.workspace_id = $1 AND t.deleted_at IS NULL AND {sees_file} AND (t.contact_id = $3 \
+             OR (t.contact_id IS NULL AND t.deal_id IN (SELECT p.deal_id FROM customers.deal_parties p \
+             WHERE p.workspace_id = $1 AND p.contact_id = $3))) ORDER BY t.created_at, t.id"
+        )))
+        .bind(workspace_id)
+        .bind(leaver.member_id)
+        .bind(contact_id)
+        .bind(reader.only_user())
+        .fetch_all(&mut *tx)
+        .await?;
+        let (left_out, sees_deal) = (has_someone_left_out("mine.deal_id"), sees_deal("d", 4));
+        let has_mixed_deal: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT EXISTS (SELECT FROM customers.deal_parties mine JOIN customers.deals d \
+             ON d.workspace_id = mine.workspace_id AND d.id = mine.deal_id \
+             WHERE mine.workspace_id = $1 AND mine.contact_id = $3 AND d.deleted_at IS NULL AND {sees_deal} AND {left_out})"
+        )))
+        .bind(workspace_id)
+        .bind(leaver.member_id)
+        .bind(contact_id)
+        .bind(reader.only_user())
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        let files = files
+            .into_iter()
+            .map(|row| {
+                Ok(DepartureFile {
+                    id: row.id,
+                    name: row.file_name,
+                    at_departure: FileAtDeparture {
+                        kind: stored("contact_documents.kind", DocumentKind::parse(&row.kind))?,
+                        was_sent_by_the_broker: row.was_sent_by_the_broker,
+                        names_a_customer_of_the_broker: row.names_a_customer_of_the_broker,
+                        deal: row.is_in_a_deal.then_some(DealOfFile {
+                            is_closed: row.is_closed,
+                            has_someone_left_out: row.has_someone_left_out,
+                        }),
+                    },
+                })
+            })
+            .collect::<Result<_, UseCaseError>>()?;
+        Ok(Some(DepartureContactDetail {
+            blocks,
+            files,
+            has_mixed_deal,
+        }))
+    }
+}

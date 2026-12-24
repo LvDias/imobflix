@@ -45,6 +45,7 @@ const loan: Schemas["LoanDto"] = {
   paid_installments: 12,
   remaining_installments: 36,
   next_due_on: "2027-01-10",
+  due_day: 10,
   outstanding: 3_600_000,
   monthly_rate: "1.2",
 };
@@ -186,7 +187,7 @@ const links: {
     asked: { year: "2026", month: "9", category: marketing, status: "counted" },
   },
   {
-    from: "a payment of Avisos",
+    from: "a payment of Cobranças",
     address: "/financeiro/avisos?livro=empresa",
     before: (page) => open(page, "Aluguel"),
     link: /^Ver lançamento/,

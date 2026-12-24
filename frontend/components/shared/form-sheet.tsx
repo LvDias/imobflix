@@ -33,8 +33,12 @@ function lateText(error: Error) {
   return stale ? changeNotSaved : failureText(error);
 }
 
+// The request may have been done: the answer was lost.
+export const isUnconfirmed = (error: Error) => !(error instanceof ApiError) || error.status >= 500;
+
 // Says in a notice that a request failed when its sheet was discarded while sending. False while the form can still show it.
-export function useLateFailure() {
+// `unconfirmed` takes the place of the failure when repeating the request blindly would be wrong.
+export function useLateFailure(unconfirmed?: string) {
   const { open, title } = useContext(SheetState);
   const closed = useRef(false);
   useLayoutEffect(() => {
@@ -44,7 +48,8 @@ export function useLateFailure() {
     };
   }, [open]);
   return (error: unknown) => {
-    if (closed.current && error instanceof Error) {
+    if (closed.current && error instanceof Error && unconfirmed && isUnconfirmed(error)) toast.error(unconfirmed);
+    else if (closed.current && error instanceof Error) {
       toast.error(lateText(error), { description: `O envio de “${title}” falhou depois que você fechou.` });
     }
     return closed.current;
@@ -57,6 +62,7 @@ export function FormSheet({
   description,
   open,
   startsAtTitle = false,
+  readOnly = false,
   onOpenChange,
   onCloseAutoFocus,
   children,
@@ -66,6 +72,8 @@ export function FormSheet({
   description?: string;
   open: boolean;
   startsAtTitle?: boolean;
+  // Nothing to focus inside: the content itself takes the focus, so the keyboard can scroll it.
+  readOnly?: boolean;
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus?: (event: Event) => void;
   children: React.ReactNode;
@@ -105,7 +113,10 @@ export function FormSheet({
           </SheetTitle>
           {description && <SheetDescription>{description}</SheetDescription>}
         </SheetHeader>
-        <div className="min-h-0 scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6 in-data-account-changed:scroll-pt-0 in-data-account-changed:scroll-pb-[min(272px,50dvh)] in-data-account-changed:pb-[min(272px,50dvh)]">
+        <div
+          {...(readOnly && { role: "region", "aria-label": title, tabIndex: 0 })}
+          className="min-h-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6 in-data-account-changed:scroll-pt-0 in-data-account-changed:scroll-pb-[min(272px,50dvh)] in-data-account-changed:pb-[min(272px,50dvh)]"
+        >
           <SheetState value={{ open, asking, title }}>
             <DirtyRef value={dirty}>{children}</DirtyRef>
           </SheetState>
@@ -134,6 +145,7 @@ export function FormSheetFooter({
   pending,
   pendingLabel = "Salvando…",
   cancelLabel = "Cancelar",
+  describedBy,
   children = "Salvar",
 }: {
   form?: string;
@@ -142,6 +154,7 @@ export function FormSheetFooter({
   pending: boolean;
   pendingLabel?: string;
   cancelLabel?: string;
+  describedBy?: string;
   children?: React.ReactNode;
 }) {
   const dirtyRef = useContext(DirtyRef);
@@ -156,7 +169,7 @@ export function FormSheetFooter({
       data-dirty={dirty || undefined}
       className="sticky -bottom-6 in-data-account-changed:static -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4"
     >
-      <SubmitButton form={form} destructive={destructive} pending={pending} pendingLabel={pendingLabel}>
+      <SubmitButton form={form} destructive={destructive} pending={pending} pendingLabel={pendingLabel} describedBy={describedBy}>
         {children}
       </SubmitButton>
       <SheetClose asChild>

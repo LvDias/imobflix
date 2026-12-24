@@ -277,7 +277,7 @@ async fn place_deal(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "refused: a closed deal must be reopened first; conflict: changed by someone else meanwhile", body = ErrorBody),
+        (status = 409, description = "refused: a closed deal must be reopened first, or in an agency someone else brought its customer; conflict: changed by someone else meanwhile", body = ErrorBody),
     )
 )]
 async fn remove_deal(

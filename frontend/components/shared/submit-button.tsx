@@ -7,12 +7,14 @@ export function SubmitButton({
   destructive = false,
   pending,
   pendingLabel,
+  describedBy,
   children,
 }: {
   form?: string;
   destructive?: boolean;
   pending: boolean;
   pendingLabel: string;
+  describedBy?: string;
   children: React.ReactNode;
 }) {
   return (
@@ -22,6 +24,7 @@ export function SubmitButton({
       variant={destructive ? "destructive" : "default"}
       className="h-11 w-full"
       aria-disabled={pending}
+      aria-describedby={describedBy}
       onClick={(event) => {
         if (pending) event.preventDefault();
       }}

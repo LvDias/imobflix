@@ -26,7 +26,16 @@ import { TextField } from "../../shared/components/text-field";
 
 type Kind = Book["kind"];
 
-const kindOptions = Object.entries(bookKinds).map(([value, label]) => ({ value, label }));
+const kindHelp: Record<Kind, string> = {
+  business:
+    "Para o dinheiro do trabalho. As comissões dos seus negócios só entram aqui, mesmo que você trabalhe sem empresa aberta.",
+  personal: "Para as contas da casa e da família.",
+};
+const kindOptions = (["business", "personal"] as const).map((kind) => ({
+  value: kind,
+  label: bookKinds[kind],
+  description: kindHelp[kind],
+}));
 const firstNames: Record<Kind, string> = { business: "Empresa", personal: "Pessoal" };
 const defaultValues: { kind: Kind | ""; name: string; left_out_categories: string[] } = {
   kind: "",

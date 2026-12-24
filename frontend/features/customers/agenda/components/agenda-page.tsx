@@ -1,7 +1,5 @@
 "use client";
 
-import { cn } from "cn";
-import Link from "next/link";
 import { createParser, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useRef } from "react";
 import { ErrorState } from "@/components/shared/error-state";
@@ -17,6 +15,7 @@ import { useBirthdays, useFollowUpsUntilToday, useNextFollowUps, useUnassignedCo
 import { BirthdaysView } from "./birthdays-view";
 import { FollowUpsView } from "./follow-ups-view";
 import { ResultMessage } from "@/features/customers/shared/components/result-message";
+import { ViewLink } from "@/features/customers/shared/components/view-link";
 
 const mine = "meus";
 const everyone = "todos";
@@ -142,20 +141,5 @@ function Agenda({ managesOthers, inAgency }: { managesOthers: boolean; inAgency:
         )}
       </div>
     </FollowUpProvider>
-  );
-}
-
-function ViewLink({ active, ...props }: React.ComponentProps<typeof Link> & { active: boolean }) {
-  return (
-    <Link
-      {...props}
-      scroll={false}
-      aria-current={active ? "page" : undefined}
-      className={cn(
-        "relative flex h-11 items-center px-3 text-sm whitespace-nowrap rounded-t-md hover:bg-accent hover:text-accent-foreground",
-        active &&
-          "font-semibold after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:rounded-t-full after:bg-primary",
-      )}
-    />
   );
 }

@@ -61,6 +61,7 @@ pub fn request() -> RegisterSignUpRequest {
         marketing_consent: false,
         marketing_consent_version: "0.1".into(),
         ip: "192.0.2.1".into(),
+        invitation: None,
     }
 }
 
@@ -98,6 +99,7 @@ impl Scenario {
             whatsapp_gateway: whatsapp.clone(),
             limits: AuthLimits::default(),
             budget: PhoneCodeBudget::default(),
+            web_url: "https://imobflix.example".into(),
         };
         adjust(&mut delivery);
         Self {
