@@ -261,6 +261,7 @@ In "Editar" of the deal's people (`PeopleForm`), a `role="status"` region below 
 Turned off: without a hold nothing changes. Rules in `../../conventions/customers-ownership.md`, "The end of a hold".
 
 - **Board, list and deal:** badge "Retido até {data}", with a lock.
-- **Deal:** neutral notice "Retido até o fim do dia {data}. {nome} saiu da imobiliária.", or "O corretor saiu da imobiliária." without the name.
+- **Deal:** neutral notice with the day, who left ("O corretor" without the name) and what happens after it, by `hold.deal_leaves` and `hold.customer_leaves`: both go to the broker, only the deal, only somebody of the deal (named by `leaving_contact_ids`), or nothing, when it is of the agency and there may be a commission.
+- **Who already left with the broker** (`left_on`): the name without a link, and "O cadastro foi entregue ao corretor em {data}.".
 - **Record of the customer:** the same day, who brought them and left, "Se o negócio não fechar até lá, o cliente é entregue ao corretor. Use os dados do cliente só para este negócio.". "Pedir mudança" is not offered.
 - **Refused (409):** the text of the API, where the action was. "Novo negócio" stays, and says why it was refused.

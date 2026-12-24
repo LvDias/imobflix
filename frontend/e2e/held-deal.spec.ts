@@ -48,6 +48,7 @@ async function serve(page: Page, broker_name: string | null = broker) {
   await asAgency(page);
   const card: Schemas["DealCardDto"] = { ...deal, customer, checklist: { done: 0, total: 0 }, held_until: until };
   const free = { ...card, id: "0193e0a0-0000-7000-8000-0000000000d2", customer: { ...customer, name: "Davi Teste" }, held_until: null };
+  const hold = { until, broker_name, customer_leaves: true, deal_leaves: true, leaving_contact_ids: [customer.contact_id] };
   await page.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname.replace("/api/", "");
     const answer = (data: unknown, total = 0) => route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total } } });
@@ -56,7 +57,7 @@ async function serve(page: Page, broker_name: string | null = broker) {
     if (path === "stages") return answer([stage]);
     if (path === "deals/board") return answer([{ stage, deals: [card, free], total: 2 }]);
     if (path === "deals") return answer([card, free], 2);
-    if (path === `deals/${deal.id}`) return answer({ ...deal, hold: { until, broker_name, customer_leaves: true } });
+    if (path === `deals/${deal.id}`) return answer({ ...deal, hold });
     if (path === `contacts/${contact.id}`) return answer({ ...contact, hold: { until, broker_name } });
     return answer([]);
   });
@@ -91,12 +92,14 @@ for (const width of [320, 360, 1280]) {
         await serve(page, name);
         await open(page, `/negocios/${deal.id}`, width, colorScheme);
         const notice = page.getByRole("note").filter({ hasText: "Retido até o fim do dia" });
-        await expect(notice).toHaveText(`Retido até o fim do dia 10/01/2027. ${name ?? "O corretor"} saiu da imobiliária.`);
+        const whoLeft = name ? `${name}, que trouxe este cliente,` : "O corretor que trouxe este cliente";
+        await expect(notice).toHaveText(
+          `Retido até o fim do dia 10/01/2027. ${whoLeft} saiu da imobiliária. Se o negócio não fechar até lá, o cliente e o negócio são entregues ao corretor. Use os dados do cliente só para este negócio.`,
+        );
         await expectWholeBadge(page);
         await expectAccessible(page, width);
 
         await page.goto(`/clientes/${contact.id}`);
-        const whoLeft = name ? `${name}, que trouxe este cliente,` : "O corretor que trouxe este cliente";
         await expect(notice).toHaveText(
           `Retido até o fim do dia 10/01/2027. ${whoLeft} saiu da imobiliária. Se o negócio não fechar até lá, o cliente é entregue ao corretor. Use os dados do cliente só para este negócio.`,
         );
@@ -105,5 +108,17 @@ for (const width of [320, 360, 1280]) {
         await expectAccessible(page, width);
       });
     }
+
+    test(`a closed deal names who left with the broker, without a link, at ${width}px ${colorScheme}`, async ({ page }) => {
+      await serve(page);
+      const [party] = deal.parties;
+      const data = { ...deal, is_late: false, closed_on: "2026-12-20", parties: [{ ...party, whatsapp: null, left_on: "2026-12-21" }] };
+      await page.route(`**/api/deals/${deal.id}`, (route) => route.fulfill({ json: { data } }));
+      await open(page, `/negocios/${deal.id}`, width, colorScheme);
+      const parties = page.getByRole("region", { name: "Participantes" });
+      await expect(parties.getByText("O cadastro foi entregue ao corretor em 21/12/2026.")).toBeVisible();
+      await expect(parties.getByRole("link")).toHaveCount(0);
+      await expectAccessible(page, width);
+    });
   }
 }

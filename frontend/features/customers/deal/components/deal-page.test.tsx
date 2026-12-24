@@ -126,6 +126,22 @@ describe("a possible duplicate", () => {
     expect(matches).not.toHaveBeenCalled();
   });
 
+  it("names who left with the broker in a closed deal, with the day and without a link", async () => {
+    deal = {
+      ...deal,
+      closed_on: "2026-12-20",
+      missing: null,
+      parties: deal.parties.map((party) => (party.is_main ? { ...party, whatsapp: null, left_on: "2026-12-21" } : party)),
+    };
+    show(owner, "agency");
+    const parties = await section("Participantes");
+    const row = within(parties).getByText(bia.name).closest("li")!;
+    expect(row).toHaveTextContent("O cadastro foi entregue ao corretor em 21/12/2026.");
+    expect(within(row).queryByRole("link")).not.toBeInTheDocument();
+    expect(within(parties).getByRole("link", { name: caio.name })).toBeInTheDocument();
+    expect(within(parties).getAllByText(/foi entregue/)).toHaveLength(1);
+  });
+
   it("tells the others whom to ask, and takes the mark away", async () => {
     server.use(
       http.delete("*/api/deals/:id/possible-duplicate", () => {
@@ -263,14 +279,21 @@ describe("the open card", () => {
 });
 
 describe("a deal held because its broker left", () => {
+  const hold = { until: "2027-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: true, leaving_contact_ids: [bia.contact_id] };
+
   it.each([
-    ["Caio Teste", "Caio Teste saiu da imobiliária."],
-    [null, "O corretor saiu da imobiliária."],
-  ])("says until when, and that %s left", async (broker_name, left) => {
-    deal = { ...openDeal, hold: { until: "2027-01-10", broker_name, customer_leaves: true } };
+    ["the customer and the deal leave", {}, "Davi Teste, que trouxe este cliente, saiu da imobiliária. Se o negócio não fechar até lá, o cliente e o negócio são entregues ao corretor. Use os dados do cliente só para este negócio."],
+    ["the broker has no name", { broker_name: null }, "O corretor que trouxe este cliente saiu da imobiliária. Se o negócio não fechar até lá, o cliente e o negócio são entregues ao corretor. Use os dados do cliente só para este negócio."],
+    ["only the deal leaves", { customer_leaves: false, leaving_contact_ids: [] }, "Davi Teste, que trouxe este cliente, saiu da imobiliária. Se o negócio não fechar até lá, ele é entregue ao corretor. O cliente continua, por causa de outro negócio retido."],
+    ["only another person of the deal leaves", { deal_leaves: false, leaving_contact_ids: [caio.contact_id] }, `Davi Teste saiu da imobiliária. Quando o negócio terminar, ou no fim do prazo, ${caio.name} é entregue ao corretor. O negócio continua na imobiliária.`],
+    ["two people leave", { deal_leaves: false, leaving_contact_ids: [bia.contact_id, caio.contact_id] }, `Davi Teste saiu da imobiliária. Quando o negócio terminar, ou no fim do prazo, ${bia.name} e ${caio.name} são entregues ao corretor. O negócio continua na imobiliária.`],
+    ["nothing leaves", { customer_leaves: false, deal_leaves: false, leaving_contact_ids: [] }, "Davi Teste saiu da imobiliária e pode ter comissão neste negócio. O negócio continua na imobiliária depois do prazo."],
+  ])("says until when, and what happens when %s", async (_, change, text) => {
+    deal = { ...openDeal, hold: { ...hold, ...change } };
     open();
-    expect(await screen.findByText(/^Retido até o fim do dia/)).toHaveTextContent("Retido até o fim do dia 10/01/2027.");
-    expect(screen.getByText(/saiu da imobiliária/)).toHaveTextContent(left);
+    expect((await screen.findByText(/^Retido até o fim do dia/)).parentElement).toHaveTextContent(
+      `Retido até o fim do dia 10/01/2027. ${text}`,
+    );
     expect(screen.getByText("10/01/2027", { selector: "[data-slot=badge] time" })).toBeInTheDocument();
   });
 
@@ -282,7 +305,7 @@ describe("a deal held because its broker left", () => {
 
   it("shows why the API refuses to remove it, and stays", async () => {
     const why = "Este negócio está retido e não pode ser removido.";
-    deal = { ...openDeal, hold: { until: "2027-01-10", broker_name: "Caio Teste", customer_leaves: true } };
+    deal = { ...openDeal, hold };
     server.use(http.delete("*/api/deals/:id", () => refuse(409, "refused", null, why)));
     open();
     await press("Remover negócio");
