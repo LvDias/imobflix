@@ -31,9 +31,9 @@ impl Default for UploadLimits {
         Self {
             per_person_per_day: 200,
             per_account_per_day: 1_000,
-            at_once: 20,
-            at_once_per_account: 5,
-            at_once_per_person: 3,
+            at_once: 10,
+            at_once_per_account: 3,
+            at_once_per_person: 2,
             seconds: 120,
         }
     }

@@ -436,8 +436,8 @@ mod tests {
             [(person, "0"), (account, "")],
             [(person, "muitos"), (account, "")],
             [(person, "1000"), (account, "1000")],
-            [("FILE_UPLOADS_AT_ONCE", "5"), (account, "")],
-            [("FILE_UPLOADS_AT_ONCE_PER_ACCOUNT", "3"), (account, "")],
+            [("FILE_UPLOADS_AT_ONCE", "3"), (account, "")],
+            [("FILE_UPLOADS_AT_ONCE_PER_ACCOUNT", "2"), (account, "")],
             [("FILE_UPLOAD_SECONDS", "0"), (account, "")],
         ] {
             assert!(limits(&set).is_err(), "{set:?}");

@@ -6,9 +6,9 @@ use uuid::Uuid;
 use crate::enterprise::value_objects::{Document, HoldDays, WorkspaceKind};
 
 const MAX_NAME_LENGTH: usize = 80;
-const SITE_ENDINGS: [&str; 15] = [
+const SITE_ENDINGS: [&str; 24] = [
     "com", "br", "net", "org", "app", "io", "dev", "site", "online", "shop", "store", "info",
-    "link", "xyz", "club",
+    "link", "xyz", "club", "co", "me", "ly", "top", "vip", "click", "live", "page", "icu",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -163,6 +163,8 @@ mod tests {
             "Acesse WWW.golpe.example",
             "ana@example.com",
             "golpe.com",
+            "Prêmio bit.ly",
+            "golpe.vip",
             "Prêmio em Golpe.COM.BR!",
             "Prêmio: golpe.example/x",
             "Prêmio golpe。com",
