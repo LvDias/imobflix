@@ -114,7 +114,7 @@ Never in Início, in a toast, in an accessible name of a link or in the title of
 |---|---|
 | Loading | 6 rows; the tabs are already there, without a number |
 | Empty | icon `Bell`, "Nenhum aviso ainda", "Quando outra pessoa mudar um cliente que você trouxe, o aviso aparece aqui.", "Ver clientes" |
-| Error | "Não foi possível carregar os avisos." + "Tentar de novo" |
+| Error | "Não foi possível carregar os avisos." + "Tentar novamente" |
 | Refresh failed | "Não foi possível atualizar os avisos." above the list, which stays |
 | Names failed | shared `MemberNamesFailure`; the lines say "Não carregado" |
 | Number failed | the button and the tab without a number |

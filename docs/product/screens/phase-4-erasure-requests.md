@@ -100,7 +100,7 @@ First line, always: "{quem pediu} pediu em 23/12/2026." Then the situation below
 
 **360 px:** text, then each button on its own full-width line, 44 px. **1280 px:** buttons side by side.
 
-**While loading** nothing is rendered in this place. **If it fails:** "Não foi possível verificar se há pedidos para apagar dados deste cliente." + "Tentar de novo". It must not fail in silence: a term may be running.
+**While loading** nothing is rendered in this place. **If it fails:** "Não foi possível verificar se há pedidos para apagar dados deste cliente." + "Tentar novamente". It must not fail in silence: a term may be running.
 
 "Remover cliente" and "Unir com outro cadastro" stay; the 409 `refused` shows the API message, as today.
 
@@ -161,7 +161,7 @@ Both reasons are null when the reader does not see the customer: the line is not
 | Loading | 6 rows |
 | Empty, "Em aberto" | icon `CalendarClock`, "Nenhum pedido em aberto", "Quando a imobiliária pedir para apagar dados de um cliente trazido por um corretor, o pedido aparece aqui.", "Ver todos os pedidos" |
 | Empty, another | "Nenhum pedido nesta situação", "Ver todos os pedidos". "Todos": "Nenhum pedido ainda", "Ver clientes" |
-| Error | "Não foi possível carregar os pedidos." + "Tentar de novo" |
+| Error | "Não foi possível carregar os pedidos." + "Tentar novamente" |
 | 403, individual account | shared "Acesso não permitido" |
 
 ## 8. The seven new notices
