@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
 export type ChangeOnReturn = { text: string; takesFocus: boolean };
 
@@ -47,7 +47,8 @@ export function useReadOnReturn<Data>(
     const change = changeOf?.(data, last, isAfterSending);
     setChange(change && { ...change, takesFocus: change.takesFocus && !isAfterSending });
   });
-  useEffect(() => compare(), [data, readAt, isSending]);
+  // Before the screen is painted, as on opening: `changeOf` may bring the new values to the form.
+  useLayoutEffect(() => compare(), [data, readAt, isSending]);
 
   return { isFresh, change };
 }

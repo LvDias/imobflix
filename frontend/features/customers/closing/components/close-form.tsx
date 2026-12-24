@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { TriangleAlert } from "lucide-react";
-import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Controller, FormProvider, useForm } from "react-hook-form";
@@ -128,7 +128,8 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
     },
     [dirtyFields, getValues, reset, setValue],
   );
-  useEffect(() => {
+  // Before the screen is painted: what is typed right after it, and not known here yet, would go back to the saved value.
+  useLayoutEffect(() => {
     if (loaded && version.current === undefined) startFrom(loaded);
   }, [loaded, startFrom]);
 
