@@ -312,8 +312,9 @@ test("fills the required fields with the keyboard and lands on the refused one",
   await page.keyboard.press("Space");
   await form.getByLabel("Categoria").selectOption("Casa");
   await form.getByLabel("Estado (UF)").selectOption("GO");
-  await form.getByLabel("Cidade").fill("Goiânia");
-  await form.getByLabel("Bairro").fill("Setor Bueno");
+  // Neither is a suggestion: in Safari, Enter over an open suggestion goes to the list, and not to the form.
+  await form.getByLabel("Cidade").fill("Cidade Inventada");
+  await form.getByLabel("Bairro").fill("Vila Inventada");
   await page.keyboard.press("Enter");
   await expect(form.getByText("Informe o bairro.")).toBeVisible();
   await expect(form.getByLabel("Bairro")).toBeFocused();
