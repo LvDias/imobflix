@@ -64,9 +64,9 @@ impl ArriveUseCase {
             let copied = copy_checked(self.storage.as_ref(), from, to, &file.content_type).await?;
             // The package was checked: without the same file there, the customer waits whole.
             if copied != Some(file.sha256) {
+                // What was changed may be of somebody else. The key is of this run alone.
+                delete_file(self.storage.as_ref(), workspace_id, &storage_key).await;
                 if file.is_given_up {
-                    // What was changed may be of somebody else, and never arrives.
-                    delete_file(self.storage.as_ref(), workspace_id, &storage_key).await;
                     continue;
                 }
                 return Err(UseCaseError::ExternalService(
