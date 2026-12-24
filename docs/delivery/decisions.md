@@ -2,6 +2,25 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-23 — Chat with Claude inside Imobflix
+
+Spec: `docs/product/assistant-chat.md`. D1 (help, reading, attachments) is closed; D2 (writing with confirmation) is read again by `security-qa` before its code.
+
+**Answered by Luan, relayed to the Maestro:**
+
+- **The chat sees what the person already sees in the active account,** with CPF, CNPJ, RG and bank data hidden. Attachments are in the first delivery.
+- **One key for everybody, in EasyPanel.** Nothing else is built for now.
+- **Ceilings of USD 50 a month in total and USD 5 per account,** in variables.
+- **Only his account, with invented data, until the legal reading.**
+- **Nothing of the chat is erased by date, and conversations stay when a customer is anonymized.** The person erases by hand.
+- **The owner may erase by hand, without reading, the conversations linked to a customer,** also of whoever left the account (criterion 65). Never automatic. Built only before real accounts, and the legal reading still looks at it.
+
+**Assumed by the Maestro; Luan may revisit:**
+
+- **Claude Opus 5.6 in his account,** changed by a variable, until cost and quality are measured.
+- **In the chat, only the owner turns on personal finance, for their own conversations.** For everybody else a personal book never enters it. Changes section 10 of the brief for this channel.
+- **A new version of the text stops the chat for the whole account** until the owner accepts it.
+- **WhatsApp, e-mail, address, birth date, marital status and profession go to Anthropic in the open.** [confirmar] before real accounts.
 ## 2026-12-23 — Properties and the captor
 
 Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:**
