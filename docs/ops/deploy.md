@@ -143,7 +143,7 @@ If the address in step 1 is a gateway (it ends in `.1`) and not Traefik's, stop 
 
 ## 6. Update
 
-1. Read the PRs since the last deploy for new variables and migrations. For the next one, this is done: follow `next-deploy.md`.
+1. Read the PRs since the last deploy for new variables and migrations. Write down the commit that is on the air. For the next one, this is done: follow `next-deploy.md`.
 2. Back up (section 8).
 3. Press **Deploy**. The site is unavailable for a moment while the containers change. If `imobflix-migrate` or `imobflix-rustfs-key` fails, **the site stays down** until it is fixed: read that service's log, and go back (section 7) if the cause is not clear.
 4. Repeat checks 1 to 4.

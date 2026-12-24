@@ -51,7 +51,15 @@ Only the database. **Do not restore the files**: that would bring back the files
 
 The backup must come from a version that already has `auth.person_events` and `auth.rule_acceptances`. With an older one, step 6 fails and applies nothing.
 
-Copy the backup to the same folder as `old.dump` and check, in `Archive created at`, that it is the day you want and not today's copy:
+Get the copy made before the deploy, by its ID in `./backup.sh snapshots`, and leave it in the folder of step 4 as `old.dump`. `latest` is only right if no backup ran since:
+
+```
+cd /opt/imobflix-backup
+./backup.sh restore <id> --target /work/restored
+cp restored/imobflix.dump <folder of step 4>/old.dump
+```
+
+Go back to the folder of step 4 and check, in `Archive created at`, that it is the day you want and not today's copy:
 
 ```
 docker exec -i <postgres> pg_restore -l < old.dump | head -5
@@ -165,10 +173,10 @@ Then a list of requests: every one to erase data of a customer, and the ones to 
 
 ## 7. Open again
 
-1. If the chat with Claude is on, keep it off first: "The chat with Claude after a restore", in `backup.md`. Its key only goes back after the Anthropic Console was read. Then deploy the previous version. It starts the site.
+1. If the chat with Claude is on, keep it off first: "The chat with Claude after a restore", in `backup.md`. Its key only goes back after the Anthropic Console was read. Then, in EasyPanel, choose as the Git ref the commit that was on the air before the deploy (`next-deploy.md` has you write it down) and press **Deploy**. It starts the site.
 2. Do the checks of `deploy.md`, section 4.
 3. Work through the list, and tell the people affected what was lost.
-4. On the day written down, and never before the site was checked, Luan deletes by hand the folder of step 4, with every dump in it, and every database put aside. List the databases: the site uses `imobflix`, which stays. For each of the others (`imobflix_before`, `imobflix_failed_…`, `imobflix_broken`), `docker exec <postgres> psql -U imobflix -d postgres -c 'DROP DATABASE <name>'`.
+4. On the day written down, and never before the site was checked, Luan deletes by hand the folder of step 4, with every dump in it, the open copy (`rm -r /opt/imobflix-backup/restored`), which also has the files, and every database put aside. List the databases: the site uses `imobflix`, which stays. For each of the others (`imobflix_before`, `imobflix_failed_…`, `imobflix_broken`), `docker exec <postgres> psql -U imobflix -d postgres -c 'DROP DATABASE <name>'`.
 
 ## When the current database cannot be read
 
