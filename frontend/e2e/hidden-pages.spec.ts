@@ -394,7 +394,13 @@ test.describe("getElementById asks whether the form is still here", () => {
     await serve(page, {
       reader: ana,
       special: async (path, method) => {
-        if (path.endsWith("/anonymize")) return { json: { data: { contest_until: "2099-01-03", deals_with_other_people: [] } } };
+        if (path.endsWith("/anonymize")) {
+          const preview: Schemas["AnonymizationPreviewDto"] = {
+            contest_until: "2099-01-03", deals_with_other_people: [], same_person: [], arrived_from: [], properties: [],
+            kept_property_files: [], kept_property_photos: [], kept_property_authorizations: [], erased_property_authorizations: [],
+          };
+          return { json: { data: preview } };
+        }
         if (method !== "POST" || !path.endsWith("/erasure-requests")) return undefined;
         await sending;
         return reply;
