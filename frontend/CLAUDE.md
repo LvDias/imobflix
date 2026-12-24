@@ -18,7 +18,7 @@ Next.js (App Router) + TypeScript strict + Tailwind v4 + shadcn/ui. Rules: `docs
 | `e2e/` | Playwright + axe |
 | `e2e-stack/` | Playwright against the real Compose stack (`make e2e-stack`), no mocks |
 
-Navigation by permission: an item of `nav-items.ts` with `permission` is hidden without it, and `PagePermission` in the `(app)` layout shows the 403 page for its address and everything below it. `AppShell` takes `counters`, a number beside an item, drawn only for who can open it.
+Navigation by permission: an item of `nav-items.ts` with `permission` is hidden without it, and `PagePermission` in the `(app)` layout shows the 403 page for its address and everything below it. `AppShell` takes `counters`, a number beside an item, drawn only for who can open it, and `help`, the entry of the chat in its three places.
 
 Session: `features/session/components/session-guard.tsx` wraps every `(app)` page, so `useCurrentUser().data` is there and has a workspace. Whatever starts, ends or changes the session (sign-in, sign-out, creating or joining a workspace) navigates with `replaceDocument`, never the router: Next keeps hidden pages, typed passwords and cached data alive between routes.
 
