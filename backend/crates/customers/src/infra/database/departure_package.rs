@@ -735,6 +735,62 @@ mod tests {
         assert!(kept);
     }
 
+    /// Ana leaves the agency by the term, alone or in a record merged into hers, and Bia is copied later.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn the_term_of_the_original_takes_nothing_from_another_customer(pool: PgPool) {
+        for was_merged in [false, true] {
+            let left = left(&pool).await;
+            let ana = left.ana.id();
+            left.copy(&pool, &left.ana).await;
+            sqlx::query("DELETE FROM customers.departure_package_files")
+                .execute(&pool)
+                .await
+                .unwrap();
+            if was_merged {
+                let merged = insert_contact(&pool, left.workspace_id, "Ana Repetida").await;
+                for sql in [
+                    "UPDATE customers.contacts old SET merged_into_id = kept.id, deleted_at = now(), \
+                     ownership = kept.ownership, owner_member_id = kept.owner_member_id \
+                     FROM customers.contacts kept WHERE kept.id = $1 AND old.id = $2",
+                    "INSERT INTO customers.activities (id, workspace_id, deal_id, contact_id, kind, details, \
+                     occurred_at, created_at, updated_at) SELECT gen_random_uuid(), workspace_id, deal_id, $2, \
+                     'party_removed', '{\"role\":{\"role\":\"buyer\"}}', now(), now(), now() \
+                     FROM customers.deal_parties WHERE contact_id = $1",
+                    "DELETE FROM customers.deal_parties WHERE contact_id = $1 AND contact_id <> $2",
+                ] {
+                    let sql = sqlx::query(sql).bind(ana).bind(merged.id());
+                    assert_eq!(sql.execute(&pool).await.unwrap().rows_affected(), 1);
+                }
+            }
+            assert_eq!(left.goes_with_bia(&pool).await, (1, true), "{was_merged}");
+
+            sqlx::query(
+                "UPDATE customers.contacts SET anonymized_at = now(), deleted_at = now() \
+                 WHERE id = $1 OR merged_into_id = $1",
+            )
+            .bind(ana)
+            .execute(&pool)
+            .await
+            .unwrap();
+            assert_eq!(left.goes_with_bia(&pool).await, (0, false), "{was_merged}");
+            sqlx::query("UPDATE customers.departure_contacts SET original_erased_at = now() WHERE contact_id = $1")
+                .bind(ana)
+                .execute(&pool)
+                .await
+                .unwrap();
+            assert_eq!(left.goes_with_bia(&pool).await, (1, true), "{was_merged}");
+
+            // Then Ana asks.
+            let mut tx = pool.begin().await.unwrap();
+            request::hold(&mut tx, left.of(&left.ana)).await.unwrap();
+            request::erase_what_waits(&mut tx, left.of(&left.ana), clock::now())
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+            assert_eq!(left.goes_with_bia(&pool).await, (0, false), "{was_merged}");
+        }
+    }
+
     #[sqlx::test(migrations = "./migrations")]
     async fn a_file_without_a_name_goes_only_while_everyone_of_the_deal_goes(pool: PgPool) {
         let left = left(&pool).await;

@@ -221,6 +221,7 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - **Commission:** only of a deal in progress or held at the departure. Each one takes the place of the one before, and the person answers only the newest. Whoever records one says which one the page showed (`replaces_id`), and another since then gives 409. After one is accepted, no other is recorded. It moves no money.
 - **Contest:** once per deal, of a hold still in progress or, with the commission asked, of a deal someone else ended in the 30 days before. It changes no term. The agency answers `kept` to a hold, or releases the deal by its own route, and `accepted` or `refused` to a commission.
 - The reason is not kept when someone who is or was in the deal was already anonymized, and is erased with them later.
+- **Erased on request or by the term.** `departure_contacts.original_erased_at` marks the customer whose copy in the agency goes by its term (criterion 74). Nothing writes it yet. The record reads as erased everywhere, but `ERASED_ON_REQUEST` tells the two apart: only a request takes the texts and files that another customer of the same deal would carry, and the reason of a contest. A new reading of `anonymized_at` is classified in `departure_columns.rs`.
 - **Locks:** the customers of the deal (only to contest), the departure, then `departure_deals`. The audit has ids and the step, without the amount or the reason.
 - Known limit: the name of the customer is the current one, not the one of the day of the departure. A departure shows at most 500 deals.
 
