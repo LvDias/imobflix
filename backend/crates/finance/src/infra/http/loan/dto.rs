@@ -12,7 +12,7 @@ use crate::infra::http::dto::business_date;
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "Amounts in cents. outstanding is the present value of the remaining installments at monthly_rate (percentage points, as text), or their sum without a rate. next_due_on has no meaning once remaining_installments is 0"
+    description = "Amounts in cents. outstanding is the present value of the remaining installments at monthly_rate (percentage points, as text), or their sum without a rate. next_due_on has no meaning once remaining_installments is 0. due_day is the day of every month, which a shorter month brings forward to its last day"
 )]
 pub struct LoanDto {
     id: Uuid,
@@ -25,6 +25,7 @@ pub struct LoanDto {
     #[serde(with = "business_date")]
     #[schema(value_type = String, format = Date)]
     next_due_on: Date,
+    due_day: u8,
     #[schema(example = "1.2")]
     monthly_rate: Option<String>,
     outstanding: i64,
@@ -33,6 +34,7 @@ pub struct LoanDto {
 
 impl LoanDto {
     fn new(loan: &Loan, outstanding: i64) -> Self {
+        let due_day = loan.data().due_day().get();
         let data = loan.data().clone();
         Self {
             id: loan.id(),
@@ -43,6 +45,7 @@ impl LoanDto {
             paid_installments: data.paid_installments,
             remaining_installments: loan.remaining(),
             next_due_on: data.next_due_on,
+            due_day,
             monthly_rate: data.monthly_rate.map(|rate| rate.to_string()),
             outstanding,
             external_reference: data.external_reference,
@@ -120,6 +123,9 @@ impl From<Vec<LoanPayment>> for LoanPaymentsResponse {
 }
 
 #[derive(Deserialize, ToSchema)]
+#[schema(
+    description = "due_day is the day of every month, asked when next_due_on is the last day of a month shorter than 31 days. Left out, it is the day of next_due_on, or the one already saved when that date does not change"
+)]
 pub struct LoanFields {
     #[schema(max_length = 60)]
     name: String,
@@ -132,6 +138,8 @@ pub struct LoanFields {
     #[serde(with = "business_date")]
     #[schema(value_type = String, format = Date)]
     next_due_on: Date,
+    #[schema(minimum = 1, maximum = 31)]
+    due_day: Option<i64>,
     #[serde(deserialize_with = "Option::deserialize")]
     #[schema(required = true, example = "1.2")]
     monthly_rate: Option<String>,
@@ -146,7 +154,10 @@ impl LoanFields {
             total_installments: self.total_installments,
             paid_installments: self.paid_installments,
             next_due_on: self.next_due_on,
-            due_day: BillingDay::new("next_due_on", self.next_due_on.day().into())?,
+            due_day: self
+                .due_day
+                .map(|day| BillingDay::new("due_day", day))
+                .transpose()?,
             monthly_rate: rate
                 .map(|rate| MonthlyRate::parse("monthly_rate", rate))
                 .transpose()?,

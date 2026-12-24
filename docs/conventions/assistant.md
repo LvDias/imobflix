@@ -70,6 +70,7 @@ The chat acts as the signed-in person, in the channel `assistant`. Three locks, 
 - The server decides first: without `ANTHROPIC_API_KEY`, with a wrong variable or with the account out of `ASSISTANT_WORKSPACES`, every route of `crates/assistant` answers 404. A new use case starts with `AssistantConfig::require`.
 - Then the owner, with the current text: `account_choices` only grows and the last row counts. A higher `TEXT_VERSION` stops the chat for everybody (`new_text`) until the owner turns it on again. Then each person, in `person_acceptances`.
 - The text speaks of one model and how long Anthropic keeps the data. Another model in `ASSISTANT_MODEL` keeps the chat off: change `MODEL_OF_THE_TEXT`, the text, `TEXT_VERSION` and `assistantTextVersion` of `frontend/features/assistant/text-version.ts` together. A test fails when only one of the two versions changes; it cannot see a text that changed without a new version.
+- The words are in `frontend/features/assistant/components/acceptance-text.tsx`, with a snapshot. The screens send `assistantTextVersion`, never the `text_version` of the answer: when they differ, the page asks to reload and accepts nothing. A 404 of `GET /assistant` means that nothing about the chat appears.
 - Turning it off stores the version of the last choice, never one that nobody accepted. Known limit: two requests to turn it on at the same time leave two equal rows and two audit records.
 - On a development machine, an `ANTHROPIC_API_KEY` already exported in the terminal wins over `.env` and enters the container.
 

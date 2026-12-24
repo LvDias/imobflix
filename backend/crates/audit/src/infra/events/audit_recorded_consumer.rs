@@ -65,7 +65,7 @@ mod tests {
             ("cpf", "529.982.247-25"),
             ("cnpj", "12ABC34501DE35"),
             ("bank_account", "9876543-2"),
-            ("bank_branch", "4321"),
+            ("bank_branch", "4321-X"),
             ("pix_key", "corretora@example.com"),
         ];
         let changes = sensitive
@@ -104,7 +104,7 @@ mod tests {
         for stored in [in_outbox, in_audit] {
             for (field, value) in sensitive {
                 assert!(stored.contains(field), "{field} missing");
-                assert!(!stored.contains(value), "{field} leaked");
+                assert!(!stored.contains(value), "{field} leaked: {stored}");
             }
             assert!(stored.contains("•••.•••.•••-25"));
             assert!(stored.contains(r#""address": {"changed": true}"#));

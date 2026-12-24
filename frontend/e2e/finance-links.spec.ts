@@ -45,6 +45,7 @@ const loan: Schemas["LoanDto"] = {
   paid_installments: 12,
   remaining_installments: 36,
   next_due_on: "2027-01-10",
+  due_day: 10,
   outstanding: 3_600_000,
   monthly_rate: "1.2",
 };
