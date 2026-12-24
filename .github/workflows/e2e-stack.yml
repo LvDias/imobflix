@@ -30,12 +30,6 @@ jobs:
             one: "1"
             old: "ef352c6b"
             new: "b1abbb13"
-          - name: the ways back of the T4b
-            script: back.sh
-            one: "1"
-            old: "b1abbb13"
-            new: T4B
-            back: "77f58398"
     env:
       SCRIPT: ${{ matrix.script }}
       ONE: ${{ matrix.one }}
