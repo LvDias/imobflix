@@ -66,7 +66,13 @@ async fn the_cards_of_others_move_and_a_stage_is_renamed_during_a_departure(pool
     let staying = card(&router, &of_ana, house).await;
     let contact = register(&router, &of_bia, "Cliente que vai", Some("me")).await;
     let leaving = card(&router, &of_bia, contact).await;
-    let visit = create(&router, &of_ana, "/api/stages", json!({ "name": "Visita" })).await;
+    let visit = create(
+        &router,
+        &of_ana,
+        "/api/stages",
+        json!({ "name": "Vistoria" }),
+    )
+    .await;
     let to_visit = json!({ "stage_id": visit, "place": "first" });
     on_deal(&router, &of_ana, leaving, "place", to_visit.clone()).await;
     let [_, documentation] = stages_of(&router, &of_ana).await;
@@ -81,7 +87,7 @@ async fn the_cards_of_others_move_and_a_stage_is_renamed_during_a_departure(pool
     let stage_uri = format!("/api/stages/{visit}");
     for (method, uri, body) in [
         ("POST", &staying_uri, staying_place),
-        ("PATCH", &stage_uri, json!({ "name": "Visita marcada" })),
+        ("PATCH", &stage_uri, json!({ "name": "Vistoria marcada" })),
     ] {
         let answer = call(&router, &of_ana, method, uri, body);
         let (status, answer) = tokio::time::timeout(Duration::from_secs(10), answer)
@@ -110,9 +116,13 @@ async fn a_departure_waits_for_the_card_being_moved_and_never_records_the_old_st
     let bia_id = member_of(&pool, &bia).await;
     let contact = register(&router, &of_bia, "Cliente que vai", Some("me")).await;
     let deal = card(&router, &of_bia, contact).await;
-    let [_, documentation] = stages_of(&router, &of_ana).await;
-    let mine = preview(&router, &of_bia, "").await;
+    let [new, documentation] = stages_of(&router, &of_ana).await;
+    // In Documentação by Bia, the deal would be held. Ana takes it out, so it goes.
     let place = json!({ "stage_id": documentation, "place": "first" });
+    on_deal(&router, &of_bia, deal, "place", place).await;
+    let mine = preview(&router, &of_bia, "").await;
+    assert_eq!(mine["held"]["deals"], 1);
+    let place = json!({ "stage_id": new, "place": "first" });
     let (uri, place) = placing(&router, &of_ana, deal, place).await;
 
     // The history is written after the card.
@@ -140,7 +150,7 @@ async fn a_departure_waits_for_the_card_being_moved_and_never_records_the_old_st
     leave(&app, workspace_id, &bia, bia_id, version(&mine))
         .await
         .unwrap();
-    assert_eq!(text(&pool, recorded).await, "held");
+    assert_eq!(text(&pool, recorded).await, "left");
 }
 
 /// Four cards of one customer, by id: the one that moves, one in another stage, and two in the stage `new` with no
@@ -158,7 +168,7 @@ async fn crowded(
     }
     assert!(cards.is_sorted(), "the test needs this order: {cards:?}");
     let [moved, elsewhere, above, below] = cards;
-    let other = create(router, of_ana, "/api/stages", json!({ "name": "Visita" })).await;
+    let other = create(router, of_ana, "/api/stages", json!({ "name": "Vistoria" })).await;
     for deal in [moved, elsewhere] {
         let place = json!({ "stage_id": other, "place": "first" });
         on_deal(router, of_ana, deal, "place", place).await;
