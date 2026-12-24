@@ -931,6 +931,51 @@ mod tests {
     }
 
     #[sqlx::test(migrations = "./migrations")]
+    async fn a_file_without_a_name_arrives_with_who_still_waits_after_the_term(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        let left = left(&pool).await;
+        let own_id = Uuid::now_v7();
+        left.copy(&pool, &left.ana).await;
+        left.copy(&pool, &left.bia).await;
+        let package_id =
+            sqlx::query_scalar("SELECT id FROM customers.departure_packages WHERE contact_id = $1")
+                .bind(left.ana.id())
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let package = Arriving {
+            package_id,
+            departed: left.of(&left.ana),
+            user_id: left.broker,
+        };
+        let day = time::macros::date!(2027 - 01 - 19);
+        let mut conn = pool.acquire().await.unwrap();
+        assert!(term::hold(&mut conn, package).await.unwrap());
+        term::erase_documents(&mut conn, package, day)
+            .await
+            .unwrap();
+        assert_eq!(left.copied(&pool).await, 1);
+
+        for contact in [&left.ana, &left.bia] {
+            left.arrive(&mut conn, contact, own_id).await;
+        }
+        let arrived: Vec<(String, Vec<String>)> = sqlx::query_as(
+            "SELECT c.name, a.missing_files FROM customers.arrivals a \
+             JOIN customers.contacts c ON c.id = a.contact_id ORDER BY c.name",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            arrived,
+            [
+                ("Ana Inventada".into(), vec![]),
+                ("Bia Inventada".into(), vec!["rg.pdf".into()])
+            ]
+        );
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
     async fn a_document_the_account_already_has_does_not_repeat(pool: PgPool) {
         shared_kernel::migrate(&pool).await.unwrap();
         for (state, repeats) in [

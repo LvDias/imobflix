@@ -29,6 +29,23 @@ pub async fn erase_documents(
     .fetch_all(&mut *conn)
     .await?;
     erased.sort_unstable();
+    // A file without a customer named is in the package of the first one of the deal: it goes on
+    // waiting with who left later.
+    sqlx::query(
+        "UPDATE customers.departure_package_files f SET package_id = next.package_id FROM ( \
+         SELECT DISTINCT ON (l.document_id) l.document_id, k.id AS package_id \
+         FROM customers.departure_files l \
+         JOIN customers.departure_contacts c ON c.departure_id = l.departure_id AND c.contact_id = l.contact_id \
+         JOIN customers.departure_packages k ON k.departure_id = l.departure_id AND k.contact_id = l.contact_id \
+         WHERE l.departure_id = $2 AND l.contact_id <> $3 AND k.content IS NOT NULL \
+         AND k.documents_erased_on IS NULL ORDER BY l.document_id, c.left_at DESC, k.id) AS next \
+         WHERE f.package_id = $1 AND f.document_id = next.document_id",
+    )
+    .bind(package.package_id)
+    .bind(departed.departure_id)
+    .bind(departed.contact_id)
+    .execute(&mut *conn)
+    .await?;
     let keys: Vec<Option<String>> = sqlx::query_scalar(
         "DELETE FROM customers.departure_package_files WHERE package_id = $1 RETURNING storage_key",
     )
@@ -68,15 +85,20 @@ pub async fn erase_documents(
     Ok(keys.into_iter().flatten().collect())
 }
 
-/// In the order of an arrival. False when it arrived, was erased, or has no documents any more.
+/// In the order of an arrival, with the packages that may receive a file. False when it arrived, was erased, or has no documents any more.
 pub async fn hold(conn: &mut PgConnection, package: Arriving) -> Result<bool, UseCaseError> {
     hold_people(conn, package.departed).await?;
-    let held: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM customers.departure_packages WHERE id = $1 AND content IS NOT NULL \
-         AND documents_erased_on IS NULL FOR UPDATE",
+    let held: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT k.id FROM customers.departure_packages k WHERE k.departure_id = $2 AND k.content IS NOT NULL \
+         AND k.documents_erased_on IS NULL AND (k.id = $1 OR k.contact_id IN ( \
+         SELECT other.contact_id FROM customers.departure_files mine JOIN customers.departure_files other \
+         ON other.departure_id = mine.departure_id AND other.document_id = mine.document_id \
+         WHERE mine.departure_id = $2 AND mine.contact_id = $3)) ORDER BY k.id FOR UPDATE OF k",
     )
     .bind(package.package_id)
-    .fetch_optional(conn)
+    .bind(package.departed.departure_id)
+    .bind(package.departed.contact_id)
+    .fetch_all(conn)
     .await?;
-    Ok(held.is_some())
+    Ok(held.contains(&package.package_id))
 }

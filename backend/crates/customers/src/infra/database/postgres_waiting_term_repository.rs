@@ -374,6 +374,52 @@ mod tests {
     }
 
     #[sqlx::test(migrations = "./migrations")]
+    async fn a_file_of_two_customers_waits_for_the_last_one_who_left(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        let fixture = fixture(&pool).await;
+        let workspace_id: Uuid =
+            sqlx::query_scalar("SELECT workspace_id FROM customers.departures")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        // Held in the agency until day 60, and without a document of her own.
+        let bia = insert_contact(&pool, workspace_id, "Bia Inventada").await;
+        for sql in [
+            "INSERT INTO customers.departure_contacts (workspace_id, departure_id, contact_id, left_at) \
+             SELECT $1, $2, $3, $5 WHERE $4 IS NOT NULL",
+            "INSERT INTO customers.departure_packages (id, workspace_id, departure_id, contact_id, content, checked_at) \
+             SELECT gen_random_uuid(), $1, $2, $3, '\\x01', $5 WHERE $4 IS NOT NULL",
+            "INSERT INTO customers.contact_documents (id, workspace_id, contact_id, kind, file_name, storage_key, \
+             content_type, size_bytes, created_at, updated_at) SELECT document_id, $1, $3, 'other', 'rg.pdf', \
+             'contact-documents/rg.pdf', 'application/pdf', 2, $5, $5 FROM customers.departure_package_files \
+             WHERE num_nonnulls($2, $4) = 2",
+            "INSERT INTO customers.departure_files (workspace_id, departure_id, contact_id, document_id) \
+             SELECT $1, $2, contact_id, document_id FROM customers.departure_package_files, \
+             unnest(ARRAY[$3, $4]) contact_id WHERE $5 IS NOT NULL",
+        ] {
+            sqlx::query(sql)
+                .bind(workspace_id)
+                .bind(fixture.departure_id)
+                .bind(bia.id())
+                .bind(fixture.contact_id)
+                .bind(LEFT_AT + Duration::days(60))
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        assert_eq!(fixture.run(0..=91).await.1, None);
+        let (blocks, _, _, files) = erased(&pool, fixture.contact_id).await;
+        assert_eq!((blocks.unwrap(), files), (vec!["document".into()], 0));
+        assert_eq!(fixture.run(92..=170).await.1, Some(151));
+        let files: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM customers.departure_package_files")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(files, 0);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
     async fn who_is_never_reached_loses_them_on_day_120_and_the_operation_knows(pool: PgPool) {
         shared_kernel::migrate(&pool).await.unwrap();
         let fixture = fixture(&pool).await;
