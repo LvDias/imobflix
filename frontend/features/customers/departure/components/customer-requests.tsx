@@ -243,7 +243,7 @@ function Solved({
     setFailure(undefined);
     waitForAnswer(true);
     try {
-      await answerRequest(request.id, { answer: "done" });
+      await answerRequest(request.id, { answer: "done", saw_arrival: request.has_arrived });
       toast.success("Pedido resolvido.");
       await reload();
     } catch (error) {

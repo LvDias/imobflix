@@ -103,7 +103,7 @@ describe("the requests of customers who left", () => {
     await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
     expect(await screen.findByText("Você apagou em 23/12/2026.")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("heading", { name: "Pedido para apagar os dados de um cliente" })).toHaveFocus());
-    expect(sent.at(-1)).toEqual({ answer: "done", current_password: "certa" });
+    expect(sent.at(-1)).toEqual({ answer: "done", current_password: "certa", saw_arrival: false });
     expect(screen.queryByText(/Bia/)).not.toBeInTheDocument();
   });
 
@@ -209,7 +209,7 @@ describe("the requests of customers who left", () => {
     await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Já resolvi" }));
     expect(await screen.findByText("Você resolveu em 23/12/2026.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Pedido para corrigir dados de um cliente" })).toHaveFocus();
-    expect(sent).toEqual([{ answer: "done" }]);
+    expect(sent).toEqual([{ answer: "done", saw_arrival: false }]);
   });
 
   it("reads the page again when the request was already answered, and keeps the sheet with the reason", async () => {
@@ -300,5 +300,32 @@ describe("the requests of customers who left", () => {
     await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
     expect(await form.findByText(/^Não deu para confirmar se a resposta foi enviada\./)).toBeInTheDocument();
     expect(await form.findByText("Este pedido não está mais aberto.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["one item", { block: "address" as const }, "Já apaguei"],
+    ["the whole customer", {}, undefined],
+  ])("does not erase who arrived with the sheet open, and asks for a new click (%s)", async (_, item, next) => {
+    requests = [{ ...waiting, ...item }];
+    open();
+    await press(/^Apagar dados: /);
+    const form = within(await screen.findByRole("dialog"));
+    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    respond = () => {
+      requests = [{ ...waiting, ...item, answer_until: null, has_arrived: true, arrived_contact_id: "nova" }];
+      return next ? refused("conflict", "Conflito") : refused("refused", "Este cliente já está na sua conta.");
+    };
+    await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
+    const warning = await form.findByText(/^Este cliente chegou à sua conta enquanto esta página estava aberta\. Nada foi apagado\./);
+    await waitFor(() => expect(warning.closest("[tabindex='-1']")).toHaveFocus());
+    expect(form.queryAllByRole("alert")).toHaveLength(1);
+    expect(form.queryByRole("button", { name: "Apagar dados" })).not.toBeInTheDocument();
+    expect(sent).toEqual([{ answer: "done", current_password: "certa", saw_arrival: false }]);
+    if (!next) return expect(form.queryByLabelText("Senha atual")).not.toBeInTheDocument();
+    expect(form.getByLabelText("Senha atual")).toHaveValue("");
+    respond = () => new HttpResponse(null, { status: 204 });
+    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    await userEvent.click(form.getByRole("button", { name: next }));
+    await waitFor(() => expect(sent.at(-1)).toEqual({ answer: "done", current_password: "certa", saw_arrival: true }));
   });
 });

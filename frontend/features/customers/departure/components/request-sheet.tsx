@@ -2,11 +2,12 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { TriangleAlert } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { useAfterRedraw } from "@/components/shared/focus-next";
+import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheet, FormSheetFooter, isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
@@ -14,6 +15,8 @@ import { requiredField } from "@/components/shared/messages";
 import { PasswordField } from "@/components/shared/password-field";
 import { showFieldFailure } from "@/components/shared/save-failure";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { SheetClose } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
@@ -35,7 +38,7 @@ export function RequestSheet({ action, sheet, ...props }: Props & { action: Requ
   // Once it is answered the name is gone, and the title must not change under who is typing.
   const [who] = useState(() => whoAsked(request));
   const what = `${whatIsErased(request)} de ${who}`;
-  const erase = request.has_arrived ? `Você já apagou ${what}?` : `Apagar ${what}?`;
+  const erase = request.has_arrived && isOneItem(request) ? `Você já apagou ${what}?` : `Apagar ${what}?`;
   return (
     <FormSheet title={action === "erase" ? erase : "Contestar o pedido"} startsAtTitle {...sheet}>
       {request.answer && <FormAlert>Este pedido não está mais aberto.</FormAlert>}
@@ -66,12 +69,23 @@ function EraseForm({ departureId, request, waitForAnswer, onDone }: Props) {
   const { errors, isDirty, isSubmitting } = form.formState;
   const password = useWatch({ control: form.control, name: "current_password" });
   const erases = !request.has_arrived;
+  // The customer reached the account of this person with the sheet open: what the button does is another thing now.
+  const [seenArrival, setSeenArrival] = useState(request.has_arrived);
+  const [arrivedMeanwhile, setArrivedMeanwhile] = useState(false);
+  if (request.has_arrived !== seenArrival) {
+    setSeenArrival(request.has_arrived);
+    setArrivedMeanwhile(request.has_arrived && !request.answer);
+  }
+  const isConflict = failure instanceof ApiError && failure.status === 409;
+  useEffect(() => {
+    if (arrivedMeanwhile) form.setValue("current_password", "");
+  }, [arrivedMeanwhile, form]);
 
   const submit = form.handleSubmit(async ({ current_password }) => {
     setFailure(undefined);
     waitForAnswer(true);
     try {
-      await answerRequest(request.id, { answer: "done", current_password });
+      await answerRequest(request.id, { answer: "done", current_password, saw_arrival: request.has_arrived });
     } catch (error) {
       if (mayHaveChanged(error)) void reload();
       else waitForAnswer(false);
@@ -86,9 +100,33 @@ function EraseForm({ departureId, request, waitForAnswer, onDone }: Props) {
     if (document.getElementById(id)) onDone();
   });
 
+  const arrival = arrivedMeanwhile && (
+    <div ref={focusOnMount} tabIndex={-1}>
+      <FormAlert>
+        Este cliente chegou à sua conta enquanto esta página estava aberta. Nada foi apagado.{" "}
+        {isOneItem(request)
+          ? "Apague este dado no cadastro e depois marque aqui."
+          : "Responda a ele e, se for o caso, use Anonimizar no cadastro."}
+      </FormAlert>
+    </div>
+  );
+  // Who arrived whole is erased only in the record itself.
+  if (arrivedMeanwhile && !isOneItem(request)) {
+    return (
+      <div className="space-y-4">
+        {arrival}
+        <SheetClose asChild>
+          <Button variant="outline" className="h-11 w-full md:h-9 md:w-auto">
+            Fechar
+          </Button>
+        </SheetClose>
+      </div>
+    );
+  }
   return (
     <form id={id} noValidate className="space-y-6" onSubmit={submit}>
-      {failure && <UnsureFailure error={failure} unsure={unsureAnswer} />}
+      {arrival}
+      {failure && !(arrivedMeanwhile && isConflict) && <UnsureFailure error={failure} unsure={unsureAnswer} />}
       <p id={`${id}-effect`} className="text-sm">
         {eraseEffect(request)} <strong className="font-semibold">Não dá para desfazer.</strong>
       </p>
