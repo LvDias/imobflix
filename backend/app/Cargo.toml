@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 shared_kernel.workspace = true
+assistant.workspace = true
 audit.workspace = true
 auth.workspace = true
 billing.workspace = true
@@ -29,5 +30,7 @@ utoipa.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+assistant_tools.workspace = true
 aws-lc-rs.workspace = true
+jsonwebtoken.workspace = true
 tower.workspace = true

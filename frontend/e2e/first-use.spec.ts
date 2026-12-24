@@ -1,0 +1,108 @@
+import type { Page } from "@playwright/test";
+import { expectAccessible } from "./axe";
+import { expect, financeBooks, test } from "./test";
+
+const missing = ["document", "creci", "photo", "address"];
+
+async function open(page: Page, path: string, width: number, colorScheme: "light" | "dark" = "light") {
+  await page.setViewportSize({ width, height: 800 });
+  await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+  await page.goto(path);
+  await expect(page.locator("h1")).toBeVisible();
+}
+
+const shot = (page: Page, file: string) =>
+  process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${file}.png` }) : undefined;
+
+const serveCharges = (page: Page, count: number) =>
+  page.route("**/api/finance/charge-notices?*", (route) =>
+    route.fulfill({
+      json: {
+        data: [],
+        meta: { page: 1, per_page: 5, total: count },
+        books: financeBooks.slice(0, 1).map(({ id, name }) => ({ book: { id, name }, count })),
+      },
+    }),
+  );
+
+test.beforeEach(({ page }) =>
+  page.route("**/api/profile", (route) =>
+    route.fulfill({ json: { data: { missing_publishing_items: missing, steps: [] } } }),
+  ),
+);
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    const at = `${width}-${colorScheme}`;
+
+    test(`a new account starts with one step, at ${at}`, async ({ page }) => {
+      await open(page, "/", width, colorScheme);
+      const start = page.getByRole("region", { name: "Comece pelo primeiro cliente" });
+      await expect(start.getByRole("link")).toHaveText(["Novo negócio", "Criar livro", "Complete seu perfil quando puder"]);
+      await expect(page.getByText("Tudo em dia. Nada para hoje.")).toHaveCount(0);
+      await expectAccessible(page, width);
+      await shot(page, `inicio-${at}`);
+
+      await start.getByRole("link", { name: "Novo negócio" }).click();
+      const sheet = page.getByRole("dialog", { name: "Novo negócio" });
+      await expect(sheet.getByLabel("Nome")).toBeVisible();
+      await expect(sheet.getByRole("searchbox")).toHaveCount(0);
+      await expectAccessible(page, width);
+      await shot(page, `novo-negocio-${at}`);
+    });
+
+    test(`registering is always offered in the search, at ${at}`, async ({ page }) => {
+      await page.route("**/api/contacts?*", (route) =>
+        route.fulfill({ json: { data: [], meta: { page: 1, per_page: 5, total: 7 } } }),
+      );
+      await open(page, "/negocios?novo=1", width, colorScheme);
+      const sheet = page.getByRole("dialog", { name: "Novo negócio" });
+      const register = sheet.getByRole("button", { name: "Cadastrar novo cliente" });
+      await expect(register).toBeVisible();
+      await sheet.getByRole("searchbox").fill("Maria Souza");
+      await expect(sheet.getByText("Nenhum cliente encontrado.")).toBeVisible();
+      await expectAccessible(page, width);
+      await shot(page, `busca-${at}`);
+      await register.click();
+      await expect(sheet.getByLabel("Nome")).toHaveValue("Maria Souza");
+      await expect(sheet.getByLabel("WhatsApp")).toBeFocused();
+    });
+
+    test(`the agenda leads to the first customer, at ${at}`, async ({ page }) => {
+      await open(page, "/agenda", width, colorScheme);
+      await expect(page.getByRole("link", { name: "Cadastrar cliente" })).toHaveAttribute("href", "/clientes?novo=1");
+      await expectAccessible(page, width);
+      await shot(page, `agenda-${at}`);
+
+      await page.getByRole("button", { name: "Novo follow-up" }).click();
+      const sheet = page.getByRole("dialog", { name: "Novo follow-up" });
+      await sheet.getByRole("searchbox").fill("Maria Souza");
+      await expect(sheet.getByRole("link", { name: /^Cadastre em Clientes antes\./ })).toBeVisible();
+      await expectAccessible(page, width);
+      await shot(page, `follow-up-${at}`);
+    });
+  }
+}
+
+for (const width of [320, 360]) {
+  for (const count of [0, 3, 12, 99]) {
+    test(`the counters fit at ${width}px with ${count} charges`, async ({ page }) => {
+      await serveCharges(page, count);
+      await open(page, "/financeiro/componentes", width);
+      const tabs = page.getByRole("navigation", { name: "Financeiro" });
+      const bar = page.getByRole("navigation", { name: "Principal" });
+      if (count > 0) await expect(tabs.getByRole("link", { name: `, ${count} para ver` })).toBeVisible();
+      const link = bar.getByRole("link", { name: "Financeiro" });
+      if (count > 0) await expect(link).toHaveAccessibleName(new RegExp(`^Financeiro ?, ${count} para ver$`));
+      for (const nav of [tabs, bar]) {
+        expect(await nav.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+      }
+      const root = page.locator("html");
+      expect(await root.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+      for (const item of await bar.getByRole("link").all()) {
+        expect(await item.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+      }
+      await shot(page, `contadores-${width}-${count}`);
+    });
+  }
+}

@@ -17,7 +17,13 @@ fn turned_off(pool: &PgPool) -> Router {
         Arc::new(InMemoryWhatsAppGateway::default()),
         Arc::new(InMemoryStorage::default()),
     );
-    showing_the_active_account(http::router(pool.clone(), auth, customers))
+    showing_the_active_account(http::router(
+        pool.clone(),
+        auth,
+        customers,
+        assistant_on(),
+        UploadLimits::default(),
+    ))
 }
 
 #[sqlx::test(migrations = false)]

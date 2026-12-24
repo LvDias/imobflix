@@ -14,7 +14,6 @@ use uuid::Uuid;
 
 use crate::application::pending_flow;
 use crate::application::ports::Secrets;
-use crate::application::second_step;
 use crate::application::usecases::session::end::{EndSessionRequest, EndSessionUseCase};
 use crate::application::usecases::session::end_all::EndAllSessionsUseCase;
 use crate::application::usecases::session::get_current_user::{
@@ -30,7 +29,7 @@ use crate::application::usecases::session::switch_workspace::{
     SwitchWorkspaceRequest, SwitchWorkspaceUseCase,
 };
 use crate::context::AuthContext;
-use crate::enterprise::entities::{Member, Session};
+use crate::enterprise::entities::{Member, PendingTerms, Session, TermsNotice};
 use crate::infra::crypto::AccessTokenKeys;
 use crate::infra::database::{
     PostgresMembershipRepository, PostgresSessionRepository, PostgresTwoFactorRepository,
@@ -91,7 +90,11 @@ pub fn router(context: &AuthContext) -> Router {
             sessions.clone(),
             context.secrets.clone(),
         )),
-        get_current_user: Arc::new(GetCurrentUserUseCase::new(users, memberships.clone())),
+        get_current_user: Arc::new(GetCurrentUserUseCase::new(
+            users,
+            memberships.clone(),
+            context.terms_check(),
+        )),
         switch_workspace: Arc::new(SwitchWorkspaceUseCase::new(sessions.clone(), memberships)),
         list: Arc::new(ListSessionsUseCase::new(sessions.clone())),
         end: Arc::new(EndSessionUseCase::new(sessions.clone())),
@@ -168,6 +171,46 @@ struct OwnWorkspaceDto {
 }
 
 #[derive(Serialize, ToSchema)]
+#[schema(
+    description = "version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated"
+)]
+struct PendingTermsDto {
+    version: String,
+    #[schema(format = Date)]
+    effective_on: String,
+    outdated: bool,
+}
+
+impl From<PendingTerms> for PendingTermsDto {
+    fn from(pending: PendingTerms) -> Self {
+        Self {
+            version: pending.version,
+            effective_on: pending.effective_on.to_string(),
+            outdated: pending.is_outdated,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "A version of the terms in force since effective_on that asks for nothing: shown until the person dismisses it"
+)]
+struct TermsNoticeDto {
+    version: String,
+    #[schema(format = Date)]
+    effective_on: String,
+}
+
+impl From<TermsNotice> for TermsNoticeDto {
+    fn from(notice: TermsNotice) -> Self {
+        Self {
+            version: notice.version,
+            effective_on: notice.effective_on.to_string(),
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
 struct CurrentUserDto {
     id: Uuid,
     name: String,
@@ -178,6 +221,10 @@ struct CurrentUserDto {
     workspace: Option<CurrentUserWorkspaceDto>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     workspaces: Vec<OwnWorkspaceDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pending_terms: Option<PendingTermsDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    terms_notice: Option<TermsNoticeDto>,
 }
 
 impl CurrentUserDto {
@@ -205,6 +252,8 @@ impl CurrentUserDto {
                     role: membership.member.role().into(),
                 })
                 .collect(),
+            pending_terms: response.pending_terms.map(Into::into),
+            terms_notice: response.terms_notice.map(Into::into),
         }
     }
 }
@@ -299,9 +348,9 @@ async fn sign_in(
             )?,
             SignInStatusDto::SignedIn,
         ),
-        SignInOutcome::VerificationRequired { user_id } => {
+        SignInOutcome::VerificationRequired { user } => {
             let flow = pending_flow::SIGN_UP;
-            let token = flow.issue(state.secrets.as_ref(), user_id, now);
+            let token = flow.issue(state.secrets.as_ref(), &user, now);
             let cookie = set_cookie(flow.cookie, &token, flow.lifetime)?;
             (
                 AppendHeaders(vec![(header::SET_COOKIE, cookie)]),
@@ -310,7 +359,7 @@ async fn sign_in(
         }
         SignInOutcome::SecondStepRequired { user } => {
             let flow = pending_flow::SECOND_STEP;
-            let token = second_step::issue(state.secrets.as_ref(), &user, now);
+            let token = flow.issue(state.secrets.as_ref(), &user, now);
             let cookie = set_cookie(flow.cookie, &token, flow.lifetime)?;
             (
                 AppendHeaders(vec![(header::SET_COOKIE, cookie)]),
@@ -397,7 +446,7 @@ async fn sign_out(
     tag = "session",
     operation_id = "getCurrentUser",
     responses(
-        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; properties_enabled whether the active account has properties, never in an agency", body = CurrentUserResponseBody),
+        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; properties_enabled whether the active account has properties, never in an agency; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms", body = CurrentUserResponseBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
     )
 )]

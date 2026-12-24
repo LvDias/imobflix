@@ -1,0 +1,668 @@
+use super::*;
+
+const PDF: &[u8] = b"%PDF-1.7 pedido inventado";
+
+async fn send_bytes(
+    router: &Router,
+    session: &str,
+    uri: &str,
+    content_type: &str,
+    body: Vec<u8>,
+) -> (u16, Value) {
+    let request = Request::post(uri)
+        .header("content-type", content_type)
+        .header("x-file-name", "a.pdf")
+        .header("sec-fetch-site", "same-origin")
+        .header("cookie", session)
+        .extension(ConnectInfo(SocketAddr::from(([192, 0, 2, 1], 443))))
+        .body(Body::from(body))
+        .unwrap();
+    let response = router.clone().oneshot(request).await.unwrap();
+    let status = response.status().as_u16();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+pub(super) async fn ask_to_erase(
+    router: &Router,
+    session: &str,
+    contact: Uuid,
+    fields: &[(&str, &[u8])],
+) -> (u16, Value) {
+    let uri = format!("/api/contacts/{contact}/erasure-requests");
+    send_form(router, session, &uri, fields).await
+}
+
+async fn send_form(
+    router: &Router,
+    session: &str,
+    uri: &str,
+    fields: &[(&str, &[u8])],
+) -> (u16, Value) {
+    let mut body = Vec::new();
+    for (name, value) in fields {
+        let file = if *name == "file" {
+            "; filename=\"a.pdf\""
+        } else {
+            ""
+        };
+        let head =
+            format!("--limit\r\nContent-Disposition: form-data; name=\"{name}\"{file}\r\n\r\n");
+        body.extend_from_slice(head.as_bytes());
+        body.extend_from_slice(value);
+        body.extend_from_slice(b"\r\n");
+    }
+    body.extend_from_slice(b"--limit--\r\n");
+    let kind = "multipart/form-data; boundary=limit";
+    send_bytes(router, session, uri, kind, body).await
+}
+
+pub(super) async fn days_later(pool: &PgPool, days: i64) {
+    let auth = auth_context(
+        pool.clone(),
+        Arc::new(InMemoryEmailGateway::default()),
+        Arc::new(InMemoryWhatsAppGateway::default()),
+    );
+    let context = customers_context(pool, &auth);
+    let now = clock::now() + time::Duration::days(days);
+    customers::erasures(&context).handle(now).await.unwrap();
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_customer_of_a_broker_is_erased_only_by_a_request_with_time_to_contest(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let [of_ana, of_bia, of_caio] = [
+        ana.sign_in(&router).await,
+        bia.sign_in(&router).await,
+        caio.sign_in(&router).await,
+    ];
+    let contact = register(&router, &of_bia, "Cliente da Bia", Some("me")).await;
+    let uri = format!("/api/contacts/{contact}");
+    let name = json!({ "name": "Cliente da Bia" });
+    let (status, answer) = call(&router, &of_ana, "POST", &format!("{uri}/anonymize"), name).await;
+    assert_eq!((status, &answer["error"]["code"]), (409, &json!("refused")));
+
+    let reason: (&str, &[u8]) = ("reason", b"A pessoa pediu");
+    let password: (&str, &[u8]) = ("current_password", PASSWORD.as_bytes());
+    let wrong: (&str, &[u8]) = ("current_password", b"outra");
+    let file: (&str, &[u8]) = ("file", PDF);
+    let html: (&str, &[u8]) = ("file", b"<html>");
+    for (fields, field) in [
+        (vec![reason, wrong], "current_password"),
+        (vec![reason], "current_password"),
+        (vec![password], "reason"),
+        (vec![reason, password, html], "file"),
+        (vec![reason, password, ("block", b"name")], "target"),
+    ] {
+        let (status, answer) = ask_to_erase(&router, &of_ana, contact, &fields).await;
+        assert_eq!((status, &answer["error"]["field"]), (422, &json!(field)));
+    }
+    let tried: i64 = sqlx::query_scalar("SELECT count(*) FROM customers.erasure_requests")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(tried, 0);
+
+    let (status, answer) = ask_to_erase(&router, &of_ana, contact, &[reason, password]).await;
+    assert_eq!(status, 201, "{answer}");
+    let request = id_of(&answer);
+    let on = async |session: &str, verb: &str, body: Value| {
+        let uri = format!("/api/erasure-requests/{request}/{verb}");
+        call(&router, session, "POST", &uri, body).await.0
+    };
+    let why = json!({ "reason": "Ela ainda quer comprar", "is_attached": false });
+    assert_eq!(on(&of_caio, "contest", why.clone()).await, 404);
+    assert_eq!(on(&of_bia, "contest", why.clone()).await, 204);
+    assert_eq!(on(&of_bia, "contest", why).await, 409);
+    days_later(&app, 30).await;
+    let (_, read) = get_as(&router, &of_ana, &uri).await;
+    assert_eq!(read["data"]["name"], "Cliente da Bia", "it fell");
+
+    let (status, _) = ask_to_erase(&router, &of_ana, contact, &[reason, password]).await;
+    assert_eq!(status, 409, "after a fall it needs the file");
+    let (status, answer) = ask_to_erase(&router, &of_ana, contact, &[reason, password, file]).await;
+    assert_eq!(status, 201, "{answer}");
+    days_later(&app, 4).await;
+    assert_eq!(get_as(&router, &of_ana, &uri).await.0, 200);
+    days_later(&app, 6).await;
+    let erased: bool = sqlx::query_scalar(
+        "SELECT anonymized_at IS NOT NULL FROM customers.contacts WHERE id = $1",
+    )
+    .bind(contact)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(erased);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_document_is_attached_by_the_agency_and_a_cancelled_request_erases_nothing(
+    pool: PgPool,
+) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let contact = register(&router, &of_bia, "Cliente da Bia", Some("me")).await;
+    let fields: [(&str, &[u8]); 2] = [
+        ("reason", b"A pessoa pediu"),
+        ("current_password", PASSWORD.as_bytes()),
+    ];
+    let request = id_of(&ask_to_erase(&router, &of_ana, contact, &fields).await.1);
+    let uri = format!("/api/erasure-requests/{request}/attachment");
+    let attached = [("file", PDF)];
+    for (session, status) in [(&of_bia, 403), (&of_ana, 204), (&of_ana, 409)] {
+        let (answered, answer) = send_form(&router, session, &uri, &attached).await;
+        assert_eq!(answered, status, "{answer}");
+    }
+    let uri = format!("/api/erasure-requests/{request}/cancel");
+    let (status, _) = call(&router, &of_ana, "POST", &uri, Value::Null).await;
+    assert_eq!(status, 204);
+    days_later(&app, 30).await;
+    let uri = format!("/api/contacts/{contact}");
+    assert_eq!(get_as(&router, &of_ana, &uri).await.0, 200);
+}
+
+#[sqlx::test(migrations = false)]
+async fn each_side_lists_its_requests_and_only_the_agency_opens_the_document(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let [of_ana, of_bia, of_caio] = [
+        ana.sign_in(&router).await,
+        bia.sign_in(&router).await,
+        caio.sign_in(&router).await,
+    ];
+    let password: (&str, &[u8]) = ("current_password", PASSWORD.as_bytes());
+    let first = register(&router, &of_bia, "Primeira da Bia", Some("me")).await;
+    let second = register(&router, &of_bia, "Segunda da Bia", Some("me")).await;
+    let plain = [("reason", b"Primeiro".as_slice()), password];
+    let first_request = id_of(&ask_to_erase(&router, &of_ana, first, &plain).await.1);
+    let with_file = [("reason", b"Segundo".as_slice()), password, ("file", PDF)];
+    let request = id_of(&ask_to_erase(&router, &of_ana, second, &with_file).await.1);
+    let list = async |session: &str, query: &str| {
+        let uri = format!("/api/erasure-requests{query}");
+        let (status, listed) = get_as(&router, session, &uri).await;
+        assert_eq!(status, StatusCode::OK, "{listed}");
+        let ids: Vec<Uuid> = listed["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["id"].as_str().unwrap().parse().unwrap())
+            .collect();
+        (ids, listed)
+    };
+    let can = |row: &Value| {
+        ["contest", "attach", "cancel", "open_document"]
+            .map(|what| row[format!("can_{what}")].as_bool().unwrap())
+    };
+
+    let (ids, listed) = list(&of_bia, "").await;
+    assert_eq!(ids, [request, first_request]);
+    assert_eq!(can(&listed["data"][0]), [true, false, false, false]);
+    assert_eq!(listed["data"][0]["contact_name"], "Segunda da Bia");
+    let (_, listed) = list(&of_ana, "").await;
+    assert_eq!(can(&listed["data"][0]), [false, false, true, true]);
+    assert_eq!(can(&listed["data"][1]), [false, true, true, false]);
+    assert!(list(&of_caio, "").await.0.is_empty());
+    let (ids, listed) = list(&of_ana, "?per_page=1&page=2").await;
+    assert_eq!(
+        (ids, &listed["meta"]["total"]),
+        (vec![first_request], &json!(2))
+    );
+    let of_first = format!("?contact_id={first}&status=open");
+    assert_eq!(list(&of_ana, &of_first).await.0, [first_request]);
+    assert!(list(&of_ana, "?status=applied").await.0.is_empty());
+
+    let open = async |session: &str, id: Uuid| {
+        let uri = format!("/api/erasure-requests/{id}/attachment/reveals");
+        call(&router, session, "POST", &uri, Value::Null).await
+    };
+    assert_eq!(open(&of_bia, request).await.0, 403);
+    assert_eq!(open(&of_ana, first_request).await.0, 404);
+    let (status, link) = open(&of_ana, request).await;
+    assert_eq!(status, 200, "{link}");
+    assert!(
+        link["data"]["url"]
+            .as_str()
+            .unwrap()
+            .contains("erasure-requests/")
+    );
+    let audited: Vec<String> = sqlx::query_scalar(
+        "SELECT payload->'changes'->>'erasure_request_id' FROM kernel.outbox \
+         WHERE payload->>'action' = 'revealed'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(audited, [request.to_string()]);
+
+    let hand = json!({ "assignee_id": member_of(&pool, &caio).await });
+    let uri = format!("/api/contacts/{second}");
+    let hand = with_version(&router, &of_ana, &uri, hand).await;
+    let (status, _) = call(&router, &of_ana, "PUT", &format!("{uri}/assignee"), hand).await;
+    assert_eq!(status, 200);
+    assert!(list(&of_caio, "").await.0.is_empty(), "only who brought it");
+    sqlx::query("UPDATE customers.contacts SET deleted_at = now() WHERE id = $1")
+        .bind(second)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let shown = async || {
+        let (_, listed) = list(&of_bia, "").await;
+        let row = &listed["data"][0];
+        assert_eq!(row["is_contact_removed"], true);
+        (row["contact_name"].clone(), row["reason"].clone())
+    };
+    let still_stored = (json!("Segunda da Bia"), json!("Segundo"));
+    assert_eq!(shown().await, still_stored);
+    for gone in [
+        "anonymized_at = now()",
+        "anonymized_at = NULL, merged_into_id = $2",
+    ] {
+        let sql = format!("UPDATE customers.contacts SET {gone} WHERE id = $1 AND id <> $2");
+        let sql = sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(second)
+            .bind(first);
+        sql.execute(&pool).await.unwrap();
+        assert_eq!(shown().await, (Value::Null, Value::Null), "{gone}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_broker_hears_at_once_and_a_second_request_on_that_day_sends_nothing(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let emails = Arc::new(InMemoryEmailGateway::default());
+    let whatsapp = Arc::new(InMemoryWhatsAppGateway::default());
+    let router = router_with(app.clone(), emails.clone(), whatsapp.clone());
+    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let contact = register(&router, &of_bia, "Reservado da Bia", Some("me")).await;
+    let fields = [
+        ("reason", b"A pessoa pediu".as_slice()),
+        ("current_password", PASSWORD.as_bytes()),
+    ];
+    let before = emails.sent().len();
+    let auth = auth_context(app.clone(), emails.clone(), whatsapp);
+    let context = customers_context(&app, &auth);
+    let mailer = || {
+        Arc::new(EmailOwnerNoticeMailer {
+            pool: app.clone(),
+            email_gateway: emails.clone(),
+            web_url: "https://imobflix.example".into(),
+        })
+    };
+    let send = async |minutes: i64| {
+        let workers = [(); 2].map(|()| customers::erasure_emails(&context, mailer()));
+        let now = clock::now() + time::Duration::minutes(minutes);
+        let (one, other) = tokio::join!(workers[0].handle(now), workers[1].handle(now));
+        one.and(other).unwrap();
+        emails.sent().split_off(before)
+    };
+
+    let request = id_of(&ask_to_erase(&router, &of_ana, contact, &fields).await.1);
+    emails.refuse(true);
+    assert!(send(0).await.is_empty());
+    emails.refuse(false);
+    assert!(send(1).await.is_empty(), "waits before trying again");
+    let sent = send(6).await;
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        (sent[0].to.as_str(), sent[0].subject.as_str()),
+        (bia.email, "Pedido para apagar dados de um cliente")
+    );
+    let link = format!("https://imobflix.example/clientes/apagamentos?conta={workspace_id}");
+    assert!(sent[0].text.contains(&link), "{}", sent[0].text);
+    let until: String = sqlx::query_scalar(
+        "SELECT to_char(contest_until, 'DD/MM/YYYY') FROM customers.erasure_requests",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(sent[0].text.contains(&format!("até o fim do dia {until}.")));
+    assert!(!sent[0].text.contains("Reservado"), "{}", sent[0].text);
+    let waiting: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM customers.owner_notices WHERE emailed_on IS NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(waiting, 0, "the daily e-mail would tell it again");
+
+    let uri = format!("/api/erasure-requests/{request}/cancel");
+    assert_eq!(
+        call(&router, &of_ana, "POST", &uri, Value::Null).await.0,
+        204
+    );
+    assert_eq!(
+        ask_to_erase(&router, &of_ana, contact, &fields).await.0,
+        201
+    );
+    assert_eq!(send(12).await.len(), 1);
+    let for_the_day = "SELECT count(*) FROM customers.owner_notices \
+         WHERE kind = 'erasure_requested' AND emailed_on IS NULL";
+    let for_the_day: i64 = sqlx::query_scalar(for_the_day)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(for_the_day, 1, "the second one goes in the daily e-mail");
+
+    let other = register(&router, &of_bia, "Outra da Bia", Some("me")).await;
+    let request = id_of(&ask_to_erase(&router, &of_ana, other, &fields).await.1);
+    let uri = format!("/api/erasure-requests/{request}/cancel");
+    assert_eq!(
+        call(&router, &of_ana, "POST", &uri, Value::Null).await.0,
+        204
+    );
+    assert_eq!(send(13).await.len(), 1, "cancelled before it went out");
+}
+
+#[sqlx::test(migrations = false)]
+async fn what_waits_for_each_side_is_counted_and_a_late_document_takes_the_password(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let [of_ana, of_bia, of_caio] = [
+        ana.sign_in(&router).await,
+        bia.sign_in(&router).await,
+        caio.sign_in(&router).await,
+    ];
+    let contact = register(&router, &of_bia, "Cliente da Bia", Some("me")).await;
+    let of_house = register(&router, &of_ana, "Cliente da casa", Some("agency")).await;
+    let preview = async |id: Uuid| {
+        let uri = format!("/api/contacts/{id}/anonymize");
+        get_as(&router, &of_ana, &uri).await.1["data"]["contest_until"].clone()
+    };
+    assert_eq!(preview(of_house).await, Value::Null);
+    let promised = preview(contact).await;
+    let password: (&str, &[u8]) = ("current_password", PASSWORD.as_bytes());
+    let fields = [("reason", b"A pessoa pediu".as_slice()), password];
+    let request = id_of(&ask_to_erase(&router, &of_ana, contact, &fields).await.1);
+    let waiting = async |session: &str| {
+        let uri = "/api/erasure-requests?answerable=true";
+        let (_, listed) = get_as(&router, session, uri).await;
+        let total = listed["meta"]["total"].as_u64().unwrap();
+        assert_eq!(listed["data"].as_array().unwrap().len() as u64, total);
+        total
+    };
+    let sides = async || {
+        [
+            waiting(&of_ana).await,
+            waiting(&of_bia).await,
+            waiting(&of_caio).await,
+        ]
+    };
+    let row = async || get_as(&router, &of_ana, "/api/erasure-requests").await.1["data"][0].clone();
+    assert_eq!(row().await["contest_until"], promised);
+    assert_eq!(sides().await, [0, 1, 0]);
+    let uri = format!("/api/erasure-requests/{request}");
+    let why = json!({ "reason": "Ela ainda quer comprar", "is_attached": false });
+    let (status, _) = call(&router, &of_bia, "POST", &format!("{uri}/contest"), why).await;
+    assert_eq!(status, 204);
+    assert_eq!(sides().await, [1, 0, 0]);
+    super::owner_notices::edit(
+        &router,
+        &of_bia,
+        &format!("/api/contacts/{contact}"),
+        json!({ "city": "Trindade" }),
+    )
+    .await;
+
+    let merge = json!({ "version": 1, "other_id": of_house, "other_version": 1 });
+    let merge_uri = format!("/api/contacts/{contact}/merge");
+    let merge = with_version(&router, &of_ana, &format!("/api/contacts/{contact}"), merge).await;
+    let (status, answer) = call(&router, &of_ana, "POST", &merge_uri, merge).await;
+    assert_eq!(status, 409, "{answer}");
+
+    assert_eq!(row().await["attach_needs_password"], false);
+    sqlx::query("UPDATE customers.erasure_requests SET contest_until = current_date - 2")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(row().await["attach_needs_password"], true);
+    let attach = format!("{uri}/attachment");
+    let file = ("file", PDF);
+    for fields in [vec![file], vec![file, ("current_password", b"outra")]] {
+        let (status, answer) = send_form(&router, &of_ana, &attach, &fields).await;
+        let field = &answer["error"]["field"];
+        assert_eq!((status, field), (422, &json!("current_password")));
+    }
+    let (status, answer) = send_form(&router, &of_ana, &attach, &[file, password]).await;
+    assert_eq!(status, 204, "{answer}");
+    assert_eq!(sides().await, [0, 0, 0]);
+    let (status, _) = call(
+        &router,
+        &of_ana,
+        "POST",
+        &format!("{uri}/cancel"),
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, 204);
+    let cancelled = row().await;
+    assert_eq!(
+        cancelled["closed_by_id"],
+        json!(member_of(&pool, &ana).await)
+    );
+    assert_eq!(cancelled["document_kind"], Value::Null);
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_brought_the_customer_erases_at_once_and_the_open_request_ends(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [ana, _, caio]) = agency(&pool).await;
+    sqlx::query("UPDATE auth.members SET role = 'admin' WHERE user_id = $1")
+        .bind(caio.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let [of_ana, of_caio] = [ana.sign_in(&router).await, caio.sign_in(&router).await];
+    let contact = register(&router, &of_ana, "Cliente da Ana", Some("me")).await;
+    let fields = [
+        ("reason", b"A pessoa pediu".as_slice()),
+        ("current_password", PASSWORD.as_bytes()),
+    ];
+    let request = id_of(&ask_to_erase(&router, &of_caio, contact, &fields).await.1);
+    let uri = format!("/api/contacts/{contact}/anonymize");
+    let name = json!({ "name": "Cliente da Ana" });
+    let (status, answer) = call(&router, &of_ana, "POST", &uri, name).await;
+    assert_eq!(status, 204, "{answer}");
+    let uri = format!("/api/erasure-requests/{request}/contest");
+    let why = json!({ "reason": "Texto novo", "is_attached": false });
+    let (status, answer) = call(&router, &of_ana, "POST", &uri, why).await;
+    let error = &answer["error"];
+    assert_eq!((status, &error["code"]), (409, &json!("refused")));
+    let (_, told) = get_as(&router, &of_caio, "/api/owner-notices").await;
+    assert_eq!(told["data"][0]["kind"], "erasure_applied");
+    let (_, told) = get_as(&router, &of_ana, "/api/owner-notices").await;
+    let told = told.to_string();
+    assert!(
+        !told.contains("erasure_applied"),
+        "nobody hears of what they did: {told}"
+    );
+    let ended: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM kernel.outbox \
+         WHERE payload->'changes'->'cancelled_erasure_request_ids' ? $1",
+    )
+    .bind(request.to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(ended, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_for_one_item_never_becomes_one_for_the_whole_customer(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let contact = register(&router, &of_bia, "Cliente da Bia", Some("me")).await;
+    let profession = json!({ "profession": "Inventora" });
+    let uri = format!("/api/contacts/{contact}");
+    super::owner_notices::edit(&router, &of_bia, &uri, profession).await;
+    let upload = format!("/api/contact-documents?contact_id={contact}&kind=identity");
+    let kind = "application/octet-stream";
+    let (status, answer) = send_bytes(&router, &of_bia, &upload, kind, PDF.to_vec()).await;
+    assert_eq!(status, 201, "{answer}");
+    let document = id_of(&answer).to_string();
+    let password = PASSWORD.as_bytes();
+    let ask = async |name: &str, value: &str| {
+        let fields = [
+            ("reason", b"A pessoa pediu".as_slice()),
+            ("current_password", password),
+            (name, value.as_bytes()),
+        ];
+        ask_to_erase(&router, &of_ana, contact, &fields).await
+    };
+    for (name, value) in [
+        ("bloco", "profession"),
+        ("document_id", "x"),
+        ("block", "x"),
+    ] {
+        let (status, answer) = ask(name, value).await;
+        let field = &answer["error"]["field"];
+        assert_eq!((status, field), (422, &json!("target")), "{name}");
+    }
+    for (name, value) in [("block", "profession"), ("document_id", &document)] {
+        let (status, answer) = ask(name, value).await;
+        assert_eq!(status, 201, "{answer}");
+        let (_, listed) = get_as(&router, &of_ana, "/api/erasure-requests").await;
+        let shown = &listed["data"][0];
+        assert_eq!(shown["id"], json!(id_of(&answer)));
+        let other = if name == "block" {
+            "document_id"
+        } else {
+            "block"
+        };
+        assert_eq!((&shown[name], &shown[other]), (&json!(value), &Value::Null));
+    }
+    days_later(&app, 30).await;
+    let (_, read) = get_as(&router, &of_bia, &uri).await;
+    assert_eq!(read["data"]["name"], "Cliente da Bia");
+    assert_eq!(read["data"]["profession"], Value::Null);
+    let files = format!("/api/contact-documents?contact_id={contact}");
+    let (_, files) = get_as(&router, &of_bia, &files).await;
+    assert_eq!(files["data"], json!([]));
+}
+
+#[sqlx::test(migrations = false)]
+async fn removing_the_customer_of_a_broker_never_skips_the_request_to_erase(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let contact = register(&router, &of_bia, "Cliente da Bia", Some("me")).await;
+    let of_house = register(&router, &of_bia, "Da casa", Some("agency")).await;
+    for id in [of_house, contact] {
+        let uri = format!("/api/contacts/{id}");
+        let (status, answer) = call(&router, &of_bia, "DELETE", &uri, Value::Null).await;
+        assert_eq!(status, 200, "{answer}");
+    }
+
+    let uri = format!("/api/contacts/{contact}");
+    let name = json!({ "name": "Cliente da Bia" });
+    let list = "/api/contacts/removed";
+    for (method, uri) in [
+        ("GET", list.to_string()),
+        ("POST", format!("{uri}/exports")),
+        ("GET", format!("{uri}/anonymize")),
+        ("POST", format!("{uri}/anonymize")),
+    ] {
+        let (status, _) = call(&router, &of_bia, method, &uri, name.clone()).await;
+        assert_eq!(status, 403, "{method} {uri}");
+    }
+    let (_, listed) = get_as(&router, &of_ana, list).await;
+    let removed = listed["data"].as_array().unwrap().iter();
+    let removed: Vec<_> = removed
+        .map(|row| (row["id"].clone(), row["takes_a_request"].clone()))
+        .collect();
+    let expected = [
+        (json!(contact), json!(true)),
+        (json!(of_house), json!(false)),
+    ];
+    assert_eq!(removed, expected);
+    let has_open_request = async || {
+        let (_, listed) = get_as(&router, &of_ana, list).await;
+        listed["data"][0]["has_open_request"].clone()
+    };
+    assert_eq!(has_open_request().await, false);
+
+    let exports = format!("{uri}/exports");
+    let (status, export) = call(&router, &of_ana, "POST", &exports, Value::Null).await;
+    assert_eq!(status, 200, "{export}");
+    let told = async || {
+        let (_, notices) = get_as(&router, &of_bia, "/api/owner-notices").await;
+        notices["data"][0].clone()
+    };
+    let notice = told().await;
+    assert_eq!(notice["kind"], "contact_exported", "{notice}");
+    assert_eq!(notice["about"]["contact_name"], "Cliente da Bia");
+    assert_eq!(notice["about"]["is_contact_removed"], true);
+
+    let anonymize = format!("{uri}/anonymize");
+    let (status, answer) = call(&router, &of_ana, "POST", &anonymize, name).await;
+    assert_eq!((status, &answer["error"]["code"]), (409, &json!("refused")));
+    let (_, preview) = get_as(&router, &of_ana, &anonymize).await;
+    assert!(preview["data"]["contest_until"].is_string(), "{preview}");
+
+    let reason: (&str, &[u8]) = ("reason", b"A pessoa pediu");
+    let password: (&str, &[u8]) = ("current_password", PASSWORD.as_bytes());
+    let fields = [reason, password, ("file", PDF)];
+    let (status, _) = ask_to_erase(&router, &of_ana, of_house, &fields).await;
+    assert_eq!(status, 409, "nobody to wait for");
+    let mark = async |column: &str, value: &str| {
+        let sql = format!("UPDATE customers.contacts SET {column} = {value} WHERE id = $1");
+        let sql = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(contact);
+        sql.execute(&pool).await.unwrap();
+    };
+    for (column, value) in [
+        ("merged_into_id", format!("'{of_house}'")),
+        ("anonymized_at", "now()".to_string()),
+    ] {
+        mark(column, &value).await;
+        let (status, _) = ask_to_erase(&router, &of_ana, contact, &fields).await;
+        assert_eq!(status, 404, "{column}");
+        mark(column, "NULL").await;
+    }
+
+    let is_erased = async || -> bool {
+        sqlx::query_scalar("SELECT anonymized_at IS NOT NULL FROM customers.contacts WHERE id = $1")
+            .bind(contact)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    let (status, answer) = ask_to_erase(&router, &of_ana, contact, &[reason, password]).await;
+    assert_eq!(status, 201, "{answer}");
+    assert_eq!(told().await["kind"], "erasure_requested");
+    assert_eq!(has_open_request().await, true);
+    let (_, asked) = get_as(&router, &of_bia, "/api/erasure-requests").await;
+    let asked = &asked["data"][0];
+    assert_eq!(asked["contact_name"], "Cliente da Bia");
+    assert_eq!(asked["is_contact_removed"], true);
+    let contest = format!("/api/erasure-requests/{}/contest", id_of(&answer));
+    let why = json!({ "reason": "Ela ainda quer comprar", "is_attached": false });
+    let (status, answer) = call(&router, &of_bia, "POST", &contest, why).await;
+    assert_eq!(status, 204, "{answer}");
+    assert_eq!(has_open_request().await, true, "contested is still open");
+    days_later(&app, 30).await;
+    assert_eq!(told().await["kind"], "erasure_fallen");
+    assert_eq!(has_open_request().await, false);
+    assert!(
+        !is_erased().await,
+        "contested, and nobody attached the file"
+    );
+
+    let (status, answer) = ask_to_erase(&router, &of_ana, contact, &fields).await;
+    assert_eq!(status, 201, "{answer}");
+    days_later(&app, 4).await;
+    assert!(!is_erased().await, "the days to contest are running");
+    days_later(&app, 6).await;
+    assert!(is_erased().await);
+}

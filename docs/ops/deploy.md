@@ -41,10 +41,19 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY` | root key of the file storage: a name of your choice, not the development one, and a secret. The API never receives it |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | the API's key, limited to the bucket: another name and another secret |
 | `AGENCY_CREATION_ENABLED` | leave out: agencies stay off. Set it to `true` only after the departure of a broker (T6) is deployed, the legal review is read and Luan gives the GO; turned off again, it also refuses repeating the creation of an agency that exists |
+| `SIGN_UP_OPEN` | leave out: anyone may sign up. Set it to `false` to close new sign-ups: only whoever opens an invitation sent to that same e-mail can sign up. Whoever has a login, or is in the middle of confirming one, goes on as before. Any other value, an empty one included, stops the API at startup. Takes effect when the API is deployed again; to open, remove it and deploy |
+| `TERMS_VERSIONS` | leave out: nobody is asked to accept anything. To ask everybody to accept a new version of the terms and of the privacy policy: `1.0@2027-01-15`, the number and the day it starts, in the time of São Paulo. From the deploy until that day it is only announced; from that day, whoever did not accept opens nothing of the account until accepting. Only after the texts of that version and the screens of the acceptance are published, the legal review is read and Luan gives the GO. **The site must show the version in force, on the day it starts:** `sign-up-page.tsx` reads it from `GET /api/terms` and lets nobody sign up while it is not `legalVersion` of `frontend/lib/legal.ts`, `:notice` included, so publishing the new text before that day, or after it, closes the sign-up in between. For another version, add it at the end, `1.0@2027-01-15,1.1@2027-06-01`, and never remove one that already started. For a correction that changes no right or use, `1.2@2027-08-01:notice` only shows a notice from that day. Each version that asks for acceptance sends one e-mail to every person, starting at the deploy: before it, check that the plan of Resend covers all of them on top of the daily codes, because at the limit the codes stop too. A wrong value stops the API at startup. The consent to receive news has a version of its own, outside this variable: `marketingConsentVersion` of `frontend/lib/legal.ts` and `MARKETING_CONSENT_VERSION` of the backend change together, and only when the text of that consent changes |
 | `PROPERTIES_ENABLED` | leave out: Imóveis stays off, and its routes answer 404. Any value other than `true` is off. Set it to `true` only with Luan's GO, after the owners of a property (P1b) are deployed |
 | `PERSON_EVENT_RETENTION_DAYS` | leave out: nothing is erased from the record of sign-ins and account changes that each person sees. Set the number of days, 180 or more, only after the legal answer: older events are erased for good within 6 hours |
+| `ANTHROPIC_API_KEY`, `ASSISTANT_MONTHLY_BUDGET_USD`, `ASSISTANT_ACCOUNT_MONTHLY_BUDGET_USD`, `ASSISTANT_MODEL`, `ASSISTANT_WORKSPACES` | leave out: the chat with Claude does not exist and its routes answer 404. With the key, the other four are required; one missing or wrong keeps the chat off, the rest starts, and the log names the variable. Budgets in whole dollars for each calendar month: everybody together, and each account (also the most of one person across accounts). Before the key, set a monthly spend limit in the workspace of the Anthropic Console, never above the first one, and leave that workspace in the global geography: another one costs more than the server counts. `ASSISTANT_MODEL` is `claude-opus-5-6`; `ASSISTANT_WORKSPACES` lists the account ids. `*` (every account) only after the legal reading |
+| `FILE_UPLOADS_PER_PERSON_PER_DAY`, `FILE_UPLOADS_PER_ACCOUNT_PER_DAY` | leave out: 200 files a day per person and 1.000 per account, customer files, profile photo and CRECI card together. The one of the account must be the larger |
+| `FILE_UPLOADS_AT_ONCE`, `FILE_UPLOADS_AT_ONCE_PER_ACCOUNT`, `FILE_UPLOADS_AT_ONCE_PER_PERSON` | leave out: 10 files being sent at the same time in the whole API, 3 per account and 2 per person, for a small server. Each takes up to 20 MB of memory. Each must be larger than the next |
+| `FILE_UPLOAD_SECONDS` | leave out: 120 seconds to send one file. Keep it below the 5 minutes of `read_body` in the Caddyfile |
 | `EASYPANEL_PROXY` | leave out in the first deploy; see section 5 |
 | `AUTH_HMAC_KEY`, `AUTH_ENCRYPTION_KEY`, `AUTH_JWT_KEY` | three different secrets |
+| `AUTH_JWT_PREVIOUS_KEY` | leave out: only while `AUTH_JWT_KEY` is being changed (`access-token-keys.md`) |
+| `PHONE_CODE_DAILY_CEILING_CENTS`, `PHONE_CODE_PRICE_MILLS` | leave out: at most 2000 cents a day in codes by WhatsApp, at 35 thousandths of a real each (`gateways.md`) |
+| `RUST_LOG` | leave out: `info` |
 | `RESEND_API_KEY`, `EMAIL_FROM` | see `gateways.md` |
 | `ALERT_EMAIL` | who receives the spending alert |
 | `NEXT_PUBLIC_SUPPORT_EMAIL` | support address shown on screen; read when the image is built |
@@ -138,11 +147,11 @@ If the address in step 1 is a gateway (it ends in `.1`) and not Traefik's, stop 
 
 ## 7. Go back
 
-Choose the previous commit as the Git ref and press **Deploy**. If the update brought a new migration and it was applied, this is not enough: migrations are not undone, and the `imobflix-migrate` of the previous version refuses a newer database. Then also restore the backup from before the update (`backup.md`), which **loses what was written since**.
+Choose the previous commit as the Git ref and press **Deploy**. If the update brought a new migration and it was applied, this is not enough: migrations are not undone, and the `imobflix-migrate` of the previous version refuses a newer database. Then also restore the backup from before the update (`backup.md`), which **loses what was written since**. When people already used the new version, follow `restore-after-changes.md` instead: a plain restore also brings back old passwords, cancelled invitations and erased customers.
 
 ## 8. Backup
 
-Daily, encrypted, copied off the server, and tested by restoring it once before real users. The commands to back up, restore and test are in `backup.md`.
+Daily, encrypted, copied off the server, and tested by restoring it once before real users. It is `deploy/backup.sh`, not the backup of the panel: how to turn it on, restore and test is in `backup.md`.
 
 **Destroying the Compose service in EasyPanel removes its files.** Back up first.
 

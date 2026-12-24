@@ -1,13 +1,17 @@
 use std::env;
 use std::net::{IpAddr, Ipv4Addr};
+use std::num::NonZeroUsize;
 
-use auth::{AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits, Email, PhoneCodeBudget};
+use auth::{
+    AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits, Email, PhoneCodeBudget, TermsSchedule,
+};
 use axum::http::Uri;
 use shared_kernel::S3Config;
 use time::Duration;
 
 use crate::gateways::{Gateways, gateways};
 use crate::storage::StorageConfig;
+use crate::uploads::UploadLimits;
 
 const EXAMPLE_KEYS: [&str; 3] = [
     "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -22,6 +26,7 @@ pub struct Config {
     pub auth: AuthConfig,
     pub gateways: Gateways,
     pub storage: StorageConfig,
+    pub upload_limits: UploadLimits,
 }
 
 impl Config {
@@ -53,6 +58,8 @@ impl Config {
                     development,
                 )?,
                 limits: AuthLimits::default(),
+                terms: TermsSchedule::parse(&env::var("TERMS_VERSIONS").unwrap_or_default())
+                    .map_err(|error| format!("TERMS_VERSIONS {error}"))?,
                 trusted_proxies: trusted_proxies(
                     &env::var("TRUSTED_PROXIES").unwrap_or_default(),
                     development,
@@ -73,6 +80,7 @@ impl Config {
                 agency_creation_enabled: agency_creation_enabled(
                     env::var("AGENCY_CREATION_ENABLED").ok().as_deref(),
                 )?,
+                sign_up_open: sign_up_open(env::var("SIGN_UP_OPEN").ok().as_deref())?,
                 properties_enabled: is_on(env::var("PROPERTIES_ENABLED").ok().as_deref()),
                 person_event_retention: person_event_retention(
                     &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
@@ -80,6 +88,7 @@ impl Config {
             },
             gateways,
             storage: storage(&web_url, development)?,
+            upload_limits: upload_limits(|name| env::var(name).ok())?,
         })
     }
 }
@@ -247,6 +256,14 @@ fn agency_creation_enabled(value: Option<&str>) -> Result<bool, String> {
     }
 }
 
+fn sign_up_open(value: Option<&str>) -> Result<bool, String> {
+    match value {
+        None | Some("true") => Ok(true),
+        Some("false") => Ok(false),
+        Some(_) => Err("SIGN_UP_OPEN must be true or false".to_string()),
+    }
+}
+
 fn is_on(value: Option<&str>) -> bool {
     value == Some("true")
 }
@@ -261,6 +278,46 @@ fn person_event_retention(days: &str) -> Result<Option<Duration>, String> {
             Err("PERSON_EVENT_RETENTION_DAYS must be empty or a number of days from 180 up".into())
         }
     }
+}
+
+fn upload_limits(read: impl Fn(&str) -> Option<String>) -> Result<UploadLimits, String> {
+    let number = |name: &str, default| match read(name).filter(|value| !value.is_empty()) {
+        None => Ok(default),
+        Some(value) => value
+            .parse::<NonZeroUsize>()
+            .map(NonZeroUsize::get)
+            .map_err(|_| format!("{name} must be empty or a whole number from 1 up")),
+    };
+    let default = UploadLimits::default();
+    let limits = UploadLimits {
+        per_person_per_day: number(
+            "FILE_UPLOADS_PER_PERSON_PER_DAY",
+            default.per_person_per_day,
+        )?,
+        per_account_per_day: number(
+            "FILE_UPLOADS_PER_ACCOUNT_PER_DAY",
+            default.per_account_per_day,
+        )?,
+        at_once: number("FILE_UPLOADS_AT_ONCE", default.at_once)?,
+        at_once_per_account: number(
+            "FILE_UPLOADS_AT_ONCE_PER_ACCOUNT",
+            default.at_once_per_account,
+        )?,
+        at_once_per_person: number(
+            "FILE_UPLOADS_AT_ONCE_PER_PERSON",
+            default.at_once_per_person,
+        )?,
+        seconds: number("FILE_UPLOAD_SECONDS", default.seconds)?,
+    };
+    if limits.per_account_per_day <= limits.per_person_per_day
+        || limits.at_once_per_account <= limits.at_once_per_person
+        || limits.at_once <= limits.at_once_per_account
+    {
+        return Err(
+            "the FILE_UPLOADS_* limits of a person must be below those of an account, and those below the total".into(),
+        );
+    }
+    Ok(limits)
 }
 
 fn web_url(value: &str, development: bool) -> Result<String, String> {
@@ -379,11 +436,59 @@ mod tests {
     }
 
     #[test]
+    fn one_person_never_has_the_whole_limit_of_uploads() {
+        let limits = |set: &[(&str, &str)]| {
+            upload_limits(|name| {
+                let found = set.iter().find(|(key, _)| *key == name)?;
+                Some(found.1.to_string())
+            })
+        };
+        let person = "FILE_UPLOADS_PER_PERSON_PER_DAY";
+        let account = "FILE_UPLOADS_PER_ACCOUNT_PER_DAY";
+        assert_eq!(limits(&[]), Ok(UploadLimits::default()));
+        assert_eq!(limits(&[(person, "")]), Ok(UploadLimits::default()));
+        let raised = limits(&[(person, "1000"), (account, "1001")]).unwrap();
+        assert_eq!(raised.per_person_per_day, 1_000);
+        assert_eq!(raised.per_account_per_day, 1_001);
+        for set in [
+            [(person, "0"), (account, "")],
+            [(person, "muitos"), (account, "")],
+            [(person, "1000"), (account, "1000")],
+            [("FILE_UPLOADS_AT_ONCE", "3"), (account, "")],
+            [("FILE_UPLOADS_AT_ONCE_PER_ACCOUNT", "2"), (account, "")],
+            [("FILE_UPLOAD_SECONDS", "0"), (account, "")],
+        ] {
+            assert!(limits(&set).is_err(), "{set:?}");
+        }
+    }
+
+    #[test]
     fn the_alert_address_is_required_outside_development_and_always_valid() {
         assert!(phone_code_budget(None, None, "", false).is_err());
         assert!(phone_code_budget(None, None, "a@example.com", false).is_ok());
         for development in [true, false] {
             assert!(phone_code_budget(None, None, "alertas", development).is_err());
+        }
+    }
+
+    #[test]
+    fn sign_up_is_open_unless_closed_exactly() {
+        for value in [None, Some("true")] {
+            assert_eq!(sign_up_open(value), Ok(true), "{value:?}");
+        }
+        assert_eq!(sign_up_open(Some("false")), Ok(false));
+        for value in ["", " ", "0", "FALSE", "off", " false"] {
+            assert!(sign_up_open(Some(value)).is_err(), "{value}");
+        }
+    }
+
+    #[test]
+    fn compose_opens_sign_up_only_when_the_variable_is_absent() {
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            assert!(compose.contains("SIGN_UP_OPEN: ${SIGN_UP_OPEN-true}"));
         }
     }
 

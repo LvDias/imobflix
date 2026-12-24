@@ -1,6 +1,7 @@
 "use client";
 
 import { CalendarCheck, SearchX } from "lucide-react";
+import Link from "next/link";
 import { useId, useRef } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
@@ -10,6 +11,8 @@ import { FollowUpItem } from "@/features/customers/shared/components/follow-up-i
 import { NewFollowUpButton, type FollowUp } from "@/features/customers/shared/components/follow-ups";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
+import { useHasNoContacts } from "@/features/customers/shared/api/use-no-contacts";
+import { useCurrentUser } from "@/lib/session";
 import type { useFollowUpsUntilToday, useNextFollowUps } from "../api/use-agenda";
 import { listClass } from "@/features/customers/shared/components/list-class";
 import { LoadMore } from "@/features/customers/shared/components/load-more";
@@ -83,6 +86,24 @@ export function FollowUpsView({
 }
 
 function NoFollowUps({ filtered, onShowMine }: { filtered: boolean; onShowMine: () => void }) {
+  const { data: user } = useCurrentUser();
+  const canRegister = Boolean(user?.workspace?.permissions.includes("customer:write"));
+  const { data: noContacts, isLoading } = useHasNoContacts(!filtered && canRegister);
+  if (isLoading) return null;
+  if (!filtered && noContacts) {
+    return (
+      <EmptyState
+        icon={CalendarCheck}
+        title="Comece pelo primeiro cliente"
+        description="Um follow-up é sempre de um cliente."
+        action={
+          <Button asChild variant="outline" className="h-11 md:h-9">
+            <Link href="/clientes?novo=1">Cadastrar cliente</Link>
+          </Button>
+        }
+      />
+    );
+  }
   if (!filtered) {
     return (
       <EmptyState

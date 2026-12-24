@@ -76,6 +76,17 @@ impl ChargeSchedule {
         self.first_due_from(date.saturating_add(time::Duration::DAY))
     }
 
+    pub fn due_dates_between(self, first_due: Date, until: Date) -> u32 {
+        if first_due >= until {
+            return 0;
+        }
+        let step = if self.due_month.is_none() { 1 } else { 12 };
+        let first = Month::of(first_due);
+        let cycles = first.months_until(Month::of(until)) / step;
+        let last_due = first.plus(cycles * step).on(self.due_day);
+        u32::try_from(cycles + i32::from(last_due < until)).unwrap_or_default()
+    }
+
     pub fn notice_for(self, due_date: Date) -> Date {
         let month = Month::of(due_date);
         if self.notice_day > self.due_day {
@@ -148,6 +159,32 @@ mod tests {
         ] {
             assert_eq!(february.first_due_after(paid_until), next);
         }
+    }
+
+    #[test]
+    fn due_dates_are_counted_as_if_visited_one_by_one() {
+        let start = date!(2027 - 11 - 29);
+        for schedule in [
+            schedule(None, 1, 1),
+            schedule(None, 31, 25),
+            schedule(Some(2), 29, 1),
+            schedule(Some(12), 31, 1),
+        ] {
+            let first = schedule.first_due_from(start);
+            for days in 0..1_600 {
+                let until = start + time::Duration::days(days);
+                let visited = std::iter::successors(Some(first), |date| {
+                    Some(schedule.first_due_after(*date))
+                })
+                .take_while(|date| *date < until)
+                .count();
+                let counted = schedule.due_dates_between(first, until);
+                assert_eq!(usize::try_from(counted).unwrap(), visited, "{until}");
+            }
+        }
+        let monthly = schedule(None, 10, 5);
+        let (first, until) = (date!(1900 - 01 - 10), date!(2026 - 01 - 10));
+        assert_eq!(monthly.due_dates_between(first, until), 126 * 12);
     }
 
     #[test]

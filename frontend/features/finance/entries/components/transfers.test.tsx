@@ -1,7 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { businessDate } from "@/components/shared/business-date";
 import { heldRequest } from "@/test/late-failure";
 import type { components } from "@/lib/api/schema";
 import {
@@ -31,12 +30,14 @@ vi.mock("next/navigation", () => ({
 }));
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
   vi.restoreAllMocks();
   atWidth(false);
   resetScene();
+  return () => vi.useRealTimers();
 });
 
-const today = businessDate();
+const today = "2026-12-22";
 const openAction = async (name: string) => {
   openEntries();
   await press("Mais ações");
@@ -162,6 +163,10 @@ describe("new transfer", () => {
     scene.books = scene.books.slice(0, 1);
     await openTransfer();
     expect(await screen.findByText("Para transferir, você precisa ter acesso a dois livros.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Criar livro" })).toHaveAttribute(
+      "href",
+      "/financeiro/ajustes?secao=livros&novo=1",
+    );
   });
 
   it("keeps what was typed in a new entry", async () => {

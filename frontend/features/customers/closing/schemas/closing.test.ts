@@ -1,5 +1,4 @@
-import { describe, expect, it } from "vitest";
-import { businessDate } from "@/components/shared/business-date";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buyerSchema, closingSchema, lossSchema, type ClosingValues } from "./closing";
 
 const agreed: ClosingValues = {
@@ -8,11 +7,16 @@ const agreed: ClosingValues = {
   fee_typed: "percentage",
   fee_amount_cents: "9.100,00",
   fee_percentage: "2,6",
-  closed_on: businessDate(),
+  closed_on: "2026-12-22",
 };
 const problems = (result: ReturnType<typeof closingSchema.safeParse>) =>
   Object.fromEntries(result.error?.issues.map(({ path, message }) => [path.join("."), message]) ?? []);
 const refused = (change: Partial<ClosingValues>) => problems(closingSchema.safeParse({ ...agreed, ...change }));
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
+  return () => vi.useRealTimers();
+});
 
 describe("closingSchema", () => {
   it("accepts what was agreed, and a fee of zero", () => {
@@ -32,7 +36,7 @@ describe("closingSchema", () => {
   it.each([
     [{ value: "0" }, { value: "Informe o valor de venda." }],
     [{ value: "12.34" }, { value: "Informe um valor em reais, como 350.000,00." }],
-    [{ closed_on: businessDate(1) }, { closed_on: "A data não pode ser futura." }],
+    [{ closed_on: "2026-12-23" }, { closed_on: "A data não pode ser futura." }],
     [{ fee_percentage: "2,61234" }, { fee_percentage: "Use até 4 casas decimais, como 2,6." }],
     [
       { fee_typed: "amount_cents" as const, fee_amount_cents: "350.000,01" },

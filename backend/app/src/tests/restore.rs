@@ -1,0 +1,317 @@
+use sqlx::types::time::OffsetDateTime;
+use sqlx::{Column, Row};
+
+use super::terms::{ANNOUNCED, auth_sending};
+use super::*;
+
+const KEEP: &str = include_str!("../../../../docs/ops/restore-keep.sql");
+const GUIDE: &str = include_str!("../../../../docs/ops/restore-after-changes.md");
+const COLUMNS: &str = "SELECT table_schema || '.' || table_name || ': ' \
+     || string_agg(column_name, ' ' ORDER BY column_name COLLATE \"C\") \
+     FROM information_schema.columns \
+     WHERE table_schema IN ('auth', 'audit', 'billing', 'customers', 'finance', 'kernel') \
+     AND table_name NOT LIKE '\\_%' \
+     GROUP BY table_schema, table_name ORDER BY (table_schema || '.' || table_name) COLLATE \"C\"";
+
+const LAST_WITH_ONE_ACCOUNT: i64 = 20261223200000;
+
+pub(super) async fn migrate_to_one_account(pool: &PgPool) {
+    shared_kernel::migrate(pool).await.unwrap();
+    audit::migrate(pool).await.unwrap();
+    let mut auth = sqlx::migrate!("../crates/auth/migrations");
+    auth.create_schema("auth");
+    auth.dangerous_set_table_name("auth._sqlx_migrations");
+    auth.run_to(LAST_WITH_ONE_ACCOUNT, pool).await.unwrap();
+    billing::migrate(pool).await.unwrap();
+    customers::migrate(pool).await.unwrap();
+    finance::migrate(pool).await.unwrap();
+}
+
+async fn run(pool: &PgPool, sql: &str) -> Vec<sqlx::postgres::PgRow> {
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql.to_string()))
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn going_back_reopens_nothing_that_was_closed_since_the_backup(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    run(&pool, include_str!("restore/backup.sql")).await;
+    run(&pool, include_str!("restore/after.sql")).await;
+    for has_t5_tables in [true, false] {
+        go_back(&pool, &current, has_t5_tables).await;
+    }
+}
+
+async fn empty_database(pool: &PgPool) -> (String, PgPool) {
+    let name = format!("restored_{}", Uuid::now_v7().simple());
+    run(pool, &format!("CREATE DATABASE {name}")).await;
+    let options = (*pool.connect_options()).clone().database(&name);
+    let restored = PgPoolOptions::new().connect_with(options).await.unwrap();
+    (name, restored)
+}
+
+async fn restored_database(pool: &PgPool) -> (String, PgPool) {
+    let (name, restored) = empty_database(pool).await;
+    migrate_to_one_account(&restored).await;
+    (name, restored)
+}
+
+#[sqlx::test(migrations = false)]
+async fn going_back_loses_no_acceptance_of_the_terms_and_tells_nobody_twice(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    // At the backup, 1 had accepted the first version, and the e-mail to 2 was waiting.
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(
+            database,
+            "INSERT INTO auth.terms_acceptances VALUES (id('u', 1), '0.1', '2026-01-01T12:00Z'); \
+             INSERT INTO auth.terms_emails VALUES (id('e', 2), id('u', 2), '1.0', '2026-01-02T12:00Z', NULL)",
+        )
+        .await;
+    }
+    // Since then 1 accepted the new one, 2 and 3 were told, and 3 saw a notice. Nobody told 4 yet, and 5 is new.
+    run(
+        &pool,
+        "INSERT INTO auth.users (id, name, email, email_normalized, phone, password_hash, email_verified_at, phone_verified_at, created_at, updated_at) \
+         VALUES (id('u', 5), 'Pessoa 5', 'p5@example.com', 'p5@example.com', '+5562900000005', 'new', now(), now(), now(), now()); \
+         INSERT INTO auth.terms_acceptances VALUES (id('u', 1), '1.0', '2026-01-03T12:00Z'), (id('u', 5), '1.0', '2026-01-03T12:00Z'); \
+         INSERT INTO auth.terms_notices VALUES (id('u', 3), '0.2', '2026-01-04T12:00Z'); \
+         UPDATE auth.terms_emails SET sent_at = '2026-01-05T12:00Z'; \
+         INSERT INTO auth.terms_emails VALUES (id('e', 3), id('u', 3), '1.0', '2026-01-05T12:00Z', '2026-01-05T12:00Z')",
+    )
+    .await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let rows = async |database: &PgPool| -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT line FROM (SELECT user_id, 'accepted ' || t::text AS line FROM auth.terms_acceptances t \
+             UNION ALL SELECT user_id, 'seen ' || t::text FROM auth.terms_notices t \
+             UNION ALL SELECT user_id, 'told ' || t::text FROM auth.terms_emails t) kept \
+             WHERE user_id <> id('u', 5) ORDER BY line",
+        )
+        .fetch_all(database)
+        .await
+        .unwrap()
+    };
+    let kept = rows(&restored).await;
+    assert_eq!(kept.len(), 5);
+    assert_eq!(kept, rows(&pool).await);
+
+    let emails = Arc::new(InMemoryEmailGateway::default());
+    let job = tokio::spawn(auth::announce_terms(auth_sending(
+        &restored,
+        ANNOUNCED,
+        emails.clone(),
+    )));
+    // One a second: long enough for a second e-mail to leave, if there were one.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    job.abort();
+    let _ = job.await;
+    let sent: Vec<String> = emails.sent().into_iter().map(|email| email.to).collect();
+    assert_eq!(sent, ["p4@example.com"]);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+/// Every request to erase is on the list, and the ones to change who brought a customer only when lost.
+async fn check_requests(restored: &PgPool, rows: &[&sqlx::postgres::PgRow], has_t5_tables: bool) {
+    let columns: Vec<&str> = rows[0]
+        .columns()
+        .iter()
+        .map(|column| column.name())
+        .collect();
+    assert_eq!(
+        columns,
+        [
+            "request",
+            "result",
+            "status",
+            "written_request",
+            "account",
+            "customer",
+            "asked_by",
+            "asked_at"
+        ]
+    );
+    let [account, customer, admin, broker]: [Uuid; 4] =
+        sqlx::query_as::<_, (Uuid, Uuid, Uuid, Uuid)>(
+            "SELECT id('a', 1), id('c', 5), id('m', 1), id('m', 3)",
+        )
+        .fetch_one(restored)
+        .await
+        .unwrap()
+        .into();
+    let mut listed: Vec<(String, String, String, String, Uuid)> = rows
+        .iter()
+        .map(|row| {
+            assert_eq!(row.get::<Uuid, _>("account"), account);
+            assert_eq!(row.get::<Uuid, _>("customer"), customer);
+            assert!(row.get::<Option<OffsetDateTime>, _>("asked_at").is_some());
+            (
+                row.get("request"),
+                row.get("result"),
+                row.get("status"),
+                row.get("written_request"),
+                row.get("asked_by"),
+            )
+        })
+        .collect();
+    listed.sort();
+    let result = if has_t5_tables { "kept" } else { "lost" };
+    let mut expected = vec![
+        ("erase rg", result, "open", "no", admin),
+        ("erase the customer", result, "applied", "yes", admin),
+        ("erase the customer", result, "open", "no", admin),
+    ];
+    if !has_t5_tables {
+        expected.insert(0, ("customer to the agency", "lost", "open", "no", admin));
+        expected.insert(
+            1,
+            ("customer to the agency", "lost", "refused", "no", broker),
+        );
+    }
+    let expected: Vec<_> = expected
+        .into_iter()
+        .map(|row| {
+            (
+                row.0.into(),
+                row.1.into(),
+                row.2.into(),
+                row.3.into(),
+                row.4,
+            )
+        })
+        .collect();
+    assert_eq!(listed, expected);
+}
+
+async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
+    let (name, restored) = restored_database(pool).await;
+    if !has_t5_tables {
+        let tables = "DROP TABLE customers.hold_facts, customers.ownership_requests, \
+                      customers.owner_notices, customers.owner_notice_emails, \
+                      customers.erasure_closings, customers.erasure_requests, \
+                      customers.erasure_request_emails";
+        run(&restored, tables).await;
+    }
+    run(&restored, include_str!("restore/backup.sql")).await;
+
+    let lists = run(&restored, &KEEP.replace("imobflix_before", current)).await;
+    let (lost, requests): (Vec<_>, Vec<_>) = lists
+        .iter()
+        .partition(|row| row.try_get::<String, _>("lost").is_ok());
+    let mut lost: Vec<String> = lost.iter().map(|row| row.get("lost")).collect();
+    check_requests(&restored, &requests, has_t5_tables).await;
+    lost.sort();
+    lost.dedup();
+    let wrong = run(&restored, include_str!("restore/expected.sql")).await;
+    let wrong: Vec<String> = wrong.iter().map(|row| row.get("what")).collect();
+    if has_t5_tables {
+        let facts: Vec<(String, bool, bool)> = sqlx::query_as(
+            "SELECT reason, activity_id IS NULL, ended_at IS NULL FROM customers.hold_facts ORDER BY reason",
+        )
+        .fetch_all(&restored)
+        .await
+        .unwrap();
+        let [ended, live] = [("documentation", true, false), ("proposal", true, true)];
+        assert_eq!(
+            facts,
+            [ended, live].map(|fact| (fact.0.into(), fact.1, fact.2))
+        );
+        let requests: Vec<String> =
+            sqlx::query_scalar("SELECT status FROM customers.ownership_requests ORDER BY status")
+                .fetch_all(&restored)
+                .await
+                .unwrap();
+        assert_eq!(requests, ["open", "refused"]);
+        let erasures: Vec<(String, bool, bool, bool, i64)> = sqlx::query_as(
+            "SELECT status, contest_reason IS NOT NULL, question_since IS NOT NULL, \
+             retained_until IS NOT NULL, (SELECT count(*) FROM customers.erasure_request_emails) \
+             FROM customers.erasure_requests ORDER BY status, contest_reason IS NOT NULL",
+        )
+        .fetch_all(&restored)
+        .await
+        .unwrap();
+        let [applied, closed_again, open_again] = [
+            ("applied", false, false),
+            ("open", false, true),
+            ("open", true, false),
+        ];
+        assert_eq!(
+            erasures,
+            [applied, closed_again, open_again].map(|erasure| (
+                erasure.0.into(),
+                erasure.1,
+                erasure.2,
+                false,
+                1
+            ))
+        );
+        let notices: Vec<(String, bool, bool, i64)> = sqlx::query_as(
+            "SELECT kind, deal_id IS NOT NULL, previous_value IS NOT NULL, \
+             (SELECT count(*) FROM customers.owner_notice_emails) \
+             FROM customers.owner_notices ORDER BY kind",
+        )
+        .fetch_all(&restored)
+        .await
+        .unwrap();
+        let [edited, moved] = [("contact_edited", false, true), ("deal_moved", true, false)];
+        assert_eq!(
+            notices,
+            [edited, moved].map(|notice| (notice.0.into(), notice.1, notice.2, 1))
+        );
+    }
+    let start = GUIDE.find("DO $$ BEGIN").unwrap();
+    let end = start + GUIDE[start..].find("\nSQL").unwrap();
+    run(&restored, &GUIDE[start..end]).await;
+    if has_t5_tables {
+        let states: Vec<String> =
+            sqlx::query_scalar("SELECT status FROM customers.erasure_requests ORDER BY status")
+                .fetch_all(&restored)
+                .await
+                .unwrap();
+        assert_eq!(states, ["applied", "cancelled", "cancelled"]);
+    }
+    restored.close().await;
+    run(pool, &format!("DROP DATABASE {name}")).await;
+
+    assert_eq!(wrong, Vec::<String>::new());
+    assert_eq!(
+        lost,
+        [
+            "account created after the backup",
+            "customer edited after the backup",
+            "customer of a membership that was lost",
+            "deal left without anyone",
+            "membership to invite again",
+            "person signed up after the backup",
+            "person taken out of a deal after the backup",
+            "rule accepted by a membership that was lost",
+            "written request to erase a person, check that the file is there",
+        ]
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn every_column_was_considered_in_the_way_back(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let columns: Vec<String> = sqlx::query_scalar(COLUMNS).fetch_all(&pool).await.unwrap();
+    let known: Vec<&str> = include_str!("restore/columns.txt").lines().collect();
+    assert_eq!(
+        columns, known,
+        "decide what docs/ops/restore-keep.sql does with it, then update restore/columns.txt"
+    );
+}

@@ -21,7 +21,7 @@ Buttons a person cannot use are not rendered. The way in through a deal (`access
 
 **Vocabulary.** "Quem trouxe" for the origin, never "dono" or "origem" (that is already the lead source). "Responsável" for the person in charge. "Da imobiliária" for a customer of the agency.
 
-**Names.** The API sends member ids; names come from `useAllMembers`. The reader is "{nome} (você)". While members load: a skeleton on that line only. If they fail: "Não foi possível carregar os nomes." + "Tentar de novo", once per page, with the focus going to the title of the section; the lines say "Não carregado". An id that is not in the loaded list: "Pessoa que saiu da conta".
+**Names.** The API sends member ids; names come from `useAllMembers`. The reader is "{nome} (você)". While members load: a skeleton on that line only. If they fail: "Não foi possível carregar os nomes." + "Tentar novamente", once per page, with the focus going to the title of the section; the lines say "Não carregado". An id that is not in the loaded list: "Pessoa que saiu da conta".
 
 ## 1. Record: who brought, person in charge
 
@@ -137,7 +137,7 @@ When `origin.repeated` has items, an `Alert` (`role="note"`, `Users` icon) above
 |---|---|
 | Loading | 6 rows |
 | Empty | icon `ListChecks`, "Nada para revisar", "Os próximos clientes marcados com “Eu trouxe” aparecem aqui.", "Ver clientes" |
-| Error | "Não foi possível carregar a lista." + "Tentar de novo" |
+| Error | "Não foi possível carregar a lista." + "Tentar novamente" |
 | Page past the end, after reviewing the last row | goes to the last page that exists |
 | 404 on reviewing | the row leaves; toast "Este cliente não está mais na lista." |
 | 403 on the page, also in an individual account | shared "Acesso não permitido" |

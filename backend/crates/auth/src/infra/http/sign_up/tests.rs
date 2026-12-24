@@ -12,7 +12,7 @@ use tower::ServiceExt;
 
 use super::*;
 use crate::application::gateways::{InMemoryEmailGateway, InMemoryWhatsAppGateway};
-use crate::enterprise::value_objects::{Email, RateLimit};
+use crate::enterprise::value_objects::{Email, Password, RateLimit};
 use crate::infra::http::{protect, router as auth_router};
 use crate::test_support::{code_in, context, insert_user, person_events};
 
@@ -255,6 +255,9 @@ async fn an_email_with_a_login_behaves_exactly_like_a_new_one(pool: PgPool) {
         let cookie = cookie_of(&replies[0]);
         let message = api.email.sent().pop().unwrap();
         assert_eq!(message.text.contains("já tem cadastro"), has_login);
+        for link in ["/entrar\n", "/recuperar-senha\n"] {
+            assert_eq!(message.text.contains(link), has_login);
+        }
         assert_eq!(message.to, email);
 
         let typed = if has_login {
@@ -713,4 +716,45 @@ async fn writes_from_another_origin_are_refused_and_change_nothing(pool: PgPool)
         .await
         .unwrap();
     assert_eq!(users, 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_new_password_ends_the_sign_up_in_progress_until_the_next_sign_in(pool: PgPool) {
+    let api = Api::new(&pool);
+    let created = api.sign_up("ana@example.com", "62900000000").await;
+    let old = cookie_of(&created);
+    let confirmed = api.confirm("email", &old, &api.email_code()).await;
+    assert_eq!(confirmed.status, 200);
+    let password = Password::new("outrasenha2?".into()).unwrap();
+    let password_hash = context(pool.clone())
+        .password_hasher
+        .hash(&password)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE auth.users SET password_hash = $1")
+        .bind(password_hash)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let phone = json!({ "phone": "62900000009" });
+    for (method, path, body) in [
+        ("GET", "/sign-ups/current", Value::Null),
+        ("POST", "/sign-ups/current/phone/codes", Value::Null),
+        ("PUT", "/sign-ups/current/phone", phone),
+    ] {
+        let refused = api.call(method, path, &old, body).await;
+        assert_eq!(refused.status, 401, "{method} {path}");
+    }
+    let refused = api.confirm("phone", &old, &api.phone_code()).await;
+    assert_eq!(refused.status, 401);
+    assert_eq!(sessions(&pool).await, 0);
+
+    let body = json!({ "email": "ana@example.com", "password": "outrasenha2?" });
+    let signed_in = api.call("POST", "/sign-in", "", body).await;
+    assert_eq!(signed_in.body["data"]["status"], "verification_required");
+    let done = api
+        .confirm("phone", &cookie_of(&signed_in), &api.phone_code())
+        .await;
+    assert_eq!(done.body["data"]["completed"], true);
 }

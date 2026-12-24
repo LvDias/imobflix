@@ -85,7 +85,7 @@ impl CompleteFollowUpUseCase {
         }
         let members = self.members.list(actor.workspace_id()).await?;
         self.follow_up_repository
-            .complete(&after, result.as_ref(), &events)
+            .complete(actor.into(), &after, result.as_ref(), &events)
             .await?;
         record.follow_up = after;
 

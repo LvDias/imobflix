@@ -8,7 +8,7 @@ import { parseAsInteger, useQueryState } from "nuqs";
 import { useRef, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
-import { useLandingAfterRow } from "@/components/shared/focus-next";
+import { focusNext, useLandingAfterRow } from "@/components/shared/focus-next";
 import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDay, localDateTime } from "@/features/customers/shared/components/dates";
+import { AskErasureSheet } from "@/features/customers/shared/components/ask-erasure-sheet";
 import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
@@ -29,6 +30,7 @@ import { removedKey, removedPerPage, useRemovedContacts, type RemovedContact } f
 import { AnonymizeSheet } from "./anonymize-sheet";
 import { ExportSheet } from "./export-sheet";
 import { removedCustomers } from "./use-final-write";
+import { WhatIsErased } from "./what-is-erased";
 
 const headingRef = {
   get current() {
@@ -50,6 +52,7 @@ export function RemovedPage() {
   const openerRef = useRef<HTMLElement>(null);
   const exporting = useSheet(headingRef);
   const anonymizing = useSheet(headingRef);
+  const asking = useSheet(headingRef);
   // Half a CPF looks like the end of a phone, and would go in the address of the request.
   const refused = staysOutOfAddress(search);
   const page = Math.max(1, pagina);
@@ -87,10 +90,13 @@ export function RemovedPage() {
           exporting.show(opener);
         }
       : undefined,
-    onAnonymize(chosen: RemovedContact, opener: HTMLElement) {
+    onErase(chosen: RemovedContact, opener: HTMLElement) {
       setPerson(chosen);
       openerRef.current = opener;
-      anonymizing.show(opener);
+      (chosen.takes_a_request ? asking : anonymizing).show(opener);
+      // The list may come back, without the button, before the sheet has closed.
+      const row = opener.closest<HTMLElement>("tr, li");
+      asking.landOn(() => [opener, row].find((place) => place?.isConnected) ?? null);
     },
   };
 
@@ -101,7 +107,7 @@ export function RemovedPage() {
         description={
           forbidden
             ? undefined
-            : "Eles saíram das listas, mas os dados continuam guardados até alguém anonimizar."
+            : "Eles saíram das listas, mas os dados continuam guardados até serem apagados de vez."
         }
         before={
           <Link
@@ -200,6 +206,14 @@ export function RemovedPage() {
                   aria-busy={query.isPlaceholderData}
                   className={cn("space-y-4 transition-opacity duration-150", query.isPlaceholderData && "opacity-60")}
                 >
+                  {people.some(({ takes_a_request }) => takes_a_request) && (
+                    <Link
+                      href="/clientes/apagamentos"
+                      className="inline-flex min-h-11 items-center text-sm text-primary underline md:min-h-0"
+                    >
+                      Ver pedidos para apagar dados
+                    </Link>
+                  )}
                   {wide ? <PeopleTable {...rows} /> : <PeopleCards {...rows} />}
                   {total > removedPerPage && (
                     <Pagination page={page} totalPages={totalPages} total={total} onPageChange={goTo} />
@@ -211,7 +225,7 @@ export function RemovedPage() {
         </>
       )}
       {person && canExport && <ExportSheet contact={person} list={removedCustomers} sheet={readingAgain(exporting)} />}
-      {person && (
+      {person && !person.takes_a_request && (
         <AnonymizeSheet
           contact={person}
           list={removedCustomers}
@@ -227,12 +241,17 @@ export function RemovedPage() {
           }
         />
       )}
+      {person?.takes_a_request && (
+        <AskErasureSheet contact={person} isRemoved control={{ ...asking, sheet: readingAgain(asking) }}>
+          {(id, deals) => <WhatIsErased id={id} deals={deals} />}
+        </AskErasureSheet>
+      )}
     </div>
   );
 }
 
 type Act = (person: RemovedContact, opener: HTMLElement) => void;
-type PeopleProps = { people: RemovedContact[]; onExport?: Act; onAnonymize: Act };
+type PeopleProps = { people: RemovedContact[]; onExport?: Act; onErase: Act };
 type RowProps = Omit<PeopleProps, "people"> & { person: RemovedContact };
 
 const removedDay = ({ removed_at }: RemovedContact) => formatDay(localDateTime(removed_at).date);
@@ -243,8 +262,18 @@ function useRow<Element extends HTMLElement>() {
   return rowRef;
 }
 
-function Actions({ person, onExport, onAnonymize, className }: RowProps & { className: string }) {
-  const { name, whatsapp_last_digits } = person;
+// The button leaves when the list comes back with the request open.
+function staysOnRow(button: HTMLButtonElement) {
+  const row = button.closest<HTMLElement>("tr, li");
+  return () => {
+    if (row && document.activeElement === button) setTimeout(focusNext, 0, row, row);
+  };
+}
+
+function Actions({ person, onExport, onErase, className }: RowProps & { className: string }) {
+  const { name, whatsapp_last_digits, takes_a_request, has_open_request } = person;
+  // Someone else brought the customer, and may contest.
+  const erase = takes_a_request ? "Pedir para apagar" : "Anonimizar";
   const who = `${name}, ${whatsapp_last_digits ? `WhatsApp final ${whatsapp_last_digits}` : `removido em ${removedDay(person)}`}`;
   return (
     <>
@@ -258,14 +287,19 @@ function Actions({ person, onExport, onAnonymize, className }: RowProps & { clas
           Exportar dados
         </Button>
       )}
-      <Button
-        variant="outline"
-        className={cn(className, "text-destructive")}
-        aria-label={`Anonimizar ${who}`}
-        onClick={(event) => onAnonymize(person, event.currentTarget)}
-      >
-        Anonimizar
-      </Button>
+      {takes_a_request && has_open_request ? (
+        <p className="flex items-center text-sm">Pedido em aberto</p>
+      ) : (
+        <Button
+          ref={staysOnRow}
+          variant="outline"
+          className={cn(className, "text-destructive")}
+          aria-label={`${erase} ${takes_a_request ? "dados de " : ""}${who}`}
+          onClick={(event) => onErase(person, event.currentTarget)}
+        >
+          {erase}
+        </Button>
+      )}
     </>
   );
 }

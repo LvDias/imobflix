@@ -1,12 +1,16 @@
 use serde_json::{Value, json};
-use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, OutboxEvent, UseCaseError};
+use shared_kernel::{
+    Actor, AuditAction, AuditChanges, AuditEntry, Channel, OutboxEvent, UseCaseError,
+};
 use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
-use crate::application::repositories::traits::{Erased, LabelTarget};
+use crate::application::repositories::traits::{Erased, LabelTarget, RequestStep};
+use crate::application::repositories::traits::{ErasureChange, SettledErasure};
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityTarget, ChecklistItem, Contact, ContactData,
-    ContactDocument, Deal, DealData, DealEnding, DealParty, FollowUp, Label, Lead, LeadForm, Stage,
+    ContactDocument, Deal, DealData, DealEnding, DealParty, ErasureStatus, ErasureTarget, FollowUp,
+    Label, Lead, LeadForm, RequestStatus, Stage,
 };
 use crate::enterprise::value_objects::{LeadSource, PropertyUse, SiteAddress};
 
@@ -44,6 +48,29 @@ pub fn contact_assigned(
         .into_event(actor.workspace_id())
 }
 
+/// The change that made an open request lose its sense says so in its own record.
+pub fn with_cancelled_request(mut event: OutboxEvent) -> OutboxEvent {
+    event.payload["changes"]["ownership_request"] = RequestStatus::Cancelled.as_str().into();
+    event
+}
+
+/// The reason is a free text of one side, so it stays out.
+pub fn ownership_request_event(
+    actor: &Actor,
+    step: RequestStep,
+) -> Result<OutboxEvent, UseCaseError> {
+    let mut changes = AuditChanges::new()
+        .value("ownership_request", step.status.as_str())
+        .value("requested_ownership", step.change.to.as_str())
+        .value("broker_member_id", step.change.broker_member_id.to_string());
+    if step.is_repeated {
+        changes = changes.value("repeated_document", true);
+    }
+    let action = AuditAction::Updated;
+    AuditEntry::new(actor, action, "contact", step.contact_id, changes)
+        .into_event(actor.workspace_id())
+}
+
 pub fn ownership_reviewed(
     actor: &Actor,
     contact_id: Uuid,
@@ -76,16 +103,67 @@ pub fn contact_merged(
     ])
 }
 
+/// Never the reasons: they may say who the person is.
+pub fn erasure_request_event(
+    actor: &Actor,
+    step: &'static str,
+    change: ErasureChange,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new()
+        .value("erasure_request", step)
+        .value("erasure_request_id", change.request_id.to_string())
+        .value("erasure_target", change.target.as_str());
+    let action = AuditAction::Updated;
+    AuditEntry::new(actor, action, "contact", change.contact_id, changes)
+        .into_event(actor.workspace_id())
+}
+
+pub fn erasure_document_opened(
+    actor: &Actor,
+    change: ErasureChange,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new().value("erasure_request_id", change.request_id.to_string());
+    let action = AuditAction::Revealed;
+    AuditEntry::new(actor, action, "contact", change.contact_id, changes)
+        .into_event(actor.workspace_id())
+}
+
+/// In the name of who asked, through the system: the request says when and why.
+pub fn erasure_settled(settled: &SettledErasure) -> Result<OutboxEvent, UseCaseError> {
+    let SettledErasure {
+        workspace_id,
+        asked_by,
+        change,
+        status,
+        erased,
+    } = settled;
+    let actor = Actor::new(*asked_by, *workspace_id, Vec::new(), Channel::System);
+    let is_applied = *status == ErasureStatus::Applied;
+    let mut event = match (is_applied, change.target) {
+        (true, ErasureTarget::Contact) => contact_anonymized(&actor, change.contact_id, erased)?,
+        _ => return erasure_request_event(&actor, status.as_str(), *change),
+    };
+    let changes = &mut event.payload["changes"];
+    changes["erasure_request"] = status.as_str().into();
+    changes["erasure_request_id"] = change.request_id.to_string().into();
+    changes["erasure_target"] = change.target.as_str().into();
+    Ok(event)
+}
+
 pub fn contact_anonymized(
     actor: &Actor,
     contact_id: Uuid,
     erased: &Erased,
 ) -> Result<OutboxEvent, UseCaseError> {
     let ids = |ids: &[Uuid]| ids.iter().map(Uuid::to_string).collect::<Vec<_>>();
-    let changes = AuditChanges::new()
+    let mut changes = AuditChanges::new()
         .value("anonymized", true)
         .value("deal_ids", ids(&erased.deal_ids))
         .value("contact_document_ids", ids(&erased.contact_document_ids));
+    if !erased.erasure_request_ids.is_empty() {
+        let cancelled = ids(&erased.erasure_request_ids);
+        changes = changes.value("cancelled_erasure_request_ids", cancelled);
+    }
     AuditEntry::new(actor, AuditAction::Deleted, "contact", contact_id, changes)
         .into_event(actor.workspace_id())
 }
@@ -150,6 +228,27 @@ pub fn deal_event(
     before: Option<&Deal>,
     after: &Deal,
 ) -> Result<OutboxEvent, UseCaseError> {
+    let changes = deal_changes(before, after);
+    AuditEntry::new(actor, action, "deal", after.id(), changes).into_event(actor.workspace_id())
+}
+
+/// The names the audit gives to what changed, so that there is one vocabulary to translate.
+pub fn changed_contact_fields(before: &Contact, after: &Contact) -> Vec<String> {
+    names(contact_changes(Some(before), after))
+}
+
+pub fn changed_deal_fields(before: &Deal, after: &Deal) -> Vec<String> {
+    names(deal_changes(Some(before), after))
+}
+
+fn names(changes: AuditChanges) -> Vec<String> {
+    match Value::from(changes) {
+        Value::Object(changes) => changes.into_iter().map(|(field, _)| field).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn deal_changes(before: Option<&Deal>, after: &Deal) -> AuditChanges {
     let old = before.map(Deal::data);
     let new = after.data();
     let mut changes = AuditChanges::new();
@@ -244,7 +343,7 @@ pub fn deal_event(
     if old.and_then(|data| data.fee) != new.fee {
         changes = changes.changed("fee");
     }
-    AuditEntry::new(actor, action, "deal", after.id(), changes).into_event(actor.workspace_id())
+    changes
 }
 
 fn closed_on(deal: &Deal) -> Option<String> {

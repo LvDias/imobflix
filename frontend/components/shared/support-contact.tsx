@@ -14,3 +14,16 @@ export function SupportContact() {
     </>
   );
 }
+
+const supportText = "Fale com o suporte.";
+
+// A message of the API, with its last sentence as the link.
+export function SupportText({ text }: { text: string }) {
+  if (!text.endsWith(supportText)) return text;
+  return (
+    <>
+      {text.slice(0, -supportText.length)}
+      <SupportContact />
+    </>
+  );
+}

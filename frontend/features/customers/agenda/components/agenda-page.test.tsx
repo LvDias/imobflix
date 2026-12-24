@@ -38,9 +38,11 @@ const drop = (id: unknown) => {
 
 describe("AgendaPage", () => {
   beforeEach(() => {
+    vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
     vi.stubGlobal("requestAnimationFrame", (callback: () => void) => setTimeout(callback));
     serveMembers([member(caio, "Caio Teste"), member(ana, "Ana Exemplo", true)]);
     rows = [];
+    return () => vi.useRealTimers();
   });
 
   it("groups the reader's own as late, today and next, with their numbers", async () => {
@@ -59,6 +61,21 @@ describe("AgendaPage", () => {
     expect(screen.getByRole("combobox", { name: "De quem" })).toHaveValue("meus");
     expect(asked.filter((query) => query.get("when")).every((query) => query.get("assignee") === "me")).toBe(true);
     expect(screen.getAllByRole("status").every((status) => status.textContent === "")).toBe(true);
+  });
+
+  it.each([
+    ["starts with the first customer in an account without any", manager, 0, "Comece pelo primeiro cliente"],
+    ["offers a follow-up when there are customers", manager, 1, "Nenhum follow-up"],
+    ["does not offer to register to who only reads", ["customer:read"], 0, "Nenhum follow-up"],
+  ])("%s", async (_, permissions, total, title) => {
+    serveFollowUps(() => rows);
+    server.use(
+      http.get("*/api/contacts", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 1, total } })),
+    );
+    open("", permissions);
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    if (title === "Nenhum follow-up") return;
+    expect(screen.getByRole("link", { name: "Cadastrar cliente" })).toHaveAttribute("href", "/clientes?novo=1");
   });
 
   it("brings late and today whole", async () => {
@@ -181,10 +198,10 @@ describe("AgendaPage", () => {
   });
 
   it.each([
-    ["the heading of Hoje, which stays", [followUp("hoje", 0), followUp("amanha", 1)], "heading", "Hoje (0)"],
-    ["the list, when it was the last one of all", [followUp("hoje", 0)], "region", "Follow-ups"],
+    ["the heading of Hoje, which stays", () => [followUp("hoje", 0), followUp("amanha", 1)], "heading", "Hoje (0)"],
+    ["the list, when it was the last one of all", () => [followUp("hoje", 0)], "region", "Follow-ups"],
   ])("moves the focus from the only one of today to %s", async (_, items, role, name) => {
-    rows = items;
+    rows = items();
     serveFollowUps(() => rows);
     server.use(
       http.delete("*/api/follow-ups/:id", ({ params }) => {

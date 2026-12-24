@@ -85,6 +85,20 @@ it("adds nothing to the record of an individual account, not even a request", as
   expect(members).not.toHaveBeenCalled();
 });
 
+it("shows the CPF of a colleague's customer without editing, and the RG as before", async () => {
+  contact = { ...contact, origin: { ...agency, ownership: "broker", owner_id: "caio" } };
+  openRecord(broker);
+  const documents = within(await section("Documentos pessoais"));
+  expect(
+    await documents.findByText("Só quem trouxe o cliente, o titular ou um administrador preenche o CPF ou CNPJ."),
+  ).toBeInTheDocument();
+  expect(documents.queryByRole("button", { name: "Alterar CPF" })).not.toBeInTheDocument();
+  await press("Alterar RG");
+  const sheet = within(await screen.findByRole("dialog"));
+  expect(sheet.queryByRole("button", { name: "Alterar CPF" })).not.toBeInTheDocument();
+  expect(sheet.getByLabelText("RG")).toBeInTheDocument();
+});
+
 describe("person in charge", () => {
   const openSheet = async () => {
     await press("Trocar responsável");
@@ -207,7 +221,7 @@ describe("person in charge", () => {
     const attendance = within(await section("Atendimento"));
     expect(await attendance.findByText("Não foi possível carregar os nomes.")).toBeInTheDocument();
     expect(screen.getAllByText("Não foi possível carregar os nomes.")).toHaveLength(1);
-    await userEvent.click(attendance.getByRole("button", { name: "Tentar de novo" }));
+    await userEvent.click(attendance.getByRole("button", { name: "Tentar novamente" }));
     expect(await attendance.findByText("Caio Teste")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Atendimento" })).toHaveFocus();
   });
@@ -437,7 +451,7 @@ describe("reviewing who brought", () => {
     server.use(http.post("*/api/contacts/:id/ownership-review", () => refuse(500), { once: true }));
     openReviews();
     await press("Marcar como revisado: Cliente um");
-    expect(await screen.findByText(/Verifique sua conexão/)).toBeInTheDocument();
+    expect(await screen.findByText(/O problema é nosso/)).toBeInTheDocument();
     expect(screen.getByText("Cliente um")).toBeInTheDocument();
     server.use(
       http.post("*/api/contacts/:id/ownership-review", () => {

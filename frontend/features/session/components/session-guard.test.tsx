@@ -104,6 +104,7 @@ describe("SessionGuard", () => {
   it.each([
     [200, "/convite"],
     [404, "/criar-conta"],
+    [409, "/"],
   ])("without a workspace, GET /opened-invitation %i leads to %s", async (status, path) => {
     server.use(
       me(() => HttpResponse.json({ data: { ...user, workspace: null } })),

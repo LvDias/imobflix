@@ -1,5 +1,6 @@
 import type { Page, Route } from "@playwright/test";
 import type { components } from "../lib/api/schema";
+import { legalVersion } from "../lib/legal";
 import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
 
@@ -20,11 +21,12 @@ const refuse = (route: Route, status: number, code = "error", field: string | nu
     json: { error: { code, field, message } },
   });
 
-async function mockApi(page: Page, { waitSeconds = 60, invitation = 404 } = {}) {
+async function mockApi(page: Page, { waitSeconds = 60, invitation = 404, open = true } = {}) {
   const api = {
     current: undefined as SignUp | undefined,
     signedIn: false,
     phoneInUse: false,
+    terms: legalVersion.number as string | undefined,
     signUps: [] as components["schemas"]["CreateSignUpBody"][],
   };
   const answer = (route: Route, status = 200) => route.fulfill({ status, json: { data: api.current } });
@@ -34,8 +36,12 @@ async function mockApi(page: Page, { waitSeconds = 60, invitation = 404 } = {}) 
       : refuse(route, 401),
   );
   await page.route("**/api/sessions/refresh", (route) => refuse(route, 401));
+  await page.route("**/api/terms", (route) =>
+    api.terms ? route.fulfill({ json: { data: { version: api.terms } } }) : refuse(route, 404),
+  );
   await page.route("**/api/opened-invitation", (route) => route.fulfill({ status: invitation, json: {} }));
   await page.route("**/api/sign-ups", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { data: { open } } });
     const body = route.request().postDataJSON();
     api.signUps.push(body);
     api.current = {
@@ -83,6 +89,33 @@ const submit = (page: Page) => page.getByRole("button", { name: "Continuar", exa
 
 for (const width of [360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
+    test(`a closed sign-up has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await mockApi(page, { open: false });
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await page.goto("/cadastro");
+      await expect(page.getByRole("heading", { level: 1, name: "O cadastro está fechado no momento" })).toBeVisible();
+      await expect(page.getByLabel("Nome completo")).toHaveCount(0);
+      await expectAccessible(page, width);
+      await page.getByRole("link", { name: "Entrar", exact: true }).click();
+      await expect(page).toHaveURL(/\/entrar$/);
+
+      await mockApi(page, { open: false, invitation: 200 });
+      await page.goto("/cadastro");
+      await expect(page.getByLabel("E-mail", { exact: true })).toHaveAccessibleDescription(
+        "Use o e-mail que recebeu o convite.",
+      );
+      await expectAccessible(page, width);
+
+      const closed = "O cadastro está fechado no momento. Se você recebeu um convite, abra o link do e-mail neste navegador.";
+      await page.route("**/api/sign-ups", (route) => refuse(route, 403, "sign_up_closed", null, closed));
+      await fillSignUp(page);
+      await submit(page);
+      await expect(page.getByRole("alert").filter({ hasText: closed })).toBeVisible();
+      await expect(page.getByLabel("Nome completo")).toHaveValue("Ana Exemplo");
+      await expectAccessible(page, width);
+    });
+
     test(`sign-up and verification have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       const api = await mockApi(page);
       await page.setViewportSize({ width, height: 800 });
@@ -128,6 +161,35 @@ for (const width of [360, 1280]) {
   }
 }
 
+for (const width of [360, 1280]) {
+  test(`a sign-up waits for terms this page can show, at ${width}px`, async ({ page }) => {
+    const api = await mockApi(page);
+    api.terms = undefined;
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/cadastro");
+    await fillSignUp(page);
+    await submit(page);
+    const retry = page.getByRole("button", { name: "Tentar novamente" });
+    await expect(retry).toBeVisible();
+    await expectAccessible(page, width);
+
+    api.terms = "9.9";
+    await retry.click();
+    await expect(page.getByText(/^Os termos mudaram\..* Você vai precisar preencher de novo\.$/)).toBeVisible();
+    await submit(page);
+    await expectAccessible(page, width);
+    await expect(page.getByLabel("Senha", { exact: true })).toHaveValue("senhalonga1!");
+    expect(api.signUps).toEqual([]);
+
+    api.terms = legalVersion.number;
+    await page.reload();
+    await fillSignUp(page);
+    await submit(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Confirme seu e-mail e seu celular" })).toBeVisible();
+    expect(api.signUps).toMatchObject([{ terms_version: legalVersion.number }]);
+  });
+}
+
 test("main buttons and checkbox rows are 44px tall at 360px and the secondary ones stack", async ({ page }) => {
   await mockApi(page);
   await page.setViewportSize({ width: 360, height: 800 });
@@ -150,6 +212,7 @@ test("main buttons and checkbox rows are 44px tall at 360px and the secondary on
 test("the keyboard goes through the sign-up form in order", async ({ page }) => {
   await mockApi(page);
   await page.goto("/cadastro");
+  await expect(page.getByLabel("Nome completo")).toBeEnabled();
   await page.getByLabel("Nome completo").focus();
   for (const target of [
     page.getByLabel("E-mail"),
