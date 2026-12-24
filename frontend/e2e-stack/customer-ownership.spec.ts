@@ -558,7 +558,7 @@ test("the person in charge changes while the one before has the record open", as
     expect((await read(caio, id)).name).toBe("Bia Inventada");
     expect((await call(bruno.context, "POST", `/contacts/${id}/reveals`, { field: "document" })).status).toBe(404);
     await before.goto("/agenda");
-    await expect(before.getByText("Nenhum follow-up", { exact: true })).toBeVisible();
+    await expect(before.getByText("Comece pelo primeiro cliente", { exact: true })).toBeVisible();
   });
 
   await test.step("the follow-up waits for somebody who sees the customer", async () => {
