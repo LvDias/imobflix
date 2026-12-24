@@ -35,6 +35,8 @@ export function useAccountEntry(enabled: boolean) {
       const { data, error, response } = await api.GET("/api/opened-invitation");
       if (data) return "/convite";
       if (response.status === 404) return "/criar-conta";
+      // Already accepted: the person has an account, which the page did not know of yet.
+      if (response.status === 409) return "/";
       throw new ApiError(response, error);
     },
   });

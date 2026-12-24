@@ -28,5 +28,6 @@ utoipa.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+assistant_tools.workspace = true
 aws-lc-rs.workspace = true
 tower.workspace = true
