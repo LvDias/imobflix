@@ -70,6 +70,16 @@ const record: Schemas["PropertyDto"] = {
   has_price_history: true,
   created_at: "2026-12-01T15:00:00Z",
 };
+const picture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#7aa"/></svg>')}`;
+const photo = (n: number, status: "ready" | "failed" | "preparing", caption: string | null = null) => ({
+  id: `0193e0a0-0000-7000-8000-00000000f00${n}`,
+  status,
+  caption,
+  is_cover: n === 2,
+  created_at: "2026-12-20T15:00:00Z",
+  versions: status === "ready" ? [{ width: 640, height: 480, url: picture }] : [],
+});
+const photos = [photo(1, "failed"), photo(2, "ready", "Sala com varanda e vista para o parque"), photo(3, "preparing"), photo(4, "ready")];
 const by = { changed_by: { name: "Ana Exemplo" } };
 const priceChange = { kind: "sale", from_cents: 65_000_000, to_cents: 63_000_000 };
 
@@ -99,6 +109,7 @@ async function serve(page: Page, more: { list?: Summary[]; enabled?: boolean } =
   );
   const answers: Record<string, unknown> = {
     "": { data: record },
+    "/photos": { data: photos, meta: { version: 3 } },
     "/history": {
       data: [
         { kind: "price_changed", price: priceChange, changed_at: "2026-12-20T15:00:00Z", ...by },
@@ -207,6 +218,21 @@ for (const width of [320, 360, 1280]) {
           await expectAccessible(page, width);
         });
       }
+
+      test("the photos, their caption and their removal have no axe violations", async ({ page }) => {
+        await serve(page);
+        await open(page, `/imoveis/${id(1)}`, width, colorScheme);
+        await expect(page.getByRole("img", { name: "Sala com varanda e vista para o parque" })).toBeVisible();
+        await expect(page.getByText("Não foi possível preparar esta foto.")).toBeVisible();
+        await expectAccessible(page, width);
+        await page.getByRole("button", { name: "Legenda da foto 2" }).click();
+        await expect(sheet(page, "Legenda da foto 2").getByLabel("Legenda", { exact: true })).toBeVisible();
+        await expectAccessible(page, width);
+        await page.keyboard.press("Escape");
+        await page.getByRole("button", { name: "Remover foto 1" }).click();
+        await expect(page.getByRole("alertdialog", { name: "Remover esta foto?" })).toBeVisible();
+        await expectAccessible(page, width);
+      });
 
       test("the situation and the removal have no axe violations", async ({ page }) => {
         await serve(page);
@@ -320,6 +346,9 @@ test("the pages kept hidden behind a record never take its focus", async ({ page
   );
   await page.route(new RegExp(`/api/properties/${id(2)}/(owners|registry-number)$`), (route) =>
     route.fulfill({ json: { data: { property_version: 1, owners: [], masked: null } } }),
+  );
+  await page.route(new RegExp(`/api/properties/${id(2)}/photos$`), (route) =>
+    route.fulfill({ json: { data: [], meta: { version: 1 } } }),
   );
   await page.route(new RegExp(`/api/properties/${id(2)}/history`), (route) =>
     route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 } } }),

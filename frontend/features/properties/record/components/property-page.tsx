@@ -28,6 +28,7 @@ import { FeaturesSection } from "./features-section";
 import { HistorySection } from "./history-section";
 import { LocationSection } from "./location-section";
 import { MissingSection, type MissingItem } from "./missing-section";
+import { PhotosSection } from "./photos-section";
 import { PricesSection } from "./prices-section";
 import { PurposeSection } from "./purpose-section";
 import { RemovalSection } from "./removal-section";
@@ -38,6 +39,7 @@ import { useEditors } from "./use-editors";
 
 const sections = {
   missing: { id: "falta-preencher", title: "Falta preencher" },
+  photos: { id: "fotos", title: "Fotos" },
   purpose: { id: "finalidade", title: "Finalidade e título" },
   prices: { id: "precos", title: "Preços" },
   features: { id: "caracteristicas", title: "Características" },
@@ -215,6 +217,7 @@ function Sections({
   }
   const editable = (name: SectionName) => ({ ...sections[name], property, editor: editorOf(sections[name].id) });
   const main: [SectionName, React.ReactNode][] = [
+    ["photos", <PhotosSection key="photos" {...sections.photos} property={property} />],
     ["purpose", <PurposeSection key="purpose" {...editable("purpose")} />],
     ["prices", <PricesSection key="prices" {...editable("prices")} />],
     ["features", <FeaturesSection key="features" {...editable("features")} />],

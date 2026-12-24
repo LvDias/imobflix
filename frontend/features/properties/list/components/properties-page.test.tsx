@@ -70,6 +70,15 @@ describe("list", () => {
     expect(await screen.findByText("1 imóvel encontrado.")).toBeInTheDocument();
   });
 
+  it("shows the smallest version of the cover, without repeating the title", async () => {
+    const versions = [320, 640].map((width) => ({ width, height: 240, url: `https://files.example.com/${width}` }));
+    const cover = { id: "a", status: "ready" as const, is_cover: true, created_at: flat.created_at, versions };
+    server.use(http.get("*/api/properties", () => list([summary({ cover })])));
+    open();
+    const table = await screen.findByRole("table", { name: "Imóveis" });
+    expect(within(table).getByRole("presentation")).toHaveAttribute("src", "https://files.example.com/320");
+  });
+
   it("reads every filter of the address", async () => {
     open(
       "?busca=parque&finalidade=venda&situacao=vendido&categoria=casa-em-condominio&cidade=Goiânia-GO&bairro=Setor Bueno&de=100&ate=200&quartos=3&ordem=menor-preco&pagina=2",

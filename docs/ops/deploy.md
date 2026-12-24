@@ -53,7 +53,7 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `FILE_UPLOADS_AT_ONCE`, `FILE_UPLOADS_AT_ONCE_PER_ACCOUNT`, `FILE_UPLOADS_AT_ONCE_PER_PERSON` | leave out: 10 files being sent at the same time in the whole API, 3 per account and 2 per person, for a small server. Each takes up to 20 MB of memory. Each must be larger than the next |
 | `FILE_UPLOAD_SECONDS` | leave out: 120 seconds to send one file. Keep it below the 5 minutes of `read_body` in the Caddyfile |
 | `PROPERTY_PHOTOS_PER_PERSON_PER_HOUR` | leave out: 120 photos of properties per person in an hour, apart from the daily limits above |
-| `PROPERTY_PHOTOS_MAX_GB`, `PROPERTY_PHOTOS_TOTAL_GB` | leave out: 10 GB of photos of properties per account and 20 GB in the whole server, originals and versions. **Before `PROPERTIES_ENABLED`, measure the free disk (`df -h /`) and the time of the backup, and choose the second one. Measure the memory too: in the server, the API in normal use, 10 uploads of 20 MB at once and the preparation of one photo (one at a time, up to 570 MB in the worst case) must fit in what is free (`free -m`, column `available`). From that measure comes a memory limit for the API container in `compose.prod.yml`, which does not exist yet and must be written before turning it on.** Whatever the numbers, sending stops when the disk has less than 20% free, and nothing is erased |
+| `PROPERTY_PHOTOS_MAX_GB`, `PROPERTY_PHOTOS_TOTAL_GB` | leave out: 10 GB of photos of properties per account and 20 GB in the whole server, originals and versions. **Before `PROPERTIES_ENABLED`, measure the free disk (`df -h /`) and the time of the backup, and choose the second one.** **Required before it too: the memory of the section "Before turning on the photos of properties", below.** Whatever the numbers, sending stops when the disk has less than 20% free, and nothing is erased |
 | `EASYPANEL_PROXY` | leave out in the first deploy; see section 5 |
 | `AUTH_HMAC_KEY`, `AUTH_ENCRYPTION_KEY`, `AUTH_JWT_KEY` | three different secrets |
 | `AUTH_JWT_PREVIOUS_KEY` | leave out: only while `AUTH_JWT_KEY` is being changed (`access-token-keys.md`) |
@@ -159,6 +159,14 @@ Choose the previous commit as the Git ref and press **Deploy**. If the update br
 Daily, encrypted, copied off the server, and tested by restoring it once before real users. It is `deploy/backup.sh`, not the backup of the panel: how to turn it on, restore and test is in `backup.md`.
 
 **Destroying the Compose service in EasyPanel removes its files.** Back up first.
+
+## Before turning on the photos of properties
+
+Required before `PROPERTIES_ENABLED`, measured in the server itself:
+
+1. With the API in normal use, send 10 photos of 20 MB at the same time, and look at `available` in `free -m`. **At least 1 GB must be left.** One photo is prepared at a time, and the worst case found takes 570 MB: another file may take more.
+2. Write a memory limit for the API container in `compose.prod.yml`, which has none today. **It must be above the sum of the normal use, the 10 photos of 20 MB and the 570 MB, with room to spare:** below what a photo needs, that photo stops the whole API.
+3. If 1 GB is not left, do not turn it on. The way out is to refuse a progressive JPG above a size before decoding it, with a clear message. That does not exist yet.
 
 ## The database roles
 

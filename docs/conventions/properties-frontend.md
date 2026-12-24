@@ -31,6 +31,7 @@ One component per section, in `record/components`. `property-page.tsx` lists the
   With `missing: { label, before }` it also has an item in "Falta preencher", which the API does not know: the section calls `onMissing(id, solve)` while something is missing, where `solve` leads to it, and `onMissing(id, null)` when it is not. It says nothing while it loads or after a failure.
 - **The deals** belong to customers too. `app/` gives `deals` (`DealSlots`, in `record/components/deal-slots.ts`): the button "Criar negócio" and how many deals are open and closed, for the alert, "Mudar situação" and the question of the removal.
 - **A section of properties itself** (photos, for example) enters `sections` and `main` in `property-page.tsx`.
+- **The addresses of the photos** are signed and change in every answer. `use-photos.ts` keeps the ones on the screen for 8 minutes, so that the browser does not download the same picture again. They go in a plain `img`: `next/image` would keep a copy after the photo is removed.
 - **What changed the property outside a section** (owners, photos) invalidates `["properties", "record", id]`: the record, "Falta preencher" and the history come again.
 
 ## A property whose owner was anonymized

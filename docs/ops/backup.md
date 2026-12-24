@@ -160,6 +160,8 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    docker run --rm -i --network none -v <project>_rustfs-data:/data postgres:18.7 sh -c 'find /data -mindepth 1 -delete && tar x -C /data' < rustfs.tar
    ```
 
+   An account that has no property in the restored database is not cleaned: if this step did not replace the files, delete its folder `property-photos` by hand.
+
    **Decide now, before the Deploy, whether the restored database stays.** Less than an hour after it, the API erases for good the files of the photos of properties sent after the copy, because no photo of the restored database points to them. Going back to `imobflix_before` later would show those photos without their images.
 
 7. **Leave `DEPARTURE_PACKAGES_ENABLED` and `DEPARTURE_WAIT_TERM_ENABLED` off until step 8 is done**, even if they were on. With the first, the API would deliver customers who were erased after the copy, or deliver again the ones already received. With the second, an individual account created after the copy is lost, and the API would erase the documents of customers who wait for somebody who had already created it. As soon as it starts, the API also erases the files, of customers and of who waits after a departure, that no row of the restored database points to: decide before this whether to go back to `imobflix_before`. Press **Deploy**. It starts everything again, runs the missing migrations, and creates the API's bucket key again, removing old ones that came back with the files. Then do the checks of `deploy.md`, section 4.

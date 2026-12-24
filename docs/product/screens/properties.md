@@ -56,7 +56,7 @@ The tab title is "Imóvel · {brand}", never the address or the owner. The addre
 | "Finalidade" | `finalidade` | "Todas", "Venda", "Locação". A property of both appears in either |
 | "Situação" | `situacao` | "No mercado" (default: Disponível and Reservado), then the five, "Todas" |
 | "Categoria" | `categoria` | the 17, in `optgroup`: "Residencial", "Comercial", "Terreno", "Rural" |
-| "Cidade", "Bairro" | `cidade`, `bairro` | selects with what the account has (†). "Bairro" waits for the city: "Escolha a cidade antes." |
+| "Cidade", "Bairro" | `cidade`, `bairro` | selects with what the account has (†). The city carries its state, as "Goiânia-GO": two states can have a city with the same name. "Bairro" waits for the city: "Escolha a cidade antes." |
 | "Preço de", "até" | `de`, `ate` | `MoneyField`. With "Venda", the sale price; with "Locação", the rent without the other charges. With "Todas", off: "Escolha Venda ou Locação para filtrar por preço." |
 | "Quartos" | `quartos` | "Qualquer", "1 ou mais" … "5 ou mais" |
 
@@ -68,8 +68,8 @@ The tab title is "Imóvel · {brand}", never the address or the owner. The addre
 
 | Width | Layout |
 |---|---|
-| **< lg** | `<ul>` of cards, whole card a target, one link: situation and code on the first line, title (`font-semibold`, 2 lines), "{bairro}, {cidade}", price, features. No room is kept for a photo before P2 |
-| **≥ lg** | `Table`: "Imóvel" (title as link, code under it), "Bairro" (city under it), "Preço" (right), "Características", "Situação" |
+| **< lg** | `<ul>` of cards, whole card a target, one link: situation and code on the first line, title (`font-semibold`, 2 lines), "{bairro}, {cidade}", price, features. The cover, when there is one, above the title |
+| **≥ lg** | `Table`: "Imóvel" (the cover, when there is one; title as link, code under it), "Bairro" (city under it), "Preço" (right), "Características", "Situação" |
 
 20 per page, shared pagination. Below the list, also in the empty states: "Imóveis removidos" (section 4), for who can restore something.
 
@@ -114,6 +114,7 @@ Under the button, `text-sm`: "Só finalidade, categoria, estado, cidade e bairro
 | "Aceita financiamento", "Aceita permuta" | for sale, every category | | | | |
 
 - Numbers: `inputmode="numeric"`, 0 allowed, "Use um número inteiro." Areas above zero, m² up to 2 decimals and hectares up to 4, "Informe a área, como 82,5." Suites above bedrooms: "As suítes não podem passar do número de quartos." Year: "Informe o ano com 4 números."
+- In the record, "Aceita financiamento" and "Aceita permuta" are in "Preços", and the name of the condominium is in "Localização": the sections of the contract, which the history also uses.
 - "Mobiliado", "Aceita…", "Banheiro privativo": `NativeSelect` with "Não informado", "Sim", "Não". A checkbox would turn "I do not know" into "no".
 
 ## 3. Record (`/imoveis/{id}`)
@@ -138,8 +139,8 @@ As "Falta para fechar": collapsed, "Faltam 4 dados" (`ListTodo`, `aria-expanded`
 | Section | Fields and texts |
 |---|---|
 | **"Finalidade e título"** | purpose, category, title. "Título": help "Escrito pelo sistema a partir dos dados. Você pode mudar." Also "Não escreva nome, telefone nem o número do imóvel." Changed by hand: "Você escreveu este título. Ele não muda com os dados." and "Voltar ao título automático" |
-| **"Preços"** | "Preço de venda"; "Aluguel por mês"; for both purposes, "Condomínio por mês" and "IPTU" with radios "Por mês" / "Por ano"; for rent, "Garantias aceitas" (checkboxes: "Caução", "Fiador", "Seguro-fiança", "Cessão de quotas de fundo de investimento", "Título de capitalização" **[confirmar]**), "Disponível a partir de". Below, "Ver histórico de preços" when it changed at least once |
-| **"Características"** | the table of section 2 |
+| **"Preços"** | "Preço de venda"; "Aluguel por mês"; for both purposes, "Condomínio por mês" and "IPTU" with radios "Por mês" / "Por ano"; for rent, "Garantias aceitas" (checkboxes: "Caução", "Fiador", "Seguro-fiança", "Cessão de quotas de fundo de investimento", "Título de capitalização" **[confirmar]**), "Disponível a partir de"; for sale, "Aceita financiamento" and "Aceita permuta". Below, "Ver histórico de preços" when it changed at least once |
+| **"Características"** | the table of section 2, without the name of the condominium, "Aceita financiamento" and "Aceita permuta" |
 | **"Localização"** | CEP, rua, número, complemento, "Bloco", "Unidade", bairro, cidade, UF, condomínio, "Pontos de referência" (three inputs, "Exemplo: a 200 m do parque"). Under the title: "O endereço exato só aparece para quem tem acesso aos imóveis desta conta." |
 | **"Matrícula"** (P1b, only with `customer:document`) | `SensitiveField`, as the CPF: masked, "Mostrar", "Alterar", "Cada consulta fica registrada na auditoria." Without the permission the section is not rendered, and "Falta preencher" does not mention it |
 | **"Descrição"** | plain text with line breaks, up to 5.000. Help: "Não escreva nome, telefone nem o número do imóvel." With "R$" followed by a number: "A descrição cita um preço. Se o preço mudar, ela fica desatualizada." In `text-sm` with `TriangleAlert`, polite, never blocks |
@@ -151,7 +152,17 @@ As "Falta para fechar": collapsed, "Faltam 4 dados" (`ListTodo`, `aria-expanded`
 
 **Price history:** `Sheet`, `<ol>` newest first: "R$ 650.000,00 → R$ 630.000,00", "Venda", author, "23/12/2026 14:05". First value: "Preço informado: R$ 650.000,00". Emptied: "Preço retirado". 20 per page, "Carregar mais".
 
-**"Histórico"** (last section): situation, prices, owners added and taken out, creation, removal and restoration, with author and date; "Carregar mais". Not the address nor the registry number: only "Localização alterada".
+**"Histórico"** (last section): situation, prices, owners added and taken out, creation, removal and restoration, with author and date; "Carregar mais". Not the address nor the registry number: only "Localização alterada". A change without an author, here and in the prices, says "Autor não disponível".
+
+### "Fotos" (P2a)
+
+The first section. Not designed before the build: the choices below are of the build, for review.
+
+- For who has `property:write`: "Adicionar fotos" (several at once), "Evite fotos com pessoas, placas de carro ou documentos.", and "JPG, PNG ou WebP, até 20 MB cada. Até 40 fotos por imóvel. A primeira é a capa." More than fit: the first ones go, and the page says how many did not.
+- One photo is sent at a time, each with its progress, its problem and "Tentar novamente". One that fails does not stop the others, except when they would fail for the same reason: no space, limit of sending, session. "Cancelar envio" keeps what arrived.
+- Each photo: "Capa" on the first that is ready, "Preparando…" or "Não foi possível preparar esta foto.", the caption, "Antes", "Depois", "Para o início", "Legenda", "Remover" ("Ela será apagada de vez. Não é possível restaurar."). The order is changed by buttons, never only by dragging.
+- An order changed elsewhere: "As fotos deste imóvel mudaram em outro lugar. Confira a ordem e tente de novo.", with the new order on the screen.
+- Who only reads sees the photos and the captions. Empty: "Nenhuma foto."
 
 ### Possible duplicate
 
@@ -178,6 +189,8 @@ Last, with `can_manage` (titular, admin or who registered it): "Remover imóvel"
 ## 4. "Imóveis removidos" (`/imoveis/removidos`)
 
 "← Imóveis"; "Eles saíram da lista, mas continuam guardados." Rows: title (plain), code, neighborhood, "Removido em {data} por {nome}", "Restaurar" (`outline`, name with the code). No dialog: nothing is lost. The row leaves, focus on the next, toast "Imóvel restaurado." with "Abrir". The titular and admins see all; the others, the ones they registered. Empty: "Nenhum imóvel removido", "Se você remover um imóvel, ele aparece aqui."
+
+Without a name, the row says "por pessoa que saiu da conta": today it is only missing when who removed the property left the account. If the request for erasure ever empties `removed_by`, this text stops being true and becomes "Autor não disponível", as in the history.
 
 ## 5. In the deal
 
@@ -216,13 +229,13 @@ After "Negócios", only for who has `property:read` and only when the person own
 
 **"Anonimizar",** customer who owns properties, also removed ones. After the deals, `h3` "Imóveis desta pessoa", two lists, each only if it has items:
 
-- **Nobody else owns it:** "Nestes imóveis não há outro proprietário. Quase tudo é apagado:" and the list (code, title). Under it: "Sai: endereço, bairro, matrícula, título, descrição, áreas, características, condomínio, IPTU, condições de venda e locação e anotações. Fica: código, finalidade, categoria, cidade, preços de venda e de aluguel e negócios. O imóvel vai para Fora do mercado e não pode mais ser editado." Then: "Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa."
-- **Another owner stays:** "Estes imóveis têm outro proprietário e continuam como estão. Confira se os textos citam quem pediu:" with links to each.
+- **Nobody else owns it:** "Nestes imóveis não há outro proprietário. Quase tudo é apagado:" and the list (code, title). Under it: "Sai: endereço, bairro, matrícula, título, descrição, áreas, características, condomínio, IPTU, condições de venda e locação, anotações e fotos. Fica: código, finalidade, categoria, cidade, preços de venda e de aluguel e negócios. O imóvel vai para Fora do mercado e não pode mais ser editado." Then: "Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa."
+- **Another owner stays:** "Estes imóveis têm outro proprietário e continuam como estão, com as fotos. Confira se os textos citam quem pediu:" with links to each.
 - **[confirmar]** The 5 years after a closed deal follow the form of today, "Ainda não é possível anonimizar", with "Esta pessoa era proprietária de um imóvel vendido em {data}." when that is the reason (†).
 
 **The property after it.** `h1` is the automatic title, "Apartamento, Goiânia"; `Alert`, neutral: "Os dados deste imóvel foram apagados a pedido do proprietário. Ele não pode mais ser editado." Only prices, deals and history show. No "Editar", "Mudar situação", "Criar negócio", photo or file; "Falta preencher" is not rendered. "Remover imóvel" stays. In the search of a deal it does not appear.
 
-**"Exportar dados":** the list of what goes gains "imóveis de que é proprietário, inclusive os removidos, com endereço, matrícula, preços, descrição e anotações".
+**"Exportar dados":** the list of what goes gains "imóveis de que é proprietário, inclusive os removidos, com endereço, matrícula, preços, descrição e anotações" and "As fotos dos imóveis ficam de fora.", until P2b.
 
 **"Unir":** what comes together gains "imóveis". **"Remover cliente"** who owns a property is refused (409): the message of the API, and "Imóveis" of the record right above it, with "Tire a pessoa destes imóveis antes de remover."
 
