@@ -2,6 +2,8 @@
 
 For Luan, with help. Use it when a deploy has to be undone and people changed things since the backup. A plain restore (`backup.md`) would bring back old e-mails and passwords, cancelled invitations, people who left, erased customers and messages already sent.
 
+**The version to go back to is `343ee25b` or a newer one, never an older one:** it would connect the former volumes again (`deploy.md`, section 7). If the commit that was on the air before the deploy is older, do not follow this page: ask for help.
+
 `<postgres>`, `<api>` and `<caddy>` are the container names in `docker ps`.
 
 > **Between steps 5 and 6, never press Deploy.** The site would open with the old passwords and invitations.
@@ -16,17 +18,7 @@ Keep it closed until step 7. The API applies the requests to erase a person ever
 
 ## 2. Is a restore needed?
 
-Only for the version that lets a person belong to more than one account:
-
-```
-docker exec <postgres> psql -U imobflix -d imobflix -c "SELECT count(*) FROM (SELECT user_id FROM auth.members WHERE deleted_at IS NULL GROUP BY user_id HAVING count(*) > 1) t"
-```
-
-**This shortcut is only for an update whose one new migration was `20261224120000_several_accounts.sql`.** If the update brought any other migration, go on as with more than zero: `imobflix-migrate` of the previous code refuses the database (`VersionMissing`), and even with every file kept, the previous API answers 500 in the history of a customer in which the new version wrote what it does not know, and never applies the requests to erase a person. It also answers 500 in "Atividade de segurança" of whoever already has "Cópia dos seus dados baixada" (`data_downloaded`).
-
-**Zero, and no other migration: no restore.** With the site still closed, deploy the **previous code**, keeping the migration file of this version (`20261224120000_several_accounts.sql`) and adding one that creates `members_user_key` again. Without that file, `imobflix-migrate` refuses the database. Never deploy the new code with the index back: a second invitation would end in an error 500. Nothing is lost. Stop here.
-
-**More than zero:** prefer a fix in a new version, because a restore loses customers, deals and entries written since the backup. Continue only if Luan decides so.
+Prefer a fix in a new version, because a restore loses customers, deals and entries written since the backup. Continue only if Luan decides so.
 
 ## 3. Can the current database be read?
 
@@ -203,7 +195,7 @@ Then a list of requests: every one to erase data of a customer, and the ones to 
 
 ## 7. Open again
 
-1. If the chat with Claude is on, keep it off first: "The chat with Claude after a restore", in `backup.md`. Its key only goes back after the Anthropic Console was read. Leave `DEPARTURE_WAIT_TERM_ENABLED` off until whoever left an agency and lost their individual account in this restore has created it again. Leave `DEPARTURE_PACKAGES_ENABLED` and `DEPARTURE_ORIGINALS_TERM_ENABLED` off until every file that step 6 listed is back. Then, in EasyPanel, choose as the Git ref the commit that was on the air before the deploy (`next-deploy.md` has you write it down) and press **Deploy**. It starts the site. **If `SIGN_UP_OPEN=false` closed the sign-ups, a version that does not know the variable, such as `07fa991c`, opens them again,** and nothing closes them until a newer version is on the air.
+1. If the chat with Claude is on, keep it off first: "The chat with Claude after a restore", in `backup.md`. Its key only goes back after the Anthropic Console was read. Leave `DEPARTURE_WAIT_TERM_ENABLED` off until whoever left an agency and lost their individual account in this restore has created it again. Leave `DEPARTURE_PACKAGES_ENABLED` and `DEPARTURE_ORIGINALS_TERM_ENABLED` off until every file that step 6 listed is back. Then, in EasyPanel, choose as the Git ref the commit that was on the air before the deploy (`next-deploy.md` has you write it down), **never one from before `343ee25b`**, and press **Deploy**. It starts the site. **If `SIGN_UP_OPEN=false` closed the sign-ups, a version that does not know the variable, such as `07fa991c`, opens them again,** and nothing closes them until a newer version is on the air.
 2. Do the checks of `deploy.md`, section 4.
 3. Work through the list, and tell the people affected what was lost.
 4. On the day written down, and never before the site was checked, Luan deletes by hand the folder of step 4, with every dump in it, the open copy (`rm -r /opt/imobflix-backup/restored`), which also has the files, and every database put aside. List the databases: the site uses `imobflix`, which stays. For each of the others (`imobflix_before`, `imobflix_failed_…`, `imobflix_broken`), `docker exec <postgres> psql -U imobflix -d postgres -c 'DROP DATABASE <name>'`.

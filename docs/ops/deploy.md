@@ -125,6 +125,16 @@ curl -s -o /dev/null -w '%{http_code}\n' https://files.example.com/rustfs/admin/
    ```
 
    Three lines, each with two numbers. If any number is below 20,000, nothing stops now: write them down and tell the Maestro, before the first real customer.
+8. **One container for each volume, after every Deploy.** A service that changed its name, or a container left from before, may go on running on the same volume, and two Postgres on one volume can corrupt the database. Not while a backup runs: it also opens the volume of the files. With only `<project>` changed (`next-deploy.md`, top), this only reads:
+
+   ```
+   for volume in postgres-data-2 rustfs-data-2 evolution-postgres-data-2 evolution-instances-2 postgres-data rustfs-data evolution-postgres-data evolution-instances; do echo "$volume: $(docker ps --filter volume=<project>_$volume --format '{{.Names}}={{.Label "com.docker.compose.service"}}' | xargs)"; done
+   ```
+
+   Eight lines, as `<name>=<service>`. The first four, which end with `-2`, are the volumes in use, **each with exactly one container**, of `imobflix-postgres`, `imobflix-rustfs`, `imobflix-evolution-postgres` and `imobflix-evolution`, in this order. With no container, `<project>` is wrong or the service is not running. The last four are the volumes from before the change of names: a version from before it uses these, and shows the first four empty. After the change of names, the last four may still show one old container each, restarting. That is expected until somebody removes them. **With two in any line, do not press Deploy again and remove nothing:**
+
+   - **If the volume is one of the two Postgres, stop nothing and ask for help.** Stopping one Postgres while another one is running on the same volume loses data that was already saved, and can corrupt the database. Do not stop the service in EasyPanel either, nor restart the server.
+   - On one of the other two, stop the one of another service, with `docker stop <name>`, and repeat. If both are of the right service, stop nothing and ask for help.
 
 ## 5. Tell Caddy which address is EasyPanel's
 
@@ -152,19 +162,21 @@ If the address in step 1 is a gateway (it ends in `.1`) and not Traefik's, stop 
 ## 6. Update
 
 1. Read the PRs since the last deploy for new variables and migrations. Write down the commit that is on the air. For the next one, this is done: follow `next-deploy.md`.
-2. Back up (section 8), and wait until it **finishes**. Never deploy while the database is being copied, nor with somebody using the site: a migration may find a table busy, which keeps the site down for longer or stops the update.
-3. Press **Deploy**. The site is unavailable for about 30 seconds while the containers change, or up to some 3 minutes if a table is busy. If `imobflix-migrate` or `imobflix-rustfs-key` fails, **the site stays down until a new deploy works**: read that service's log.
+2. Back up (section 8), and wait until it **finishes**. Never deploy while the database is being copied, nor with somebody using the site: a migration may find a table busy, which keeps the site down for longer or stops the update. The backup also pauses the storage of the files: before the Deploy, wait until `docker inspect -f '{{.State.Health.Status}}' <rustfs container>` answers `healthy`.
+3. Press **Deploy**. The site is unavailable while the containers change: about 1 second when only the API and the site are created again, about 30 when all of them are, or up to some 3 minutes if a table is busy. If `imobflix-migrate` or `imobflix-rustfs-key` fails, **the site stays down until a new deploy works**: read that service's log.
    - `imobflix-migrate` still running, with `attempt N: a table is busy` in the log: wait. It tries again by itself for up to 2 minutes, with one line for each attempt. Nobody presses **Deploy** meanwhile.
    - `imobflix-migrate` stopped with `lock timeout`: the table stayed busy. Press **Deploy** again, on the same version. It is not known whether EasyPanel cuts a service that takes 2 minutes: if it does, treat it as stopped with an error.
    - Any other error: do not try again. Save the log and ask for help.
    - After `imobflix-migrate` fails, never deploy the previous code by itself: the migrations before the one that failed stay applied, and it refuses the database (`VersionMissing`).
 
    Rehearsed with `docker compose`. How EasyPanel does it inside was not tested.
-4. Repeat checks 1 to 4.
+4. Repeat checks 1 to 4, and check 8.
 
-**When an update, or going back, renames a service** (as the `imobflix-` prefix did), the old container may keep running: two Postgres then write to the same volume, which can corrupt the database, and the new Caddy fails with `Address already in use`. Before pressing **Deploy**, back up and stop the service in EasyPanel, and confirm with `docker ps` that none of its containers is left running.
+**When an update, or going back, renames a service** (as the `imobflix-` prefix did), the old container may keep running: two Postgres then write to the same volume, which can corrupt the database, and the new Caddy fails with `Address already in use`. **First, do check 8 of section 4. If both are already running, stop nothing and ask for help.** With only one set running, before pressing **Deploy**, back up and stop the service in EasyPanel, and confirm with `docker ps` that none of its containers is left running.
 
 ## 7. Go back
+
+**Never to a commit before `343ee25b`.** It would connect the former volumes again (`postgres-data`, `rustfs-data`, `evolution-postgres-data` and `evolution-instances`), which no version uses any more. From now on, going back is to `343ee25b` or a newer commit. When the previous one is older, fix the problem in a new version. A copy from before `343ee25b` can still be restored: do it with `343ee25b` or a newer commit on the air, and never choose the older one.
 
 Choose the previous commit as the Git ref and press **Deploy**. If the update brought a new migration and it was applied, this is not enough: migrations are not undone, and the `imobflix-migrate` of the previous version refuses a newer database. Then also restore the backup from before the update (`backup.md`), which **loses what was written since**. When people already used the new version, follow `restore-after-changes.md` instead: a plain restore also brings back old passwords, cancelled invitations and erased customers.
 
