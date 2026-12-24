@@ -5,6 +5,7 @@ import { delay, http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
+import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
@@ -69,6 +70,7 @@ const paid = () => {
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  toast.dismiss();
   sent = [];
   accounts = [
     { id: "conta", name: "Conta Exemplo", version: 1 },
@@ -418,9 +420,11 @@ describe("an address without the date of the invoice", () => {
   };
 
   it("stays on the invoice that was paid", async () => {
+    const notice = vi.spyOn(toast, "success");
     await openAndPay(() => HttpResponse.json({ data: payment("pago") }, { status: 201 }));
     expect(await screen.findByText(/^Paga em/)).toBeInTheDocument();
     expect(await title("janeiro de 2026")).toBeInTheDocument();
+    expect(notice).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^Fatura paga/), expect.objectContaining({ duration: 10_000 }));
     await press("Paguei menos");
     expect(push).toHaveBeenCalledWith("/financeiro/dividas?livro=empresa");
   });

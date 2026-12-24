@@ -103,7 +103,11 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
       if (showFieldFailure(form, failure, fieldNames)) save.reset();
       return settleFailure(failure, nothingSaved);
     }
-    toast[doneTone?.(saved) ?? "success"](typeof done === "string" ? done : done(saved), { action: doneAction?.(saved) });
+    const action = doneAction?.(saved);
+    toast[doneTone?.(saved) ?? "success"](typeof done === "string" ? done : done(saved), {
+      action,
+      ...(action && { duration: 10_000 }),
+    });
     if (!isClosed()) onSaved(saved);
   };
 
