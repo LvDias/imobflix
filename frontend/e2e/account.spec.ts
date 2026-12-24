@@ -10,7 +10,7 @@ const first: Account = { id: owner.workspace!.id, name: long, kind: "agency", ro
 const second: Account = { id: id("b2"), name: "I".repeat(80), kind: "agency", role: "broker" };
 const third: Account = { id: id("b3"), name: "Conta Três", kind: "individual", role: "owner" };
 
-async function serve(context: BrowserContext, start: { active?: string | null; mine?: Account[] } = {}) {
+async function serve(context: BrowserContext, start: { active?: string | null; mine?: Account[]; agencies?: boolean } = {}) {
   const session = {
     active: start.active === undefined ? first.id : start.active,
     mine: start.mine ?? [first, second, third],
@@ -25,7 +25,24 @@ async function serve(context: BrowserContext, start: { active?: string | null; m
     const method = request.method();
     if (path === "me") {
       const workspace = session.active ? { ...owner.workspace!, id: session.active } : null;
-      return route.fulfill({ json: { data: { ...owner, workspace, workspaces: session.mine } } });
+      return route.fulfill({ json: { data: { ...owner, workspace, workspaces: session.mine, agency_creation_enabled: start.agencies ?? false } } });
+    }
+    if (path === "workspaces") {
+      const { name, kind } = request.postDataJSON();
+      const created = { id: id("b9"), name, kind, role: "owner" } as const;
+      session.mine = [...session.mine, created];
+      return route.fulfill({ status: 201, json: { data: { id: created.id, name } } });
+    }
+    if (path === "opened-invitation") {
+      return route.fulfill({
+        json: { data: { workspace_name: second.name, workspace_kind: "individual", role: "assistant", viewer: "recipient" } },
+      });
+    }
+    if (path === "opened-invitation/accept") {
+      if (session.mine.some((account) => account.id === id("b8"))) return route.fulfill(refuse(409, "conflict"));
+      const joined = { id: id("b8"), name: second.name, kind: "individual", role: "assistant" } as const;
+      session.mine = [...session.mine, joined];
+      return route.fulfill({ json: { data: { id: joined.id, name: joined.name, role: joined.role } } });
     }
     if (path === "active-workspace") {
       const wanted = request.postDataJSON().workspace_id;
@@ -355,3 +372,101 @@ for (const width of [360, 1280]) {
     expect(await field.evaluate((node: HTMLInputElement) => node.selectionEnd! - node.selectionStart!)).toBeGreaterThan(0);
   });
 }
+
+const shoot = (page: Page, name: string) =>
+  process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : undefined;
+const title = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`a second account is created, opened or left for later at ${width}px ${colorScheme}`, async ({ page, context }) => {
+      const session = await serve(context, { mine: [first], agencies: true });
+      const shot = (name: string) => shoot(page, `${name}-${width}-${colorScheme}`);
+      await open(page, "/", width, colorScheme);
+      await switcher(page).click();
+      const sheet = page.getByRole("dialog", { name: "Suas contas" });
+      await expect(sheet.getByRole("button", { name: "Criar conta individual" })).toBeVisible();
+      await expectAccessible(page, width);
+      await shot("lista-uma");
+      await sheet.getByRole("button", { name: "Criar conta individual" }).click();
+      await expect(page).toHaveURL("/criar-conta?tipo=individual");
+      await expect(title(page, "Criar conta individual")).toBeVisible();
+      await expect(page).toHaveTitle(/^Criar conta individual/);
+      await expect(page.getByLabel("CPF", { exact: true })).toBeEnabled();
+      await expectAccessible(page, width);
+      await shot("criar-individual");
+      await page.goto("/criar-conta?tipo=imobiliaria");
+      await page.getByLabel("Nome da conta").fill(second.name);
+      await page.getByLabel("CNPJ", { exact: true }).fill("11222333000181");
+      await expectAccessible(page, width);
+      await shot("criar-imobiliaria");
+      await page.getByRole("button", { name: "Criar imobiliária" }).click();
+      await expect(title(page, "A conta está pronta")).toBeFocused();
+      await expectAccessible(page, width);
+      await shot("conta-pronta");
+      expect(session.active).toBe(first.id);
+      await page.getByRole("button", { name: "Ficar na conta atual" }).click();
+      await expect(page).toHaveURL("/");
+      await switcher(page).click();
+      await expect(account(page, second.name)).toBeVisible();
+      await expectAccessible(page, width);
+      await shot("lista-varias");
+    });
+
+    test(`an invitation keeps the current account at ${width}px ${colorScheme}`, async ({ page, context }) => {
+      const session = await serve(context, { mine: [first] });
+      await open(page, "/convite", width, colorScheme);
+      await page.getByRole("button", { name: "Aceitar convite" }).click();
+      await expect(title(page, "Convite aceito")).toBeFocused();
+      await expectAccessible(page, width);
+      await shoot(page, `convite-aceito-${width}-${colorScheme}`);
+      expect(session.active).toBe(first.id);
+      await page.getByRole("button", { name: "Abrir a conta" }).click();
+      await expect(page).toHaveURL("/");
+      await expect(switcher(page)).toHaveAccessibleName(/^Conta ativa: I{80}, Conta individual\./);
+      expect(session.active).toBe(id("b8"));
+      await page.goto("/convite");
+      await page.getByRole("button", { name: "Aceitar convite" }).click();
+      await expect(page.getByText("Você já participa desta conta. Ela aparece na sua lista de contas.")).toBeVisible();
+      await expectAccessible(page, width);
+      await shoot(page, `convite-repetido-${width}-${colorScheme}`);
+    });
+  }
+}
+
+test("the new account is left for later by keyboard at 320x256", async ({ page, context }) => {
+  await serve(context, { mine: [first], agencies: true });
+  await open(page, "/criar-conta?tipo=imobiliaria");
+  await page.setViewportSize({ width: 320, height: 256 });
+  await page.getByLabel("Nome da conta").fill(second.name);
+  await page.getByLabel("CNPJ", { exact: true }).fill("11222333000181");
+  await page.keyboard.press("Enter");
+  await expect(title(page, "A conta está pronta")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Abrir a conta" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  const stay = page.getByRole("button", { name: "Ficar na conta atual" });
+  await expect(stay).toBeFocused();
+  await expect(stay).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/");
+});
+
+test("leaving the profile for a new account asks only once", async ({ page, context }) => {
+  await serve(context, { agencies: true });
+  const dialogs: string[] = [];
+  page.on("dialog", (dialog) => {
+    dialogs.push(dialog.type());
+    void dialog.accept();
+  });
+  await open(page, "/configuracoes/perfil");
+  const field = page.getByRole("main").getByRole("textbox").first();
+  await field.click();
+  await field.pressSequentially("X");
+  await switcher(page).click();
+  await page.getByRole("button", { name: "Criar imobiliária" }).click();
+  await page.getByRole("button", { name: "Descartar e sair" }).click();
+  await expect(page).toHaveURL("/criar-conta?tipo=imobiliaria");
+  await expect(title(page, "Criar imobiliária")).toBeVisible();
+  expect(dialogs).toEqual([]);
+});

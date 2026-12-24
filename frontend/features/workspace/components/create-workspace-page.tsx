@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
+import { newAccounts, newAccountsFor, type AccountKind } from "@/components/shared/account-kind";
 import { DocumentField } from "@/components/shared/document-field";
 import { documentLabels, invalidDocument, isValidDocument } from "@/components/shared/document-number";
 import { ErrorState } from "@/components/shared/error-state";
@@ -13,13 +14,17 @@ import { FormField } from "@/components/shared/form-field";
 import { PageHeader } from "@/components/shared/page-header";
 import { RadioField } from "@/components/shared/radio-field";
 import { SecurityLink } from "@/components/shared/security-link";
+import { BackLink } from "@/components/shared/settings-back-link";
 import { SignOutButton } from "@/components/shared/sign-out";
 import { SubmitButton } from "@/components/shared/submit-button";
-import { SupportContact } from "@/components/shared/support-contact";
+import { SupportText } from "@/components/shared/support-contact";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
+import type { components } from "@/lib/api/schema";
 import { replaceDocument, signInPath, signOut, useCurrentUser } from "@/lib/session";
 import { useCreateWorkspace } from "../api/use-create-workspace";
+import { AccountReady } from "./account-ready";
 import { profilePath } from "./profile-path";
 
 const name = z
@@ -29,6 +34,9 @@ const name = z
   .refine((value) => [...value].length <= 80, "Use no máximo 80 caracteres.")
   .refine((value) => !/[\p{C}\p{Zl}\p{Zp}]/u.test(value), "O nome tem um caractere que não pode ser usado.")
   .refine((value) => !/:\/\/|www\.|@/i.test(value), "O nome não pode ter links nem e-mails.");
+
+const isConflict = (error: Error) =>
+  error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
 
 function schemaFor(offersAgency: boolean) {
   const kind = z
@@ -59,27 +67,51 @@ const holderTypes = [
   { value: "cpf", label: "Pessoa física (CPF)" },
   { value: "cnpj", label: "Pessoa jurídica (CNPJ)" },
 ];
-const supportText = "Fale com o suporte.";
+const ownsIndividual = "Você já é titular de uma conta individual. Cada pessoa pode ter só uma.";
 
-export function CreateWorkspacePage() {
+type User = components["schemas"]["CurrentUserDto"];
+type Created = { id: string; name: string };
+
+const hasAccount = ({ workspace, workspaces }: User) => Boolean(workspace || workspaces?.length);
+
+// "another" is a further account, for who has one open; "leave" has nothing to do here.
+function entryOf(user: User, kind: AccountKind | undefined) {
+  if (!hasAccount(user)) return "first";
+  return kind && user.workspace && newAccountsFor(user).includes(kind) ? "another" : "leave";
+}
+
+export function CreateWorkspacePage({ kind }: { kind?: AccountKind }) {
   const { data: user, error, isFetching, refetch } = useCurrentUser();
   const signedOut = error instanceof ApiError && error.status === 401;
   const sessionEnded = signedOut && Boolean(user);
-  const hasWorkspace = Boolean(user?.workspace || user?.workspaces?.length);
+  // Decided once: the person is read again on focus, and by then the new account may count against the form.
+  const [entry, setEntry] = useState<ReturnType<typeof entryOf>>();
+  if (user && !entry) setEntry(entryOf(user, kind));
+  const [created, setCreated] = useState<Created>();
+  const hasWorkspace = user ? hasAccount(user) : false;
+  const leaving = entry === "leave" || (entry === "first" && hasWorkspace);
+  const another = entry === "first" ? undefined : kind;
 
   useEffect(() => {
     if (signedOut) {
       replaceDocument(
-        signInPath({ notice: sessionEnded ? "sessao-encerrada" : undefined, returnTo: "/criar-conta" }),
+        signInPath({ notice: sessionEnded ? "sessao-encerrada" : undefined, returnTo: another ? newAccounts[another].path : "/criar-conta" }),
       );
-    } else if (hasWorkspace) replaceDocument("/");
-  }, [signedOut, sessionEnded, hasWorkspace]);
+    } else if (leaving) replaceDocument("/");
+  }, [signedOut, sessionEnded, leaving, another]);
+
+  if (created && another) return <Ready created={created} kind={another} user={user} />;
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Criar sua conta"
-        description="É aqui que ficam seus clientes, imóveis e finanças. Se alguém ajuda você, dá para convidar depois."
+        before={another && <BackLink href="/">Voltar</BackLink>}
+        title={another ? newAccounts[another].label : "Criar sua conta"}
+        description={
+          another
+            ? "Esta conta fica separada das suas outras. Só quem for convidado para ela vê o que for cadastrado nela. Não dá para mudar o tipo depois."
+            : "É aqui que ficam seus clientes, imóveis e finanças. Se alguém ajuda você, dá para convidar depois."
+        }
       />
       {error && !signedOut && !user ? (
         <ErrorState
@@ -91,31 +123,65 @@ export function CreateWorkspacePage() {
         <WorkspaceForm
           key={user?.id}
           defaultName={user?.name ?? ""}
-          offersAgency={user?.agency_creation_enabled ?? false}
-          disabled={!user || signedOut || hasWorkspace}
+          fixedKind={another}
+          offersAgency={!another && (user?.agency_creation_enabled ?? false)}
+          disabled={!user || signedOut || leaving}
+          onCreated={(account) => {
+            setCreated(account);
+            void refetch();
+          }}
         />
       )}
-      <div className="space-y-3 border-t pt-6">
-        <p className="text-sm">
-          Recebeu um convite? Abra o link do e-mail para entrar na conta de quem convidou você.
-        </p>
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <SecurityLink />
-          <SignOutButton onSignOut={signOut} />
+      {!another && (
+        <div className="space-y-3 border-t pt-6">
+          <p className="text-sm">
+            Recebeu um convite? Abra o link do e-mail para entrar na conta de quem convidou você.
+          </p>
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <SecurityLink />
+            <SignOutButton onSignOut={signOut} />
+          </div>
         </div>
-      </div>
+      )}
     </div>
+  );
+}
+
+function Ready({ created, kind, user }: { created: Created; kind: AccountKind; user: User | undefined }) {
+  // The owner typed the document of the account that is already open.
+  if (created.id === user?.workspace?.id) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Esta conta já é sua" description={`Você já está em ${created.name}.`} />
+        <Button className="h-11 w-full" onClick={() => replaceDocument("/")}>
+          Ir para o Início
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <AccountReady
+      title="A conta está pronta"
+      description="Ela já aparece na sua lista de contas."
+      label="Conta nova"
+      account={{ ...created, kind, role: "owner" }}
+      current={user?.workspaces?.find(({ id }) => id === user.workspace?.id)}
+    />
   );
 }
 
 function WorkspaceForm({
   defaultName,
+  fixedKind,
   offersAgency: offersNow,
   disabled,
+  onCreated,
 }: {
   defaultName: string;
+  fixedKind: AccountKind | undefined;
   offersAgency: boolean;
   disabled: boolean;
+  onCreated: (created: Created) => void;
 }) {
   // Turned off with the form open, the choice stays: without it, an agency would be sent as an individual account.
   const [offersAgency] = useState(offersNow);
@@ -124,7 +190,12 @@ function WorkspaceForm({
     z.infer<ReturnType<typeof schemaFor>>
   >({
     resolver: zodResolver(schemaFor(offersAgency)),
-    defaultValues: { kind: "", name: defaultName, document_type: "cpf", document: "" },
+    defaultValues: {
+      kind: fixedKind ?? "",
+      name: fixedKind === "agency" ? "" : defaultName,
+      document_type: fixedKind === "agency" ? "cnpj" : "cpf",
+      document: "",
+    },
   });
   const { errors } = formState;
   const documentType = useWatch({ control, name: "document_type" });
@@ -154,16 +225,19 @@ function WorkspaceForm({
   };
 
   const submit = handleSubmit(async ({ kind, ...values }) => {
+    let created: Created;
     try {
-      await mutateAsync({ ...values, kind: kind || undefined });
+      created = await mutateAsync({ ...values, kind: kind || undefined });
     } catch (failure) {
       if (!(failure instanceof ApiError)) return;
-      if (failure.status === 409) return replaceDocument("/", { warning: "Você já participa de uma conta." });
+      // Without an account when the page opened, another tab has just created it.
+      if (isConflict(failure) && !fixedKind) replaceDocument("/", { warning: ownsIndividual });
       const refused = formFields.safeParse(failure.detail?.field);
       if (refused.success) setError(refused.data, { message: failure.detail?.message }, { shouldFocus: true });
       return;
     }
-    replaceDocument(profilePath, "Conta criada. Agora complete seu perfil.");
+    if (fixedKind) onCreated(created);
+    else replaceDocument(profilePath, "Conta criada. Agora complete seu perfil.");
   });
 
   return (
@@ -173,7 +247,9 @@ function WorkspaceForm({
           <FormAlert>
             {error instanceof ApiError && error.detail?.code === "agency_unavailable"
               ? "Ainda não é possível criar conta de imobiliária."
-              : failureText(error)}
+              : isConflict(error)
+                ? ownsIndividual
+                : <SupportText text={failureText(error)} />}
           </FormAlert>
         )}
         {offersAgency && (
@@ -228,16 +304,7 @@ function WorkspaceForm({
             <FormField
               label={documentLabels[documentType]}
               help={`Usamos o ${isAgency ? "CNPJ para identificar a imobiliária" : "documento para identificar o titular"} e evitar contas repetidas. Ele é privado e não aparece nos anúncios.`}
-              error={
-                documentError?.endsWith(supportText) ? (
-                  <>
-                    {documentError.slice(0, -supportText.length)}
-                    <SupportContact />
-                  </>
-                ) : (
-                  documentError
-                )
-              }
+              error={documentError && <SupportText text={documentError} />}
             >
               {(props) => (
                 <DocumentField {...props} {...register("document")} documentType={documentType} className="md:h-11" />
@@ -246,7 +313,7 @@ function WorkspaceForm({
           </>
         )}
         <SubmitButton pending={isPending || isSuccess} pendingLabel="Criando…">
-          Criar conta
+          {fixedKind ? newAccounts[fixedKind].label : "Criar conta"}
         </SubmitButton>
       </fieldset>
     </form>

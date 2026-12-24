@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
@@ -19,6 +19,7 @@ import {
   type OpenedInvitation,
 } from "../api/use-opened-invitation";
 import { ruleChanged } from "../api/use-agency-rule";
+import { AccountReady } from "./account-ready";
 import { profilePath } from "./profile-path";
 import { roles } from "./roles";
 import { RuleConsent, ruleChangedText, useRuleConsent } from "./rule-consent";
@@ -115,6 +116,7 @@ function OtherEmail({ invitation }: ContentProps) {
 }
 
 function Recipient({ invitation, onChanged }: ContentProps) {
+  const { data: user, refetch } = useCurrentUser();
   const accept = useAcceptInvitation();
   const dismiss = useDismissInvitation();
   const busy = accept.isPending || accept.isSuccess || dismiss.isPending || dismiss.isSuccess;
@@ -122,14 +124,32 @@ function Recipient({ invitation, onChanged }: ContentProps) {
   const error = accept.error ?? dismiss.error;
   const consent = useRuleConsent(invitation.rule);
 
+  // As the page opened: joining adds one, and a later read of the person would count it.
+  const [hasOtherAccounts] = useState(Boolean(user?.workspace || user?.workspaces?.length));
+
+  if (accept.data && hasOtherAccounts) {
+    const { id, name, role } = accept.data;
+    return (
+      <AccountReady
+        title="Convite aceito"
+        description="Você já participa da conta, e ela aparece na sua lista."
+        label="Conta do convite"
+        account={{ id, name, role, kind: invitation.workspace_kind }}
+        current={user?.workspaces?.find((account) => account.id === user.workspace?.id)}
+      />
+    );
+  }
+
   const join = () => {
     if (busy) return;
     const answer = consent.answer();
     if (answer === null) return;
     dismiss.reset();
     accept.mutate(answer, {
-      onSuccess: ({ name, role }) =>
-        replaceDocument(role === "broker" ? profilePath : "/", `Agora você participa da conta ${name}.`),
+      onSuccess: ({ name, role }) => {
+        if (hasOtherAccounts) return void refetch();
+        replaceDocument(role === "broker" ? profilePath : "/", `Agora você participa da conta ${name}.`);
+      },
       onError: (failure) => {
         if (ruleChanged(failure)) consent.untick();
         if (ruleChanged(failure) || (failure instanceof ApiError && (failure.status === 403 || failure.status === 404))) {
@@ -168,20 +188,26 @@ function Recipient({ invitation, onChanged }: ContentProps) {
       {error && !ruleChanged(error) && (
         <FormAlert>
           {joined
-            ? "Você já participa de uma conta. Por enquanto, cada pessoa pode participar de uma só."
+            ? "Você já participa desta conta. Ela aparece na sua lista de contas."
             : failureText(error)}
         </FormAlert>
       )}
-      <div className="space-y-3">
-        {consent.readable && (
-          <Button className="h-11 w-full" aria-disabled={busy} onClick={join}>
-            {accept.isPending || accept.isSuccess ? "Aceitando…" : "Aceitar convite"}
-          </Button>
-        )}
-        <Button variant="outline" className="h-11 w-full" aria-disabled={busy} onClick={leave}>
-          Agora não
+      {joined ? (
+        <Button ref={focusOnMount} className="h-11 w-full" onClick={() => replaceDocument("/")}>
+          Ir para o Início
         </Button>
-      </div>
+      ) : (
+        <div className="space-y-3">
+          {consent.readable && (
+            <Button className="h-11 w-full" aria-disabled={busy} onClick={join}>
+              {accept.isPending || accept.isSuccess ? "Aceitando…" : "Aceitar convite"}
+            </Button>
+          )}
+          <Button variant="outline" className="h-11 w-full" aria-disabled={busy} onClick={leave}>
+            Agora não
+          </Button>
+        </div>
+      )}
     </>
   );
 }

@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronsUpDown } from "lucide-react";
+import { ChevronsUpDown, Plus } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { leavePage } from "@/lib/api/send";
 import { cn } from "cn";
-import { kindLabels } from "./account-kind";
+import { kindLabels, newAccounts, type AccountKind } from "./account-kind";
 import { AccountList, useSwitchAccount, type Account } from "./account-list";
 import { LeaveDialog } from "./leave-dialog";
 
@@ -47,14 +48,16 @@ function useUnsavedText() {
 export function AccountSwitcher({
   accounts,
   activeId,
+  creatable,
   side,
 }: {
   accounts: Account[];
   activeId: string;
+  creatable: AccountKind[];
   side: "left" | "bottom";
 }) {
   const [open, setOpen] = useState(false);
-  const [asking, setAsking] = useState<Account>();
+  const [asking, setAsking] = useState<{ account: Account } | { path: string }>();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const hasUnsavedText = useUnsavedText();
   const switching = useSwitchAccount();
@@ -65,8 +68,9 @@ export function AccountSwitcher({
   const kind = kindLabels[active.kind];
   const kindLine = <span className="block truncate text-xs">{kind}</span>;
   const single = accounts.length === 1;
+  const [title, action] = single ? ["Suas contas", "Ver suas contas"] : ["Trocar de conta", "Trocar de conta"];
   // Open, it stays: the other account was lost while switching, and the list says so.
-  if (single && !open) {
+  if (single && !open && creatable.length === 0) {
     return (
       <p className="min-w-0 text-sm">
         <span className={cn("block", side === "left" ? "wrap-anywhere" : "truncate")}>
@@ -80,7 +84,7 @@ export function AccountSwitcher({
   return (
     <Sheet open={open} onOpenChange={(next) => (next || !(switching.pendingId || asking)) && setOpen(next)}>
       <SheetTrigger
-        aria-label={`Conta ativa: ${name}, ${kind}. Trocar de conta`}
+        aria-label={`Conta ativa: ${name}, ${kind}. ${action}`}
         className={cn(
           "flex min-w-0 items-center gap-2 rounded-md text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
           side === "left"
@@ -95,20 +99,23 @@ export function AccountSwitcher({
         <ChevronsUpDown className="size-4 shrink-0" aria-hidden />
       </SheetTrigger>
       <SheetContent side={side} className="max-h-dvh gap-0 pb-[env(safe-area-inset-bottom)]"
+        {...(single && { "aria-describedby": undefined })}
         onCloseAutoFocus={(event) => {
-          if (!single) return;
+          if (!single || creatable.length > 0) return;
           event.preventDefault();
           document.getElementById("conteudo")?.focus();
         }}
       >
         <SheetHeader className="pr-14">
           <SheetTitle ref={titleRef} tabIndex={-1}>
-            Trocar de conta
+            {title}
           </SheetTitle>
-          <SheetDescription>
-            A troca vale para todas as abas abertas neste navegador. Nas outras, copie o que não foi
-            salvo antes de recarregar.
-          </SheetDescription>
+          {!single && (
+            <SheetDescription>
+              A troca vale para todas as abas abertas neste navegador. Nas outras, copie o que não foi
+              salvo antes de recarregar.
+            </SheetDescription>
+          )}
         </SheetHeader>
         <div className="min-h-0 overflow-y-auto px-2 pt-1 pb-4">
           <AccountList
@@ -117,22 +124,48 @@ export function AccountSwitcher({
             switching={switching}
             onPick={(account) => {
               if (account.id === activeId) setOpen(false);
-              else if (hasUnsavedText()) setAsking(account);
+              else if (hasUnsavedText()) setAsking({ account });
               else void switching.open(account);
             }}
           />
+          {creatable.length > 0 && (
+            <div className="mt-2 space-y-1 border-t pt-2">
+              {creatable.map((each) => (
+                <button
+                  key={each}
+                  type="button"
+                  aria-disabled={switching.pendingId !== undefined}
+                  className="flex min-h-12 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-base hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:opacity-50"
+                  onClick={() => {
+                    const { path } = newAccounts[each];
+                    if (switching.pendingId) return;
+                    if (hasUnsavedText()) setAsking({ path });
+                    else leavePage(path);
+                  }}
+                >
+                  <Plus className="size-5 shrink-0" aria-hidden />
+                  {newAccounts[each].label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         <LeaveDialog
           open={asking !== undefined}
           onStay={() => setAsking(undefined)}
           onLeave={() => {
-            if (asking) void switching.open(asking);
+            if (asking && "path" in asking) leavePage(asking.path);
+            else if (asking) void switching.open(asking.account);
             setAsking(undefined);
           }}
           fallbackFocus={titleRef}
           title="Descartar o que você digitou?"
-          description={`Ao trocar para ${asking?.name}, o que não foi salvo se perde.`}
-          leaveLabel="Descartar e trocar"
+          description={
+            asking && "account" in asking
+              ? `Ao trocar para ${asking.account.name}, o que não foi salvo se perde.`
+              : "Ao sair desta página, o que não foi salvo se perde."
+          }
+          leaveLabel={asking && "account" in asking ? "Descartar e trocar" : "Descartar e sair"}
         />
       </SheetContent>
     </Sheet>
