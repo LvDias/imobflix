@@ -50,7 +50,7 @@ export function freezePage() {
   const isSheet = (node: Element) => node.matches("[role=dialog], [data-slot=sheet-overlay]");
   if (copies.some(isSheet)) for (const copy of copies) copy.toggleAttribute("inert", !isSheet(copy));
   for (const node of nodes) {
-    if (node.matches(media)) node.remove();
+    if (node.matches(`${media}, [data-not-copied]`)) node.remove();
     else if (node.matches("[data-revealed]")) node.textContent = "••••••";
   }
   return {

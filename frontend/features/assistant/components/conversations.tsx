@@ -16,13 +16,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { Assistant } from "../api/use-assistant";
 import { useConversation, useConversations, useEraseConversation, type Conversation } from "../api/use-conversations";
 import { settingsPath } from "../settings-path";
+import { joinTurns, Messages } from "./messages";
 
 type HeadingRef = React.RefObject<HTMLHeadingElement | null>;
 
 const nameOf = ({ created_at }: Conversation) =>
   created_at ? `Conversa de ${formatDateTime(created_at)}` : "Conversa indisponível";
 
-const closedTexts = {
+export const closedTexts = {
   anonymized: "Os dados de um cliente citado aqui foram apagados. Você pode ler ou apagar esta conversa, mas não continuar.",
   personal_book:
     "Esta conversa usou o seu financeiro pessoal, que está desligado na Ajuda com IA. Você pode ler ou apagar, mas não continuar.",
@@ -41,7 +42,7 @@ export function BackButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-function Notice({ children }: { children: React.ReactNode }) {
+export function Notice({ children }: { children: React.ReactNode }) {
   return (
     <Alert role={undefined}>
       <Info aria-hidden />
@@ -54,7 +55,7 @@ type NoticeProps = { assistant: Assistant; onSamePage: () => void; onReadText: (
 // Without it nothing says whether the chat is on: the page of the new terms cannot ask.
 type ReadingProps = { notice?: NoticeProps };
 
-function ReadOnlyNotice({ assistant: { status, accepted, can_manage }, onSamePage, onReadText }: NoticeProps) {
+export function ReadOnlyNotice({ assistant: { status, accepted, can_manage }, onSamePage, onReadText }: NoticeProps) {
   if (status === "on") {
     if (accepted) return null;
     return (
@@ -88,7 +89,7 @@ function ReadOnlyNotice({ assistant: { status, accepted, can_manage }, onSamePag
   );
 }
 
-function Failure({ children, retrying, onRetry }: { children: string; retrying: boolean; onRetry: () => void }) {
+export function Failure({ children, retrying, onRetry }: { children: string; retrying: boolean; onRetry: () => void }) {
   return (
     <FormAlert>
       <p>{children}</p>
@@ -105,7 +106,15 @@ function Failure({ children, retrying, onRetry }: { children: string; retrying: 
   );
 }
 
-export function ConversationList({ onOpen, notice }: ReadingProps & { onOpen: (id: string) => void }) {
+type ListProps = ReadingProps & {
+  // The conversation in use in the chat.
+  currentId?: string | null;
+  onOpen: (id: string) => void;
+  onErased?: (id: string) => void;
+  onNew?: () => void;
+};
+
+export function ConversationList({ currentId, onOpen, onErased, onNew, notice }: ListProps) {
   const canAsk = notice?.assistant.status === "on" && notice.assistant.accepted;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -139,9 +148,21 @@ export function ConversationList({ onOpen, notice }: ReadingProps & { onOpen: (i
               {canAsk ? "Nenhuma conversa ainda" : "Nenhuma conversa guardada"}
             </p>
           )}
+          {data.length === 0 && canAsk && onNew && (
+            <Button type="button" variant="outline" className="h-11 w-full" onClick={onNew}>
+              Nova conversa
+            </Button>
+          )}
           <ul ref={listRef} className="divide-y empty:hidden">
             {data.map((conversation) => (
-              <Row key={conversation.id} conversation={conversation} headingRef={headingRef} onOpen={onOpen} />
+              <Row
+                key={conversation.id}
+                conversation={conversation}
+                isCurrent={conversation.id === currentId}
+                headingRef={headingRef}
+                onOpen={onOpen}
+                onErased={onErased}
+              />
             ))}
           </ul>
           {more.isFetchNextPageError && !more.isFetchingNextPage && (
@@ -177,7 +198,7 @@ export function ConversationList({ onOpen, notice }: ReadingProps & { onOpen: (i
   );
 }
 
-function Loading({ children }: { children: string }) {
+export function Loading({ children }: { children: string }) {
   return (
     <Delayed>
       <div aria-busy="true" className="space-y-3">
@@ -197,12 +218,16 @@ function landOnHeading(row: HTMLElement | null, { current: heading }: HeadingRef
 
 function Row({
   conversation,
+  isCurrent,
   headingRef,
   onOpen,
+  onErased,
 }: {
   conversation: Conversation;
+  isCurrent: boolean;
   headingRef: HeadingRef;
   onOpen: (id: string) => void;
+  onErased?: (id: string) => void;
 }) {
   const rowRef = useRef<HTMLLIElement>(null);
   const { isPending, mutateAsync } = useEraseConversation();
@@ -217,6 +242,7 @@ function Row({
   const erase = async () => {
     try {
       await mutateAsync(id);
+      onErased?.(id);
       toast.success("Conversa apagada.");
     } catch (failure) {
       if (failure instanceof Error) toast.error(failureText(failure));
@@ -233,6 +259,7 @@ function Row({
           onClick={() => onOpen(id)}
         >
           <span className="underline">{name}</span>{" "}
+          {isCurrent && <span className="text-muted-foreground">Atual</span>}{" "}
           {status === "read_only" && <span className="text-muted-foreground">Só leitura</span>}
         </button>
       )}
@@ -284,24 +311,7 @@ export function ConversationView({ id, notice }: ReadingProps & { id: string }) 
       <h3 ref={focusOnMount} tabIndex={-1} className="text-base font-semibold">
         {nameOf(conversation)}
       </h3>
-      <ol className="space-y-4 text-sm">
-        {messages.map(({ id: messageId, author, text }) =>
-          author === "person" ? (
-            <li
-              key={messageId}
-              className="ml-auto w-fit max-w-[85%] rounded-lg bg-muted px-3 py-2 wrap-anywhere whitespace-pre-wrap"
-            >
-              <span className="sr-only">Você: </span>
-              {text}
-            </li>
-          ) : (
-            <li key={messageId} className="wrap-anywhere whitespace-pre-wrap">
-              <span className="sr-only">Ajuda com IA: </span>
-              {text}
-            </li>
-          ),
-        )}
-      </ol>
+      <Messages turns={joinTurns(messages, [])} onSamePage={notice?.onSamePage} />
       {read_only_reason ? (
         <Notice>{closedTexts[read_only_reason]}</Notice>
       ) : (

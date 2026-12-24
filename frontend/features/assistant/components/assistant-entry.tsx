@@ -4,10 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { History, Sparkles } from "lucide-react";
+import { History, Sparkles, SquarePen } from "lucide-react";
 import { toast } from "sonner";
 import { moreItemClass, sidebarItemClass } from "@/components/shared/app-shell";
-import { EmptyState } from "@/components/shared/empty-state";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { SaveFailure } from "@/components/shared/save-failure";
@@ -24,7 +23,10 @@ import {
 } from "../api/use-assistant";
 import { settingsPath } from "../settings-path";
 import { assistantTextVersion } from "../text-version";
+import { useChat } from "../use-chat";
+import { useVisibleArea } from "../use-visible-area";
 import { PersonText, TextToReload } from "./acceptance-text";
+import { ChatView } from "./chat";
 import { BackButton, ConversationList, ConversationView } from "./conversations";
 
 const name = "Ajuda com IA";
@@ -37,6 +39,8 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
   const client = useQueryClient();
   const { data: assistant } = useAssistant();
   const [open, setOpen] = useState(false);
+  const chat = useChat();
+  const { isLow, style } = useVisibleArea();
   // "" is the list of conversations, and null the chat.
   const [conversation, setConversation] = useState<string | null>(null);
   const [stopped, setStopped] = useState("");
@@ -54,8 +58,14 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
     setOpen(false);
   }
   const isOn = assistant?.status === "on";
+  const canAsk = isOn && assistant.accepted;
+  const hasChat = chat.turns.length > 0 || chat.conversationId !== null || chat.draft !== "";
+  const { forget, isAnswering } = chat;
+  useEffect(() => {
+    if (!open && !isAnswering) forget();
+  }, [forget, isAnswering, open]);
   // Who has conversations, or is reading them, stays: the list says that the chat stopped.
-  const nothingLeft = assistant && !isOn && conversation === null && !assistant.has_conversations;
+  const nothingLeft = assistant && !isOn && conversation === null && !assistant.has_conversations && !hasChat;
   if (open && (assistant === null || nothingLeft)) {
     setOpen(false);
     setStopped(assistant ? stoppedText(assistant) : "");
@@ -64,8 +74,17 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
     if (stopped) toast.warning(stopped);
   }, [stopped]);
   // Each person reads and erases their own also while it is stopped, or before going on in the text: only asking needs it.
-  const shown = isOn ? conversation : (conversation ?? "");
+  const shown = isOn || hasChat ? conversation : (conversation ?? "");
   const showChat = () => setConversation(null);
+  const startNew = () => {
+    chat.open(null);
+    showChat();
+  };
+  const openConversation = (id: string) => {
+    if (!canAsk) return setConversation(id);
+    chat.open(id);
+    showChat();
+  };
   const onSamePage = () => {
     if (pathname === settingsPath) setOpen(false);
   };
@@ -80,7 +99,9 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
       {children}
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent
-          className="w-full gap-0 pb-[env(safe-area-inset-bottom)] sm:max-w-none md:max-w-[30rem]"
+          data-low={isLow || undefined}
+          style={style}
+          className="group/chat w-full gap-0 pb-[env(safe-area-inset-bottom)] sm:max-w-none md:max-w-[30rem]"
           onInteractOutside={(event) => {
             if (event.target instanceof Element && event.target.closest("[data-sonner-toaster]")) event.preventDefault();
           }}
@@ -100,38 +121,46 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
               <SheetTitle>{name}</SheetTitle>
               <SheetDescription>Usa o Claude, da Anthropic.</SheetDescription>
             </div>
-            {shown === null && (assistant?.accepted || assistant?.has_conversations) && (
-              <Button variant="ghost" className="-mt-2 size-11" aria-label="Conversas" onClick={() => setConversation("")}>
-                <History aria-hidden />
-              </Button>
-            )}
+            <div className="-mt-2 flex">
+              {shown === null && (assistant?.accepted || assistant?.has_conversations) && (
+                <Button variant="ghost" className="size-11" aria-label="Conversas" onClick={() => setConversation("")}>
+                  <History aria-hidden />
+                </Button>
+              )}
+              {canAsk && (shown !== null || chat.turns.length > 0 || chat.conversationId !== null) && (
+                <Button variant="ghost" className="size-11" aria-label="Nova conversa" onClick={startNew}>
+                  <SquarePen aria-hidden />
+                </Button>
+              )}
+            </div>
           </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-6">
-            {!assistant ? null : shown === null && !assistant.accepted ? (
-              <FirstUse outdated={assistant.text_version !== assistantTextVersion} onSamePage={onSamePage} />
-            ) : shown ? (
-              <>
-                <BackButton onClick={() => setConversation("")} />
-                <ConversationView id={shown} notice={{ assistant, onSamePage, onReadText: showChat }} />
-              </>
-            ) : shown === "" ? (
-              <>
-                {isOn && <BackButton onClick={showChat} />}
-                <ConversationList
-                  notice={{ assistant, onSamePage, onReadText: showChat }}
-                  onOpen={setConversation}
-                />
-              </>
-            ) : (
-              <div ref={focusOnMount} tabIndex={-1}>
-                <EmptyState
-                  icon={Sparkles}
-                  title="Disponível em breve"
-                  description="Esta área ainda está em construção. Ela aparecerá aqui assim que estiver pronta."
-                />
-              </div>
-            )}
-          </div>
+          {assistant && shown === null && (!isOn || canAsk) ? (
+            <ChatView key={chat.turn} chat={chat} assistant={assistant} onSamePage={() => setOpen(false)} onNew={startNew} />
+          ) : (
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-6">
+              {!assistant ? null : shown === null ? (
+                <FirstUse outdated={assistant.text_version !== assistantTextVersion} onSamePage={onSamePage} />
+              ) : shown ? (
+                <>
+                  <BackButton onClick={() => setConversation("")} />
+                  <ConversationView id={shown} notice={{ assistant, onSamePage: () => setOpen(false), onReadText: showChat }} />
+                </>
+              ) : (
+                <>
+                  {isOn && <BackButton onClick={showChat} />}
+                  <ConversationList
+                    notice={{ assistant, onSamePage, onReadText: showChat }}
+                    currentId={chat.conversationId}
+                    onOpen={openConversation}
+                    onErased={(id) => {
+                      if (id === chat.conversationId) chat.open(null);
+                    }}
+                    onNew={startNew}
+                  />
+                </>
+              )}
+            </div>
+          )}
         </SheetContent>
       </Sheet>
     </OpenerContext>

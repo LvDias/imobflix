@@ -124,14 +124,19 @@ export function TermsChanged({ dirty }: { dirty: boolean }) {
 // without the notice, or something typed in a page that is hidden.
 export function TermsPageNotice() {
   const { outdated, isSaid } = useContext(TermsContext);
+  const shown = outdated && !isSaid;
   return (
     // On a low screen it would cover the page: there it stays on top, without following. globals.css keeps the focus out of it.
     <div
       aria-live="polite"
       data-terms-notice
-      className="mb-4 bg-background empty:sr-only [@media(min-height:600px)]:sticky [@media(min-height:600px)]:top-14 [@media(min-height:600px)]:z-30 lg:[@media(min-height:600px)]:top-0"
+      className={
+        shown
+          ? "mb-4 bg-background [@media(min-height:600px)]:sticky [@media(min-height:600px)]:top-14 [@media(min-height:600px)]:z-30 lg:[@media(min-height:600px)]:top-0"
+          : "sr-only"
+      }
     >
-      {outdated && !isSaid && <Waiting purpose="continuar" />}
+      {shown && <Waiting purpose="continuar" />}
     </div>
   );
 }

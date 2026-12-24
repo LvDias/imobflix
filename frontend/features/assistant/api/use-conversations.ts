@@ -3,9 +3,10 @@ import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
 export type Conversation = components["schemas"]["ConversationDto"];
+export type Message = components["schemas"]["ConversationMessageDto"];
 
-const conversationsKey = ["assistant-conversations"];
-const conversationKey = (id: string) => ["assistant-conversation", id];
+export const conversationsKey = ["assistant-conversations"];
+export const conversationKey = (id: string | null) => ["assistant-conversation", id];
 
 export function useConversations(enabled = true) {
   return useInfiniteQuery({
@@ -26,14 +27,15 @@ export function useConversations(enabled = true) {
   });
 }
 
-export function useConversation(id: string) {
+export function useConversation(id: string | null) {
   return useQuery({
     queryKey: conversationKey(id),
+    enabled: id !== null,
     // What was read is not kept: the person may lose the access to it before opening it again.
     gcTime: 0,
     queryFn: async ({ signal }) => {
       const { data, error, response } = await api.GET("/api/assistant/conversations/{id}", {
-        params: { path: { id } },
+        params: { path: { id: id ?? "" } },
         signal,
       });
       if (response.status === 404) return null;

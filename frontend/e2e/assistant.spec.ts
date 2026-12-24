@@ -38,6 +38,7 @@ async function serve(page: Page, given: Partial<Assistant> = {}) {
   return api;
 }
 
+const plain = { has_outside_contact: false, is_interrupted: false, links: [] };
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).filter({ visible: true });
 const shot = (page: Page, name: string, fullPage = true) =>
   process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage }) : undefined;
@@ -72,7 +73,7 @@ for (const width of [360, 1280]) {
       await expectAccessible(page, width);
       await shot(page, `aviso-${at}`, false);
       await button(page, "Continuar").click();
-      await expect(page.getByText("Disponível em breve")).toBeVisible();
+      await expect(page.getByText("Como posso ajudar?")).toBeVisible();
       await expectAccessible(page, width);
       expect(api.sent).toEqual([{ enabled: true, text_version: 1 }, { text_version: 1 }]);
     });
@@ -142,8 +143,8 @@ for (const width of [360, 1280]) {
         route.fulfill({ json: { data: [closed, lost], meta: { page: 1, per_page: 20, total: 2 } } }),
       );
       const messages = [
-        { id: "1", author: "person", text: "Quanto gastei?", created_at: at },
-        { id: "2", author: "assistant", text: `Total: ${"1234567890".repeat(12)}`, created_at: at },
+        { ...plain, id: "1", author: "person", text: "Quanto gastei?", created_at: at, answer_to: null },
+        { ...plain, id: "2", author: "assistant", text: `Total: ${"1234567890".repeat(12)}`, created_at: at, answer_to: "1" },
       ];
       await page.route("**/api/assistant/conversations/fechada", (route) =>
         route.fulfill({ json: { data: { ...closed, messages } } }),
@@ -164,3 +165,93 @@ for (const width of [360, 1280]) {
     });
   }
 }
+
+const at = "2026-12-23T17:05:00Z";
+const question = { ...plain, id: "p1", author: "person", text: "Quem ligar hoje? Meu CPF é [CPF oculto]", created_at: at, answer_to: null };
+const answer = {
+  ...plain,
+  id: "r1",
+  author: "assistant",
+  text: `Ligue para **Bia**.\n\n| Cliente | Telefone | Observação |\n|---|---|---|\n| Bia Exemplo | 11912345678 | ${"palavra ".repeat(12)}|\n\n- um\n- dois\n\nhttps://exemplo.com ${"x".repeat(90)}`,
+  created_at: at,
+  answer_to: "p1",
+  has_outside_contact: true,
+  links: [{ href: "/clientes", label: "Ver em Clientes" }],
+};
+
+async function serveChat(page: Page, lines: object[]) {
+  await serve(page, { status: "on", accepted: true, can_manage: false });
+  const stored = { id: "conversa", status: "open", read_only_reason: null, created_at: at, last_message_at: at };
+  const messages: object[] = [];
+  await page.route("**/api/assistant/conversations/conversa", (route) =>
+    route.fulfill({ json: { data: { ...stored, messages } } }),
+  );
+  await page.route("**/api/assistant/messages", (route) => {
+    messages.push(question);
+    if (lines.some((line) => "answer" in line)) messages.push(answer);
+    const body = lines.map((line) => `${JSON.stringify(line)}\n`).join("");
+    return route.fulfill({ contentType: "application/x-ndjson", body });
+  });
+}
+const started = { type: "started", conversation_id: "conversa", question };
+const done = { type: "done", answer, is_stored: true };
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`asking has no axe violations at ${width}-${colorScheme}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await serveChat(page, [started, { type: "lines", text: "Ligue" }, done]);
+      await page.goto("/");
+      await button(page, "Ajuda com IA").click();
+      const field = page.getByRole("textbox", { name: "Sua pergunta" });
+      await expect(field).toBeFocused();
+      await expectAccessible(page, width);
+      await button(page, "Enviar").click();
+      await expect(page.getByText("Escreva a sua pergunta.")).toBeVisible();
+      await expectAccessible(page, width);
+      await field.pressSequentially("Quem ligar hoje?");
+      await field.press("Enter");
+      const list = page.getByRole("region", { name: "Conversa", exact: true });
+      await expect(list.getByRole("region", { name: "Tabela: Cliente, Telefone, Observação" })).toBeVisible();
+      await expect(list.getByRole("link")).toHaveText(["Ver em Clientes"]);
+      await expect(list.getByText("Escondemos um número que parece CPF ou CNPJ.")).toBeVisible();
+      await expect(field).toBeFocused();
+      expect(await list.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      await expectAccessible(page, width);
+      await shot(page, `resposta-${width}-${colorScheme}`, false);
+    });
+  }
+}
+
+test("an answer that was cut offers to try again", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await serveChat(page, [started, { type: "lines", text: "Só o começo.\n" }]);
+  await page.goto("/");
+  await button(page, "Ajuda com IA").click();
+  await page.getByRole("textbox", { name: "Sua pergunta" }).fill("Quem ligar hoje?");
+  await button(page, "Enviar").click();
+  await expect(page.getByText("A resposta parou no meio. Tente de novo.")).toBeVisible();
+  await expect(page.getByText("Só o começo.")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Sua pergunta" })).toHaveValue("Quem ligar hoje?");
+  await expectAccessible(page, 360);
+});
+
+test("on a low screen the whole sheet scrolls, and Enviar stays in reach", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 256 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await serveChat(page, [started, done]);
+  await page.goto("/");
+  await button(page, "Ajuda com IA").click();
+  const field = page.getByRole("textbox", { name: "Sua pergunta" });
+  await expect(field).toBeFocused();
+  await expect(button(page, "Enviar")).toBeInViewport({ ratio: 1 });
+  await field.fill("Quem ligar hoje?");
+  await button(page, "Enviar").click();
+  const link = page.getByRole("link", { name: "Ver em Clientes" });
+  await link.scrollIntoViewIfNeeded();
+  await expect(link).toBeInViewport({ ratio: 1 });
+  await expect(button(page, "Enviar")).toBeInViewport({ ratio: 1 });
+  await expectAccessible(page, 320);
+});

@@ -106,3 +106,21 @@ it("leaves no message of a conversation on the page that stopped", async () => {
   await switchInAnotherTab();
   expect(document.body).not.toHaveTextContent("Quem ligar hoje");
 });
+
+it("keeps the question being typed on the page that stopped, and never the messages", async () => {
+  status = "on";
+  server.use(
+    http.get("*/api/assistant", () =>
+      HttpResponse.json({ data: { status, text_version: 1, accepted: true, can_manage: false, has_conversations: true } }),
+    ),
+  );
+  await openPage();
+  await userEvent.click((await screen.findAllByRole("button", { name: "Ajuda com IA" }))[0]);
+  await userEvent.click(await screen.findByRole("button", { name: "Conversas" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Conversa de 23/12/2026 14:05" }));
+  expect(await screen.findByText(/Quem ligar hoje/)).toBeInTheDocument();
+  await userEvent.type(screen.getByRole("textbox", { name: "Sua pergunta" }), "minha pergunta");
+  const stopped = await switchInAnotherTab();
+  expect(document.body).not.toHaveTextContent("Quem ligar hoje");
+  expect(stopped.querySelector("textarea")).toHaveValue("minha pergunta");
+});

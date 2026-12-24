@@ -281,5 +281,5 @@ it("has the conversations one step away while the chat is on", async () => {
   await press("Conversas");
   expect(await screen.findByRole("heading", { name: "Suas conversas" })).toHaveFocus();
   await press("Voltar");
-  expect(await screen.findByText("Disponível em breve")).toBeInTheDocument();
+  expect(await screen.findByText("Como posso ajudar?")).toBeInTheDocument();
 });

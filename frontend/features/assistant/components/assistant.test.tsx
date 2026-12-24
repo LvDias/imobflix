@@ -168,12 +168,12 @@ describe("the entry", () => {
 
     await userEvent.click(entry);
     await userEvent.click(await button("Continuar"));
-    expect(await screen.findByText("Disponível em breve")).toBeInTheDocument();
+    expect(await screen.findByText("Como posso ajudar?")).toBeInTheDocument();
     expect(sent).toEqual([{ text_version: 1 }]);
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(entry).toHaveFocus());
     await userEvent.click(entry);
-    expect(await screen.findByText("Disponível em breve")).toBeInTheDocument();
+    expect(await screen.findByText("Como posso ajudar?")).toBeInTheDocument();
     expect(screen.queryByText("Antes de começar")).not.toBeInTheDocument();
   });
 
