@@ -189,6 +189,8 @@ Before pressing **Deploy** the first time with the memory limits, and before rai
 
 Postgres and RustFS have no limit on purpose: stopped in the middle of their work, they do more harm than using more memory.
 
+If a container stops several times within 10 seconds of starting, Docker waits longer each time before starting it again.
+
 On the server, with only `<project>` changed (`next-deploy.md`, top):
 
 ```
