@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{
     AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, MergeResult,
-    PrivacyRepository, RemovedContact, SharedDeal,
+    PrivacyRepository, RemovedContact, SamePerson, SharedDeal,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::Contact;
@@ -144,6 +144,15 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
             property_title: None,
             is_removed: false,
         }])
+    }
+
+    async fn list_same_person(
+        &self,
+        scope: Scope,
+        id: Uuid,
+    ) -> Result<Vec<SamePerson>, UseCaseError> {
+        self.require(scope.workspace_id(), id)?;
+        Ok(Vec::new())
     }
 
     async fn anonymize(
