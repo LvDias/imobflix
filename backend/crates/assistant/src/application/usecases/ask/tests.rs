@@ -832,7 +832,7 @@ async fn a_reserve_that_was_not_sent_is_given_back() {
     assert!(scene.ask(None, "Quem é?").await.is_err());
     assert_eq!(scene.spend.charged(), [Some(0)]);
 
-    let first = Message::new(Author::Person, "Olá".into(), clock::now());
+    let first = Message::new(Author::Person, "Olá", clock::now());
     let id = scene.conversations.start(scene.writer, &first).await;
     *scene.session.left.lock().unwrap() = 1;
     *scene.conversations.is_anonymized.lock().unwrap() = true;
