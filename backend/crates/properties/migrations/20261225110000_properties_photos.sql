@@ -1,3 +1,5 @@
+SET LOCAL lock_timeout = '3s';
+
 ALTER TABLE properties.properties ADD COLUMN photos_version BIGINT NOT NULL DEFAULT 1 CHECK (photos_version > 0);
 
 CREATE TABLE properties.photos (
