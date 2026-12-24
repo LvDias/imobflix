@@ -125,3 +125,12 @@ export function useOwnershipWrites() {
     },
   };
 }
+
+// Unknown while the members load, and false if they fail: the API decides again.
+export function useBroughtBySomeoneElse(brokerId: string | null | undefined, enabled: boolean) {
+  const reader = useCurrentMember(enabled && Boolean(brokerId));
+  return {
+    ofSomeoneElse: Boolean(brokerId && reader.id && brokerId !== reader.id),
+    isPending: Boolean(brokerId) && reader.isPending,
+  };
+}

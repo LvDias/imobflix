@@ -490,6 +490,19 @@ describe("deals, timeline and removal", () => {
   });
 
   it.each([
+    ["someone else", "membro-caio", "Pedir para apagar"],
+    ["the reader", "membro-ana", "Anonimizar"],
+  ])("points to the way of erasing a customer that %s brought", async (_, owner_id, action) => {
+    contact = { ...bia, origin: { owner_id, ownership: "broker", changed_by_others: [], repeated: [] } };
+    open([...broker, "customer:manage"]);
+    await press("Remover cliente");
+    const question = await screen.findByRole("alertdialog", { name: "Remover Bia Inventada?" });
+    await waitFor(() =>
+      expect(question).toHaveAccessibleDescription(new RegExp(`use ${action}, aqui na ficha ou depois em Clientes removidos`)),
+    );
+  });
+
+  it.each([
     "Este cliente tem negócios ou arquivos e não pode ser removido.",
     "Este cliente foi trazido por outra pessoa. Só ela pode remover.",
   ])("explains a refused removal with the reason of the API, and leaves after one that worked: %s", async (reason) => {

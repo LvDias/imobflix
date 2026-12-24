@@ -3,7 +3,7 @@
 import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { useErasures } from "@/features/customers/shared/api/use-erasures";
-import { useCurrentMember } from "@/features/customers/shared/api/use-members";
+import { useBroughtBySomeoneElse } from "@/features/customers/shared/api/use-ownership";
 import { AskErasureSheet } from "@/features/customers/shared/components/ask-erasure-sheet";
 import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import type { PrivacyActionsType } from "@/features/customers/shared/components/privacy-slots";
@@ -25,9 +25,8 @@ export const PrivacyActions: PrivacyActionsType = ({ contact, mergeWith, onMerge
   const canManage = useCanManagePrivacy();
   const canExport = useCanSeeDocuments() && canManage;
   const brokerId = contact.origin?.owner_id;
-  const reader = useCurrentMember(canManage && Boolean(brokerId));
   // If the members fail, Anonimizar stays: the API refuses it for the customer of someone else, and the sheet then offers the request.
-  const ofSomeoneElse = Boolean(brokerId && reader.id && brokerId !== reader.id);
+  const { ofSomeoneElse, isPending } = useBroughtBySomeoneElse(brokerId, canManage);
   const { data: openRequests } = useErasures({ contact_id: contact.id, status: "open" });
   const isAsked = openRequests?.data.some(({ block, document_id }) => !block && !document_id);
 
@@ -72,7 +71,7 @@ export const PrivacyActions: PrivacyActionsType = ({ contact, mergeWith, onMerge
           Pedir para apagar
         </Button>
       )}
-      {canManage && !ofSomeoneElse && !(brokerId && reader.isPending) && (
+      {canManage && !ofSomeoneElse && !isPending && (
         <Button
           variant="outline"
           className={`${buttonClass} text-destructive`}

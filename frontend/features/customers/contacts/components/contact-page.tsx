@@ -13,7 +13,7 @@ import { FormAlert } from "@/components/shared/form-alert";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
-import { useCanMerge, useIsInAgency } from "@/features/customers/shared/api/use-ownership";
+import { useBroughtBySomeoneElse, useCanMerge, useIsInAgency } from "@/features/customers/shared/api/use-ownership";
 import { ActivitySheet } from "@/features/customers/shared/components/activity-sheet";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { AskErasureProvider } from "@/features/customers/shared/components/ask-erasure";
@@ -204,6 +204,7 @@ function Privacy({
   const [failure, setFailure] = useState<Error>();
   const { remove } = useContactWrites();
   const canManage = useCanManagePrivacy();
+  const { ofSomeoneElse } = useBroughtBySomeoneElse(contact.origin?.owner_id, canManage);
 
   async function confirmRemoval() {
     setFailure(undefined);
@@ -236,7 +237,7 @@ function Privacy({
         title={`Remover ${contact.name}?`}
         description={`O cadastro sai das listas, mas os dados continuam guardados. ${
           canManage
-            ? "Para apagar de vez, use Anonimizar, aqui na ficha ou depois em Clientes removidos."
+            ? `Para apagar de vez, use ${ofSomeoneElse ? "Pedir para apagar" : "Anonimizar"}, aqui na ficha ou depois em Clientes removidos.`
             : "Só o titular e os administradores podem apagar de vez."
         }`}
         confirmLabel="Remover"

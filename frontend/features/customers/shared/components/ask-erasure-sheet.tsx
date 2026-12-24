@@ -65,7 +65,7 @@ export function AskErasureSheet({ control, ...asked }: Asked & { control: SheetC
   return (
     <FormSheet title="Pedir para apagar dados" startsAtTitle {...sheet}>
       <Ask
-        key={JSON.stringify(asked.item?.target)}
+        key={JSON.stringify([asked.contact.id, asked.item?.target])}
         {...asked}
         onDone={(id) => {
           if (!asked.isRemoved) landOn(() => document.getElementById(erasureHeadingId(id)));
@@ -73,6 +73,20 @@ export function AskErasureSheet({ control, ...asked }: Asked & { control: SheetC
         }}
       />
     </FormSheet>
+  );
+}
+
+function Notice({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-4 text-sm">
+      <h3 ref={focusOnMount} tabIndex={-1} className="text-base font-semibold">
+        {title}
+      </h3>
+      <p>{children}</p>
+      <SheetClose asChild>
+        <Button className="h-11 md:h-9">Entendi</Button>
+      </SheetClose>
+    </div>
   );
 }
 
@@ -84,18 +98,19 @@ function Ask(props: Asked & { onDone: (id: string) => void }) {
 
   if (retained) {
     return (
-      <div className="space-y-4 text-sm">
-        <h3 ref={focusOnMount} tabIndex={-1} className="text-base font-semibold">
-          Nada foi pedido
-        </h3>
-        <p>
-          Este cliente participou de um negócio fechado em {formatDay(retained.closed_on)}. Precisamos guardar estes
-          dados até {formatDay(retained.allowed_on)}.
-        </p>
-        <SheetClose asChild>
-          <Button className="h-11 md:h-9">Entendi</Button>
-        </SheetClose>
-      </div>
+      <Notice title="Nada foi pedido">
+        Este cliente participou de um negócio fechado em {formatDay(retained.closed_on)}. Precisamos guardar estes dados
+        até {formatDay(retained.allowed_on)}.
+      </Notice>
+    );
+  }
+  if (preview.error instanceof ApiError && preview.error.status === 404) {
+    return (
+      <Notice title="Não encontramos este cliente">
+        {props.isRemoved
+          ? "Os dados dele podem já ter sido apagados."
+          : "Ele pode ter sido removido ou unido a outro cadastro."}
+      </Notice>
     );
   }
   if (!preview.data) {

@@ -104,7 +104,7 @@ export function RemovedPage() {
         description={
           forbidden
             ? undefined
-            : "Eles saíram das listas, mas os dados continuam guardados até alguém anonimizar."
+            : "Eles saíram das listas, mas os dados continuam guardados até serem apagados de vez."
         }
         before={
           <Link
@@ -203,6 +203,14 @@ export function RemovedPage() {
                   aria-busy={query.isPlaceholderData}
                   className={cn("space-y-4 transition-opacity duration-150", query.isPlaceholderData && "opacity-60")}
                 >
+                  {people.some(({ takes_a_request }) => takes_a_request) && (
+                    <Link
+                      href="/clientes/apagamentos"
+                      className="inline-flex min-h-11 items-center text-sm text-primary underline md:min-h-0"
+                    >
+                      Ver pedidos para apagar dados
+                    </Link>
+                  )}
                   {wide ? <PeopleTable {...rows} /> : <PeopleCards {...rows} />}
                   {total > removedPerPage && (
                     <Pagination page={page} totalPages={totalPages} total={total} onPageChange={goTo} />
