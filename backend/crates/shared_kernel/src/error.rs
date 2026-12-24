@@ -53,6 +53,10 @@ pub enum UseCaseError {
     Refused(String),
     #[error("rate limited")]
     RateLimited { retry_after: Duration },
+    #[error("busy")]
+    Busy { retry_after: Duration },
+    #[error("the body took too long to arrive")]
+    BodyTooSlow,
     #[error("daily limit reached")]
     DailyLimitReached { retry_after: Duration },
     #[error("sending unavailable")]
@@ -120,6 +124,8 @@ impl UseCaseError {
                 retry_after: Some(_),
                 ..
             } => StatusCode::TOO_MANY_REQUESTS,
+            UseCaseError::Busy { .. } => StatusCode::SERVICE_UNAVAILABLE,
+            UseCaseError::BodyTooSlow => StatusCode::REQUEST_TIMEOUT,
             UseCaseError::ExternalService(_) => StatusCode::BAD_GATEWAY,
             UseCaseError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -128,6 +134,7 @@ impl UseCaseError {
     pub fn retry_after_seconds(&self) -> Option<i64> {
         match self {
             UseCaseError::RateLimited { retry_after }
+            | UseCaseError::Busy { retry_after }
             | UseCaseError::DailyLimitReached { retry_after }
             | UseCaseError::SendingUnavailable { retry_after }
             | UseCaseError::LimitReached {
@@ -224,6 +231,16 @@ impl UseCaseError {
             UseCaseError::RateLimited { .. } => (
                 "rate_limited",
                 "Muitas tentativas. Aguarde um pouco e tente de novo.".into(),
+                None,
+            ),
+            UseCaseError::Busy { .. } => (
+                "server_busy",
+                "Há muitos pedidos agora. Tente de novo em alguns instantes.".into(),
+                None,
+            ),
+            UseCaseError::BodyTooSlow => (
+                "body_too_slow",
+                "O envio demorou demais. Tente de novo com uma internet melhor.".into(),
                 None,
             ),
             UseCaseError::DailyLimitReached { .. } => (
@@ -426,6 +443,20 @@ mod tests {
                 429,
                 "rate_limited",
                 "Muitas tentativas. Aguarde um pouco e tente de novo.",
+            ),
+            (
+                UseCaseError::Busy {
+                    retry_after: Duration::SECOND,
+                },
+                503,
+                "server_busy",
+                "Há muitos pedidos agora. Tente de novo em alguns instantes.",
+            ),
+            (
+                UseCaseError::BodyTooSlow,
+                408,
+                "body_too_slow",
+                "O envio demorou demais. Tente de novo com uma internet melhor.",
             ),
             (
                 UseCaseError::DailyLimitReached {

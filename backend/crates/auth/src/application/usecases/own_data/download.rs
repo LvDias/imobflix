@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use shared_kernel::{SignedInUser, Storage, UseCaseError, clock};
 use time::OffsetDateTime;
+use tokio::time::timeout;
 
 use super::file::{self, Images, StoredImage};
 use super::held_until;
@@ -13,7 +14,7 @@ use crate::application::repositories::traits::{
 };
 use crate::application::two_factor_codes::TwoFactorCodes;
 use crate::enterprise::entities::{
-    PersonEvent, PersonEventKind, SecondFactor, StoredFile, TwoFactor, User,
+    PersonEvent, PersonEventKind, Profile, SecondFactor, StoredFile, TwoFactor, User,
 };
 use crate::enterprise::value_objects::{ProfileFile, RateLimit};
 
@@ -39,6 +40,7 @@ pub struct DownloadOwnDataUseCase {
     pub rate_limiter: Arc<RateLimiter>,
     pub copies_per_user: RateLimit,
     pub slots: Arc<CopySlots>,
+    pub images_within: std::time::Duration,
 }
 
 impl DownloadOwnDataUseCase {
@@ -136,10 +138,9 @@ impl DownloadOwnDataUseCase {
         let data = self.own_data_repository.read(user.id(), now).await?;
         let profile = self.profile_repository.find_by_user_id(user.id()).await?;
         let (data, profile) = data.zip(profile).ok_or(UseCaseError::Unauthorized)?;
-        let images = Images {
-            photo: self.image(profile.file(ProfileFile::Photo)).await?,
-            creci_card: self.image(profile.file(ProfileFile::CreciCard)).await?,
-        };
+        let images = timeout(self.images_within, self.images(&profile))
+            .await
+            .map_err(|_| UseCaseError::ExternalService("the images took too long".into()))??;
         let archive = file::build(&data, &profile, images, signed_in.session_id, now)?;
 
         let mut kinds = vec![PersonEventKind::DataDownloaded];
@@ -157,6 +158,13 @@ impl DownloadOwnDataUseCase {
             })
             .await?;
         Ok(recorded.then_some(archive))
+    }
+
+    async fn images(&self, profile: &Profile) -> Result<Images, UseCaseError> {
+        Ok(Images {
+            photo: self.image(profile.file(ProfileFile::Photo)).await?,
+            creci_card: self.image(profile.file(ProfileFile::CreciCard)).await?,
+        })
     }
 
     async fn image(&self, stored: Option<&StoredFile>) -> Result<StoredImage, UseCaseError> {

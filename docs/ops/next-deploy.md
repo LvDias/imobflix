@@ -14,26 +14,30 @@ Deploy the latest `main`, with its CI green. The API and the screens go out toge
 docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep imobflix
 ```
 
+`<postgres container>` is always the one of the service `imobflix-postgres`. The other Postgres, of `imobflix-evolution-postgres`, belongs to the WhatsApp: no step here uses it.
+
 ## What changes
 
 Compared with `07fa991c`. From an older version there is more: read the PRs in between.
 
 | Subject | What to do |
 |---|---|
-| Variables | None to add, none renamed. Leave `AGENCY_CREATION_ENABLED` out, so that agencies stay off, `TERMS_VERSIONS`, so that nobody is asked to accept new terms and because the site has only the text of version 0.1, and nobody could sign up under another, the three `DEPARTURE_…`, so that nothing of a departure is copied or erased, `PROPERTIES_ENABLED`, so that Imóveis stays off, `PERSON_EVENT_RETENTION_DAYS` too, so that nothing is erased, `ANTHROPIC_API_KEY` and the five `ASSISTANT_…`, so that the chat stays off, and the six `FILE_UPLOAD*` and the three `PROPERTY_PHOTOS_*`, which have defaults (`deploy.md`, section 2) |
+| Variables | None to add, none renamed. Leave `AGENCY_CREATION_ENABLED` out, so that agencies stay off, `TERMS_VERSIONS`, so that nobody is asked to accept new terms and because the site has only the text of version 0.1, and nobody could sign up under another, the three `DEPARTURE_…`, so that nothing of a departure is copied or erased, `PROPERTIES_ENABLED`, so that Imóveis stays off, `PERSON_EVENT_RETENTION_DAYS` too, so that nothing is erased, `ANTHROPIC_API_KEY` and the five `ASSISTANT_…`, so that the chat stays off, the six `FILE_UPLOAD*` and the three `PROPERTY_PHOTOS_*`, which have defaults, and the three `…_MEMORY_LIMIT`, which have defaults too (`deploy.md`, section 2) |
+| Memory | The API, the site and Caddy have a limit from now on. **The server must have room for them:** step 6 of part 1 |
 | Sign-ups | **Without `SIGN_UP_OPEN`, sign-ups are open:** anyone who finds the site can create an account. To close them, set `SIGN_UP_OPEN=false` before pressing **Deploy**: then only whoever opens an invitation sent to that same e-mail can sign up. To open again, remove the variable and deploy. Luan decides which one before the deploy |
 | Service names | `imobflix-<name>`, the same as in `07fa991c`. Only a version from before #42 has others: step 5 of part 1 |
 | Migrations | 38, in four modules: the chat (8), the person (4: the terms each one accepted, was told of or dismissed, and "Baixar meus dados"), customers (21: what holds a deal, requests to change who brought a customer, requests to erase, their notices, the privacy notice of the site forms, the property linked to a deal, and the departure of a broker, with what is held, the package and the arrival) and properties (5: the property, its owners, the registry number, what an erasure leaves, and the photos). They change no existing data. `imobflix-migrate` applies them alone |
 | What stays off | The departure of a broker, which only exists in an agency (`AGENCY_CREATION_ENABLED`); its package and the arrival (`DEPARTURE_PACKAGES_ENABLED`) and the terms that erase (`DEPARTURE_WAIT_TERM_ENABLED`, `DEPARTURE_ORIGINALS_TERM_ENABLED`). Imóveis, with the photos (`PROPERTIES_ENABLED`): **the item Imóveis, which shows in the menu today, goes away**. The chat (`ANTHROPIC_API_KEY`). What each one needs before it is turned on is in `deploy.md`, section 2 |
-| What comes on | "Baixar meus dados", in Configurações → Segurança, which has no variable. After the deploy, download the file with a test account and see that the e-mail about it arrives |
+| What comes on | "Baixar meus dados", in Configurações → Segurança, which has no variable. Check 12 of step 8 |
 | Volumes | The same four |
 | Containers | **All of them are created again, once**, because the limit of the logs changed, the one of the WhatsApp (Evolution) included. Both Postgres also start with `init: true` from now on. The volumes and the data stay |
-| Time down | About 30 seconds in the rehearsal, with little data and the images ready. EasyPanel builds them first, for some minutes, which was not rehearsed there. In the first seconds an error 500 may show up: the old API is still up and the database is not |
+| Time down | About 30 seconds, or up to some 3 minutes if a table is busy. The 30 seconds are from the rehearsal, with little data and the images ready. EasyPanel builds them first, for some minutes, which was not rehearsed there. In the first seconds an error 500 may show up: the old API is still up and the database is not |
 | Jobs | Inside the API, nothing to schedule: cleanups, and the charge reminder e-mails, which go out through Resend |
 | Site forms | `POST /api/public/lead-forms/<key>/leads` is public, on the same domain. CORS is answered by the API, only to the sites listed in each form: do not add CORS in EasyPanel |
 | Notice in the site form | Publish only a commit that has both the API and the screen of L1 (`docs/delivery/decisions.md`). With the API alone, the proof of consent is wrong and cannot be corrected |
-| Forms that already exist | They go on receiving, but **without the privacy notice**, until someone includes it and pastes the code in the site again: step 8 of part 1 |
-| Upload | Caddy now accepts 21 MB, for files of up to 20 MB. If another proxy in front has a limit, it must be at least that |
+| Forms that already exist | They go on receiving, but **without the privacy notice**, until someone includes it and pastes the code in the site again: step 9 of part 1 |
+| Upload | Caddy now accepts 21 MB, for files of up to 20 MB, and gives 150 seconds for one to arrive. If another proxy in front has a limit, it must be at least that |
+| Site | The pages answer only GET and HEAD. A form sent before its page was ready opens the same page again, and any other method gets 405; the API stays as it was |
 
 **Never go back to before the version that knows the channel `assistant`** once the chat has written to the audit: the older API does not know that channel, and the Auditoria screen of the account stops opening. **Turn the chat on (`ANTHROPIC_API_KEY` and the five `ASSISTANT_…`) only in a deploy after the one of the new version**, once that one is on the air and checked. `07fa991c` and `3c6f6deb` know the channel. `9bbec372` does not: going back to it with a record of the chat, also through `restore-after-changes.md`, which keeps the audit, breaks the Auditoria page with an error 500.
 
@@ -42,9 +46,17 @@ Compared with `07fa991c`. From an older version there is more: read the PRs in b
 ## 1. Update what is on the air
 
 1. Write down the commit that is on the air (top of this page), and `<project>`.
-2. **Back up.** The version on the air may not have `deploy/backup.sh`, and `07fa991c` does not: take the file from the commit you are about to deploy. If the backup was never turned on, do steps 1 to 5 of "Turn it on", in `backup.md`, which start by choosing the storage. If it is on, run `./backup.sh`. Go on only after `backup finished`, and write down the ID of this copy, from `./backup.sh snapshots`.
+2. **Back up.** The version on the air may not have `deploy/backup.sh`, and `07fa991c` does not: take the file from the commit you are about to deploy, with step 2 of "Turn it on", in `backup.md`. If the backup was never turned on, do steps 1 to 6 of that section, which start by choosing the storage. Step 6 is the e-mail that tells when a backup fails: create its key before step 3, which asks for it. If the backup is already on, run `./backup.sh`. Go on only after `backup finished`, and write down the ID of this copy, from `./backup.sh snapshots`.
 
-   Only with nothing but test data may this step be skipped, and then there is no way back.
+   Only with nothing but test data may this step be skipped. Without a copy, if the new version fails and cannot be fixed, everything is lost: accounts, customers, finance, files and the WhatsApp connection. The only way is to start from zero, as in part 2. Before the first real customer, the backup is mandatory.
+
+   **Before skipping it, count the accounts of people,** because the sign-ups of the version on the air may be open:
+
+   ```
+   docker exec <postgres container> psql -U imobflix -d imobflix -At -c "SELECT count(*) FROM auth.users"
+   ```
+
+   The number must be the one of the accounts that the owner created. If it is larger, somebody from outside signed up, and the copy cannot be skipped. The same if somebody from outside sent a form of a site.
 3. In EasyPanel, the Compose service → Git source: the branch is `main`. Change it if it is another one. Decide `SIGN_UP_OPEN` now (table above).
 4. Domains: `app.example.com` → `imobflix-caddy`, port 80; `files.example.com` → `imobflix-caddy`, port 9000.
 5. On the server, list only the containers of this project:
@@ -53,8 +65,9 @@ Compared with `07fa991c`. From an older version there is more: read the PRs in b
    docker ps --filter label=com.docker.compose.project=<project> --format '{{.Names}}  {{.Label "com.docker.compose.service"}}'
    ```
 
-   The second column must start with `imobflix-` on every line. If one does not, it is from before #42: stop the service in EasyPanel and repeat the command until the list is empty, with `docker stop <name>` for what is left. Two Postgres on the same volume can corrupt the database.
-6. **Right before Deploy, one question to the database.** Copy and paste, with only the name of the container changed:
+   The second column, the name of the service, must start with `imobflix-` on every line, as in `<project>-imobflix-api-1  imobflix-api`. The first one starts with `<project>`: that is normal. If a service does not, it is from before #42: stop the service in EasyPanel and repeat the command until the list is empty, with `docker stop <name>` for what is left. Two Postgres on the same volume can corrupt the database.
+6. **The memory of the server.** Do "Memory of the server", in `deploy.md`. If `room` is below the sum, do not press Deploy: ask for help.
+7. **Right before Deploy, one question to the database.** Copy and paste, with only the name of the container changed:
 
    ```
    docker exec <postgres container> psql -U imobflix -d imobflix -At -c "SELECT CASE WHEN to_regclass('customers.departure_deals') IS NULL THEN '0' ELSE (xpath('//n/text()', query_to_xml('SELECT count(*) AS n FROM customers.departure_deals WHERE status = ''held'' AND held_until IS NULL', false, false, '')))[1]::text END"
@@ -62,11 +75,12 @@ Compared with `07fa991c`. From an older version there is more: read the PRs in b
 
    **It must answer `0`.** It counts the deals held after a broker left that have no term: one of the new migrations refuses them. It also answers `0` when the version on the air does not have that table yet. **With any other number, or an `ERROR`, do not press Deploy: stop and ask for help.** The site goes on working as it is.
 
-   **Two more conditions.** The backup of step 2 has **finished**: never deploy while the database is being copied. And nobody is using the site. In both cases a migration may find a table busy and stop.
+   **Two more conditions.** The backup of step 2, if it was not skipped, has **finished**: never deploy while the database is being copied. And nobody is using the site. In both cases a migration may find a table busy, which keeps the site down for longer or stops the update.
 
-   Then press **Deploy**. The site is down for about 30 seconds after the images are built. `imobflix-migrate` and `imobflix-rustfs-key` stop with exit code 0: that is normal.
-7. Check, in this order:
-   0. Postgres came back whole. The first command answers `docker-init`, and the second shows nothing:
+   Then press **Deploy**. The site is down for about 30 seconds after the images are built, or up to some 3 minutes if a table is busy: the update tries again by itself for up to 2 minutes, with the site down, and the log shows one line for each attempt. **While the log shows `attempt N: a table is busy`, nobody presses Deploy again.** `imobflix-migrate` and `imobflix-rustfs-key` stop with exit code 0: that is normal.
+8. Check, in this order:
+   0. **First, check 6 of section 4 of `deploy.md`:** the API sees the real address of each visitor, tried from two networks. **If it fails, fix it before any real customer.** Repeat it after every update of EasyPanel.
+   1. Postgres came back whole. The first command answers `docker-init`, and the second shows nothing:
 
       ```
       docker exec <postgres container> cat /proc/1/comm
@@ -74,17 +88,19 @@ Compared with `07fa991c`. From an older version there is more: read the PRs in b
       ```
 
       If the first one answers `postgres`, the container was not created again: press **Deploy** once more. The data itself is checked by signing in with the old account, below.
-   1. `curl -s -o /dev/null -w '%{http_code}\n' https://app.example.com/api/health` answers 200, and the rest of section 4 of `deploy.md` passes.
-   2. Reload any tab that was open. A tab from `07fa991c` goes on saving as it was. One from a version before the active account says "Atualize a página para continuar." when saving.
-   3. Sign in with the account that already existed.
-   4. **Clientes**: create an invented customer, and open it.
-   5. **Financeiro**: create an entry, and see it in the list.
-   6. **Configurações → Formulários do site**: create a form for a site of yours, paste the code in a page of that site, and send it. The person appears in **Clientes**.
-   7. In that customer, attach a file of more than 11 MB and less than 20 MB, and open it.
-   8. What must be off is off: **Criar imobiliária** does not show in the menu of the account, **Imóveis** is no longer in the menu and `/imoveis` says "Página não encontrada", and there is no **Ajuda com IA**, the chat with Claude.
-   9. In a private window, `/cadastro` is open or closed, as decided in step 3.
-8. **Site forms from before this version.** In **Configurações → Formulários do site**, each one shows **Incluir o aviso de privacidade**. Press it, confirm, and paste the new code in the site, in the place of the old one. The old code goes on receiving meanwhile, without the notice. Each account does this for its own forms: tell the owners.
-9. If the Evolution instance was created before #42, its webhook still points to the old name `api`. Sending works, but the delivery status does not reach the log. Save as `webhook.json` the `webhook` part of the body in `deploy.md`, section 3, in the form `{"webhook": {…}}`, with the `url` of that section. `<instance>` is the value of `EVOLUTION_INSTANCE`. Run this and delete the file, which holds a key:
+   2. `curl -s -o /dev/null -w '%{http_code}\n' https://app.example.com/api/health` answers 200, and the rest of section 4 of `deploy.md` passes. With sign-ups closed, do its item 5 from an invitation: invite an e-mail of yours and sign up with it.
+   3. `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://app.example.com/entrar` answers 303, and the same with `-X PUT` answers 405.
+   4. Reload any tab that was open. A tab from `07fa991c` goes on saving as it was, and loads the new version by itself when it goes to another page. One from a version before the active account says "Atualize a página para continuar." when saving.
+   5. Sign in with the account that already existed.
+   6. **Clientes**: create an invented customer, and open it.
+   7. **Financeiro**: create an entry, and see it in the list.
+   8. **Configurações → Formulários do site**: create a form for a site of yours, paste the code in a page of that site, and send it. The person appears in **Clientes**.
+   9. In that customer, attach a file of more than 11 MB and less than 20 MB, and open it.
+   10. What must be off is off: **Criar imobiliária** does not show in the menu of the account, **Imóveis** is no longer in the menu and `/imoveis` says "Página não encontrada" (read the page: its code is 200, not 404), and there is no **Ajuda com IA**, the chat with Claude.
+   11. In a private window, `/cadastro` is open or closed, as decided in step 3.
+   12. **Configurações → Segurança**, with a test account: **Baixar meus dados** downloads the file, and the e-mail about it arrives.
+9. **Site forms from before this version.** In **Configurações → Formulários do site**, each one shows **Incluir o aviso de privacidade**. Press it, confirm, and paste the new code in the site, in the place of the old one. The old code goes on receiving meanwhile, without the notice. Each account does this for its own forms: tell the owners.
+10. If the Evolution instance was created before #42, its webhook still points to the old name `api`. Sending works, but the delivery status does not reach the log. Save as `webhook.json` the `webhook` part of the body in `deploy.md`, section 3, in the form `{"webhook": {…}}`, with the `url` of that section. `<instance>` is the value of `EVOLUTION_INSTANCE`. Run this and delete the file, which holds a key:
 
    ```
    docker exec -i <evolution container> sh -c 'wget -q -O - --header "apikey: $AUTHENTICATION_API_KEY" --header "Content-Type: application/json" --post-data "$(cat)" http://localhost:8080/webhook/set/<instance>' < webhook.json
@@ -92,7 +108,8 @@ Compared with `07fa991c`. From an older version there is more: read the PRs in b
 
 **If `imobflix-migrate` fails, the site stays down until a new deploy works.** The old API was already stopped, and the new one never starts. **Do not go back to the previous code:** it refuses the database (`VersionMissing`), because the migrations before the one that failed stay applied. The one that failed changes nothing, and no data is lost. Read its log, `docker logs <migrate container>`:
 
-- **`lock timeout`:** a table was busy. Press **Deploy** again, on the same version.
+- **`attempt N: a table is busy`, and still running:** wait. It tries again by itself for up to 2 minutes. Do not press **Deploy**.
+- **Stopped with `lock timeout`:** the table stayed busy. Only now press **Deploy** again, on the same version. It is not known whether EasyPanel cuts a service that takes 2 minutes: if it does, treat it as stopped with an error.
 - **Any other error:** do not try again. Save the log and ask for help.
 
 Rehearsed on 2026-12-24 with `docker compose` and invented data. How EasyPanel does it inside was not tested.
@@ -128,4 +145,4 @@ From then on, every update starts with a backup.
 
 - **Never as the first update of an environment that has real data from before the active account.** The version on the air must already have the active account, the screen that switches it and the rule of an agency: `imobflix-migrate` applied `20261223200000_agency_rule`, whose index takes over from the one that goes away.
 - Back up right before, and check the date of the file.
-- If `imobflix-migrate` stops with `lock timeout`, the table was busy: that migration changed nothing, but the ones before it stay applied. **The site stays down until a deploy works:** press **Deploy** again, on the same version. Do not go back to the previous code, which may refuse the database. With any other error, do not try again: save the log and ask for help.
+- With a table busy, `imobflix-migrate` tries again by itself for up to 2 minutes: while the log shows `attempt N: a table is busy`, do not press **Deploy**. If it stops with `lock timeout`, the table stayed busy: that migration changed nothing, but the ones before it stay applied. **The site stays down until a deploy works:** press **Deploy** again, on the same version. Do not go back to the previous code, which may refuse the database. With any other error, do not try again: save the log and ask for help.

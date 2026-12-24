@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 use sqlx::migrate::{MigrateError, Migrator};
 
 use super::*;
+use crate::migration::{PATIENCE, Patience, run};
 
 fn migrator(mut migrator: Migrator, schema: &str) -> Migrator {
     migrator.create_schema(schema.to_string());
@@ -12,6 +13,13 @@ fn migrator(mut migrator: Migrator, schema: &str) -> Migrator {
 
 fn auth_migrator() -> Migrator {
     migrator(sqlx::migrate!("../crates/auth/migrations"), "auth")
+}
+
+fn customers_migrator() -> Migrator {
+    migrator(
+        sqlx::migrate!("../crates/customers/migrations"),
+        "customers",
+    )
 }
 
 /// While a write of somebody else holds the tables, the migration stops soon and leaves nothing behind.
@@ -109,12 +117,97 @@ async fn the_copy_of_the_own_data_gives_up_on_a_busy_table(pool: PgPool) {
 
 #[sqlx::test(migrations = false)]
 async fn the_notice_of_the_site_form_gives_up_on_a_busy_table(pool: PgPool) {
-    let migrator = migrator(
-        sqlx::migrate!("../crates/customers/migrations"),
-        "customers",
-    );
+    let migrator = customers_migrator();
     let version = 20261224140000;
     let tables = "customers.lead_form_consents, customers.lead_submissions";
     let created = "lead_form_consents.notice";
     gives_up_on(&pool, "customers", migrator, version, tables, created).await;
+}
+
+/// It adds keys to `customers.departures`.
+const SETTLEMENTS: i64 = 20261226100700;
+
+/// The customers stop before `SETTLEMENTS`, and a write of somebody else holds the table it needs.
+async fn held_before_the_settlements(pool: &PgPool) -> sqlx::Transaction<'static, sqlx::Postgres> {
+    create_app_role(pool).await;
+    customers_migrator()
+        .run_to(SETTLEMENTS - 1, pool)
+        .await
+        .unwrap();
+    let mut busy = pool.begin().await.unwrap();
+    sqlx::raw_sql("LOCK TABLE customers.departures IN ROW EXCLUSIVE MODE")
+        .execute(&mut *busy)
+        .await
+        .unwrap();
+    busy
+}
+
+async fn settlements(pool: &PgPool) -> i64 {
+    state(pool, "customers", "departure_settlements").await.1
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_command_waits_for_a_table_that_is_busy_for_ten_seconds(pool: PgPool) {
+    let busy = held_before_the_settlements(&pool).await;
+    let release = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        busy.rollback().await.unwrap();
+    });
+
+    let started = Instant::now();
+    run(&pool.connect_options(), &PATIENCE).await.unwrap();
+
+    assert!(started.elapsed() >= Duration::from_secs(10));
+    release.await.unwrap();
+    assert_eq!(settlements(&pool).await, 1);
+    let can_read: bool = sqlx::query_scalar(
+        "SELECT has_table_privilege('imobflix_app', 'customers.departure_settlements', 'SELECT')",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(can_read);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_command_gives_up_on_a_table_that_stays_busy(pool: PgPool) {
+    let busy = held_before_the_settlements(&pool).await;
+    let patience = Patience {
+        wait: Duration::from_millis(100),
+        limit: Duration::from_secs(5),
+    };
+
+    let started = Instant::now();
+    let stopped = run(&pool.connect_options(), &patience).await.unwrap_err();
+
+    assert!(started.elapsed() >= patience.limit - patience.wait);
+    assert!(started.elapsed() < Duration::from_secs(20));
+    assert!(stopped.to_string().contains("lock timeout"), "{stopped}");
+    assert_eq!(settlements(&pool).await, 0);
+    busy.rollback().await.unwrap();
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_command_stops_at_once_on_any_other_error(pool: PgPool) {
+    held_before_the_settlements(&pool)
+        .await
+        .rollback()
+        .await
+        .unwrap();
+    sqlx::raw_sql("CREATE TABLE customers.departure_settlements ()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let patience = Patience {
+        wait: Duration::from_secs(60),
+        ..PATIENCE
+    };
+
+    let options = pool.connect_options();
+    let stopped = tokio::time::timeout(Duration::from_secs(30), run(&options, &patience))
+        .await
+        .expect("it waits to try again")
+        .unwrap_err();
+
+    assert!(stopped.to_string().contains("already exists"), "{stopped}");
 }

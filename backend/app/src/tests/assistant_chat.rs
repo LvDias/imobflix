@@ -533,6 +533,7 @@ fn web_of(pool: &PgPool, chat: Chat) -> Router {
         Some(chat),
         roomy(),
         limits,
+        BodyLimits::default(),
     ))
 }
 

@@ -3,7 +3,8 @@ use std::net::TcpStream;
 
 use axum::Extension;
 use axum::body::Bytes;
-use axum::routing::put;
+use axum::routing::{self, put};
+use futures_util::stream::pending;
 use tokio::sync::{Notify, Semaphore};
 
 use super::*;
@@ -11,6 +12,7 @@ use crate::uploads;
 
 const PHOTO: &str = "/api/profile/photo";
 const CRECI_CARD: &str = "/api/profile/creci-card";
+const STATEMENTS: &str = "/api/finance/books/{book_id}/statement-imports";
 const DOCUMENTS: &str = "/api/contact-documents?kind=cpf";
 pub(super) const JPG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0];
 
@@ -49,12 +51,10 @@ fn every_route_that_takes_a_file_has_the_limits() {
             }
         }
     }
-    let with_own_limit = ("POST", "/api/finance/books/{book_id}/statement-imports");
     let mut limited: Vec<(String, String)> = uploads::FILE_ROUTES
         .iter()
-        .map(|(method, path, _)| (*method, *path))
-        .chain([with_own_limit])
-        .map(|(method, path)| (method.to_string(), path.to_string()))
+        .filter(|(_, path, _)| *path != uploads::STATEMENT_CONFIRMATION)
+        .map(|(method, path, _)| (method.to_string(), path.to_string()))
         .collect();
     taking_files.sort();
     limited.sort();
@@ -247,4 +247,66 @@ async fn a_file_that_never_ends_gives_its_place_back_at_the_deadline(pool: PgPoo
     let saved = app.oneshot(whole).await.unwrap();
     assert_eq!(saved.status(), StatusCode::OK);
     server.abort();
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_statement_waits_for_its_place_with_the_other_files_and_does_not_count_in_the_day(
+    pool: PgPool,
+) {
+    migrate(&pool).await.unwrap();
+    let limiter = auth_context(
+        pool.clone(),
+        Arc::new(InMemoryEmailGateway::default()),
+        Arc::new(InMemoryWhatsAppGateway::default()),
+    )
+    .rate_limiter();
+    let limits = UploadLimits {
+        per_person_per_day: 1,
+        per_account_per_day: 2,
+        at_once_per_person: 1,
+        ..UploadLimits::default()
+    };
+    let api = Router::new()
+        .route(STATEMENTS, routing::post(async |_: Bytes| {}))
+        .route(PHOTO, put(async |_: Bytes| {}));
+    let limited = uploads::limit(api, limits, limiter);
+    let of_a_person = |permissions: Vec<String>| {
+        let actor = Actor::new(Uuid::now_v7(), Uuid::now_v7(), permissions, Channel::Web);
+        limited.clone().layer(Extension(actor))
+    };
+    let ana = of_a_person(vec!["finance:access".into()]);
+    let uri = STATEMENTS.replace("{book_id}", &Uuid::now_v7().to_string());
+    let send = async |app: &Router, method: &str, uri: &str, body: Body| {
+        let request = Request::builder().method(method).uri(uri);
+        let request = request.body(body).unwrap();
+        app.clone().oneshot(request).await.unwrap()
+    };
+    let without_end = || Body::from_stream(pending::<Result<Bytes, std::io::Error>>());
+
+    let reading = tokio::spawn({
+        let (ana, request) = (
+            ana.clone(),
+            Request::post(&uri).body(without_end()).unwrap(),
+        );
+        async move { ana.oneshot(request).await }
+    });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    for (method, uri) in [("POST", uri.as_str()), ("PUT", PHOTO)] {
+        let refused = send(&ana, method, uri, without_end()).await;
+        assert_eq!(refused.status(), StatusCode::TOO_MANY_REQUESTS, "{uri}");
+        assert_eq!(refused.headers()[header::RETRY_AFTER], "30");
+    }
+    let forbidden = send(&of_a_person(Vec::new()), "POST", &uri, without_end()).await;
+    assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+
+    reading.abort();
+    assert!(reading.await.unwrap_err().is_cancelled());
+    for _ in 0..3 {
+        let read = send(&ana, "POST", &uri, Body::from("abc")).await;
+        assert_eq!(read.status(), StatusCode::OK);
+    }
+    assert_eq!(
+        send(&ana, "PUT", PHOTO, Body::from("abc")).await.status(),
+        StatusCode::OK
+    );
 }

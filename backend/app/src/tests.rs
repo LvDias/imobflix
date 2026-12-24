@@ -26,6 +26,7 @@ use utoipa::OpenApi;
 use uuid::Uuid;
 
 use crate::assistant_chat::Chat;
+use crate::bodies::BodyLimits;
 use crate::charge_mailer::EmailChargeMailer;
 use crate::deal_properties::PropertiesOfDeals;
 use crate::finance_members::AuthFinanceMembers;
@@ -43,6 +44,7 @@ mod assistant_conversations;
 mod assistant_locks;
 mod assistant_reading;
 mod assistant_settings;
+mod bodies;
 mod busy_tables;
 mod closing_owners;
 mod commissions;
@@ -207,12 +209,21 @@ fn limited_router(
     whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
     upload_limits: UploadLimits,
 ) -> Router {
+    let auth = auth_context(pool.clone(), email_gateway, whatsapp_gateway);
+    router_with_limits(pool, auth, upload_limits, BodyLimits::default())
+}
+
+fn router_with_limits(
+    pool: PgPool,
+    auth: AuthContext,
+    upload_limits: UploadLimits,
+    body_limits: BodyLimits,
+) -> Router {
     // A failing test prints the reason behind each 500, which the answer hides.
     let _ = tracing_subscriber::fmt()
         .with_max_level(tracing::Level::ERROR)
         .with_test_writer()
         .try_init();
-    let auth = auth_context(pool.clone(), email_gateway, whatsapp_gateway);
     let customers = customers_context(&pool, &auth);
     http::router(
         pool,
@@ -221,6 +232,7 @@ fn limited_router(
         assistant_on(),
         roomy(),
         upload_limits,
+        body_limits,
     )
 }
 
@@ -1467,8 +1479,7 @@ async fn send(
     (cookies, serde_json::from_slice(&bytes).unwrap())
 }
 
-async fn app_role_pool(pool: &PgPool) -> PgPool {
-    migrate(pool).await.unwrap();
+async fn create_app_role(pool: &PgPool) {
     sqlx::raw_sql(
         "DO $$ BEGIN CREATE ROLE imobflix_app; \
          EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$",
@@ -1476,6 +1487,11 @@ async fn app_role_pool(pool: &PgPool) -> PgPool {
     .execute(pool)
     .await
     .unwrap();
+}
+
+async fn app_role_pool(pool: &PgPool) -> PgPool {
+    migrate(pool).await.unwrap();
+    create_app_role(pool).await;
     grant_app_role(pool).await.unwrap();
     let options = (*pool.connect_options())
         .clone()
