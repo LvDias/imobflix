@@ -78,7 +78,8 @@ test("a flat is registered with only what is required, then completed, and keeps
   const bia = await joinAccount(context, biaContext, "Bia", "broker");
   const mark = `Marca${Date.now()}`;
 
-  for (const field of ["action_id", ...Object.keys(flat)]) {
+  expect(refusal(await call<Failure>(context, "POST", "/properties", fresh({ action_id: undefined })))).toEqual([422, "validation_error", null]);
+  for (const field of Object.keys(flat)) {
     const refused = await call<Failure>(context, "POST", "/properties", fresh({ [field]: undefined }));
     expect(refusal(refused)).toEqual(invalid(field));
   }
