@@ -68,6 +68,7 @@ Every send reserves its highest cost in `assistant.model_calls` before it goes o
 | `done` | `answer` (a message), `is_stored` | replaces every line by `answer.text`, with links and warnings |
 | `error` | `code`, `message` | keeps the lines and shows the error; after `answer_refused` it erases them |
 
+- `answer_to` of a message is the id of its question, null in a question. Messages come in the order they were stored, so after two questions at the same time the screen puts each answer under its own.
 - A message is the one of `GET /assistant/conversations/{id}`: `links`, `has_outside_contact` and `is_interrupted` are stored, so it looks the same on returning.
 - A line that ends in a digit waits until the next one begins with something else, and each batch passes through `hide_numbers`. The whole text is filtered again for `done`, which is the correction.
 - `error.code`: `answer_refused`, `answer_cut`, `no_answer`, or the code of an ordinary error. A ceiling can also be reached halfway, between two steps. After `conflict` or `not_found`, read `GET /assistant` and the conversation again: the chat was turned off, the text changed or the conversation closed.

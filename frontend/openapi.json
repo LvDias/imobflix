@@ -20286,9 +20286,18 @@
           "created_at",
           "links",
           "has_outside_contact",
-          "is_interrupted"
+          "is_interrupted",
+          "answer_to"
         ],
         "properties": {
+          "answer_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The question of this answer. Two asked at the same time may come before either answer"
+          },
           "author": {
             "$ref": "#/components/schemas/MessageAuthorDto"
           },

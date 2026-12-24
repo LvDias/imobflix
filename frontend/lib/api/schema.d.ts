@@ -3510,6 +3510,11 @@ export interface components {
             meta: components["schemas"]["PageMeta"];
         };
         ConversationMessageDto: {
+            /**
+             * Format: uuid
+             * @description The question of this answer. Two asked at the same time may come before either answer
+             */
+            answer_to: string | null;
             author: components["schemas"]["MessageAuthorDto"];
             /** Format: date-time */
             created_at: string;

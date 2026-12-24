@@ -189,6 +189,10 @@ async fn an_answer_comes_by_lines_and_closing_it_keeps_what_was_shown(pool: PgPo
     assert_eq!(messages[0]["text"], "Pergunta inventada");
     assert_eq!(messages[1]["text"], events[2]["answer"]["text"]);
     assert_eq!(messages[1]["has_outside_contact"], true);
+    assert_eq!(messages[0]["answer_to"], Value::Null);
+    for answer in [&messages[1], &events[2]["answer"]] {
+        assert_eq!(answer["answer_to"], messages[0]["id"]);
+    }
 
     let hanging = model(true);
     let response = ask(hanging.clone(), "Pergunta parada").await.unwrap();
