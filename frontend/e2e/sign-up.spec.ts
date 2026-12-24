@@ -141,7 +141,7 @@ for (const width of [360, 1280]) {
     await page.goto("/cadastro");
     await fillSignUp(page);
     await submit(page);
-    const retry = page.getByRole("button", { name: "Tentar de novo" });
+    const retry = page.getByRole("button", { name: "Tentar novamente" });
     await expect(retry).toBeVisible();
     await expectAccessible(page, width);
 

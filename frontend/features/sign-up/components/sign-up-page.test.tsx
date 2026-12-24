@@ -236,7 +236,7 @@ describe("SignUpPage", () => {
     expect(bodies).toHaveLength(0);
 
     server.use(termsInForce(legalVersion.number));
-    await userEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
     await waitFor(() => expect(terms()).toHaveFocus());
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(terms()).toBeChecked();
@@ -249,7 +249,7 @@ describe("SignUpPage", () => {
   it("moves to the notice, not to the box, when the version read again is another one", async () => {
     server.use(http.get(urls.terms, () => fail(500)));
     renderPage(<SignUpPage />);
-    const retry = await screen.findByRole("button", { name: "Tentar de novo" });
+    const retry = await screen.findByRole("button", { name: "Tentar novamente" });
     server.use(termsInForce("9.9"));
     await userEvent.click(retry);
     const alert = await screen.findByText(/^Os termos mudaram/);
