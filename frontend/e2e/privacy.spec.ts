@@ -108,6 +108,7 @@ async function serve(context: BrowserContext, { retained = false, limited = fals
     const contact = people.get(id);
     if (!contact) return refuse(404, { code: "not_found" });
     if (!action) return route.fulfill({ json: { data: contact } });
+    if (action === "merge-comparison") return route.fulfill({ json: { data: { different: [] } } });
     if (action === "merge") {
       const body = request.postDataJSON();
       merges.push([id, body]);

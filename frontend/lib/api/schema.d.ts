@@ -436,6 +436,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contacts/{id}/merge-comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["compareContacts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts/{id}/ownership-review": {
         parameters: {
             query?: never;
@@ -4221,6 +4237,13 @@ export interface components {
         MemberResponse: {
             data: components["schemas"]["MemberDto"];
         };
+        /** @description different: what both have and is not equal, never the value nor its ending */
+        MergeComparisonDto: {
+            different: components["schemas"]["RevealableFieldDto"][];
+        };
+        MergeComparisonResponse: {
+            data: components["schemas"]["MergeComparisonDto"];
+        };
         /** @description The versions are the ones shown in the comparison */
         MergeContactsBody: {
             /** Format: uuid */
@@ -7616,6 +7639,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MergeContactsErrorBody"];
+                };
+            };
+        };
+    };
+    compareContacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeContactsBody"];
+            };
+        };
+        responses: {
+            /** @description Which documents of the two are different, for the comparison before the merge. Changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeComparisonResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No customer:manage, no customer:document or no workspace yet; in an agency, a broker compares only what they brought */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description One of them is not in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description One of them changed meanwhile: read both again; or refused, in an agency, for the same origins that refuse the merge */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field other_id: it is the same record */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

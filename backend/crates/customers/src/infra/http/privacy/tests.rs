@@ -2,13 +2,14 @@ use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use axum::{Extension, Router};
 use serde_json::{Value, json};
-use shared_kernel::{InMemoryStorage, Storage, clock};
+use shared_kernel::{Document, DocumentType, InMemoryStorage, Storage, clock};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::*;
 use crate::application::ports::fakes::{InMemoryLimits, InMemoryMemberDirectory};
 use crate::enterprise::entities::{Contact, ContactData};
+use crate::enterprise::value_objects::Rg;
 use crate::infra::database::contacts;
 use crate::test_support::{actor, encryption, full_contact_data, insert_contact, insert_deal};
 
@@ -88,6 +89,10 @@ async fn merged_exported_and_anonymized_over_http(pool: PgPool) {
     let body =
         |version: i64| json!({ "version": 1, "other_id": removed.id(), "other_version": version });
 
+    let comparison = uri(&kept, "/merge-comparison");
+    let (status, compared) = send(&app, &manager, "POST", &comparison, body(1)).await;
+    assert_eq!(status, 200, "{compared}");
+    assert_eq!(compared, json!({ "data": { "different": [] } }));
     let merge = uri(&kept, "/merge");
     let (status, stale) = send(&app, &manager, "POST", &merge, body(9)).await;
     assert_eq!((status, &stale["error"]["code"]), (409, &json!("conflict")));
@@ -206,6 +211,46 @@ async fn each_refusal_says_what_the_screen_needs(pool: PgPool) {
     let body = json!({ "version": 1, "other_id": foreign.id(), "other_version": 1 });
     let (status, _) = send(&app, &manager, "POST", &merge, body).await;
     assert_eq!(status, 404);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_comparison_names_what_differs_and_shows_no_number(pool: PgPool) {
+    let app = app(&pool, Arc::new(InMemoryStorage::default())).await;
+    let workspace_id = Uuid::now_v7();
+    let manager = actor(workspace_id, MANAGER);
+    let ana = insert_full(&pool, workspace_id).await;
+    let other = ContactData {
+        document: Some(Document::parse(DocumentType::Cpf, "11144477735").unwrap()),
+        rg: Some(Rg::parse("7654367").unwrap()),
+        ..full_contact_data()
+    };
+    let other = Contact::new(workspace_id, other, clock::now()).unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    contacts::insert(&mut conn, &encryption(), &other, None)
+        .await
+        .unwrap();
+    drop(conn);
+    let uri = format!("/contacts/{}/merge-comparison", ana.id());
+    let body =
+        |version: i64| json!({ "version": 1, "other_id": other.id(), "other_version": version });
+
+    let (status, compared) = send(&app, &manager, "POST", &uri, body(1)).await;
+
+    assert_eq!(status, 200, "{compared}");
+    assert_eq!(
+        compared,
+        json!({ "data": { "different": ["document", "rg"] } })
+    );
+    let without_documents = actor(workspace_id, &["customer:write", "customer:manage"]);
+    let stranger = actor(Uuid::now_v7(), MANAGER);
+    for (who, version, expected) in [
+        (&manager, 9, 409),
+        (&without_documents, 1, 403),
+        (&stranger, 1, 404),
+    ] {
+        let (status, _) = send(&app, who, "POST", &uri, body(version)).await;
+        assert_eq!(status, expected);
+    }
 }
 
 #[sqlx::test(migrations = "./migrations")]

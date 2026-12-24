@@ -269,6 +269,10 @@ async fn without_the_route_lock_no_write_outside_finance_accepts_the_chat(pool: 
             "merge",
             json!({ "other_id": id, "other_version": 1, "version": 1 }),
         ),
+        (
+            "merge-comparison",
+            json!({ "other_id": id, "other_version": 1, "version": 1 }),
+        ),
         ("ownership-review", json!({ "is_repeated": false })),
         ("restore-data", json!({ "block": "rg", "version": 1 })),
         ("reveals", json!({ "field": "document" })),

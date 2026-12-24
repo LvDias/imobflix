@@ -42,17 +42,8 @@ impl MergeContactsUseCase {
         request: MergeContactsRequest,
     ) -> Result<MergeContactsResponse, UseCaseError> {
         authorize_merge(actor)?;
-        if request.id == request.other_id {
-            return Err(UseCaseError::validation(
-                "other_id",
-                "Escolha outro cadastro para unir.",
-            ));
-        }
-
-        let before = self.find(actor, request.id, request.version).await?;
-        let removed = self
-            .find(actor, request.other_id, request.other_version)
-            .await?;
+        let [before, removed] =
+            find_pair(self.privacy_repository.as_ref(), actor, &request).await?;
         let after = before.merged_with(&removed)?;
         let audit = |new_assignee| contact_merged(actor, &before, &after, &removed, new_assignee);
         let deal_audit = |before: &Deal, after: &Deal| {
@@ -80,21 +71,50 @@ impl MergeContactsUseCase {
 
         Ok(MergeContactsResponse { data })
     }
-
-    async fn find(&self, actor: &Actor, id: Uuid, version: i64) -> Result<Contact, UseCaseError> {
-        let contact = self
-            .privacy_repository
-            .find(actor.into(), id)
-            .await?
-            .ok_or(UseCaseError::NotFound("contact"))?;
-        if contact.version() != version {
-            return Err(UseCaseError::Conflict("contact".into()));
-        }
-        Ok(contact)
-    }
 }
 
-fn authorize_merge(actor: &Actor) -> Result<(), UseCaseError> {
+pub(super) async fn find_pair(
+    privacy_repository: &dyn PrivacyRepository,
+    actor: &Actor,
+    request: &MergeContactsRequest,
+) -> Result<[Contact; 2], UseCaseError> {
+    if request.id == request.other_id {
+        return Err(UseCaseError::validation(
+            "other_id",
+            "Escolha outro cadastro para unir.",
+        ));
+    }
+    let one = find(privacy_repository, actor, request.id, request.version).await?;
+    let other = find(
+        privacy_repository,
+        actor,
+        request.other_id,
+        request.other_version,
+    )
+    .await?;
+    privacy_repository
+        .refuse_other_origins(actor.into(), [&one, &other])
+        .await?;
+    Ok([one, other])
+}
+
+async fn find(
+    privacy_repository: &dyn PrivacyRepository,
+    actor: &Actor,
+    id: Uuid,
+    version: i64,
+) -> Result<Contact, UseCaseError> {
+    let contact = privacy_repository
+        .find(actor.into(), id)
+        .await?
+        .ok_or(UseCaseError::NotFound("contact"))?;
+    if contact.version() != version {
+        return Err(UseCaseError::Conflict("contact".into()));
+    }
+    Ok(contact)
+}
+
+pub(super) fn authorize_merge(actor: &Actor) -> Result<(), UseCaseError> {
     if actor.agency_member_id().is_none() {
         return authorize(actor);
     }
