@@ -1193,6 +1193,8 @@ test.describe("what was typed is there after more minutes than the cache keeps",
       await expect(title(page, "Bia Teste")).toBeVisible();
       await page.goBack();
       await expect(page).toHaveURL(new RegExp(`${list}$`));
+      // The hour counts from when the page is hidden, a little after the address changes.
+      await expect(title(page, "Bia Teste")).toHaveCount(0);
       await page.clock.runFor(61 * 60_000);
       await context.setOffline(true);
       await page.goForward();
