@@ -1,4 +1,5 @@
 mod closing_questions;
+mod departures;
 mod erasure_requests;
 mod owner_notices;
 mod ownership_requests;
@@ -222,6 +223,12 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
     let none = Value::Null;
     vec![
         ("GET", c, at(c, contact), none.clone()),
+        (
+            "GET",
+            "/api/departure-preview/customers/{id}",
+            at("/api/departure-preview/customers/{id}", contact),
+            none.clone(),
+        ),
         (
             "POST",
             "/api/contacts/{id}/ownership-requests",
@@ -558,7 +565,13 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
     ]
 }
 
-const SEARCHES: [(&str, &str, &str); 15] = [
+const SEARCHES: [(&str, &str, &str); 17] = [
+    ("GET", "/api/departure-preview", "/api/departure-preview"),
+    (
+        "GET",
+        "/api/departure-preview/customers",
+        "/api/departure-preview/customers?group=goes",
+    ),
     ("GET", "/api/contacts/removed", "/api/contacts/removed"),
     ("GET", "/api/erasure-requests", "/api/erasure-requests"),
     ("GET", "/api/owner-notices", "/api/owner-notices"),
@@ -855,8 +868,8 @@ async fn an_individual_account_keeps_everything_open_and_records_no_ownership(po
         let session = ana.sign_in(&router).await;
         for (_, route, uri, _) in &reads {
             let (status, shown) = get_as(&router, &session, uri).await;
-            if role == "finance" {
-                assert_eq!(status, StatusCode::FORBIDDEN, "{route}");
+            if role == "finance" || route.starts_with("/api/departure-preview") {
+                assert_eq!(status, StatusCode::FORBIDDEN, "{role} {route}");
                 continue;
             }
             let is_restricted = route.ends_with("/anonymize") || *route == "/api/contact-documents";

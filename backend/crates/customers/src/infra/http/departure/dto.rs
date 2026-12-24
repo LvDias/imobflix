@@ -1,0 +1,358 @@
+use serde::{Deserialize, Serialize};
+use shared_kernel::PageMeta;
+use time::Date;
+use utoipa::{IntoParams, ToSchema};
+use uuid::Uuid;
+
+use crate::application::usecases::departure::customer::{
+    DepartureItem, GetDepartureCustomerResponse,
+};
+use crate::application::usecases::departure::customers::ListDepartureCustomersResponse;
+use crate::application::usecases::departure::preview::{
+    Amount, ContestableDeal, DealShown, HeldDeal, PreviewDepartureResponse,
+};
+use crate::infra::http::options::{
+    ContestReasonDto, DataBlockDto, DepartureGroupDto, DocumentKindDto, HoldEndDto, HoldReasonDto,
+    StayReasonDto, iso_date,
+};
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct DeparturePreviewQuery {
+    /// Of someone else, for owner and admin. Without it, who asks.
+    pub member_id: Option<Uuid>,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ListDepartureCustomersQuery {
+    #[param(inline)]
+    pub group: DepartureGroupDto,
+    /// Part of the name.
+    pub text: Option<String>,
+    pub page: Option<u32>,
+    pub per_page: Option<u32>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct DeparturePreviewResponse {
+    data: DeparturePreviewDto,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone"
+)]
+struct DeparturePreviewDto {
+    version: String,
+    member: Option<DepartureMemberDto>,
+    goes: DepartureAmountDto,
+    held: DepartureAmountDto,
+    stays: DepartureAmountDto,
+    hold_days: Option<i64>,
+    #[serde(serialize_with = "iso_date::option::serialize")]
+    #[schema(value_type = Option<String>, format = Date)]
+    held_until: Option<Date>,
+    #[serde(serialize_with = "iso_date::option::serialize")]
+    #[schema(value_type = Option<String>, format = Date)]
+    documents_kept_until: Option<Date>,
+    attended_by_colleagues: usize,
+    removed_customers: usize,
+    held_deals: Vec<HeldDealDto>,
+    contestable_deals: Vec<ContestableDealDto>,
+    ownership_reviews: Option<DepartureReviewsDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct DepartureMemberDto {
+    id: Uuid,
+    name: String,
+}
+
+#[derive(Serialize, ToSchema)]
+struct DepartureReviewsDto {
+    total: i64,
+    repeated: i64,
+}
+
+#[derive(Serialize, ToSchema)]
+struct DepartureAmountDto {
+    customers: usize,
+    deals: usize,
+}
+
+#[derive(Serialize, ToSchema)]
+struct DepartureContactDto {
+    id: Uuid,
+    name: String,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "contact and property_title are null when the reader cannot see them. other_deals leave the agency now too, and arrive with the customer"
+)]
+struct HeldDealDto {
+    id: Uuid,
+    property_title: Option<String>,
+    contact: Option<DepartureContactDto>,
+    customer_is_mine: bool,
+    reasons: Vec<HeldReasonDto>,
+    other_deals: Vec<OtherDealDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(description = "ended_on and ended_as are null while the reason still holds")]
+struct HeldReasonDto {
+    reason: HoldReasonDto,
+    #[serde(serialize_with = "iso_date::serialize")]
+    #[schema(value_type = String, format = Date)]
+    recorded_on: Date,
+    #[serde(serialize_with = "iso_date::option::serialize")]
+    #[schema(value_type = Option<String>, format = Date)]
+    ended_on: Option<Date>,
+    ended_as: Option<HoldEndDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct OtherDealDto {
+    id: Uuid,
+    property_title: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ContestableDealDto {
+    id: Uuid,
+    property_title: Option<String>,
+    contact: Option<DepartureContactDto>,
+    reason: ContestReasonDto,
+    #[serde(serialize_with = "iso_date::serialize")]
+    #[schema(value_type = String, format = Date)]
+    happened_on: Date,
+}
+
+impl From<Amount> for DepartureAmountDto {
+    fn from(amount: Amount) -> Self {
+        Self {
+            customers: amount.customers,
+            deals: amount.deals,
+        }
+    }
+}
+
+fn contact_of(deal: &DealShown) -> Option<DepartureContactDto> {
+    let (id, name) = deal.contact.clone()?;
+    Some(DepartureContactDto { id, name })
+}
+
+impl From<HeldDeal> for HeldDealDto {
+    fn from(held: HeldDeal) -> Self {
+        Self {
+            id: held.deal.id,
+            contact: contact_of(&held.deal),
+            property_title: held.deal.property_title,
+            customer_is_mine: held.is_customer_mine,
+            reasons: held
+                .reasons
+                .into_iter()
+                .map(|reason| HeldReasonDto {
+                    reason: reason.reason.into(),
+                    recorded_on: reason.recorded_on,
+                    ended_on: reason.ended.map(|(on, _)| on),
+                    ended_as: reason.ended.map(|(_, how)| how.into()),
+                })
+                .collect(),
+            other_deals: held
+                .other_deals
+                .into_iter()
+                .map(|deal| OtherDealDto {
+                    id: deal.id,
+                    property_title: deal.property_title,
+                })
+                .collect(),
+        }
+    }
+}
+
+impl From<ContestableDeal> for ContestableDealDto {
+    fn from(contestable: ContestableDeal) -> Self {
+        Self {
+            id: contestable.deal.id,
+            contact: contact_of(&contestable.deal),
+            property_title: contestable.deal.property_title,
+            reason: contestable.reason.into(),
+            happened_on: contestable.happened_on,
+        }
+    }
+}
+
+impl From<PreviewDepartureResponse> for DeparturePreviewResponse {
+    fn from(preview: PreviewDepartureResponse) -> Self {
+        let about = preview.member;
+        Self {
+            data: DeparturePreviewDto {
+                version: preview.version,
+                ownership_reviews: about.as_ref().map(|member| DepartureReviewsDto {
+                    total: member.reviews,
+                    repeated: member.repeated_reviews,
+                }),
+                member: about.map(|member| DepartureMemberDto {
+                    id: member.id,
+                    name: member.name,
+                }),
+                goes: preview.goes.into(),
+                held: preview.held.into(),
+                stays: preview.stays.into(),
+                hold_days: preview.hold_days,
+                held_until: preview.held_until,
+                documents_kept_until: None,
+                attended_by_colleagues: preview.attended_by_colleagues,
+                removed_customers: preview.removed_customers,
+                held_deals: preview.held_deals.into_iter().map(Into::into).collect(),
+                contestable_deals: preview
+                    .contestable_deals
+                    .into_iter()
+                    .map(Into::into)
+                    .collect(),
+            },
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct DepartureCustomerListResponse {
+    data: Vec<DepartureCustomerDto>,
+    meta: PageMeta,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(description = "closed_deals stay in the agency, and the person keeps these two facts")]
+struct DepartureCustomerDto {
+    id: Uuid,
+    name: String,
+    deals: usize,
+    closed_deals: Vec<DepartureClosedDealDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct DepartureClosedDealDto {
+    property_title: Option<String>,
+    #[serde(serialize_with = "iso_date::serialize")]
+    #[schema(value_type = String, format = Date)]
+    closed_on: Date,
+}
+
+impl From<ListDepartureCustomersResponse> for DepartureCustomerListResponse {
+    fn from(response: ListDepartureCustomersResponse) -> Self {
+        let data = response
+            .data
+            .into_iter()
+            .map(|customer| DepartureCustomerDto {
+                id: customer.id,
+                name: customer.name,
+                deals: customer.deals,
+                closed_deals: customer
+                    .closed_deals
+                    .into_iter()
+                    .map(|(property_title, closed_on)| DepartureClosedDealDto {
+                        property_title,
+                        closed_on,
+                    })
+                    .collect(),
+            })
+            .collect();
+        Self {
+            data,
+            meta: response.meta,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct DepartureCustomerResponse {
+    data: DepartureCustomerDetailDto,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "has_mixed_deal: a deal the reader opens also has someone who is not their customer"
+)]
+struct DepartureCustomerDetailDto {
+    goes: Vec<GoingItemDto>,
+    stays: Vec<StayingItemDto>,
+    has_mixed_deal: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "Either field or document. changed_on: the day the agency changed it. is_my_value: false when the value of today goes instead of the one this person recorded"
+)]
+struct GoingItemDto {
+    field: Option<DataBlockDto>,
+    document: Option<DepartureDocumentDto>,
+    #[serde(serialize_with = "iso_date::option::serialize")]
+    #[schema(value_type = Option<String>, format = Date)]
+    changed_on: Option<Date>,
+    is_my_value: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(description = "Either field or document")]
+struct StayingItemDto {
+    field: Option<DataBlockDto>,
+    document: Option<DepartureDocumentDto>,
+    reason: StayReasonDto,
+}
+
+#[derive(Serialize, ToSchema)]
+struct DepartureDocumentDto {
+    id: Uuid,
+    name: String,
+    kind: DocumentKindDto,
+}
+
+fn parts(item: DepartureItem) -> (Option<DataBlockDto>, Option<DepartureDocumentDto>) {
+    match item {
+        DepartureItem::Block(block) => (Some(block.into()), None),
+        DepartureItem::File { id, name, kind } => {
+            let kind = kind.into();
+            (None, Some(DepartureDocumentDto { id, name, kind }))
+        }
+    }
+}
+
+impl From<GetDepartureCustomerResponse> for DepartureCustomerResponse {
+    fn from(response: GetDepartureCustomerResponse) -> Self {
+        let goes = response
+            .goes
+            .into_iter()
+            .map(|going| {
+                let (field, document) = parts(going.item);
+                GoingItemDto {
+                    field,
+                    document,
+                    changed_on: going.changed_on,
+                    is_my_value: going.is_my_value,
+                }
+            })
+            .collect();
+        let stays = response
+            .stays
+            .into_iter()
+            .map(|(item, reason)| {
+                let (field, document) = parts(item);
+                StayingItemDto {
+                    field,
+                    document,
+                    reason: reason.into(),
+                }
+            })
+            .collect();
+        Self {
+            data: DepartureCustomerDetailDto {
+                goes,
+                stays,
+                has_mixed_deal: response.has_mixed_deal,
+            },
+        }
+    }
+}

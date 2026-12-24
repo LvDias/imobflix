@@ -45,6 +45,22 @@ impl MemberDirectory for AuthMemberDirectory {
             })
             .collect()
     }
+
+    async fn accepted_hold_days(
+        &self,
+        workspace_id: Uuid,
+        member_id: Uuid,
+    ) -> Result<Option<i64>, UseCaseError> {
+        let days: Option<i16> = sqlx::query_scalar(
+            "SELECT hold_days FROM auth.rule_acceptances WHERE workspace_id = $1 AND member_id = $2 \
+             ORDER BY accepted_at DESC, id DESC LIMIT 1",
+        )
+        .bind(workspace_id)
+        .bind(member_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(days.map(i64::from))
+    }
 }
 
 pub struct ManagersOfAccount;
