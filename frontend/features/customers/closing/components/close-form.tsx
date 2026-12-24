@@ -3,6 +3,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { Controller, FormProvider, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { businessDate } from "@/components/shared/business-date";
@@ -18,6 +20,7 @@ import { useAfterRedraw } from "@/components/shared/focus-next";
 import { closingForbidden } from "@/features/customers/shared/components/stage-rules";
 import { ValueAndFee } from "@/features/customers/shared/components/value-and-fee";
 import { calculatedFee, toFeeBody, toFeeValues } from "@/features/customers/shared/schemas/fee";
+import { useCurrentUser } from "@/lib/session";
 import { useClosingWrites, useDealToClose, type Deal, type Missing, type Parties } from "../api/use-closing";
 import { closingSchema, requiredToClose, type ClosingValues } from "../schemas/closing";
 import type { EndingFormProps } from "./ending-sheet";
@@ -53,6 +56,9 @@ function withTyped(loaded: Deal, typed: ClosingValues, dirty: Partial<Record<key
 
 export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const formId = useId();
+  const router = useRouter();
+  const client = useQueryClient();
+  const { data: user } = useCurrentUser();
   const query = useDealToClose(deal.id);
   const loaded = query.data;
   const version = useRef<number>(undefined);
@@ -116,6 +122,22 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
     else afterRedraw(() => missingRef.current?.focusFirst());
   }
 
+  function finishClosing(values: ClosingValues) {
+    const fee = parseMoney(values.fee_typed === "percentage" ? calculatedFee(values) : values.fee_amount_cents) ?? 0;
+    if (fee === 0 || !user?.workspace?.permissions.includes("finance:manage")) return finish("Negócio fechado.");
+    return finish("Negócio fechado. A comissão vai para o Financeiro, em Comissões, para você revisar.", {
+      duration: 10_000,
+      action: {
+        label: "Ver comissões",
+        onClick: () => {
+          void client.invalidateQueries({ queryKey: ["finance"] });
+          router.push("/financeiro/comissoes");
+        },
+      },
+      classNames: { actionButton: "h-11! md:h-9!" },
+    });
+  }
+
   const submit = () => form.handleSubmit(
     async (values) => {
       sayLacking();
@@ -143,7 +165,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
           showFieldFailure(form, error, { sale_value_cents: "value", value_cents: "value", fee: `fee_${values.fee_typed}` }),
       );
       if (answer?.missing) showMissing(answer.missing);
-      else if (answer) await finish("Negócio fechado.");
+      else if (answer) await finishClosing(values);
     },
     (invalid) => sayLacking(Object.keys(invalid).length),
   )();
