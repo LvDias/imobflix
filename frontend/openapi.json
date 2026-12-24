@@ -25904,7 +25904,7 @@
           },
           "has_own_erasure_request": {
             "type": "boolean",
-            "description": "This person recorded that the customer asked to be erased, whatever the agency answered. If it agrees, the data is erased there also against a contest."
+            "description": "Only for a held or removed customer: this person recorded that the customer asked to be erased, whatever the agency answered. If it agrees, the data is erased there also against a contest."
           },
           "id": {
             "type": "string",

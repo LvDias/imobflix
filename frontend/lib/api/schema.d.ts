@@ -4667,7 +4667,7 @@ export interface components {
             document_kind?: components["schemas"]["DocumentKindDto"] | null;
             /** @description The customer is in the individual account of this person, and an erasure is answered there. */
             has_arrived: boolean;
-            /** @description This person recorded that the customer asked to be erased, whatever the agency answered. If it agrees, the data is erased there also against a contest. */
+            /** @description Only for a held or removed customer: this person recorded that the customer asked to be erased, whatever the agency answered. If it agrees, the data is erased there also against a contest. */
             has_own_erasure_request: boolean;
             /** Format: uuid */
             id: string;
