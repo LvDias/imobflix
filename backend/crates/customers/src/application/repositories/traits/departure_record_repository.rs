@@ -151,11 +151,13 @@ pub trait DepartureRecordRepository: Send + Sync {
     ) -> Result<Option<(DepartureSummary, Vec<SettledDeal>)>, UseCaseError>;
 
     /// The newest one counts, and may be recorded again until the person accepts it.
+    /// `replaces`: the newest one the page showed, so two people do not overwrite each other.
     async fn record_commission(
         &self,
         actor: &Actor,
         key: SettlementKey,
         value: Fee,
+        replaces: Option<Uuid>,
     ) -> Result<(), UseCaseError>;
 
     /// `commission_id`: the one the person read.
