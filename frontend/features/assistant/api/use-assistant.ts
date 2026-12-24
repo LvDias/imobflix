@@ -6,7 +6,7 @@ import { assistantTextVersion } from "../text-version";
 
 export type Assistant = components["schemas"]["AssistantDto"];
 
-const assistantKey = ["assistant"];
+export const assistantKey = ["assistant"];
 
 // null: the server has no chat for this account, and nothing about it may appear.
 export function useAssistant() {
@@ -25,10 +25,12 @@ export function useAssistant() {
   });
 }
 
+// Both fail at once without a connection: an acceptance never waits to go out after the person gave up.
 // Both send the version this page drew, never the one the API asks for: that is what the person read.
 export function useChooseAssistant() {
   const client = useQueryClient();
   return useMutation({
+    networkMode: "always",
     mutationFn: async (enabled: boolean) => {
       const { data, error, response } = await api.PUT("/api/assistant", {
         body: { enabled, text_version: assistantTextVersion },
@@ -44,6 +46,7 @@ export function useChooseAssistant() {
 export function useAcceptAssistantText() {
   const client = useQueryClient();
   return useMutation({
+    networkMode: "always",
     mutationFn: async () => {
       const { error, response } = await api.POST("/api/assistant/acceptances", {
         body: { text_version: assistantTextVersion },

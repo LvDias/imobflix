@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -69,6 +69,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   toast.dismiss();
+  onlineManager.setOnline(true);
   vi.restoreAllMocks();
 });
 
@@ -79,7 +80,7 @@ const show = (page: React.ReactNode) =>
       <Toaster />
     </QueryClientProvider>,
   );
-const showShell = () =>
+const showShell = (page?: React.ReactNode) =>
   show(
     <AssistantProvider>
       <AppShell
@@ -89,12 +90,25 @@ const showShell = () =>
           more: <AssistantEntry place="more" />,
         }}
       >
+        {page}
         <ul>
           <AssistantSettingsRow />
         </ul>
       </AppShell>
     </AssistantProvider>,
   );
+const lose = () => {
+  onlineManager.setOnline(false);
+  server.use(
+    http.put("*/api/assistant", () => HttpResponse.error(), { once: true }),
+    http.post("*/api/assistant/acceptances", () => HttpResponse.error(), { once: true }),
+  );
+};
+const comeBack = async () => {
+  const before = asked;
+  onlineManager.setOnline(true);
+  await waitFor(() => expect(asked).toBeGreaterThan(before));
+};
 const button = (name: string) => screen.findByRole("button", { name });
 const name = /^Ajuda com IA/;
 
@@ -189,6 +203,39 @@ describe("the entry", () => {
     await userEvent.click(await button("Continuar"));
     expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir.");
     expect(await button("Continuar")).toBeInTheDocument();
+  });
+
+  it.each<[string, boolean, Partial<Assistant>]>([
+    ["A Ajuda com IA está desligada nesta conta.", false, {}],
+    ["A Ajuda com IA está parada até o titular aceitar o texto novo.", false, { status: "new_text" }],
+    ["A Ajuda com IA está parada até você aceitar o texto novo.", true, { status: "new_text" }],
+  ])("says why the notice left, and puts the focus back: %s", async (text, can_manage, stopped) => {
+    assistant = { ...off, status: "on", can_manage };
+    server.use(
+      http.post("*/api/assistant/acceptances", () => {
+        assistant = { ...off, can_manage, ...stopped };
+        return fail(409);
+      }),
+    );
+    showShell(<h1 tabIndex={-1}>Início</h1>);
+    await userEvent.click((await screen.findAllByRole("button", { name }))[0]);
+    await userEvent.click(await button("Continuar"));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    if (!can_manage) await waitFor(() => expect(screen.getByRole("heading", { name: "Início" })).toHaveFocus());
+    else await waitFor(() => expect(document.body).not.toHaveFocus());
+  });
+
+  it("sends no acceptance later, when the connection comes back after the person gave up", async () => {
+    assistant = { ...off, status: "on" };
+    showShell();
+    await userEvent.click((await screen.findAllByRole("button", { name }))[0]);
+    lose();
+    await userEvent.click(await button("Continuar"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir.");
+    await userEvent.click(await button("Agora não"));
+    await comeBack();
+    expect(sent).toEqual([]);
   });
 });
 
@@ -313,9 +360,40 @@ describe("the page", () => {
     expect(await button("Desligar")).toBeInTheDocument();
   });
 
+  it("does not turn on later, when the connection comes back after the owner gave up", async () => {
+    show(<AssistantPage />);
+    await userEvent.click(await box());
+    lose();
+    await userEvent.click(await button("Ligar para a conta"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir.");
+    await userEvent.click(await box());
+    await comeBack();
+    expect(sent).toEqual([]);
+    expect(await box()).not.toBeChecked();
+  });
+
+  it("moves to the new state when the answer was lost but the chat is on", async () => {
+    show(<AssistantPage />);
+    await userEvent.click(await box());
+    server.use(
+      http.put("*/api/assistant", () => {
+        assistant = { ...off, status: "on" };
+        return HttpResponse.error();
+      }),
+      http.get("*/api/assistant", () => fail(422), { once: true }),
+    );
+    await userEvent.click(await button("Ligar para a conta"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir.");
+    onlineManager.setOnline(false);
+    onlineManager.setOnline(true);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Situação" })).toHaveFocus());
+  });
+
   it("recovers from a failed read", async () => {
     server.use(http.get("*/api/assistant", () => fail(422), { once: true }));
     show(<AssistantPage />);
+    await button("Tentar novamente");
+    expect(screen.queryByText(name)).not.toBeInTheDocument();
     await userEvent.click(await button("Tentar novamente"));
     expect(await box()).toBeInTheDocument();
   });

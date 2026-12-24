@@ -14,7 +14,7 @@ export function CheckboxRow({
   const describedBy = [error && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(" ");
   return (
     <div>
-      <Label htmlFor={id} className="min-h-11 leading-snug font-normal">
+      <Label htmlFor={id} className="min-h-11 leading-snug font-normal wrap-anywhere">
         <Checkbox
           {...props}
           id={id}
