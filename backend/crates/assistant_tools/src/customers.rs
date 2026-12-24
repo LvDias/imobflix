@@ -18,6 +18,7 @@ const CHANGES: [&str; 11] = [
     "deal_lost",
     "deal_reopened",
 ];
+const LEADS: usize = 5;
 const DEAL: &str = "Identificador do negócio, vindo de outra ferramenta.";
 
 pub fn tools() -> Vec<Tool> {
@@ -124,7 +125,7 @@ pub fn tools() -> Vec<Tool> {
         ),
         read(
             "read_deal",
-            "Abre um negócio. Valores em centavos de real. A comissão não aparece no chat.",
+            "Abre um negócio. Valores em centavos de real. A comissão não aparece no chat. leads traz só os 5 contatos mais recentes do formulário; leads_total diz quantos há.",
             "/api/deals/{id}",
             &[],
             &[Field::RequiredId("id", DEAL)],
@@ -318,9 +319,10 @@ fn deal(body: &Value) -> Value {
         ],
     );
     let link = link("negocios", deal);
-    let list = |field: &str, keys: &[&str]| {
+    let list = |field: &str, limit: usize, keys: &[&str]| {
         let found = deal[field].as_array().into_iter().flatten();
         found
+            .take(limit)
             .map(|row| Value::Object(pick(row, keys)))
             .collect::<Value>()
     };
@@ -328,6 +330,7 @@ fn deal(body: &Value) -> Value {
         "parties".into(),
         list(
             "parties",
+            usize::MAX,
             &["contact_id", "name", "role", "is_main", "whatsapp"],
         ),
     );
@@ -335,6 +338,7 @@ fn deal(body: &Value) -> Value {
         "leads".into(),
         list(
             "leads",
+            LEADS,
             &[
                 "contact_id",
                 "intent",
@@ -347,6 +351,8 @@ fn deal(body: &Value) -> Value {
             ],
         ),
     );
+    let leads_total = deal["leads"].as_array().map_or(0, Vec::len);
+    cut.insert("leads_total".into(), json!(leads_total));
     cut.insert("assignees".into(), names(&deal["assignees"]));
     cut.insert("labels".into(), names(&deal["labels"]));
     cut.insert(
@@ -444,6 +450,17 @@ mod tests {
             answer["timeline"],
             json!([{ "type": "history", "author": "Ana", "change": shown }])
         );
+    }
+
+    #[test]
+    fn a_deal_shows_the_last_five_leads_and_says_how_many_there_are() {
+        for (sent, shown) in [(0, 0), (5, 5), (90, 5)] {
+            let leads: Vec<_> = (0..sent).map(|n| json!({ "message": n })).collect();
+            let body = json!({ "data": { "id": "d1", "leads": leads } });
+            let answer = tool("read_deal").answer(&Value::Null, &body);
+            assert_eq!(answer["deal"]["leads"], json!(leads[..shown]));
+            assert_eq!(answer["deal"]["leads_total"], json!(sent));
+        }
     }
 
     #[test]

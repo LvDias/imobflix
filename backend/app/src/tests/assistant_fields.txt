@@ -118,6 +118,7 @@ read_deal
   deal.leads.property_of_interest
   deal.leads.received_at
   deal.leads.source
+  deal.leads_total
   deal.link
   deal.loss_reason
   deal.parties.contact_id
