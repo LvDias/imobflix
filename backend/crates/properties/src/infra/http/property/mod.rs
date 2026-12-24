@@ -46,8 +46,6 @@ use crate::application::usecases::property::set_status::{
 use crate::application::usecases::property::update::{
     UpdatePropertyRequest, UpdatePropertyUseCase,
 };
-use crate::context::PropertiesContext;
-use crate::infra::database::PostgresPropertyRepository;
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -82,11 +80,7 @@ struct PropertyState {
     restore: Arc<RestorePropertyUseCase>,
 }
 
-pub fn router(context: &PropertiesContext) -> Router {
-    let desk = PropertyDesk::new(
-        Arc::new(PostgresPropertyRepository::new(context.pool.clone())),
-        context.members.clone(),
-    );
+pub fn router(desk: PropertyDesk) -> Router {
     let state = PropertyState {
         list: Arc::new(ListPropertiesUseCase::new(desk.clone())),
         register: Arc::new(RegisterPropertyUseCase::new(desk.clone())),
@@ -122,7 +116,7 @@ pub fn router(context: &PropertiesContext) -> Router {
         .with_state(state)
 }
 
-fn property_id(id: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, UseCaseError> {
+pub fn property_id(id: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, UseCaseError> {
     id.map(|Path(id)| id)
         .map_err(|_| UseCaseError::NotFound("property"))
 }

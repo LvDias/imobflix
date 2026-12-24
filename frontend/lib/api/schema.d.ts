@@ -2679,6 +2679,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/{id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyPhotos"];
+        put?: never;
+        post: operations["sendPropertyPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/{id}/price-changes": {
         parameters: {
             query?: never;
@@ -5735,6 +5751,41 @@ export interface components {
         };
         /** @enum {string} */
         PropertyMissingDto: "price" | "area" | "bedrooms" | "address" | "description";
+        PropertyPhotoDto: {
+            caption?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            is_cover: boolean;
+            status: components["schemas"]["PropertyPhotoStatusDto"];
+            /** @description WebP, from the smallest to the largest. Empty while the photo is not ready. */
+            versions: components["schemas"]["PropertyPhotoVersionDto"][];
+        };
+        PropertyPhotoListMeta: {
+            /**
+             * Format: int64
+             * @description Changes when a photo comes in, leaves or moves.
+             */
+            version: number;
+        };
+        PropertyPhotoListResponse: {
+            data: components["schemas"]["PropertyPhotoDto"][];
+            meta: components["schemas"]["PropertyPhotoListMeta"];
+        };
+        PropertyPhotoResponse: {
+            data: components["schemas"]["PropertyPhotoDto"];
+        };
+        /** @enum {string} */
+        PropertyPhotoStatusDto: "preparing" | "ready" | "failed";
+        PropertyPhotoVersionDto: {
+            /** Format: int32 */
+            height: number;
+            /** @description Lasts 10 minutes. Ask for the list again after it. */
+            url: string;
+            /** Format: int32 */
+            width: number;
+        };
         PropertyPlaceDto: {
             city: string;
             districts: string[];
@@ -20566,6 +20617,152 @@ export interface operations {
             };
             /** @description Invalid query */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyPhotos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every photo in the order of the property; not paginated, because it has at most 40. The cover is the first one that is ready */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyPhotoListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sendPropertyPhoto: {
+        parameters: {
+            query: {
+                /** @description Made by the page for each photo. Repeating it gives the photo already sent. */
+                action_id: string;
+                /** @description The same for the photos chosen together. */
+                batch_id: string;
+                /** @description The place of the photo among the ones chosen together. */
+                place: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Raw bytes of a JPG, PNG or WebP up to 20 MB */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Saved and waiting to be prepared: the list says when it is ready */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyPhotoResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: the same photo is already in this property, or the property was removed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field file: wrong type, too large or already 40 photos. Field place: out of range */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many photos in this hour or at the same time, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

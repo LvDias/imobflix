@@ -17776,6 +17776,209 @@
         }
       }
     },
+    "/api/properties/{id}/photos": {
+      "get": {
+        "tags": [
+          "property photo"
+        ],
+        "operationId": "listPropertyPhotos",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every photo in the order of the property; not paginated, because it has at most 40. The cover is the first one that is ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyPhotoListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, properties are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "property photo"
+        ],
+        "operationId": "sendPropertyPhoto",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "action_id",
+            "in": "query",
+            "description": "Made by the page for each photo. Repeating it gives the photo already sent.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "batch_id",
+            "in": "query",
+            "description": "The same for the photos chosen together.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "place",
+            "in": "query",
+            "description": "The place of the photo among the ones chosen together.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Raw bytes of a JPG, PNG or WebP up to 20 MB",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Saved and waiting to be prepared: the list says when it is ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyPhotoResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, properties are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused: the same photo is already in this property, or the property was removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field file: wrong type, too large or already 40 photos. Field place: out of range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many photos in this hour or at the same time, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Storage unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/properties/{id}/price-changes": {
       "get": {
         "tags": [
@@ -29743,6 +29946,119 @@
           "address",
           "description"
         ]
+      },
+      "PropertyPhotoDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "is_cover",
+          "versions",
+          "created_at"
+        ],
+        "properties": {
+          "caption": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_cover": {
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PropertyPhotoStatusDto"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PropertyPhotoVersionDto"
+            },
+            "description": "WebP, from the smallest to the largest. Empty while the photo is not ready."
+          }
+        }
+      },
+      "PropertyPhotoListMeta": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Changes when a photo comes in, leaves or moves."
+          }
+        }
+      },
+      "PropertyPhotoListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PropertyPhotoDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PropertyPhotoListMeta"
+          }
+        }
+      },
+      "PropertyPhotoResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PropertyPhotoDto"
+          }
+        }
+      },
+      "PropertyPhotoStatusDto": {
+        "type": "string",
+        "enum": [
+          "preparing",
+          "ready",
+          "failed"
+        ]
+      },
+      "PropertyPhotoVersionDto": {
+        "type": "object",
+        "required": [
+          "width",
+          "height",
+          "url"
+        ],
+        "properties": {
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string",
+            "description": "Lasts 10 minutes. Ask for the list again after it."
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
       },
       "PropertyPlaceDto": {
         "type": "object",

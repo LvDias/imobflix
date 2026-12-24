@@ -44,6 +44,7 @@ use crate::limits::AuthLimiter;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::passwords::AuthPasswords;
+use crate::property_members::properties_context;
 use crate::storage::PublicUrlStorage;
 
 #[tokio::main]
@@ -138,6 +139,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Arc::new(charge_mailer),
     ));
     tokio::spawn(assistant::clean_up(pool.clone()));
+    if auth.properties_enabled() {
+        let properties = properties_context(pool.clone(), &auth, customers.storage.clone());
+        tokio::spawn(properties::prepare_photos(properties));
+    }
     let router = http::router(pool, auth, customers, assistant, config.upload_limits);
     axum::serve(
         listener,

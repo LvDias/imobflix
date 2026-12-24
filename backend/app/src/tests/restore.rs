@@ -215,6 +215,20 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
         .await
         .unwrap();
     assert_eq!(last_code, 5);
+    let photos: Vec<(bool, i16, Option<String>)> = sqlx::query_as(
+        "SELECT property_id = id('i', 2), position, caption FROM properties.photos ORDER BY position",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    assert_eq!(photos, [(true, 1, Some("new".into())), (true, 2, None)]);
+    let version: i64 = sqlx::query_scalar(
+        "SELECT photos_version FROM properties.properties WHERE id = id('i', 2)",
+    )
+    .fetch_one(&restored)
+    .await
+    .unwrap();
+    assert_eq!(version, 5);
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }

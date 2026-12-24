@@ -10,7 +10,6 @@ use axum::routing::get;
 use axum::{Json, Router};
 use customers::CustomersContext;
 use finance::FinanceContext;
-use properties::PropertiesContext;
 use serde::Serialize;
 use shared_kernel::{ErrorBody, UseCaseError};
 use sqlx::PgPool;
@@ -22,7 +21,7 @@ use crate::channel_routes;
 use crate::deals::CustomersDealDirectory;
 use crate::finance_members::AuthFinanceMembers;
 use crate::personal_books::AssistantPersonalBooks;
-use crate::property_members::AuthPropertyMembers;
+use crate::property_members::properties_context;
 use crate::terms_routes;
 use crate::uploads::{self, UploadLimits};
 
@@ -85,6 +84,7 @@ fn routes(
     customers: CustomersContext,
     assistant: Option<AssistantConfig>,
 ) -> Router {
+    let storage = customers.storage.clone();
     let customers = customers::router(&customers).layer(middleware::from_fn_with_state(
         auth.clone(),
         auth::resolve_client_ip,
@@ -105,10 +105,7 @@ fn routes(
         }),
     };
     let properties = match auth.properties_enabled() {
-        true => properties::router(&PropertiesContext {
-            pool: pool.clone(),
-            members: Arc::new(AuthPropertyMembers(auth.clone())),
-        }),
+        true => properties::router(&properties_context(pool.clone(), auth, storage)),
         false => Router::new(),
     };
     Router::new()

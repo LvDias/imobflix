@@ -27,3 +27,15 @@ VALUES (id('ih', 4), id('a', 1), id('i', 1), 'removed', NULL, NULL, '{}', id('m'
        (id('ih', 5), id('a', 1), id('i', 3), 'updated', NULL, NULL, '{prices}', id('m', 3), '2026-01-02T12:00Z');
 -- Codes 4 and 5 were given after the backup.
 UPDATE properties.code_counters SET last_number = 5;
+-- Photo 1 was removed and its files erased, and 3 was sent. 4 is of a property registered after the backup, which is lost.
+DELETE FROM properties.photos WHERE id = id('if', 1);
+UPDATE properties.photos SET caption = 'new', position = 1 WHERE id = id('if', 2);
+UPDATE properties.properties SET photos_version = 4 WHERE id = id('i', 2);
+INSERT INTO properties.properties (id, workspace_id, action_id, code_number, registered_by_member_id, purpose, category, status, title, title_is_manual,
+    guarantees, state, city, district, reference_points, version, created_at, updated_at)
+VALUES (id('i', 4), id('a', 1), id('ia', 4), 4, id('m', 3), 'sale', 'house', 'available', 'new', true,
+        '{}', 'GO', 'Cidade', 'Bairro', '{}', 1, now(), now());
+INSERT INTO properties.photos (id, workspace_id, property_id, file_id, action_id, sent_by_member_id, batch_id, batch_place, position, status,
+    content_type, sha256, size_bytes, versions_bytes, version_widths, version_heights, attempts, next_attempt_at, created_at, updated_at)
+SELECT id('if', n), id('a', 1), id('i', CASE n WHEN 3 THEN 2 ELSE 4 END), id('ig', n), id('ij', n), id('m', 3), id('ik', 1), n, 2, 'preparing',
+       'image/jpeg', sha256(n::text::bytea), 10, 0, '{}', '{}', 0, now(), now(), now() FROM generate_series(3, 4) n;

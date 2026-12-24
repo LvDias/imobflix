@@ -1,0 +1,453 @@
+use std::collections::BTreeSet;
+
+use axum::Extension;
+use axum::body::{Body, to_bytes};
+use serde_json::{Value, json};
+use shared_kernel::{InMemoryStorage, Storage};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use super::*;
+use crate::application::ports::fakes::InMemoryMemberDirectory;
+use crate::application::ports::{Member, PhotoPreparer, PreparedVersion, UnreadablePhoto};
+use crate::application::usecases::photo::prepare::PreparePhotoUseCase;
+use crate::application::usecases::property::{MANAGE, READ};
+use crate::infra::images::WebpPreparer;
+use crate::infra::images::tests::{CAMERA, LATITUDE, holds, jpg, with_place};
+use crate::test_support::{actor, migrated};
+
+struct Api {
+    pool: PgPool,
+    router: Router,
+    members: Arc<InMemoryMemberDirectory>,
+    storage: Arc<InMemoryStorage>,
+    ana: Actor,
+    property: String,
+}
+
+fn id_of(value: &Value) -> String {
+    value["id"].as_str().unwrap().to_string()
+}
+
+impl Api {
+    async fn new(pool: &PgPool) -> Self {
+        migrated(pool).await;
+        let members = Arc::new(InMemoryMemberDirectory::default());
+        let storage = Arc::new(InMemoryStorage::default());
+        let context = PropertiesContext {
+            pool: pool.clone(),
+            members: members.clone(),
+            storage: storage.clone(),
+        };
+        let mut api = Self {
+            pool: pool.clone(),
+            router: crate::router(&context),
+            members,
+            storage,
+            ana: actor(Uuid::now_v7(), &[]),
+            property: String::new(),
+        };
+        api.ana = api.person(Uuid::now_v7(), &[READ, WRITE, MANAGE]);
+        api.property = api.new_property(&api.ana).await;
+        api
+    }
+
+    fn person(&self, workspace_id: Uuid, permissions: &[&str]) -> Actor {
+        let actor = actor(workspace_id, permissions);
+        let member = Member {
+            id: Uuid::now_v7(),
+            user_id: actor.user_id(),
+            name: "Pessoa Inventada".into(),
+        };
+        self.members.add(workspace_id, member);
+        actor
+    }
+
+    async fn new_property(&self, who: &Actor) -> String {
+        let body = json!({ "action_id": Uuid::now_v7(), "purpose": "sale", "category": "lot",
+            "state": "GO", "city": "Goiânia", "district": "Setor Bueno" });
+        let (status, created) = self.json(who, "POST", "/properties", body).await;
+        assert_eq!(status, 201);
+        format!("/properties/{}", id_of(&created["data"]))
+    }
+
+    async fn call(&self, who: &Actor, method: &str, uri: &str, body: Vec<u8>) -> (u16, Value) {
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("content-type", "application/json")
+            .body(Body::from(body))
+            .unwrap();
+        let router = self.router.clone().layer(Extension(who.clone()));
+        let response = router.oneshot(request).await.unwrap();
+        let status = response.status().as_u16();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        (status, body)
+    }
+
+    async fn json(&self, who: &Actor, method: &str, uri: &str, body: Value) -> (u16, Value) {
+        self.call(who, method, uri, body.to_string().into()).await
+    }
+
+    fn photos(&self) -> String {
+        format!("{}/photos", self.property)
+    }
+
+    async fn send_as(
+        &self,
+        who: &Actor,
+        (action_id, batch_id, place): (Uuid, Uuid, i16),
+        bytes: Vec<u8>,
+    ) -> (u16, Value) {
+        let photos = self.photos();
+        let uri = format!("{photos}?action_id={action_id}&batch_id={batch_id}&place={place}");
+        self.call(who, "POST", &uri, bytes).await
+    }
+
+    async fn send(&self, bytes: Vec<u8>) -> (u16, Value) {
+        let keys = (Uuid::now_v7(), Uuid::now_v7(), 1);
+        self.send_as(&self.ana, keys, bytes).await
+    }
+
+    async fn sent(&self, bytes: Vec<u8>) -> String {
+        let (status, sent) = self.send(bytes).await;
+        assert_eq!(status, 201, "{sent}");
+        id_of(&sent["data"])
+    }
+
+    async fn album(&self) -> Value {
+        let (status, album) = self.call(&self.ana, "GET", &self.photos(), vec![]).await;
+        assert_eq!(status, 200, "{album}");
+        album
+    }
+
+    async fn order(&self) -> Vec<String> {
+        let album = self.album().await;
+        album["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(id_of)
+            .collect()
+    }
+
+    async fn prepare_with(&self, preparer: impl PhotoPreparer + 'static) -> bool {
+        let photos = Arc::new(PostgresPhotoRepository::new(self.pool.clone()));
+        PreparePhotoUseCase::new(photos, self.storage.clone(), Arc::new(preparer))
+            .handle()
+            .await
+            .unwrap()
+    }
+
+    async fn prepare_all(&self) {
+        while self.prepare_with(WebpPreparer).await {}
+    }
+
+    async fn files(&self) -> BTreeSet<String> {
+        let listed = self
+            .storage
+            .list(self.ana.workspace_id(), "property-photos");
+        listed.await.unwrap().into_iter().collect()
+    }
+
+    async fn run(&self, sql: &'static str) {
+        sqlx::query(sql).execute(&self.pool).await.unwrap();
+    }
+
+    async fn set_removed(&self, is_removed: bool) {
+        let (status, property) = self.call(&self.ana, "GET", &self.property, vec![]).await;
+        let (method, uri) = match is_removed {
+            true => {
+                assert_eq!(status, 200);
+                let version = &property["data"]["version"];
+                ("DELETE", format!("{}?version={version}", self.property))
+            }
+            false => ("POST", format!("{}/restoration", self.property)),
+        };
+        let (status, answer) = self.call(&self.ana, method, &uri, vec![]).await;
+        assert!((200..300).contains(&status), "{answer}");
+    }
+}
+
+struct Failing;
+
+impl PhotoPreparer for Failing {
+    fn prepare(&self, _: Vec<u8>) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
+        panic!("a decoder that breaks");
+    }
+}
+
+/// Does what happens to a photo while it is being prepared.
+struct Meanwhile(PgPool, &'static str);
+
+impl PhotoPreparer for Meanwhile {
+    fn prepare(&self, original: Vec<u8>) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
+        let (pool, sql) = (self.0.clone(), self.1);
+        let done = tokio::runtime::Handle::current()
+            .block_on(async move { sqlx::raw_sql(sql).execute(&pool).await });
+        done.unwrap();
+        WebpPreparer.prepare(original)
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_photo_is_prepared_and_served_without_its_place_and_never_its_original(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    let original = with_place(&jpg(700, 400), 1);
+    let (status, sent) = api.send(original.clone()).await;
+    assert_eq!(status, 201, "{sent}");
+    let data = &sent["data"];
+    assert_eq!(
+        (&data["status"], &data["is_cover"], &data["versions"]),
+        (&json!("preparing"), &json!(false), &json!([]))
+    );
+    assert_eq!(api.files().await.len(), 1);
+
+    api.prepare_all().await;
+
+    let album = api.album().await;
+    let shown = &album["data"][0];
+    assert_eq!(
+        (&shown["status"], &shown["is_cover"]),
+        (&json!("ready"), &json!(true))
+    );
+    let versions = shown["versions"].as_array().unwrap();
+    let sizes: Vec<_> = versions
+        .iter()
+        .map(|version| [&version["width"], &version["height"]])
+        .collect();
+    assert_eq!(json!(sizes), json!([[320, 183], [640, 366], [700, 400]]));
+    let workspace_id = api.ana.workspace_id();
+    for version in versions {
+        let url = version["url"].as_str().unwrap();
+        assert!(url.ends_with("?expires_in=600"), "{url}");
+        let key = url
+            .strip_prefix(&format!("memory://{workspace_id}/"))
+            .unwrap();
+        let key = key.split('?').next().unwrap();
+        let property_id = api.property.split('/').next_back().unwrap();
+        assert!(!key.contains(property_id) && !key.contains(&id_of(shown)));
+        let served = api.storage.get(workspace_id, key).unwrap();
+        assert!(!holds(&served, CAMERA) && !holds(&served, &LATITUDE));
+        let kind = api.storage.content_type(workspace_id, key);
+        assert_eq!(kind.as_deref(), Some("image/webp"));
+    }
+    let files = api.files().await;
+    assert_eq!(files.len(), 4);
+    let kept = files.iter().find(|key| key.ends_with("/original")).unwrap();
+    assert_eq!(api.storage.get(workspace_id, kept), Some(original));
+    for answer in [&sent, &album] {
+        assert!(!answer.to_string().contains("original"));
+    }
+
+    api.run("UPDATE properties.photos SET status = 'preparing', version_widths = '{}', version_heights = '{}', next_attempt_at = now()")
+        .await;
+    api.prepare_all().await;
+    assert_eq!(api.files().await, files);
+    assert_eq!(api.album().await["data"][0]["versions"], json!(versions));
+}
+
+#[sqlx::test(migrations = false)]
+async fn repeating_the_key_gives_one_photo_only_to_the_same_person_and_property(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    let bia = api.person(api.ana.workspace_id(), &[READ, WRITE]);
+    let keys = (Uuid::now_v7(), Uuid::now_v7(), 1);
+    let first = api.send_as(&api.ana, keys, jpg(10, 10)).await;
+    let again = api.send_as(&api.ana, keys, jpg(10, 10)).await;
+    assert_eq!((first.0, again.0), (201, 201));
+    assert_eq!(id_of(&first.1["data"]), id_of(&again.1["data"]));
+    assert_eq!(api.files().await.len(), 1);
+
+    let (status, same) = api.send_as(&bia, keys, jpg(10, 10)).await;
+    assert_eq!((status, &same["error"]["code"]), (409, &json!("refused")));
+    assert_eq!(api.send_as(&bia, keys, jpg(12, 10)).await.0, 201);
+    assert_eq!(api.order().await.len(), 2);
+
+    let mut other = Api {
+        property: api.new_property(&api.ana).await,
+        ana: api.ana.clone(),
+        pool: api.pool.clone(),
+        router: api.router.clone(),
+        members: api.members.clone(),
+        storage: api.storage.clone(),
+    };
+    let (status, elsewhere) = other.send_as(&api.ana, keys, jpg(10, 10)).await;
+    assert_eq!(status, 201, "{elsewhere}");
+    assert_ne!(id_of(&elsewhere["data"]), id_of(&first.1["data"]));
+    other.ana = other.person(Uuid::now_v7(), &[READ, WRITE]);
+    other.property = other.new_property(&other.ana).await;
+    assert_eq!(other.send_as(&other.ana, keys, jpg(10, 10)).await.0, 201);
+}
+
+#[sqlx::test(migrations = false)]
+async fn photos_sent_together_keep_the_order_the_person_chose(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    let batch_id = Uuid::now_v7();
+    let send = |place: i16| {
+        let bytes = jpg(10 + u32::from(place.unsigned_abs()), 10);
+        api.send_as(&api.ana, (Uuid::now_v7(), batch_id, place), bytes)
+    };
+    let answers = tokio::join!(send(5), send(2), send(4), send(1), send(3));
+    let by_place = [answers.3, answers.1, answers.4, answers.2, answers.0];
+    let expected = by_place.map(|(status, sent)| {
+        assert_eq!(status, 201, "{sent}");
+        id_of(&sent["data"])
+    });
+    assert_eq!(api.order().await, expected);
+}
+
+#[sqlx::test(migrations = false)]
+async fn what_is_refused_leaves_no_photo_and_no_file(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    let mut lying = b"\x89PNG\r\n\x1a\n".to_vec();
+    lying.extend(jpg(10, 10));
+    for (bytes, message) in [
+        (b"%PDF-1.7".to_vec(), "Este arquivo não é JPG, PNG ou WebP."),
+        (
+            b"\0\0\0\x18ftypheic".to_vec(),
+            "Fotos HEIC ainda não são aceitas. Envie em JPG, PNG ou WebP.",
+        ),
+        (vec![0xFF; 21 * 1024 * 1024], "A foto passa de 20 MB."),
+    ] {
+        let (status, refused) = api.send(bytes).await;
+        assert_eq!(
+            (status, &refused["error"]["message"]),
+            (422, &json!(message))
+        );
+    }
+    for place in [0, 101] {
+        let keys = (Uuid::now_v7(), Uuid::now_v7(), place);
+        let (status, refused) = api.send_as(&api.ana, keys, jpg(10, 10)).await;
+        assert_eq!((status, &refused["error"]["field"]), (422, &json!("place")));
+    }
+    assert!(api.files().await.is_empty());
+
+    api.sent(lying).await;
+    api.prepare_all().await;
+    let shown = api.album().await["data"][0].clone();
+    assert_eq!(
+        (&shown["status"], &shown["is_cover"]),
+        (&json!("failed"), &json!(false))
+    );
+    assert_eq!(api.files().await.len(), 1);
+
+    for width in 1..40 {
+        api.sent(jpg(20 + width, 10)).await;
+    }
+    let (status, full) = api.send(jpg(90, 10)).await;
+    assert_eq!((status, &full["error"]["field"]), (422, &json!("file")));
+    assert_eq!(api.files().await.len(), 40);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_decoder_that_breaks_fails_one_photo_and_an_interrupted_one_is_taken_again(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    let first = api.sent(jpg(10, 10)).await;
+    assert!(api.prepare_with(Failing).await);
+    let second = api.sent(jpg(20, 10)).await;
+    // Taken, and the API stopped before the end.
+    let photos = PostgresPhotoRepository::new(pool.clone());
+    use crate::application::repositories::traits::PhotoRepository;
+    assert!(photos.take_next().await.unwrap().is_some());
+    assert!(!api.prepare_with(WebpPreparer).await);
+    api.run("UPDATE properties.photos SET next_attempt_at = now()")
+        .await;
+    api.prepare_all().await;
+    let album = api.album().await;
+    let shown = |index: usize| {
+        (
+            id_of(&album["data"][index]),
+            album["data"][index]["status"].clone(),
+        )
+    };
+    assert_eq!(shown(0), (first, json!("failed")));
+    assert_eq!(shown(1), (second, json!("ready")));
+    assert_eq!(album["data"][1]["is_cover"], true);
+
+    let third = api.sent(jpg(30, 10)).await;
+    for _ in 0..3 {
+        assert!(photos.take_next().await.unwrap().is_some());
+        api.run("UPDATE properties.photos SET next_attempt_at = now()")
+            .await;
+    }
+    assert!(api.prepare_with(Failing).await);
+    let album = api.album().await;
+    assert_eq!(id_of(&album["data"][2]), third);
+    assert_eq!(album["data"][2]["status"], "failed");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_photo_erased_or_whose_property_was_removed_while_it_is_prepared_records_nothing(
+    pool: PgPool,
+) {
+    let api = Api::new(&pool).await;
+    api.sent(jpg(10, 10)).await;
+    let remove = "UPDATE properties.properties SET deleted_at = now(), removed_by_member_id = id";
+    api.prepare_with(Meanwhile(pool.clone(), remove)).await;
+    let restore = "UPDATE properties.properties SET deleted_at = NULL, removed_by_member_id = NULL";
+    api.run(restore).await;
+    assert_eq!(api.album().await["data"][0]["status"], "preparing");
+
+    api.run("UPDATE properties.photos SET next_attempt_at = now()")
+        .await;
+    api.prepare_with(Meanwhile(pool.clone(), "DELETE FROM properties.photos"))
+        .await;
+    assert_eq!(api.album().await["data"], json!([]));
+    assert!(api.files().await.is_empty());
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_removed_property_takes_no_photo_and_prepares_none_until_it_is_back(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    api.sent(jpg(10, 10)).await;
+    api.set_removed(true).await;
+    assert!(!api.prepare_with(WebpPreparer).await);
+    let (status, refused) = api.send(jpg(20, 10)).await;
+    assert_eq!(
+        (status, &refused["error"]["code"]),
+        (409, &json!("refused"))
+    );
+    assert_eq!(
+        api.call(&api.ana, "GET", &api.photos(), vec![]).await.0,
+        404
+    );
+    assert_eq!(api.files().await.len(), 1);
+    api.set_removed(false).await;
+    api.prepare_all().await;
+    assert_eq!(api.album().await["data"][0]["status"], "ready");
+}
+
+#[sqlx::test(migrations = false)]
+async fn each_route_is_closed_to_another_account_an_agency_and_who_has_no_permission(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    let photo = api.sent(jpg(10, 10)).await;
+    api.prepare_all().await;
+    let before = (api.album().await.to_string(), api.files().await);
+    let workspace_id = api.ana.workspace_id();
+    let all = [READ, WRITE, MANAGE];
+    let bia = api.person(Uuid::now_v7(), &all);
+    let agency = actor(Uuid::now_v7(), &all).in_agency(Uuid::now_v7());
+    let finance = api.person(workspace_id, &[]);
+    let reader = api.person(workspace_id, &[READ]);
+    let photos = api.photos();
+    let keys = format!("action_id={photo}&batch_id={photo}&place=1");
+    for (method, uri, body, is_write) in [
+        ("GET", photos.clone(), vec![], false),
+        ("POST", format!("{photos}?{keys}"), jpg(20, 10), true),
+    ] {
+        let reads = if is_write { 403 } else { 200 };
+        for (who, expected) in [
+            (&bia, 404),
+            (&agency, 404),
+            (&finance, 403),
+            (&reader, reads),
+        ] {
+            let (status, answer) = api.call(who, method, &uri, body.clone()).await;
+            assert_eq!(status, expected, "{method} {uri} {answer}");
+        }
+    }
+    assert_eq!((api.album().await.to_string(), api.files().await), before);
+    let of_bia = api.storage.list(bia.workspace_id(), "property-photos");
+    assert!(of_bia.await.unwrap().is_empty());
+}

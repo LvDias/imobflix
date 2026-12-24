@@ -1,0 +1,95 @@
+use aws_lc_rs::digest::{SHA256, digest};
+use shared_kernel::{Actor, AuditAction, AuditChanges, OutboxEvent, UseCaseError, clock};
+use uuid::Uuid;
+
+use super::{PhotoDesk, PhotoView, erase_files};
+use crate::application::audit::photo_event;
+use crate::application::repositories::traits::Registered;
+use crate::application::usecases::property::WRITE;
+use crate::enterprise::entities::{Photo, PhotoRecord};
+use crate::enterprise::value_objects::{PhotoFile, PhotoStatus};
+
+pub struct SendPhotoRequest {
+    pub property_id: Uuid,
+    pub action_id: Uuid,
+    pub batch_id: Uuid,
+    pub batch_place: i16,
+    pub bytes: Vec<u8>,
+}
+
+pub struct SendPhotoResponse {
+    pub data: PhotoView,
+}
+
+pub struct SendPhotoUseCase {
+    desk: PhotoDesk,
+}
+
+impl SendPhotoUseCase {
+    pub fn new(desk: PhotoDesk) -> Self {
+        Self { desk }
+    }
+
+    pub async fn handle(
+        &self,
+        actor: &Actor,
+        request: SendPhotoRequest,
+    ) -> Result<SendPhotoResponse, UseCaseError> {
+        actor.require(WRITE)?;
+
+        let file = PhotoFile::parse(request.bytes)?;
+        let mut sha256 = [0; 32];
+        sha256.copy_from_slice(digest(&SHA256, file.bytes()).as_ref());
+        let photo = Photo::new(PhotoRecord {
+            id: Uuid::now_v7(),
+            workspace_id: actor.workspace_id(),
+            property_id: request.property_id,
+            file_id: Uuid::now_v7(),
+            action_id: request.action_id,
+            sent_by_member_id: self.desk.property_desk.member_id(actor).await?,
+            batch_id: request.batch_id,
+            batch_place: request.batch_place,
+            status: PhotoStatus::Preparing,
+            caption: None,
+            photo_type: file.photo_type(),
+            sha256,
+            size_bytes: i64::try_from(file.bytes().len()).map_err(|_| PhotoFile::too_large())?,
+            versions: Vec::new(),
+            created_at: clock::now(),
+        })?;
+        let audit = photo_event(actor, AuditAction::Created, &photo, AuditChanges::new())?;
+
+        let id = match self.desk.photo_repository.check_room(&photo).await? {
+            Registered::Repeated(id) => id,
+            Registered::New => self.store(&photo, file, audit).await?,
+        };
+        let data = self.desk.photo(actor, request.property_id, id).await?;
+        Ok(SendPhotoResponse { data })
+    }
+
+    async fn store(
+        &self,
+        photo: &Photo,
+        file: PhotoFile,
+        audit: OutboxEvent,
+    ) -> Result<Uuid, UseCaseError> {
+        let storage = self.desk.storage.as_ref();
+        let content_type = file.photo_type().as_str();
+        let workspace_id = photo.record().workspace_id;
+        let key = photo.original_key();
+        storage
+            .put(workspace_id, &key, file.into_bytes(), content_type)
+            .await?;
+        match self.desk.photo_repository.register(photo, audit).await {
+            Ok(Registered::New) => Ok(photo.record().id),
+            Ok(Registered::Repeated(id)) => {
+                erase_files(storage, photo).await;
+                Ok(id)
+            }
+            Err(error) => {
+                erase_files(storage, photo).await;
+                Err(error)
+            }
+        }
+    }
+}

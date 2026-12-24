@@ -1,0 +1,130 @@
+use shared_kernel::UseCaseError;
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::enterprise::value_objects::{PhotoStatus, PhotoType, PhotoVersion};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PhotoRecord {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+    pub property_id: Uuid,
+    pub file_id: Uuid,
+    pub action_id: Uuid,
+    pub sent_by_member_id: Uuid,
+    pub batch_id: Uuid,
+    pub batch_place: i16,
+    pub status: PhotoStatus,
+    pub caption: Option<String>,
+    pub photo_type: PhotoType,
+    pub sha256: [u8; 32],
+    pub size_bytes: i64,
+    pub versions: Vec<PhotoVersion>,
+    pub created_at: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Photo(PhotoRecord);
+
+impl Photo {
+    pub const FOLDER: &str = "property-photos";
+
+    pub fn new(record: PhotoRecord) -> Result<Self, UseCaseError> {
+        if !(1..=100).contains(&record.batch_place) {
+            return Err(UseCaseError::validation(
+                "place",
+                "Informe o lugar da foto no envio, de 1 a 100.",
+            ));
+        }
+        Ok(Self(record))
+    }
+
+    pub fn restore(record: PhotoRecord) -> Self {
+        Self(record)
+    }
+
+    pub fn record(&self) -> &PhotoRecord {
+        &self.0
+    }
+
+    pub fn folder(&self) -> String {
+        format!("{}/{}", Self::FOLDER, self.0.file_id)
+    }
+
+    /// Never signed nor sent to anyone: it keeps the place where the photo was taken.
+    pub fn original_key(&self) -> String {
+        format!("{}/original", self.folder())
+    }
+
+    pub fn version_key(&self, version: PhotoVersion) -> String {
+        format!("{}/{}.webp", self.folder(), version.width)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PhotoPlace {
+    pub id: Uuid,
+    pub batch_id: Uuid,
+    pub batch_place: i16,
+}
+
+/// Photos of one batch arrive in any order, and stay in the one that the person chose.
+pub fn placed(photos: &[PhotoPlace], new: PhotoPlace) -> Vec<Uuid> {
+    let is_before =
+        |photo: &PhotoPlace| photo.batch_id == new.batch_id && photo.batch_place <= new.batch_place;
+    let is_after =
+        |photo: &PhotoPlace| photo.batch_id == new.batch_id && photo.batch_place > new.batch_place;
+    let index = photos
+        .iter()
+        .rposition(is_before)
+        .map(|index| index + 1)
+        .or_else(|| photos.iter().position(is_after))
+        .unwrap_or(photos.len());
+    let mut ids: Vec<Uuid> = photos.iter().map(|photo| photo.id).collect();
+    ids.insert(index, new.id);
+    ids
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn photos_that_arrive_out_of_order_stay_in_the_order_of_the_batch() {
+        let [first, second] = [(); 2].map(|()| Uuid::now_v7());
+        let arrivals = [
+            (first, 3),
+            (first, 1),
+            (second, 2),
+            (first, 4),
+            (first, 2),
+            (second, 1),
+        ];
+        let mut photos: Vec<PhotoPlace> = Vec::new();
+        for (batch_id, batch_place) in arrivals {
+            let new = PhotoPlace {
+                id: Uuid::now_v7(),
+                batch_id,
+                batch_place,
+            };
+            let ids = placed(&photos, new);
+            photos.push(new);
+            photos.sort_by_key(|photo| ids.iter().position(|id| *id == photo.id));
+        }
+        let order: Vec<_> = photos
+            .iter()
+            .map(|photo| (photo.batch_id, photo.batch_place))
+            .collect();
+        assert_eq!(
+            order,
+            [
+                (first, 1),
+                (first, 2),
+                (first, 3),
+                (first, 4),
+                (second, 1),
+                (second, 2)
+            ]
+        );
+    }
+}

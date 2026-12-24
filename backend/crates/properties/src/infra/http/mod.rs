@@ -1,5 +1,8 @@
 mod options;
+mod photo;
 mod property;
+
+use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::Request;
@@ -8,18 +11,28 @@ use axum::response::Response;
 use shared_kernel::{Actor, UseCaseError};
 use utoipa::OpenApi;
 
+use crate::application::usecases::property::PropertyDesk;
 use crate::context::PropertiesContext;
+use crate::infra::database::PostgresPropertyRepository;
 
 pub struct ApiDoc;
 
 impl OpenApi for ApiDoc {
     fn openapi() -> utoipa::openapi::OpenApi {
-        property::ApiDoc::openapi()
+        let mut doc = property::ApiDoc::openapi();
+        doc.merge(photo::ApiDoc::openapi());
+        doc
     }
 }
 
 pub fn router(context: &PropertiesContext) -> Router {
-    property::router(context).layer(middleware::from_fn(hide_from_agencies))
+    let desk = PropertyDesk::new(
+        Arc::new(PostgresPropertyRepository::new(context.pool.clone())),
+        context.members.clone(),
+    );
+    property::router(desk.clone())
+        .merge(photo::router(context, desk))
+        .layer(middleware::from_fn(hide_from_agencies))
 }
 
 async fn hide_from_agencies(

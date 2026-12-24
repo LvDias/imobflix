@@ -2,10 +2,12 @@ use axum::Extension;
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use serde_json::{Value, json};
+use shared_kernel::InMemoryStorage;
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::*;
+use crate::PropertiesContext;
 use crate::application::ports::Member;
 use crate::application::ports::fakes::InMemoryMemberDirectory;
 use crate::application::usecases::property::{MANAGE, READ, WRITE};
@@ -23,6 +25,7 @@ impl Api {
         let router = crate::router(&PropertiesContext {
             pool: pool.clone(),
             members: members.clone(),
+            storage: Arc::new(InMemoryStorage::default()),
         });
         Self { router, members }
     }

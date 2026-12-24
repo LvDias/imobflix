@@ -298,6 +298,10 @@ fn upload_limits(read: impl Fn(&str) -> Option<String>) -> Result<UploadLimits, 
             "FILE_UPLOADS_PER_ACCOUNT_PER_DAY",
             default.per_account_per_day,
         )?,
+        photos_per_person_per_hour: number(
+            "PROPERTY_PHOTOS_PER_PERSON_PER_HOUR",
+            default.photos_per_person_per_hour,
+        )?,
         at_once: number("FILE_UPLOADS_AT_ONCE", default.at_once)?,
         at_once_per_account: number(
             "FILE_UPLOADS_AT_ONCE_PER_ACCOUNT",

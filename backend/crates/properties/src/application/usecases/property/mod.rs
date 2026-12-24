@@ -53,7 +53,11 @@ impl PropertyDesk {
         }
     }
 
-    async fn find(&self, actor: &Actor, id: Uuid) -> Result<StoredProperty, UseCaseError> {
+    pub(in crate::application::usecases) async fn find(
+        &self,
+        actor: &Actor,
+        id: Uuid,
+    ) -> Result<StoredProperty, UseCaseError> {
         self.property_repository
             .find(actor.workspace_id(), id)
             .await?
@@ -70,7 +74,10 @@ impl PropertyDesk {
         })
     }
 
-    async fn member_id(&self, actor: &Actor) -> Result<Uuid, UseCaseError> {
+    pub(in crate::application::usecases) async fn member_id(
+        &self,
+        actor: &Actor,
+    ) -> Result<Uuid, UseCaseError> {
         let members = self.member_directory.list_active(actor.workspace_id());
         members
             .await?

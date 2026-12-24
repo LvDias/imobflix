@@ -19,5 +19,10 @@ SELECT id('i', n), id('a', 1), id('ia', n), n, id('m', 3), 'sale', 'house', 'ava
        100, '{}', 'GO', 'Cidade', 'Bairro', 'old', '{}', 'old', 1, now(), now() FROM generate_series(1, 3) n;
 INSERT INTO properties.price_changes
 SELECT id('ip', n), id('a', 1), id('i', n), 'sale', NULL, 100, id('m', 3), '2026-01-01T12:00Z' FROM generate_series(1, 3) n;
+-- Photo 1 is removed later, and 2 gets a caption.
+INSERT INTO properties.photos (id, workspace_id, property_id, file_id, action_id, sent_by_member_id, batch_id, batch_place, position, status,
+    content_type, sha256, size_bytes, versions_bytes, version_widths, version_heights, attempts, next_attempt_at, created_at, updated_at)
+SELECT id('if', n), id('a', 1), id('i', 2), id('ig', n), id('ij', n), id('m', 3), id('ik', 1), n, n, 'preparing',
+       'image/jpeg', sha256(n::text::bytea), 10, 0, '{}', '{}', 0, now(), now(), now() FROM generate_series(1, 2) n;
 INSERT INTO properties.history
 SELECT id('ih', n), id('a', 1), id('i', n), 'registered', NULL, NULL, '{}', id('m', 3), '2026-01-01T12:00Z' FROM generate_series(1, 3) n;
