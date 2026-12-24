@@ -46,27 +46,43 @@ export function ChatView({
   const pageRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const follows = useRef(true);
+  // Where who is reading further up was, for when the area that scrolls changes.
+  const place = useRef({ top: 0, height: 1, width: 0 });
+  const keepPlace = (list: HTMLElement, area: HTMLElement) => {
+    place.current = { top: area.scrollTop, height: list.scrollHeight, width: list.clientWidth };
+  };
   const [isAway, setIsAway] = useState(false);
   const isLost = conversation === null || conversation?.status === "unavailable";
   const shown = isLost ? [] : joinTurns(conversation?.messages ?? [], turns);
   const last = shown[shown.length - 1];
   const arrived = typeof last?.answer === "string" ? last.answer : last?.answer?.text;
 
-  // On a low screen the page of the sheet scrolls, and not only the messages.
+  // On a low screen the page of the sheet scrolls, and not only the messages. What changes size with it has
+  // `transition-none`: with reduced motion any change would come a frame late, after the scroll.
   const toEnd = () => {
     follows.current = true;
     setIsAway(false);
     scrollToEnd(listRef.current, pageRef.current);
   };
   useLayoutEffect(() => {
+    const list = listRef.current;
+    const area = isLow ? pageRef.current : list;
+    if (follows.current || !list || !area) return;
+    const { top, height, width } = place.current;
+    const hasTurned = list.clientWidth !== width;
     // The keyboard opened: the field is now at the end of the page that scrolls.
-    if (isLow && document.activeElement === fieldRef.current) follows.current = true;
+    if (isLow && !hasTurned && document.activeElement === fieldRef.current) follows.current = true;
+    else area.scrollTop = hasTurned ? (top * list.scrollHeight) / height : top;
   }, [isLow]);
   useLayoutEffect(() => {
-    if (follows.current) scrollToEnd(listRef.current, pageRef.current);
+    const list = listRef.current;
+    const area = isLow ? pageRef.current : list;
+    if (follows.current) scrollToEnd(list, pageRef.current);
+    // The conversation grows without a scroll of who is reading further up.
+    else if (list && area) keepPlace(list, area);
   }, [arrived, shown.length, isAnswering, failure, height, isLow]);
   useEffect(() => {
-    // With reduced motion the list takes its new size only after the effect above.
+    // What is around the list may take its new size only after the effect above.
     const observer = new ResizeObserver(() => {
       if (follows.current) scrollToEnd(listRef.current, pageRef.current);
     });
@@ -74,8 +90,11 @@ export function ChatView({
     return () => observer.disconnect();
   }, []);
   const onScroll = (event: React.UIEvent<HTMLElement>) => {
-    if (event.target !== event.currentTarget) return;
-    follows.current = isAtEnd(event.currentTarget);
+    const list = listRef.current;
+    const area = isLow ? pageRef.current : list;
+    if (!list || !area || event.target !== area) return;
+    keepPlace(list, area);
+    follows.current = isAtEnd(area);
     setIsAway(!follows.current);
   };
 
@@ -101,7 +120,7 @@ export function ChatView({
         role="region"
         aria-label="Conversa"
         tabIndex={0}
-        className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pt-1 pb-4 group-data-low/chat:flex-none group-data-low/chat:overflow-visible focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        className="min-h-0 flex-1 space-y-4 overflow-y-auto transition-none px-4 pt-1 pb-4 group-data-low/chat:flex-none group-data-low/chat:overflow-visible focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
         {isEmpty ? (
           <EmptyState
@@ -264,7 +283,7 @@ function Composer({
           )}
         </FormField>
       </div>
-      <div className="flex items-center justify-between gap-3 bg-background group-data-low/chat:sticky group-data-low/chat:bottom-0 group-data-low/chat:border-t group-data-low/chat:px-4 group-data-low/chat:py-2">
+      <div className="flex items-center justify-between gap-3 bg-background transition-none group-data-low/chat:sticky group-data-low/chat:bottom-0 group-data-low/chat:border-t group-data-low/chat:px-4 group-data-low/chat:py-2">
         <p className="text-xs text-muted-foreground">{mistakesText}</p>
         {/* One button, so the focus stays in it when it changes. */}
         <Button
