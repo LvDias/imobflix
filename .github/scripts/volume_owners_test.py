@@ -85,6 +85,12 @@ for case, base, head, expected in [
         [f"service database no longer has the volume site_data in /var/lib/postgresql. {EMPTY}"],
     ),
     (
+        "the same volume in another path",
+        BASE,
+        changed("data:/var/lib/postgresql", "data:/data"),
+        [f"service database no longer has the volume site_data in /var/lib/postgresql. {EMPTY}"],
+    ),
+    (
         "a new volume in a new path",
         BASE,
         changed('"data:/var/lib/postgresql"', '"data:/var/lib/postgresql", "logs:/logs"').replace(

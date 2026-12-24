@@ -61,9 +61,8 @@ def problems(base, head):
             found.append(f"volume {volume} would pass between services or be shared: {users}. {TWICE}")
             passed.add(volume)
     for service in sorted(old_services.keys() & services.keys()):
-        mounts = services[service]
         for path, volume in sorted(old_services[service].items()):
-            other = mounts.get(path, volume if volume in mounts.values() else None)
+            other = services[service].get(path)
             if other != volume and volume not in passed:
                 now = f"has the volume {other} instead of {volume}" if other else f"no longer has the volume {volume}"
                 found.append(f"service {service} {now} in {path}. {EMPTY}")
