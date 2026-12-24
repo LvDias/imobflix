@@ -169,7 +169,7 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
    ```
    docker stop <rustfs container>
-   docker run --rm -i --network none -v <project>_rustfs-data:/data postgres:18.7 sh -c 'find /data -mindepth 1 -delete && tar x -C /data' < rustfs.tar
+   docker run --rm -i --network none -v <project>_rustfs-data-2:/data postgres:18.7 sh -c 'find /data -mindepth 1 -delete && tar x -C /data' < rustfs.tar
    ```
 
    An account that has no property in the restored database is not cleaned: if this step did not replace the files, delete its folder `property-photos` by hand.
