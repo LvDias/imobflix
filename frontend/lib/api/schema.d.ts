@@ -436,6 +436,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contacts/{id}/arrival": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getArrival"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{id}/arrival/reviewed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["markArrivalReviewed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{id}/arrival/told": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["markArrivalTold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts/{id}/assignee": {
         parameters: {
             query?: never;
@@ -3175,6 +3223,36 @@ export interface components {
             /** @description true: the closed deals keep the data for 5 years. false: they do not, also the ones closed later, and the request goes on. */
             keeps_data: boolean;
         };
+        /** @description The agency changed the block on this day. The customer has the value of the broker */
+        ArrivalChangeDto: {
+            block: components["schemas"]["DataBlockDto"];
+            /** Format: date */
+            changed_on: string;
+        };
+        /** @description A customer who came with the broker from an agency, which is never named. It is pending until told_at and reviewed_at are both there */
+        ArrivalDto: {
+            /** Format: date-time */
+            arrived_at: string;
+            changes: components["schemas"]["ArrivalChangeDto"][];
+            /**
+             * Format: date
+             * @description The documents were erased because there was no individual account until this day.
+             */
+            documents_waited_until: string | null;
+            files_may_name_others: boolean;
+            may_be_repeated: boolean;
+            /** @description The names. Empty without customer:document, even when missing_files_count is not zero. */
+            missing_files: string[];
+            missing_files_count: number;
+            /** Format: date-time */
+            reviewed_at: string | null;
+            same_document_as: components["schemas"]["SameDocumentDto"] | null;
+            /** Format: date-time */
+            told_at: string | null;
+        };
+        ArrivalResponse: {
+            data: components["schemas"]["ArrivalDto"] | null;
+        };
         /** @description value is in cents */
         AssetDto: {
             external_reference?: string | null;
@@ -3688,6 +3766,8 @@ export interface components {
         CloseDealBody: {
             /** Format: date */
             closed_on?: string | null;
+            /** @description Only while a broker who left holds the deal, and hold.customer_leaves is true: the reader was told that the customer leaves the agency. Without it, 422 and nothing changes. */
+            confirms_departure?: boolean | null;
             /** @description The erasure_request_ids of the deal that the page warned about. A request left out is asked about instead of held. */
             erasure_request_ids?: string[] | null;
             fee?: components["schemas"]["FeeBody"] | null;
@@ -4229,6 +4309,7 @@ export interface components {
             external_reference?: string | null;
             fee?: components["schemas"]["FeeDto"] | null;
             floor_plan?: string | null;
+            hold?: components["schemas"]["DealHoldDto"] | null;
             /** Format: uuid */
             id: string;
             is_late: boolean;
@@ -4251,6 +4332,15 @@ export interface components {
             value_cents?: number | null;
             /** Format: int64 */
             version: number;
+        };
+        DealHoldDto: {
+            /** @description Closing it or marking it lost takes a customer out of the agency: warn, and send confirms_departure. */
+            customer_leaves: boolean;
+            /**
+             * Format: date
+             * @description The last day the deal can close. The day after, it is not held any more.
+             */
+            until: string;
         };
         DealLinkDto: {
             /** Format: uuid */
@@ -5146,6 +5236,8 @@ export interface components {
         };
         /** @description text is required for the reason other, and refused for the rest */
         LoseDealBody: {
+            /** @description Only while a broker who left holds the deal, and hold.customer_leaves is true: the reader was told that the customer leaves the agency. Without it, 422 and nothing changes. */
+            confirms_departure?: boolean | null;
             reason: components["schemas"]["LossReasonDto"];
             text?: string | null;
             /** Format: int64 */
@@ -6311,6 +6403,11 @@ export interface components {
              * @example 1
              */
             text_version: number;
+        };
+        SameDocumentDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         SavedDealDto: {
             /** Format: uuid */
@@ -8567,6 +8664,7 @@ export interface operations {
                 profile?: components["schemas"]["ContactProfileDto"];
                 label_id?: string;
                 source?: components["schemas"]["LeadSourceDto"];
+                arrival?: "pending";
             };
             header?: never;
             path?: never;
@@ -8574,7 +8672,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description By name. text looks at name, WhatsApp and e-mail; source at the contact and its leads. A CPF or CNPJ goes to searchContacts */
+            /** @description By name. text looks at name, WhatsApp and e-mail; source at the contact and its leads; arrival=pending, who came with the broker from an agency and is not told and checked yet. A CPF or CNPJ goes to searchContacts */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9206,6 +9304,149 @@ export interface operations {
             };
             /** @description Field name: it is not the name of the contact */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getArrival: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description data is null when the contact did not arrive from an agency */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArrivalResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No customer:read */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, or not visible to this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    markArrivalReviewed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The broker checked the rest. The first time stays */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No customer:write */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, not visible to this person, or did not arrive from an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    markArrivalTold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The broker told the customer who has their data now. The first time stays */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No customer:write */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, not visible to this person, or did not arrive from an agency */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10293,7 +10534,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused: a closed deal must be reopened first, or in an agency someone else brought its customer; conflict: changed by someone else meanwhile */
+            /** @description refused: a closed deal must be reopened first, in an agency someone else brought its customer, or a broker who left holds it; conflict: changed by someone else meanwhile */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10668,7 +10909,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: the deal or the data of who buys changed meanwhile, or the closing already arrived; refused: it is already closed, or lost */
+            /** @description conflict: the deal or the data of who buys changed meanwhile, or the closing already arrived; refused: it is already closed, or lost, or a broker left and the term of the hold passed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10810,7 +11051,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description No reason, or no text for the reason other */
+            /** @description No reason, no text for the reason other, or a customer who leaves without the confirmation */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -24,6 +24,8 @@ impl HoldEnd {
     }
 }
 
+type Listed = (Uuid, Vec<String>, Vec<Uuid>, Vec<Uuid>);
+
 /// The customers a held deal may let go, and the ones in it, before the stages and the deal, as in
 /// every other write. Without a hold it takes no lock.
 pub async fn hold_customers(
@@ -211,7 +213,7 @@ async fn let_customers_go(
     .bind(now)
     .execute(&mut *conn)
     .await?;
-    let listed: Vec<(Uuid, Vec<String>, Vec<Uuid>, Vec<Uuid>)> = sqlx::query_as(
+    let listed: Vec<Listed> = sqlx::query_as(
         "SELECT l.contact_id, \
          ARRAY(SELECT f.block FROM customers.departure_fields f WHERE f.departure_id = l.departure_id \
          AND f.contact_id = l.contact_id ORDER BY f.block), \
