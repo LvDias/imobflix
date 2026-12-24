@@ -136,7 +136,13 @@ async fn each_person_accepts_the_version_shown_and_only_for_themselves(pool: PgP
     let (_, me) = get_as(&router, &ana_session, "/api/me").await;
     assert_eq!(
         me["data"]["pending_terms"],
-        json!({ "version": "1.0", "effective_on": "2026-01-01", "outdated": true })
+        json!({
+            "version": "1.0",
+            "effective_on": "2026-01-01",
+            "outdated": true,
+            "active_workspace_id": ana.workspace_id,
+            "owns_an_account": true
+        })
     );
     assert_eq!(me["data"]["workspace"], Value::Null);
     assert!(me["data"].get("workspaces").is_none());
@@ -185,6 +191,67 @@ async fn each_person_accepts_the_version_shown_and_only_for_themselves(pool: PgP
 }
 
 #[sqlx::test(migrations = false)]
+async fn whoever_has_to_accept_learns_only_the_active_account_and_whether_they_own_one(
+    pool: PgPool,
+) {
+    let app = app_role_pool(&pool).await;
+    let router = router_asking_for(&app, IN_FORCE);
+    let (_, [owner, broker, other]) = customer_ownership::agency(&pool).await;
+    let person = async |email: &'static str, phone: &str, document: &str| {
+        Person::insert(&pool, email, phone, document, "owner").await
+    };
+    let dora = person("dora@example.com", "+5562900000008", "52998224725").await;
+    let eva = person("eva@example.com", "+5562900000009", "11144477735").await;
+    let end = async |person: &Person, workspace_id: Uuid| {
+        sqlx::query(
+            "UPDATE auth.members SET deleted_at = now() WHERE user_id = $1 AND workspace_id = $2",
+        )
+        .bind(person.user_id)
+        .bind(workspace_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    };
+    let assert_told = async |session: &str, id: Option<Uuid>, owns_an_account: bool| {
+        let (status, me) = get_as(&router, session, "/api/me").await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            me["data"]["pending_terms"],
+            json!({
+                "version": "1.0",
+                "effective_on": "2026-01-01",
+                "outdated": true,
+                "active_workspace_id": id,
+                "owns_an_account": owns_an_account
+            })
+        );
+        assert_eq!(me["data"]["workspace"], Value::Null);
+        assert!(me["data"].get("workspaces").is_none());
+    };
+    let agency = owner.workspace_id;
+
+    let session = owner.sign_in(&router).await;
+    assert_told(&session, Some(agency), true).await;
+
+    let session = broker.sign_in(&router).await;
+    assert_told(&session, Some(agency), false).await;
+    end(&broker, agency).await;
+    assert_told(&session, None, false).await;
+
+    end(&other, agency).await;
+    let session = other.sign_in(&router).await;
+    assert_told(&session, None, false).await;
+
+    join_too(&pool, &dora, eva.workspace_id).await;
+    let session = dora.sign_in(&router).await;
+    assert_told(&session, None, true).await;
+    end(&dora, dora.workspace_id).await;
+    let session = dora.sign_in(&router).await;
+    assert_told(&session, Some(eva.workspace_id), false).await;
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
 async fn an_announced_version_can_be_accepted_early_and_stops_nobody(pool: PgPool) {
     migrate(&pool).await.unwrap();
     let router = router_asking_for(&pool, ANNOUNCED);
@@ -195,7 +262,13 @@ async fn an_announced_version_can_be_accepted_early_and_stops_nobody(pool: PgPoo
     let (_, me) = get_as(&router, &session, "/api/me").await;
     assert_eq!(
         me["data"]["pending_terms"],
-        json!({ "version": "1.0", "effective_on": "2999-01-01", "outdated": false })
+        json!({
+            "version": "1.0",
+            "effective_on": "2999-01-01",
+            "outdated": false,
+            "active_workspace_id": null,
+            "owns_an_account": false
+        })
     );
     assert_eq!(me["data"]["workspace"]["id"], json!(ana.workspace_id));
     let (_, terms) = get_as(&router, "", "/api/terms").await;
