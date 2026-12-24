@@ -29,7 +29,10 @@ struct MemberState {
 }
 
 pub fn router(context: &AuthContext) -> Router {
-    let members = Arc::new(PostgresMemberRepository::new(context.pool.clone()));
+    let members = Arc::new(PostgresMemberRepository::guarded(
+        context.pool.clone(),
+        context.manager_guard.clone(),
+    ));
     let memberships = Arc::new(PostgresMembershipRepository::new(context.pool.clone()));
     let state = MemberState {
         list: Arc::new(ListMembersUseCase::new(members.clone())),

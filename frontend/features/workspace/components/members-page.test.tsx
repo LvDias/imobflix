@@ -460,6 +460,20 @@ describe("manage", () => {
     await waitFor(() => expect(screen.queryByText("Bia Exemplo")).not.toBeInTheDocument());
   });
 
+  it("keeps the role of the last person who can answer a request to erase", async () => {
+    const reason = "Só esta pessoa pode responder a um pedido de apagamento. Convide outro administrador antes.";
+    server.use(
+      update(() => HttpResponse.json({ error: { code: "refused", field: null, message: reason } }, { status: 409 })),
+    );
+    renderPage(<MembersPage />);
+    const sheet = await manage("Bia Exemplo");
+    const [saved] = within(sheet).getAllByRole("radio", { checked: true });
+    await userEvent.click(within(sheet).getByRole("radio", { name: /^Administrador/ }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Salvar" }));
+    expect(await within(sheet).findByRole("alert")).toHaveTextContent(reason);
+    await waitFor(() => expect(saved).toBeChecked());
+  });
+
   it("offers to reload on a 409", async () => {
     server.use(update(() => fail(409)));
     renderPage(<MembersPage />);

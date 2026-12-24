@@ -61,6 +61,7 @@ async fn scene(pool: PgPool) -> Scene {
     let bia = member("Bia Inventada", true);
     let member_id = bia.id;
     let app = crate::infra::http::router(&CustomersContext {
+        managers: Arc::new(crate::infra::database::TheseManagers::default()),
         passwords: Arc::new(crate::application::ports::fakes::FakePasswordCheck),
         site_form_limits: Default::default(),
         pool: pool.clone(),
