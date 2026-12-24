@@ -33,7 +33,7 @@ use crate::finance_members::AuthFinanceMembers;
 pub struct ApiDoc;
 
 pub fn router(pool: PgPool, auth: AuthContext, customers: CustomersContext) -> Router {
-    let api = channel_routes::close(routes(pool, &auth, customers), channel_routes::OPEN);
+    let api = closed_api(pool, &auth, customers);
     Router::new()
         .nest("/api", auth::protect(api, &auth))
         .fallback(async || UseCaseError::NotFound("route"))
@@ -41,7 +41,20 @@ pub fn router(pool: PgPool, auth: AuthContext, customers: CustomersContext) -> R
         .layer(middleware::map_response(no_store))
 }
 
-pub fn routes(pool: PgPool, auth: &AuthContext, customers: CustomersContext) -> Router {
+pub fn closed_api(pool: PgPool, auth: &AuthContext, customers: CustomersContext) -> Router {
+    channel_routes::close(routes(pool, auth, customers), channel_routes::OPEN)
+}
+
+#[cfg(test)]
+pub fn routes_without_the_lock(
+    pool: PgPool,
+    auth: &AuthContext,
+    customers: CustomersContext,
+) -> Router {
+    routes(pool, auth, customers)
+}
+
+fn routes(pool: PgPool, auth: &AuthContext, customers: CustomersContext) -> Router {
     let customers = customers::router(&customers).layer(middleware::from_fn_with_state(
         auth.clone(),
         auth::resolve_client_ip,

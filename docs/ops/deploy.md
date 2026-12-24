@@ -140,11 +140,11 @@ If the address in step 1 is a gateway (it ends in `.1`) and not Traefik's, stop 
 
 ## 7. Go back
 
-Choose the previous commit as the Git ref and press **Deploy**. If the update brought a new migration and it was applied, this is not enough: migrations are not undone, and the `imobflix-migrate` of the previous version refuses a newer database. Then also restore the backup from before the update (`backup.md`), which **loses what was written since**.
+Choose the previous commit as the Git ref and press **Deploy**. If the update brought a new migration and it was applied, this is not enough: migrations are not undone, and the `imobflix-migrate` of the previous version refuses a newer database. Then also restore the backup from before the update (`backup.md`), which **loses what was written since**. When people already used the new version, follow `restore-after-changes.md` instead: a plain restore also brings back old passwords, cancelled invitations and erased customers.
 
 ## 8. Backup
 
-Daily, encrypted, copied off the server, and tested by restoring it once before real users. The commands to back up, restore and test are in `backup.md`.
+Daily, encrypted, copied off the server, and tested by restoring it once before real users. It is `deploy/backup.sh`, not the backup of the panel: how to turn it on, restore and test is in `backup.md`.
 
 **Destroying the Compose service in EasyPanel removes its files.** Back up first.
 
