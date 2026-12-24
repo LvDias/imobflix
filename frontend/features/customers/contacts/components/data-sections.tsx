@@ -43,14 +43,14 @@ function EditableSection({
   form: (props: SectionFormProps) => React.ReactNode;
   onEdit?: () => void;
   headingRef?: React.Ref<HTMLHeadingElement>;
-  children: React.ReactNode | ((edit: () => void) => React.ReactNode);
+  children: React.ReactNode | ((edit: (opener: HTMLElement) => void) => React.ReactNode);
 }) {
   const [open, setOpen] = useState(false);
   const editRef = useRef<HTMLButtonElement>(null);
-  const [opener, setOpener] = useState<Element | null>(null);
+  const [opener, setOpener] = useState<HTMLElement | null>(null);
 
-  function show() {
-    setOpener(document.activeElement);
+  function show(button: HTMLElement) {
+    setOpener(button);
     setOpen(true);
   }
 
@@ -64,9 +64,9 @@ function EditableSection({
           ref={editRef}
           variant="outline"
           className="h-11 md:h-9"
-          onClick={() => {
+          onClick={(event) => {
             onEdit?.();
-            show();
+            show(event.currentTarget);
           }}
         >
           Editar{" "}<span className="sr-only">{title}</span>
@@ -83,7 +83,7 @@ function EditableSection({
           event.preventDefault();
           // The sheet to ask for an erasure may have opened in its place.
           if (document.activeElement?.closest("[role=dialog]")) return;
-          if (opener instanceof HTMLButtonElement && opener.isConnected) opener.focus();
+          if (opener?.isConnected) opener.focus();
           else editRef.current?.focus();
         }}
       >
@@ -180,9 +180,9 @@ export function DocumentsSection(section: Section) {
                 onEdit={
                   locked
                     ? undefined
-                    : () => {
+                    : (opener) => {
                         setFirst(name);
-                        edit();
+                        edit(opener);
                       }
                 }
                 help={locked ? documentLocked : undefined}
