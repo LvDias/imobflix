@@ -27,6 +27,7 @@ pub trait SettingsRepository: Send + Sync {
         event: &OutboxEvent,
     ) -> Result<(), UseCaseError>;
 
+    /// Turning the chat off ends this choice: on again, it starts off.
     async fn are_personal_books_on(
         &self,
         workspace_id: Uuid,

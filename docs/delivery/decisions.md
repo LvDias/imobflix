@@ -7,6 +7,7 @@ Newest first. Each entry: date, decision, who decided, why. Overrides `docs/prod
 **Decided by the Maestro; Luan may revisit:**
 
 - **For now every route of the chat answers 404** without the key, or for an account out of the list, also the ones that list, read and erase conversations. Only one account, with invented data, uses it.
+- **Turning the chat off also turns off the personal book.** Turned on again, it starts off and the owner chooses again. Why: who turns the chat off does not expect it to read their private finance later without being asked.
 - **Before the first real account, a person lists, reads and erases their own conversations in both cases.** Why: whoever stored texts must be able to read and erase them at any time, even after the server closes the chat. Every other route keeps the 404.
 ## 2026-12-23 — Properties and the captor
 

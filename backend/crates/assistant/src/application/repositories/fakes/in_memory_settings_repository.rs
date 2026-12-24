@@ -72,7 +72,16 @@ impl SettingsRepository for InMemorySettingsRepository {
         let mine = |choice: &&PersonalBooksChoice| {
             choice.workspace_id == workspace_id && choice.member_id == member_id
         };
-        Ok(latest.find(mine).is_some_and(|choice| choice.enabled))
+        let accounts = self.choices.lock().unwrap();
+        let was_stopped = |choice: &PersonalBooksChoice| {
+            accounts.iter().any(|account| {
+                account.workspace_id == workspace_id
+                    && !account.enabled
+                    && account.chosen_at >= choice.chosen_at
+            })
+        };
+        let latest = latest.find(mine);
+        Ok(latest.is_some_and(|choice| choice.enabled && !was_stopped(choice)))
     }
 
     async fn choose_personal_books(

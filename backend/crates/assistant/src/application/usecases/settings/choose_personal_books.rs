@@ -119,8 +119,11 @@ mod tests {
         }
         let turned_off = scene.choose(&scene.owner, false, TEXT_VERSION).await;
         turned_off.unwrap();
+        assert_eq!(shown(&scene.owner).await, books(false));
         let chosen = scene.choose_personal_books(&scene.owner, false).await;
         chosen.unwrap();
+        let turned_on = scene.choose(&scene.owner, true, TEXT_VERSION).await;
+        turned_on.unwrap();
         assert_eq!(shown(&scene.owner).await, books(false));
     }
 }

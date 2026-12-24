@@ -124,8 +124,12 @@ impl SettingsRepository for PostgresSettingsRepository {
         member_id: Uuid,
     ) -> Result<bool, UseCaseError> {
         let latest: Option<bool> = sqlx::query_scalar(
-            "SELECT enabled FROM assistant.personal_book_choices \
-             WHERE workspace_id = $1 AND member_id = $2 ORDER BY chosen_at DESC, id DESC LIMIT 1",
+            "SELECT chosen.enabled AND NOT EXISTS (SELECT 1 FROM assistant.account_choices stopped \
+             WHERE stopped.workspace_id = $1 AND NOT stopped.enabled \
+             AND stopped.chosen_at >= chosen.chosen_at) \
+             FROM assistant.personal_book_choices chosen \
+             WHERE chosen.workspace_id = $1 AND chosen.member_id = $2 \
+             ORDER BY chosen.chosen_at DESC, chosen.id DESC LIMIT 1",
         )
         .bind(workspace_id)
         .bind(member_id)

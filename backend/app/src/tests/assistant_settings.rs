@@ -194,8 +194,16 @@ async fn only_the_owner_turns_their_personal_books_on_and_no_admin_hears_of_it(p
     for hidden in ["enabled_at", "enabled_by_name", "personal_books"] {
         assert_eq!(shown["data"][hidden], Value::Null, "{hidden}");
     }
+    for enabled in [false, true] {
+        let chat = json!({ "enabled": enabled, "text_version": 1 });
+        let (status, answer) = call(&web, &owner, "PUT", URI, chat).await;
+        let books = json!({ "exists": true, "enabled": false });
+        assert_eq!((status, &answer["data"]["personal_books"]), (200, &books));
+    }
+    let books = json!({ "exists": true, "enabled": true });
+    assert_eq!(choose(&owner, true).await, (200, books));
     dispatch_all(&app).await;
-    for (session, records) in [(&owner, 3), (&admin, 0)] {
+    for (session, records) in [(&owner, 4), (&admin, 0)] {
         let (_, audit) = get_as(&web, session, "/api/audit-records").await;
         let audit = audit["data"].as_array().unwrap().iter();
         let changes = audit.filter(|record| record["entity"] == "finance.assistant_personal_books");
