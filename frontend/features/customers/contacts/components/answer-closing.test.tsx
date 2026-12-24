@@ -192,6 +192,24 @@ it("asks again when another deal was closed meanwhile, with nothing chosen", asy
   await waitFor(() => expect(sent.at(-1)).toEqual({ keeps_data: true, closing_ids: ["a", "b"] }));
 });
 
+it("never says that nothing was answered next to an answer that was lost", async () => {
+  answer = () => {
+    rows = [{ ...waiting, closings: [closing("a"), closing("b")] }];
+    return refuse(409, "Os negócios mudaram.", null, "conflict");
+  };
+  open();
+  const form = await sheet();
+  await userEvent.click(await form.findByRole("radio", { name: /^Sim/ }));
+  await send();
+  await waitFor(() => expect(form.getByText("Novo")).toBeInTheDocument());
+  expect(form.getAllByText("Os negócios deste pedido mudaram.")).toHaveLength(1);
+  answer = () => HttpResponse.error();
+  await userEvent.click(form.getByRole("radio", { name: /^Sim/ }));
+  await send();
+  expect(await form.findByText(/^Não deu para confirmar se a resposta foi registrada/)).toBeInTheDocument();
+  expect(form.queryByText("Os negócios deste pedido mudaram.")).not.toBeInTheDocument();
+});
+
 it("says when there is nothing left to answer", async () => {
   open();
   await screen.findByRole("button", { name: "Responder" });
