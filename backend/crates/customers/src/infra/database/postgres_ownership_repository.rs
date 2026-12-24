@@ -18,7 +18,8 @@ use crate::enterprise::entities::{Contact, DataBlock, HistoryChange, OwnerNotice
 
 const ALREADY_ATTENDED: &str = "Esta pessoa já atende outro cadastro com este documento. Una os dois cadastros antes de trocar o responsável.";
 
-const TO_REVIEW: &str = "FROM customers.contacts c LEFT JOIN LATERAL ( \
+/// $1 is the workspace; $2, the member who brought them, or null for all.
+pub(super) const TO_REVIEW: &str = "FROM customers.contacts c LEFT JOIN LATERAL ( \
      SELECT o.id FROM customers.contacts o WHERE o.workspace_id = c.workspace_id AND o.ownership = 'agency' \
      AND o.deleted_at IS NULL AND o.transferred_at IS NULL AND o.created_at < c.created_at \
      AND (o.whatsapp = c.whatsapp OR o.document = c.document) ORDER BY o.created_at, o.id LIMIT 1 \

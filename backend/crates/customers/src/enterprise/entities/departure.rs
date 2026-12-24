@@ -1,6 +1,5 @@
 use shared_kernel::clock;
 use time::{Date, Duration, OffsetDateTime};
-use uuid::Uuid;
 
 use super::DataBlock;
 use crate::enterprise::value_objects::{DocumentKind, StageKind};
@@ -8,7 +7,8 @@ use crate::enterprise::value_objects::{DocumentKind, StageKind};
 /// Taken by the spec, criteria 42 and 76. Nothing else repeats this number for a departure.
 const DAYS_BEFORE_THE_DEPARTURE: i64 = 30;
 
-fn still_counts(at: OffsetDateTime, today: Date) -> bool {
+/// Whether it happened in the last 30 days, which is what a departure looks at.
+pub fn still_counts(at: OffsetDateTime, today: Date) -> bool {
     clock::business_date(at) >= today - Duration::days(DAYS_BEFORE_THE_DEPARTURE)
 }
 
@@ -77,7 +77,7 @@ impl DealAtDeparture {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StayReason {
     RecordedByTheAgency,
-    PartOfAClosedDeal,
+    ClosedDeal,
     Contract,
     /// The deal also has someone who is not a customer of the broker.
     NamesSomeoneElse,
@@ -160,20 +160,13 @@ impl FileAtDeparture {
             _ if may_go => None,
             DealOfFile {
                 is_closed: true, ..
-            } => Some(StayReason::PartOfAClosedDeal),
+            } => Some(StayReason::ClosedDeal),
             DealOfFile {
                 has_someone_left_out,
                 ..
             } => has_someone_left_out.then_some(StayReason::NamesSomeoneElse),
         }
     }
-}
-
-/// The deals a customer of the broker is in decide whether the customer waits too.
-pub fn is_customer_held(deals: &[(Uuid, DealFate)]) -> bool {
-    deals
-        .iter()
-        .any(|(_, fate)| matches!(fate, DealFate::Held(_)))
 }
 
 #[cfg(test)]
@@ -282,7 +275,7 @@ mod tests {
     #[test]
     fn a_file_goes_only_when_the_broker_sent_it_and_it_names_nobody_else() {
         use DocumentKind::{Contract, Identity, Other};
-        use StayReason::{Contract as IsContract, NamesSomeoneElse, PartOfAClosedDeal};
+        use StayReason::{ClosedDeal, Contract as IsContract, NamesSomeoneElse};
         let shared = Some(DealOfFile {
             is_closed: false,
             has_someone_left_out: true,
@@ -300,8 +293,8 @@ mod tests {
             (Identity, true, false, shared, Some(NamesSomeoneElse)),
             (Other, true, true, shared, Some(NamesSomeoneElse)),
             (Identity, true, true, closed, None),
-            (Identity, true, false, closed, Some(PartOfAClosedDeal)),
-            (Other, true, true, closed, Some(PartOfAClosedDeal)),
+            (Identity, true, false, closed, Some(ClosedDeal)),
+            (Other, true, true, closed, Some(ClosedDeal)),
         ] {
             let file = FileAtDeparture {
                 kind,

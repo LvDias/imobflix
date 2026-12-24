@@ -129,3 +129,13 @@ WHERE document IS NOT NULL AND deleted_at IS NULL GROUP BY 1, 2 HAVING count(*) 
 ```
 
 With a row there, keep the new indexes or restore the backup made before the deploy. Never delete contacts to make the old index fit.
+
+## The preview of a departure
+
+`GET /departure-preview` and its two customer routes only read. Removing someone from an agency is still refused.
+
+- What goes, waits or stays is decided in `enterprise/entities/departure.rs`, and `usecases/departure::Plan` puts a whole account together. The departure itself must use the same two, so that it does what was shown.
+- One `REPEATABLE READ` transaction reads everything. `version` is a hash of it, with the day and the days accepted.
+- `held_until` counts from the rule this person accepted, never from the one the agency has now.
+- The person is never told what they could not already see: a deal they do not open has no title, and what stays without them seeing it is left out.
+- The owner has no departure (403). Owner and admin see the summary of someone else, not the customers one by one.

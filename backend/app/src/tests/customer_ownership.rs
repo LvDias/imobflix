@@ -1,3 +1,4 @@
+mod departures;
 mod erasure_requests;
 mod owner_notices;
 mod ownership_requests;
@@ -221,6 +222,12 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
     let none = Value::Null;
     vec![
         ("GET", c, at(c, contact), none.clone()),
+        (
+            "GET",
+            "/api/departure-preview/customers/{id}",
+            at("/api/departure-preview/customers/{id}", contact),
+            none.clone(),
+        ),
         (
             "POST",
             "/api/contacts/{id}/ownership-requests",
@@ -551,7 +558,13 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
     ]
 }
 
-const SEARCHES: [(&str, &str, &str); 15] = [
+const SEARCHES: [(&str, &str, &str); 17] = [
+    ("GET", "/api/departure-preview", "/api/departure-preview"),
+    (
+        "GET",
+        "/api/departure-preview/customers",
+        "/api/departure-preview/customers?group=goes",
+    ),
     ("GET", "/api/contacts/removed", "/api/contacts/removed"),
     ("GET", "/api/erasure-requests", "/api/erasure-requests"),
     ("GET", "/api/owner-notices", "/api/owner-notices"),

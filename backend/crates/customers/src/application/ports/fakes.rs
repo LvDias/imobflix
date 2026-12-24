@@ -75,6 +75,10 @@ impl MemberDirectory for InMemoryMemberDirectory {
             .map(|(_, member)| member.clone())
             .collect())
     }
+
+    async fn accepted_hold_days(&self, _: Uuid, _: Uuid) -> Result<Option<i64>, UseCaseError> {
+        Ok(Some(90))
+    }
 }
 
 #[tokio::test]

@@ -24,7 +24,7 @@ pub use data_block::DataBlock;
 pub use deal::{Closing, Deal, DealData, DealEnding, DealParty, Property};
 pub use departure::{
     BlockAtDeparture, BlockFate, DealAtDeparture, DealFate, DealOfFile, FileAtDeparture, HoldFact,
-    HoldReason, StayReason, is_customer_held,
+    HoldReason, StayReason, still_counts,
 };
 pub use erasure_request::{ErasureStatus, ErasureStep, ErasureTarget, ErasureTerms};
 pub use follow_up::{FollowUp, FollowUpData, business_minute};
