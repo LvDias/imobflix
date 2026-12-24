@@ -26,7 +26,7 @@ import { CommissionSheet } from "./commission-sheet";
 import { dealName } from "./departure-texts";
 import { Section } from "./held-deals";
 import { useSeesDepartures } from "./member-departures-page";
-import { commissionText, reasonErased } from "./record-texts";
+import { commissionState, commissionText, reasonErased } from "./record-texts";
 import { titleRef } from "./title-ref";
 import { useFocusWhenAnswered } from "./use-focus-when-answered";
 
@@ -179,17 +179,6 @@ function Deals({ departureId, deals, who }: { departureId: string; deals: Settle
       )}
     </>
   );
-}
-
-function commissionState({ commission }: SettledDeal, who: string) {
-  if (!commission) return "Comissão não combinada";
-  const day = commission.answered_on ? ` em ${formatDay(commission.answered_on)}` : "";
-  const state = !commission.answer
-    ? "esperando resposta"
-    : commission.answer === "accepted"
-      ? `aceita${day}`
-      : `${who} não concordou${day}`;
-  return `${commissionText(commission.value)} · ${state}`;
 }
 
 function Commission({ deal, who, onRecord }: { deal: SettledDeal; who: string; onRecord: (button: HTMLElement) => void }) {

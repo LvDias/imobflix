@@ -63,6 +63,13 @@ export function useMemberDepartureWrites(id: string) {
   const path = (deal_id: string) => ({ params: { path: { id, deal_id } } });
   return {
     reload: () => queryClient.invalidateQueries({ queryKey: [...recordKey, "members"] }),
+    // What the deal has now, also when another person changed it a moment ago.
+    async rereadCommission(dealId: string) {
+      const queryKey = [...recordKey, "members", "one", id];
+      await queryClient.invalidateQueries({ queryKey: [...recordKey, "members"] });
+      const read = queryClient.getQueryData<{ deals: SettledDeal[] }>(queryKey);
+      return read?.deals.find(({ deal_id }) => deal_id === dealId)?.commission;
+    },
     recordCommission: (dealId: string, body: Schemas["RecordCommissionBody"]) =>
       done(api.POST("/api/member-departures/{id}/deals/{deal_id}/commission", { ...path(dealId), body })),
     answerContest: (dealId: string, body: Schemas["AnswerContestBody"]) =>

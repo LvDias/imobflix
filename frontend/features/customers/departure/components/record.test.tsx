@@ -300,7 +300,7 @@ describe("who left, for the agency", () => {
     deals = [{ ...held, commission: { ...commission, answer: "accepted", answered_on: "2026-12-23" } }];
     await press("Salvar");
     expect(await screen.findByText("R$ 9.100,00 · aceita em 23/12/2026")).toBeInTheDocument();
-    expect(sent).toEqual([{ path: "member-departures/retido/commission", body: { commission: { amount_cents: 910_000 } } }]);
+    expect(sent).toEqual([{ path: "member-departures/retido/commission", body: { commission: { amount_cents: 910_000 }, replaces_id: null } }]);
     expect(screen.queryByRole("button", { name: /comissão: Bia/ })).not.toBeInTheDocument();
   });
 
@@ -324,6 +324,53 @@ describe("who left, for the agency", () => {
     await waitFor(() =>
       expect(sent.at(-1)).toEqual({ path: "member-departures/perdido/contest-answer", body: { answer: "refused" } }),
     );
+  });
+
+  it("replaces only the commission it showed, and shows another one before it is replaced", async () => {
+    deals = [{ ...held, commission }];
+    openTheirs();
+    await press("Alterar comissão: Bia I.");
+    const sheet = within(await screen.findByRole("dialog", { name: "Alterar comissão" }));
+    expect(sheet.getByText("R$ 9.100,00 · esperando resposta")).toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("radio", { name: "Valor" }));
+    await userEvent.type(sheet.getByLabelText("Valor em reais"), "100,00");
+    deals = [{ ...held, commission: { ...commission, id: "outra", value: { amount_cents: 200_000, percentage: null } } }];
+    refuse = () => refused("Outra pessoa mudou esta comissão. Confira antes de salvar.");
+    await press("Salvar");
+    const alert = await sheet.findByText("Outra pessoa mudou esta comissão. Confira antes de salvar.");
+    expect(alert.closest("[tabindex='-1']")).toHaveFocus();
+    expect(sheet.getByText("R$ 2.000,00 · esperando resposta")).toBeInTheDocument();
+    expect(sheet.getByLabelText("Valor em reais")).toHaveValue("100,00");
+    refuse = undefined;
+    await press("Salvar");
+    expect(await screen.findByText("Comissão registrada.")).toBeInTheDocument();
+    const body = { commission: { amount_cents: 10_000 } };
+    expect(sent.map(({ body }) => body)).toEqual([
+      { ...body, replaces_id: "comissao" },
+      { ...body, replaces_id: "outra" },
+    ]);
+  });
+
+  it("does not take the focus from who went on while the answer was sent", async () => {
+    deals = [{ ...held, contest }];
+    openTheirs();
+    await press("Manter retido: Bia I.");
+    const release = holdPost("contest-answer");
+    await confirm("Manter retido");
+    const link = screen.getByRole("link", { name: "Quem saiu" });
+    link.focus();
+    deals = [{ ...held, contest: { ...contest, answer: "kept", answered_on: "2026-12-23" } }];
+    release();
+    expect(await screen.findByText("A imobiliária manteve a retenção em 23/12/2026.")).toBeInTheDocument();
+    expect(link).toHaveFocus();
+  });
+
+  it("keeps the focus when the page is read again after a failure", async () => {
+    server.use(http.get("*/api/member-departures/:id", () => HttpResponse.json({}, { status: 500 }), { once: true }));
+    openTheirs();
+    await press("Tentar novamente");
+    expect(await region("Negócios retidos")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
   });
 
   it("keeps the commission of another deal open when an answer is late", async () => {

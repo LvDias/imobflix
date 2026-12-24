@@ -286,7 +286,7 @@ Rules in `../../conventions/customers-ownership.md`, "The record of a departure"
   - Order: "Esperando você" (commissions to answer, each takes the focus to its deal), "Negócios retidos", the deals the agency ended in the 30 days before, the commission of the others.
   - "Aceitar" and "Não concordo" ask first. A contest needs a reason (up to 500) and is sent once per deal; of an ended deal it also asks for a commission, in reais or as a share of the fee.
   - Never why a hold ended, nor by whom. A deal they could not open has no property.
-- **The agency:** `/configuracoes/membros/saidas` and `/{id}`, for `customer:manage`, from "Quem saiu" in Membros, which is there only when somebody left. Each deal is in one group: held, contested, the others, left with the broker. "Alterar comissão" goes away after one is accepted.
+- **The agency:** `/configuracoes/membros/saidas` and `/{id}`, for `customer:manage`, from "Quem saiu" in Membros, which is there only when somebody left. Each deal is in one group: held, contested, the others, left with the broker. "Alterar comissão" goes away after one is accepted. The sheet shows the commission it replaces (`replaces_id`). When another person changed it, the save is refused, the sheet stays with what was typed and shows the new one, and the next save replaces that one.
   - "Liberar" is in the page of the deal, which has what the confirmation needs; here there is a link to it.
 - **Refused (409):** the text of the API with the focus, and the page is read again. In a sheet, what was typed stays.
 - **No reason:** "O texto não foi guardado, porque os dados de um cliente deste negócio foram apagados.", to both. Known limit: this tells that somebody of the deal had their data erased, without saying who.
