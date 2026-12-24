@@ -30,6 +30,19 @@ export function forgetHere(erasure: Erasure, notice?: ErasureNotice) {
 // The answer of the first try was lost, or somebody else did it: nobody can say which.
 export const dealGone = { warning: "Não encontramos este negócio. Ele pode já ter saído da imobiliária." };
 
+// The data cannot stay on the page: the browser must not ask, because staying would keep it.
+export function replaceWithoutAsking(path: string, notice: ErasureNotice | undefined, lostText: boolean) {
+  window.addEventListener("beforeunload", (event) => event.stopImmediatePropagation(), { capture: true });
+  replaceDocument(path, lostText ? sayingTextIsLost(notice) : notice);
+}
+
+function sayingTextIsLost(notice: ErasureNotice | undefined): ErasureNotice {
+  const lost = "O que você estava digitando não foi salvo.";
+  if (!notice) return { warning: lost };
+  if (typeof notice === "string") return `${notice} ${lost}`;
+  return "warning" in notice ? { warning: `${notice.warning} ${lost}` } : { ...notice, text: `${notice.text} ${lost}` };
+}
+
 // The broker who left took customers of a held deal: no page may keep what it read of them. The deal goes along, because
 // the API does not say the id of who leaves without being in it. Another tab that shows only that person is not told.
 // `path`: where this page goes; without it the person already moved on, and only what was shown decides.
@@ -39,13 +52,11 @@ export function forgetDelivered(
   notice: ErasureNotice,
   path?: string,
 ) {
-  // The server is done, and the page of the deal cannot stay: the browser must not ask about what is typed in it.
-  if (path || window.location.pathname === `/negocios/${dealId}`) {
-    window.addEventListener("beforeunload", (event) => event.stopImmediatePropagation(), { capture: true });
-  }
   const ids = [...leaving_contact_ids, dealId];
   for (const id of ids) announceErasure({ id, reason: "delivered" });
-  if (path) return replaceDocument(path, notice);
+  // The sheet that did this is typed in too, so only a page that holds the browser counts.
+  const holdsBrowser = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  if (path) return replaceWithoutAsking(path, notice, holdsBrowser());
   for (const id of ids) forgetHere({ id, reason: "delivered" }, id === dealId ? notice : undefined);
 }
 

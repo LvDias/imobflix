@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ChevronsUpDown, Plus } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { leavePage } from "@/lib/api/send";
@@ -8,42 +8,7 @@ import { cn } from "cn";
 import { kindLabels, newAccounts, type AccountKind } from "./account-kind";
 import { AccountList, useSwitchAccount, type Account } from "./account-list";
 import { LeaveDialog } from "./leave-dialog";
-
-function useUnsavedText() {
-  const typed = useRef(new Map<HTMLInputElement | HTMLTextAreaElement, string>());
-  useEffect(() => {
-    const before = new WeakMap<EventTarget, string>();
-    const fieldOf = ({ target }: Event) => {
-      const isField = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
-      return isField && target.type !== "search" && target.closest("main form") ? target : undefined;
-    };
-    const enter = (event: Event) => {
-      const field = fieldOf(event);
-      if (field && !before.has(field)) before.set(field, field.value);
-    };
-    // The first typing knows better: a field focused as it opens may still be empty in the focus event.
-    const start = (event: Event) => {
-      const field = fieldOf(event);
-      if (field && !typed.current.has(field)) before.set(field, field.value);
-    };
-    const type = (event: Event) => {
-      const field = fieldOf(event);
-      if (field) typed.current.set(field, before.get(field) ?? "");
-    };
-    document.addEventListener("focusin", enter);
-    document.addEventListener("beforeinput", start);
-    document.addEventListener("input", type);
-    return () => {
-      document.removeEventListener("focusin", enter);
-      document.removeEventListener("beforeinput", start);
-      document.removeEventListener("input", type);
-    };
-  }, []);
-  // Asks the pages that already hold the browser from closing, and then any form that was typed in and is still open.
-  return () =>
-    !window.dispatchEvent(new Event("beforeunload", { cancelable: true })) ||
-    [...typed.current].some(([field, before]) => field.isConnected && field.value !== before);
-}
+import { useUnsavedText } from "./use-unsaved-text";
 
 export function AccountSwitcher({
   accounts,
