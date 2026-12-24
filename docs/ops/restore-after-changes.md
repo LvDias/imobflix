@@ -22,7 +22,9 @@ Only for the version that lets a person belong to more than one account:
 docker exec <postgres> psql -U imobflix -d imobflix -c "SELECT count(*) FROM (SELECT user_id FROM auth.members WHERE deleted_at IS NULL GROUP BY user_id HAVING count(*) > 1) t"
 ```
 
-**Zero: no restore.** With the site still closed, deploy the **previous code**, keeping the migration file of this version (`20261224120000_several_accounts.sql`) and adding one that creates `members_user_key` again. Without that file, `imobflix-migrate` refuses the database. Never deploy the new code with the index back: a second invitation would end in an error 500. Nothing is lost. Stop here.
+**This shortcut is only for an update whose one new migration was `20261224120000_several_accounts.sql`.** If the update brought any other migration, go on as with more than zero: `imobflix-migrate` of the previous code refuses the database (`VersionMissing`), and even with every file kept, the previous API answers 500 in the history of a customer in which the new version wrote what it does not know, and never applies the requests to erase a person.
+
+**Zero, and no other migration: no restore.** With the site still closed, deploy the **previous code**, keeping the migration file of this version (`20261224120000_several_accounts.sql`) and adding one that creates `members_user_key` again. Without that file, `imobflix-migrate` refuses the database. Never deploy the new code with the index back: a second invitation would end in an error 500. Nothing is lost. Stop here.
 
 **More than zero:** prefer a fix in a new version, because a restore loses customers, deals and entries written since the backup. Continue only if Luan decides so.
 
@@ -55,7 +57,7 @@ Copy the backup to the same folder as `old.dump` and check, in `Archive created 
 docker exec -i <postgres> pg_restore -l < old.dump | head -5
 ```
 
-Then, one at a time. If the first one fails, nothing changed: some connection is still open. See whose it is, close that program and repeat; do not go on.
+Then, one at a time. If the first one says that `imobflix_before` already exists, it is from an earlier time this guide was followed: do not go on, and ask for help, because it may be the only copy of what that one left out. If it fails for another reason, nothing changed: some connection is still open. See whose it is, close that program and repeat; do not go on.
 
 ```
 docker exec <postgres> psql -U imobflix -d postgres -c "SELECT pid, usename, application_name, client_addr, state FROM pg_stat_activity WHERE datname = 'imobflix'"
@@ -72,7 +74,7 @@ docker exec -i <postgres> pg_restore -U imobflix -d postgres --create --exit-on-
 grep -qx 'COMMIT;' restore-keep.sql && { cat restore-keep.sql; printf '%s\n' '\echo APPLIED'; } | docker exec -i <postgres> psql -q -v ON_ERROR_STOP=1 -U imobflix -d imobflix
 ```
 
-It runs in one transaction. **It worked only if it ends with the list below, `APPLIED` and no `ERROR`.** Nothing at all means that the file was cut while being copied: copy it again. Then close the old database to the API:
+It runs in one transaction. **It worked only if it ends with the two lists below, `APPLIED` and no `ERROR`.** Nothing at all means that the file was cut while being copied: copy it again. Then close the old database to the API:
 
 ```
 docker exec <postgres> psql -U imobflix -d postgres -c 'REVOKE CONNECT ON DATABASE imobflix_before FROM PUBLIC, imobflix_app'
@@ -138,7 +140,16 @@ It ends with a list of what needs a person:
 | customer of a membership that was lost | only owner and admin see it: choose who attends it |
 | person taken out of a deal after the backup | they are back in that deal, and who attends it sees their name again: take them out |
 | deal left without anyone | the person in it was removed: remove the deal or add the right person |
-| `written request to erase a person, check that the file is there` | the file is in the bucket, which the backup of the database does not bring. Open it in the request. If it is gone, ask the agency for it again |
+| `written request to erase a person, check that the file is there` | the file is in the bucket, which the backup of the database does not bring. Open it in the request. If it is gone, ask the agency for it again. If the list of requests below says that the request is `lost`, there is nothing to open: the agency asks again |
+
+Then a list of requests: every one to erase data of a customer, and the ones to change who brought a customer that were lost. It has no name, document or reason, only the account, the `id` of the customer, who asked (the `id` in `auth.members`) and when.
+
+| `result` | What to do |
+|---|---|
+| `kept` | nothing: the request is in the system, with its terms and answers |
+| `lost`, `status` open | tell the account to ask again. It can only do it in a version that has these requests: until then, keep the list. For one to erase, the term starts over |
+| `lost`, `status` applied | nothing more to ask: what was erased stays erased. Check it in the customer |
+| `lost`, any other `status` | it had ended: tell the account only if it asks |
 
 **Not brought back and not on the list:** customers, deals, files and finance entries created after the backup, finance entries edited or removed, new profile photos and CRECI cards. A deal, comment, follow-up, checklist item or lead that was edited goes back to the old text and stage. Merges made after the backup are undone: do the merge again before anonymizing either of the two customers, because the notices with an old WhatsApp or e-mail stayed with the one that was kept.
 

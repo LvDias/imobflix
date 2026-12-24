@@ -14,7 +14,7 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 
 | Subject | What to do |
 |---|---|
-| Variables | None to add, none renamed. Leave `AGENCY_CREATION_ENABLED` out, so that agencies stay off, `SIGN_UP_OPEN` too, unless new sign-ups should start closed (`false`), `TERMS_VERSIONS`, so that nobody is asked to accept new terms and because the site has only the text of version 0.1, and nobody could sign up under another, `PROPERTIES_ENABLED`, so that Imóveis stays off, `PERSON_EVENT_RETENTION_DAYS` too, so that nothing is erased, and the six `FILE_UPLOAD*`, which have defaults (`deploy.md`, section 3) |
+| Variables | None to add, none renamed. Leave `AGENCY_CREATION_ENABLED` out, so that agencies stay off, `SIGN_UP_OPEN` too, unless new sign-ups should start closed (`false`), `TERMS_VERSIONS`, so that nobody is asked to accept new terms and because the site has only the text of version 0.1, and nobody could sign up under another, `PROPERTIES_ENABLED`, so that Imóveis stays off, `PERSON_EVENT_RETENTION_DAYS` too, so that nothing is erased, `ANTHROPIC_API_KEY` and the four `ASSISTANT_…`, so that the chat stays off, and the six `FILE_UPLOAD*`, which have defaults (`deploy.md`, section 2) |
 | Service names | Already `imobflix-<name>` in the branch of #42 |
 | Migrations | Customers, finance, the active account in the sessions, the kind of each account (the existing ones become individual), the record of each person, the rule of an agency, with its deadline and who accepted it, and the versions of the terms each one accepted, was told of or dismissed. They only add. `imobflix-migrate` applies them alone |
 | Volumes | The same four |
@@ -24,7 +24,7 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 | Notice in the site form | Publish only a commit that has both the API and the screen of L1 (`docs/delivery/decisions.md`). With the API alone, the proof of consent is wrong and cannot be corrected |
 | Upload | Caddy now accepts 21 MB, for files of up to 20 MB. If another proxy in front has a limit, it must be at least that |
 
-**Never go back to before the version that knows the channel `assistant`** once the chat has written to the audit: the older API does not know that channel, and the Auditoria screen of the account stops opening. So the version that adds the channel is published first, by itself, and the first one that writes with it only in a later deploy.
+**Never go back to before the version that knows the channel `assistant`** once the chat has written to the audit: the older API does not know that channel, and the Auditoria screen of the account stops opening. **Turn the chat on (`ANTHROPIC_API_KEY` and the four `ASSISTANT_…`) only in a deploy after the one of the new version**, once that one is on the air and checked. `9bbec372`, one of the versions that may be on the air today, does not know the channel: going back to it with a record of the chat, also through `restore-after-changes.md`, which keeps the audit, breaks the Auditoria page with an error 500. `3c6f6deb` reads it.
 
 ## 1. Update the test environment
 
@@ -88,4 +88,4 @@ The migration `20261224120000_several_accounts` drops the index that kept each p
 
 - **Never as the first update of an environment that has real data from before the active account.** The version on the air must already have the active account, the screen that switches it and the rule of an agency: `imobflix-migrate` applied `20261223200000_agency_rule`, whose index takes over from the one that goes away. Write down which commit is on the air before starting.
 - Back up right before, and check the date of the file.
-- If `imobflix-migrate` stops with `lock timeout`, nothing changed: the table was busy. Deploy again.
+- If `imobflix-migrate` stops with `lock timeout`, the table was busy: that migration changed nothing, but the ones before it stay applied. Deploy the same version again. If it brought more than one migration, the previous version may already refuse the database.

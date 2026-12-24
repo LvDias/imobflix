@@ -306,6 +306,28 @@ UNION ALL
 SELECT 'deal left without anyone', d.id FROM customers.deals d
  WHERE d.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM customers.deal_parties p WHERE p.deal_id = d.id);
 
+-- The requests of a customer, with what it takes to ask again: every one to erase, and the lost ones to change
+-- who brought the customer. No name, document or reason: this list is read on the screen of the server.
+CREATE TEMP TABLE kept_requests (id uuid) ON COMMIT DROP;
+DO $$ BEGIN
+    IF to_regclass('customers.erasure_requests') IS NOT NULL THEN
+        INSERT INTO kept_requests SELECT id FROM customers.erasure_requests;
+    END IF;
+    IF to_regclass('customers.ownership_requests') IS NOT NULL THEN
+        INSERT INTO kept_requests SELECT id FROM customers.ownership_requests;
+    END IF;
+END $$;
+SELECT 'erase ' || CASE w.target WHEN 'contact' THEN 'the customer' WHEN 'block' THEN w.block ELSE 'file ' || w.document_id END AS request,
+       CASE WHEN w.id IN (SELECT id FROM kept_requests) THEN 'kept' ELSE 'lost' END AS result, w.status,
+       CASE WHEN w.attachment_key IS NULL THEN 'no' ELSE 'yes' END AS written_request,
+       w.workspace_id AS account, w.contact_id AS customer, w.requested_by_member_id AS asked_by, w.created_at AS asked_at
+  FROM was_customers.erasure_requests w
+UNION ALL
+SELECT CASE WHEN w.to_member_id IS NULL THEN 'customer to the agency' ELSE 'customer to broker ' || w.to_member_id END,
+       'lost', w.status, 'no', w.workspace_id, w.contact_id, w.requested_by_member_id, w.created_at
+  FROM was_customers.ownership_requests w WHERE w.id NOT IN (SELECT id FROM kept_requests)
+ ORDER BY account, customer, asked_at, request;
+
 DROP SCHEMA was_auth, was_audit, was_customers, was_finance, was_kernel CASCADE;
 DROP SERVER was CASCADE;
 DROP EXTENSION postgres_fdw;
