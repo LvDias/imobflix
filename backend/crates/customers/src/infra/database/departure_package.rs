@@ -833,7 +833,7 @@ mod tests {
         let originals = PostgresOriginalTermRepository::new(pool.clone(), encryption());
         let now = clock::now() + time::Duration::days(31);
         assert!(originals.due(now).await.unwrap().contains(&departed));
-        let outside = originals.copy_outside(departed).await.unwrap();
+        let outside = originals.copy_outside(departed, now).await.unwrap();
         let erased = originals.erase(departed, &outside, now).await.unwrap();
         erased.map(|keys| keys.len())
     }

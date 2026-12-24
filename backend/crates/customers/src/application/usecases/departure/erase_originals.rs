@@ -123,7 +123,7 @@ impl EraseOriginalsUseCase {
     }
 
     async fn erase(&self, departed: Departed, now: OffsetDateTime) -> Result<Fate, UseCaseError> {
-        let outside = self.originals.copy_outside(departed).await?;
+        let outside = self.originals.copy_outside(departed, now).await?;
         let is_whole = match self.is_whole(departed.departure_id, &outside).await {
             Ok(is_whole) => is_whole,
             Err(error) => {
@@ -133,7 +133,7 @@ impl EraseOriginalsUseCase {
         };
         if !is_whole {
             // An arrival deletes the files of the package after it reads as arrived.
-            let is_the_same = self.originals.copy_outside(departed).await? == outside;
+            let is_the_same = self.originals.copy_outside(departed, now).await? == outside;
             return Ok(if is_the_same {
                 Fate::Incomplete
             } else {
@@ -153,12 +153,17 @@ impl EraseOriginalsUseCase {
             return Ok(false);
         }
         for file in &outside.files {
-            let Some(file) = file else {
-                return Ok(false);
+            // Also one given up: a storage that does not answer never erases.
+            let is_there = match &file.stored {
+                None => false,
+                Some(stored) => {
+                    let found = self.storage.read(folder, &stored.storage_key).await?;
+                    found.is_some_and(|bytes| {
+                        digest(&SHA256, &bytes).as_ref() == stored.sha256.as_slice()
+                    })
+                }
             };
-            let found = self.storage.read(folder, &file.storage_key).await?;
-            if found.is_none_or(|bytes| digest(&SHA256, &bytes).as_ref() != file.sha256.as_slice())
-            {
+            if !is_there && !file.is_given_up {
                 return Ok(false);
             }
         }
@@ -180,8 +185,8 @@ mod tests {
     use async_trait::async_trait;
 
     use super::*;
-    use crate::application::ports::{RequestEmail, WaitingEmail};
-    use crate::application::repositories::traits::{SharedFiles, StoredFile};
+    use crate::application::ports::{LossEmail, RequestEmail, WaitingEmail};
+    use crate::application::repositories::traits::{FileOutside, SharedFiles, StoredFile};
 
     /// Each customer has one file, whose key says what the folder answers.
     #[derive(Default)]
@@ -198,14 +203,21 @@ mod tests {
             Ok(self.due.lock().unwrap().iter().map(|(of, _)| *of).collect())
         }
 
-        async fn copy_outside(&self, departed: Departed) -> Result<CopyOutside, UseCaseError> {
+        async fn copy_outside(
+            &self,
+            departed: Departed,
+            _: OffsetDateTime,
+        ) -> Result<CopyOutside, UseCaseError> {
             let due = self.due.lock().unwrap();
             let (_, key) = due.iter().find(|(of, _)| *of == departed).unwrap();
             Ok(CopyOutside {
-                files: vec![Some(StoredFile {
-                    storage_key: (*key).into(),
-                    sha256: digest(&SHA256, b"rg").as_ref().to_vec(),
-                })],
+                files: vec![FileOutside {
+                    stored: Some(StoredFile {
+                        storage_key: key.trim_start_matches("given up ").into(),
+                        sha256: digest(&SHA256, b"rg").as_ref().to_vec(),
+                    }),
+                    is_given_up: key.starts_with("given up"),
+                }],
                 arrived_without_a_file: false,
             })
         }
@@ -249,6 +261,7 @@ mod tests {
             match key {
                 "unread" => Err(UseCaseError::ExternalService("storage".into())),
                 "gone" => Ok(None),
+                "changed" => Ok(Some(b"other".to_vec())),
                 _ => Ok(Some(b"rg".to_vec())),
             }
         }
@@ -297,6 +310,10 @@ mod tests {
             self.alerts.lock().unwrap().push(day);
             Ok(())
         }
+
+        async fn alert_of_loss(&self, _: &LossEmail) -> Result<(), UseCaseError> {
+            unreachable!()
+        }
     }
 
     fn of(keys: &[&'static str]) -> (Arc<World>, EraseOriginalsUseCase) {
@@ -328,6 +345,14 @@ mod tests {
         let today = clock::business_date(now);
         let days = [today, today, today + time::Duration::DAY];
         assert_eq!(*world.alerts.lock().unwrap(), days);
+    }
+
+    #[tokio::test]
+    async fn a_file_given_up_keeps_nothing_unless_the_storage_does_not_answer() {
+        let (world, originals) = of(&["given up gone", "given up changed", "given up unread"]);
+        originals.handle(clock::now()).await.unwrap();
+        let left: Vec<_> = world.due.lock().unwrap().iter().map(|of| of.1).collect();
+        assert_eq!(left, ["given up unread"]);
     }
 
     #[tokio::test]

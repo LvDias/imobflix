@@ -1,5 +1,6 @@
 mod by_the_broker;
 mod by_whatsapp;
+mod lost_files;
 mod on_leaving;
 mod originals;
 mod routines;

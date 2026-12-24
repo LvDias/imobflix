@@ -14,6 +14,18 @@ pub fn checked_until(now: OffsetDateTime) -> OffsetDateTime {
     now - Duration::days(DAYS_AFTER_THE_CHECK)
 }
 
+/// Time to undo the decision to go on without a file, whole and never only the end of a day.
+const BEFORE_A_LOSS_HOLDS: Duration = Duration::DAY;
+
+pub fn loss_holds_from(decided_at: OffsetDateTime) -> OffsetDateTime {
+    decided_at + BEFORE_A_LOSS_HOLDS
+}
+
+/// The losses decided until then already hold.
+pub fn loss_decided_until(now: OffsetDateTime) -> OffsetDateTime {
+    now - BEFORE_A_LOSS_HOLDS
+}
+
 #[cfg(test)]
 mod tests {
     use time::macros::date;

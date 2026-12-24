@@ -126,6 +126,7 @@ What the script copies from the current database:
 | Who left an agency, what goes with them, and the customers and deals that left | as they are now. A version from before `customers.departures` has no place for them: if someone already left, step 6 ends with `ERROR` and applies nothing |
 | Customers who arrived in the individual account of a broker after the backup | they arrive again when the routine runs, with what the broker had recorded in the agency and without what was edited after the arrival. Who was erased or removed there does not come back. When the agency had already erased its copy, 30 days after the departure, they come back from the package of the backup, or from the original there; with neither, or when they or somebody of the same deal asked to be erased, they go to the list below. **Three limits:** a deal emptied because its only customer was erased comes back whole with the next of its customers, without the erased one but with comments that may name them: read it and erase what does; what the broker emptied or erased only in part after the arrival, such as an RG or a file, comes back and must be erased again, and what they had marked as told and checked is asked again; and one whose copy the agency erased because the customer asked does not come back |
 | What a person who left recorded that a customer asked for | as it is now, open or answered. A version from before `customers.broker_requests` has no place for it, and it is lost: read it in the copy of step 4 |
+| The files of who left that the operation goes on without | as they are now. A version from before `customers.departure_losses` has no place for them: decide them again |
 | What a customer who left asked for: correction or erasure | as it is now, open or answered. An open request to erase who arrives again has 10 new days, and the broker is told again. A version from before `customers.departure_requests` has no place for it, and it is lost: read it in the copy of step 4 and record it again |
 | Customers, deals, comments, follow-ups, checklist items and files that were removed or erased | stay removed |
 | Customer or deal data that was emptied | stays empty |
@@ -190,7 +191,7 @@ docker exec -i <postgres> pg_restore -U imobflix -d postgres --create --exit-on-
 
 Then follow from step 6. What happened after the newest backup is lost.
 
-**After step 6 and before step 7, cancel every open request to erase a person.** The answers given after the newest backup are lost, and without this the API would erase a customer whose broker had contested. Whoever asked asks again, and the broker gets the whole term again. On the page of a broker who left, the ones that were open there end too, and the ones the agency recorded after the departure have 10 new days: a contest made after the backup is lost. The routine of these requests starts only after this. A request that had been contested counts as contested and cancelled, so the new one about that customer takes the written request of the person from the start. The same command empties the conversations of the chat, because one erased since would come back, and turns the chat off in every account until its owner turns it on again:
+**After step 6 and before step 7, cancel every open request to erase a person.** The answers given after the newest backup are lost, and without this the API would erase a customer whose broker had contested. Whoever asked asks again, and the broker gets the whole term again. On the page of a broker who left, the ones that were open there end too, and the ones the agency recorded after the departure have 10 new days: a contest made after the backup is lost. The routine of these requests starts only after this. A request that had been contested counts as contested and cancelled, so the new one about that customer takes the written request of the person from the start. The same command ends the decisions to go on without a file, because one undone since would come back: decide them again. It also empties the conversations of the chat, because one erased since would come back, and turns the chat off in every account until its owner turns it on again:
 
 ```
 docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'
@@ -208,6 +209,9 @@ DO $$ BEGIN
         UPDATE customers.departure_requests SET answer_until = current_date + 10, answer_at_most = NULL,
                told_at = NULL, next_tell_at = NULL, tell_attempts = 0
          WHERE kind = 'erasure' AND erasure_request_id IS NULL AND answer IS NULL;
+    END IF;
+    IF to_regclass('customers.departure_losses') IS NOT NULL THEN
+        UPDATE customers.departure_losses SET ended_at = now() WHERE ended_at IS NULL;
     END IF;
     IF to_regclass('assistant.conversations') IS NOT NULL THEN
         DELETE FROM assistant.conversations;
@@ -284,7 +288,7 @@ The operation gets an e-mail a day while a customer who left with a broker has a
 
    ```
    docker exec -i <postgres> psql -U imobflix -d imobflix <<'SQL'
-   SELECT f.id, p.departure_id || '/' || f.storage_key AS outside, encode(f.sha256, 'hex') AS sha256,
+   SELECT f.document_id AS id, p.departure_id || '/' || f.storage_key AS outside, encode(f.sha256, 'hex') AS sha256,
           d.workspace_id || '/' || d.storage_key AS original, d.deleted_at IS NULL AS has_original
      FROM customers.departure_packages p JOIN customers.departure_package_files f ON f.package_id = p.id
      LEFT JOIN customers.contact_documents d ON d.id = f.document_id
@@ -294,9 +298,37 @@ The operation gets an e-mail a day while a customer who left with a broker has a
 
 2. **The original exists.** Copy it in the bucket from `original` to `outside`, with the key of the storage. The `sha256` of what you copied has to be the one of the list: if it is not, copy nothing over and ask for help. The next day the routine reads it again, finds the same file and goes on.
 3. **The line has no `outside`,** or the customer already arrived without a file: the copy did not find the original at the time. If the original is there now, the broker gets it from the agency by hand.
-4. **Not even the original exists.** Look in the last copies: "Files that left the bucket", in `backup.md`, with the path of `original` or of `outside`. If no copy has it, Luan decides whether the broker goes on without it. Write in the diary of the operation, with no name: the day, the `departure_id`, the `contact_id`, the `id` of the file, where it was looked for and who decided. There is no command to go on without it yet: until there is, the copy of the agency stays.
+4. **Not even the original exists.** Look in the last copies: "Files that left the bucket", in `backup.md`, with the path of `original` or of `outside`. If no copy has it, Luan decides whether the broker goes on without it. Write in the diary of the operation, with no name: the day, the `departure_id`, the `contact_id`, the `id` of the file and where it was looked for. Then go on without it, as below.
 
 **If the log says `the storage does not answer: nothing else was erased by the term` every hour and the site opens other files,** the storage answers, but not for the first customers of the list. After three that it cannot read the routine stops, and it always starts from the same ones, so **nobody after them is erased**. The three lines `a file outside it could not be read` just before it have their `departure_id` and `contact_id`. List their files as in 1 and open each `outside` with the key of the storage: the one that gives an error, and not "not found", is damaged. Delete it from the bucket and put it back as in 2, or as in 4 when there is no original. If they all open, wait for the next hour. If no file opens, it is the storage: see its log first.
+
+### Go on without a file
+
+**Files missing in more than one departure are not a loss:** stop. It looks like the wrong storage, or a restore that did not finish. A file that is missing or changed keeps the copy of the agency. If the package had it, the customer does not arrive at the broker either.
+
+The command runs in the container of the API. It shows ids and states, never a name:
+
+```
+docker exec <api> /usr/local/bin/app lost-files show <departure_id> <contact_id>
+```
+
+Outside the agency a file is `ok`, `missing`, `changed` (not the one that was copied) or `unread` (the storage did not answer, which is not a loss: wait). `original` says whether the agency still has it.
+
+```
+docker exec <api> /usr/local/bin/app lost-files accept <departure_id> <contact_id> --decided-by "<who>" --reason lost --file <id>
+```
+
+- **`lost`:** nobody has it. The command refuses while the agency still has the original, which has to be copied as in 2.
+- **`by-hand`:** the agency gave it to the broker. Only with a confirmation in writing of the owner or of an administrator of the agency, kept outside the repository: there the original still opens, and it will be erased.
+- One `--file` for each file. Another one missing later still holds.
+- Who already arrived has no ids any more: `--arrived <how many>` in place of `--file`, with the number that `show` gives. `show` also lists the originals with the name of a missing one.
+- `--decided-by` is who operates, never a customer. It stays in the database, and not in the log.
+
+**Nothing is erased by the command.** It holds only 24 hours later, and the operation gets an e-mail with the ids and that hour. A customer whose file was already read that day is read again only on the next one. Then the customer arrives, and the broker reads the name of the file among the ones that were missing; the copy of the agency goes by its term, with all its other rules. A file that is found meanwhile is delivered, and a changed one never is. Until the copy goes, take the decision back with the id that `accept` and `show` give:
+
+```
+docker exec <api> /usr/local/bin/app lost-files undo <decision_id>
+```
 
 ## Rehearse
 

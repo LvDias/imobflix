@@ -16,6 +16,7 @@ mod gateways;
 mod healthcheck;
 mod http;
 mod limits;
+mod lost_files;
 mod members;
 mod owner_notice_mailer;
 mod passwords;
@@ -33,6 +34,7 @@ use std::sync::Arc;
 use auth::AuthContext;
 use customers::{CustomersContext, SiteFormLimits};
 use finance::FinanceContext;
+use shared_kernel::clock;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
@@ -86,6 +88,28 @@ async fn main() -> Result<(), Box<dyn Error>> {
         });
     let pool = PgPoolOptions::new().connect(&config.database_url).await?;
 
+    let storage = Arc::new(PublicUrlStorage::new(config.storage));
+    let alert_email = &config.auth.phone_code_budget.alert_email;
+    let waiting_mailer = Arc::new(EmailWaitingMailer {
+        pool: pool.clone(),
+        email_gateway: config.gateways.email.clone(),
+        web_url: config.auth.web_url.clone(),
+        alert_email: alert_email.as_ref().map(|email| email.address().to_owned()),
+    });
+    // Before anything runs or listens: it goes in the container of the API, next to it.
+    if let Some("lost-files") = std::env::args().nth(1).as_deref() {
+        let files = customers::lost_files(pool, waiting_mailer, storage);
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        match lost_files::run(&args, &files, clock::now()).await {
+            Ok(text) => println!("{text}"),
+            Err(why) => {
+                eprintln!("{why}");
+                std::process::exit(1);
+            }
+        }
+        return Ok(());
+    }
+
     tokio::spawn(dispatcher::run(
         pool.clone(),
         dispatcher::Consumers::new(&pool),
@@ -94,7 +118,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let listener = tokio::net::TcpListener::bind(&config.addr).await?;
     tracing::info!(addr = %config.addr, "api listening");
     let encryption = config.auth.keys.encryption();
-    let storage = Arc::new(PublicUrlStorage::new(config.storage));
     let charge_mailer = EmailChargeMailer {
         pool: pool.clone(),
         email_gateway: config.gateways.email.clone(),
@@ -104,13 +127,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
         pool: pool.clone(),
         email_gateway: config.gateways.email.clone(),
         web_url: config.auth.web_url.clone(),
-    };
-    let alert_email = &config.auth.phone_code_budget.alert_email;
-    let waiting_mailer = EmailWaitingMailer {
-        pool: pool.clone(),
-        email_gateway: config.gateways.email.clone(),
-        web_url: config.auth.web_url.clone(),
-        alert_email: alert_email.as_ref().map(|email| email.address().to_owned()),
     };
     let auth = AuthContext::new(
         pool.clone(),
@@ -141,7 +157,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
         customers.clone(),
         Arc::new(owner_notice_mailer),
     ));
-    let waiting_mailer = Arc::new(waiting_mailer);
     tokio::spawn(customers::deliver_packages(
         customers.clone(),
         waiting_mailer.clone(),

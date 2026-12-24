@@ -47,6 +47,7 @@ customers.departure_deals: deal_id departure_id ended_as ended_at follows_the_br
 customers.departure_fields: block changed_on contact_id departure_id value workspace_id
 customers.departure_files: contact_id departure_id document_id workspace_id
 customers.departure_follow_ups: departure_id follow_up_id workspace_id
+customers.departure_losses: contact_id decided_at decided_by departure_id document_id ended_at files id reason workspace_id
 customers.departure_package_deals: arrived_as content deal_id departure_id workspace_id
 customers.departure_package_fields: block changed_on package_id value workspace_id
 customers.departure_package_files: details document_id id package_id sha256 storage_key workspace_id

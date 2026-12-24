@@ -1,7 +1,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use shared_kernel::clock;
+use shared_kernel::{Storage, clock};
+use sqlx::PgPool;
 use time::OffsetDateTime;
 use tokio::time::sleep;
 
@@ -13,6 +14,7 @@ use crate::application::usecases::departure::clean_up::CleanUpPackagesUseCase;
 use crate::application::usecases::departure::copy::CopyDeparturesUseCase;
 use crate::application::usecases::departure::erase_originals::EraseOriginalsUseCase;
 use crate::application::usecases::departure::expire::ExpireHoldsUseCase;
+use crate::application::usecases::departure::lost_files::LostFilesUseCase;
 use crate::application::usecases::departure::settle_requests::SettleCustomerRequestsUseCase;
 use crate::application::usecases::departure::tell::TellWhoLeftUseCase;
 use crate::application::usecases::departure::wait::WaitForAccountsUseCase;
@@ -26,8 +28,8 @@ use crate::infra::database::{
     PostgresArrivalRepository, PostgresBrokerRequestRepository, PostgresContactDocumentRepository,
     PostgresDepartureNoticeRepository, PostgresDeparturePackageRepository,
     PostgresDepartureRequestRepository, PostgresErasureRequestRepository, PostgresHoldRepository,
-    PostgresOriginalTermRepository, PostgresOwnerNoticeRepository, PostgresPrivacyRepository,
-    PostgresWaitingTermRepository,
+    PostgresLostFileRepository, PostgresOriginalTermRepository, PostgresOwnerNoticeRepository,
+    PostgresPrivacyRepository, PostgresWaitingTermRepository,
 };
 
 const EMAIL_INTERVAL: Duration = Duration::from_secs(300);
@@ -157,6 +159,19 @@ pub fn departure_originals(
         mailer,
         context.storage.clone(),
     )
+}
+
+/// Only for the command of the operation.
+pub fn lost_files(
+    pool: PgPool,
+    mailer: Arc<dyn WaitingMailer>,
+    storage: Arc<dyn Storage>,
+) -> LostFilesUseCase {
+    LostFilesUseCase {
+        files: Arc::new(PostgresLostFileRepository::new(pool)),
+        mailer,
+        storage,
+    }
 }
 
 /// Starts only together with `departure_originals`.

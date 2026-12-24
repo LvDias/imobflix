@@ -129,6 +129,13 @@ const DECIDED: &[Decided] = &[
         stays: "departure_id follow_up_id workspace_id",
     },
     // The copy itself, on the way.
+    // Only for the operation: ids, and who decided.
+    Decided {
+        table: "departure_losses",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "contact_id decided_at decided_by departure_id document_id ended_at files id reason workspace_id",
+    },
     Decided {
         table: "departure_package_deals",
         goes: "",
@@ -298,7 +305,7 @@ async fn every_column_was_decided_for_the_departure_of_a_broker(pool: PgPool) {
 /// What each reading of `contacts.anonymized_at` makes of a customer who left and was erased only by
 /// the term of the original. How many lines name it in each file, and why they need not tell the two
 /// apart: what does is `erased_on_request`.
-const ERASED_READS: [(&str, usize, &str); 20] = [
+const ERASED_READS: [(&str, usize, &str); 21] = [
     ("contacts.rs", 7, "hides, and who left is hidden anyway"),
     ("deals.rs", 1, "refuses a deal where everyone was erased"),
     (
@@ -367,6 +374,11 @@ const ERASED_READS: [(&str, usize, &str); 20] = [
         "postgres_erasure_request_repository.rs",
         1,
         "a request of who is in the agency",
+    ),
+    (
+        "postgres_lost_file_repository.rs",
+        1,
+        "the agency has no copy to go back to",
     ),
     (
         "postgres_original_term_repository.rs",
