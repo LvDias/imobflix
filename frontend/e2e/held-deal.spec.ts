@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { asAgency, expect, owner, test } from "./test";
@@ -168,6 +168,219 @@ for (const width of [320, 360, 1280]) {
       await dialog.getByRole("button", { name: "Liberar" }).click();
       await expect(page).toHaveURL(/\/negocios$/);
       expect(released).toEqual([{ version: 1, confirms_customer_leaves: true, confirms_deal_leaves: true }]);
+    });
+  }
+}
+
+type Action = "lose" | "close" | "release";
+const other: Schemas["ContactDto"] = { ...contact, id: "0193e0a0-0000-7000-8000-0000000000b2", name: "Davi Teste" };
+const otherDeal: Schemas["DealDto"] = {
+  ...deal,
+  id: "0193e0a0-0000-7000-8000-0000000000d2",
+  parties: [{ ...deal.parties[0], contact_id: other.id, name: other.name }],
+};
+const done = { lose: "Negócio marcado como perdido.", close: "Negócio fechado.", release: "Negócio liberado." };
+
+async function serveLeaving(context: BrowserContext, { dealLeaves = true, delay = 0 } = {}) {
+  let action: string | undefined;
+  await context.route("**/api/**", async (route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname.replace("/api/", "");
+    const answer = (data: unknown, total = 0) => route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total } } });
+    const notFound = () => route.fulfill({ status: 404, json: { error: { code: "not_found", field: null, message: "Não encontrado" } } });
+    if (path.startsWith("finance") || path === "assistant") return route.fallback();
+    if (path.startsWith(`deals/${deal.id}/`) && route.request().method() === "POST") {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      action = path.split("/").at(-1);
+      return action === "release" ? route.fulfill({ status: 204 }) : answer({ ...deal, version: 2 });
+    }
+    const isGone = Boolean(action) && action !== "close" && dealLeaves;
+    const held: Schemas["DealDto"] = {
+      ...deal,
+      fee: { typed: "percentage", percentage: "2.6000", amount_cents: 910_000 },
+      missing: { deal: [], contacts: [] },
+      hold: { until, broker_name: broker, customer_leaves: true, deal_leaves: dealLeaves, leaves_outside_deal: false, leaving_contact_ids: [contact.id] },
+    };
+    const stayed: Schemas["DealDto"] = {
+      ...deal,
+      version: 2,
+      stage_id: stages.find(({ kind }) => kind === { lose: "lost", close: "closed" }[String(action)])?.id ?? stage.id,
+      closed_on: action === "close" ? "2026-12-24" : null,
+      parties: [{ ...deal.parties[0], name: "Nome lido depois da entrega", whatsapp: null, left_on: "2026-12-24" }],
+    };
+    const current = action ? stayed : held;
+    const cards = [...(isGone ? [] : [current]), otherDeal].map((one) => {
+      const [{ contact_id, name }] = one.parties;
+      return { ...one, customer: { contact_id, name }, checklist: { done: 0, total: 0 }, held_until: one.hold?.until ?? null };
+    });
+    if (path === "me") {
+      const workspaces = owner.workspaces?.map((account) => ({ ...account, name: "Imobiliária Exemplo", kind: "agency" }));
+      return answer({ ...owner, workspaces });
+    }
+    if (path === "members") return answer(members, 1);
+    if (path === "stages") return answer(stages);
+    if (path === "deals/board") {
+      return answer(stages.map((one) => ({ stage: one, deals: cards.filter(({ stage_id }) => stage_id === one.id), total: 1 })));
+    }
+    if (path === "deals") {
+      const contactId = url.searchParams.get("contact_id");
+      const data = cards.filter((one) => !contactId || one.customer.contact_id === contactId);
+      return answer(data, data.length);
+    }
+    if (path === `deals/${deal.id}`) return isGone ? notFound() : answer(current);
+    if (path === `deals/${otherDeal.id}`) return answer(otherDeal);
+    if (path === `contacts/${contact.id}`) return action ? notFound() : answer({ ...contact, hold: { until, broker_name: broker } });
+    if (path === `contacts/${other.id}`) return answer(other);
+    if (path === "contacts") return answer(action ? [other] : [contact, other], 2);
+    return answer([]);
+  });
+}
+
+const loadedAt = (page: Page) => page.evaluate(() => performance.timeOrigin);
+
+async function visit(page: Page, path: string, width: number) {
+  const questions: string[] = [];
+  page.on("dialog", (dialog) => {
+    questions.push(dialog.type());
+    void dialog.dismiss();
+  });
+  await open(page, path, width, "light");
+  return { questions, before: await loadedAt(page) };
+}
+
+async function expectForgotten(page: Page, before: number) {
+  await expect(async () => expect(await loadedAt(page)).not.toBe(before)).toPass({ timeout: 8_000 });
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(async () => expect(await page.content()).not.toContain(customer.name)).toPass({ timeout: 8_000 });
+}
+
+async function lose(page: Page) {
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("radio", { name: "Perdido" }).click();
+  await sheet.getByRole("button", { name: "Mover" }).click();
+  await sheet.getByRole("radio", { name: "Outro" }).click();
+  await sheet.getByRole("textbox").fill("Motivo inventado");
+  await sheet.getByRole("button", { name: "Marcar como perdido" }).click();
+}
+
+async function end(page: Page, action: Action) {
+  if (action === "release") {
+    await page.getByRole("button", { name: /^Liberar/ }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Liberar" }).click();
+  } else if (action === "lose") {
+    await page.getByRole("button", { name: "Mover para" }).click();
+    await lose(page);
+  } else {
+    await page.getByRole("button", { name: "Fechar negócio" }).click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByLabel("Honorários em %").fill("3");
+    await sheet.getByRole("button", { name: "Fechar negócio" }).click();
+  }
+}
+
+async function describe(page: Page) {
+  await page.getByRole("region", { name: "Descrição" }).getByRole("button", { name: "Adicionar" }).click();
+  await page.getByLabel("Descrição").last().click();
+  await page.keyboard.type("Texto que ainda não foi salvo");
+}
+
+const dealPath = `/negocios/${deal.id}`;
+
+for (const width of [360, 1280]) {
+  for (const action of ["lose", "close", "release"] as const) {
+    for (const dealLeaves of [true, false]) {
+      test(`${action} replaces the page and closes the customer in another tab, ${dealLeaves ? "with" : "without"} the deal, at ${width}px`, async ({ page, context }) => {
+        await serveLeaving(context, { dealLeaves });
+        const tab = await context.newPage();
+        const shown = await visit(tab, `/clientes/${contact.id}`, width);
+        await expect(tab.getByRole("heading", { level: 1, name: customer.name })).toBeVisible();
+        const untouched = await context.newPage();
+        const kept = await visit(untouched, `/clientes/${other.id}`, width);
+        await expect(untouched.getByRole("heading", { level: 1, name: other.name })).toBeVisible();
+
+        await page.bringToFront();
+        const { questions, before } = await visit(page, "/negocios", width);
+        await page.getByRole("link", { name: customer.name }).filter({ visible: true }).click();
+        await expect(page).toHaveURL(dealPath);
+        await end(page, action);
+        await expect(page.getByText(`${done[action]} O cliente foi entregue ao corretor.`)).toBeVisible();
+        await expect(page).toHaveURL(dealLeaves && action !== "close" ? "/negocios" : dealPath);
+        await expectForgotten(page, before);
+        await expectForgotten(tab, shown.before);
+        await expect(tab.getByRole("heading", { level: 1, name: "Não encontramos este cliente" })).toBeVisible();
+        expect(await loadedAt(untouched)).toBe(kept.before);
+        await page.goBack();
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        expect(await page.content()).not.toContain(customer.name);
+        expect([...questions, ...shown.questions]).toEqual([]);
+      });
+    }
+
+    for (const left of ["the sheet", "the page"]) {
+      if (action === "release" && left === "the sheet") continue;
+      test(`${action} answered after leaving ${left} still says it and forgets the customer at ${width}px`, async ({ page, context }) => {
+        await serveLeaving(context, { delay: 2_500 });
+        const { questions, before } = await visit(page, "/negocios", width);
+        await page.getByRole("link", { name: customer.name }).filter({ visible: true }).click();
+        await end(page, action);
+        if (action !== "release") {
+          await page.keyboard.press("Escape");
+          await page.getByRole("button", { name: "Descartar" }).click();
+          await expect(page.getByRole("dialog")).toHaveCount(0);
+        }
+        if (left === "the page") {
+          await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Início" }).click();
+          await expect(page).toHaveURL("/");
+        }
+        await expect(page.getByText(done[action])).toBeVisible();
+        await expectForgotten(page, before);
+        expect(questions).toEqual([]);
+      });
+    }
+
+    test(`${action} with a description being written does not ask to stay with who left at ${width}px`, async ({ page, context }) => {
+      await serveLeaving(context);
+      const { questions, before } = await visit(page, dealPath, width);
+      await describe(page);
+      await end(page, action);
+      await expect.soft(page.getByText(done[action])).toBeVisible();
+      expect.soft(questions).toEqual([]);
+      await expectForgotten(page, before);
+    });
+  }
+
+  test(`losing from the board forgets the customer at ${width}px`, async ({ page, context }) => {
+    await serveLeaving(context);
+    const { questions, before } = await visit(page, "/negocios", width);
+    await page.getByRole("button", { name: `Mover negócio de ${customer.name}` }).click();
+    await lose(page);
+    await expect(page.getByText(done.lose)).toBeVisible();
+    await expectForgotten(page, before);
+    expect(questions).toEqual([]);
+  });
+
+  for (const place of ["the list", "a hidden record", "a record being edited", "the board", "the deal", "a description being written"]) {
+    test(`${place} in another tab forgets who left at ${width}px`, async ({ page, context }) => {
+      await serveLeaving(context);
+      const paths: Record<string, string> = { "the list": "/clientes", "the board": "/negocios", "the deal": dealPath, "a description being written": dealPath };
+      const tab = await context.newPage();
+      const { questions, before } = await visit(tab, paths[place] ?? `/clientes/${contact.id}`, width);
+      await expect(tab.getByText(customer.name).filter({ visible: true }).first()).toBeVisible();
+      if (place === "a hidden record") {
+        await tab.getByRole("main").getByRole("link", { name: "Clientes", exact: true }).click();
+        await expect(tab).toHaveURL("/clientes");
+      }
+      if (place === "a record being edited") {
+        await tab.getByRole("button", { name: "Editar Sobre a pessoa" }).click();
+        await tab.getByLabel("Profissão (opcional)").fill("Arquiteta");
+      }
+      if (place === "a description being written") await describe(tab);
+      await page.bringToFront();
+      await visit(page, dealPath, width);
+      await end(page, "release");
+      await expect(page).toHaveURL("/negocios");
+      await expectForgotten(tab, before);
+      expect(questions).toEqual([]);
     });
   }
 }
