@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { components } from "@/lib/api/schema";
+import { letBrowserGo } from "@/components/shared/hold-browser";
 import { showsRecoveryCodes } from "@/components/shared/shows-recovery-codes";
 import { replaceDocument, type ArrivalNotice } from "@/lib/session";
 
@@ -33,7 +34,7 @@ export const dealGone = { warning: "Não encontramos este negócio. Ele pode já
 
 // The data cannot stay on the page: the browser must not ask, because staying would keep it.
 export function replaceWithoutAsking(path: string, notice: ErasureNotice | undefined, lostText: boolean) {
-  window.addEventListener("beforeunload", (event) => event.stopImmediatePropagation(), { capture: true });
+  letBrowserGo();
   replaceDocument(path, lostText ? sayingTextIsLost(notice) : notice);
 }
 
