@@ -75,7 +75,7 @@ impl Site {
                 id: Uuid::now_v7(),
                 form_id: self.form.id(),
                 form_name: self.form.data().name.clone(),
-                consent_version: 1,
+                consent_version: Some(1),
                 page_url: "https://www.exemplo.com.br/casa".into(),
             },
         }
@@ -167,7 +167,7 @@ async fn a_visitor_enters_at_the_top_of_novo_and_comes_back_to_the_same_deal(poo
         .await
         .unwrap();
     assert_eq!((consents.0.len(), consents.1), (3, 3));
-    assert_eq!(consents.0[0].text, "Autorizo o contato.");
+    assert_eq!(consents.0[0].text.as_deref(), Some("Autorizo o contato."));
     let foreign = site
         .repository
         .list_consents(

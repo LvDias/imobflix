@@ -6,7 +6,7 @@ use uuid::Uuid;
 use super::site_addresses;
 use crate::application::audit::lead_form_event;
 use crate::application::repositories::traits::LeadFormRepository;
-use crate::enterprise::entities::{LeadForm, LeadFormData};
+use crate::enterprise::entities::{LeadForm, LeadFormData, SITE_FORM_NOTICE};
 use crate::enterprise::value_objects::LeadIntent;
 
 #[derive(Default)]
@@ -15,6 +15,8 @@ pub struct LeadFormChanges {
     pub intent: Option<LeadIntent>,
     pub sites: Option<Vec<String>>,
     pub consent_text: Option<String>,
+    pub policy_url: Option<Option<String>>,
+    pub update_notice: bool,
     pub is_active: Option<bool>,
 }
 
@@ -64,6 +66,11 @@ impl UpdateLeadFormUseCase {
                 None => old.sites,
             },
             consent_text: changes.consent_text.unwrap_or(old.consent_text),
+            notice: match changes.update_notice {
+                true => Some(SITE_FORM_NOTICE.into()),
+                false => old.notice,
+            },
+            policy_url: changes.policy_url.unwrap_or(old.policy_url),
             is_active: changes.is_active.unwrap_or(old.is_active),
         })?;
         if before.data() == after.data() {
@@ -85,6 +92,58 @@ mod tests {
     use super::*;
     use crate::application::repositories::fakes::InMemoryLeadFormRepository;
     use crate::test_support::{actor, lead_form_data};
+
+    #[tokio::test]
+    async fn a_form_without_the_notice_gains_it_with_any_new_number_or_when_asked() {
+        let workspace_id = Uuid::now_v7();
+        let old = LeadFormData {
+            notice: None,
+            ..lead_form_data()
+        };
+        let id = Uuid::now_v7();
+        let form = LeadForm::restore(id, workspace_id, 1, Uuid::now_v7(), 1, old);
+        let owner = actor(workspace_id, &["workspace:write"]);
+        let update = async |form: &LeadForm, changes| {
+            let repository = InMemoryLeadFormRepository::default().with(form.clone());
+            let use_case = UpdateLeadFormUseCase::new(Arc::new(repository));
+            let request = UpdateLeadFormRequest {
+                id,
+                version: form.version(),
+                changes,
+            };
+            use_case.handle(&owner, request).await.unwrap().data
+        };
+        let link = "https://exemplo.com.br/privacidade";
+        let policy = |url: Option<&str>| LeadFormChanges {
+            policy_url: Some(url.map(String::from)),
+            ..LeadFormChanges::default()
+        };
+        let notice = || LeadFormChanges {
+            update_notice: true,
+            ..LeadFormChanges::default()
+        };
+
+        let shown = |form: &LeadForm| {
+            let data = form.data().clone();
+            (form.consent_version(), data.notice, data.policy_url)
+        };
+        let current = Some(SITE_FORM_NOTICE.to_string());
+
+        let off = LeadFormChanges {
+            is_active: Some(false),
+            ..LeadFormChanges::default()
+        };
+        assert_eq!(shown(&update(&form, off).await), (1, None, None));
+        let noticed = update(&form, notice()).await;
+        assert_eq!(shown(&noticed), (2, current.clone(), None));
+        assert_eq!(update(&noticed, notice()).await, noticed);
+        let linked = update(&form, policy(Some(link))).await;
+        assert_eq!(shown(&linked), (2, current.clone(), Some(link.into())));
+        let kept = update(&linked, notice()).await;
+        assert_eq!(kept, linked);
+        let unlinked = update(&linked, policy(None)).await;
+        assert_eq!(shown(&unlinked), (3, current, None));
+    }
 
     #[tokio::test]
     async fn an_update_keeps_what_was_omitted_and_refuses_stale_foreign_and_forbidden() {

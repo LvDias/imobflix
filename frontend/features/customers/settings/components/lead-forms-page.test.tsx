@@ -22,6 +22,7 @@ const site: Schemas["LeadFormDto"] = {
   is_active: true,
   consent_text: "Autorizo o contato.",
   consent_version: 1,
+  is_notice_current: false,
 };
 const refuse = (status: number, code: string, message = "Erro", field: string | null = null) =>
   HttpResponse.json({ error: { code, message, field } }, { status });

@@ -122,7 +122,7 @@ async fn list_lead_forms(
         (status = 201, description = "The new form, already on; of each site only the origin is kept", body = LeadFormResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 422, description = "Invalid field, or a site without https", body = ErrorBody),
+        (status = 422, description = "Invalid field, or a site or a policy without https", body = ErrorBody),
     )
 )]
 async fn create_lead_form(
@@ -143,12 +143,12 @@ async fn create_lead_form(
     params(("id" = Uuid, Path)),
     request_body = UpdateLeadFormBody,
     responses(
-        (status = 200, description = "Saved. A new consent_text has a new consent_version, and the old ones keep working on the site", body = LeadFormResponse),
+        (status = 200, description = "Saved. A new consent_text, notice or policy_url has a new consent_version, and the old ones keep working on the site", body = LeadFormResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
         (status = 409, description = "Changed by someone else meanwhile", body = ErrorBody),
-        (status = 422, description = "Invalid field, or a site without https", body = ErrorBody),
+        (status = 422, description = "Invalid field, or a site or a policy without https", body = ErrorBody),
     )
 )]
 async fn update_lead_form(

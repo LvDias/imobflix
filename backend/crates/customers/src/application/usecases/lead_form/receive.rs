@@ -24,7 +24,7 @@ pub struct SiteLeadFields {
     pub utm: Utm,
     pub page_url: String,
     pub consent: bool,
-    pub consent_version: i32,
+    pub consent_version: Option<i32>,
     pub trap: Option<String>,
 }
 
@@ -69,12 +69,6 @@ impl ReceiveSiteLeadUseCase {
             return Err(UseCaseError::validation(
                 "consent",
                 "Marque a autorização para enviar.",
-            ));
-        }
-        if !form.had_consent(fields.consent_version) {
-            return Err(UseCaseError::validation(
-                "consent_version",
-                "Este texto de autorização não é deste formulário.",
             ));
         }
         let page_url = site.page(&fields.page_url)?;
@@ -147,7 +141,9 @@ impl ReceiveSiteLeadUseCase {
                     id: submission_id,
                     form_id: form.id(),
                     form_name: form.data().name.clone(),
-                    consent_version: fields.consent_version,
+                    consent_version: fields
+                        .consent_version
+                        .filter(|version| form.had_consent(*version)),
                     page_url,
                 },
             })
@@ -259,7 +255,7 @@ mod tests {
             whatsapp: "62900000001".into(),
             page_url: "https://www.exemplo.com.br/casa".into(),
             consent: true,
-            consent_version: 1,
+            consent_version: Some(1),
             ..SiteLeadFields::default()
         }
     }
@@ -351,10 +347,8 @@ mod tests {
     async fn invalid_fields_are_422_and_neither_store_nor_count() {
         let setup = setup(LeadIntent::Buy, InMemorySiteLeadRepository::default());
         type Change = fn(&mut SiteLeadFields);
-        let changes: [(&str, Change); 9] = [
+        let changes: [(&str, Change); 7] = [
             ("consent", |fields| fields.consent = false),
-            ("consent_version", |fields| fields.consent_version = 2),
-            ("consent_version", |fields| fields.consent_version = 0),
             ("name", |fields| fields.name = " ".into()),
             ("whatsapp", |fields| fields.whatsapp = "123".into()),
             ("email", |fields| fields.email = Some("ana".into())),

@@ -5,7 +5,7 @@ use shared_kernel::{Actor, AuditAction, UseCaseError};
 use super::site_addresses;
 use crate::application::audit::lead_form_event;
 use crate::application::repositories::traits::LeadFormRepository;
-use crate::enterprise::entities::{LeadForm, LeadFormData};
+use crate::enterprise::entities::{LeadForm, LeadFormData, SITE_FORM_NOTICE};
 use crate::enterprise::value_objects::LeadIntent;
 
 pub struct RegisterLeadFormRequest {
@@ -13,6 +13,7 @@ pub struct RegisterLeadFormRequest {
     pub intent: LeadIntent,
     pub sites: Vec<String>,
     pub consent_text: String,
+    pub policy_url: Option<String>,
 }
 
 pub struct RegisterLeadFormResponse {
@@ -42,6 +43,8 @@ impl RegisterLeadFormUseCase {
             intent: request.intent,
             sites: site_addresses(&request.sites)?,
             consent_text: request.consent_text,
+            notice: Some(SITE_FORM_NOTICE.into()),
+            policy_url: request.policy_url,
             is_active: true,
         };
         let form = LeadForm::new(actor.workspace_id(), data)?;
@@ -67,6 +70,7 @@ mod tests {
             intent: LeadIntent::Sell,
             sites: vec![site.into()],
             consent_text: "Autorizo o contato.".into(),
+            policy_url: None,
         }
     }
 
@@ -84,6 +88,7 @@ mod tests {
             .data;
 
         assert!(form.data().is_active);
+        assert_eq!(form.data().notice.as_deref(), Some(SITE_FORM_NOTICE));
         assert_eq!(form.data().sites[0].origin(), "https://exemplo.com");
         let stored = repository.find_by_key(form.key()).await.unwrap();
         assert_eq!(stored, Some(form.clone()));

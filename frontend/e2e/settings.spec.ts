@@ -18,6 +18,7 @@ const siteForm: Schemas["LeadFormDto"] = {
   is_active: true,
   consent_text: `Autorizo o uso destes dados para "falar comigo" & <nada mais>.`,
   consent_version: 4,
+  is_notice_current: false,
 };
 
 async function serve(page: Page, { empty = false } = {}) {

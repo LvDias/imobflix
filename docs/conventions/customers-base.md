@@ -81,15 +81,17 @@ These functions take a connection, so that an area composes them in its own tran
 
 | Route | What |
 |---|---|
-| `GET`, `POST /lead-forms`, `PATCH /lead-forms/{id}` | `workspace:write`. `name`, `intent`, `sites`, `consent_text`, `is_active`, plus `key` and `consent_version`. A change carries `version` (409). There is no removal, only `is_active: false` |
+| `GET`, `POST /lead-forms`, `PATCH /lead-forms/{id}` | `workspace:write`. `name`, `intent`, `sites`, `consent_text`, `policy_url`, `is_active`, plus `key`, `notice`, `is_notice_current` and `consent_version`. The list adds `has_old_code`. A change carries `version` (409). There is no removal, only `is_active: false` |
 | `PUT /lead-forms/{id}/key` | `{ version }`. A new key; the old one stops at once |
 | `POST /public/lead-forms/{key}/leads` | the site of the broker, without a session |
 | `DELETE /deals/{id}/possible-duplicate` | "Não é repetido". 204, also when there was no mark; does not move the version of the deal, and works on a closed one |
-| `GET /contacts/{id}/consents` | `customer:read`. `accepted_at`, `page_url`, `form_name`, `text` of each acceptance, newest first |
+| `GET /contacts/{id}/consents` | `customer:read`. `accepted_at`, `page_url`, `form_name`, and the `text`, `notice` and `policy_url` that the number showed, newest first. `text` null: no proof, the site sent an unknown number |
 
 - **Sites** are https origins, 1 to 10. Whatever comes after the domain is dropped, `www` and no `www` are different sites, and an accented domain must arrive in its ASCII form (`new URL(value).origin`).
-- **Body of the public route:** the names in `SiteLeadBody` are the ones of the ready code in `product/screens/phase-2-settings.md`. `consent_version` is a **number**. `submission_id` is a UUID made once for each filled form. `website` is the trap. Fields nobody typed (campaign and UTM) are cut at 120 characters, never refused.
+- **Body of the public route:** the names in `SiteLeadBody` are the ones of the ready code in `product/screens/phase-2-settings.md`. `consent_version` is a **number**; anything else, or a number the form never had, is accepted and stored as null. `submission_id` is a UUID made once for each filled form. `website` is the trap. Fields nobody typed (campaign and UTM) are cut at 120 characters, never refused.
 - **Order:** key (404), `Origin` (403), body (422), trap (202), consent and fields (422), repeated `submission_id` (202), limits (429), WhatsApp limit (202), store. A refused body does not count in the limits. All the 202 are the same, so the site never learns who is a customer.
+- **What a number showed** is a row of `lead_form_consents`, never changed: text, notice and address of the policy. A change in any of them makes a new number. Every new number has the notice of today (`SITE_FORM_NOTICE`), and `update_notice: true` makes one without changing anything else. A form saved before the notice keeps `notice` null until then, because the code on its site shows none: never fill it in the database. The screen writes the code from `notice`, never from a text of its own.
+- **`has_old_code`** looks at the leads of the last 30 days, so it stays on for up to 30 days after the new code is pasted.
 - **CORS** is answered by the handler, only to the `Origin` registered in that form, never with credentials, also on 422 and 429. It never reads the session. `auth::protection` lets another site write only to this address; a new public route needs its own line there.
 - **Limits** (`CustomersContext::site_form_limits`): 5 per IP and hour, 200 per form and day, 3 per WhatsApp, form and day. The last is silent.
 - **Where it lands** (`SiteLead::arrive`, decided under a lock per workspace): nobody with the WhatsApp gives a new contact and card; one person keeps their record untouched and joins their open deal of the same intent, or gets a new card; several give a new contact and a card with `possible_duplicate`. "Same intent" is the role in the deal: buyer or co-buyer, seller. With several open deals, the last changed.

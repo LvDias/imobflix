@@ -1,17 +1,21 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use shared_kernel::PageMeta;
 use time::OffsetDateTime;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use crate::application::repositories::traits::ContactConsent;
+use crate::application::repositories::traits::{ContactConsent, ListedLeadForm};
 use crate::application::usecases::lead_form::receive::SiteLeadFields;
 use crate::application::usecases::lead_form::register::RegisterLeadFormRequest;
 use crate::application::usecases::lead_form::update::LeadFormChanges;
-use crate::enterprise::entities::{LeadForm, Utm};
-use crate::infra::http::options::LeadIntentDto;
+use crate::enterprise::entities::{LeadForm, SITE_FORM_NOTICE, Utm};
+use crate::infra::http::options::{LeadIntentDto, sent};
 
 #[derive(Serialize, ToSchema)]
+#[schema(
+    description = "consent_text, notice and policy_url are what consent_version showed: a change in any of them makes a new number, always with the notice of today. notice null: the code of that number shows none. is_notice_current is false for it, and for a notice of another day"
+)]
 pub struct LeadFormDto {
     id: Uuid,
     version: i64,
@@ -22,6 +26,9 @@ pub struct LeadFormDto {
     sites: Vec<String>,
     is_active: bool,
     consent_text: String,
+    notice: Option<String>,
+    is_notice_current: bool,
+    policy_url: Option<String>,
     consent_version: i32,
 }
 
@@ -41,6 +48,9 @@ impl From<LeadForm> for LeadFormDto {
                 .collect(),
             is_active: data.is_active,
             consent_text: data.consent_text.clone(),
+            notice: data.notice.clone(),
+            is_notice_current: data.notice.as_deref() == Some(SITE_FORM_NOTICE),
+            policy_url: data.policy_url.clone(),
             consent_version: form.consent_version(),
         }
     }
@@ -58,8 +68,27 @@ impl From<LeadForm> for LeadFormResponse {
 }
 
 #[derive(Serialize, ToSchema)]
+#[schema(
+    description = "has_old_code: in the last 30 days a site sent a lead with another consent_version, or with an unknown one"
+)]
+pub struct ListedLeadFormDto {
+    #[serde(flatten)]
+    form: LeadFormDto,
+    has_old_code: bool,
+}
+
+impl From<ListedLeadForm> for ListedLeadFormDto {
+    fn from(listed: ListedLeadForm) -> Self {
+        Self {
+            form: listed.form.into(),
+            has_old_code: listed.has_old_code,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
 pub struct LeadFormListResponse {
-    pub data: Vec<LeadFormDto>,
+    pub data: Vec<ListedLeadFormDto>,
     pub meta: PageMeta,
 }
 
@@ -79,6 +108,8 @@ pub struct CreateLeadFormBody {
     sites: Vec<String>,
     #[schema(max_length = 2000)]
     consent_text: String,
+    #[schema(max_length = 500)]
+    policy_url: Option<String>,
 }
 
 impl From<CreateLeadFormBody> for RegisterLeadFormRequest {
@@ -88,12 +119,15 @@ impl From<CreateLeadFormBody> for RegisterLeadFormRequest {
             intent: body.intent.into(),
             sites: body.sites,
             consent_text: body.consent_text,
+            policy_url: body.policy_url,
         }
     }
 }
 
 #[derive(Deserialize, ToSchema)]
-#[schema(description = "Every field but version: omit to keep the saved value")]
+#[schema(
+    description = "Every field but version: omit to keep the saved value. policy_url: null clears it. update_notice: true makes a new consent_version with the notice of today and changes nothing else"
+)]
 pub struct UpdateLeadFormBody {
     pub version: i64,
     #[schema(max_length = 120)]
@@ -103,6 +137,11 @@ pub struct UpdateLeadFormBody {
     sites: Option<Vec<String>>,
     #[schema(max_length = 2000)]
     consent_text: Option<String>,
+    #[serde(default, deserialize_with = "sent")]
+    #[schema(value_type = Option<String>, max_length = 500)]
+    policy_url: Option<Option<String>>,
+    #[serde(default)]
+    update_notice: bool,
     is_active: Option<bool>,
 }
 
@@ -113,6 +152,8 @@ impl From<UpdateLeadFormBody> for LeadFormChanges {
             intent: body.intent.map(Into::into),
             sites: body.sites,
             consent_text: body.consent_text,
+            policy_url: body.policy_url,
+            update_notice: body.update_notice,
             is_active: body.is_active,
         }
     }
@@ -125,7 +166,7 @@ pub struct ReplaceLeadFormKeyBody {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "submission_id is new for each filled form and the same when the site tries again. page_url is on the site that sends, and its query is dropped. website is the trap field: a person never sees it, so it must arrive empty"
+    description = "submission_id is new for each filled form and the same when the site tries again. page_url is on the site that sends, and its query is dropped. website is the trap field: a person never sees it, so it must arrive empty. consent_version is the number in the code of the site: an unknown one is accepted, and the lead enters without proof of the text"
 )]
 pub struct SiteLeadBody {
     submission_id: Uuid,
@@ -149,7 +190,8 @@ pub struct SiteLeadBody {
     utm_content: Option<String>,
     page_url: Option<String>,
     consent: Option<bool>,
-    consent_version: Option<i32>,
+    #[schema(value_type = Option<i32>)]
+    consent_version: Option<Value>,
     website: Option<String>,
 }
 
@@ -174,7 +216,10 @@ impl From<SiteLeadBody> for SiteLeadFields {
             },
             page_url: body.page_url.unwrap_or_default(),
             consent: body.consent.unwrap_or_default(),
-            consent_version: body.consent_version.unwrap_or_default(),
+            consent_version: body
+                .consent_version
+                .and_then(|version| version.as_i64())
+                .and_then(|version| version.try_into().ok()),
             trap: body.website,
         }
     }
@@ -199,12 +244,17 @@ impl SiteLeadResponse {
 }
 
 #[derive(Serialize, ToSchema)]
+#[schema(
+    description = "What the number sent by the site showed. Without text there is no proof: the site sent an unknown number"
+)]
 pub struct ContactConsentDto {
     #[serde(with = "time::serde::rfc3339")]
     accepted_at: OffsetDateTime,
     page_url: Option<String>,
     form_name: String,
-    text: String,
+    text: Option<String>,
+    notice: Option<String>,
+    policy_url: Option<String>,
 }
 
 impl From<ContactConsent> for ContactConsentDto {
@@ -214,6 +264,8 @@ impl From<ContactConsent> for ContactConsentDto {
             page_url: consent.page_url,
             form_name: consent.form_name,
             text: consent.text,
+            notice: consent.notice,
+            policy_url: consent.policy_url,
         }
     }
 }

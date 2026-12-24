@@ -4,12 +4,13 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::stored;
-use crate::application::repositories::traits::LeadFormRepository;
+use crate::application::repositories::traits::{LeadFormRepository, ListedLeadForm};
 use crate::enterprise::entities::{LeadForm, LeadFormData};
 use crate::enterprise::value_objects::{LeadIntent, SiteAddress};
 
-const SELECT: &str = "SELECT f.id, f.workspace_id, f.version, f.public_key, f.consent_version, f.name, \
-     f.intent, f.sites, f.is_active, c.text AS consent_text FROM customers.lead_forms f \
+const SELECT: &str = "SELECT f.id, f.created_at, f.workspace_id, f.version, f.public_key, f.consent_version, f.name, \
+     f.intent, f.sites, f.is_active, c.text AS consent_text, c.notice, c.policy_url \
+     FROM customers.lead_forms f \
      JOIN customers.lead_form_consents c ON c.workspace_id = f.workspace_id AND c.form_id = f.id \
      AND c.version = f.consent_version";
 
@@ -35,6 +36,10 @@ struct LeadFormRow {
     sites: Vec<String>,
     is_active: bool,
     consent_text: String,
+    notice: Option<String>,
+    policy_url: Option<String>,
+    #[sqlx(default)]
+    has_old_code: bool,
 }
 
 impl TryFrom<LeadFormRow> for LeadForm {
@@ -46,6 +51,8 @@ impl TryFrom<LeadFormRow> for LeadForm {
             intent: stored("lead_forms.intent", LeadIntent::parse(&row.intent))?,
             sites: row.sites.into_iter().map(SiteAddress::restore).collect(),
             consent_text: row.consent_text,
+            notice: row.notice,
+            policy_url: row.policy_url,
             is_active: row.is_active,
         };
         Ok(LeadForm::restore(
@@ -59,19 +66,32 @@ impl TryFrom<LeadFormRow> for LeadForm {
     }
 }
 
+impl TryFrom<LeadFormRow> for ListedLeadForm {
+    type Error = UseCaseError;
+
+    fn try_from(row: LeadFormRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            has_old_code: row.has_old_code,
+            form: row.try_into()?,
+        })
+    }
+}
+
 fn origins(form: &LeadForm) -> Vec<&str> {
     form.data().sites.iter().map(SiteAddress::origin).collect()
 }
 
 async fn insert_consent(conn: &mut PgConnection, form: &LeadForm) -> Result<(), UseCaseError> {
     sqlx::query(
-        "INSERT INTO customers.lead_form_consents (workspace_id, form_id, version, text, created_at) \
-         VALUES ($1, $2, $3, $4, now())",
+        "INSERT INTO customers.lead_form_consents (workspace_id, form_id, version, text, notice, policy_url, created_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, now())",
     )
     .bind(form.workspace_id())
     .bind(form.id())
     .bind(form.consent_version())
     .bind(&form.data().consent_text)
+    .bind(&form.data().notice)
+    .bind(&form.data().policy_url)
     .execute(conn)
     .await?;
     Ok(())
@@ -108,14 +128,20 @@ impl LeadFormRepository for PostgresLeadFormRepository {
         &self,
         workspace_id: Uuid,
         page: PageRequest,
-    ) -> Result<(Vec<LeadForm>, u64), UseCaseError> {
+    ) -> Result<(Vec<ListedLeadForm>, u64), UseCaseError> {
         let total: i64 =
             sqlx::query_scalar("SELECT count(*) FROM customers.lead_forms WHERE workspace_id = $1")
                 .bind(workspace_id)
                 .fetch_one(&self.pool)
                 .await?;
         let sql = format!(
-            "{SELECT} WHERE f.workspace_id = $1 ORDER BY f.created_at DESC, f.id DESC LIMIT $2 OFFSET $3"
+            "SELECT form.*, EXISTS (SELECT 1 FROM customers.lead_submissions s \
+             WHERE s.form_id = form.id AND s.workspace_id = form.workspace_id \
+             AND s.accepted_at > now() - interval '30 days' \
+             AND s.consent_version IS DISTINCT FROM form.consent_version) AS has_old_code \
+             FROM ({SELECT} WHERE f.workspace_id = $1 \
+             ORDER BY f.created_at DESC, f.id DESC LIMIT $2 OFFSET $3) AS form \
+             ORDER BY form.created_at DESC, form.id DESC"
         );
         let forms = sqlx::query_as::<_, LeadFormRow>(sqlx::AssertSqlSafe(sql))
             .bind(workspace_id)
@@ -211,6 +237,7 @@ mod tests {
 
         let reworded = LeadFormData {
             consent_text: "Outro texto".into(),
+            policy_url: Some("https://exemplo.com.br/privacidade".into()),
             is_active: false,
             ..lead_form_data()
         };
@@ -236,13 +263,22 @@ mod tests {
         }
         let page = PageRequest::default();
         let (own, total) = repository.list(ana, page).await.unwrap();
-        assert_eq!((own, total), (vec![rekeyed.clone()], 1));
-        let texts: Vec<String> =
-            sqlx::query_scalar("SELECT text FROM customers.lead_form_consents ORDER BY version")
-                .fetch_all(&pool)
-                .await
-                .unwrap();
-        assert_eq!(texts, ["Autorizo o contato.", "Outro texto"]);
+        assert_eq!((&own[0].form, total), (&rekeyed, 1));
+        assert!(!own[0].has_old_code);
+        let shown: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
+            "SELECT text, notice, policy_url FROM customers.lead_form_consents ORDER BY version",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let new = after.data().clone();
+        assert_eq!(
+            shown,
+            [
+                ("Autorizo o contato.".into(), new.notice.clone(), None),
+                (new.consent_text, new.notice, new.policy_url)
+            ]
+        );
 
         assert_eq!(repository.find_by_id(bia, form.id()).await.unwrap(), None);
         assert_eq!(repository.list(bia, page).await.unwrap().1, 0);
