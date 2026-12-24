@@ -9,8 +9,18 @@ use shared_kernel::{Actor, UseCaseError, clock};
 use time::Duration;
 use uuid::Uuid;
 
-pub const FILE_ROUTES: [(&str, &str, Option<&str>); 3] = [
+pub const FILE_ROUTES: [(&str, &str, Option<&str>); 5] = [
     ("POST", "/api/contact-documents", Some("customer:document")),
+    (
+        "POST",
+        "/api/contacts/{id}/erasure-requests",
+        Some("customer:manage"),
+    ),
+    (
+        "POST",
+        "/api/erasure-requests/{id}/attachment",
+        Some("customer:manage"),
+    ),
     ("PUT", "/api/profile/photo", None),
     ("PUT", "/api/profile/creci-card", None),
 ];

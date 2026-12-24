@@ -28,6 +28,7 @@ use crate::charge_mailer::EmailChargeMailer;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
 use crate::members::AuthMemberDirectory;
+use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::uploads::UploadLimits;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
@@ -197,16 +198,21 @@ fn limited_router(
         .with_test_writer()
         .try_init();
     let auth = auth_context(pool.clone(), email_gateway, whatsapp_gateway);
-    let customers = CustomersContext {
+    let customers = customers_context(&pool, &auth);
+    http::router(pool, auth, customers, assistant_on(), upload_limits)
+}
+
+fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
+    CustomersContext {
         pool: pool.clone(),
         encryption: Encryption::from_hex(&"01".repeat(32)).unwrap(),
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),
+        passwords: Arc::new(crate::passwords::AuthPasswords(auth.clone())),
         limits: Arc::new(AuthLimiter(auth.rate_limiter())),
         deal_stopped_after_days: 7,
         storage: Arc::new(InMemoryStorage::default()),
         site_form_limits: SiteFormLimits::default(),
-    };
-    http::router(pool, auth, customers, assistant_on(), upload_limits)
+    }
 }
 
 fn assistant_on() -> Option<assistant::AssistantConfig> {

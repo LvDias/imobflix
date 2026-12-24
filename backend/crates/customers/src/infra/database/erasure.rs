@@ -1,0 +1,305 @@
+use std::collections::BTreeSet;
+
+use shared_kernel::UseCaseError;
+use sqlx::PgConnection;
+use time::{Date, OffsetDateTime};
+use uuid::Uuid;
+
+use super::hold_facts;
+use super::owner_notices::tell_member;
+use crate::application::repositories::traits::Erased;
+use crate::enterprise::entities::{DataBlock, OwnerNoticeKind};
+
+const OPEN_ERASURE: &str =
+    "Há um pedido aberto para apagar dados deste cliente. Espere o fim dele.";
+
+pub const ONLY_PERSON: &str = "NOT EXISTS (SELECT 1 FROM customers.deal_parties o \
+     JOIN customers.contacts c ON c.workspace_id = o.workspace_id AND c.id = o.contact_id \
+     WHERE o.workspace_id = d.workspace_id AND o.deal_id = d.id AND o.contact_id <> $2 \
+     AND c.anonymized_at IS NULL)";
+
+pub async fn lock_deals(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<Vec<Uuid>, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT d.id FROM customers.deals d WHERE d.workspace_id = $1 \
+         AND EXISTS (SELECT 1 FROM customers.deal_parties p \
+         WHERE p.workspace_id = d.workspace_id AND p.deal_id = d.id AND p.contact_id = $2) \
+         ORDER BY d.id FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// The day the last deal of this person closed, also of deals they were taken out of afterwards.
+pub async fn last_closing(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    id: Uuid,
+    deal_ids: &[Uuid],
+) -> Result<Option<Date>, UseCaseError> {
+    Ok(sqlx::query_scalar(
+            "SELECT max(day) FROM ( \
+             SELECT coalesce(d.closed_on, (SELECT max(a.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date \
+             FROM customers.activities a WHERE a.workspace_id = d.workspace_id AND a.deal_id = d.id \
+             AND a.kind = 'deal_closed')) AS day \
+             FROM customers.deals d WHERE d.workspace_id = $1 AND d.id = ANY ($2) \
+             UNION ALL \
+             SELECT (closed.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date FROM customers.activities gone \
+             JOIN customers.activities closed ON closed.workspace_id = gone.workspace_id \
+             AND closed.deal_id = gone.deal_id AND closed.kind = 'deal_closed' \
+             AND closed.occurred_at <= gone.occurred_at \
+             WHERE gone.workspace_id = $1 AND gone.contact_id = $3 AND gone.kind = 'party_removed') AS closings",
+        )
+        .bind(workspace_id)
+        .bind(deal_ids)
+        .bind(id)
+        .fetch_one(conn)
+        .await?)
+}
+
+/// The caller holds the contact and every deal of `deal_ids`, and deletes the files from the bucket.
+pub async fn erase(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    id: Uuid,
+    deal_ids: &[Uuid],
+    knows_already: &[Uuid],
+    now: OffsetDateTime,
+) -> Result<Erased, UseCaseError> {
+    let erased_deals: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT d.id FROM customers.deals d \
+             WHERE d.workspace_id = $1 AND d.id = ANY ($3) AND (d.deleted_at IS NOT NULL OR {ONLY_PERSON}) \
+             ORDER BY d.id"
+        )))
+        .bind(workspace_id)
+        .bind(id)
+        .bind(deal_ids)
+        .fetch_all(&mut *conn)
+        .await?;
+    let erasure_request_ids = cancel_requests(conn, workspace_id, id, knows_already, now).await?;
+    erase_contact(conn, workspace_id, id, now).await?;
+    erase_deals(conn, workspace_id, &erased_deals, now).await?;
+    let (contact_document_ids, storage_keys) = sqlx::query_as::<_, (Uuid, String)>(
+        "UPDATE customers.contact_documents SET file_name = '', deleted_at = $4, updated_at = $4 \
+             WHERE workspace_id = $1 AND deleted_at IS NULL \
+             AND (contact_id = $2 OR (contact_id IS NULL AND deal_id = ANY ($3))) \
+             RETURNING id, storage_key",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .bind(&erased_deals)
+    .bind(now)
+    .fetch_all(&mut *conn)
+    .await?
+    .into_iter()
+    .unzip();
+    Ok(Erased {
+        erasure_request_ids,
+        deal_ids: erased_deals,
+        contact_document_ids,
+        storage_keys,
+    })
+}
+
+/// What the other open requests asked for is gone with the customer. Each side hears it once.
+async fn cancel_requests(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+    knows_already: &[Uuid],
+    now: OffsetDateTime,
+) -> Result<Vec<Uuid>, UseCaseError> {
+    let cancelled: Vec<(Uuid, Uuid, Uuid)> = sqlx::query_as(
+        "UPDATE customers.erasure_requests SET status = 'cancelled', closed_at = $3, \
+         attachment_key = NULL, attachment_sha256 = NULL, attached_at = NULL, \
+         attached_by_member_id = NULL \
+         WHERE workspace_id = $1 AND contact_id = $2 AND status = 'open' \
+         RETURNING id, broker_member_id, requested_by_member_id",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .bind(now)
+    .fetch_all(&mut *conn)
+    .await?;
+    let sides: BTreeSet<Uuid> = cancelled
+        .iter()
+        .flat_map(|(_, broker, asked_by)| [*broker, *asked_by])
+        .filter(|member| !knows_already.contains(member))
+        .collect();
+    for member_id in sides {
+        let about = (OwnerNoticeKind::ErasureApplied, None);
+        tell_member(conn, workspace_id, contact_id, member_id, about, now).await?;
+    }
+    Ok(cancelled.into_iter().map(|(id, ..)| id).collect())
+}
+
+pub async fn erase_contact(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    id: Uuid,
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    for sql in [
+        "UPDATE customers.contacts SET name = 'Pessoa removida', whatsapp = '', email = NULL, \
+         document_type = NULL, document = NULL, rg = NULL, rg_issuer = NULL, birth_date = NULL, \
+         marital_status = NULL, profession = NULL, zip_code = NULL, street = NULL, \
+         street_number = NULL, complement = NULL, district = NULL, city = NULL, state = NULL, \
+         profiles = '{}', notes = NULL, external_reference = NULL, anonymized_at = $3, \
+         deleted_at = coalesce(deleted_at, $3), updated_at = $3, version = version + 1 \
+         WHERE workspace_id = $1 AND (id = $2 OR merged_into_id = $2)",
+        "UPDATE customers.leads SET campaign = NULL, utm_source = NULL, utm_medium = NULL, \
+         utm_campaign = NULL, utm_term = NULL, utm_content = NULL, property_of_interest = NULL, \
+         down_payment_cents = NULL, desired_installment_cents = NULL, message = NULL, \
+         external_reference = NULL, version = version + 1, updated_at = $3 \
+         WHERE workspace_id = $1 AND contact_id = $2",
+        "UPDATE customers.activities SET body = NULL, version = version + 1, updated_at = $3 \
+         WHERE workspace_id = $1 AND contact_id = $2",
+        "UPDATE customers.follow_ups SET action = '', updated_at = $3, \
+         deleted_at = CASE WHEN completed_at IS NULL THEN coalesce(deleted_at, $3) ELSE deleted_at END \
+         WHERE workspace_id = $1 AND contact_id = $2",
+    ] {
+        sqlx::query(sql)
+            .bind(workspace_id)
+            .bind(id)
+            .bind(now)
+            .execute(&mut *conn)
+            .await?;
+    }
+    for sql in [
+        "UPDATE customers.lead_submissions s SET page_url = NULL FROM customers.leads l \
+         WHERE s.workspace_id = $1 AND l.workspace_id = $1 AND l.id = s.lead_id AND l.contact_id = $2",
+        "DELETE FROM customers.contact_labels WHERE workspace_id = $1 AND contact_id = $2",
+        "UPDATE customers.ownership_requests SET reason = NULL WHERE workspace_id = $1 AND contact_id = $2",
+        "UPDATE customers.owner_notices SET previous_value = NULL WHERE workspace_id = $1 AND contact_id = $2",
+        "UPDATE customers.erasure_requests SET reason = NULL, contest_reason = NULL \
+         WHERE workspace_id = $1 AND contact_id = $2",
+        "DELETE FROM customers.contact_data_facts f USING customers.contacts c \
+         WHERE f.workspace_id = $1 AND c.workspace_id = $1 AND c.id = f.contact_id \
+         AND (c.id = $2 OR c.merged_into_id = $2)",
+    ] {
+        sqlx::query(sql)
+            .bind(workspace_id)
+            .bind(id)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
+}
+
+async fn erase_deals(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    ids: &[Uuid],
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    for sql in [
+        "UPDATE customers.deals SET description = NULL, contract_url = NULL, \
+         external_reference = NULL, version = version + 1, updated_at = $3 \
+         WHERE workspace_id = $1 AND id = ANY ($2)",
+        "UPDATE customers.deal_checklist_items SET text = '', version = version + 1, \
+         deleted_at = coalesce(deleted_at, $3), updated_at = $3 \
+         WHERE workspace_id = $1 AND deal_id = ANY ($2)",
+        "UPDATE customers.activities SET body = NULL, version = version + 1, updated_at = $3 \
+         WHERE workspace_id = $1 AND deal_id = ANY ($2)",
+    ] {
+        sqlx::query(sql)
+            .bind(workspace_id)
+            .bind(ids)
+            .bind(now)
+            .execute(&mut *conn)
+            .await?;
+    }
+    hold_facts::end_all(conn, workspace_id, ids, None, now).await
+}
+
+/// Also in the records merged into this one, and with what the broker kept of it.
+pub async fn erase_block(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    id: Uuid,
+    block: DataBlock,
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    let emptied = match block {
+        DataBlock::Document => "document_type = NULL, document = NULL",
+        DataBlock::Rg => "rg = NULL, rg_issuer = NULL",
+        DataBlock::Address => {
+            "zip_code = NULL, street = NULL, street_number = NULL, complement = NULL, \
+             district = NULL, city = NULL, state = NULL"
+        }
+        DataBlock::BirthDate => "birth_date = NULL",
+        DataBlock::MaritalStatus => "marital_status = NULL",
+        DataBlock::Profession => "profession = NULL",
+    };
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE customers.contacts SET {emptied}, version = version + 1, updated_at = $3 \
+         WHERE workspace_id = $1 AND (id = $2 OR merged_into_id = $2)"
+    )))
+    .bind(workspace_id)
+    .bind(id)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "DELETE FROM customers.contact_data_facts f USING customers.contacts c \
+         WHERE f.workspace_id = $1 AND c.workspace_id = $1 AND c.id = f.contact_id AND f.block = $3 \
+         AND (c.id = $2 OR c.merged_into_id = $2)",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .bind(block.as_str())
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn erase_file(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    document_id: Uuid,
+    now: OffsetDateTime,
+) -> Result<Erased, UseCaseError> {
+    let storage_keys: Vec<String> = sqlx::query_scalar(
+        "UPDATE customers.contact_documents SET file_name = '', deleted_at = $3, updated_at = $3 \
+         WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL RETURNING storage_key",
+    )
+    .bind(workspace_id)
+    .bind(document_id)
+    .bind(now)
+    .fetch_all(conn)
+    .await?;
+    let contact_document_ids = storage_keys.iter().map(|_| document_id).collect();
+    Ok(Erased {
+        contact_document_ids,
+        storage_keys,
+        ..Erased::default()
+    })
+}
+
+/// What the person asked for is still waiting: the record stays where the request finds it.
+pub async fn refuse_open_erasure(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_ids: &[Uuid],
+    also_retained: bool,
+) -> Result<(), UseCaseError> {
+    let is_open: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM customers.erasure_requests \
+         WHERE workspace_id = $1 AND contact_id = ANY ($2) AND status = 'open' \
+         AND ($3 OR retained_until IS NULL))",
+    )
+    .bind(workspace_id)
+    .bind(contact_ids)
+    .bind(also_retained)
+    .fetch_one(conn)
+    .await?;
+    if is_open {
+        return Err(UseCaseError::Refused(OPEN_ERASURE.into()));
+    }
+    Ok(())
+}

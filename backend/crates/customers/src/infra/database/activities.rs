@@ -7,9 +7,9 @@ use uuid::Uuid;
 
 use super::stored;
 use crate::enterprise::entities::{
-    Activity, ActivityContent, ActivityData, ActivityTarget, HistoryChange,
+    Activity, ActivityContent, ActivityData, ActivityTarget, HistoryChange, RequestStatus,
 };
-use crate::enterprise::value_objects::{LossReason, PartyRole, RecordKind};
+use crate::enterprise::value_objects::{LossReason, Ownership, PartyRole, RecordKind, StageKind};
 
 pub const COLUMNS: &str = "id, workspace_id, version, contact_id, deal_id, author_id, kind, body, amount_cents, details, occurred_at";
 
@@ -38,6 +38,8 @@ enum Details {
     Change {
         from: String,
         to: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kinds: Option<[String; 2]>,
     },
     User {
         user_id: Uuid,
@@ -50,6 +52,14 @@ enum Details {
     },
     Form {
         form_name: String,
+    },
+    Fields {
+        fields: Vec<String>,
+    },
+    Ownership {
+        to: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        status: Option<String>,
     },
 }
 
@@ -85,7 +95,7 @@ impl<'a> From<&'a ActivityContent> for Columns<'a> {
                     details: None,
                 };
             }
-            ActivityContent::History { deal_id, change } => (Some(*deal_id), change),
+            ActivityContent::History { deal_id, change } => (*deal_id, change),
         };
         let base = Self {
             deal_id,
@@ -106,11 +116,12 @@ impl<'a> From<&'a ActivityContent> for Columns<'a> {
                 kind: "deal_created",
                 ..base
             },
-            HistoryChange::StageChanged { from, to } => Self {
+            HistoryChange::StageChanged { from, to, kinds } => Self {
                 kind: "stage_changed",
                 details: Some(Details::Change {
                     from: from.clone(),
                     to: to.clone(),
+                    kinds: kinds.map(|kinds| kinds.map(|kind| kind.as_str().into())),
                 }),
                 ..base
             },
@@ -150,6 +161,7 @@ impl<'a> From<&'a ActivityContent> for Columns<'a> {
                 Details::Change {
                     from: from.as_str().into(),
                     to: to.as_str().into(),
+                    kinds: None,
                 },
             ),
             HistoryChange::DealClosed { sale_value_cents } => Self {
@@ -183,6 +195,50 @@ impl<'a> From<&'a ActivityContent> for Columns<'a> {
                         form_name: form_name.clone(),
                     },
                 )
+            },
+            HistoryChange::OwnershipRequested { contact_id, to } => party(
+                "ownership_requested",
+                contact_id,
+                Details::Ownership {
+                    to: to.as_str().into(),
+                    status: None,
+                },
+            ),
+            HistoryChange::OwnershipAnswered {
+                contact_id,
+                to,
+                status,
+            } => party(
+                "ownership_answered",
+                contact_id,
+                Details::Ownership {
+                    to: to.as_str().into(),
+                    status: Some(status.as_str().into()),
+                },
+            ),
+            HistoryChange::ContactEdited { contact_id, fields } => party(
+                "contact_edited",
+                contact_id,
+                Details::Fields {
+                    fields: fields.clone(),
+                },
+            ),
+            HistoryChange::ContactMerged { contact_id } => Self {
+                kind: "contact_merged",
+                contact_id: Some(*contact_id),
+                ..base
+            },
+            HistoryChange::ContactAssigned { contact_id } => Self {
+                kind: "contact_assigned",
+                contact_id: Some(*contact_id),
+                ..base
+            },
+            HistoryChange::DealEdited { fields } => Self {
+                kind: "deal_edited",
+                details: Some(Details::Fields {
+                    fields: fields.clone(),
+                }),
+                ..base
             },
         }
     }
@@ -223,10 +279,16 @@ fn content(row: &ActivityRow) -> Option<ActivityContent> {
     let details = row.details.as_ref().map(|details| &details.0);
     let change = match (row.kind.as_str(), details) {
         ("deal_created", None) => HistoryChange::DealCreated,
-        ("stage_changed", Some(Details::Change { from, to })) => HistoryChange::StageChanged {
-            from: from.clone(),
-            to: to.clone(),
-        },
+        ("stage_changed", Some(Details::Change { from, to, kinds })) => {
+            HistoryChange::StageChanged {
+                from: from.clone(),
+                to: to.clone(),
+                kinds: match kinds {
+                    Some([from, to]) => Some([StageKind::parse(from)?, StageKind::parse(to)?]),
+                    None => None,
+                },
+            }
+        }
         (
             "value_changed",
             Some(Details::Values {
@@ -251,7 +313,7 @@ fn content(row: &ActivityRow) -> Option<ActivityContent> {
             contact_id: row.contact_id?,
             role: PartyRole::parse(role)?,
         },
-        ("party_role_changed", Some(Details::Change { from, to })) => {
+        ("party_role_changed", Some(Details::Change { from, to, .. })) => {
             HistoryChange::PartyRoleChanged {
                 contact_id: row.contact_id?,
                 from: PartyRole::parse(from)?,
@@ -273,10 +335,48 @@ fn content(row: &ActivityRow) -> Option<ActivityContent> {
             form_name: form_name.clone(),
             message: row.body.clone(),
         },
+        ("ownership_requested", Some(Details::Ownership { to, status: None })) => {
+            HistoryChange::OwnershipRequested {
+                contact_id: row.contact_id?,
+                to: Ownership::parse(to)?,
+            }
+        }
+        (
+            "ownership_answered",
+            Some(Details::Ownership {
+                to,
+                status: Some(status),
+            }),
+        ) => HistoryChange::OwnershipAnswered {
+            contact_id: row.contact_id?,
+            to: Ownership::parse(to)?,
+            status: RequestStatus::parse(status)?,
+        },
+        ("contact_edited", Some(Details::Fields { fields })) => HistoryChange::ContactEdited {
+            contact_id: row.contact_id?,
+            fields: fields.clone(),
+        },
+        ("contact_merged", None) => HistoryChange::ContactMerged {
+            contact_id: row.contact_id?,
+        },
+        ("contact_assigned", None) => HistoryChange::ContactAssigned {
+            contact_id: row.contact_id?,
+        },
+        ("deal_edited", Some(Details::Fields { fields })) => HistoryChange::DealEdited {
+            fields: fields.clone(),
+        },
         _ => return None,
     };
-    Some(ActivityContent::History {
-        deal_id: row.deal_id?,
+    let is_of_contact = matches!(
+        change,
+        HistoryChange::OwnershipRequested { .. }
+            | HistoryChange::OwnershipAnswered { .. }
+            | HistoryChange::ContactEdited { .. }
+            | HistoryChange::ContactMerged { .. }
+            | HistoryChange::ContactAssigned { .. }
+    );
+    (is_of_contact == row.deal_id.is_none()).then_some(ActivityContent::History {
+        deal_id: row.deal_id,
         change,
     })
 }
@@ -352,6 +452,12 @@ mod tests {
             HistoryChange::StageChanged {
                 from: "Novo".into(),
                 to: "Visita".into(),
+                kinds: None,
+            },
+            HistoryChange::StageChanged {
+                from: "Visita".into(),
+                to: "Documentação".into(),
+                kinds: Some([StageKind::Open, StageKind::Documentation]),
             },
             HistoryChange::ValueChanged {
                 from: None,
@@ -400,7 +506,27 @@ mod tests {
         });
         let contents = changes
             .into_iter()
-            .map(|change| ActivityContent::History { deal_id, change })
+            .map(|change| ActivityContent::History {
+                deal_id: Some(deal_id),
+                change,
+            })
+            .chain(
+                [
+                    HistoryChange::OwnershipRequested {
+                        contact_id,
+                        to: Ownership::Agency,
+                    },
+                    HistoryChange::OwnershipAnswered {
+                        contact_id,
+                        to: Ownership::Broker,
+                        status: RequestStatus::Refused,
+                    },
+                ]
+                .map(|change| ActivityContent::History {
+                    deal_id: None,
+                    change,
+                }),
+            )
             .chain(records);
         let now = clock::now();
         let mut conn = pool.acquire().await.unwrap();
@@ -420,7 +546,23 @@ mod tests {
 
         let found = activities_of_deal(&pool, ana, deal_id).await;
 
-        assert!(found[1..] == stored);
+        let sql =
+            format!("SELECT {COLUMNS} FROM customers.activities WHERE deal_id IS NULL ORDER BY id");
+        let rows: Vec<ActivityRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        let of_contact: Vec<Activity> = rows
+            .into_iter()
+            .map(|row| row.try_into().unwrap())
+            .collect();
+        let (on_contact, on_deal): (Vec<_>, Vec<_>) = stored
+            .into_iter()
+            .partition(|activity: &Activity| activity.deal_id().is_none());
+        assert_eq!(of_contact.len(), 2);
+        assert!(of_contact == on_contact);
+        assert!(found[1..] == on_deal);
+
         assert!(activities_of_deal(&pool, bia, deal_id).await.is_empty());
     }
 

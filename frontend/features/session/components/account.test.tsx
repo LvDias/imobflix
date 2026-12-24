@@ -376,6 +376,27 @@ describe("the link of the daily e-mail", () => {
     await waitFor(() => expect(leavePage).toHaveBeenCalledWith("/financeiro/avisos?livro=x"));
   });
 
+  it.each([
+    ["an individual account", "/clientes/avisos", a, b, true],
+    ["another agency", "/clientes/avisos", b, a, false],
+    ["an individual account", "/clientes/apagamentos", a, b, true],
+  ])("goes to the start page when staying in %s from %s", async (_, path, active, linked, leaves) => {
+    window.history.replaceState(null, "", `${path}?conta=${linked.id}`);
+    openGuard(active.id);
+    await screen.findByRole("alertdialog");
+    await press("Ficar na conta atual");
+    await waitFor(() => expect(address()).toBe(path));
+    expect(vi.mocked(leavePage).mock.calls).toEqual(leaves ? [["/"]] : []);
+    expect(switched).toEqual([]);
+  });
+
+  it("of the notices opens its account at the same page", async () => {
+    window.history.replaceState(null, "", `/clientes/avisos?conta=${b.id}`);
+    openGuard(a.id);
+    await press("Abrir a conta");
+    await waitFor(() => expect(leavePage).toHaveBeenCalledWith("/clientes/avisos"));
+  });
+
   it("is malformed when repeated", async () => {
     window.history.replaceState(null, "", `/financeiro/avisos?conta=${b.id}&conta=${b.id}`);
     openGuard(a.id);

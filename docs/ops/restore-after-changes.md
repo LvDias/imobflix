@@ -12,7 +12,7 @@ For Luan, with help. Use it when a deploy has to be undone and people changed th
 docker stop <caddy> <api>
 ```
 
-Keep it closed until step 7. A check made with the site open is only true for the moment it ran.
+Keep it closed until step 7. The API applies the requests to erase a person every hour: started before step 6, it would erase a customer whose request was contested or cancelled after the backup. A check made with the site open is only true for the moment it ran.
 
 ## 2. Is a restore needed?
 
@@ -116,6 +116,10 @@ What the script copies from the current database:
 | Finance access | what was taken away stays away; what was given after the backup does not come |
 | Forms: key, on or off, and every consent text | as they are now |
 | Document of a customer, who brought and who attends each one, who attends each deal | as they are now |
+| What holds each deal at a departure | as it is now. A version from before `customers.hold_facts` has no place for it, and it is lost |
+| Requests to change who brought a customer | as they are now, answered or open. A version from before `customers.ownership_requests` has no place for them, and they are lost |
+| Requests to erase data of a person | as they are now, with their terms and answers. A version from before `customers.erasure_requests` has no place for them, and they are lost |
+| Notices to who brought a customer, and the e-mails about them | as they are now, and no e-mail of a day already sent goes out again. A version from before `customers.owner_notices` has no place for them, and they are lost |
 | Customers, deals, comments, follow-ups, checklist items and files that were removed or erased | stay removed |
 | Customer or deal data that was emptied | stays empty |
 | Audit, the person's record, queued events and e-mails | kept; nothing already sent goes out again |
@@ -131,8 +135,9 @@ It ends with a list of what needs a person:
 | customer of a membership that was lost | only owner and admin see it: choose who attends it |
 | person taken out of a deal after the backup | they are back in that deal, and who attends it sees their name again: take them out |
 | deal left without anyone | the person in it was removed: remove the deal or add the right person |
+| `written request to erase a person, check that the file is there` | the file is in the bucket, which the backup of the database does not bring. Open it in the request. If it is gone, ask the agency for it again |
 
-**Not brought back and not on the list:** customers, deals, files and finance entries created after the backup, finance entries edited or removed, new profile photos and CRECI cards. A deal, comment, follow-up, checklist item or lead that was edited goes back to the old text and stage. Merges made after the backup are undone.
+**Not brought back and not on the list:** customers, deals, files and finance entries created after the backup, finance entries edited or removed, new profile photos and CRECI cards. A deal, comment, follow-up, checklist item or lead that was edited goes back to the old text and stage. Merges made after the backup are undone: do the merge again before anonymizing either of the two customers, because the notices with an old WhatsApp or e-mail stayed with the one that was kept.
 
 ## 7. Open again
 
@@ -163,9 +168,23 @@ docker exec -i <postgres> pg_restore -U imobflix -d postgres --create --exit-on-
 
 Then follow from step 6. What happened after the newest backup is lost.
 
+**After step 6 and before step 7, cancel every open request to erase a person.** The answers given after the newest backup are lost, and without this the API would erase a customer whose broker had contested. Whoever asked asks again, and the broker gets the whole term again. A request that had been contested counts as contested and cancelled, so the new one about that customer takes the written request of the person from the start:
+
+```
+docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'
+DO $$ BEGIN
+    IF to_regclass('customers.erasure_requests') IS NOT NULL THEN
+        UPDATE customers.erasure_requests SET status = 'cancelled', closed_at = now(),
+               attachment_key = NULL, attachment_sha256 = NULL, attached_at = NULL,
+               attached_by_member_id = NULL WHERE status = 'open';
+    END IF;
+END $$;
+SQL
+```
+
 If step 6 fails here, do not put `imobflix_before` back as the instructions there say: it is a backup, not the current database. If it ended with `ERROR`, nothing was applied, because it is one transaction: fix the cause and run step 6 again. If the connection was cut and you saw no `ERROR`, you cannot know, and it may still be writing: wait until the query of step 5 shows no connection to `imobflix`, put it aside as `imobflix_failed_<day>_<time>`, restore `old.dump` again and only then run step 6. If it fails again, keep the site closed and ask for help.
 
-**With none**, only if Luan decides to open. Restore `old.dump` with the last command above and run this before the deploy. It ends every session, cancels links and invitations, makes every password useless and locks every e-mail, so that a password reset never goes to an old address:
+**With none**, only if Luan decides to open. Restore `old.dump` with the last command above, cancel the open requests to erase a person with the command above, and run this before the deploy. It ends every session, cancels links and invitations, makes every password useless and locks every e-mail, so that a password reset never goes to an old address:
 
 ```
 docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'

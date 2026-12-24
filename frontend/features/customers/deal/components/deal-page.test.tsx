@@ -182,6 +182,32 @@ describe("the open card", () => {
     expect(seller).toHaveTextContent("Vendedor");
   });
 
+  it("in an agency, asks to erase a file that only the sender may remove", async () => {
+    const file = { kind: "contract", content_type: "application/pdf", size_bytes: 1000, created_at: "2026-12-01T15:00:00Z" };
+    server.use(
+      http.get("*/api/erasure-requests", () => list([])),
+      http.get("*/api/contacts/:id/anonymize", () =>
+        HttpResponse.json({ data: { contest_until: "2027-01-03", deals_with_other_people: [] } }),
+      ),
+      http.get("*/api/contact-documents", () =>
+        HttpResponse.json({ data: [{ ...file, id: "arquivo", file_name: "contrato.pdf", contact_id: bia.contact_id }] }),
+      ),
+      http.delete("*/api/contact-documents/:id", () =>
+        HttpResponse.json(
+          { error: { code: "refused", field: null, message: "Só essa pessoa pode remover." } },
+          { status: 409 },
+        ),
+      ),
+    );
+    open(owner, undefined, "", "agency");
+    await press("Remover contrato.pdf");
+    await press("Remover");
+    expect(await screen.findByText("Só essa pessoa pode remover.")).toBeInTheDocument();
+    await press("Pedir para apagar um arquivo (Contrato)");
+    const sheet = await screen.findByRole("dialog", { name: "Pedir para apagar dados" });
+    expect(await within(sheet).findByText(/um arquivo \(Contrato\) de Bia Inventada/)).toBeInTheDocument();
+  });
+
   it("says nothing about the fee or files without the permissions", async () => {
     const files = vi.fn();
     server.use(http.get("*/api/contact-documents", () => files()));

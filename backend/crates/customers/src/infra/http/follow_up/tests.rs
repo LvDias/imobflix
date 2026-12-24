@@ -43,6 +43,7 @@ async fn app(pool: &PgPool, members: &[(Uuid, &Member)]) -> Router {
         |directory, (workspace_id, member)| directory.with(*workspace_id, (*member).clone()),
     );
     let context = CustomersContext {
+        passwords: Arc::new(crate::application::ports::fakes::FakePasswordCheck),
         site_form_limits: Default::default(),
         pool: pool.clone(),
         encryption: encryption(),
@@ -204,8 +205,22 @@ async fn the_database_refuses_a_second_completion_and_its_activity(pool: PgPool)
         Activity::new(workspace_id, data, now).unwrap()
     };
 
-    let first = repository.complete(&completed, Some(&result()), &[]).await;
-    let second = repository.complete(&completed, Some(&result()), &[]).await;
+    let first = repository
+        .complete(
+            Scope::everything_in(workspace_id),
+            &completed,
+            Some(&result()),
+            &[],
+        )
+        .await;
+    let second = repository
+        .complete(
+            Scope::everything_in(workspace_id),
+            &completed,
+            Some(&result()),
+            &[],
+        )
+        .await;
 
     assert!(first.is_ok());
     assert!(matches!(second, Err(UseCaseError::Conflict(_))));

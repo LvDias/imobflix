@@ -1,0 +1,106 @@
+import { businessDate } from "@/components/shared/business-date";
+import type { ErasureRequest } from "../api/use-erasures";
+import { formatDay, localDateTime } from "./dates";
+import { documentKindLabels } from "./document-upload";
+import { MemberName } from "./member-name";
+
+const items: Record<NonNullable<ErasureRequest["block"]>, string> = {
+  document: "CPF ou CNPJ",
+  rg: "RG",
+  address: "endereço",
+  birth_date: "nascimento",
+  marital_status: "estado civil",
+  profession: "profissão",
+};
+
+export const erasureHeadingId = (id: string) => `pedido-${id}`;
+
+export function erasedItem({
+  block,
+  document_id,
+  document_kind,
+}: Pick<ErasureRequest, "block" | "document_id" | "document_kind">) {
+  if (block) return items[block];
+  if (!document_id) return "todos os dados do cliente";
+  return document_kind ? `um arquivo (${documentKindLabels[document_kind]})` : "um arquivo";
+}
+
+const day = (instant: string) => formatDay(localDateTime(instant).date);
+
+type Props = { request: ErasureRequest; isBroker: boolean };
+
+// What happens to an open request, and until when. Every date comes from the API.
+export function ErasureStatus({ request, isBroker }: Props) {
+  const { contested_at, attached_at, attached_by_id, attach_until, contest_until, retained_until, can_contest } = request;
+  const today = businessDate();
+  const broker = <MemberName id={request.broker_id} />;
+  const contestDay = formatDay(contest_until);
+
+  if (retained_until) {
+    return (
+      <p>
+        Um negócio fechado guarda estes dados. Eles só podem ser apagados a partir de {formatDay(retained_until)}.
+      </p>
+    );
+  }
+  const contested = contested_at && <>{isBroker ? "Você" : broker} contestou em {day(contested_at)}.</>;
+  if (contested && !attached_at) {
+    if (!attach_until || attach_until < today) {
+      return <p>{contested} O prazo para anexar terminou. O pedido vai ser encerrado, e nada será apagado.</p>;
+    }
+    const attachDay = formatDay(attach_until);
+    return isBroker ? (
+      <p>
+        {contested} A imobiliária pode anexar o pedido escrito da pessoa até o fim do dia {attachDay}. Se não anexar,
+        nada é apagado.
+      </p>
+    ) : (
+      <p>
+        {contested}{" "}
+        <strong className="font-semibold">
+          Anexe o pedido escrito da pessoa até o fim do dia {attachDay}, ou cancele.
+        </strong>{" "}
+        Sem o documento, o pedido termina e nada é apagado.
+      </p>
+    );
+  }
+  if (contest_until < today && !can_contest) return <p>O prazo terminou. Os dados serão apagados em breve.</p>;
+
+  const attacher = attached_by_id ? <> por <MemberName id={attached_by_id} /></> : null;
+  if (contested && attached_at) {
+    return (
+      <p>
+        {contested} O pedido escrito foi anexado{attacher} em {day(attached_at)}. Os dados são apagados depois de{" "}
+        {contestDay}, e não dá para desfazer.
+      </p>
+    );
+  }
+  return isBroker ? (
+    <>
+      <p>
+        <strong className="font-semibold">Você pode contestar até o fim do dia {contestDay}.</strong> Nada é apagado
+        antes disso. Se não contestar, os dados são apagados depois dessa data, e não dá para desfazer.
+      </p>
+      {attached_at && (
+        <p>
+          O pedido escrito da pessoa já foi anexado{attacher} em {day(attached_at)}. Com ele, os dados são apagados
+          mesmo se você contestar.
+        </p>
+      )}
+      <p>Se você concorda, não precisa fazer nada. Você continua atendendo o cliente normalmente.</p>
+    </>
+  ) : (
+    <>
+      <p>
+        {broker} pode contestar até o fim do dia {contestDay}. Nada é apagado antes disso.{" "}
+        {!attached_at && "Sem contestação, os dados são apagados depois dessa data."}
+      </p>
+      {attached_at && (
+        <p>
+          Pedido escrito anexado{attacher} em {day(attached_at)}. Os dados são apagados depois de {contestDay}, mesmo
+          com contestação.
+        </p>
+      )}
+    </>
+  );
+}

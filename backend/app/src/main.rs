@@ -14,6 +14,8 @@ mod healthcheck;
 mod http;
 mod limits;
 mod members;
+mod owner_notice_mailer;
+mod passwords;
 mod personal_books;
 mod storage;
 mod uploads;
@@ -35,6 +37,8 @@ use crate::config::Config;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
 use crate::members::AuthMemberDirectory;
+use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
+use crate::passwords::AuthPasswords;
 use crate::storage::PublicUrlStorage;
 
 #[tokio::main]
@@ -89,6 +93,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         email_gateway: config.gateways.email.clone(),
         web_url: config.auth.web_url.clone(),
     };
+    let owner_notice_mailer = EmailOwnerNoticeMailer {
+        pool: pool.clone(),
+        email_gateway: config.gateways.email.clone(),
+        web_url: config.auth.web_url.clone(),
+    };
     let auth = AuthContext::new(
         pool.clone(),
         config.auth,
@@ -101,6 +110,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         encryption,
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),
         limits: Arc::new(AuthLimiter(auth.rate_limiter())),
+        passwords: Arc::new(AuthPasswords(auth.clone())),
         deal_stopped_after_days: 7,
         storage,
         site_form_limits: SiteFormLimits::default(),
@@ -108,6 +118,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     tokio::spawn(auth::send_notices(auth.clone()));
     tokio::spawn(auth::clean_up(auth.clone()));
     tokio::spawn(customers::clean_up(customers.clone()));
+    tokio::spawn(customers::apply_erasures(customers.clone()));
+    tokio::spawn(customers::send_owner_notices(
+        customers.clone(),
+        Arc::new(owner_notice_mailer),
+    ));
     let finance = FinanceContext::new(pool.clone(), Arc::new(AuthFinanceMembers(auth.clone())));
     tokio::spawn(finance::clean_up(finance.clone()));
     tokio::spawn(finance::send_charge_notices(

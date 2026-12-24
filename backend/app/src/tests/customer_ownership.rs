@@ -1,3 +1,7 @@
+mod erasure_requests;
+mod owner_notices;
+mod ownership_requests;
+
 use std::collections::BTreeSet;
 
 use super::*;
@@ -51,6 +55,27 @@ pub(super) async fn agency(pool: &PgPool) -> (Uuid, [Person; 3]) {
     (workspace_id, people)
 }
 
+async fn wait_for_a_lock(pool: &PgPool) {
+    wait_for_locks(pool, 1).await;
+}
+
+async fn wait_for_locks(pool: &PgPool, expected: i64) {
+    for _ in 0..1_000 {
+        let blocked: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_stat_activity \
+             WHERE datname = current_database() AND wait_event_type = 'Lock'",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if blocked >= expected {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("fewer than {expected} waited for a lock");
+}
+
 pub(super) async fn member_of(pool: &PgPool, person: &Person) -> Uuid {
     sqlx::query_scalar("SELECT id FROM auth.members WHERE user_id = $1")
         .bind(person.user_id)
@@ -69,6 +94,8 @@ struct Ids {
     item: Uuid,
     file: Uuid,
     lead: Uuid,
+    request: Uuid,
+    erasure: Uuid,
 }
 
 impl Ids {
@@ -83,6 +110,8 @@ impl Ids {
             item: id(),
             file: id(),
             lead: id(),
+            request: id(),
+            erasure: id(),
         }
     }
 }
@@ -140,6 +169,8 @@ async fn customer_of(
         .await,
         file: Uuid::now_v7(),
         lead: Uuid::now_v7(),
+        request: Uuid::now_v7(),
+        erasure: Uuid::now_v7(),
     };
     sqlx::query(
         "WITH file AS (INSERT INTO customers.contact_documents (id, workspace_id, contact_id, kind, file_name, \
@@ -171,6 +202,8 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
         item,
         file,
         lead,
+        request,
+        erasure,
     } = ids;
     let c = "/api/contacts/{id}";
     let d = "/api/deals/{id}";
@@ -188,6 +221,60 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
     let none = Value::Null;
     vec![
         ("GET", c, at(c, contact), none.clone()),
+        (
+            "POST",
+            "/api/contacts/{id}/ownership-requests",
+            at("/api/contacts/{id}/ownership-requests", contact),
+            json!({ "reason": "x" }),
+        ),
+        (
+            "POST",
+            "/api/contacts/{id}/erasure-requests",
+            at("/api/contacts/{id}/erasure-requests", contact),
+            json!({}),
+        ),
+        (
+            "POST",
+            "/api/erasure-requests/{id}/contest",
+            at("/api/erasure-requests/{id}/contest", erasure),
+            json!({ "reason": "x", "is_attached": true }),
+        ),
+        (
+            "POST",
+            "/api/erasure-requests/{id}/attachment",
+            at("/api/erasure-requests/{id}/attachment", erasure),
+            none.clone(),
+        ),
+        (
+            "POST",
+            "/api/erasure-requests/{id}/attachment/reveals",
+            at("/api/erasure-requests/{id}/attachment/reveals", erasure),
+            none.clone(),
+        ),
+        (
+            "POST",
+            "/api/erasure-requests/{id}/cancel",
+            at("/api/erasure-requests/{id}/cancel", erasure),
+            none.clone(),
+        ),
+        (
+            "POST",
+            "/api/ownership-requests/{id}/accept",
+            at("/api/ownership-requests/{id}/accept", request),
+            versioned(json!({})),
+        ),
+        (
+            "POST",
+            "/api/ownership-requests/{id}/refuse",
+            at("/api/ownership-requests/{id}/refuse", request),
+            none.clone(),
+        ),
+        (
+            "POST",
+            "/api/ownership-requests/{id}/cancel",
+            at("/api/ownership-requests/{id}/cancel", request),
+            none.clone(),
+        ),
         (
             "PATCH",
             c,
@@ -464,8 +551,11 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
     ]
 }
 
-const SEARCHES: [(&str, &str, &str); 12] = [
+const SEARCHES: [(&str, &str, &str); 15] = [
     ("GET", "/api/contacts/removed", "/api/contacts/removed"),
+    ("GET", "/api/erasure-requests", "/api/erasure-requests"),
+    ("GET", "/api/owner-notices", "/api/owner-notices"),
+    ("GET", "/api/ownership-requests", "/api/ownership-requests"),
     ("GET", "/api/contacts", "/api/contacts?text=reservado"),
     ("GET", "/api/contacts/birthdays", "/api/contacts/birthdays"),
     (
@@ -484,7 +574,8 @@ const SEARCHES: [(&str, &str, &str); 12] = [
 ];
 
 // Routes that carry nothing about one customer.
-const ABOUT_NO_CUSTOMER: [&str; 11] = [
+const ABOUT_NO_CUSTOMER: [&str; 12] = [
+    "POST /api/owner-notices/seen",
     "POST /api/contacts",
     "POST /api/labels",
     "PATCH /api/labels/{id}",
@@ -546,10 +637,16 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
         let (_, answer) = call(&router, &of_caio, method, uri, search_body(route)).await;
         alone.insert(uri, answer.to_string());
     }
-    let hidden = customer_of(&pool, &router, &of_bia, &bia, Some("me")).await;
+    let mut hidden = customer_of(&pool, &router, &of_bia, &bia, Some("me")).await;
+    let ask = format!("/api/contacts/{}/ownership-requests", hidden.contact);
+    hidden.request = create(&router, &of_bia, &ask, json!({ "reason": "Reservado" })).await;
     let birthday = json!({ "version": 1, "birth_date": clock::business_date(clock::now()).to_string().replacen("20", "19", 1) });
     let contact = format!("/api/contacts/{}", hidden.contact);
     let (status, answer) = call(&router, &of_bia, "PATCH", &contact, birthday).await;
+    assert_eq!(status, 200, "{answer}");
+    let told = json!({ "profession": "Reservada" });
+    let told = with_version(&router, &of_ana, &contact, told).await;
+    let (status, answer) = call(&router, &of_ana, "PATCH", &contact, told).await;
     assert_eq!(status, 200, "{answer}");
     for uri in [contact, format!("/api/deals/{}", hidden.deal)] {
         let body = json!({ "add": [label], "remove": [] });
@@ -557,6 +654,13 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
             call(&router, &of_bia, "PATCH", &format!("{uri}/labels"), body).await;
         assert_eq!(status, 200, "{answer}");
     }
+    let fields = [
+        ("reason", b"Reservado".as_slice()),
+        ("current_password", PASSWORD.as_bytes()),
+        ("file", b"%PDF-1.7 pedido"),
+    ];
+    let asked = erasure_requests::ask_to_erase(&router, &of_ana, hidden.contact, &fields).await;
+    hidden.erasure = id_of(&asked.1);
     for (method, route, uri) in SEARCHES {
         let (status, answer) = call(&router, &of_bia, method, uri, search_body(route)).await;
         let answer = answer.to_string();
@@ -580,9 +684,14 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
         let error = &answer.1["error"];
         let is_refused = match (answer.0, method) {
             (200, "GET") => answer.1["data"] == json!([]),
-            (403, _) => ["/anonymize", "/exports", "/assignee", "/ownership-review"]
-                .iter()
-                .any(|end| route.ends_with(end)),
+            (403, _) => {
+                let ends = ["/anonymize", "/exports", "/assignee", "/ownership-review"];
+                let manager_only = ["/erasure-requests", "/attachment", "/reveals"];
+                ends.iter()
+                    .chain(&manager_only)
+                    .any(|end| route.ends_with(end))
+                    || route == "/api/erasure-requests/{id}/cancel"
+            }
             (422, _) => ["contact_id", "deal_id"].contains(&error["field"].as_str().unwrap()),
             (status, _) => status == 404,
         };
@@ -676,7 +785,8 @@ async fn snapshot(pool: &PgPool) -> String {
          (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.activities t), \
          (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.deal_checklist_items t), \
          (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.contact_documents t), \
-         (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.leads t))",
+         (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.leads t), \
+         (SELECT string_agg(t::text, ' ' ORDER BY id) FROM customers.ownership_requests t))",
     )
     .fetch_one(pool)
     .await
@@ -749,7 +859,12 @@ async fn an_individual_account_keeps_everything_open_and_records_no_ownership(po
                 "{role} {route} is empty"
             );
             let shown = shown.to_string();
-            for field in ["\"origin\"", "\"access\"", "\"kept_values\""] {
+            for field in [
+                "\"origin\"",
+                "\"access\"",
+                "\"kept_values\"",
+                "\"ownership_requests\"",
+            ] {
                 assert!(!shown.contains(field), "{role} {route} {field}");
             }
         }
@@ -760,7 +875,12 @@ async fn an_individual_account_keeps_everything_open_and_records_no_ownership(po
             let (status, shown) = get_as(&router, &session, &path).await;
             assert_eq!(status, StatusCode::OK, "{role} {path}");
             let shown = shown.to_string();
-            for field in ["\"origin\"", "\"access\"", "\"kept_values\""] {
+            for field in [
+                "\"origin\"",
+                "\"access\"",
+                "\"kept_values\"",
+                "\"ownership_requests\"",
+            ] {
                 assert!(!shown.contains(field), "{role} {path} {field}");
             }
         }
@@ -896,6 +1016,108 @@ async fn a_correction_keeps_what_the_broker_brought_and_nobody_else_empties_it(p
         data.remove("document");
     }
     assert_eq!(first, second);
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_only_attends_never_learns_that_a_colleague_has_a_document(pool: PgPool) {
+    let router = router(app_role_pool(&pool).await);
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let of_ana = ana.sign_in(&router).await;
+    let of_bia = bia.sign_in(&router).await;
+    let of_caio = caio.sign_in(&router).await;
+    let cpf = |number: &str| json!({ "type": "cpf", "value": number });
+    let [of_colleague, of_agency, of_nobody] = ["52998224725", "11144477735", "39053344705"];
+    for (session, ownership, number) in [
+        (&of_bia, "me", of_colleague),
+        (&of_ana, "agency", of_agency),
+    ] {
+        let body = json!({
+            "name": "Outro", "whatsapp": "62987654321", "ownership": ownership,
+            "document": cpf(number),
+        });
+        create(&router, session, "/api/contacts", body).await;
+    }
+    let attended = async |session: &str, ownership: &str| {
+        let contact = register(&router, session, "Cliente", Some(ownership)).await;
+        let uri = format!("/api/contacts/{contact}");
+        let assign = json!({ "assignee_id": member_of(&pool, &caio).await });
+        let assign = with_version(&router, &of_ana, &uri, assign).await;
+        let assignee = format!("{uri}/assignee");
+        let (status, answer) = call(&router, &of_ana, "PUT", &assignee, assign).await;
+        assert_eq!(status, 200, "{answer}");
+        uri
+    };
+    let patch = async |session: &str, uri: &str, changes: Value| {
+        let changes = with_version(&router, session, uri, changes).await;
+        call(&router, session, "PATCH", uri, changes).await
+    };
+
+    let events = async |uri: &str| {
+        let sql = "SELECT count(*) FROM kernel.outbox WHERE payload->>'entity_id' = $1";
+        let id = uri.rsplit('/').next().unwrap();
+        let events: i64 = sqlx::query_scalar(sql)
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        events
+    };
+
+    let uri = attended(&of_bia, "me").await;
+    for filled in [
+        None,
+        Some((&of_bia, "15350946056")),
+        Some((&of_ana, "12345678909")),
+    ] {
+        if let Some((session, number)) = filled {
+            let (status, answer) = patch(session, &uri, json!({ "document": cpf(number) })).await;
+            assert_eq!(status, 200, "{answer}");
+        }
+        let published = events(&uri).await;
+        let mut answers = Vec::new();
+        for number in [of_colleague, of_agency, of_nobody] {
+            answers.push(patch(&of_caio, &uri, json!({ "document": cpf(number) })).await);
+        }
+        answers.push(
+            patch(
+                &of_caio,
+                &uri,
+                json!({ "document": cpf(of_colleague), "city": "Goiânia" }),
+            )
+            .await,
+        );
+        let company = json!({ "contact_type": "company", "document": null });
+        answers.push(patch(&of_caio, &uri, company).await);
+        if filled.is_some() {
+            answers.push(patch(&of_caio, &uri, json!({ "document": null })).await);
+        }
+        assert_eq!(
+            events(&uri).await,
+            published,
+            "a refusal leaves no record of the number"
+        );
+        let first = answers[0].clone();
+        assert_eq!(
+            (first.0, &first.1["error"]["code"]),
+            (409, &json!("refused"))
+        );
+        assert!(answers.iter().all(|answer| *answer == first), "{answers:?}");
+    }
+    let same = json!({ "document": cpf("12345678909"), "city": "Goiânia" });
+    let (status, answer) = patch(&of_caio, &uri, same).await;
+    assert_eq!(
+        status, 200,
+        "saving the same number is not a change: {answer}"
+    );
+
+    let of_house = attended(&of_ana, "agency").await;
+    let (status, answer) = patch(
+        &of_caio,
+        &of_house,
+        json!({ "document": cpf(of_colleague) }),
+    )
+    .await;
+    assert_eq!(status, 200, "{answer}");
 }
 
 #[sqlx::test(migrations = false)]
@@ -1678,19 +1900,7 @@ async fn a_follow_up_whose_person_lost_the_customer_is_shown_as_nobodys(pool: Pg
         .unwrap();
     edit["action"] = json!("Ligar tarde");
     let commit = async {
-        for _ in 0..1_000 {
-            let is_blocked: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
-                 WHERE datname = current_database() AND wait_event_type = 'Lock')",
-            )
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-            if is_blocked {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
+        wait_for_a_lock(&pool).await;
         hand_over.commit().await.unwrap();
     };
     let ((status, answer), ()) =
@@ -1731,38 +1941,452 @@ async fn the_app_role_changes_the_deadline_and_records_who_accepts_it(pool: PgPo
     app.close().await;
 }
 
+async fn facts_of(pool: &PgPool, deal: Uuid) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT reason || ' ' || CASE WHEN ended_at IS NULL THEN 'live' \
+             WHEN ended_by_member_id IS NULL THEN 'erased' \
+             WHEN ended_by_member_id = member_id THEN 'own' ELSE 'other' END \
+         FROM customers.hold_facts WHERE deal_id = $1 ORDER BY id",
+    )
+    .bind(deal)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+async fn with_version(router: &Router, session: &str, uri: &str, mut body: Value) -> Value {
+    let (_, read) = get_as(router, session, uri).await;
+    body["version"] = read["data"]["version"].clone();
+    body
+}
+
+async fn on_deal(router: &Router, session: &str, deal: Uuid, action: &str, body: Value) {
+    let uri = format!("/api/deals/{deal}");
+    let body = with_version(router, session, &uri, body).await;
+    let uri = format!("{uri}/{action}");
+    let (status, answer) = call(router, session, "POST", &uri, body).await;
+    assert_eq!(status, 200, "{uri} {answer}");
+}
+
+async fn create(router: &Router, session: &str, uri: &str, body: Value) -> Uuid {
+    let (status, answer) = call(router, session, "POST", uri, body).await;
+    assert_eq!(status, 201, "{uri} {answer}");
+    id_of(&answer)
+}
+
+async fn stages_of(router: &Router, session: &str) -> [Uuid; 2] {
+    let (_, stages) = get_as(router, session, "/api/stages").await;
+    ["new", "documentation"].map(|kind| {
+        let stages = stages["data"].as_array().unwrap();
+        let stage = stages.iter().find(|stage| stage["kind"] == kind).unwrap();
+        stage["id"].as_str().unwrap().parse().unwrap()
+    })
+}
+
 #[sqlx::test(migrations = false)]
-async fn the_owner_erases_what_a_broker_brought_and_removed_and_the_broker_never_lists_it(
+async fn documentation_holds_a_deal_until_it_ends_and_the_ending_of_another_person_prevails(
     pool: PgPool,
 ) {
-    let router = router(app_role_pool(&pool).await);
-    let (_, [ana, bia, _]) = agency(&pool).await;
-    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
-    let contact = register(&router, &of_bia, "Cliente da Bia", Some("me")).await;
-    let uri = format!("/api/contacts/{contact}");
-    let (status, _) = call(&router, &of_bia, "DELETE", &uri, Value::Null).await;
-    assert_eq!(status, 200);
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let of_ana = ana.sign_in(&router).await;
+    let of_bia = bia.sign_in(&router).await;
+    let of_caio = caio.sign_in(&router).await;
+    let [new, papers] = stages_of(&router, &of_ana).await;
+    let contact = json!({
+        "name": "Cliente da Bia", "whatsapp": "62987654321", "ownership": "me", "rg": "1234567",
+        "document": { "type": "cpf", "value": "52998224725" },
+        "zip_code": "74000000", "street": "Rua das Flores", "number": "10",
+        "district": "Centro", "city": "Goiânia", "state": "GO",
+    });
+    let contact = create(&router, &of_bia, "/api/contacts", contact).await;
+    let people = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
+    let new_deal = async |stage: Uuid| {
+        let body = json!({ "contact_id": contact, "stage_id": stage });
+        let deal = create(&router, &of_bia, "/api/deals", body).await;
+        let uri = format!("/api/deals/{deal}");
+        let share = json!({ "assignee_ids": people });
+        let share = with_version(&router, &of_bia, &uri, share).await;
+        let (status, answer) = call(&router, &of_bia, "PATCH", &uri, share).await;
+        assert_eq!(status, 200, "{answer}");
+        deal
+    };
+    let place = async |session: &str, deal: Uuid, stage: Uuid| {
+        let body = json!({ "stage_id": stage, "place": "first" });
+        on_deal(&router, session, deal, "place", body).await;
+    };
+    let lose = async |session: &str, deal: Uuid| {
+        on_deal(&router, session, deal, "lose", json!({ "reason": "price" })).await;
+    };
+    let close = async |deal: Uuid| {
+        let body = json!({
+            "property_title": "Casa Inventada", "sale_value_cents": 35_000_000,
+            "fee": { "amount_cents": 910_000 }, "closed_on": "2026-12-20",
+        });
+        on_deal(&router, &of_bia, deal, "close", body).await;
+    };
+    let reopen = async |session: &str, deal: Uuid, stage: Uuid| {
+        let body = json!({ "stage_id": stage, "reason": "Voltou" });
+        on_deal(&router, session, deal, "reopen", body).await;
+    };
 
-    let name = json!({ "name": "Cliente da Bia" });
-    let list = "/api/contacts/removed";
-    for (method, uri) in [
-        ("GET", list.to_string()),
-        ("POST", format!("{uri}/exports")),
-        ("GET", format!("{uri}/anonymize")),
-        ("POST", format!("{uri}/anonymize")),
-    ] {
-        let (status, _) = call(&router, &of_bia, method, &uri, name.clone()).await;
-        assert_eq!(status, 403, "{method} {uri}");
+    let deal = new_deal(papers).await;
+    assert_eq!(facts_of(&pool, deal).await, ["documentation live"]);
+    place(&of_ana, deal, papers).await;
+    assert_eq!(facts_of(&pool, deal).await, ["documentation live"]);
+    place(&of_bia, deal, new).await;
+    assert_eq!(facts_of(&pool, deal).await, ["documentation own"]);
+    lose(&of_caio, deal).await;
+    assert_eq!(facts_of(&pool, deal).await, ["documentation other"]);
+
+    let deal = new_deal(new).await;
+    assert!(facts_of(&pool, deal).await.is_empty());
+    place(&of_bia, deal, papers).await;
+    place(&of_caio, deal, new).await;
+    assert_eq!(facts_of(&pool, deal).await, ["documentation other"]);
+    lose(&of_bia, deal).await;
+    assert_eq!(facts_of(&pool, deal).await, ["documentation other"]);
+    place(&of_bia, deal, papers).await;
+    let both = ["documentation other", "documentation live"];
+    assert_eq!(facts_of(&pool, deal).await, both);
+    lose(&of_bia, deal).await;
+    let both = ["documentation other", "documentation own"];
+    assert_eq!(facts_of(&pool, deal).await, both);
+
+    let deal = new_deal(papers).await;
+    close(deal).await;
+    assert_eq!(facts_of(&pool, deal).await, ["documentation live"]);
+    reopen(&of_ana, deal, new).await;
+    assert_eq!(facts_of(&pool, deal).await, ["documentation other"]);
+
+    let deal = new_deal(papers).await;
+    place(&of_bia, deal, new).await;
+    close(deal).await;
+    reopen(&of_ana, deal, new).await;
+    assert_eq!(facts_of(&pool, deal).await, ["documentation own"]);
+    close(deal).await;
+    reopen(&of_bia, deal, papers).await;
+    let both = ["documentation own", "documentation live"];
+    assert_eq!(facts_of(&pool, deal).await, both);
+
+    let deal = new_deal(papers).await;
+    let uri = format!("/api/deals/{deal}");
+    for session in [&of_ana, &of_caio] {
+        let (status, answer) = call(&router, session, "DELETE", &uri, Value::Null).await;
+        assert_eq!((status, &answer["error"]["code"]), (409, &json!("refused")));
     }
-    let (_, listed) = call(&router, &of_ana, "GET", list, Value::Null).await;
-    assert_eq!(listed["data"][0]["id"], json!(contact));
-    let exports = format!("{uri}/exports");
-    let (status, export) = call(&router, &of_ana, "POST", &exports, Value::Null).await;
-    assert_eq!(status, 200, "{export}");
-    assert_eq!(export["data"]["contact"]["name"], "Cliente da Bia");
-    let anonymize = format!("{uri}/anonymize");
-    let (status, answer) = call(&router, &of_ana, "POST", &anonymize, name).await;
+    assert_eq!(facts_of(&pool, deal).await, ["documentation live"]);
+    assert_eq!(
+        call(&router, &of_bia, "DELETE", &uri, Value::Null).await.0,
+        200
+    );
+    assert_eq!(facts_of(&pool, deal).await, ["documentation own"]);
+
+    let kinds: Vec<Value> = sqlx::query_scalar(
+        "SELECT DISTINCT details->'change'->'kinds' FROM customers.activities WHERE kind = 'stage_changed'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(
+        kinds.contains(&json!(["documentation", "new"])),
+        "{kinds:?}"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn only_the_own_proposal_of_a_person_holds_a_deal(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [ana, bia, _]) = agency(&pool).await;
+    let of_ana = ana.sign_in(&router).await;
+    let of_bia = bia.sign_in(&router).await;
+    let [new, papers] = stages_of(&router, &of_ana).await;
+    let contact = register(&router, &of_bia, "Cliente da casa", Some("agency")).await;
+    let new_deal = async || {
+        create(
+            &router,
+            &of_bia,
+            "/api/deals",
+            json!({ "contact_id": contact }),
+        )
+        .await
+    };
+    let body = |kind: &str, text: &str| json!({ "kind": kind, "text": text, "occurred_at": "2026-12-01T12:00:00Z" });
+    let write = async |deal: Uuid, kind: &str| {
+        let mut body = body(kind, "x");
+        body["deal_id"] = json!(deal);
+        create(&router, &of_bia, "/api/activities", body).await
+    };
+    let edit = async |session: &str, id: Uuid, version: i64, kind: &str, text: &str| {
+        let mut body = body(kind, text);
+        body["version"] = json!(version);
+        let uri = format!("/api/activities/{id}");
+        let (status, answer) = call(&router, session, "PUT", &uri, body).await;
+        assert_eq!(status, 200, "{answer}");
+    };
+    let remove = async |session: &str, id: Uuid| {
+        let uri = format!("/api/activities/{id}");
+        let (status, _) = call(&router, session, "DELETE", &uri, Value::Null).await;
+        assert_eq!(status, 200);
+    };
+    let recorded = async |deal: Uuid| -> Vec<time::OffsetDateTime> {
+        sqlx::query_scalar(
+            "SELECT recorded_at FROM customers.hold_facts WHERE deal_id = $1 ORDER BY id",
+        )
+        .bind(deal)
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+
+    let deal = new_deal().await;
+    let proposal = write(deal, "proposal").await;
+    let first = recorded(deal).await;
+    assert!(clock::now() - first[0] < time::Duration::minutes(5));
+    edit(&of_bia, proposal, 1, "proposal", "Outro texto").await;
+    edit(&of_ana, proposal, 2, "call", "Outro tipo").await;
+    assert_eq!(facts_of(&pool, deal).await, ["proposal live"]);
+    assert_eq!(recorded(deal).await, first);
+    edit(&of_bia, proposal, 3, "proposal", "De volta").await;
+    assert_eq!(recorded(deal).await, first);
+    edit(&of_ana, proposal, 4, "call", "Outro tipo").await;
+    remove(&of_bia, proposal).await;
+    assert_eq!(facts_of(&pool, deal).await, ["proposal own"]);
+
+    let deal = new_deal().await;
+    let proposal = write(deal, "proposal").await;
+    edit(&of_ana, proposal, 1, "call", "x").await;
+    edit(&of_bia, proposal, 2, "note", "x").await;
+    assert_eq!(facts_of(&pool, deal).await, ["proposal own"]);
+
+    let deal = new_deal().await;
+    let call_made = write(deal, "call").await;
+    edit(&of_ana, call_made, 1, "proposal", "x").await;
+    assert!(facts_of(&pool, deal).await.is_empty());
+    let note = write(deal, "note").await;
+    edit(&of_bia, note, 1, "proposal", "x").await;
+    assert_eq!(facts_of(&pool, deal).await, ["proposal live"]);
+    edit(&of_bia, note, 2, "note", "x").await;
+    assert_eq!(facts_of(&pool, deal).await, ["proposal own"]);
+    on_deal(&router, &of_ana, deal, "lose", json!({ "reason": "price" })).await;
+    assert_eq!(facts_of(&pool, deal).await, ["proposal other"]);
+
+    let deal = new_deal().await;
+    let proposal = write(deal, "proposal").await;
+    on_deal(&router, &of_ana, deal, "lose", json!({ "reason": "price" })).await;
+    remove(&of_bia, proposal).await;
+    assert_eq!(facts_of(&pool, deal).await, ["proposal other"]);
+
+    let deal = new_deal().await;
+    for (session, state) in [(&of_ana, "proposal live"), (&of_bia, "proposal own")] {
+        remove(session, write(deal, "proposal").await).await;
+        assert_eq!(facts_of(&pool, deal).await.last().unwrap(), state);
+    }
+    let task = json!({
+        "action": "Ligar", "due_on": "2027-01-10", "assignee_id": member_of(&pool, &bia).await, "contact_id": contact, "deal_id": deal,
+    });
+    let task = create(&router, &of_bia, "/api/follow-ups", task).await;
+    let uri = format!("/api/follow-ups/{task}/complete");
+    let (status, _) = call(
+        &router,
+        &of_bia,
+        "POST",
+        &uri,
+        json!({ "kind": "proposal" }),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(facts_of(&pool, deal).await.last().unwrap(), "proposal live");
+
+    let deal = json!({ "contact_id": contact, "stage_id": papers });
+    let deal = create(&router, &of_bia, "/api/deals", deal).await;
+    write(deal, "proposal").await;
+    let out = json!({ "stage_id": new, "place": "first" });
+    on_deal(&router, &of_ana, deal, "place", out).await;
+    let both = ["documentation other", "proposal live"];
+    assert_eq!(facts_of(&pool, deal).await, both);
+
+    let gone = register(&router, &of_ana, "Cliente que pediu", Some("agency")).await;
+    let gone_deal = json!({ "contact_id": gone, "stage_id": papers });
+    let gone_deal = create(&router, &of_ana, "/api/deals", gone_deal).await;
+    let uri = format!("/api/contacts/{gone}/anonymize");
+    let name = json!({ "name": "Cliente que pediu" });
+    let (status, answer) = call(&router, &of_ana, "POST", &uri, name).await;
     assert_eq!(status, 204, "{answer}");
-    let (_, listed) = call(&router, &of_ana, "GET", list, Value::Null).await;
-    assert_eq!(listed["meta"]["total"], 0);
+    assert_eq!(facts_of(&pool, gone_deal).await, ["documentation erased"]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn nobody_else_removes_the_customer_of_a_broker_nor_moves_a_deal_to_another_owner(
+    pool: PgPool,
+) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let of_ana = ana.sign_in(&router).await;
+    let of_bia = bia.sign_in(&router).await;
+    let of_caio = caio.sign_in(&router).await;
+    let of_house = register(&router, &of_ana, "Cliente da casa", Some("agency")).await;
+    let brought = register(&router, &of_bia, "Cliente da Bia", Some("me")).await;
+    let second = register(&router, &of_bia, "Outro da Bia", Some("me")).await;
+    let assign = json!({ "version": 1, "assignee_id": member_of(&pool, &caio).await });
+    let uri = format!("/api/contacts/{brought}");
+    let (status, answer) = call(&router, &of_ana, "PUT", &format!("{uri}/assignee"), assign).await;
+    assert_eq!(status, 200, "{answer}");
+    for session in [&of_ana, &of_caio] {
+        let (status, answer) = call(&router, session, "DELETE", &uri, Value::Null).await;
+        assert_eq!((status, &answer["error"]["code"]), (409, &json!("refused")));
+    }
+    let of_house_uri = format!("/api/contacts/{of_house}");
+    assert_eq!(
+        call(
+            &router,
+            &of_ana,
+            "DELETE",
+            &uri.replace(&brought.to_string(), &Uuid::now_v7().to_string()),
+            Value::Null
+        )
+        .await
+        .0,
+        404
+    );
+
+    let party = |id: Uuid, role: &str| json!({ "contact_id": id, "role": role });
+    let deal = json!({ "contact_id": brought });
+    let deal = create(&router, &of_bia, "/api/deals", deal).await;
+    let deal_uri = format!("/api/deals/{deal}");
+    let (status, answer) = call(&router, &of_ana, "DELETE", &deal_uri, Value::Null).await;
+    assert_eq!((status, &answer["error"]["code"]), (409, &json!("refused")));
+    let change = async |session: &str, parties: Value| {
+        let body = json!({ "parties": parties });
+        let body = with_version(&router, &of_ana, &deal_uri, body).await;
+        let (status, answer) = call(&router, session, "PATCH", &deal_uri, body).await;
+        (status, answer["error"]["code"].clone())
+    };
+    let refused = (409, json!("refused"));
+    let only_seller = json!([party(brought, "seller")]);
+    assert_eq!(change(&of_bia, only_seller).await.0, 200);
+    let first_buyer = json!([party(brought, "seller"), party(of_house, "buyer")]);
+    assert_eq!(change(&of_ana, first_buyer).await, refused);
+    let same_owner = json!([party(brought, "seller"), party(second, "buyer")]);
+    assert_eq!(change(&of_bia, same_owner).await.0, 200);
+    let co_buyer = json!([
+        party(brought, "co_buyer"),
+        party(of_house, "co_buyer"),
+        party(second, "buyer")
+    ]);
+    assert_eq!(change(&of_ana, co_buyer).await.0, 200);
+    let without_the_main = json!([party(of_house, "co_buyer"), party(brought, "co_buyer")]);
+    assert_eq!(change(&of_ana, without_the_main).await, refused);
+    let order = json!([
+        party(brought, "co_buyer"),
+        party(of_house, "buyer"),
+        party(second, "buyer")
+    ]);
+    assert_eq!(change(&of_ana, order).await, refused);
+
+    let house_deal = json!({ "contact_id": of_house });
+    let house_deal = create(&router, &of_ana, "/api/deals", house_deal).await;
+    let uri = format!("/api/deals/{house_deal}");
+    let parties = json!({ "parties": [party(of_house, "buyer"), party(brought, "co_buyer")] });
+    let body = with_version(&router, &of_ana, &uri, parties).await;
+    assert_eq!(call(&router, &of_ana, "PATCH", &uri, body).await.0, 200);
+    let remove =
+        async |session: &str, uri: &str| call(&router, session, "DELETE", uri, Value::Null).await.0;
+    assert_eq!(remove(&of_ana, &uri).await, 200);
+    assert_eq!(remove(&of_ana, &of_house_uri).await, 409);
+    assert_eq!(remove(&of_bia, &deal_uri).await, 200);
+    assert_eq!(remove(&of_ana, &of_house_uri).await, 200);
+    assert_eq!(
+        remove(&of_bia, &format!("/api/contacts/{brought}")).await,
+        200
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_merge_never_makes_the_deal_follow_a_customer_of_another_owner(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [ana, bia, _]) = agency(&pool).await;
+    let of_ana = ana.sign_in(&router).await;
+    let of_bia = bia.sign_in(&router).await;
+    let of_house = register(&router, &of_ana, "Cliente da casa", Some("agency")).await;
+    let kept = register(&router, &of_bia, "Cliente da Bia", Some("me")).await;
+    let gone = register(&router, &of_bia, "Repetido da Bia", Some("me")).await;
+    let deal = json!({ "contact_id": of_house });
+    let deal = create(&router, &of_ana, "/api/deals", deal).await;
+    let uri = format!("/api/deals/{deal}");
+    let party = |id: Uuid, role: &str| json!({ "contact_id": id, "role": role });
+    let parties = [
+        party(kept, "co_buyer"),
+        party(of_house, "buyer"),
+        party(gone, "buyer"),
+    ];
+    let body = with_version(&router, &of_ana, &uri, json!({ "parties": parties })).await;
+    let (status, answer) = call(&router, &of_ana, "PATCH", &uri, body).await;
+    assert_eq!(status, 200, "{answer}");
+
+    let merge_uri = format!("/api/contacts/{kept}/merge");
+    let refusal = async || {
+        let merge = json!({ "version": 1, "other_id": gone, "other_version": 1 });
+        let (status, answer) = call(&router, &of_bia, "POST", &merge_uri, merge).await;
+        assert_eq!((status, &answer["error"]["code"]), (409, &json!("refused")));
+        answer["error"]["message"].as_str().unwrap().to_string()
+    };
+
+    let hidden = refusal().await;
+    let share =
+        json!({ "assignee_ids": [member_of(&pool, &ana).await, member_of(&pool, &bia).await] });
+    let share = with_version(&router, &of_ana, &uri, share).await;
+    assert_eq!(call(&router, &of_ana, "PATCH", &uri, share).await.0, 200);
+    let seen = refusal().await;
+
+    assert!(!hidden.contains("negócio"), "{hidden}");
+    assert!(seen.contains("outra origem"), "{seen}");
+    let mut busy = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM customers.contacts WHERE id = $1 FOR UPDATE")
+        .bind(of_house)
+        .execute(&mut *busy)
+        .await
+        .unwrap();
+    let merge = json!({ "version": 1, "other_id": gone, "other_version": 1 });
+    let (status, answer) = call(&router, &of_bia, "POST", &merge_uri, merge).await;
+    assert_eq!(
+        (status, &answer["error"]["code"]),
+        (409, &json!("conflict"))
+    );
+    busy.rollback().await.unwrap();
+    let (_, read) = get_as(&router, &of_ana, &uri).await;
+    assert_eq!(read["data"]["parties"].as_array().unwrap().len(), 3);
+    let (status, _) = get_as(&router, &of_bia, &format!("/api/contacts/{gone}")).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_individual_account_records_no_hold_fact_and_removes_as_before(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&router).await;
+    let [_, papers] = stages_of(&router, &session).await;
+    let contact = register(&router, &session, "Cliente da Ana", None).await;
+    let other = register(&router, &session, "Outro da Ana", None).await;
+    let deal = json!({ "contact_id": contact, "stage_id": papers });
+    let deal = create(&router, &session, "/api/deals", deal).await;
+    let proposal = json!({ "deal_id": deal, "kind": "proposal", "occurred_at": "2026-12-01T12:00:00Z", "text": "x" });
+    create(&router, &session, "/api/activities", proposal).await;
+    assert!(facts_of(&pool, deal).await.is_empty());
+
+    let uri = format!("/api/deals/{deal}");
+    let parties = json!({ "parties": [{ "contact_id": other, "role": "buyer" }] });
+    let body = with_version(&router, &session, &uri, parties).await;
+    assert_eq!(call(&router, &session, "PATCH", &uri, body).await.0, 200);
+    for uri in [uri, format!("/api/contacts/{contact}")] {
+        assert_eq!(
+            call(&router, &session, "DELETE", &uri, Value::Null).await.0,
+            200
+        );
+    }
 }
