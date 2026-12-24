@@ -30,7 +30,9 @@ struct ArrivalDto {
     #[schema(required = true)]
     same_document_as: Option<SameDocumentDto>,
     may_be_repeated: bool,
+    /// The names. Empty without customer:document, even when missing_files_count is not zero.
     missing_files: Vec<String>,
+    missing_files_count: usize,
     /// The documents were erased because there was no individual account until this day.
     #[serde(with = "iso_date::option")]
     #[schema(required = true)]
@@ -76,6 +78,7 @@ impl From<Option<GetArrivalResponse>> for ArrivalResponse {
                     .map(|(id, name)| SameDocumentDto { id, name }),
                 may_be_repeated: response.may_be_repeated,
                 missing_files: card.missing_files,
+                missing_files_count: response.missing_files_count,
                 documents_waited_until: card.documents_waited_until,
                 files_may_name_others: card.files_may_name_others,
             }

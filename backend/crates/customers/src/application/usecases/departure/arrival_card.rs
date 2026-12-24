@@ -13,10 +13,12 @@ pub struct GetArrivalUseCase {
 pub struct GetArrivalResponse {
     pub card: ArrivalCard,
     pub may_be_repeated: bool,
+    pub missing_files_count: usize,
 }
 
 impl GetArrivalUseCase {
-    /// Who does not read documents only learns that the customer may be repeated.
+    /// Who does not read documents only learns that the customer may be repeated and how many files
+    /// are missing: the name of a file may say what is in it.
     pub async fn handle(
         &self,
         actor: &Actor,
@@ -27,12 +29,15 @@ impl GetArrivalUseCase {
             return Ok(None);
         };
         let mut may_be_repeated = card.has_same_contact;
+        let missing_files_count = card.missing_files.len();
         if actor.require("customer:document").is_err() {
             may_be_repeated |= card.same_document.take().is_some();
+            card.missing_files.clear();
         }
         Ok(Some(GetArrivalResponse {
             card,
             may_be_repeated,
+            missing_files_count,
         }))
     }
 }
@@ -76,7 +81,7 @@ mod tests {
                 changes: Vec::new(),
                 same_document: Some((self.0, "Ana Inventada".into())),
                 has_same_contact: false,
-                missing_files: Vec::new(),
+                missing_files: vec!["rg-inventado.pdf".into()],
                 documents_waited_until: None,
                 files_may_name_others: false,
             }))
@@ -95,7 +100,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn only_who_reads_documents_learns_who_has_the_same_one() {
+    async fn only_who_reads_documents_learns_who_has_the_same_one_and_which_files_are_missing() {
         let same = Uuid::now_v7();
         let get = GetArrivalUseCase {
             arrivals: Arc::new(Arrived(same)),
@@ -108,9 +113,13 @@ mod tests {
         let shown = shown.unwrap().unwrap();
         assert_eq!(shown.card.same_document.unwrap().0, same);
         assert!(!shown.may_be_repeated);
+        assert_eq!(shown.card.missing_files, ["rg-inventado.pdf"]);
+        assert_eq!(shown.missing_files_count, 1);
         let hidden = read(&["customer:read"]).await.unwrap().unwrap();
         assert_eq!(hidden.card.same_document, None);
         assert!(hidden.may_be_repeated);
+        assert!(hidden.card.missing_files.is_empty());
+        assert_eq!(hidden.missing_files_count, 1);
         assert_eq!(read(&[]).await.err().unwrap().status(), 403);
     }
 

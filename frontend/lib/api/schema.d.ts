@@ -3241,7 +3241,9 @@ export interface components {
             documents_waited_until: string | null;
             files_may_name_others: boolean;
             may_be_repeated: boolean;
+            /** @description The names. Empty without customer:document, even when missing_files_count is not zero. */
             missing_files: string[];
+            missing_files_count: number;
             /** Format: date-time */
             reviewed_at: string | null;
             same_document_as: components["schemas"]["SameDocumentDto"] | null;

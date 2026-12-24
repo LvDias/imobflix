@@ -43,7 +43,8 @@ impl Config {
         let gateways = gateways(development, |name| {
             env::var(name).ok().filter(|value| !value.is_empty())
         })?;
-        refuse_departure_terms(
+        refuse_departure_routines(
+            env::var("DEPARTURE_PACKAGES_ENABLED").ok().as_deref(),
             env::var("DEPARTURE_WAIT_TERM_ENABLED").ok().as_deref(),
             env::var("DEPARTURE_ORIGINALS_TERM_ENABLED").ok().as_deref(),
         )?;
@@ -262,12 +263,19 @@ fn agency_creation_enabled(value: Option<&str>) -> Result<bool, String> {
 
 /// Both erase for good, and neither may be on yet. The documents that wait never go before the original:
 /// the CPF would leave the package and stay hidden in the agency.
-fn refuse_departure_terms(wait: Option<&str>, originals: Option<&str>) -> Result<(), String> {
+fn refuse_departure_routines(
+    packages: Option<&str>,
+    wait: Option<&str>,
+    originals: Option<&str>,
+) -> Result<(), String> {
     let is_on = |name: &str, value: Option<&str>| match value {
         None | Some("" | "false") => Ok(false),
         Some("true") => Ok(true),
         Some(_) => Err(format!("{name} must be true or false")),
     };
+    if is_on("DEPARTURE_PACKAGES_ENABLED", packages)? {
+        return Err("DEPARTURE_PACKAGES_ENABLED: this version cannot copy who left yet".into());
+    }
     let wait = is_on("DEPARTURE_WAIT_TERM_ENABLED", wait)?;
     if is_on("DEPARTURE_ORIGINALS_TERM_ENABLED", originals)? {
         return Err(
@@ -532,18 +540,24 @@ mod tests {
     #[test]
     fn the_terms_of_a_departure_cannot_be_turned_on_yet() {
         for off in [None, Some(""), Some("false")] {
-            assert_eq!(refuse_departure_terms(off, off), Ok(()));
+            assert_eq!(refuse_departure_routines(off, off, off), Ok(()));
         }
-        let refused = |wait, originals| refuse_departure_terms(wait, originals).unwrap_err();
+        let refused =
+            |wait, originals| refuse_departure_routines(None, wait, originals).unwrap_err();
         assert!(refused(Some("true"), None).contains("needs"));
         assert!(refused(Some("true"), Some("true")).contains("cannot"));
         assert!(refused(None, Some("true")).contains("cannot"));
         assert!(refused(Some("1"), None).contains("true or false"));
+        for (value, reason) in [("true", "cannot copy"), ("1", "true or false")] {
+            let error = refuse_departure_routines(Some(value), None, None).unwrap_err();
+            assert!(error.contains(reason), "{error}");
+        }
         for compose in [
             include_str!("../../../deploy/compose.dev.yml"),
             include_str!("../../../deploy/compose.prod.yml"),
         ] {
             for name in [
+                "DEPARTURE_PACKAGES_ENABLED",
                 "DEPARTURE_WAIT_TERM_ENABLED",
                 "DEPARTURE_ORIGINALS_TERM_ENABLED",
             ] {

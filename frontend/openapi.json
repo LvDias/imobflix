@@ -20179,6 +20179,7 @@
           "same_document_as",
           "may_be_repeated",
           "missing_files",
+          "missing_files_count",
           "documents_waited_until",
           "files_may_name_others"
         ],
@@ -20211,7 +20212,12 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "The names. Empty without customer:document, even when missing_files_count is not zero."
+          },
+          "missing_files_count": {
+            "type": "integer",
+            "minimum": 0
           },
           "reviewed_at": {
             "type": [

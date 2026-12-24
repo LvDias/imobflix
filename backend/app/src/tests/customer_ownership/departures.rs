@@ -1878,6 +1878,15 @@ async fn a_customer_who_left_arrives_once_and_whole_in_the_individual_account(po
     let of_buyer = card(*buyer_there).await;
     assert_eq!(of_buyer["changes"][0]["block"], "whatsapp", "{of_buyer}");
     assert_eq!(of_buyer["missing_files"], json!(["sumiu.pdf"]));
+    assert_eq!(of_buyer["missing_files_count"], 1);
+    let in_history: Vec<String> = sqlx::query_scalar(
+        "SELECT body FROM customers.activities WHERE contact_id = $1 AND body LIKE '%arquivo%'",
+    )
+    .bind(*buyer_there)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(in_history, ["Um arquivo não foi encontrado"]);
     assert_eq!(of_buyer["same_document_as"], Value::Null);
     let of_partner = card(partner_there).await;
     assert_eq!(
@@ -2122,13 +2131,26 @@ async fn who_left_is_told_of_every_customer_who_waits_and_again_when_a_held_one_
          Para receber, crie a sua conta individual. É grátis:\nhttps://imobflix.example/criar-conta\n"
     );
 
-    let released = later + Duration::from_secs(24 * 3600);
+    // Accepted by the provider, and the answer was lost.
+    sqlx::query("UPDATE customers.departures SET told_at = NULL, next_tell_at = NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    notices.handle(later).await.unwrap();
+    let sent = emails.sent();
+    assert_eq!(sent.len(), 2);
+    assert_eq!((sent[1].id, &sent[1].text), (sent[0].id, &sent[0].text));
+
+    // The same day, during that round and after it counted.
+    let released = later - Duration::from_secs(60);
     let release = sqlx::query(left).bind(first).bind(released);
     release.execute(&pool).await.unwrap();
     for _ in 0..2 {
-        notices.handle(released).await.unwrap();
+        let next = later + Duration::from_secs(3600);
+        notices.handle(next).await.unwrap();
     }
     let sent = emails.sent();
-    assert_eq!(sent.len(), 2);
-    assert!(sent[1].text.contains("2 clientes que você trouxe esperam"));
+    assert_eq!(sent.len(), 3);
+    assert!(sent[2].text.contains("2 clientes que você trouxe esperam"));
+    assert_ne!(sent[2].id, sent[1].id);
 }
