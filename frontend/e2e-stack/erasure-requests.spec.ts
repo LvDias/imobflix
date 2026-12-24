@@ -41,8 +41,9 @@ const unique = () => newPhone().slice(3);
 const refusal = ({ status, body }: { status: number; body?: Partial<Failure> }) => [status, body?.error?.code, body?.error?.field ?? null];
 const message = ({ status, body }: { status: number; body?: Partial<Failure> }) => [status, body?.error?.message];
 
-async function upload({ context }: Member, contactId: string, name: string) {
-  const response = await context.request.post(`${webUrl}/api/contact-documents?kind=contract&contact_id=${contactId}`, {
+async function upload({ context }: Member, contactId: string, name: string, dealId?: string) {
+  const owner = `contact_id=${contactId}${dealId ? `&deal_id=${dealId}` : ""}`;
+  const response = await context.request.post(`${webUrl}/api/contact-documents?kind=contract&${owner}`, {
     headers: { Origin: webUrl, ...(await shownAccount(context)), "X-File-Name": name, "Content-Type": "application/octet-stream" },
     data: Buffer.from(`%PDF-1.7 ${name}`),
   });
@@ -76,6 +77,25 @@ async function expectWaiting({ context }: Member, total: number) {
 const notice = (page: Page, item: string) =>
   page.getByRole("note").filter({ has: page.getByRole("heading", { name: `Pedido para apagar ${item}`, exact: true }) });
 const wholeCustomer = "todos os dados do cliente";
+
+/** Fills in the sheet that asks, already open, and sends it. */
+async function sendAsking(page: Page, { password }: Member, file?: typeof writtenRequest) {
+  const sheet = page.getByRole("dialog", { name: "Pedir para apagar dados" });
+  await sheet.getByLabel("Motivo").fill("Ela pediu só isto");
+  if (file) await sheet.locator("input[type=file]").setInputFiles(file);
+  await sheet.getByLabel("Senha atual", { exact: true }).fill(password);
+  await sheet.getByRole("button", { name: "Enviar pedido" }).click();
+  await expect(page.getByText("Pedido enviado. Nada foi apagado ainda.")).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+}
+
+/** Removing a file of the broker is refused, and the refusal leads to asking. */
+async function askForFile(page: Page, owner: Member, name: string) {
+  await page.getByRole("button", { name: `Remover ${name}`, exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remover", exact: true }).click();
+  await page.getByRole("button", { name: "Pedir para apagar um arquivo (Contrato)" }).click();
+  await sendAsking(page, owner);
+}
 
 test("nobody contests: nothing is erased before the term, and after it the person is gone from every place", async ({
   page,
@@ -225,7 +245,13 @@ test("contested without the document, it warns, falls after the last day and the
   // Neither another manager nor another item goes around it.
   const needed = [409, "O pedido anterior foi contestado. Anexe o pedido escrito da pessoa para pedir de novo."];
   for (const member of [ana, davi]) expect(message(await tryToAsk(member, bia.id)), member.name).toEqual(needed);
-  await ask(davi, bia.id, { file: writtenRequest });
+  const theirs = await davi.context.newPage();
+  await theirs.goto(`/clientes/${bia.id}`);
+  await region(theirs, "Dados e privacidade").getByRole("button", { name: "Pedir para apagar" }).click();
+  await expect(button(theirs, "Pedido escrito da pessoa: escolher arquivo")).toBeVisible();
+  await sendAsking(theirs, davi, writtenRequest);
+  const [next] = await erasuresOf(davi);
+  expect(next).toMatchObject({ status: "open", requested_by_id: davi.id, attached_by_id: davi.id });
 });
 
 test("contested with the document, it is erased only after the days to contest, and only the agency opens it", async ({
@@ -374,29 +400,40 @@ test("one item goes alone, and the rest of the customer stays", async ({ page, c
   const people = await team(context, newContext);
   const { ana, bruno } = people;
   const bia = await register(bruno, "Bia Inventada", { rg: "1234567", profession: "Arquiteta", ...address });
-  const [gone, kept] = [await upload(bruno, bia.id, "renda.pdf"), await upload(bruno, bia.id, "contrato.pdf")];
+  const { id: deal } = await send<{ id: string }>(bruno.context, "POST", "/deals", {
+    contact_id: bia.id,
+    intent: "buy",
+    property_title: "Casa Inventada",
+  });
+  const gone = [await upload(bruno, bia.id, "renda.pdf"), await upload(bruno, bia.id, "proposta.pdf", deal)];
+  const kept = await upload(bruno, bia.id, "contrato.pdf");
   await page.goto(`/clientes/${bia.id}`);
   await button(page, "Editar Sobre a pessoa").click();
   const editing = page.getByRole("dialog", { name: "Editar Sobre a pessoa" });
   await editing.getByLabel("Profissão (opcional)").fill("");
   await editing.getByRole("button", { name: "Salvar" }).click();
   await editing.getByRole("button", { name: "Pedir para apagar profissão" }).click();
-  const asking = page.getByRole("dialog", { name: "Pedir para apagar dados" });
-  await asking.getByLabel("Motivo").fill("Ela pediu só isto");
-  await asking.getByLabel("Senha atual", { exact: true }).fill(ana.password);
-  await asking.getByRole("button", { name: "Enviar pedido" }).click();
+  await sendAsking(page, ana);
   await expect(notice(page, "profissão")).toBeVisible();
   const [{ id: ofBlock, block }] = await erasuresOf(ana);
   expect(block).toBe("profession");
-  const requests = [ofBlock, await ask(ana, bia.id, { document_id: gone })];
-  expect(refusal(await tryToAsk(ana, bia.id, { block: "rg", document_id: gone }))).toEqual([422, "validation_error", "target"]);
-  const urls = [await addressOf(ana, `/contact-documents/${gone}`), await addressOf(ana, `/contact-documents/${kept}`)];
+  await askForFile(page, ana, "renda.pdf");
+  await expect(notice(page, "um arquivo (Contrato)")).toBeVisible();
+  await page.goto(`/negocios/${deal}`);
+  await askForFile(page, ana, "proposta.pdf");
+  const asked = await erasuresOf(ana);
+  expect(asked.flatMap(({ document_id }) => document_id ?? []).sort()).toEqual([...gone].sort());
+  const requests = asked.map(({ id }) => id);
+  expect(requests).toContain(ofBlock);
+  expect(refusal(await tryToAsk(ana, bia.id, { block: "rg", document_id: kept }))).toEqual([422, "validation_error", "target"]);
+  const urls: string[] = [];
+  for (const id of [...gone, kept]) urls.push(await addressOf(ana, `/contact-documents/${id}`));
   for (const id of requests) moveTerm(id, "contest_until", "yesterday");
   await runRoutines(people);
 
   for (const id of requests) expect(await erasure(ana, id)).toMatchObject({ status: "applied", contact_name: bia.name });
   expect(await read(ana, bia.id)).toMatchObject({ name: bia.name, rg: "1234567", profession: null, street: address.street });
-  expect([await inStorage(ana, urls[0]), await inStorage(ana, urls[1])]).toEqual([404, 200]);
+  expect(await Promise.all(urls.map((url) => inStorage(ana, url)))).toEqual([404, 404, 200]);
   const files = await get<Schemas["ContactDocumentDto"][]>(context, `/contact-documents?contact_id=${bia.id}`);
   expect(files.map(({ id }) => id)).toEqual([kept]);
 });
