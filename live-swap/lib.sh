@@ -3,7 +3,7 @@
 . ./common.sh; export ONE=${ONE:?}; mkdir -p logs
 logs() { docker logs $API > logs/$1-api.log 2>&1; docker logs $PG > logs/$1-pg.log 2>&1
   echo "  API: $(wc -l < logs/$1-api.log) lines, request failed $(grep -c 'request failed' logs/$1-api.log), panic $(grep -ci panic logs/$1-api.log) | restarts api $(docker inspect -f '{{.RestartCount}} oom {{.State.OOMKilled}}' $API), pg $(docker inspect -f '{{.RestartCount}} oom {{.State.OOMKilled}}' $PG), untracked child $(grep -c 'untracked child' logs/$1-pg.log)"
-  ! grep -E 'request failed|panic' logs/$1-api.log | cut -c1-400; }
+  grep -E 'request failed|panic' logs/$1-api.log > found.txt || return 0; cut -c1-400 found.txt; return 1; }
 stop() { echo "STOP: $1. Stack left up."; exit 1; }
 load() { python3 -u traffic.py $2 $3 > logs/$1-traffic.log 2>&1; r=$?; echo "-- traffic $1, exit $r"; grep -vE '^ *[0-9]+s req|^t0' logs/$1-traffic.log; logs $1 && [ $r = 0 ] || stop "$1"; }
 rows() { pg "SELECT (SELECT count(*) FROM auth.users)||' people, '||(SELECT count(*) FROM auth.members)||' members, '||(SELECT count(*) FROM customers.contacts)||' customers, '||(SELECT count(*) FROM audit.records)||' audit'"; }
