@@ -12,12 +12,16 @@ workspace = true
 shared_kernel.workspace = true
 async-trait.workspace = true
 axum.workspace = true
+futures-util.workspace = true
+reqwest.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 sqlx.workspace = true
 time.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+tracing.workspace = true
 utoipa.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
-tokio.workspace = true
+tracing-subscriber.workspace = true

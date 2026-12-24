@@ -41,6 +41,17 @@ pub struct Message {
     pub author: Author,
     pub body: String,
     pub created_at: OffsetDateTime,
+    pub links: Vec<ScreenLink>,
+    /// A contact or an address in the text did not come from a field of a record.
+    pub has_outside_contact: bool,
+    /// The person stopped the answer, and `body` is what had been shown.
+    pub is_interrupted: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScreenLink {
+    pub label: String,
+    pub href: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -49,6 +60,20 @@ pub struct Conversation {
     pub created_at: OffsetDateTime,
     pub last_message_at: OffsetDateTime,
     pub records: Vec<LinkedRecord>,
+}
+
+impl Message {
+    pub fn new(author: Author, body: impl Into<String>, created_at: OffsetDateTime) -> Self {
+        Self {
+            id: Uuid::now_v7(),
+            author,
+            body: body.into(),
+            created_at,
+            links: Vec::new(),
+            has_outside_contact: false,
+            is_interrupted: false,
+        }
+    }
 }
 
 impl RecordKind {

@@ -501,15 +501,20 @@ fn finance_inputs(book: &str) -> [(&'static str, Value); 6] {
     ]
 }
 
-struct Account {
-    person: Person,
+pub(super) struct Account {
+    pub(super) person: Person,
     mark: &'static str,
     contact: String,
     deal: String,
     book: String,
 }
 
-async fn account(pool: &PgPool, web: &Router, person: Person, mark: &'static str) -> Account {
+pub(super) async fn account(
+    pool: &PgPool,
+    web: &Router,
+    person: Person,
+    mark: &'static str,
+) -> Account {
     let session = person.sign_in(web).await;
     let post = async |uri: &str, body: Value| {
         let (status, answer) = call(web, &session, "POST", uri, body).await;
@@ -555,7 +560,7 @@ async fn account(pool: &PgPool, web: &Router, person: Person, mark: &'static str
     }
 }
 
-fn every_input(of: &Account) -> Vec<(&'static str, Value)> {
+pub(super) fn every_input(of: &Account) -> Vec<(&'static str, Value)> {
     let mut inputs = vec![
         ("search_contacts", json!({ "text": "cliente" })),
         ("read_contact", json!({ "id": of.contact })),

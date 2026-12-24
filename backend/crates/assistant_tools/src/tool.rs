@@ -205,7 +205,7 @@ impl Tool {
 
     pub fn answer(&self, input: &Value, body: &Value) -> Value {
         let mut answer = without_numbers((self.cut)(body));
-        if let (Some(link), Some(place)) = (answer["link"].as_str(), book_and_period(input)) {
+        if let (Some(link), Some(place)) = (answer["link"].as_str(), screen_of(input)) {
             answer["link"] = json!(format!("{link}?{place}"));
         }
         answer
@@ -226,14 +226,37 @@ impl ToolRequest {
     }
 }
 
-fn book_and_period(input: &Value) -> Option<String> {
+/// The address of the finance screens with the same book, period and filters.
+fn screen_of(input: &Value) -> Option<String> {
     let book = Uuid::parse_str(input["book_id"].as_str()?).ok()?;
     let period = match (input["year"].as_u64(), input["month"].as_u64()) {
         (Some(year), Some(month)) => format!("&ano={year}&mes={month}"),
         (Some(year), None) => format!("&ano={year}&mes=todos"),
         (None, _) => String::new(),
     };
-    Some(format!("livro={book}{period}"))
+    let slug = |field: &str| {
+        Some(match input[field].as_str()? {
+            "income" => "&grupo=receita",
+            "expense" => "&grupo=gasto",
+            "investment" => "&grupo=investimento",
+            "redemption" => "&grupo=resgate",
+            "contribution" => "&grupo=aporte",
+            "withdrawal" => "&grupo=retirada",
+            "settled" => "&situacao=efetivado",
+            "pending" => "&situacao=aguardando",
+            "cancelled" => "&situacao=cancelado",
+            "counted" => "&situacao=contados",
+            _ => return None,
+        })
+    };
+    let filters = [slug("group"), slug("status")].into_iter().flatten();
+    let filters: String = filters.collect();
+    let category = input["category"].as_str();
+    let category = category.and_then(|id| Uuid::parse_str(id).ok());
+    let category = category.map_or_else(String::new, |id| format!("&categoria={id}"));
+    let text = input["text"].as_str();
+    let text = text.map_or_else(String::new, |text| format!("&busca={}", encoded(text)));
+    Some(format!("livro={book}{period}{filters}{category}{text}"))
 }
 
 fn encoded(value: &str) -> String {

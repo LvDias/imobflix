@@ -9,6 +9,7 @@ search_contacts
   contacts.profiles
   contacts.whatsapp
   has_more
+  link
   page
   total
 read_contact
@@ -70,6 +71,7 @@ list_follow_ups
   follow_ups.due_on
   follow_ups.due_time
   has_more
+  link
   page
   without_assignee.link
   without_assignee.notice
@@ -94,6 +96,7 @@ list_deals
   deals.updated_at
   deals.value_cents
   has_more
+  link
   page
   total
 read_deal

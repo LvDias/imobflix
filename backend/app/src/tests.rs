@@ -31,6 +31,7 @@ use crate::members::AuthMemberDirectory;
 use crate::uploads::UploadLimits;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
+mod assistant_chat;
 mod assistant_conversations;
 mod assistant_locks;
 mod assistant_reading;

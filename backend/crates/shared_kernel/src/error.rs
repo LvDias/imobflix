@@ -53,6 +53,13 @@ pub enum UseCaseError {
     DailyLimitReached { retry_after: Duration },
     #[error("sending unavailable")]
     SendingUnavailable { retry_after: Duration },
+    /// Without `retry_after`, waiting does not help.
+    #[error("limit reached: {code}")]
+    LimitReached {
+        code: &'static str,
+        message: String,
+        retry_after: Option<Duration>,
+    },
     #[error("external service failed: {0}")]
     ExternalService(String),
     #[error("internal error: {0}")]
@@ -96,10 +103,17 @@ impl UseCaseError {
             UseCaseError::Conflict(_)
             | UseCaseError::Refused(_)
             | UseCaseError::WorkspaceChanged
-            | UseCaseError::InvitationChanged => StatusCode::CONFLICT,
+            | UseCaseError::InvitationChanged
+            | UseCaseError::LimitReached {
+                retry_after: None, ..
+            } => StatusCode::CONFLICT,
             UseCaseError::RateLimited { .. }
             | UseCaseError::DailyLimitReached { .. }
-            | UseCaseError::SendingUnavailable { .. } => StatusCode::TOO_MANY_REQUESTS,
+            | UseCaseError::SendingUnavailable { .. }
+            | UseCaseError::LimitReached {
+                retry_after: Some(_),
+                ..
+            } => StatusCode::TOO_MANY_REQUESTS,
             UseCaseError::ExternalService(_) => StatusCode::BAD_GATEWAY,
             UseCaseError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -109,7 +123,11 @@ impl UseCaseError {
         match self {
             UseCaseError::RateLimited { retry_after }
             | UseCaseError::DailyLimitReached { retry_after }
-            | UseCaseError::SendingUnavailable { retry_after } => {
+            | UseCaseError::SendingUnavailable { retry_after }
+            | UseCaseError::LimitReached {
+                retry_after: Some(retry_after),
+                ..
+            } => {
                 let round_up = i64::from(retry_after.subsec_nanoseconds() > 0);
                 Some(retry_after.whole_seconds().saturating_add(round_up).max(1))
             }
@@ -202,6 +220,7 @@ impl UseCaseError {
                 "O envio de códigos está indisponível no momento. Tente de novo mais tarde.".into(),
                 None,
             ),
+            UseCaseError::LimitReached { code, message, .. } => (*code, message.clone(), None),
             UseCaseError::ExternalService(_) => (
                 "external_service_error",
                 "Um serviço externo falhou. Tente novamente em instantes.".into(),
@@ -397,6 +416,26 @@ mod tests {
                 "O envio de códigos está indisponível no momento. Tente de novo mais tarde.",
             ),
             (
+                UseCaseError::LimitReached {
+                    code: "monthly_limit_reached",
+                    message: "Volta em 01/01/2027.".into(),
+                    retry_after: Some(Duration::SECOND),
+                },
+                429,
+                "monthly_limit_reached",
+                "Volta em 01/01/2027.",
+            ),
+            (
+                UseCaseError::LimitReached {
+                    code: "conversation_too_long",
+                    message: "Comece outra.".into(),
+                    retry_after: None,
+                },
+                409,
+                "conversation_too_long",
+                "Comece outra.",
+            ),
+            (
                 UseCaseError::ExternalService("s3 down".into()),
                 502,
                 "external_service_error",
@@ -471,6 +510,11 @@ mod tests {
                 UseCaseError::RateLimited { retry_after },
                 UseCaseError::DailyLimitReached { retry_after },
                 UseCaseError::SendingUnavailable { retry_after },
+                UseCaseError::LimitReached {
+                    code: "monthly_limit_reached",
+                    message: String::new(),
+                    retry_after: Some(retry_after),
+                },
             ] {
                 let response = error.into_response();
                 assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
