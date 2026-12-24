@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use shared_kernel::{PageRequest, UseCaseError};
+use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use uuid::Uuid;
 
 use crate::enterprise::entities::{Conversation, LinkedRecord, Message};
@@ -33,11 +33,13 @@ pub trait ConversationRepository: Send + Sync {
     async fn start(&self, writer: Writer, question: &Message) -> Result<Uuid, UseCaseError>;
 
     /// Linking again keeps the oldest reading: what was read first may still be in the texts.
+    /// `consulted` is stored in the same transaction, and also when the conversation is gone.
     async fn link(
         &self,
         writer: Writer,
         id: Uuid,
         records: &[LinkedRecord],
+        consulted: &OutboxEvent,
     ) -> Result<Stored, UseCaseError>;
 
     /// Stores nothing when somebody linked was anonymized after being read, not even a moment before.

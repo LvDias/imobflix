@@ -7,6 +7,7 @@ use uuid::Uuid;
 use super::erase::{EraseConversationRequest, EraseConversationUseCase};
 use super::get::{GetConversationRequest, GetConversationUseCase};
 use super::list::{ListConversationsRequest, ListConversationsUseCase};
+use crate::application::consultation::Consultation;
 use crate::application::members::{AssistantMember, FixedMembers};
 use crate::application::records::FixedRecords;
 use crate::application::repositories::fakes::InMemoryConversationRepository;
@@ -51,7 +52,15 @@ async fn each_person_reads_and_erases_only_their_own_and_a_lost_one_comes_withou
             id: Uuid::now_v7(),
             read_at: clock::now(),
         };
-        repository.link(writer, id, &[record]).await.unwrap();
+        let consultation = Consultation {
+            tool: "read_contact",
+            is_finance: false,
+            result: "read",
+            records: &[record],
+        };
+        let event = consultation.into_event(&chat).unwrap();
+        let linked = repository.link(writer, id, &[record], &event).await;
+        linked.unwrap();
         answers.insert(record.id, status);
         ids.push(id);
     }

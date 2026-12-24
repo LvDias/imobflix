@@ -3,6 +3,7 @@ mod context;
 mod enterprise;
 mod infra;
 
+pub use application::consultation::{Consultation, result_of};
 pub use application::members::{AssistantMember, AssistantMembers};
 pub use application::records::{AssistantRecords, RecordsLock};
 pub use application::repositories::traits::{ConversationRepository, Stored, Writer};

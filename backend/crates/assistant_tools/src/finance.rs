@@ -176,6 +176,7 @@ fn charge_notices(body: &Value) -> Value {
                 "payment_method",
             ],
         );
+        cut.insert("book_id".into(), notice["book"]["id"].clone());
         cut.insert("book".into(), notice["book"]["name"].clone());
         cut.insert("category".into(), charge["category"]["name"].clone());
         if let Some(name) = charge["responsible"].get("name") {
@@ -259,6 +260,16 @@ mod tests {
             let answer = tool(name).answer(&input, &json!({}));
             assert_eq!(answer["link"], json!(link.replace("ID", BOOK_ID)), "{name}");
         }
+    }
+
+    #[test]
+    fn a_notice_tells_which_book_was_read() {
+        let notice = json!({ "book": { "id": BOOK_ID, "name": "Empresa" }, "charge": {} });
+        let notices = tool("list_charge_notices");
+        let answer = notices.answer(&json!({}), &json!({ "data": [notice] }));
+        let ids = notices.record_ids(&json!({}), &answer);
+        assert_eq!(ids.books, [BOOK_ID.parse().unwrap()].into());
+        assert!(notices.is_finance());
     }
 
     #[test]

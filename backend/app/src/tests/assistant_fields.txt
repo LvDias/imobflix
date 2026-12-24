@@ -218,6 +218,7 @@ list_charge_notices
   link
   notices.amount
   notices.book
+  notices.book_id
   notices.category
   notices.frequency
   notices.late_count

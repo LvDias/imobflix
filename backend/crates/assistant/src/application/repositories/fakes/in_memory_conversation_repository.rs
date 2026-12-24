@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use shared_kernel::{PageRequest, UseCaseError};
+use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{ConversationRepository, Stored, Writer};
@@ -71,6 +71,7 @@ impl ConversationRepository for InMemoryConversationRepository {
         writer: Writer,
         id: Uuid,
         records: &[LinkedRecord],
+        _: &OutboxEvent,
     ) -> Result<Stored, UseCaseError> {
         let linked = self.with(writer, id, |conversation, _| {
             conversation.records.extend(records);

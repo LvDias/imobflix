@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use shared_kernel::{PageRequest, UseCaseError};
+use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, outbox};
 use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -237,9 +237,12 @@ impl ConversationRepository for PostgresConversationRepository {
         writer: Writer,
         id: Uuid,
         records: &[LinkedRecord],
+        consulted: &OutboxEvent,
     ) -> Result<Stored, UseCaseError> {
         let mut tx = self.pool.begin().await?;
+        outbox::publish(&mut tx, consulted).await?;
         if !lock_conversation(&mut tx, writer, id).await? {
+            tx.commit().await?;
             return Ok(Stored::Erased);
         }
         let kinds: Vec<&str> = records.iter().map(|record| record.kind.as_str()).collect();

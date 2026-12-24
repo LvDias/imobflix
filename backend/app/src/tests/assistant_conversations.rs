@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use assistant::{
-    AssistantContext, Author, ConversationRepository, LinkedRecord, Message, RecordKind, Stored,
-    Writer,
+    AssistantContext, Author, Consultation, ConversationRepository, LinkedRecord, Message,
+    RecordKind, Stored, Writer,
 };
 use tokio::time::sleep;
 
@@ -59,10 +59,35 @@ impl Desk {
             })
             .collect();
         for _ in 0..2 {
-            let linked = self.repository.link(writer, id, &records).await.unwrap();
-            assert_eq!(linked, Stored::Yes);
+            assert_eq!(self.link(writer, id, &records).await, Stored::Yes);
         }
         id
+    }
+
+    async fn link(&self, writer: Writer, id: Uuid, records: &[LinkedRecord]) -> Stored {
+        self.consult(writer, id, "read_contact", false, records)
+            .await
+    }
+
+    async fn consult(
+        &self,
+        writer: Writer,
+        id: Uuid,
+        tool: &'static str,
+        is_finance: bool,
+        records: &[LinkedRecord],
+    ) -> Stored {
+        let user_id = Uuid::now_v7();
+        let chat = Actor::new(user_id, writer.workspace_id, vec![], Channel::Assistant);
+        let consultation = Consultation {
+            tool,
+            is_finance,
+            result: "read",
+            records,
+        };
+        let event = consultation.into_event(&chat).unwrap();
+        let linked = self.repository.link(writer, id, records, &event).await;
+        linked.unwrap()
     }
 
     async fn answer(&self, writer: Writer, id: Uuid) -> Stored {
@@ -155,8 +180,7 @@ async fn a_conversation_opens_only_for_who_wrote_it_and_is_erased_for_good(pool:
         id: contact,
         read_at: clock::now(),
     };
-    let linked = desk.repository.link(mine, id, &[again]).await.unwrap();
-    assert_eq!(linked, Stored::Erased);
+    assert_eq!(desk.link(mine, id, &[again]).await, Stored::Erased);
     assert_eq!(desk.rows().await, [0, 0, 0]);
     app.close().await;
 }
@@ -393,8 +417,7 @@ async fn only_an_anonymization_after_the_reading_stops_it(pool: PgPool) {
             id: deal,
             read_at,
         };
-        let linked = desk.repository.link(mine, id, &[link, link]).await;
-        assert_eq!(linked.unwrap(), Stored::Yes);
+        assert_eq!(desk.link(mine, id, &[link, link]).await, Stored::Yes);
     };
     relink(late, read_at).await;
     for id in [open, late] {
@@ -571,9 +594,68 @@ async fn a_customer_linked_while_the_answer_waits_counts_too(pool: PgPool) {
         .unwrap();
     let (answer, ()) = tokio::join!(desk.answer(mine, id), async {
         sleep(Duration::from_millis(300)).await;
-        desk.repository.link(mine, id, &[link]).await.unwrap();
+        desk.link(mine, id, &[link]).await;
         held.rollback().await.unwrap();
     });
     assert_eq!(answer, Stored::Anonymized);
     assert_eq!(desk.rows().await, [1, 1, 2]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_consultation_is_audited_and_the_ones_of_finance_only_for_the_owner(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let web = router(app.clone());
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "admin").await;
+    sqlx::query("UPDATE auth.members SET workspace_id = $1 WHERE user_id = $2")
+        .bind(ana.workspace_id)
+        .bind(bia.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let [owner, admin] = [ana.sign_in(&web).await, bia.sign_in(&web).await];
+    let desk = Desk::new(&app);
+    let mine = writer(&pool, &ana).await;
+    let id = desk
+        .repository
+        .start(mine, &message(Author::Person, "Pergunta inventada"))
+        .await;
+    let id = id.unwrap();
+    let [contact, book] = [RecordKind::Contact, RecordKind::Book].map(|kind| LinkedRecord {
+        kind,
+        id: Uuid::now_v7(),
+        read_at: clock::now(),
+    });
+    let calls = [
+        ("read_contact", false, contact),
+        ("list_entries", true, book),
+    ];
+    for (tool, is_finance, record) in calls {
+        let stored = desk.consult(mine, id, tool, is_finance, &[record]).await;
+        assert_eq!(stored, Stored::Yes);
+    }
+    assert!(desk.repository.erase(mine, id).await.unwrap());
+    let gone = desk.consult(mine, id, "list_books", true, &[]).await;
+    assert_eq!(gone, Stored::Erased);
+    dispatch_all(&app).await;
+
+    let of_customers =
+        json!({ "tool": "read_contact", "result": "read", "contacts": [contact.id] });
+    let of_the_book = json!({ "tool": "list_entries", "result": "read", "books": [book.id] });
+    let of_nothing = json!({ "tool": "list_books", "result": "read" });
+    for (session, expected) in [
+        (&owner, vec![of_nothing, of_the_book, of_customers.clone()]),
+        (&admin, vec![of_customers]),
+    ] {
+        let (status, audit) = get_as(&web, session, "/api/audit-records").await;
+        assert_eq!(status, 200, "{audit}");
+        let records = audit["data"].as_array().unwrap().iter();
+        let consulted: Vec<_> = records
+            .filter(|record| record["action"] == "consulted")
+            .inspect(|record| assert_eq!(record["channel"], "assistant"))
+            .map(|record| record["changes"].clone())
+            .collect();
+        assert_eq!(consulted, expected);
+    }
+    app.close().await;
 }
