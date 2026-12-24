@@ -1355,7 +1355,11 @@ async fn a_lead_is_not_changed_while_its_customer_leaves(pool: PgPool) {
     let ((status, answer), ()) = tokio::join!(call(&router, &of_bia, "PATCH", &uri, body), release);
     assert_eq!(status, 404, "{answer}");
     assert_eq!(
-        text(&pool, "SELECT message FROM customers.leads").await,
+        text(
+            &pool,
+            "SELECT string_agg(message, ', ') FROM customers.leads"
+        )
+        .await,
         "Antes"
     );
 }

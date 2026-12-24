@@ -5,6 +5,9 @@ import { documentKindLabels } from "./document-upload";
 import { MemberName } from "./member-name";
 
 const items: Record<NonNullable<ErasureRequest["block"]>, string> = {
+  name: "nome",
+  whatsapp: "WhatsApp",
+  email: "e-mail",
   document: "CPF ou CNPJ",
   rg: "RG",
   address: "endereço",
