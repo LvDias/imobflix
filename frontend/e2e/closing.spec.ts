@@ -872,6 +872,8 @@ test.describe("the page left behind", () => {
         const waiting = sheet(page).getByRole("button", { name: "Verificando…" });
         await expect(waiting).toHaveAttribute("aria-disabled", "true");
         await expect(sheet(page).getByText("Davi Teste").first()).toBeVisible();
+        // A forced click does not wait for the sheet to slide in.
+        await expect(waiting).toBeInViewport({ ratio: 1 });
         await waiting.click({ force: true });
         answer.resolve();
         await expect(send).toBeVisible();

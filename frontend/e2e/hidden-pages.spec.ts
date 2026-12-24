@@ -1106,7 +1106,8 @@ test.describe("what was typed is there after more minutes than the cache keeps",
             created_at: "2026-12-20T15:00:00Z",
           };
           const kept = { status: 409, json: { error: { code: "refused", field: null, message: "Só quem enviou pode remover este arquivo." } } };
-          const term = { json: { data: { contest_until: "2099-01-03", deals_with_other_people: [], properties: [] } } };
+          const preview: Schemas["AnonymizationPreviewDto"] = { ...nothingElse, contest_until: "2099-01-03" };
+          const term = { json: { data: preview } };
           await serve(page, {
             reader: ana,
             special: (path, method, query) => {
