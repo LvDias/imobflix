@@ -25358,7 +25358,7 @@
           },
           "leaves_outside_deal": {
             "type": "boolean",
-            "description": "Someone who is no longer in the deal leaves the agency too. Who is not said."
+            "description": "Someone who is not in this deal leaves the agency too. Who is not said."
           },
           "leaving_contact_ids": {
             "type": "array",
