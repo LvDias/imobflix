@@ -351,7 +351,7 @@ async fn anonymize(
             Scope::everything_in(workspace_id),
             id,
             name,
-            &[],
+            &ShownToErase::default(),
             now,
             &audit,
         )
@@ -543,7 +543,7 @@ async fn anonymizing_leaves_no_personal_value_in_any_table_nor_in_a_chain_of_mer
             Scope::everything_in(workspace_id),
             last.id(),
             typed,
-            &[],
+            &ShownToErase::default(),
             NOW,
             &audit,
         )
@@ -731,7 +731,7 @@ async fn a_closing_holds_the_data_for_five_years_also_through_a_merge(pool: PgPo
             Scope::everything_in(workspace_id),
             kept.id(),
             "Bia",
-            &[],
+            &ShownToErase::default(),
             allowed,
             &audit,
         )
