@@ -211,7 +211,11 @@ async fn every_column_was_looked_at_by_the_erasure_the_export_and_the_merge(pool
 
 async fn repository(pool: &PgPool) -> PostgresPrivacyRepository {
     shared_kernel::migrate(pool).await.unwrap();
-    PostgresPrivacyRepository::new(pool.clone(), encryption())
+    PostgresPrivacyRepository::new(
+        pool.clone(),
+        encryption(),
+        crate::test_support::no_properties(),
+    )
 }
 
 fn secret_data(name: &str) -> ContactData {

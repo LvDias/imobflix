@@ -16,10 +16,12 @@ mod healthcheck;
 mod http;
 mod limits;
 mod members;
+mod owned_properties;
 mod owner_notice_mailer;
 mod passwords;
 mod personal_books;
 mod property_members;
+mod property_owners;
 mod spend_mailer;
 mod storage;
 mod terms_routes;
@@ -46,6 +48,7 @@ use crate::config::Config;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
+use crate::owned_properties::PropertiesOfCustomers;
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::passwords::AuthPasswords;
 use crate::spend_mailer::EmailSpendMailer;
@@ -127,6 +130,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     .with_manager_guard(Arc::new(ManagersOfAccount));
     let customers = CustomersContext {
         pool: pool.clone(),
+        properties: Arc::new(PropertiesOfCustomers {
+            encryption: encryption.clone(),
+        }),
         encryption,
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),
         managers: Arc::new(ManagersOfAccount),

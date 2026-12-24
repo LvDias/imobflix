@@ -1,4 +1,5 @@
 pub mod activities;
+mod contact_names;
 pub mod contacts;
 mod data_facts;
 mod deal_names;
@@ -11,6 +12,7 @@ mod erasure_closings;
 mod hold_facts;
 pub mod leads;
 mod membership;
+mod owned_properties;
 mod owner_notices;
 mod ownership_requests;
 pub mod places;
@@ -44,8 +46,10 @@ mod scope;
 pub mod stages;
 mod targets;
 
+pub use contact_names::{NamedContact, contact_names, hold_contacts};
 pub use deal_names::{NamedDeal, deal_names};
 pub use erasure_closings::needs_answer_of;
+pub use owned_properties::OwnedProperties;
 pub use postgres_activity_repository::PostgresActivityRepository;
 pub use postgres_arrival_card_repository::PostgresArrivalCardRepository;
 pub use postgres_arrival_repository::PostgresArrivalRepository;

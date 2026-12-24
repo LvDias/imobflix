@@ -1,0 +1,328 @@
+use serde_json::{Map, Value};
+use shared_kernel::clock;
+use sqlx::PgPool;
+
+use super::*;
+use crate::test_support::migrated;
+
+/// Of a property that nobody else owns, once the person is anonymized (criterion 20).
+const STAYS: [&str; 14] = [
+    "action_id",
+    "category",
+    "city",
+    "code_number",
+    "created_at",
+    "deleted_at",
+    "id",
+    "purpose",
+    "registered_by_member_id",
+    "removed_by_member_id",
+    "rent_cents",
+    "sale_price_cents",
+    "state",
+    "workspace_id",
+];
+const CHANGES: [&str; 7] = [
+    "anonymized_at",
+    "search_text",
+    "status",
+    "title",
+    "title_is_manual",
+    "updated_at",
+    "version",
+];
+const ERASED: [&str; 32] = [
+    "accepts_exchange",
+    "accepts_financing",
+    "available_from",
+    "bathrooms",
+    "bedrooms",
+    "block",
+    "built_in",
+    "complement",
+    "condominium_fee_cents",
+    "condominium_name",
+    "description",
+    "district",
+    "floor",
+    "floors",
+    "furnished",
+    "guarantees",
+    "parking_spaces",
+    "private_area",
+    "private_bathroom",
+    "private_notes",
+    "property_tax_cents",
+    "property_tax_period",
+    "reference_points",
+    "registry_number",
+    "registry_number_hash",
+    "rooms",
+    "street",
+    "street_number",
+    "suites",
+    "total_area",
+    "unit",
+    "zip_code",
+];
+
+const EXPORTED: [&str; 25] = [
+    "block",
+    "category",
+    "city",
+    "code_number",
+    "complement",
+    "condominium_fee_cents",
+    "condominium_name",
+    "deleted_at",
+    "description",
+    "district",
+    "private_notes",
+    "property_tax_cents",
+    "property_tax_period",
+    "purpose",
+    "reference_points",
+    "registry_number",
+    "rent_cents",
+    "sale_price_cents",
+    "state",
+    "status",
+    "street",
+    "street_number",
+    "title",
+    "unit",
+    "zip_code",
+];
+const FEATURE: &str = "a feature of the building, which criterion 19 does not list";
+const TERMS: &str = "a term of the offer, which criterion 19 does not list";
+const INTERNAL: &str = "of the system, and says nothing about the owner";
+const TEAM: &str = "who works in the account, not the owner";
+const NOT_EXPORTED: [(&str, &str); 28] = [
+    ("accepts_exchange", TERMS),
+    ("accepts_financing", TERMS),
+    ("action_id", INTERNAL),
+    (
+        "anonymized_at",
+        "an anonymized property has no owner to export",
+    ),
+    ("available_from", TERMS),
+    ("bathrooms", FEATURE),
+    ("bedrooms", FEATURE),
+    ("built_in", FEATURE),
+    ("created_at", INTERNAL),
+    ("floor", FEATURE),
+    ("floors", FEATURE),
+    ("furnished", FEATURE),
+    ("guarantees", TERMS),
+    ("id", INTERNAL),
+    ("parking_spaces", FEATURE),
+    ("private_area", FEATURE),
+    ("private_bathroom", FEATURE),
+    ("registered_by_member_id", TEAM),
+    (
+        "registry_number_hash",
+        "only for the search, the number itself is exported",
+    ),
+    ("removed_by_member_id", TEAM),
+    ("rooms", FEATURE),
+    ("search_text", "made of the title and the condominium"),
+    ("suites", FEATURE),
+    ("title_is_manual", INTERNAL),
+    ("total_area", FEATURE),
+    ("updated_at", INTERNAL),
+    ("version", INTERNAL),
+    ("workspace_id", INTERNAL),
+];
+
+async fn insert(conn: &mut PgConnection, account: Uuid, code: i32) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO properties.properties (id, workspace_id, action_id, code_number, \
+         registered_by_member_id, purpose, category, status, title, title_is_manual, \
+         sale_price_cents, accepts_financing, accepts_exchange, rent_cents, guarantees, \
+         available_from, condominium_fee_cents, property_tax_cents, property_tax_period, \
+         private_area, total_area, bedrooms, suites, bathrooms, parking_spaces, rooms, floors, \
+         floor, built_in, furnished, private_bathroom, condominium_name, state, city, district, \
+         zip_code, street, street_number, complement, block, unit, reference_points, description, \
+         private_notes, registry_number, registry_number_hash, version, created_at, updated_at, \
+         deleted_at, removed_by_member_id) \
+         VALUES ($1, $2, $1, $3, $1, 'sale_and_rent', 'apartment', 'reserved', 'Reservado', true, \
+         100, true, true, 200, '{deposit}', '2026-01-01', 1, 1, 'monthly', 1, 1, 2, 1, 1, 1, 1, 1, \
+         1, 2000, true, true, 'Reservado', 'GO', 'Goiânia', 'Reservado', '74000000', 'Reservado', \
+         '1', 'Reservado', 'R', '1', '{Reservado}', 'Reservado', 'Reservado', 'x', 'x', 4, now(), \
+         now(), now(), $1)",
+    )
+    .bind(id)
+    .bind(account)
+    .bind(code)
+    .execute(conn)
+    .await
+    .unwrap();
+    id
+}
+
+async fn link(conn: &mut PgConnection, account: Uuid, property_id: Uuid, contact_id: Uuid) {
+    sqlx::query("INSERT INTO properties.owners VALUES ($1, $2, $3, $1, now())")
+        .bind(account)
+        .bind(property_id)
+        .bind(contact_id)
+        .execute(conn)
+        .await
+        .unwrap();
+}
+
+async fn row(conn: &mut PgConnection, id: Uuid) -> Map<String, Value> {
+    let row: Value =
+        sqlx::query_scalar("SELECT to_jsonb(p) FROM properties.properties p WHERE id = $1")
+            .bind(id)
+            .fetch_one(conn)
+            .await
+            .unwrap();
+    row.as_object().unwrap().clone()
+}
+
+fn is_empty(value: &Value) -> bool {
+    match value {
+        Value::Null => true,
+        Value::String(text) => text.is_empty(),
+        Value::Array(items) => items.is_empty(),
+        _ => false,
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn every_column_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool) {
+    migrated(&pool).await;
+    let mut conn = pool.acquire().await.unwrap();
+    let conn = &mut *conn;
+    let (account, ana, bia) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    let alone = insert(conn, account, 1).await;
+    let shared = insert(conn, account, 2).await;
+    let of_bia = insert(conn, account, 3).await;
+    for (id, contact_id) in [(alone, ana), (shared, ana), (shared, bia), (of_bia, bia)] {
+        link(conn, account, id, contact_id).await;
+    }
+    let before = [
+        row(conn, alone).await,
+        row(conn, shared).await,
+        row(conn, of_bia).await,
+    ];
+    let mut columns: Vec<&str> = before[0].keys().map(String::as_str).collect();
+    columns.sort_unstable();
+    let mut decided = [&STAYS[..], &CHANGES, &ERASED].concat();
+    decided.sort_unstable();
+    assert_eq!(
+        columns, decided,
+        "decide what the anonymization does with it"
+    );
+    let filled = before[0].iter().filter(|(_, value)| !is_empty(value));
+    assert_eq!(filled.count(), columns.len() - 1);
+
+    let elsewhere = erase_owner(conn, Uuid::now_v7(), ana, clock::now()).await;
+    assert!(elsewhere.unwrap().is_empty());
+    let erased = erase_owner(conn, account, ana, clock::now()).await.unwrap();
+    assert_eq!(erased, [alone]);
+
+    let after = row(conn, alone).await;
+    for column in STAYS {
+        assert_eq!(after[column], before[0][column], "{column}");
+    }
+    for column in ERASED {
+        assert!(is_empty(&after[column]), "{column}");
+    }
+    assert_eq!(after["title"], "Apartamento, Goiânia");
+    assert_eq!(after["title_is_manual"], false);
+    assert_eq!(after["status"], "off_market");
+    assert_eq!(after["version"], 5);
+    assert!(!is_empty(&after["anonymized_at"]));
+
+    let history: Vec<(Uuid, String, String, String, Option<Uuid>)> = sqlx::query_as(
+        "SELECT property_id, kind, from_status, to_status, changed_by_member_id \
+         FROM properties.history",
+    )
+    .fetch_all(&mut *conn)
+    .await
+    .unwrap();
+    let [kind, from, to] = ["status_changed", "reserved", "off_market"].map(String::from);
+    assert_eq!(history, [(alone, kind, from, to, None)]);
+
+    let mut kept = row(conn, shared).await;
+    assert_eq!(kept["version"], 5);
+    kept.insert("version".into(), before[1]["version"].clone());
+    kept.insert("updated_at".into(), before[1]["updated_at"].clone());
+    assert_eq!(kept, before[1]);
+    assert_eq!(row(conn, of_bia).await, before[2]);
+    let links: Vec<Uuid> = sqlx::query_scalar("SELECT contact_id FROM properties.owners")
+        .fetch_all(&mut *conn)
+        .await
+        .unwrap();
+    assert_eq!(links, [bia, bia]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn every_column_was_looked_at_by_the_export_of_an_owner(pool: PgPool) {
+    migrated(&pool).await;
+    let mut conn = pool.acquire().await.unwrap();
+    let conn = &mut *conn;
+    let (account, ana) = (Uuid::now_v7(), Uuid::now_v7());
+    let id = insert(conn, account, 1).await;
+    link(conn, account, id, ana).await;
+    let encryption = Encryption::from_hex(&"02".repeat(32)).unwrap();
+    let number = encryption.encrypt(&context(id), "12345").unwrap();
+    sqlx::query("UPDATE properties.properties SET registry_number = $2 WHERE id = $1")
+        .bind(id)
+        .bind(number)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    let columns = row(conn, id).await;
+    let mut columns: Vec<&str> = columns.keys().map(String::as_str).collect();
+    columns.sort_unstable();
+    let kept_out = NOT_EXPORTED.map(|(column, _)| column);
+    let mut decided = [&EXPORTED[..], &kept_out].concat();
+    decided.sort_unstable();
+    assert_eq!(columns, decided, "decide whether the export has it");
+
+    let exported = export_owned(conn, &encryption, account, ana).await.unwrap();
+    assert_eq!(exported[0].registry_number.as_deref(), Some("12345"));
+    let exported = format!("{:?}", exported[0]);
+    let has = |column: &str| {
+        let field = match column {
+            "code_number" => "code",
+            "deleted_at" => "is_removed",
+            other => other,
+        };
+        exported.contains(&format!(" {field}: "))
+    };
+    for column in EXPORTED {
+        assert!(has(column), "{column}");
+    }
+    for (column, reason) in NOT_EXPORTED {
+        assert!(!has(column), "{column}: {reason}");
+    }
+}
+
+/// They have ids, dates, prices, status and names of sections, never a text of a person.
+#[sqlx::test(migrations = false)]
+async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool) {
+    migrated(&pool).await;
+    let tables: Vec<String> = sqlx::query_scalar(
+        "SELECT table_name || ': ' || string_agg(column_name::text, ' ' ORDER BY column_name::text) \
+         FROM information_schema.columns WHERE table_schema = 'properties' \
+         AND table_name NOT IN ('_sqlx_migrations', 'properties') \
+         GROUP BY table_name ORDER BY table_name",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        tables,
+        [
+            "code_counters: last_number workspace_id",
+            "history: changed_at changed_by_member_id from_status id kind property_id sections to_status workspace_id",
+            "owners: contact_id linked_at linked_by_member_id property_id workspace_id",
+            "price_changes: changed_at changed_by_member_id from_cents id kind property_id to_cents workspace_id",
+        ],
+        "decide what the anonymization does with it"
+    );
+}

@@ -46,6 +46,7 @@ async fn app(pool: &PgPool, people: &[(&Actor, &str)]) -> Router {
     super::router(&CustomersContext {
         managers: Arc::new(crate::infra::database::TheseManagers::default()),
         passwords: Arc::new(crate::application::ports::fakes::FakePasswordCheck),
+        properties: crate::test_support::no_properties(),
         site_form_limits: Default::default(),
         pool: pool.clone(),
         encryption: encryption(),

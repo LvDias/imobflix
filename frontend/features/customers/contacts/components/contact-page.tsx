@@ -15,6 +15,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
 import { useBroughtBySomeoneElse, useCanMerge, useIsInAgency } from "@/features/customers/shared/api/use-ownership";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { ActivitySheet } from "@/features/customers/shared/components/activity-sheet";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { AskErasureProvider } from "@/features/customers/shared/components/ask-erasure";
@@ -26,13 +27,14 @@ import type { PrivacyActionsType } from "@/features/customers/shared/components/
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
 import { useContact, useContactWrites, type Contact } from "../api/use-contacts";
-import { useContactTimeline } from "../api/use-record";
+import { useContactProperties, useContactTimeline } from "../api/use-record";
 import { ArrivalCard } from "./arrival-card";
 import { ContactTags } from "./contact-tags";
 import { AddressSection, ContactSection, DocumentsSection, PersonalSection, ProfileSection } from "./data-sections";
 import { ErasureNotices } from "./erasure-notices";
 import { FilesBlock } from "./files-block";
 import { OwnershipSection } from "./ownership-section";
+import { PropertiesBlock } from "./properties-block";
 import { DealsBlock, newDealPath, TimelineBlock } from "./record-lists";
 import { RepeatedNotice } from "./repeated-notice";
 
@@ -130,6 +132,8 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
   const source = useFollowUpSource();
   const timeline = useContactTimeline(contact.id);
   const canSeeDocuments = useCanSeeDocuments();
+  const owned = useContactProperties(contact.id);
+  const showsProperties = owned.isError || Boolean(owned.data?.total);
   const contactId = contact.id;
   const mergeFrom =
     PrivacyActions && canMerge
@@ -152,6 +156,7 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
   ];
   const followUps = { id: "follow-ups", title: "Follow-ups" };
   const deals = { id: "negocios", title: "Negócios" };
+  const properties = { id: "imoveis", title: "Imóveis" };
   const files = { id: "arquivos", title: "Arquivos" };
   const history = { id: "linha-do-tempo", title: "Linha do tempo" };
   const privacy = { id: "privacidade", title: "Dados e privacidade" };
@@ -162,7 +167,17 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
         <ArrivalCard contact={contact} onMerge={mergeFrom} />
         <ErasureNotices contactId={contactId} />
         <RepeatedNotice contact={contact} onMerge={mergeFrom} />
-        <SectionJump sections={[...data, followUps, deals, ...(canSeeDocuments ? [files] : []), history, privacy]} />
+        <SectionJump
+          sections={[
+            ...data,
+            followUps,
+            deals,
+            ...(showsProperties ? [properties] : []),
+            ...(canSeeDocuments ? [files] : []),
+            history,
+            privacy,
+          ]}
+        />
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_auto_1fr] lg:items-start">
           <div className="min-w-0 space-y-6">
             {data.map(({ Section, ...section }) => (
@@ -177,6 +192,7 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
           <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-span-3 lg:row-start-1">
             <FollowUpsBlock {...followUps} place={{ contact_id: contactId }} />
             <DealsBlock {...deals} contactId={contactId} />
+            {showsProperties && <PropertiesBlock {...properties} query={owned} />}
             {canSeeDocuments && <FilesBlock {...files} contactId={contactId} name={contact.name} />}
           </div>
           <div className="min-w-0 lg:col-start-1">
@@ -210,6 +226,7 @@ function Privacy({
   const [failure, setFailure] = useState<Error>();
   const { remove } = useContactWrites();
   const canManage = useCanManagePrivacy();
+  const { canRead: readsProperties } = usePropertyAccess();
   const { ofSomeoneElse } = useBroughtBySomeoneElse(contact.origin?.owner_id, canManage);
 
   async function confirmRemoval() {
@@ -241,7 +258,7 @@ function Privacy({
           </Button>
         }
         title={`Remover ${contact.name}?`}
-        description={`O cadastro sai das listas, e não dá para trazer de volta por aqui. Os dados continuam guardados. Quem tem negócios ou arquivos não pode ser removido. ${
+        description={`O cadastro sai das listas, e não dá para trazer de volta por aqui. Os dados continuam guardados. Quem tem ${readsProperties ? "negócios, imóveis" : "negócios"} ou arquivos não pode ser removido. ${
           canManage
             ? `Para apagar de vez, use ${ofSomeoneElse ? "Pedir para apagar" : "Anonimizar"}, aqui na ficha ou depois em Clientes removidos.`
             : "Só o titular e os administradores podem apagar de vez."

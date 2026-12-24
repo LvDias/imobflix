@@ -1,9 +1,13 @@
-use shared_kernel::{Actor, Channel, Document, DocumentType, Encryption, clock};
-use sqlx::PgPool;
+use std::sync::Arc;
+
+use shared_kernel::{Actor, Channel, Document, DocumentType, Encryption, UseCaseError, clock};
+use sqlx::{PgConnection, PgPool};
+use time::OffsetDateTime;
 use time::macros::date;
 use uuid::Uuid;
 
 use crate::application::ports::Member;
+use crate::application::repositories::traits::{Exported, ExportedProperty, OwnedProperty};
 use crate::application::scope::{READ_ALL_PERMISSION, Scope};
 use crate::enterprise::entities::{
     Activity, Address, Contact, ContactData, Deal, DealData, DealParty, LeadFormData, Property,
@@ -13,7 +17,7 @@ use crate::enterprise::value_objects::{
     ContactProfile, ContactType, Email, LeadIntent, LeadSource, LegalBasis, MaritalStatus,
     PartyRole, Rg, SiteAddress, WhatsApp,
 };
-use crate::infra::database::{activities, contacts, deals, stages};
+use crate::infra::database::{OwnedProperties, activities, contacts, deals, stages};
 
 pub fn actor(workspace_id: Uuid, permissions: &[&str]) -> Actor {
     Actor::new(
@@ -197,4 +201,56 @@ pub async fn activities_of_deal(pool: &PgPool, workspace_id: Uuid, deal_id: Uuid
         .into_iter()
         .map(|row| row.try_into().unwrap())
         .collect()
+}
+
+struct NoProperties;
+
+/// What the real ones do is tested in `app`, with both modules.
+pub fn no_properties() -> Arc<dyn OwnedProperties> {
+    Arc::new(NoProperties)
+}
+
+#[async_trait::async_trait]
+impl OwnedProperties for NoProperties {
+    async fn owns_any(&self, _: &mut PgConnection, _: Uuid, _: Uuid) -> Result<bool, UseCaseError> {
+        Ok(false)
+    }
+
+    async fn list(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: Uuid,
+    ) -> Result<Vec<OwnedProperty>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    async fn export(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: Uuid,
+    ) -> Result<Vec<Exported<ExportedProperty>>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    async fn move_owner(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: [Uuid; 2],
+        _: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        Ok(())
+    }
+
+    async fn erase_owner(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: Uuid,
+        _: OffsetDateTime,
+    ) -> Result<Vec<Uuid>, UseCaseError> {
+        Ok(Vec::new())
+    }
 }

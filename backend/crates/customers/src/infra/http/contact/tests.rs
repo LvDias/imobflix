@@ -28,6 +28,7 @@ async fn app(pool: &PgPool) -> Router {
         limits: Arc::new(InMemoryLimits::default()),
         deal_stopped_after_days: 7,
         storage: Arc::new(InMemoryStorage::default()),
+        properties: crate::test_support::no_properties(),
         site_form_limits: Default::default(),
     })
 }

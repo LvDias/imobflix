@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use super::departure_package::finish_deals;
 use super::hold_facts;
+use super::owned_properties::OwnedProperties;
 use super::owner_notices::tell_member;
 use crate::application::repositories::traits::Erased;
 use crate::enterprise::entities::{DataBlock, OwnerNoticeKind};
@@ -117,6 +118,7 @@ pub async fn last_closing(
 /// The caller holds the contact and every deal of `deal_ids`, and deletes the files from the bucket.
 pub async fn erase(
     conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
     workspace_id: Uuid,
     id: Uuid,
     deal_ids: &[Uuid],
@@ -155,7 +157,9 @@ pub async fn erase(
     .unzip();
     // A file without a name in a removed deal may be listed for another customer too.
     delete_from_departures(conn, workspace_id, &contact_document_ids).await?;
+    let property_ids = properties.erase_owner(conn, workspace_id, id, now).await?;
     Ok(Erased {
+        property_ids,
         erasure_request_ids,
         deal_ids: erased_deals,
         contact_document_ids,

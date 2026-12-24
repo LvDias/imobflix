@@ -77,6 +77,8 @@ options!(Section {
     Location = "location",
     Description = "description",
     PrivateNotes = "private_notes",
+    Owners = "owners",
+    RegistryNumber = "registry_number",
 });
 
 impl Purpose {

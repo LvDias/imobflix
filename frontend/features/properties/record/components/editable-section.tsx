@@ -16,13 +16,14 @@ export function EditableSection({
   ...section
 }: SectionProps & { Form: React.ComponentType<PropertyFormProps>; children: React.ReactNode }) {
   const { canWrite } = usePropertyPermissions();
+  const canEdit = canWrite && !property.anonymized_at;
   return (
     <RecordSection
       {...section}
-      action={canWrite && <EditButton of={section.title} onClick={(event) => editor.show(event.currentTarget)} />}
+      action={canEdit && <EditButton of={section.title} onClick={(event) => editor.show(event.currentTarget)} />}
     >
       {children}
-      {canWrite && (
+      {canEdit && (
         <PropertySheet title={`Editar ${section.title}`} property={property} editor={editor}>
           {(props) => <Form {...props} />}
         </PropertySheet>

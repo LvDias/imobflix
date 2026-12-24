@@ -357,6 +357,7 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
         ),
         ("agency-rule", json!({ "hold_days": 90 })),
         ("labels", json!({ "color": "red", "name": "Vip" })),
+        ("owners", json!({ "contact_ids": [id], "version": 1 })),
         (
             "properties",
             json!({ "action_id": id, "purpose": "sale", "category": "apartment", "state": "GO",

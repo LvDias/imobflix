@@ -44,6 +44,7 @@ export function renderSignedIn(
   ui: React.ReactNode,
   permissions = ["customer:read", "customer:document"],
   kind: "individual" | "agency" = "individual",
+  properties_enabled = false,
 ) {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false } });
@@ -52,6 +53,7 @@ export function renderSignedIn(
     name: "Ana Exemplo",
     email: "ana@exemplo.com",
     phone: "+5511912345678",
+    properties_enabled,
     workspace: { id: "conta", role: "broker", permissions },
     workspaces: [{ id: "conta", name: "Conta Exemplo", role: "broker", kind }],
   });

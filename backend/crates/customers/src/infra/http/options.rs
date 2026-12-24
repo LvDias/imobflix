@@ -67,7 +67,7 @@ option_dtos! {
     LabelColorDto = LabelColor { Gray, Red, Orange, Mustard, Green, Blue, Purple, Pink }
     StageKindDto = StageKind { New, Open, Documentation, Closed, Lost }
     LeadIntentDto = LeadIntent { Buy, Sell }
-    LeadSourceDto = LeadSource { Organic, Ad, Repurchase, Action, AgencyList, Site, Other }
+    LeadSourceDto = LeadSource { Organic, Ad, Repurchase, Action, AgencyList, Capture, Site, Other }
     PartyRoleDto = PartyRole { Buyer, CoBuyer, Seller }
     DocumentKindDto = DocumentKind {
         Identity, Cpf, ProofOfAddress, ProofOfIncome, MaritalStatus, Contract, Other

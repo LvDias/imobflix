@@ -69,6 +69,7 @@ pub fn router(context: &CustomersContext) -> Router {
     let contacts = Arc::new(PostgresContactRepository::new(
         context.pool.clone(),
         context.encryption.clone(),
+        context.properties.clone(),
     ));
     let state = ContactState {
         get: Arc::new(GetContactUseCase::new(

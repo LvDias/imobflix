@@ -28,9 +28,9 @@ pub use arrival_repository::{ArrivalRepository, ArrivedFile, Arriving, PackedFil
 pub use checklist_repository::ChecklistRepository;
 pub use contact_document_repository::{ContactDocumentRepository, DocumentOwner, MAX_DOCUMENTS};
 pub use contact_repository::{
-    BirthdayContact, CONTACT_IN_USE, ContactFilter, ContactMatch, ContactOrigin, ContactRecord,
-    ContactRepository, ContactSummary, ContactTerm, LabelTag, MATCH_LIMIT, OpenOwnershipRequest,
-    RepeatedContact,
+    BirthdayContact, CONTACT_IN_USE, CONTACT_OWNS_PROPERTIES, ContactFilter, ContactMatch,
+    ContactOrigin, ContactRecord, ContactRepository, ContactSummary, ContactTerm, LabelTag,
+    MATCH_LIMIT, OpenOwnershipRequest, RepeatedContact,
 };
 pub use deal_repository::{DealOutcome, DealRepository, NewCard, RequestsToErase};
 pub use departure_notice_repository::{DepartureNoticeRepository, Untold};
@@ -62,7 +62,8 @@ pub use ownership_request_repository::{
 pub use privacy_repository::{
     AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, Exported, ExportedActivity,
     ExportedDeal, ExportedErasureRequest, ExportedFollowUp, ExportedOwnershipRequest,
-    ExportedPreviousContact, KeptValue, MergeResult, PrivacyRepository, RemovedContact, SharedDeal,
+    ExportedPreviousContact, ExportedProperty, KeptValue, MergeResult, OwnedProperty,
+    PrivacyRepository, RemovedContact, SharedDeal,
 };
 pub use site_lead_repository::{
     Arrival, ContactConsent, SiteLead, SiteLeadRepository, SiteSubmission,

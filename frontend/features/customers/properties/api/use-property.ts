@@ -1,0 +1,79 @@
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { answer } from "@/features/customers/shared/api/answer";
+import { api } from "@/lib/api/client";
+import type { components } from "@/lib/api/schema";
+
+type Schemas = components["schemas"];
+
+export type Property = Pick<Schemas["PropertyDto"], "id" | "version">;
+export type PropertyOwners = Schemas["PropertyOwnersDto"];
+export type PropertyOwner = Schemas["PropertyOwnerDto"];
+export type RegistryNumber = Schemas["MaskedRegistryNumberDto"];
+export type PropertyMatch = Schemas["PropertyMatchDto"];
+
+export const maxOwners = 10;
+
+// The version is in the key because each section saves with the one it read: a change in another section reads this one again.
+const ownersKey = (id: string) => ["customers", "property-owners", id];
+const registryNumberKey = (id: string) => ["customers", "property-registry-number", id];
+
+export function usePropertyOwners({ id, version }: Property) {
+  return useQuery({
+    queryKey: [...ownersKey(id), version],
+    queryFn: ({ signal }) => answer(api.GET("/api/properties/{id}/owners", { params: { path: { id } }, signal })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useRegistryNumber({ id, version }: Property) {
+  return useQuery({
+    queryKey: [...registryNumberKey(id), version],
+    queryFn: ({ signal }) =>
+      answer(api.GET("/api/properties/{id}/registry-number", { params: { path: { id } }, signal })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export const registerOwner = (body: Pick<Schemas["RegisterContactBody"], "name" | "whatsapp" | "source">) =>
+  answer(api.POST("/api/contacts", { body }));
+
+export const findRegistryNumber = (id: string, registry_number: string) =>
+  answer(api.POST("/api/properties/matches/registry-number", { body: { registry_number, except_id: id } }));
+
+export async function revealRegistryNumber(id: string) {
+  const { value } = await answer(
+    api.POST("/api/properties/{id}/registry-number/reveals", { params: { path: { id } } }),
+  );
+  return value;
+}
+
+export function usePropertyWrites({ id, version }: Property) {
+  const queryClient = useQueryClient();
+
+  // Shown at once under the version of the page, which only then reads the property again.
+  async function keep(key: string[], saved: PropertyOwners | RegistryNumber) {
+    await queryClient.cancelQueries({ queryKey: key });
+    queryClient.setQueryData([...key, version], saved);
+    queryClient.setQueryData([...key, saved.property_version], saved);
+    void queryClient.invalidateQueries({ queryKey: ["properties"] });
+    void queryClient.invalidateQueries({ queryKey: ["customers"], predicate: ({ queryKey }) => !queryKey.includes(id) });
+  }
+
+  return {
+    async setOwners(from: number, contact_ids: string[]) {
+      const saved = await answer(
+        api.PUT("/api/properties/{id}/owners", { params: { path: { id } }, body: { version: from, contact_ids } }),
+      );
+      await keep(ownersKey(id), saved);
+    },
+    async setRegistryNumber(from: number, registry_number: string) {
+      const saved = await answer(
+        api.PUT("/api/properties/{id}/registry-number", {
+          params: { path: { id } },
+          body: { version: from, registry_number: registry_number || null },
+        }),
+      );
+      await keep(registryNumberKey(id), saved);
+    },
+  };
+}
