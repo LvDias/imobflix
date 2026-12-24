@@ -442,11 +442,20 @@ impl TryFrom<ContactMatchesBody> for ListContactMatchesRequest {
     }
 }
 
-#[derive(Clone, Copy, Deserialize, ToSchema)]
+#[derive(Clone, Copy, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-enum RevealableFieldDto {
+pub enum RevealableFieldDto {
     Document,
     Rg,
+}
+
+impl From<RevealableField> for RevealableFieldDto {
+    fn from(field: RevealableField) -> Self {
+        match field {
+            RevealableField::Document => Self::Document,
+            RevealableField::Rg => Self::Rg,
+        }
+    }
 }
 
 #[derive(Deserialize, ToSchema)]

@@ -16,14 +16,16 @@ use uuid::Uuid;
 
 use self::dto::{
     AnonymizationPreviewResponse, AnonymizeContactBody, AnonymizeContactErrorBody,
-    ContactExportResponse, ListRemovedContactsQuery, MergeContactsBody, MergeContactsErrorBody,
-    MergedContactDto, MergedContactResponse, RemovedContactListResponse,
+    ContactExportResponse, ListRemovedContactsQuery, MergeComparisonDto, MergeComparisonResponse,
+    MergeContactsBody, MergeContactsErrorBody, MergedContactDto, MergedContactResponse,
+    RemovedContactListResponse,
 };
 use super::activity::dto::DealLinkDto;
 use super::contact::contact_id;
 use crate::application::usecases::privacy::anonymize::{
     AnonymizeAttempt, AnonymizeContactRequest, AnonymizeContactUseCase,
 };
+use crate::application::usecases::privacy::compare::CompareContactsUseCase;
 use crate::application::usecases::privacy::export::{ExportContactRequest, ExportContactUseCase};
 use crate::application::usecases::privacy::list_removed::{
     ListRemovedContactsRequest, ListRemovedContactsUseCase,
@@ -39,6 +41,7 @@ use crate::infra::database::PostgresPrivacyRepository;
 
 #[derive(OpenApi)]
 #[openapi(paths(
+    compare_contacts,
     merge_contacts,
     export_contact,
     preview_anonymization,
@@ -49,6 +52,7 @@ pub struct ApiDoc;
 
 #[derive(Clone)]
 struct PrivacyState {
+    compare: Arc<CompareContactsUseCase>,
     merge: Arc<MergeContactsUseCase>,
     export: Arc<ExportContactUseCase>,
     preview: Arc<PreviewAnonymizationUseCase>,
@@ -64,12 +68,14 @@ pub fn router(context: &CustomersContext) -> Router {
     Router::new()
         .route("/contacts/removed", get(list_removed_contacts))
         .route("/contacts/{id}/merge", post(merge_contacts))
+        .route("/contacts/{id}/merge-comparison", post(compare_contacts))
         .route("/contacts/{id}/exports", post(export_contact))
         .route(
             "/contacts/{id}/anonymize",
             get(preview_anonymization).post(anonymize_contact),
         )
         .with_state(PrivacyState {
+            compare: Arc::new(CompareContactsUseCase::new(privacy.clone())),
             merge: Arc::new(MergeContactsUseCase::new(privacy.clone())),
             export: Arc::new(ExportContactUseCase::new(
                 privacy.clone(),
@@ -82,6 +88,49 @@ pub fn router(context: &CustomersContext) -> Router {
                 context.storage.clone(),
             )),
         })
+}
+
+fn merge_request(
+    id: Result<Path<Uuid>, PathRejection>,
+    body: Result<Json<MergeContactsBody>, JsonRejection>,
+) -> Result<MergeContactsRequest, UseCaseError> {
+    let id = contact_id(id)?;
+    let Json(body) = body?;
+    Ok(MergeContactsRequest {
+        id,
+        version: body.version,
+        other_id: body.other_id,
+        other_version: body.other_version,
+    })
+}
+
+#[utoipa::path(
+    post,
+    path = "/contacts/{id}/merge-comparison",
+    tag = "contact",
+    operation_id = "compareContacts",
+    params(("id" = Uuid, Path)),
+    request_body = MergeContactsBody,
+    responses(
+        (status = 200, description = "Which documents of the two are different, for the comparison before the merge. Changes nothing", body = MergeComparisonResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No customer:manage, no customer:document or no workspace yet; in an agency, a broker compares only what they brought", body = ErrorBody),
+        (status = 404, description = "One of them is not in this workspace", body = ErrorBody),
+        (status = 409, description = "One of them changed meanwhile: read both again; or refused, in an agency, for the same origins that refuse the merge", body = ErrorBody),
+        (status = 422, description = "Field other_id: it is the same record", body = ErrorBody),
+    )
+)]
+async fn compare_contacts(
+    State(state): State<PrivacyState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+    body: Result<Json<MergeContactsBody>, JsonRejection>,
+) -> Result<Json<MergeComparisonResponse>, UseCaseError> {
+    let request = merge_request(id, body)?;
+    let fields = state.compare.handle(&actor, request).await?.data;
+    let different = fields.into_iter().map(Into::into).collect();
+    let data = MergeComparisonDto { different };
+    Ok(Json(MergeComparisonResponse { data }))
 }
 
 #[utoipa::path(
@@ -106,14 +155,7 @@ async fn merge_contacts(
     id: Result<Path<Uuid>, PathRejection>,
     body: Result<Json<MergeContactsBody>, JsonRejection>,
 ) -> Result<Response, UseCaseError> {
-    let id = contact_id(id)?;
-    let Json(body) = body?;
-    let request = MergeContactsRequest {
-        id,
-        version: body.version,
-        other_id: body.other_id,
-        other_version: body.other_version,
-    };
+    let request = merge_request(id, body)?;
     Ok(match state.merge.handle(&actor, request).await?.data {
         MergeAttempt::Merged(contact) => Json(MergedContactResponse {
             data: MergedContactDto {

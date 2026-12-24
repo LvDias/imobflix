@@ -318,6 +318,10 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             "merge",
             json!({ "other_id": id, "other_version": 1, "version": 1 }),
         ),
+        (
+            "merge-comparison",
+            json!({ "other_id": id, "other_version": 1, "version": 1 }),
+        ),
         ("ownership-review", json!({ "is_repeated": false })),
         ("restore-data", json!({ "block": "rg", "version": 1 })),
         ("reveals", json!({ "field": "document" })),

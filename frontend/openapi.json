@@ -3212,6 +3212,97 @@
         }
       }
     },
+    "/api/contacts/{id}/merge-comparison": {
+      "post": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "compareContacts",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeContactsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Which documents of the two are different, for the comparison before the merge. Changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeComparisonResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No customer:manage, no customer:document or no workspace yet; in an agency, a broker compares only what they brought",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "One of them is not in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "One of them changed meanwhile: read both again; or refused, in an agency, for the same origins that refuse the merge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field other_id: it is the same record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/contacts/{id}/ownership-requests": {
       "post": {
         "tags": [
@@ -27618,6 +27709,32 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/MemberDto"
+          }
+        }
+      },
+      "MergeComparisonDto": {
+        "type": "object",
+        "description": "different: what both have and is not equal, never the value nor its ending",
+        "required": [
+          "different"
+        ],
+        "properties": {
+          "different": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevealableFieldDto"
+            }
+          }
+        }
+      },
+      "MergeComparisonResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MergeComparisonDto"
           }
         }
       },

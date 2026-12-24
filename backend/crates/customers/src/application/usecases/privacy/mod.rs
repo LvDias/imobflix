@@ -1,4 +1,5 @@
 pub mod anonymize;
+pub mod compare;
 pub mod erase_kept_values;
 pub mod export;
 pub mod list_removed;
