@@ -97,11 +97,10 @@ test("an account out of the list has no chat, and one taken out of it loses the 
 
 test("only the owner turns the chat on, and each person accepts for themselves", async ({ context, newContext }) => {
   await signUpAgency(context, "Ana");
-  const [davi, bruno, clara] = [await newContext(), await newContext(), await newContext()];
+  const [davi, bruno] = [await newContext(), await newContext()];
   await joinAccount(context, davi, "Davi", "admin");
   await joinAccount(context, bruno, "Bruno", "broker");
-  await joinAccount(context, clara, "Clara", "assistant");
-  const others = [davi, bruno, clara];
+  const others = [davi, bruno];
   const { text_version } = await read(context);
   const shown = (status: Chat["status"], accepted: boolean, can_manage: boolean) => ({ status, text_version, accepted, can_manage });
 
@@ -130,38 +129,54 @@ test("only the owner turns the chat on, and each person accepts for themselves",
     expect((await read(bruno)).accepted).toBe(false);
     expect(await Promise.all([accept(bruno, text_version), accept(bruno, text_version)])).toEqual([204, 204]);
     expect(await read(bruno)).toEqual(shown("on", true, false));
-    for (const person of [context, davi, clara]) expect((await read(person)).accepted).toBe(false);
-    for (const person of [context, davi, clara]) expect(await accept(person, text_version)).toBe(204);
+    for (const person of [context, davi]) expect((await read(person)).accepted).toBe(false);
+    for (const person of [context, davi]) expect(await accept(person, text_version)).toBe(204);
     for (const person of [context, ...others]) expect((await read(person)).accepted).toBe(true);
   });
 
   await test.step("the audit has one record of each acceptance, and none of what was refused", async () => {
-    await expect.poll(async () => (await recorded(context, "assistant.acceptance")).length).toBeGreaterThanOrEqual(4);
+    await expect.poll(async () => (await recorded(context, "assistant.acceptance")).length).toBeGreaterThanOrEqual(3);
     const accepted = await recorded(context, "assistant.acceptance");
-    expect(accepted.map(({ changes }) => changes)).toEqual(Array(4).fill({ text_version }));
-    expect(new Set(accepted.map(({ actor_id }) => actor_id)).size).toBe(4);
+    expect(accepted.map(({ changes }) => changes)).toEqual(Array(3).fill({ text_version }));
+    expect(new Set(accepted.map(({ actor_id }) => actor_id)).size).toBe(3);
     expect((await recorded(context, "assistant.settings")).map(({ changes }) => changes)).toEqual([{ enabled: true, text_version }]);
   });
 });
 
+test("the assistant of an individual account does not turn the chat on or off, and accepts for themselves", async ({ context, newContext }) => {
+  await signUpOwner(context, "Ana");
+  const clara = await newContext();
+  await joinAccount(context, clara, "Clara", "assistant");
+  const { text_version } = await read(clara);
+  expect((await choose(clara, true, text_version)).status).toBe(403);
+  expect(await accept(clara, text_version)).toBe(409);
+
+  await turn(context, true, text_version);
+  expect(await read(clara)).toEqual({ status: "on", text_version, accepted: false, can_manage: false });
+  expect((await choose(clara, false, text_version)).status).toBe(403);
+  expect(await accept(clara, text_version)).toBe(204);
+  expect((await read(clara)).accepted).toBe(true);
+  expect(await read(context)).toEqual({ status: "on", text_version, accepted: false, can_manage: true });
+});
+
 test("turning it off closes the chat at once for everybody, and keeps who had accepted", async ({ context, newContext }) => {
   await signUpAgency(context, "Ana");
-  const [bruno, clara] = [await newContext(), await newContext()];
+  const [bruno, davi] = [await newContext(), await newContext()];
   await joinAccount(context, bruno, "Bruno", "broker");
-  await joinAccount(context, clara, "Clara", "assistant");
+  await joinAccount(context, davi, "Davi", "admin");
   const { text_version } = await read(context);
   await turn(context, true, text_version);
   expect(await accept(bruno, text_version)).toBe(204);
 
   await turn(context, false, text_version);
-  for (const person of [context, bruno, clara]) expect((await read(person)).status).toBe("off");
-  for (const person of [bruno, clara]) expect(await accept(person, text_version)).toBe(409);
+  for (const person of [context, bruno, davi]) expect((await read(person)).status).toBe("off");
+  for (const person of [bruno, davi]) expect(await accept(person, text_version)).toBe(409);
   // Again, from another tab: nothing changes.
   await turn(context, false, text_version);
 
   await turn(context, true, text_version);
   expect(await read(bruno)).toMatchObject({ status: "on", accepted: true });
-  expect(await read(clara)).toMatchObject({ status: "on", accepted: false });
+  expect(await read(davi)).toMatchObject({ status: "on", accepted: false });
   await expect.poll(() => choices(context)).toEqual([true, false, true]);
 });
 
