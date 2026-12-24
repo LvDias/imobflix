@@ -11,7 +11,7 @@ const wholeFee = 1_000_000;
 
 export function checkCommission({ kind, amount, percentage }: CommissionValues, context: z.RefinementCtx) {
   const refuse = (path: string, message: string) => context.addIssue({ code: "custom", path: [path], message });
-  if (!kind) refuse("kind", "Escolha como pedir a comissão.");
+  if (!kind) refuse("kind", "Escolha valor ou porcentagem.");
   if (kind === "amount" && !parseMoney(amount)) refuse("amount", invalidMoney);
   if (kind !== "percentage") return;
   const share = parsePercentage(percentage);
@@ -23,6 +23,8 @@ export function toCommissionBody({ kind, amount, percentage }: CommissionValues)
   if (kind === "amount") return { amount_cents: parseMoney(amount) ?? 0 };
   return { percentage: formatPercentage(parsePercentage(percentage) ?? 0).replace(",", ".") };
 }
+
+export const commissionSchema = z.object(commissionShape).superRefine(checkCommission);
 
 const reason = z.string().trim().min(1, "Conte o motivo.").max(500, "Use até 500 caracteres.");
 export const contestSchema = (asksCommission: boolean) =>

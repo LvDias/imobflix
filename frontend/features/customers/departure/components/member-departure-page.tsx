@@ -1,0 +1,306 @@
+"use client";
+
+import Link from "next/link";
+import { useRef, useState } from "react";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { ErrorState } from "@/components/shared/error-state";
+import { failureText } from "@/components/shared/failure-text";
+import { pageForbidden } from "@/components/shared/messages";
+import { PageHeader } from "@/components/shared/page-header";
+import { SaveFailure } from "@/components/shared/save-failure";
+import { BackLink } from "@/components/shared/settings-back-link";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { formatDay } from "@/features/customers/shared/components/dates";
+import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
+import { useSheet } from "@/features/customers/shared/components/use-sheet";
+import { ApiError } from "@/lib/api/client";
+import {
+  useMemberDeparture,
+  useMemberDepartureWrites,
+  type MemberDeparture,
+  type SettledDeal,
+} from "../api/use-record";
+import { CommissionSheet } from "./commission-sheet";
+import { dealName } from "./departure-texts";
+import { Section } from "./held-deals";
+import { useSeesDepartures } from "./member-departures-page";
+import { commissionText, reasonErased } from "./record-texts";
+import { useFocusWhenAnswered } from "./use-focus-when-answered";
+
+const nameOf = (deal: SettledDeal) => deal.customer_name ?? dealName(deal.property_title);
+const isHeld = ({ hold }: SettledDeal) => hold?.state === "in_progress";
+
+export function MemberDeparturePage({ id }: { id: string }) {
+  const allowed = useSeesDepartures();
+  const query = useMemberDeparture(id, allowed);
+  const status = query.error instanceof ApiError ? query.error.status : undefined;
+  const forbidden = !allowed || status === 403;
+  const data = forbidden || status === 404 ? undefined : query.data;
+  const who = data?.data.member_name ?? "o corretor";
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={data ? `Saída de ${data.data.member_name ?? "corretor"}` : "Saída da imobiliária"}
+        description={data && leftText(data.data)}
+        before={<BackLink href="/configuracoes/membros/saidas">Quem saiu</BackLink>}
+      />
+      {forbidden && <ErrorState {...pageForbidden} />}
+      {!forbidden && query.isPending && <LoadingRows rows={6} />}
+      {!forbidden && status === 404 && (
+        <ErrorState title="Saída não encontrada" description="Confira o endereço ou volte para Quem saiu." />
+      )}
+      {!forbidden && query.isError && !query.data && status !== 404 && (
+        <ErrorState
+          description="Não foi possível carregar esta saída."
+          retrying={query.isFetching}
+          onRetry={() => void query.refetch()}
+        />
+      )}
+      {data && (
+        <>
+          <Section id="clientes" title={`Clientes que ${who} trouxe`}>
+            <p className="text-sm">Entregues ao corretor em {formatDay(data.data.left_on)}.</p>
+          </Section>
+          {data.deals.some(({ in_agency }) => in_agency && !in_agency.has_assignee) && (
+            <Section id="sem-responsavel" title="Sem responsável">
+              <p className="text-sm">Os negócios que ficaram sem responsável precisam de alguém.</p>
+              <Link
+                href="/negocios?responsavel=ninguem"
+                className="inline-flex min-h-11 items-center text-sm text-primary underline md:min-h-0"
+              >
+                Ver negócios sem responsável
+              </Link>
+            </Section>
+          )}
+          <Deals departureId={id} deals={data.deals} who={who} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function leftText({ left_on, was_removed, ended_by_name }: MemberDeparture) {
+  const by = was_removed ? (ended_by_name ? `Removido por ${ended_by_name}` : "Removido pela imobiliária") : "Por conta própria";
+  return `Saiu em ${formatDay(left_on)}. ${by}.`;
+}
+
+function Deals({ departureId, deals, who }: { departureId: string; deals: SettledDeal[]; who: string }) {
+  const items = useRef(new Map<string, HTMLElement>());
+  const headingRef = useRef<HTMLElement>(null);
+  const [chosen, setChosen] = useState<SettledDeal>();
+  const { sheet, show, landOn } = useSheet(headingRef);
+  // The button of the question may be gone when it closes: the focus goes to the deal.
+  const itemRef = (dealId: string) => ({
+    get current() {
+      return items.current.get(dealId) ?? null;
+    },
+  });
+
+  // Each deal in one group only.
+  const contested = deals.filter((deal) => !isHeld(deal) && deal.contest?.asked);
+  const rest = deals.filter((deal) => !contested.includes(deal));
+  const groups = [
+    { id: "negocios-retidos", title: "Negócios retidos", deals: rest.filter(isHeld) },
+    { id: "contestacoes", title: "Contestações", deals: contested },
+    { id: "outros-negocios", title: "Outros negócios em andamento", deals: rest.filter((deal) => !isHeld(deal) && !deal.has_left) },
+    { id: "sairam", title: "Negócios que saíram com o corretor", deals: rest.filter((deal) => !isHeld(deal) && deal.has_left) },
+  ].filter((group) => group.deals.length > 0);
+
+  return (
+    <>
+      {groups.map((group) => (
+        <Section key={group.id} id={group.id} title={group.title}>
+          <Card className="py-0">
+            <ul className="divide-y px-4">
+              {group.deals.map((deal) => (
+                <li key={deal.deal_id} className="space-y-3 py-4 text-sm wrap-anywhere">
+                  <div className="space-y-1">
+                    <h3
+                      ref={(element) => {
+                        if (element) items.current.set(deal.deal_id, element);
+                        else items.current.delete(deal.deal_id);
+                      }}
+                      tabIndex={-1}
+                      className="font-semibold"
+                    >
+                      {dealName(deal.property_title)}
+                    </h3>
+                    {deal.customer_name && <p>{deal.customer_name}</p>}
+                    {deal.hold && isHeld(deal) && <p>Retido até o fim do dia {formatDay(deal.hold.until)}</p>}
+                    {deal.in_agency && !deal.in_agency.has_assignee && <p>Sem responsável</p>}
+                    {deal.in_agency?.can_open && (
+                      <Link
+                        href={`/negocios/${deal.deal_id}`}
+                        aria-label={`Ver negócio de ${nameOf(deal)}`}
+                        className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
+                      >
+                        Ver negócio
+                      </Link>
+                    )}
+                  </div>
+                  <Commission
+                    deal={deal}
+                    who={who}
+                    onRecord={(button) => {
+                      setChosen(deal);
+                      show(button);
+                    }}
+                  />
+                  <Contest departureId={departureId} deal={deal} who={who} itemRef={itemRef(deal.deal_id)} />
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </Section>
+      ))}
+      {chosen && (
+        <CommissionSheet
+          key={chosen.deal_id}
+          departureId={departureId}
+          deal={chosen}
+          who={who}
+          sheet={sheet}
+          onDone={() => {
+            landOn(() => items.current.get(chosen.deal_id) ?? null);
+            sheet.onOpenChange(false);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function commissionState({ commission }: SettledDeal, who: string) {
+  if (!commission) return "Comissão não combinada";
+  const day = commission.answered_on ? ` em ${formatDay(commission.answered_on)}` : "";
+  const state = !commission.answer
+    ? "esperando resposta"
+    : commission.answer === "accepted"
+      ? `aceita${day}`
+      : `${who} não concordou${day}`;
+  return `${commissionText(commission.value)} · ${state}`;
+}
+
+function Commission({ deal, who, onRecord }: { deal: SettledDeal; who: string; onRecord: (button: HTMLElement) => void }) {
+  const { commission, takes_commission } = deal;
+  if (!commission && !takes_commission) return null;
+  const label = commission ? "Alterar comissão" : "Registrar comissão";
+  return (
+    <div className="space-y-3">
+      <dl>
+        <dt className="text-muted-foreground">Comissão</dt>
+        <dd className="font-medium">{commissionState(deal, who)}</dd>
+      </dl>
+      {takes_commission && commission?.answer !== "accepted" && (
+        <Button
+          variant="outline"
+          className="h-11 md:h-9"
+          aria-label={`${label}: ${nameOf(deal)}`}
+          onClick={({ currentTarget }) => onRecord(currentTarget)}
+        >
+          {label}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+type Answer = "kept" | "accepted" | "refused";
+
+function Contest({
+  departureId,
+  deal,
+  who,
+  itemRef,
+}: {
+  departureId: string;
+  deal: SettledDeal;
+  who: string;
+  itemRef: React.RefObject<HTMLElement | null>;
+}) {
+  const { answerContest, reload } = useMemberDepartureWrites(departureId);
+  const [failure, setFailure] = useState<Error>();
+  const [isPending, setPending] = useState(false);
+  const waitForAnswer = useFocusWhenAnswered(Boolean(deal.contest?.answer), itemRef);
+  const { contest } = deal;
+  if (!contest) return null;
+  const { asked, answer, answered_on, contested_on, reason } = contest;
+
+  async function send(choice: Answer) {
+    if (isPending) return;
+    setPending(true);
+    setFailure(undefined);
+    waitForAnswer(true);
+    try {
+      await answerContest(deal.deal_id, { answer: choice });
+      await reload();
+      toast.success("Resposta enviada.");
+    } catch (error) {
+      waitForAnswer(false);
+      if (error instanceof ApiError && [404, 409].includes(error.status)) await reload();
+      if (error instanceof Error) setFailure(error);
+    }
+    setPending(false);
+  }
+
+  const seen = `${who} vê a sua resposta.`;
+  const question = (choice: Answer, label: string, title: string, description: string) => (
+    <ConfirmDialog
+      trigger={
+        <Button
+          variant="outline"
+          className="h-11 aria-disabled:opacity-50 md:h-9"
+          aria-disabled={isPending}
+          aria-label={`${label}: ${nameOf(deal)}`}
+          onClick={(event) => {
+            if (isPending) event.preventDefault();
+          }}
+        >
+          {label}
+        </Button>
+      }
+      title={title}
+      description={description}
+      confirmLabel={label}
+      destructive={false}
+      onConfirm={() => void send(choice)}
+      headingRef={itemRef}
+    />
+  );
+  const answers = { kept: "manteve a retenção", accepted: "aceitou a comissão", refused: "recusou" };
+  return (
+    <div className="space-y-2">
+      {failure && <SaveFailure error={failure} staleText={failureText(failure)} />}
+      <p>
+        {who} contestou em {formatDay(contested_on)}
+        {asked && ` e pediu ${commissionText(asked)}`}.
+      </p>
+      <p className="whitespace-pre-line text-muted-foreground">{reason ?? reasonErased}</p>
+      {answer && (
+        <p>
+          A imobiliária {answers[answer]}
+          {answered_on && ` em ${formatDay(answered_on)}`}.
+        </p>
+      )}
+      {!answer && isHeld(deal) && (
+        <>
+          <p>Para entregar o negócio ao corretor, abra o negócio e use “Liberar”.</p>
+          {question("kept", "Manter retido", "Manter o negócio retido?", `O prazo não muda. ${seen}`)}
+        </>
+      )}
+      {!answer && asked && !isHeld(deal) && (
+        <div className="flex flex-wrap gap-2">
+          {question(
+            "accepted",
+            "Aceitar comissão",
+            "Aceitar a comissão pedida?",
+            `No negócio de ${nameOf(deal)}: ${commissionText(asked)}. O Imobflix só registra a resposta: não faz pagamento. ${seen}`,
+          )}
+          {question("refused", "Recusar", "Recusar a comissão pedida?", seen)}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -19,6 +19,7 @@ import { ContestSheet } from "./contest-sheet";
 import { dealName, unseenDeal } from "./departure-texts";
 import { Section } from "./held-deals";
 import { commissionText, reasonErased } from "./record-texts";
+import { useFocusWhenAnswered } from "./use-focus-when-answered";
 
 const titleOf = (deal: SettledDeal) => (deal.is_seen ? dealName(deal.property_title) : unseenDeal);
 const nameOf = (deal: SettledDeal) => deal.customer_name ?? titleOf(deal);
@@ -63,6 +64,12 @@ function Deals({ departureId, deals }: { departureId: string; deals: SettledDeal
   const contestable = deals.filter(({ hold, contestable }) => !hold && contestable);
   const others = deals.filter(({ hold, contestable }) => !hold && !contestable);
   const focusItem = (dealId: string) => items.current.get(dealId)?.focus();
+  // The button of the question may be gone when it closes: the focus goes to the deal.
+  const itemRef = (dealId: string) => ({
+    get current() {
+      return items.current.get(dealId) ?? null;
+    },
+  });
 
   const list = (group: SettledDeal[]) => (
     <Card className="py-0">
@@ -83,7 +90,7 @@ function Deals({ departureId, deals }: { departureId: string; deals: SettledDeal
               {deal.customer_name && <p>{deal.customer_name}</p>}
             </div>
             <Situation deal={deal} />
-            <Commission departureId={departureId} deal={deal} onAnswered={() => focusItem(deal.deal_id)} />
+            <Commission departureId={departureId} deal={deal} itemRef={itemRef(deal.deal_id)} />
             <Contest
               deal={deal}
               onContest={(button) => {
@@ -188,10 +195,13 @@ function Situation({ deal: { hold, contestable } }: { deal: SettledDeal }) {
   );
 }
 
-function Commission({ departureId, deal, onAnswered }: { departureId: string; deal: SettledDeal; onAnswered: () => void }) {
+type CommissionProps = { departureId: string; deal: SettledDeal; itemRef: React.RefObject<HTMLElement | null> };
+
+function Commission({ departureId, deal, itemRef }: CommissionProps) {
   const { answerCommission, reload } = useMyDepartureWrites(departureId);
   const [failure, setFailure] = useState<Error>();
   const [isPending, setPending] = useState(false);
+  const waitForAnswer = useFocusWhenAnswered(Boolean(deal.commission?.answer), itemRef);
   const { commission } = deal;
   if (!commission) {
     if (!deal.takes_commission) return null;
@@ -208,12 +218,13 @@ function Commission({ departureId, deal, onAnswered }: { departureId: string; de
     if (isPending) return;
     setPending(true);
     setFailure(undefined);
+    waitForAnswer(true);
     try {
       await answerCommission(deal.deal_id, { commission_id: id, answer: choice });
       await reload();
       toast.success("Resposta enviada.");
-      onAnswered();
     } catch (error) {
+      waitForAnswer(false);
       if (error instanceof ApiError && [404, 409].includes(error.status)) await reload();
       if (error instanceof Error) setFailure(error);
     }
@@ -233,7 +244,6 @@ function Commission({ departureId, deal, onAnswered }: { departureId: string; de
       {label}
     </Button>
   );
-  const headingRef = { current: null };
   return (
     <div className="space-y-3">
       {failure && <SaveFailure error={failure} staleText={failureText(failure)} />}
@@ -248,11 +258,11 @@ function Commission({ departureId, deal, onAnswered }: { departureId: string; de
             <ConfirmDialog
               trigger={button("Aceitar", "default")}
               title="Aceitar a comissão?"
-              description={`${commissionText(value)}, no negócio de ${nameOf(deal)}. O Imobflix só registra a resposta: não faz pagamento.`}
+              description={`No negócio de ${nameOf(deal)}: ${commissionText(value)}. O Imobflix só registra a resposta: não faz pagamento.`}
               confirmLabel="Aceitar"
               destructive={false}
               onConfirm={() => void send("accepted")}
-              headingRef={headingRef}
+              headingRef={itemRef}
             />
             <ConfirmDialog
               trigger={button("Não concordo", "outline")}
@@ -261,7 +271,7 @@ function Commission({ departureId, deal, onAnswered }: { departureId: string; de
               confirmLabel="Não concordo"
               destructive={false}
               onConfirm={() => void send("disagreed")}
-              headingRef={headingRef}
+              headingRef={itemRef}
             />
           </div>
         </>

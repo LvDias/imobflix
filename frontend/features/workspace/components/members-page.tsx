@@ -1,6 +1,7 @@
 "use client";
 
 import { Users } from "lucide-react";
+import Link from "next/link";
 import { useRef } from "react";
 import { Delayed } from "@/components/shared/delayed";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -73,6 +74,14 @@ export function MembersPage() {
           </>
         )}
       </PeopleSection>
+      {canManage && kind === "agency" && (
+        <Link
+          href="/configuracoes/membros/saidas"
+          className="inline-flex min-h-11 items-center text-sm text-primary underline md:min-h-0"
+        >
+          Quem saiu
+        </Link>
+      )}
       {canManage && <PendingInvitations isOwner={isOwner} membersHeadingRef={headingRef} />}
     </div>
   );

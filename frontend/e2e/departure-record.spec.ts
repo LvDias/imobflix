@@ -1,0 +1,92 @@
+import type { Page } from "@playwright/test";
+import type { components } from "../lib/api/schema";
+import { expectAccessible } from "./axe";
+import { asAgency, expect, test } from "./test";
+
+type Schemas = components["schemas"];
+
+const id = "0193e0a0-0000-7000-8000-0000000000a1";
+const longName = "Caio Teste de Sobrenome Bastante Comprido ".repeat(3).trim();
+const property = "Apartamento Exemplo ".repeat(8).trim();
+const held: Schemas["SettledDealDto"] = {
+  deal_id: "retido",
+  property_title: property,
+  customer_name: "Bia I.",
+  is_seen: true,
+  has_left: false,
+  takes_commission: true,
+  hold: { state: "in_progress", until: "2099-03-20", ended_on: null, reasons: ["proposal"] },
+  in_agency: { can_open: true, has_assignee: false },
+  commission: { id: "comissao", value: { amount_cents: 910_000 }, recorded_on: "2026-12-21", answer: null, answered_on: null },
+  contest: null,
+  contestable: null,
+};
+const lost: Schemas["SettledDealDto"] = {
+  ...held,
+  deal_id: "perdido",
+  takes_commission: false,
+  hold: null,
+  commission: null,
+  contestable: { reason: "lost", on: "2026-12-10" },
+};
+const contest = { contested_on: "2026-12-22", reason: "Eu levei a proposta. ".repeat(20), asked: null, answer: null, answered_on: null };
+const mine: Schemas["MyDepartureDto"] = {
+  id, agency_name: longName, left_on: "2026-12-20", was_removed: false, hold_days: 90, held_deals: 1, commissions_to_answer: 1, without_commission: 0,
+};
+const theirs: Schemas["MemberDepartureDto"] = {
+  id, member_name: longName, left_on: "2026-12-20", was_removed: true, ended_by_name: "Ana Exemplo", hold_days: 90, held_deals: 1, without_commission: 1, contests_to_answer: 1,
+};
+
+async function serve(page: Page) {
+  await asAgency(page);
+  const list = (data: unknown[]) => ({ data, meta: { page: 1, per_page: 20, total: data.length } });
+  await page.route("**/api/departures?*", (route) => route.fulfill({ json: list([mine]) }));
+  await page.route(`**/api/departures/${id}`, (route) => route.fulfill({ json: { data: mine, deals: [held, lost] } }));
+  await page.route("**/api/member-departures?*", (route) => route.fulfill({ json: list([theirs]) }));
+  await page.route(`**/api/member-departures/${id}`, (route) =>
+    route.fulfill({
+      json: {
+        data: theirs,
+        deals: [{ ...held, contest }, { ...lost, contest: { ...contest, reason: null, asked: { percentage: "2.5000" } } }],
+      },
+    }),
+  );
+}
+
+for (const width of [320, 360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test.describe(`${width}px ${colorScheme}`, () => {
+      test.beforeEach(async ({ page }) => {
+        await serve(page);
+        await page.setViewportSize({ width, height: 800 });
+        await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      });
+
+      test("the person reads their departure and contests a deal", async ({ page }) => {
+        await page.goto("/configuracoes/seguranca/saidas");
+        await expect(page.getByText("1 coisa esperando você")).toBeVisible();
+        await expectAccessible(page, width);
+        await page.getByRole("link", { name: /^Ver saída de/ }).click();
+        await page.getByRole("button", { name: "Comissão para responder: Bia I." }).click();
+        await expect(page.getByRole("region", { name: "Negócios retidos" }).getByRole("heading", { level: 3 })).toBeFocused();
+        await expectAccessible(page, width);
+        await page.getByRole("button", { name: /^Contestar e pedir comissão/ }).click();
+        await page.getByRole("radio", { name: "Porcentagem dos honorários" }).click();
+        await expect(page.getByLabel("Porcentagem", { exact: true })).toBeVisible();
+        await expectAccessible(page, width);
+      });
+
+      test("the agency reads who left and answers", async ({ page }) => {
+        await page.goto("/configuracoes/membros/saidas");
+        await expect(page.getByText("Contestação para responder")).toBeVisible();
+        await expectAccessible(page, width);
+        await page.getByRole("link", { name: /^Ver saída de/ }).click();
+        await expect(page.getByRole("region", { name: "Contestações" })).toContainText("O texto não foi guardado");
+        await expectAccessible(page, width);
+        await page.getByRole("button", { name: /^Alterar comissão/ }).click();
+        await expect(page.getByRole("dialog", { name: "Alterar comissão" })).toBeVisible();
+        await expectAccessible(page, width);
+      });
+    });
+  }
+}

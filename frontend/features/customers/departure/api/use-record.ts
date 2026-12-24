@@ -6,7 +6,7 @@ type Schemas = components["schemas"];
 
 export type SettledDeal = Schemas["SettledDealDto"];
 export type MyDeparture = Schemas["MyDepartureDto"];
-export type FeeBody = Schemas["FeeBody"];
+export type MemberDeparture = Schemas["MemberDepartureDto"];
 
 export const departuresPerPage = 20;
 const recordKey = ["customers", "departure-record"];
@@ -40,7 +40,36 @@ export function useMyDeparture(id: string) {
   });
 }
 
-// Every answer is asked with the network at hand: none is kept to go out later.
+export function useMemberDepartures(page: number, enabled: boolean) {
+  return useQuery({
+    queryKey: [...recordKey, "members", "list", page],
+    enabled,
+    queryFn: ({ signal }) =>
+      whole(api.GET("/api/member-departures", { params: { query: { page, per_page: departuresPerPage } }, signal })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useMemberDeparture(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...recordKey, "members", "one", id],
+    enabled,
+    queryFn: ({ signal }) => whole(api.GET("/api/member-departures/{id}", { params: { path: { id } }, signal })),
+  });
+}
+
+export function useMemberDepartureWrites(id: string) {
+  const queryClient = useQueryClient();
+  const path = (deal_id: string) => ({ params: { path: { id, deal_id } } });
+  return {
+    reload: () => queryClient.invalidateQueries({ queryKey: [...recordKey, "members"] }),
+    recordCommission: (dealId: string, body: Schemas["RecordCommissionBody"]) =>
+      done(api.POST("/api/member-departures/{id}/deals/{deal_id}/commission", { ...path(dealId), body })),
+    answerContest: (dealId: string, body: Schemas["AnswerContestBody"]) =>
+      done(api.POST("/api/member-departures/{id}/deals/{deal_id}/contest-answer", { ...path(dealId), body })),
+  };
+}
+
 export function useMyDepartureWrites(id: string) {
   const queryClient = useQueryClient();
   const path = (deal_id: string) => ({ params: { path: { id, deal_id } } });

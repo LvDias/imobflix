@@ -270,5 +270,20 @@ Turned off: without a hold nothing changes. Rules in `../../conventions/customer
 - **What leaves changes in a read** with the sheet or the question of "Liberar" open: the same warning, focus and new click. The question closes.
 - **Somebody of the broker who is not in the deal** (`hold.leaves_outside_deal`): "um cliente do corretor que não está neste negócio", after the names or alone. They may never have been in it.
 - **A customer leaves:** as in anonymizing, the document is replaced, with the notice in the new page, and the other tabs are told by the ids of the customers and of the deal. Known limit: the API does not say the id of who is not in the deal, so another tab that shows only that person keeps them until it is read again.
+- **Known limits of forgetting:** the other tabs are told only in the same browser. A colleague on another computer, and any page when the daily routine ends the hold, lose the data at the next read. When the answer is lost (network or 5xx) after the server saved, the page is not replaced, and the data goes at the next read.
 - **After the deal leaves:** back to the list. A deal that stays keeps its page, also when a customer was delivered.
 - **Refused (409):** the text of the API, where the action was. "Novo negócio" stays, and says why it was refused.
+
+## The record of a departure
+
+Rules in `../../conventions/customers-ownership.md`, "The record of a departure". Nothing here moves money.
+
+- **The person:** `/configuracoes/seguranca/saidas` and `/{id}`, also without an active account. Segurança has the card "Suas saídas" only for who left an agency, or when that read fails.
+  - Order: "Esperando você" (commissions to answer, each takes the focus to its deal), "Negócios retidos", the deals the agency ended in the 30 days before, the commission of the others.
+  - "Aceitar" and "Não concordo" ask first. A contest needs a reason (up to 500) and is sent once per deal; of an ended deal it also asks for a commission, in reais or as a share of the fee.
+  - Never why a hold ended, nor by whom. A deal they could not open has no property.
+- **The agency:** `/configuracoes/membros/saidas` and `/{id}`, for `customer:manage`, from "Quem saiu" in Membros. Each deal is in one group: held, contested, in progress, left with the broker. "Alterar comissão" goes away after one is accepted.
+  - "Liberar" is in the page of the deal, which has what the confirmation needs; here there is a link to it.
+- **Refused (409):** the text of the API with the focus, and the page is read again. In a sheet, what was typed stays.
+- **No reason:** "O texto não foi guardado, porque os dados de um cliente deste negócio foram apagados.", to both.
+- **Not here yet:** the block of Início, customers on the way, what went and what stayed, requests of customers, and the version of the accepted rule, which the API does not bring.
