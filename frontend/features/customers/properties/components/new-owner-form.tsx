@@ -3,6 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
+import { toast } from "sonner";
 import type { z } from "zod";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { useAfterRedraw } from "@/components/shared/focus-next";
@@ -27,6 +28,8 @@ export function NewOwnerForm({
   registered,
   onRegistered,
   onAdd,
+  landingOf,
+  onSaved,
   ...props
 }: Omit<PropertyFormProps<unknown>, "start"> & {
   ownerIds: string[];
@@ -34,10 +37,12 @@ export function NewOwnerForm({
   registered: Customer | null;
   onRegistered: (customer: Customer) => void;
   onAdd: (contactId: string) => Promise<void>;
+  landingOf: (contactId: string) => HTMLElement | null;
 }) {
   const canRegister = useCurrentUser().data?.workspace?.permissions.includes("customer:write");
   const formRef = useRef<HTMLFormElement>(null);
   const confirmedNew = useRef(false);
+  const added = useRef("");
   const afterRedraw = useAfterRedraw();
   const [start] = useState(registered);
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
@@ -71,18 +76,34 @@ export function NewOwnerForm({
       formRef={formRef}
       fieldNames={{ contact_ids: "contact" }}
       notice="Proprietário adicionado."
+      onSaved={() => onSaved(() => landingOf(added.current))}
       before={async ({ contact, name, whatsapp }) =>
         contact !== null || confirmedNew.current || (await isNew({ name, whatsapp }))
       }
-      save={async ({ contact, name, whatsapp, source }) => {
+      save={async ({ contact, name, whatsapp, source }, isLeaving) => {
         let customer = contact;
+        const isOpen = () => Boolean(formRef.current);
+        const isNewHere = !contact || contact.id === registered?.id;
+        const tellWhereItIs = (name: string) => toast.info(`O cadastro de ${name} ficou em Clientes, mas não entrou neste imóvel.`);
         if (!customer) {
           const { id } = await registerOwner({ name, whatsapp, source: source || null });
           customer = { id, name };
-          choose({ contact: customer, registering: false });
-          onRegistered(customer);
+          if (isOpen()) {
+            choose({ contact: customer, registering: false });
+            onRegistered(customer);
+          }
+          if (isLeaving()) {
+            tellWhereItIs(name);
+            return false;
+          }
         }
-        await onAdd(customer.id);
+        added.current = customer.id;
+        try {
+          await onAdd(customer.id);
+        } catch (error) {
+          if (isNewHere && !isOpen()) tellWhereItIs(customer.name);
+          throw error;
+        }
       }}
     >
       <p className="text-sm text-muted-foreground">O proprietário entra em Clientes. Isso não cria um negócio.</p>
@@ -92,6 +113,11 @@ export function NewOwnerForm({
             Cliente
             <span className="block text-base font-semibold wrap-anywhere">{contact.name}</span>
           </p>
+          {contact.id === registered?.id && (
+            <p className="text-sm text-muted-foreground">
+              Este cadastro já está em Clientes. Falta salvar para entrar neste imóvel.
+            </p>
+          )}
           {errors.contact && <FieldProblem>{errors.contact.message}</FieldProblem>}
           <Button
             variant="outline"

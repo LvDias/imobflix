@@ -400,6 +400,9 @@ async function fillAccount(context: BrowserContext, mark: string): Promise<Accou
       }),
     }),
   };
+  if (ids.properties) {
+    await send(context, "PUT", `/properties/${ids.properties}/owners`, { version: 1, contact_ids: [contact] });
+  }
   await send(context, "POST", `/deals/${deal}/checklist`, { text: `Item ${mark}` });
   const book = await createBook(context, `Livro ${mark}`, "business");
   const personal = await createBook(context, `Pessoal ${mark}`, "personal");
@@ -439,7 +442,7 @@ function readings({ ids, book, personal }: Account) {
     if (!("get" in methods) || ofThePerson.test(template)) return [];
     // The entry of the account was not paid with a card, so it has no invoice.
     const known = !template.endsWith("/invoice") && Object.entries(ids).find(([kind]) => template.includes(`/${kind}/{id}`));
-    const path = template.replace("/api", "").replace("{book_id}", book).replace("{id}", known ? known[1] : "{id}");
+    const path = template.replace("/api", "").replace("{book_id}", book).replace("{contact_id}", ids.contacts).replace("{id}", known ? known[1] : "{id}");
     if (path.includes("{")) {
       missing.push(template);
       return [];

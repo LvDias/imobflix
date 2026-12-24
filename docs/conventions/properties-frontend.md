@@ -25,7 +25,9 @@ One component per section, in `record/components`. `property-page.tsx` lists the
   ];
   ```
 
-  `Content` is a client component. It gets `{ id, title, property }`, where `property` is `components["schemas"]["PropertyDto"]`, and draws its own `RecordSection` with that `id`, which "Ir para" uses. With a section in `place: "side"` the page gets its second column from `lg` on. Without `permission` of the reader the section is neither drawn nor listed.
+  `Content` is a client component. It gets `{ id, title, property, onMissing }`, where `property` is `components["schemas"]["PropertyDto"]`, and draws its own `RecordSection` with that `id`, which "Ir para" uses. With a section in `place: "side"` the page gets its second column from `lg` on. Without `permission` of the reader the section is neither drawn nor listed.
+
+  With `missing: { label, before }` it also has an item in "Falta preencher", which the API does not know: the section calls `onMissing(id, solve)` while something is missing, where `solve` leads to it, and `onMissing(id, null)` when it is not. It says nothing while it loads or after a failure.
 - **A section of properties itself** (photos, for example) enters `sections` and `main` in `property-page.tsx`.
 - **What changed the property outside a section** (owners, photos) invalidates `["properties", "record", id]`: the record, "Falta preencher" and the history come again.
 

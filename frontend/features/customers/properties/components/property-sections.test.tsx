@@ -1,9 +1,9 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { useState } from "react";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { server } from "@/test/server";
@@ -30,11 +30,11 @@ let masked: string | null;
 let sent: { path: string; body: unknown }[];
 let matches: { people: object[]; properties: PropertyMatch[] };
 
-function Page() {
+function Page({ onMissing }: { onMissing?: (id: string, solve: (() => void) | null) => void }) {
   const [seen, setSeen] = useState(3);
   return (
     <>
-      <OwnersSection id="proprietarios" title="Proprietários" property={{ id: "imovel", version: seen }} />
+      <OwnersSection id="proprietarios" title="Proprietários" property={{ id: "imovel", version: seen }} onMissing={onMissing} />
       <RegistryNumberSection id="matricula" title="Matrícula" property={{ id: "imovel", version: seen }} />
       <button onClick={() => setSeen(version)}>Atualizar a página</button>
       <Toaster />
@@ -46,6 +46,36 @@ const open = (permissions = broker) =>
   renderSignedIn(<Page />, permissions, "individual", true);
 const section = (name: string) => screen.findByRole("region", { name });
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+// Holds the answer of a request until it is released.
+function hold(method: "get" | "post" | "put", path: string, answer: () => Response) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const asked = vi.fn();
+  const answered = vi.fn();
+  server.use(
+    http[method](path, async ({ request }) => {
+      const body = await request.clone().text();
+      sent.push({ path: `${request.method} ${new URL(request.url).pathname}`, body: body ? JSON.parse(body) : null });
+      asked();
+      await held;
+      answered();
+      return answer();
+    }),
+  );
+  return {
+    asked: () => waitFor(() => expect(asked).toHaveBeenCalled()),
+    async release() {
+      release();
+      await waitFor(() => expect(answered).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    },
+  };
+}
+const discard = async () => {
+  await press("Cancelar");
+  await press("Descartar");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+};
 const bodyOf = (path: string) => sent.filter((one) => one.path === path).map(({ body }) => body);
 
 afterEach(() => {
@@ -169,6 +199,98 @@ describe("owners", () => {
     expect(bodyOf("PUT /api/properties/imovel/owners").at(-1)).toEqual({ version: 7, contact_ids: ["caio", "nova"] });
   });
 
+  it("registers nobody when the sheet was discarded during the search for a repeated one", async () => {
+    const search = hold("post", "*/api/contacts/matches", () => HttpResponse.json({ data: [] }));
+    open();
+    await press("Adicionar proprietário");
+    await fillNew();
+    await press("Salvar");
+    await search.asked();
+    await discard();
+    await search.release();
+    expect(sent.map(({ path }) => path)).toEqual(["POST /api/contacts/matches"]);
+  });
+
+  it.each([
+    ["was discarded", true],
+    ["asks whether to discard", false],
+  ])("does not add the new customer when the sheet %s during the registration, and says where they are", async (_, discards) => {
+    const registration = hold("post", "*/api/contacts", () =>
+      HttpResponse.json({ data: { id: "nova", version: 1 } }, { status: 201 }),
+    );
+    open();
+    await press("Adicionar proprietário");
+    await fillNew();
+    await press("Salvar");
+    await registration.asked();
+    if (discards) await discard();
+    else await press("Cancelar");
+    await registration.release();
+    expect(
+      await screen.findByText("O cadastro de Nova Pessoa ficou em Clientes, mas não entrou neste imóvel."),
+    ).toBeInTheDocument();
+    expect(bodyOf("PUT /api/properties/imovel/owners")).toEqual([]);
+    if (discards) return;
+    await press("Continuar editando");
+    expect(screen.getByText(/^Este cadastro já está em Clientes/)).toBeInTheDocument();
+    await press("Salvar");
+    expect(await screen.findByText("Proprietário adicionado.")).toBeInTheDocument();
+    expect(bodyOf("POST /api/contacts")).toHaveLength(1);
+    expect(bodyOf("PUT /api/properties/imovel/owners")).toEqual([{ version: 3, contact_ids: ["bia", "nova"] }]);
+  });
+
+  it("says where the new customer is when the link fails after the sheet was discarded", async () => {
+    const link = hold("put", "*/api/properties/imovel/owners", () => refuse(409, "Mudou", null, "conflict"));
+    open();
+    await press("Adicionar proprietário");
+    await fillNew();
+    await press("Salvar");
+    await link.asked();
+    await discard();
+    await link.release();
+    expect(await screen.findByText(/^O cadastro de Nova Pessoa ficou em Clientes/)).toBeInTheDocument();
+    expect(screen.getByText(/falhou depois que você fechou/)).toBeInTheDocument();
+  });
+
+  it("does not close the sheet that was opened again when a late save ends", async () => {
+    const link = hold("put", "*/api/properties/imovel/owners", () =>
+      HttpResponse.json({ data: { property_version: 4, owners: [bia, caio] } }),
+    );
+    open();
+    await press("Adicionar proprietário");
+    await search("Caio");
+    await press(/Caio Exemplo/);
+    await press("Salvar");
+    await link.asked();
+    await discard();
+    await press("Adicionar proprietário");
+    await link.release();
+    expect(await screen.findByText("Proprietário adicionado.")).toBeInTheDocument();
+    expect(await sheet()).toBeInTheDocument();
+    await press("Cancelar");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Adicionar proprietário" })).toHaveFocus());
+  });
+
+  it("takes one out only once, and says that it is saving", async () => {
+    owners = [bia, caio];
+    const removal = hold("put", "*/api/properties/imovel/owners", () => {
+      owners = [caio];
+      version = 4;
+      return HttpResponse.json({ data: { property_version: version, owners } });
+    });
+    open();
+    await press("Tirar deste imóvel: Bia Inventada");
+    await press("Tirar");
+    await removal.asked();
+    await press("Tirando…: Bia Inventada");
+    await press("Tirar deste imóvel: Caio Exemplo");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    await removal.release();
+    expect(await screen.findByText("Proprietário removido do imóvel.")).toBeInTheDocument();
+    expect(bodyOf("PUT /api/properties/imovel/owners")).toEqual([{ version: 3, contact_ids: ["caio"] }]);
+    expect(screen.getByRole("button", { name: "Tirar deste imóvel: Caio Exemplo" })).toHaveAttribute("aria-disabled", "false");
+  });
+
   it("takes one out after asking, and the focus goes to the next one or to the title", async () => {
     owners = [bia, caio];
     open();
@@ -199,6 +321,55 @@ describe("owners", () => {
     expect(await screen.findByText(/^Sua alteração não foi salva/)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("link", { name: "Caio Exemplo" })).not.toBeInTheDocument());
     expect(screen.getByRole("link", { name: "Bia Inventada" })).toBeInTheDocument();
+  });
+
+  describe("when the property has none", () => {
+    const onMissing = vi.fn<(id: string, solve: (() => void) | null) => void>();
+    const show = (permissions = broker) =>
+      renderSignedIn(<Page onMissing={onMissing} />, permissions, "individual", true);
+
+    beforeEach(() => {
+      onMissing.mockReset();
+      owners = [];
+    });
+
+    it("says so, leads to the button that adds one, and takes it back when there is one", async () => {
+      show();
+      await screen.findByText("Nenhum proprietário informado.");
+      expect(onMissing).toHaveBeenCalledExactlyOnceWith("proprietarios", expect.any(Function));
+      act(() => onMissing.mock.calls[0]![1]!());
+      expect(screen.getByRole("button", { name: "Adicionar proprietário" })).toHaveFocus();
+      await press("Adicionar proprietário");
+      await search("Caio");
+      await press(/Caio Exemplo/);
+      await press("Salvar");
+      await screen.findByText("Proprietário adicionado.");
+      expect(onMissing).toHaveBeenLastCalledWith("proprietarios", null);
+    });
+
+    it("says nothing with an owner", async () => {
+      owners = [bia];
+      show();
+      await screen.findByRole("link", { name: "Bia Inventada" });
+      expect(onMissing).not.toHaveBeenCalled();
+    });
+
+    it("says nothing while the list loads, nor when it fails", async () => {
+      const list = hold("get", "*/api/properties/imovel/owners", () => refuse(500));
+      show();
+      await list.asked();
+      expect(onMissing).not.toHaveBeenCalled();
+      await list.release();
+      await screen.findByText("Não foi possível carregar os proprietários.");
+      expect(onMissing).not.toHaveBeenCalled();
+    });
+
+    it.each(["customer:read", "property:write"])("says nothing without %s", async (permission) => {
+      show(without(permission));
+      await screen.findByText("terminado em 45");
+      if (permission === "property:write") await screen.findByText("Nenhum proprietário informado.");
+      expect(onMissing).not.toHaveBeenCalled();
+    });
   });
 
   it("stops at ten", async () => {
@@ -259,6 +430,19 @@ describe("the registry number", () => {
     await waitFor(() =>
       expect(bodyOf("PUT /api/properties/imovel/registry-number")).toEqual([{ version: 3, registry_number: "12.3990" }]),
     );
+  });
+
+  it("saves nothing when the sheet was discarded during the search for the same number", async () => {
+    const search = hold("post", "*/api/properties/matches/registry-number", () => HttpResponse.json({ data: [] }));
+    open();
+    await press("Alterar Número da matrícula");
+    await userEvent.type(await field(), "12.399");
+    await press("Salvar");
+    await search.asked();
+    await discard();
+    expect(screen.getByRole("button", { name: "Alterar Número da matrícula" })).toHaveFocus();
+    await search.release();
+    expect(bodyOf("PUT /api/properties/imovel/registry-number")).toEqual([]);
   });
 
   it("offers to inform it when there is none", async () => {

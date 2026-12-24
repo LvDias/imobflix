@@ -4,7 +4,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { PropertySummary } from "../../shared/api/use-properties";
 import { PriceText } from "../../shared/components/price-text";
-import { mainFeatures } from "../../shared/format";
+import { formatPlace, mainFeatures } from "../../shared/format";
 import { statuses } from "../../shared/options";
 
 export function PropertyList({ properties }: { properties: PropertySummary[] }) {
@@ -67,7 +67,7 @@ export function PropertyList({ properties }: { properties: PropertySummary[] }) 
                   <span className="line-clamp-2 wrap-anywhere">{property.title}</span>
                 </Link>
                 <p className="line-clamp-2 text-sm wrap-anywhere">
-                  {property.district}, {property.city}
+                  {formatPlace(property)}
                 </p>
                 <PriceText property={property} />
                 {features && <p className="text-sm tabular-nums">{features}</p>}
