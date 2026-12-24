@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use aws_sdk_s3::Client;
+use aws_sdk_s3::config::timeout::TimeoutConfig;
 use aws_sdk_s3::config::{BehaviorVersion, Credentials, Region, RequestChecksumCalculation};
 use aws_sdk_s3::operation::get_object::GetObjectError;
 use aws_sdk_s3::presigning::PresigningConfig;
@@ -13,6 +14,9 @@ use uuid::Uuid;
 use crate::UseCaseError;
 
 const MAX_URL_EXPIRY: Duration = Duration::from_secs(15 * 60);
+/// Until the answer starts, with the retries: the SDK has no limit of its own for S3. A body that stops
+/// halfway is ended by its protection against stalled streams. Shorter than the 60 s of Caddy.
+const OPERATION_TIMEOUT: Duration = Duration::from_secs(45);
 
 #[async_trait]
 pub trait Storage: Send + Sync {
@@ -62,6 +66,11 @@ impl S3Storage {
                 "env",
             ))
             .force_path_style(true)
+            .timeout_config(
+                TimeoutConfig::builder()
+                    .operation_timeout(OPERATION_TIMEOUT)
+                    .build(),
+            )
             .request_checksum_calculation(RequestChecksumCalculation::WhenRequired)
             .build();
         Self {

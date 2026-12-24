@@ -158,29 +158,51 @@ pub fn departure_waits(
     }
 }
 
-/// What follows a departure.
+/// What delivers the customers to who left.
+pub struct PackageRoutines(Option<(ExpireHoldsUseCase, CopyDeparturesUseCase, ArriveUseCase)>);
+
+/// With `is_on` false no customer is copied, arrives or leaves a hold by its term. After a restore, who
+/// was erased since the copy would go again.
+pub fn package_routines(context: &CustomersContext, is_on: bool) -> PackageRoutines {
+    PackageRoutines(is_on.then(|| {
+        (
+            departure_holds(context),
+            departure_copies(context),
+            departure_arrivals(context),
+        )
+    }))
+}
+
+impl PackageRoutines {
+    /// One that fails does not stop the others.
+    pub async fn handle(&self, now: OffsetDateTime) {
+        let Some((holds, copies, arrivals)) = &self.0 else {
+            return;
+        };
+        if let Err(error) = holds.handle(now).await {
+            tracing::error!(%error, "holds were not ended, will run again");
+        }
+        if let Err(error) = copies.handle(now).await {
+            tracing::error!(%error, "who left was not copied, will run again");
+        }
+        if let Err(error) = arrivals.handle(now).await {
+            tracing::error!(%error, "nobody arrived, will run again");
+        }
+    }
+}
+
+/// The notices and the requests of the customers, which have a term.
 pub struct DepartureRoutines {
-    packages: Option<(ExpireHoldsUseCase, CopyDeparturesUseCase, ArriveUseCase)>,
     notices: TellWhoLeftUseCase,
     requests: SettleCustomerRequestsUseCase,
     broker_requests: BrokerRequestUseCase,
 }
 
-/// Without `delivers_packages` no customer is copied, arrives or leaves a hold by its term. After a restore,
-/// who was erased since the copy would go again.
 pub fn departure_routines(
     context: &CustomersContext,
     mailer: Arc<dyn WaitingMailer>,
-    delivers_packages: bool,
 ) -> DepartureRoutines {
     DepartureRoutines {
-        packages: delivers_packages.then(|| {
-            (
-                departure_holds(context),
-                departure_copies(context),
-                departure_arrivals(context),
-            )
-        }),
         notices: departure_notices(context, mailer.clone()),
         requests: departure_requests(context, mailer),
         broker_requests: broker_requests(context),
@@ -190,17 +212,6 @@ pub fn departure_routines(
 impl DepartureRoutines {
     /// One that fails does not stop the others.
     pub async fn handle(&self, now: OffsetDateTime) {
-        if let Some((holds, copies, arrivals)) = &self.packages {
-            if let Err(error) = holds.handle(now).await {
-                tracing::error!(%error, "holds were not ended, will run again");
-            }
-            if let Err(error) = copies.handle(now).await {
-                tracing::error!(%error, "who left was not copied, will run again");
-            }
-            if let Err(error) = arrivals.handle(now).await {
-                tracing::error!(%error, "nobody arrived, will run again");
-            }
-        }
         if let Err(error) = self.notices.handle(now).await {
             tracing::error!(%error, "who left was not told, will run again");
         }
@@ -213,12 +224,17 @@ impl DepartureRoutines {
     }
 }
 
-pub async fn follow_departures(
-    context: CustomersContext,
-    mailer: Arc<dyn WaitingMailer>,
-    delivers_packages: bool,
-) {
-    let routines = departure_routines(&context, mailer, delivers_packages);
+/// A task of its own: many files, or a storage that does not answer, never hold `follow_departures`.
+pub async fn deliver_packages(context: CustomersContext, is_on: bool) {
+    let routines = package_routines(&context, is_on);
+    loop {
+        routines.handle(clock::now()).await;
+        sleep(DEPARTURE_INTERVAL).await;
+    }
+}
+
+pub async fn follow_departures(context: CustomersContext, mailer: Arc<dyn WaitingMailer>) {
+    let routines = departure_routines(&context, mailer);
     loop {
         routines.handle(clock::now()).await;
         sleep(DEPARTURE_INTERVAL).await;

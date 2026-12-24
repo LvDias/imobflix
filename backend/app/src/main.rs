@@ -140,10 +140,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
         customers.clone(),
         Arc::new(owner_notice_mailer),
     ));
+    tokio::spawn(customers::deliver_packages(
+        customers.clone(),
+        config.departure_packages_enabled,
+    ));
     tokio::spawn(customers::follow_departures(
         customers.clone(),
         Arc::new(waiting_mailer),
-        config.departure_packages_enabled,
     ));
     let finance = FinanceContext::new(pool.clone(), Arc::new(AuthFinanceMembers(auth.clone())));
     tokio::spawn(finance::clean_up(finance.clone()));

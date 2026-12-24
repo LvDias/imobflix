@@ -1205,7 +1205,7 @@
             }
           },
           "409": {
-            "description": "refused, with the message to show: already answered, or a removed customer, erased in the list of the removed ones",
+            "description": "refused, with the message to show: already answered, or a removed customer, erased in the list of the removed ones. conflict: the hold started or ended since the page was read (saw_held); nothing was erased nor answered, and the page reads it again",
             "content": {
               "application/json": {
                 "schema": {
@@ -1215,7 +1215,7 @@
             }
           },
           "422": {
-            "description": "Field answer, reason or current_password",
+            "description": "Field answer, reason, current_password or saw_held",
             "content": {
               "application/json": {
                 "schema": {
@@ -21460,6 +21460,13 @@
             ],
             "description": "Required to refuse.",
             "maxLength": 500
+          },
+          "saw_held": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Required when done erases: whether the page showed place held, where everything is erased."
           }
         }
       },

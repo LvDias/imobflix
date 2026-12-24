@@ -21,7 +21,10 @@ pub struct SettleCustomerRequestsUseCase {
 
 impl SettleCustomerRequestsUseCase {
     pub async fn handle(&self, now: OffsetDateTime) -> Result<(), UseCaseError> {
-        self.tell(now).await?;
+        // The terms do not wait for the e-mails.
+        if let Err(error) = self.tell(now).await {
+            tracing::error!(%error, "who left was not told of the requests of customers, will retry");
+        }
         for due in self.requests.due(clock::business_date(now)).await? {
             let request_id = due.request_id;
             match self.requests.settle(due, now).await {

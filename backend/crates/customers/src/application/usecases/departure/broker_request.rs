@@ -129,14 +129,20 @@ impl BrokerRequestUseCase {
                     .ok_or_else(|| UseCaseError::validation("reason", "Escreva o motivo."))?;
                 BrokerRequestAnswer::Refused { reason }
             }
-            BrokerRequestAnswer::Done => {
+            BrokerRequestAnswer::Done { saw_held } => {
                 if kind == CustomerRequestKind::Erasure {
+                    if saw_held.is_none() {
+                        return Err(UseCaseError::validation(
+                            "saw_held",
+                            "Atualize a página para ver o que será apagado.",
+                        ));
+                    }
                     let password = request.current_password.unwrap_or_default();
                     self.passwords
                         .check(actor.user_id(), &password, &request.ip_subject)
                         .await?;
                 }
-                BrokerRequestAnswer::Done
+                BrokerRequestAnswer::Done { saw_held }
             }
         };
         let people = self.people_of(workspace_id).await?;
@@ -152,11 +158,8 @@ impl BrokerRequestUseCase {
 
     /// Reminds owner and admin, and takes from the agency the copies it could not lose when it said yes.
     pub async fn handle(&self, now: OffsetDateTime) -> Result<(), UseCaseError> {
-        for (request_id, workspace_id) in self.requests.to_remind(now).await? {
-            let people = self.people_of(workspace_id).await?;
-            if let Err(error) = self.requests.remind(request_id, &people, now).await {
-                tracing::error!(%request_id, %error, "nobody was reminded of a request of a customer, will retry");
-            }
+        if let Err(error) = self.remind(now).await {
+            tracing::error!(%error, "requests of customers were not reminded, will retry");
         }
         for due in self.requests.due().await? {
             let request_id = due.request_id;
@@ -169,6 +172,16 @@ impl BrokerRequestUseCase {
                 Err(error) => {
                     tracing::error!(%request_id, %error, "a confirmed request of a customer was not applied, will retry");
                 }
+            }
+        }
+        Ok(())
+    }
+
+    async fn remind(&self, now: OffsetDateTime) -> Result<(), UseCaseError> {
+        for (request_id, workspace_id) in self.requests.to_remind(now).await? {
+            let people = self.people_of(workspace_id).await?;
+            if let Err(error) = self.requests.remind(request_id, &people, now).await {
+                tracing::error!(%request_id, %error, "nobody was reminded of a request of a customer, will retry");
             }
         }
         Ok(())

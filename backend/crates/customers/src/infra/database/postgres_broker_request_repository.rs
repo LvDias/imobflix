@@ -454,9 +454,9 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
         let is_erasure = kind_from(&kind)? == CustomerRequestKind::Erasure;
         let mut storage_keys = Vec::new();
         let mut waits_for_copy = false;
-        let (step, reason) = match answer {
-            BrokerRequestAnswer::Refused { reason } => ("refused", Some(reason)),
-            BrokerRequestAnswer::Done => ("done", None),
+        let (step, reason, saw_held) = match answer {
+            BrokerRequestAnswer::Refused { reason } => ("refused", Some(reason), None),
+            BrokerRequestAnswer::Done { saw_held } => ("done", None, saw_held),
         };
         // Given to somebody else meanwhile, the customer is not of who asked any more.
         if step == "done" && is_erasure {
@@ -464,6 +464,10 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
             let (place, _, broker) = theirs.ok_or_else(|| {
                 refused("Este cliente não é mais de quem saiu. Recuse o pedido e apague na ficha, se for o caso.")
             })?;
+            // The hold ended, and the page said that everything would be erased.
+            if saw_held != Some(place == CustomerPlace::Held) {
+                return Err(UseCaseError::Conflict("customer request".into()));
+            }
             if place != CustomerPlace::Left {
                 let open = open_whole_request(&mut tx, departed).await?;
                 if place == CustomerPlace::Removed && open.is_none() {

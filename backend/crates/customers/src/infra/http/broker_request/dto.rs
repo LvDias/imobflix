@@ -128,12 +128,16 @@ pub struct AnswerBrokerRequestBody {
     reason: Option<String>,
     /// Required when done erases.
     current_password: Option<String>,
+    /// Required when done erases: whether the page showed place held, where everything is erased.
+    saw_held: Option<bool>,
 }
 
 impl AnswerBrokerRequestBody {
     pub fn into_parts(self) -> (BrokerRequestAnswer, Option<String>) {
         let answer = match self.answer {
-            BrokerRequestAnswerDto::Done => BrokerRequestAnswer::Done,
+            BrokerRequestAnswerDto::Done => BrokerRequestAnswer::Done {
+                saw_held: self.saw_held,
+            },
             BrokerRequestAnswerDto::Refused => BrokerRequestAnswer::Refused {
                 reason: self.reason.unwrap_or_default(),
             },

@@ -16,10 +16,10 @@ pub use infra::database::{
 };
 pub use infra::http::{ApiDoc, router};
 pub use infra::jobs::{
-    apply_erasures, broker_requests, clean_up, departure_arrivals, departure_copies,
-    departure_holds, departure_leftovers, departure_notices, departure_requests,
+    apply_erasures, broker_requests, clean_up, deliver_packages, departure_arrivals,
+    departure_copies, departure_holds, departure_leftovers, departure_notices, departure_requests,
     departure_routines, departure_waits, erasure_emails, erasures, follow_departures,
-    owner_notice_emails, send_owner_notices,
+    owner_notice_emails, package_routines, send_owner_notices,
 };
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {

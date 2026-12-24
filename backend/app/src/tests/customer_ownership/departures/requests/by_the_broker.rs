@@ -32,8 +32,12 @@ impl Asked {
         answer["data"].as_array().unwrap().clone()
     }
 
-    async fn decides(&self, body: Value) -> (u16, Value) {
+    /// Without `saw_held`, as a page that was just read.
+    async fn decides(&self, mut body: Value) -> (u16, Value) {
         let open = self.passed_on().await;
+        if body.get("saw_held").is_none() {
+            body["saw_held"] = json!(open[0]["place"] == "held");
+        }
         let uri = format!("{OF_THE_AGENCY}/{}/answer", open[0]["id"].as_str().unwrap());
         call(&self.router, &self.of_ana, "POST", &uri, body).await
     }
@@ -398,6 +402,42 @@ async fn held(pool: PgPool) -> Left {
         ..Before::default()
     };
     Left::begin(pool, before).await
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_yes_counts_only_for_what_the_page_said_would_be_erased(pool: PgPool) {
+    let left = held(pool).await;
+    let asked = &left.asked;
+    let bia = left.bia();
+    let answered = async |saw_held: Value| {
+        let mut body = yes();
+        body["saw_held"] = saw_held;
+        let (status, answer) = asked.decides(body).await;
+        assert_eq!(asked.passed_on().await.len(), 1, "still open: {answer}");
+        (status, answer["error"].clone())
+    };
+    asked.cancels(left.request).await;
+    let contact = left.contact.to_string();
+    assert_eq!(asked.passes_on(bia, &contact, erasure()).await, SENT);
+
+    let (status, error) = answered(Value::Null).await;
+    assert_eq!((status, &error["field"]), (422, &json!("saw_held")));
+    let (status, error) = answered(json!(false)).await;
+    assert_eq!((status, &error["code"]), (409, &json!("conflict")));
+    assert_eq!(asked.passed_on().await[0]["place"], "held");
+
+    let (status, answer) = left.release().await;
+    assert_eq!(status, 204, "{answer}");
+    asked.copy().await;
+    let (status, error) = answered(json!(true)).await;
+    assert_eq!((status, &error["code"]), (409, &json!("conflict")));
+    left.agency_settles(1).await;
+    asked.broker_requests(0).await;
+    assert_eq!(asked.passed_on().await[0]["place"], "left");
+    assert_eq!(asked.copies().await, "agency true, waits 1");
+
+    assert_eq!(asked.decides(yes()).await, SENT);
+    assert_eq!(asked.copies().await, "agency false, waits 1");
 }
 
 async fn agreed_before_the_hold_ends(pool: PgPool, was_contested: bool) {

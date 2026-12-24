@@ -146,8 +146,8 @@ async fn list_broker_requests(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Only owner and admin of an agency, on the web channel", body = ErrorBody),
         (status = 404, description = "Not a request of this account", body = ErrorBody),
-        (status = 409, description = "refused, with the message to show: already answered, or a removed customer, erased in the list of the removed ones", body = ErrorBody),
-        (status = 422, description = "Field answer, reason or current_password", body = ErrorBody),
+        (status = 409, description = "refused, with the message to show: already answered, or a removed customer, erased in the list of the removed ones. conflict: the hold started or ended since the page was read (saw_held); nothing was erased nor answered, and the page reads it again", body = ErrorBody),
+        (status = 422, description = "Field answer, reason, current_password or saw_held", body = ErrorBody),
         (status = 429, description = "Too many wrong passwords", body = ErrorBody),
     )
 )]

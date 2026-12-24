@@ -8,7 +8,9 @@ async fn run(asked: &Asked, is_on: bool) {
         web_url: "https://imobflix.example".into(),
         alert_email: Some(ALERTS.into()),
     };
-    let routines = customers::departure_routines(&asked.context, Arc::new(mailer), is_on);
+    let packages = customers::package_routines(&asked.context, is_on);
+    packages.handle(clock::now()).await;
+    let routines = customers::departure_routines(&asked.context, Arc::new(mailer));
     routines.handle(clock::now()).await;
 }
 
@@ -48,6 +50,24 @@ async fn turned_off_who_left_and_the_agency_are_still_told(pool: PgPool) {
     assert_eq!(text(&asked.pool, state).await, "0 0");
     run(&asked, false).await;
     assert_eq!(text(&asked.pool, state).await, "1 1");
+}
+
+/// The end of the holds, the notices and the e-mails of the requests fail in the database.
+#[sqlx::test(migrations = false)]
+async fn a_routine_that_fails_does_not_stop_the_others(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    asked.ask_to_erase(CPFS[0]).await;
+    assert_eq!(asked.copies().await, "agency true, waits 0");
+    for sql in [
+        "ALTER TABLE customers.departure_deals RENAME COLUMN held_until TO broken",
+        "ALTER TABLE customers.departures RENAME COLUMN told_at TO broken",
+        "ALTER TABLE customers.departure_requests RENAME COLUMN next_tell_at TO broken",
+    ] {
+        sqlx::query(sql).execute(&asked.pool).await.unwrap();
+    }
+    run(&asked, true).await;
+    assert_eq!(asked.emails.sent().len(), 0);
+    assert_eq!(asked.copies().await, "agency false, waits 1");
 }
 
 #[sqlx::test(migrations = false)]
