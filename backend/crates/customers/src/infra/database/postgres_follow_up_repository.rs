@@ -44,7 +44,7 @@ struct FollowUpRow {
     workspace_id: Uuid,
     contact_id: Uuid,
     deal_id: Option<Uuid>,
-    assignee_id: Uuid,
+    assignee_id: Option<Uuid>,
     action: String,
     due_on: Date,
     due_time: Option<Time>,
@@ -188,7 +188,7 @@ fn push_matching(query: &mut QueryBuilder<Postgres>, scope: Scope, filter: &Foll
         Some(FollowUpAssignee::NobodyOf { active, restricted }) => {
             let (users, members): (Vec<Uuid>, Vec<Uuid>) = restricted.iter().copied().unzip();
             query
-                .push(" AND (t.assignee_id <> ALL (")
+                .push(" AND (t.assignee_id IS NULL OR t.assignee_id <> ALL (")
                 .push_bind(active.clone())
                 .push(") OR EXISTS (SELECT 1 FROM unnest(")
                 .push_bind(users)
@@ -305,7 +305,7 @@ impl FollowUpRepository for PostgresFollowUpRepository {
             "UPDATE customers.follow_ups SET contact_id = $3, deal_id = $4, assignee_id = $5, \
              action = $6, due_on = $7, due_time = $8, updated_at = now() \
              WHERE workspace_id = $1 AND id = $2 AND completed_at IS NULL AND deleted_at IS NULL \
-             AND contact_id = $9 AND deal_id IS NOT DISTINCT FROM $10 AND assignee_id = $11",
+             AND contact_id = $9 AND deal_id IS NOT DISTINCT FROM $10 AND assignee_id IS NOT DISTINCT FROM $11",
         )
         .bind(workspace_id)
         .bind(after.id())

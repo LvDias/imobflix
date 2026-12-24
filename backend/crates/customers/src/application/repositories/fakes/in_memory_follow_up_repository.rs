@@ -40,8 +40,10 @@ fn matches(follow_up: &FollowUp, filter: &FollowUpFilter) -> bool {
     };
     let assignee = match &filter.assignee {
         None => true,
-        Some(FollowUpAssignee::User(id)) => data.assignee_id == *id,
-        Some(FollowUpAssignee::NobodyOf { active: ids, .. }) => !ids.contains(&data.assignee_id),
+        Some(FollowUpAssignee::User(id)) => data.assignee_id == Some(*id),
+        Some(FollowUpAssignee::NobodyOf { active: ids, .. }) => {
+            data.assignee_id.is_none_or(|id| !ids.contains(&id))
+        }
     };
     when && assignee
         && filter.contact_id.is_none_or(|id| data.contact_id == id)

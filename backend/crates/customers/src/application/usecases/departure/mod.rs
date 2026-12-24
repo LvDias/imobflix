@@ -105,7 +105,7 @@ impl Plan {
             .is_some_and(|contact_id| self.held.contains(&contact_id))
     }
 
-    /// The held customer the reader sees this deal leave with, now and not with the hold.
+    /// Deals of a held customer that leave now, while the customer waits. Only what the reader opens.
     fn waiting_deals_of(&self, contact_id: Uuid) -> impl Iterator<Item = &DepartureDeal> {
         self.seen_going_deals()
             .filter(move |deal| deal.main_contact_id == Some(contact_id))

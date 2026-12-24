@@ -149,7 +149,7 @@ mod tests {
         let request = UpdateFollowUpRequest { id, fields };
         let kept = use_case.handle(&writer, request).await.unwrap().data;
         assert_eq!(kept.assignee, None);
-        assert_eq!(kept.record.follow_up.data().assignee_id, left.user_id);
+        assert_eq!(kept.record.follow_up.data().assignee_id, Some(left.user_id));
 
         let saved = hand_to(&writer, orphan.id(), ana.id).await.unwrap().data;
         assert_eq!(saved.assignee, Some(ana.clone()));
