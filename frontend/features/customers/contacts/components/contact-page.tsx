@@ -1,12 +1,11 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { useBackToList } from "@/components/shared/back-to-list";
+import { BackLink } from "@/components/shared/back-link";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
@@ -40,7 +39,6 @@ export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions
   const queryClient = useQueryClient();
   const query = useContact(id);
   const inAgency = useIsInAgency();
-  const back = useBackToList("/clientes");
   const gone = query.error instanceof ApiError && query.error.status === 404;
   const anonymizedOn = (!gone && query.data?.anonymized_on) || undefined;
   const contact = gone || anonymizedOn ? undefined : query.data;
@@ -61,16 +59,7 @@ export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions
               : "Ele pode ter sido removido ou unido a outro cadastro."
             : anonymizedOn && `Os dados foram apagados a pedido, em ${formatDay(anonymizedOn)}.`
         }
-        before={
-          <Link
-            href="/clientes"
-            onClick={back.onClick}
-            className="inline-flex h-11 items-center gap-1 rounded-md text-sm text-primary underline md:h-auto"
-          >
-            <ArrowLeft className="size-4" aria-hidden />
-            Clientes
-          </Link>
-        }
+        before={<BackLink href="/clientes">Clientes</BackLink>}
         details={contact && <ContactTags profiles={contact.profiles} labels={contact.labels} />}
         actions={contact && <Actions contact={contact} />}
       />
