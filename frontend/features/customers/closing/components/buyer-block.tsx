@@ -24,8 +24,10 @@ import { LoadFailure } from "@/features/customers/shared/components/load-failure
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { ApiError } from "@/lib/api/client";
 import { findByDocument, useBuyer, useClosingWrites, type Contact, type Missing } from "../api/use-closing";
+import { useReadOnReturn } from "../api/use-read-on-return";
 import { buyerSchema, type BuyerValues } from "../schemas/closing";
 import { RefusedWhileEnding } from "./refused-while-ending";
+import { UnreadOnReturn } from "./unread-on-return";
 import { lateFailureText } from "./use-ending";
 
 export type BuyerHandle = { focus: () => void; check: () => Promise<void> };
@@ -59,6 +61,7 @@ export function BuyerBlock({
   const canSeeDocuments = useCanSeeDocuments();
   const query = useBuyer(contactId);
   const isRefused = Boolean(useRefusal(contactId, query));
+  const { isFresh } = useReadOnReturn(query.data, query.dataUpdatedAt);
   const [reloads, setReloads] = useState(0);
   const lock = useDocumentLock(query.data?.origin);
   const asksDocument = fields.includes("document");
@@ -114,6 +117,7 @@ export function BuyerBlock({
           key={reloads}
           ref={formRef}
           contact={contact}
+          reading={isFresh ? undefined : query}
           fields={fillable}
           onSaved={() => {
             setReloads((count) => count + 1);
@@ -139,13 +143,20 @@ function BuyerForm({
   fields,
   participantIds,
   contact,
+  reading,
   onSaved,
   onTyping,
   onTyped,
   onReplace,
   onReload,
   ref,
-}: BuyerProps & { contact: Contact; onReload: () => Promise<unknown>; ref: React.Ref<Pick<BuyerHandle, "check">> }) {
+}: BuyerProps & {
+  contact: Contact;
+  // The page came back and the customer was not read again yet.
+  reading: ReturnType<typeof useBuyer> | undefined;
+  onReload: () => Promise<unknown>;
+  ref: React.Ref<Pick<BuyerHandle, "check">>;
+}) {
   const [start] = useState(contact);
   const formRef = useRef<HTMLFormElement>(null);
   const { refresh, updateContact } = useClosingWrites(dealId);
@@ -185,7 +196,8 @@ function BuyerForm({
   const { isDirty, isSubmitting } = form.formState;
   const document = useWatch({ control: form.control, name: "document" });
   const taken = owner && owner.document === document ? owner : undefined;
-  const busy = isSubmitting || replacing;
+  const checking = reading?.isFetching ?? false;
+  const busy = isSubmitting || replacing || checking;
 
   useLayoutEffect(() => {
     onTyping(start.id, isDirty);
@@ -212,6 +224,7 @@ function BuyerForm({
   }
 
   const submit = () => form.handleSubmit(async (values) => {
+    if (reading) return void reading.refetch();
     setFailure(undefined);
     setUnsaved(false);
     try {
@@ -286,6 +299,15 @@ function BuyerForm({
           </>
         )}
         <AddressFields fields={shownParts} />
+        {reading && (
+          <UnreadOnReturn
+            query={reading}
+            onRetry={() => {
+              saveRef.current?.focus();
+              void reading.refetch();
+            }}
+          />
+        )}
         {unsaved && <FieldProblem id={unsavedId}>Salve os dados de {name} para fechar o negócio.</FieldProblem>}
         <Button
           ref={saveRef}
@@ -295,7 +317,7 @@ function BuyerForm({
           aria-disabled={busy}
           aria-describedby={unsaved ? unsavedId : undefined}
         >
-          {isSubmitting ? "Salvando…" : `Salvar dados de ${name}`}
+          {checking ? "Verificando…" : isSubmitting ? "Salvando…" : `Salvar dados de ${name}`}
         </Button>
       </form>
     </FormProvider>

@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { TriangleAlert } from "lucide-react";
-import { useContext, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Controller, FormProvider, useForm } from "react-hook-form";
@@ -28,11 +28,13 @@ import { ValueAndFee } from "@/features/customers/shared/components/value-and-fe
 import { calculatedFee, toFeeBody, toFeeValues } from "@/features/customers/shared/schemas/fee";
 import { useCurrentUser } from "@/lib/session";
 import { useClosingWrites, useDealToEnd, type Deal, type Missing, type Parties } from "../api/use-closing";
+import { useReadOnReturn } from "../api/use-read-on-return";
 import { closingSchema, requiredToClose, type ClosingValues } from "../schemas/closing";
 import type { EndingFormProps } from "./ending-sheet";
 import { OwnerNotice } from "./owner-notice";
 import { MissingToClose, type MissingHandle } from "./missing-to-close";
-import { changedByOthers, useEnding } from "./use-ending";
+import { ChangedOnReturn, UnreadOnReturn } from "./unread-on-return";
+import { changedByOthers, hasEnded, useEnding } from "./use-ending";
 
 const nothing: Missing = { deal: [], contacts: [] };
 
@@ -108,15 +110,32 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const { control, formState, getValues, register, reset, setError, setFocus, setValue } = form;
   const { dirtyFields, errors, isDirty, isSubmitting } = formState;
 
+  const startFrom = useCallback(
+    (deal: Deal) => {
+      version.current = deal.version;
+      const { saved, shown } = withTyped(deal, getValues(), dirtyFields);
+      reset(saved);
+      for (const name of Object.keys(saved) as (keyof ClosingValues)[]) {
+        if (shown[name] !== saved[name]) setValue(name, shown[name], { shouldDirty: true });
+      }
+    },
+    [dirtyFields, getValues, reset, setValue],
+  );
   useEffect(() => {
-    if (!loaded || version.current !== undefined) return;
-    version.current = loaded.version;
-    const { saved, shown } = withTyped(loaded, getValues(), dirtyFields);
-    reset(saved);
-    for (const name of Object.keys(saved) as (keyof ClosingValues)[]) {
-      if (shown[name] !== saved[name]) setValue(name, shown[name], { shouldDirty: true });
+    if (loaded && version.current === undefined) startFrom(loaded);
+  }, [loaded, startFrom]);
+
+  const { isFresh, changes: changesOnReturn } = useReadOnReturn(loaded, query.dataUpdatedAt, (now, before) => {
+    // What is being sent says by itself what came of it.
+    if (isSubmitting || version.current === undefined) return false;
+    if (hasEnded(now)) {
+      void onReload();
+      return false;
     }
-  }, [dirtyFields, getValues, loaded, reset, setValue]);
+    const hasNewVersion = now.version !== version.current;
+    if (hasNewVersion) startFrom(now);
+    return hasNewVersion || now.erasure_request_ids.some((request) => !before.erasure_request_ids.includes(request));
+  });
 
   const lackingCount = lacking.fields === undefined ? 0 : lacking.fields + countPeople(loaded?.missing ?? nothing);
   const sayLacking = (fields?: number) => setLacking(({ turn }) => ({ fields, turn: turn + 1 }));
@@ -185,6 +204,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const submit = () => form.handleSubmit(
     async (values) => {
       sayLacking();
+      if (loaded && !isFresh) return void query.refetch();
       if (!loaded || version.current === undefined) {
         missingRef.current?.focusFirst();
         return;
@@ -243,10 +263,11 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
 
   const focusConfirm = () => document.querySelector<HTMLElement>(`button[form="${formId}"]`)?.focus();
   // What the page knows about who is missing is out of date until the changed deal is read again.
-  const checking = changing || (!loaded && !query.isError);
+  const checking = changing || (!loaded && !query.isError) || (!isFresh && query.isFetching);
   return (
     <div ref={rootRef} className="space-y-6">
       {failure && <SaveFailure error={failure} staleText={changedByOthers} onReload={onReload} />}
+      <ChangedOnReturn changes={changesOnReturn} />
       {lackingCount > 0 && (
         <FormAlert key={lacking.turn}>
           {lackingCount === 1 ? "Falta 1 item para fechar." : `Faltam ${lackingCount} itens para fechar.`}
@@ -284,7 +305,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
         ref={missingRef}
         deal={loaded}
         refused={isRefused}
-        failed={query.isError}
+        failed={query.isError && (!loaded || isFresh)}
         retrying={query.isFetching}
         onRetry={() => query.refetch()}
         readMissing={missing}
@@ -338,6 +359,15 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
           </>
         )}
       </LeavingWarning>
+      {loaded && !isFresh && (
+        <UnreadOnReturn
+          query={query}
+          onRetry={() => {
+            focusConfirm();
+            void query.refetch();
+          }}
+        />
+      )}
       <p className="text-sm text-muted-foreground">
         O valor, os honorários e os participantes ficam bloqueados. Dá para reabrir depois, informando o motivo.
         {leaving && (leaving.many ? " Os clientes não voltam." : " O cliente não volta.")}

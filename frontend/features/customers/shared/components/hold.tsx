@@ -1,5 +1,5 @@
 import { Lock, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { useEffectEvent, useLayoutEffect, useState } from "react";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -61,6 +61,9 @@ export function useLeavingChanges(key: string | undefined) {
     setSeen(key);
     if (seen !== undefined) setChanges(changes + 1);
   }
+  // Whoever comes back to the page is told again only of what changed meanwhile.
+  const forget = useEffectEvent(() => setChanges(0));
+  useLayoutEffect(() => () => forget(), []);
   return { changes, say: () => setChanges((turn) => turn + 1) };
 }
 

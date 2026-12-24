@@ -5,7 +5,7 @@ import { useSheetPlace } from "@/components/shared/form-sheet";
 import { ApiError } from "@/lib/api/client";
 import { dealGone, forgetDelivered, type ErasureNotice } from "@/features/customers/shared/api/erasure";
 import type { components } from "@/lib/api/schema";
-import { useClosingWrites } from "../api/use-closing";
+import { useClosingWrites, type Deal } from "../api/use-closing";
 
 export const changedByOthers = "Este negócio foi alterado por outra pessoa.";
 
@@ -21,6 +21,9 @@ function lastWord(error: unknown, forbidden: string | undefined) {
   if (error.status === 403) return isTermsOutdated(error) ? undefined : forbidden;
   if (error.status === 409 && error.detail?.code === "refused") return error.detail.message;
 }
+
+export const hasEnded = ({ closed_on, loss_reason }: Pick<Deal, "closed_on" | "loss_reason">) =>
+  Boolean(closed_on || loss_reason);
 
 type Hold = components["schemas"]["DealHoldDto"] | null;
 type Finish = ExternalToast & { hasLeft?: boolean; hold?: Hold; link?: { label: string; href: string } };

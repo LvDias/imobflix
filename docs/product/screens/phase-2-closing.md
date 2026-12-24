@@ -71,4 +71,9 @@ Button "Reabrir negócio". Toast "Negócio reaberto.". The reason enters the his
 - Opening from a keyboard drop ends the drag first: "Solto em Fechado. Confirme os dados para concluir.". Focus goes to the title.
 - The two fee fields are linked by a description: "Preencha um; o outro é calculado.".
 - Enter in a field of section 2 saves that person, never the closing: each block is its own `<form>`, beside the main one and not inside it.
+- **Coming back to a page that the app left behind** with "Fechar negócio" open, or "Marcar como perdido" of a held deal: what was read and typed is there, and the button says "Verificando…" until the deal is read again. Data of who buys waits in the same way for the record of that person.
+  - Something changed: "Este negócio mudou enquanto você estava em outra página. Confira antes de continuar." (†, new text) with the focus, for another version or a new request to erase. When what leaves changed, the warning of phase 4. Only a new click sends, with the version just read. Fields that were not touched show the new values.
+  - It could not be read: "Não foi possível atualizar os dados. Tente de novo para poder enviar." (†, new text) with "Tentar novamente", or "Sem conexão. Dá para enviar quando a internet voltar." Nothing is sent before that.
+  - Somebody ended the deal meanwhile: the sheet closes, as in "Recarregar".
+  - Losing a deal that is not held does not read nor wait: it sends the version of the opening.
 - Closing the sheet returns focus to the card, or to the button that opened it.

@@ -766,4 +766,181 @@ test.describe("the page left behind", () => {
       await expect(sheet(page).getByRole("heading", { name: `Marcar negócio de ${name} como perdido` })).toBeFocused();
     }
   });
+
+  test.describe("what is read again before sending", () => {
+    const person = (contact_id: string, name: string) => ({ contact_id, name, role: "buyer" as const, whatsapp: "+5562999990000", is_main: contact_id === bia.contact_id });
+    const hold = { until: "2099-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: false, leaves_outside_deal: false, leaving_contact_ids: [bia.contact_id] };
+    const both = [person(bia.contact_id, bia.name), person(caio.contact_id, caio.name)];
+    const ready = { missing: { deal: [], contacts: [] }, parties: both, hold };
+    type Reading = Partial<Schemas["DealDto"]> | number | Promise<void>;
+
+    // After `leave`, each reading of the deal is the next of `readings`; the last one repeats.
+    async function openSheet(page: Page, ending: "close" | "lose", readings: Reading[], start: Partial<Schemas["DealDto"]> = ready) {
+      const { sent } = await serve(page, start);
+      let current: Partial<Schemas["DealDto"]> = start;
+      const state = { isAway: false, reads: 0 };
+      await page.route(`**/api/deals/${id}`, async (route) => {
+        state.reads += 1;
+        if (state.isAway) {
+          const next = readings.length > 1 ? readings.shift() : readings[0];
+          if (typeof next === "number") return route.fulfill({ status: next, json: { error: { code: "internal", message: "x", field: null } } });
+          if (next instanceof Promise) await next;
+          else current = { ...current, ...next };
+        }
+        return route.fulfill({ json: { data: { ...openDeal, ...current } } });
+      });
+      await open(page, `/negocios/${id}`, 1280);
+      if (ending === "close") {
+        await button(page, "Fechar negócio").click();
+        await sheet(page).getByLabel("Honorários em reais").fill("9100");
+      } else {
+        await button(page, "Mover para").click();
+        await sheet(page).getByRole("radio", { name: "Perdido", exact: true }).click();
+        await button(page, "Mover").click();
+        await sheet(page).getByRole("radio", { name: "Preço" }).click();
+      }
+      const send = sheet(page).getByRole("button", { name: ending === "close" ? "Fechar negócio" : "Marcar como perdido" });
+      await expect(send).toBeVisible();
+      return { sent, send, state };
+    }
+    async function leaveAndComeBack(page: Page, state: { isAway: boolean; reads: number }) {
+      await goTo(page, "/configuracoes/perfil");
+      Object.assign(state, { isAway: true, reads: 0 });
+      await page.goBack();
+      await expect(sheet(page)).toBeVisible();
+    }
+    const changedNotice = (page: Page) => sheet(page).getByText("Este negócio mudou enquanto você estava em outra página.");
+
+    for (const ending of ["close", "lose"] as const) {
+      test(`${ending}: waits for the new reading, and sends once`, async ({ page }) => {
+        const answer = Promise.withResolvers<void>();
+        const { sent, send, state } = await openSheet(page, ending, [answer.promise]);
+        await leaveAndComeBack(page, state);
+        const waiting = sheet(page).getByRole("button", { name: "Verificando…" });
+        await expect(waiting).toHaveAttribute("aria-disabled", "true");
+        await expect(sheet(page).getByText("Davi Teste").first()).toBeVisible();
+        await waiting.click({ force: true });
+        answer.resolve();
+        await expect(send).toBeVisible();
+        await expect(changedNotice(page)).toHaveCount(0);
+        expect(sent).toHaveLength(0);
+        await send.click();
+        await expect.poll(() => sent.length).toBe(1);
+        expect(sent[0]?.body).toMatchObject({ version: 1, confirms_customer_leaves: true });
+      });
+
+      test(`${ending}: another version is said, with the focus, and only a new click sends`, async ({ page }) => {
+        const { sent, send, state } = await openSheet(page, ending, [{ version: 7, property_title: "Casa de outro título" }]);
+        await leaveAndComeBack(page, state);
+        await expect(changedNotice(page)).toBeInViewport();
+        await expect(page.locator(":focus")).toContainText("Este negócio mudou");
+        if (ending === "close") {
+          await expect(sheet(page).getByLabel("Título do imóvel")).toHaveValue("Casa de outro título");
+          await expect(sheet(page).getByLabel("Honorários em reais")).toHaveValue("9.100,00");
+        } else await expect(sheet(page).getByRole("radio", { name: "Preço" })).toBeChecked();
+        expect(sent).toHaveLength(0);
+        await leaveAndComeBack(page, state);
+        await expect(send).toBeVisible();
+        await expect(changedNotice(page)).toHaveCount(0);
+        await send.click();
+        await expect.poll(() => sent.length).toBe(1);
+        expect(sent[0]?.body).toMatchObject({ version: 7 });
+      });
+
+      test(`${ending}: who leaves changed, and the warning takes the focus`, async ({ page }) => {
+        const leaving_contact_ids = [bia.contact_id, caio.contact_id];
+        const { sent, state } = await openSheet(page, ending, [{ hold: { ...hold, leaving_contact_ids } }]);
+        await leaveAndComeBack(page, state);
+        await expect(page.locator(":focus")).toContainText("O que sai da imobiliária mudou.");
+        await expect(page.locator(":focus")).toContainText(caio.name);
+        expect(sent).toHaveLength(0);
+      });
+
+      test(`${ending}: the reading fails, nothing is sent and the sheet says why`, async ({ page }) => {
+        const { sent, send, state } = await openSheet(page, ending, [500, 500, 500, 500, {}]);
+        await leaveAndComeBack(page, state);
+        const failed = sheet(page).getByText("Não foi possível atualizar os dados. Tente de novo para poder enviar.");
+        await expect(failed).toBeVisible({ timeout: 15_000 });
+        await expect(sheet(page).getByRole("button", { name: "Tentar novamente" })).toHaveCount(1);
+        await send.click();
+        await expect(failed).toHaveCount(0, { timeout: 15_000 });
+        expect(sent).toHaveLength(0);
+        await send.click();
+        await expect.poll(() => sent.length).toBe(1);
+      });
+
+      test(`${ending}: without network, the sheet says so and sends only after a new click`, async ({ page, context }) => {
+        const { sent, send, state } = await openSheet(page, ending, [{}]);
+        await goTo(page, "/configuracoes/perfil");
+        state.isAway = true;
+        await expect(sheet(page)).toHaveCount(0);
+        await context.setOffline(true);
+        await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+        await page.goBack();
+        const offline = sheet(page).getByText("Sem conexão. Dá para enviar quando a internet voltar.");
+        await expect(offline).toBeVisible();
+        await send.click();
+        await context.setOffline(false);
+        await expect(offline).toHaveCount(0);
+        expect(sent).toHaveLength(0);
+        await send.click();
+        await expect.poll(() => sent.length).toBe(1);
+      });
+
+      test(`${ending}: somebody else ended the deal, and the sheet closes saying it`, async ({ page }) => {
+        const { sent, state } = await openSheet(page, ending, [{ version: 2, closed_on: "2026-12-24", stage_id: closed }]);
+        await goTo(page, "/configuracoes/perfil");
+        state.isAway = true;
+        await page.goBack();
+        await expect(page.getByText("Este negócio foi alterado por outra pessoa. A página já mostra a versão atual.")).toHaveCount(1);
+        await expect(sheet(page)).toHaveCount(0);
+        expect(sent).toHaveLength(0);
+      });
+    }
+
+    test("close: a request to erase that appeared is said, with the focus", async ({ page }) => {
+      const { sent, state } = await openSheet(page, "close", [{ erasure_request_ids: [uuid("e1")] }]);
+      await leaveAndComeBack(page, state);
+      await expect(page.locator(":focus")).toContainText("Este negócio mudou");
+      await expect(sheet(page).getByText("Há um pedido para apagar os dados deste cliente.")).toBeVisible();
+      expect(sent).toHaveLength(0);
+    });
+
+    test("close: data of who buys waits for the customer to be read again", async ({ page }) => {
+      const { sent, state } = await openSheet(page, "close", [{}], { ...ready, hold: null, parties: both.slice(0, 1), missing: { deal: [], contacts: [{ contact_id: bia.contact_id, name: bia.name, fields: ["rg"] }] } });
+      const buyer = sheet(page).getByRole("form", { name: `Dados de ${bia.name}` });
+      await buyer.getByLabel("RG", { exact: true }).fill("1234567");
+      const answer = Promise.withResolvers<void>();
+      await page.route(`**/api/contacts/${bia.contact_id}`, async (route) => {
+        if (route.request().method() === "GET") await answer.promise;
+        return route.fallback();
+      });
+      await leaveAndComeBack(page, state);
+      await expect(buyer.getByRole("button", { name: "Verificando…" })).toHaveAttribute("aria-disabled", "true");
+      await expect(buyer.getByLabel("RG", { exact: true })).toHaveValue("1234567");
+      await buyer.getByLabel("RG", { exact: true }).press("Enter");
+      expect(sent).toHaveLength(0);
+      answer.resolve();
+      await buyer.getByRole("button", { name: `Salvar dados de ${bia.name}` }).click();
+      await expect.poll(() => sent.map(({ path }) => path)).toEqual(["contact"]);
+    });
+
+    test("lose without a hold: does not wait nor read, and sends the version of the opening", async ({ page }) => {
+      const { sent } = await serve(page);
+      await open(page, "/negocios", 1280);
+      await sendTo(page, "Perdido");
+      await sheet(page).getByRole("radio", { name: "Preço" }).click();
+      let reads = 0;
+      await page.route(`**/api/deals/${id}`, (route) => {
+        reads += 1;
+        return route.fulfill({ json: { data: { ...openDeal, version: 9 } } });
+      });
+      await leaveAndReturn(page, "/negocios");
+      await expect(sheet(page).getByRole("button", { name: "Verificando…" })).toHaveCount(0);
+      await button(page, "Marcar como perdido").click();
+      await expect.poll(() => sent.length).toBe(1);
+      expect(sent[0]?.body).toMatchObject({ version: 1 });
+      expect(reads).toBe(0);
+    });
+  });
 });

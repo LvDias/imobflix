@@ -10,7 +10,7 @@ import { useClosingWrites, type Deal } from "../api/use-closing";
 import { CloseForm } from "./close-form";
 import { LoseForm } from "./lose-form";
 import { ReopenForm } from "./reopen-form";
-import { changedByOthers } from "./use-ending";
+import { changedByOthers, hasEnded } from "./use-ending";
 
 type EndingDeal = Deal | components["schemas"]["DealCardDto"];
 export type EndingFormProps = {
@@ -57,7 +57,7 @@ export function EndingSheet({
 
   async function onReload() {
     const current = await reload();
-    const stillFits = ending === "reopen" ? current.closed_on : !current.closed_on && !current.loss_reason;
+    const stillFits = ending === "reopen" ? current.closed_on : !hasEnded(current);
     if (stillFits) {
       setStart(({ reloads }) => ({ deal: current, reloads: reloads + 1 }));
       return;

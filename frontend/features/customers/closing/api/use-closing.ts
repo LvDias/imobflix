@@ -25,7 +25,7 @@ const readContact = (id: string, signal?: AbortSignal) =>
 
 function useSinceOpening<Data>(queryKey: string[], read: (signal: AbortSignal) => Promise<Data>, enabled = true) {
   const [openedAt] = useState(() => Date.now());
-  const { data, dataUpdatedAt, error, isError, isFetching, isPending, refetch } = useQuery({
+  const { data, dataUpdatedAt, error, isError, isFetching, isPaused, isPending, refetch } = useQuery({
     ...keptForReturn,
     queryKey,
     queryFn: ({ signal }) => read(signal),
@@ -34,7 +34,7 @@ function useSinceOpening<Data>(queryKey: string[], read: (signal: AbortSignal) =
   });
   // What the API refuses now is not shown from an earlier reading.
   const isCurrent = dataUpdatedAt >= openedAt && !refusalOf(error);
-  return { data: isCurrent ? data : undefined, dataUpdatedAt, error, isError, isFetching, isPending, refetch };
+  return { data: isCurrent ? data : undefined, dataUpdatedAt, error, isError, isFetching, isPaused, isPending, refetch };
 }
 
 export const useDealToEnd = (id: string, enabled?: boolean) =>
@@ -88,7 +88,10 @@ export function useClosingWrites(dealId: string) {
     reload: () => queryClient.fetchQuery({ queryKey, queryFn: ({ signal }) => readDeal(dealId, signal), staleTime: 0 }),
     missing: () => queryClient.getQueryData<Deal>(queryKey)?.missing,
     keepMissing: (missing: Missing) =>
-      queryClient.setQueryData<Deal>(queryKey, (deal) => deal && { ...deal, missing }),
+      // It is no reading of the deal, so it does not count as one.
+      queryClient.setQueryData<Deal>(queryKey, (deal) => deal && { ...deal, missing }, {
+        updatedAt: queryClient.getQueryState(queryKey)?.dataUpdatedAt,
+      }),
     async updateContact({ id, version }: Contact, change: ContactChange) {
       const body = { ...change, version };
       const saved = await answer(api.PATCH("/api/contacts/{id}", { params: { path: { id } }, body }));

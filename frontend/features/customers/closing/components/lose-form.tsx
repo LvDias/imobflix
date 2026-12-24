@@ -15,9 +15,11 @@ import { deliveredText, departureText } from "@/features/customers/shared/compon
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { openSheet, sayParticipantChanged, useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
 import { useClosingWrites, useDealToEnd } from "../api/use-closing";
+import { useReadOnReturn } from "../api/use-read-on-return";
 import { lossSchema } from "../schemas/closing";
 import type { EndingFormProps } from "./ending-sheet";
-import { changedByOthers, useEnding } from "./use-ending";
+import { ChangedOnReturn, UnreadOnReturn } from "./unread-on-return";
+import { changedByOthers, hasEnded, useEnding } from "./use-ending";
 
 const reasons = Object.entries(lossReasonLabels).map(([value, label]) => ({ value, label }));
 
@@ -41,7 +43,17 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const held = loaded && hold ? { ...loaded, hold } : undefined;
   const leaving = held && departureText(held, "na hora");
   const { changes, say } = useLeavingChanges(loaded && leavingKey(hold));
-  const isUnread = reads && (!loaded || mustRead);
+  const { isFresh, changes: changesOnReturn } = useReadOnReturn(loaded, query.dataUpdatedAt, (now, before) => {
+    // What is being sent says by itself what came of it.
+    if (isSubmitting) return false;
+    if (hasEnded(now)) {
+      void onReload();
+      return false;
+    }
+    return now.version !== before.version;
+  });
+  const isUnknown = reads && (!loaded || mustRead);
+  const isUnread = isUnknown || (reads && !isFresh);
   const checking = isUnread && query.isFetching;
   const rootRef = useRef<HTMLFormElement>(null);
   const { failure, attempt, finish } = useEnding({ dealId: deal.id, undone: "O negócio não foi marcado como perdido", rootRef, onFinished });
@@ -58,6 +70,11 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
     if (!isSuccess || !refused) return;
     setMustRead(false);
     say();
+  }
+
+  function retry() {
+    rootRef.current?.querySelector<HTMLElement>("[type=submit]")?.focus();
+    void readAgain();
   }
 
   const submit = form.handleSubmit(async ({ reason, text }) => {
@@ -94,6 +111,7 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
   return (
     <form ref={rootRef} noValidate className="space-y-6" onSubmit={submit}>
       {failure && <SaveFailure error={failure} staleText={changedByOthers} onReload={onReload} />}
+      <ChangedOnReturn changes={changesOnReturn} />
       <Controller
         control={control}
         name="reason"
@@ -113,8 +131,9 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
           {(field) => <Textarea {...field} {...register("text")} />}
         </FormField>
       )}
-      {isUnread && query.isError && (
-        <LoadFailure retrying={query.isFetching} onRetry={() => void readAgain()}>
+      {isUnread && !isUnknown && <UnreadOnReturn query={query} onRetry={retry} />}
+      {isUnknown && query.isError && (
+        <LoadFailure retrying={query.isFetching} onRetry={retry}>
           Não foi possível ver o que sai da imobiliária.
         </LoadFailure>
       )}
@@ -125,7 +144,7 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
           </>
         )}
       </LeavingWarning>
-      {!isUnread && !hold?.deal_leaves && (
+      {!isUnknown && !hold?.deal_leaves && (
         <p className="text-sm text-muted-foreground">
           O negócio sai das etapas abertas. Você pode voltar com ele quando quiser.
         </p>

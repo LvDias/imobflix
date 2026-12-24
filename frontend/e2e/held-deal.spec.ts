@@ -362,6 +362,30 @@ for (const width of [360, 1280]) {
       });
     }
 
+    if (action !== "release") {
+      for (const answer of ["done", "not found"]) {
+        test(`${action} answered "${answer}" with the page left behind leaves no sheet on the way back at ${width}px`, async ({ page, context }) => {
+          await serveLeaving(context);
+          const answered = Promise.withResolvers<void>();
+          await context.route(`**/api/deals/${deal.id}/${action}`, async (route) => {
+            await answered.promise;
+            if (answer === "done") return route.fallback();
+            return route.fulfill({ status: 404, json: { error: { code: "not_found", field: null, message: "Não encontrado" } } });
+          });
+          const { before } = await visit(page, dealPath, width);
+          await end(page, action);
+          await page.evaluate(() => (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push("/configuracoes/perfil"));
+          await expect(page).toHaveURL(/perfil$/);
+          answered.resolve();
+          await expectForgotten(page, before);
+          await page.goBack();
+          await expect(page).toHaveURL(dealPath);
+          await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toBeVisible();
+          await expect(page.getByRole("dialog").filter({ visible: true })).toHaveCount(0);
+        });
+      }
+    }
+
     test(`${action} asks about a description being written, and the browser does not, at ${width}px`, async ({ page, context }) => {
       await serveLeaving(context);
       const { questions, before } = await visit(page, dealPath, width);
