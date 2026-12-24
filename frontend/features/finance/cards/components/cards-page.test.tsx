@@ -13,7 +13,9 @@ import { cardDays } from "./texts";
 
 type Schemas = components["schemas"];
 
+const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push }),
   usePathname: () => "/financeiro/cartoes",
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -417,6 +419,8 @@ describe("an address without the date of the invoice", () => {
     await openAndPay(() => HttpResponse.json({ data: payment("pago") }, { status: 201 }));
     expect(await screen.findByText(/^Paga em/)).toBeInTheDocument();
     expect(await title("janeiro de 2026")).toBeInTheDocument();
+    await press("Paguei menos");
+    expect(push).toHaveBeenCalledWith("/financeiro/dividas?livro=empresa");
   });
 
   it("keeps the message when someone else paid first", async () => {

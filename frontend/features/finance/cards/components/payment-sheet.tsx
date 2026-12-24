@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
@@ -86,6 +87,8 @@ function PaymentForm({
   onClose,
 }: Props & { accounts: Account[]; onClose: () => void }) {
   const client = useQueryClient();
+  const router = useRouter();
+  const { href } = useFinanceAddress();
   const actionId = useActionId();
   const [seen, setSeen] = useState(summary);
   const form = useForm({
@@ -114,6 +117,7 @@ function PaymentForm({
       form={form}
       onSave={pay}
       done={`Fatura paga. ${seen.pending_count === 1 ? "1 lançamento efetivado" : `${seen.pending_count} lançamentos efetivados`}.`}
+      doneAction={() => ({ label: "Paguei menos", onClick: () => router.push(href("/financeiro/dividas")) })}
       saveLabel="Registrar pagamento"
       headingRef={headingRef}
       onClose={onClose}
@@ -156,7 +160,8 @@ function AmountToPay({ invoice: { pending, total, settled } }: { invoice: Invoic
         </p>
       )}
       <p className="text-sm text-muted-foreground">
-        O pagamento é sempre {settled > 0 ? "de tudo o que falta" : "do valor total"}. Pagou menos? Registre aqui e cadastre o que ficou em Dívidas.
+        O pagamento é sempre {settled > 0 ? "de tudo o que falta" : "do valor total"}. Pagou menos? Registre aqui e, depois,
+        cadastre em Dívidas o que ficou.
       </p>
     </div>
   );
