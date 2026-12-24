@@ -177,7 +177,8 @@ test("on the phone the fixed button of the summary covers neither the focus nor 
   const others = page.locator("summary", { hasText: "Outras (2)" });
   await others.focus();
   await expect(others).toBeFocused();
-  expect(await covered()).toBe(false);
+  // WebKit scrolls to the focus only in the next frame.
+  await expect.poll(covered).toBe(false);
   await page.keyboard.press("Enter");
   await expect(page.getByText("Brindes", { exact: true })).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
