@@ -90,6 +90,7 @@ export function ContactSection(section: Section) {
   const { contact_type, name, whatsapp, email } = section.contact;
   return (
     <EditableSection {...section} form={(props) => <ContactForm {...props} />}>
+      <ChangedByOthers contact={section.contact} blocks={["name", "whatsapp", "email"]} headingId={section.id} />
       <Values>
         <Value label={contact_type === "company" ? "Nome da empresa" : "Nome"}>{name}</Value>
         <Value label="WhatsApp">{formatInternationalPhone(whatsapp)}</Value>
