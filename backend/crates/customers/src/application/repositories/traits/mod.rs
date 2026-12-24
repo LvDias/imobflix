@@ -49,7 +49,7 @@ pub use erasure_request_repository::{
 pub use follow_up_repository::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
 };
-pub use hold_repository::{HeldDeal, HoldRepository};
+pub use hold_repository::{HeldDeal, HoldRelease, HoldRepository};
 pub use label_repository::{AssignmentAudit, LabelRepository, LabelTarget, LabelUsage};
 pub use lead_form_repository::{LeadFormRepository, ListedLeadForm};
 pub use lead_repository::LeadRepository;

@@ -253,7 +253,9 @@ pub async fn insert(
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
     let data = deal.data();
-    contacts::hold(conn, scope, &contact_ids(&data.parties)).await?;
+    let people = contact_ids(&data.parties);
+    contacts::hold(conn, scope, &people).await?;
+    departure_hold::refuse_another_deal(conn, scope.workspace_id(), &people).await?;
     let (_, stage_kind) = hold_stage(conn, deal.workspace_id(), data.stage_id).await?;
     let columns = ClosingColumns::from(data);
     sqlx::query(
@@ -311,6 +313,9 @@ pub async fn update(
     if parties_changed {
         let [old, new] = [before.data(), data].map(|data| contact_ids(&data.parties));
         contacts::hold_parties(conn, scope, &old, &new).await?;
+        let mut added = new;
+        added.retain(|id| !old.contains(id));
+        departure_hold::refuse_another_deal(conn, workspace_id, &added).await?;
         refuse_main_of_another_owner(conn, before, after).await?;
     }
     let mut kinds = None;

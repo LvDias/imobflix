@@ -2219,6 +2219,17 @@ async fn a_held_customer_leaves_with_the_last_deal_and_the_one_of_the_agency_nev
     for deal in [one, two, other] {
         assert_eq!(hold_of(deal).await, json!(false));
     }
+    let until = clock::business_date(clock::now()) + time::Duration::days(90);
+    let until = json!(until.to_string());
+    let (_, record) = get_as(&router, &of_ana, &format!("/api/contacts/{held}")).await;
+    let expected = json!({ "until": until, "broker_name": "Pessoa Inventada" });
+    assert_eq!(record["data"]["hold"], expected);
+    let (_, record) = get_as(&router, &of_ana, &format!("/api/contacts/{agencys}")).await;
+    assert_eq!(record["data"]["hold"], Value::Null);
+    let (_, listed) = get_as(&router, &of_ana, "/api/deals").await;
+    let cards = listed["data"].as_array().unwrap();
+    assert_eq!(cards.len(), 3);
+    assert!(cards.iter().all(|card| card["held_until"] == until));
     let lose = json!({ "reason": "gave_up" });
     for sale in [one, other] {
         on_deal(&router, &of_ana, sale, "lose", lose.clone()).await;
@@ -2381,6 +2392,11 @@ async fn nothing_of_a_held_customer_is_removed_emptied_or_handed_over(pool: PgPo
     let before = snapshot(&pool).await;
     let empty = with_version(&router, &of_ana, &contact, json!({ "rg": null })).await;
     let ask = json!({ "reason": "Ficou com a imobiliária" });
+    let joined = format!("/api/deals/{of_agency}");
+    let parties = json!({ "parties": [
+        { "contact_id": agencys, "role": "buyer" }, { "contact_id": held, "role": "co_buyer" },
+    ] });
+    let parties = with_version(&router, &of_ana, &joined, parties).await;
     let refused = [
         ("DELETE", contact.clone(), Value::Null),
         ("DELETE", format!("/api/deals/{sale}"), Value::Null),
@@ -2391,6 +2407,8 @@ async fn nothing_of_a_held_customer_is_removed_emptied_or_handed_over(pool: PgPo
             Value::Null,
         ),
         ("PATCH", contact.clone(), empty),
+        ("POST", "/api/deals".into(), json!({ "contact_id": held })),
+        ("PATCH", joined, parties),
         ("POST", format!("{contact}/ownership-requests"), ask),
     ];
     for (method, uri, body) in refused {
@@ -2403,6 +2421,19 @@ async fn nothing_of_a_held_customer_is_removed_emptied_or_handed_over(pool: PgPo
         );
     }
     assert_eq!(snapshot(&pool).await, before);
+    let another = json!({ "contact_id": agencys });
+    create(&router, &of_ana, "/api/deals", another).await;
+
+    let (_, record) = get_as(&router, &of_ana, &contact).await;
+    let whatsapp = record["data"]["whatsapp"].as_str().unwrap();
+    let form = site_forms::create_form(&router, &of_ana).await;
+    let sent = site_forms::visitor(whatsapp);
+    let visit = site_forms::Visit::new(form["key"].as_str().unwrap(), sent);
+    assert_eq!(visit.send(&router).await.status, 202);
+    let who = "SELECT string_agg(c.ownership || ' ' || (p.contact_id = l.contact_id), ', ') \
+        FROM customers.contacts c JOIN customers.deal_parties p ON p.contact_id = c.id \
+        CROSS JOIN customers.departure_contacts l WHERE c.name = 'Visitante Secreto'";
+    assert_eq!(text(&pool, who).await, "agency false");
 
     let lose = json!({ "reason": "gave_up" });
     on_deal(&router, &of_ana, of_agency, "lose", lose).await;
@@ -2415,4 +2446,55 @@ async fn nothing_of_a_held_customer_is_removed_emptied_or_handed_over(pool: PgPo
     )
     .await;
     assert_eq!(status, 200, "{answer}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn owner_and_admin_release_a_held_deal_and_only_that(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, people) = agency(&pool).await;
+    let of_bia = people[1].sign_in(&router).await;
+    let held = register(&router, &of_bia, "Cliente retido", Some("me")).await;
+    let sale = closing_questions::sale_of(&router, &of_bia, held).await;
+    let account = (workspace_id, &people);
+    let of_ana = leave_holding(&pool, (&router, &app), account, &[sale]).await;
+    let of_caio = people[2].sign_in(&router).await;
+    let own = register(&router, &of_caio, "Cliente do Caio", Some("me")).await;
+    let own_sale = closing_questions::sale_of(&router, &of_caio, own).await;
+
+    let release = async |session: &str, deal: Uuid, version: i64, confirms: bool| {
+        let uri = format!("/api/deals/{deal}/release");
+        let body = json!({ "version": version, "confirms_departure": confirms });
+        call(&router, session, "POST", &uri, body).await
+    };
+    let (_, read) = get_as(&router, &of_ana, &format!("/api/deals/{sale}")).await;
+    let version = read["data"]["version"].as_i64().unwrap();
+    let before = snapshot(&pool).await;
+    let holds = text(&pool, HOLDS).await;
+    for (session, deal, version, confirms, expected) in [
+        (&of_caio, sale, version, true, 403),
+        (&of_ana, own_sale, 1, true, 409),
+        (&of_ana, Uuid::now_v7(), 1, true, 404),
+        (&of_ana, sale, version + 1, true, 409),
+        (&of_ana, sale, version, false, 422),
+    ] {
+        let (status, answer) = release(session, deal, version, confirms).await;
+        assert_eq!(status, expected, "{answer}");
+    }
+    assert_eq!(snapshot(&pool).await, before);
+    assert_eq!(text(&pool, HOLDS).await, holds);
+
+    let (one, other) = tokio::join!(
+        release(&of_ana, sale, version, true),
+        release(&of_ana, sale, version, true)
+    );
+    let mut statuses = [one.0, other.0];
+    statuses.sort_unstable();
+    assert_eq!(statuses, [204, 404]);
+    let expected = "Casa Inventada left released true";
+    assert_eq!(text(&pool, HOLDS).await, expected);
+    assert_eq!(text(&pool, WHO_LEFT).await, "Cliente retido true true");
+    let audit =
+        "SELECT count(*)::text FROM kernel.outbox WHERE payload::text LIKE '%\"released\"%'";
+    assert_eq!(text(&pool, audit).await, "1");
 }

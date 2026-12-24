@@ -78,6 +78,20 @@ pub fn contact_departed(
     .into_event(actor.workspace_id())
 }
 
+/// How a deal that stayed because of a broker who left stopped being held.
+pub fn hold_ended(
+    actor: &Actor,
+    deal_id: Uuid,
+    departure_ids: &[Uuid],
+    ended_as: &str,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new()
+        .value("hold", ended_as)
+        .value("hold_of", json!(departure_ids));
+    AuditEntry::new(actor, AuditAction::Updated, "deal", deal_id, changes)
+        .into_event(actor.workspace_id())
+}
+
 /// Nobody signed in did it, and it says nothing of the account they came from.
 pub fn contact_arrived(
     workspace_id: Uuid,

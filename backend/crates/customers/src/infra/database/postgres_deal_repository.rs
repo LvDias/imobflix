@@ -15,9 +15,6 @@ use crate::infra::database::departure_hold::{self, HoldEnd};
 use crate::infra::database::postgres_erasure_request_repository::changes_of;
 use crate::infra::database::{contacts, erasure_closings, leads, places};
 
-/// The same words with or without an individual account to receive the customer.
-const CUSTOMER_LEAVES: &str = "O cliente sai da imobiliária. Confirme para continuar.";
-
 pub struct PostgresDealRepository {
     pool: PgPool,
     encryption: Encryption,
@@ -226,12 +223,7 @@ impl DealRepository for PostgresDealRepository {
         if let Some(how) = ends_as {
             let left =
                 departure_hold::end(&mut tx, actor, before.id(), None, how, clock::now()).await?;
-            if left && !confirms_departure {
-                return Err(UseCaseError::validation(
-                    "confirms_departure",
-                    CUSTOMER_LEAVES,
-                ));
-            }
+            departure_hold::refuse_unconfirmed(left, confirms_departure)?;
         }
         tx.commit().await?;
         Ok(())

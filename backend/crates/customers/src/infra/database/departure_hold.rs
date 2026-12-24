@@ -3,14 +3,18 @@ use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::application::audit::{ContactAtDeparture, contact_departed};
+use crate::application::audit::{ContactAtDeparture, contact_departed, hold_ended};
 use crate::application::queries::DealHold;
 use crate::enterprise::entities::Deal;
+
+/// The same words with or without an individual account to receive the customer.
+const CUSTOMER_LEAVES: &str = "O cliente sai da imobiliária. Confirme para continuar.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HoldEnd {
     Closed,
     Lost,
+    Released,
     Expired,
 }
 
@@ -19,6 +23,7 @@ impl HoldEnd {
         match self {
             Self::Closed => "closed",
             Self::Lost => "lost",
+            Self::Released => "released",
             Self::Expired => "expired",
         }
     }
@@ -86,20 +91,73 @@ pub async fn of_deal(
     workspace_id: Uuid,
     deal_id: Uuid,
 ) -> Result<Option<DealHold>, UseCaseError> {
-    let row: Option<(Date, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT min(k.held_until), bool_or(EXISTS (SELECT FROM customers.departure_contacts l \
-         WHERE l.departure_id = k.departure_id AND {NOTHING_ELSE_HOLDS})) \
-         FROM customers.departure_deals k \
-         WHERE k.workspace_id = $1 AND k.deal_id = $2 AND k.status = 'held' HAVING count(*) > 0"
+    let row: Option<(Date, Uuid, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT k.held_until, gone.member_id, bool_or(EXISTS (SELECT FROM customers.departure_contacts l \
+         WHERE l.departure_id = k.departure_id AND {NOTHING_ELSE_HOLDS})) OVER () \
+         FROM customers.departure_deals k JOIN customers.departures gone ON gone.id = k.departure_id \
+         WHERE k.workspace_id = $1 AND k.deal_id = $2 AND k.status = 'held' \
+         ORDER BY k.held_until, k.departure_id LIMIT 1"
     )))
     .bind(workspace_id)
     .bind(deal_id)
     .fetch_optional(conn)
     .await?;
-    Ok(row.map(|(until, customer_leaves)| DealHold {
+    Ok(row.map(|(until, member_id, customer_leaves)| DealHold {
         until,
+        member_id,
         customer_leaves,
     }))
+}
+
+/// The last day, and who left, of a customer who waits in the agency.
+pub async fn of_contact(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<Option<(Date, Uuid)>, UseCaseError> {
+    Ok(sqlx::query_as(
+        "SELECT h.held_until, gone.member_id FROM customers.departure_contacts l \
+         JOIN customers.departures gone ON gone.id = l.departure_id \
+         JOIN customers.departure_deals h ON h.departure_id = l.departure_id AND h.status = 'held' \
+         WHERE l.workspace_id = $1 AND l.contact_id = $2 AND l.left_at IS NULL \
+         ORDER BY h.held_until DESC LIMIT 1",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_optional(conn)
+    .await?)
+}
+
+/// Who is held stays for the deals of that departure only. Call it with the customers locked.
+pub async fn refuse_another_deal(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_ids: &[Uuid],
+) -> Result<(), UseCaseError> {
+    let is_held: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM customers.departure_contacts \
+         WHERE workspace_id = $1 AND contact_id = ANY ($2) AND left_at IS NULL)",
+    )
+    .bind(workspace_id)
+    .bind(contact_ids)
+    .fetch_one(conn)
+    .await?;
+    if is_held {
+        return Err(UseCaseError::Refused(
+            "Este cliente está retido e não entra em outro negócio.".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub fn refuse_unconfirmed(left: bool, is_confirmed: bool) -> Result<(), UseCaseError> {
+    if left && !is_confirmed {
+        return Err(UseCaseError::validation(
+            "confirms_departure",
+            CUSTOMER_LEAVES,
+        ));
+    }
+    Ok(())
 }
 
 pub async fn refuse_removal(conn: &mut PgConnection, deal: &Deal) -> Result<(), UseCaseError> {
@@ -108,7 +166,7 @@ pub async fn refuse_removal(conn: &mut PgConnection, deal: &Deal) -> Result<(), 
         .is_some()
     {
         return Err(UseCaseError::Refused(
-            "Este negócio está retido e não pode ser removido. Para encerrar a retenção, marque como perdido."
+            "Este negócio está retido e não pode ser removido. Para encerrar a retenção, marque como perdido ou libere."
                 .into(),
         ));
     }
@@ -179,6 +237,8 @@ pub async fn end(
         .execute(&mut *conn)
         .await?;
     }
+    let ended = hold_ended(actor, deal_id, &ending, how.as_str())?;
+    outbox::publish(&mut *conn, &ended).await?;
     let events = let_customers_go(conn, actor, deal_id, &ending, now).await?;
     outbox::publish_all(conn, &events).await?;
     Ok(!events.is_empty())

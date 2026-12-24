@@ -198,12 +198,15 @@ With a row there, keep the new indexes or restore the backup made before the dep
 
 `infra/database/departure_hold.rs`, turned off: nobody leaves an agency yet, and nothing starts the routine.
 
-- A hold ends when the deal is closed or lost, or the day after `held_until` (`ExpireHoldsUseCase`). Moving the deal, or changing the proposal, ends nothing. After the last day the deal no longer closes, even if the routine has not run.
-- Closed in time, the deal stays, also when it is reopened later. Lost or expired, it leaves if it followed the broker at the departure (`follows_the_broker`), and stays if it is of the agency.
+- A hold ends when the deal is closed or lost, when owner or admin release it (`POST /deals/{id}/release`), or the day after `held_until` (`ExpireHoldsUseCase`). Moving the deal, or changing the proposal, ends nothing. After the last day the deal no longer closes, even if the routine has not run.
+- Closed in time, the deal stays, also when it is reopened later. Lost, released or expired, it leaves if it followed the broker at the departure (`follows_the_broker`), and stays if it is of the agency.
 - A customer leaves when no other deal of the same departure holds them, in the same transaction. `left_at` is the time of that moment.
 - **Locks:** customers, then the stage, the deal and `departure_deals`, as in every write of a deal. That is what gives a closing and the end of the term at the same instant one result.
-- **Confirmation:** closing or losing a held deal that takes a customer out of the agency needs `confirms_departure`; without it, 422 and nothing changes. The deal says so before, in `hold.customer_leaves`. When every customer stays, nothing is asked.
+- **Confirmation:** closing, losing or releasing a held deal that takes a customer out of the agency needs `confirms_departure`; without it, 422 and nothing changes. The deal says so before, in `hold.customer_leaves`. When every customer stays, nothing is asked.
+- **Shown:** `held_until` in the board and in the list; `hold` in the deal and in the customer, with the last day and the name of who left. Everybody who opens the deal or the customer sees it.
+- **Another deal** (409): a held customer enters no other deal, neither a new one nor one that exists. The exception is what the person sends by the form of the site: it never finds the customer of a broker, so it registers a new one, of the agency, with a deal of their own.
 - **During the hold** (409): removing the customer, the deal or a file of the broker, emptying a block, merging, anonymizing without a request, and a request to change who brought them.
+- **Known limits:** `hold.customer_leaves` false may tell that the customer has another held deal, which the reader does not see. And a departure recorded between `hold_customers` and the lock of the deal may make Postgres refuse one of the two: the person repeats it.
 - What each deal became is in `status` (`left`, `closed`, `stayed`), and why in `ended_as`.
 
 ## A customer who left, in the deals that stay

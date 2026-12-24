@@ -117,6 +117,10 @@ pub struct DealCardDto {
     assignees: Vec<AssigneeDto>,
     checklist: ChecklistCountDto,
     possible_duplicate: bool,
+    /// Only while the deal stays because of a broker who left the agency: the last day.
+    #[schema(format = Date)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    held_until: Option<String>,
     is_late: bool,
     #[schema(example = 9)]
     stopped_days: Option<i64>,
@@ -149,6 +153,7 @@ impl From<CardView> for DealCardDto {
                 total: card.checklist_total,
             },
             possible_duplicate: card.possible_duplicate,
+            held_until: card.held_until.map(|date| date.to_string()),
             is_late: view.is_late,
             stopped_days: view.stopped_days,
             updated_at: card.updated_at,
@@ -363,7 +368,9 @@ pub struct DealHoldDto {
     /// The last day the deal can close. The day after, it is not held any more.
     #[serde(with = "iso_date")]
     until: Date,
-    /// Closing it or marking it lost takes a customer out of the agency: warn, and send confirms_departure.
+    /// Who left the agency.
+    broker_name: Option<String>,
+    /// Closing it, marking it lost or releasing it takes a customer out of the agency: warn, and send confirms_departure.
     customer_leaves: bool,
 }
 
@@ -376,6 +383,7 @@ impl From<DealView> for DealDto {
             shows_fee,
             shows_contract,
             is_in_agency,
+            hold,
         } = view;
         let days_to_close = detail.days_to_close();
         let (closed_on, loss_reason) = ended(detail.deal.data().ending);
@@ -418,9 +426,10 @@ impl From<DealView> for DealDto {
             created_at: detail.created_at,
             updated_at: card.card.updated_at,
             erasure_request_ids: detail.erasure_request_ids,
-            hold: detail.hold.map(|hold| DealHoldDto {
-                until: hold.until,
-                customer_leaves: hold.customer_leaves,
+            hold: hold.map(|shown| DealHoldDto {
+                until: shown.until,
+                broker_name: shown.broker_name,
+                customer_leaves: detail.hold.is_some_and(|hold| hold.customer_leaves),
             }),
         }
     }

@@ -404,6 +404,10 @@ SELECT DISTINCT 'person taken out of a deal after the backup', t.deal_id FROM cu
  WHERE d.deleted_at IS NULL AND c.deleted_at IS NULL AND wc.merged_into_id IS NULL AND NOT EXISTS (
     SELECT 1 FROM was_customers.deal_parties w WHERE w.deal_id = t.deal_id AND w.contact_id = t.contact_id)
 UNION ALL
+SELECT 'held deal closed after the backup', w.deal_id FROM was_customers.departure_deals w
+  JOIN was_customers.deals wd ON wd.id = w.deal_id JOIN customers.deals d ON d.id = w.deal_id
+ WHERE w.status = 'closed' AND wd.closing_id IS NOT NULL AND d.closing_id IS NULL
+UNION ALL
 SELECT 'deal left without anyone', d.id FROM customers.deals d
  WHERE d.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM customers.deal_parties p WHERE p.deal_id = d.id);
 

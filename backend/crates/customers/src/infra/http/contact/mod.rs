@@ -71,7 +71,10 @@ pub fn router(context: &CustomersContext) -> Router {
         context.encryption.clone(),
     ));
     let state = ContactState {
-        get: Arc::new(GetContactUseCase::new(contacts.clone())),
+        get: Arc::new(GetContactUseCase::new(
+            contacts.clone(),
+            context.members.clone(),
+        )),
         list: Arc::new(ListContactsUseCase::new(contacts.clone())),
         list_birthdays: Arc::new(ListBirthdaysUseCase::new(contacts.clone())),
         list_matches: Arc::new(ListContactMatchesUseCase::new(contacts.clone())),
@@ -264,7 +267,9 @@ async fn get_contact(
 ) -> Result<Json<ContactResponse>, UseCaseError> {
     let id = contact_id(id)?;
     let response = state.get.handle(&actor, GetContactRequest { id }).await?;
-    Ok(Json(response.data.into()))
+    Ok(Json(
+        ContactResponse::from(response.data).with_hold(response.hold),
+    ))
 }
 
 #[utoipa::path(

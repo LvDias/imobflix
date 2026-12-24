@@ -2,9 +2,10 @@ mod dto;
 
 use std::sync::Arc;
 
-use axum::extract::rejection::{PathRejection, QueryRejection};
+use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
-use axum::routing::get;
+use axum::http::StatusCode;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use shared_kernel::{Actor, ErrorBody, PageRequest, UseCaseError};
 use utoipa::OpenApi;
@@ -12,17 +13,24 @@ use uuid::Uuid;
 
 use self::dto::{
     DepartureCustomerListResponse, DepartureCustomerResponse, DeparturePreviewQuery,
-    DeparturePreviewResponse, ListDepartureCustomersQuery,
+    DeparturePreviewResponse, ListDepartureCustomersQuery, ReleaseDealBody,
 };
 use super::contact::contact_id;
+use super::deal::deal_id;
 use crate::application::usecases::departure::customer::GetDepartureCustomerUseCase;
 use crate::application::usecases::departure::customers::ListDepartureCustomersUseCase;
 use crate::application::usecases::departure::preview::PreviewDepartureUseCase;
+use crate::application::usecases::departure::release::ReleaseHoldUseCase;
 use crate::context::CustomersContext;
-use crate::infra::database::PostgresDepartureRepository;
+use crate::infra::database::{PostgresDepartureRepository, PostgresHoldRepository};
 
 #[derive(OpenApi)]
-#[openapi(paths(preview_departure, list_departure_customers, get_departure_customer))]
+#[openapi(paths(
+    preview_departure,
+    list_departure_customers,
+    get_departure_customer,
+    release_deal
+))]
 pub struct ApiDoc;
 
 #[derive(Clone)]
@@ -30,6 +38,7 @@ struct DepartureState {
     preview: Arc<PreviewDepartureUseCase>,
     list: Arc<ListDepartureCustomersUseCase>,
     get: Arc<GetDepartureCustomerUseCase>,
+    release: Arc<ReleaseHoldUseCase>,
 }
 
 pub fn router(context: &CustomersContext) -> Router {
@@ -48,7 +57,11 @@ pub fn router(context: &CustomersContext) -> Router {
             "/departure-preview/customers/{id}",
             get(get_departure_customer),
         )
+        .route("/deals/{id}/release", post(release_deal))
         .with_state(DepartureState {
+            release: Arc::new(ReleaseHoldUseCase {
+                holds: Arc::new(PostgresHoldRepository::new(context.pool.clone())),
+            }),
             preview: Arc::new(PreviewDepartureUseCase::new(
                 departures.clone(),
                 members.clone(),
@@ -135,4 +148,32 @@ async fn get_departure_customer(
 ) -> Result<Json<DepartureCustomerResponse>, UseCaseError> {
     let response = state.get.handle(&actor, contact_id(id)?).await?;
     Ok(Json(response.into()))
+}
+
+#[utoipa::path(
+    post,
+    path = "/deals/{id}/release",
+    tag = "departure",
+    operation_id = "releaseDeal",
+    params(("id" = Uuid, Path)),
+    request_body = ReleaseDealBody,
+    responses(
+        (status = 204, description = "Not held any more. It left the agency with the customer the broker brought, or stayed when it is of the agency"),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Only owner and admin", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace", body = ErrorBody),
+        (status = 409, description = "refused: no broker who left holds it; conflict: changed by someone else meanwhile", body = ErrorBody),
+        (status = 422, description = "A customer leaves and confirms_departure did not come", body = ErrorBody),
+    )
+)]
+async fn release_deal(
+    State(state): State<DepartureState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+    body: Result<Json<ReleaseDealBody>, JsonRejection>,
+) -> Result<StatusCode, UseCaseError> {
+    let id = deal_id(id)?;
+    let Json(body) = body?;
+    state.release.handle(&actor, body.into_request(id)).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

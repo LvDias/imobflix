@@ -462,6 +462,12 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
         ),
         (
             "POST",
+            "/api/deals/{id}/release",
+            at("/api/deals/{id}/release", deal),
+            versioned(json!({})),
+        ),
+        (
+            "POST",
             "/api/deals/{id}/place",
             at("/api/deals/{id}/place", deal),
             versioned(json!({ "stage_id": stage, "place": "first" })),
@@ -741,6 +747,7 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
                     "/attachment",
                     "/reveals",
                     "/closing-answer",
+                    "/release",
                 ];
                 ends.iter()
                     .chain(&manager_only)
