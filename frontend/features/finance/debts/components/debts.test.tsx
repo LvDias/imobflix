@@ -518,6 +518,7 @@ describe("net worth", () => {
       "/financeiro/dividas?livro=empresa",
       "/financeiro/dividas?livro=empresa",
     ]);
+    expect(statement).toHaveTextContent("O saldo das contas bancárias e as faturas de cartão em aberto também não.");
     expect(within(statement).queryByText(/^Suas dívidas são maiores/)).not.toBeInTheDocument();
   });
 

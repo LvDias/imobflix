@@ -88,7 +88,7 @@ function Statement({ bookId }: { bookId: string }) {
             {parts.net_worth < 0 && <p>Suas dívidas são maiores que seus bens e investimentos.</p>}
             <p className="text-muted-foreground">
               Os investimentos são o que você investiu menos o que resgatou, efetivado até hoje neste livro. Rendimentos
-              não entram. Faturas de cartão em aberto também não.
+              não entram. O saldo das contas bancárias e as faturas de cartão em aberto também não.
             </p>
           </div>
         )}
