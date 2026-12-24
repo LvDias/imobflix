@@ -53,15 +53,18 @@ pub const PASSED_ON: &str = "EXISTS (SELECT FROM customers.broker_requests asked
      AND asked.kind = 'erasure')";
 
 /// Of a contact `c`: erased because someone asked, and not only by the term of the original. A merged
-/// record has the term of the one it became. Asked while the package waits, it is erased too. Who already
-/// arrived has an empty one, and only a request that the broker passed on is seen here.
+/// record has the term of the one it became. Who asked the agency after the term counts too, with any answer, like
+/// who asked before it.
 pub fn erased_on_request() -> String {
     format!(
         "(c.anonymized_at IS NOT NULL AND ({PASSED_ON} OR NOT EXISTS ( \
          SELECT FROM customers.departure_contacts term LEFT JOIN customers.departure_packages waits \
          ON waits.departure_id = term.departure_id AND waits.contact_id = term.contact_id \
          WHERE term.workspace_id = c.workspace_id AND term.contact_id = coalesce(c.merged_into_id, c.id) \
-         AND term.original_erased_at IS NOT NULL AND waits.erased_at IS NULL)))"
+         AND term.original_erased_at IS NOT NULL AND waits.erased_at IS NULL \
+         AND NOT EXISTS (SELECT FROM customers.departure_requests later WHERE later.workspace_id = term.workspace_id \
+         AND later.departure_id = term.departure_id AND later.contact_id = term.contact_id AND later.kind = 'erasure' \
+         AND later.block IS NULL AND later.document_id IS NULL AND later.erasure_request_id IS NULL))))"
     )
 }
 

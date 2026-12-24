@@ -150,7 +150,10 @@ pub fn departure_originals(
     mailer: Arc<dyn WaitingMailer>,
 ) -> EraseOriginalsUseCase {
     EraseOriginalsUseCase::new(
-        Arc::new(PostgresOriginalTermRepository::new(context.pool.clone())),
+        Arc::new(PostgresOriginalTermRepository::new(
+            context.pool.clone(),
+            context.encryption.clone(),
+        )),
         mailer,
         context.storage.clone(),
     )

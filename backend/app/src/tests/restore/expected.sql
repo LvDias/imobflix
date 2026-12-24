@@ -40,7 +40,7 @@ SELECT what FROM (VALUES
     AND (SELECT transferred_at IS NOT NULL AND property_title = 'new' FROM customers.deals WHERE id = id('d', 6))
     AND (SELECT transferred_at IS NULL FROM customers.contacts WHERE id = id('c', 11)) AND NOT EXISTS (SELECT 1 FROM customers.deal_assignees WHERE user_id = id('u', 4))
     AND (SELECT count(*) = 1 AND bool_and(hold_days = 90 AND member_id = id('m', 4)) FROM customers.departures)),
-('what goes is the list of the departure', (SELECT array_agg(contact_id) FROM customers.departure_contacts WHERE original_erased_at IS NOT NULL) = ARRAY[id('c', 10)]
+('what goes is the list of the departure', (SELECT array_agg(contact_id) FROM customers.departure_contacts WHERE original_erased_at IS NOT NULL AND document_hash = '\x09') = ARRAY[id('c', 10)]
     AND (SELECT array_agg(contact_id = id('c', 10) ORDER BY contact_id = id('c', 10)) FROM customers.departure_contacts) = '{f,f,t}'
     AND (SELECT array_agg(block || ' ' || (value IS NOT NULL)::text ORDER BY block) FROM customers.departure_fields) = ARRAY['email true', 'name false', 'whatsapp true']
     AND (SELECT array_agg(document_id) FROM customers.departure_files) = ARRAY[id('b', 2)]

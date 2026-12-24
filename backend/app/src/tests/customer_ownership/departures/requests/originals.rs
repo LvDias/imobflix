@@ -396,15 +396,153 @@ async fn the_agency_reads_the_same_of_who_arrived_and_of_who_waits_after_the_ter
     asked.copy().await;
     asked.open_account(&asked.people[1]).await;
     asked.arrive().await;
+    let phone = "SELECT whatsapp FROM customers.contacts WHERE document = '52998224725' \
+                 AND transferred_at IS NOT NULL";
+    let phone = text(&asked.pool, phone).await;
+    let phone = phone.trim_start_matches("+55");
+    let (_, found) = asked.search(&asked.of_ana, phone).await;
+    assert_eq!(
+        found["data"].as_array().unwrap().len(),
+        2,
+        "one of each broker"
+    );
     asked.originals(31).await;
     assert_eq!(asked.copies().await, "agency false false, waits 1");
+    let shapes = async |event: &str| {
+        let sql = "SELECT count(DISTINCT regexp_replace(payload::text, '[0-9a-f-]{36}|[0-9T:.-]{19,}Z?', '', 'g')) \
+                   FROM kernel.outbox WHERE payload::text LIKE '%' || $1 || '%'";
+        let shapes = sqlx::query_scalar::<_, i64>(sql).bind(event);
+        shapes.fetch_one(&asked.pool).await.unwrap()
+    };
+    assert_eq!(shapes("copy_of_who_left_erased").await, 1);
+
+    // Nothing but the whole document finds them now.
+    let nobody = (200, json!({ "data": [] }));
+    assert_eq!(asked.search(&asked.of_ana, phone).await, nobody);
+    let events =
+        "SELECT count(*)::text FROM kernel.outbox WHERE payload::text LIKE '%\"anonymized\"%'";
+    let before = text(&asked.pool, events).await;
     for number in CPFS {
-        let (status, found) = asked.search(&asked.of_ana, number).await;
-        assert_eq!((status, found), (200, json!({ "data": [] })));
+        asked.ask_to_erase(number).await;
+        assert_eq!(asked.search(&asked.of_ana, number).await, nobody);
     }
-    let shapes = "SELECT count(DISTINCT regexp_replace(payload::text, '[0-9a-f-]{36}|[0-9T:.-]{19,}Z?', '', 'g'))::text \
-                  FROM kernel.outbox WHERE payload::text LIKE '%copy_of_who_left_erased%'";
-    assert_eq!(text(&asked.pool, shapes).await, "1");
+    assert_eq!(shapes("customer_request_id").await, 1);
+    assert_eq!(text(&asked.pool, events).await, before);
+    let recorded = "SELECT string_agg(DISTINCT concat_ws(' ', answer_until - (created_at AT TIME ZONE 'America/Sao_Paulo')::date, answer, \
+                    copy_erased_at IS NOT NULL), ',') FROM customers.departure_requests";
+    assert_eq!(text(&asked.pool, recorded).await, "10 t");
+    assert_eq!(text(&asked.pool, HASHES).await, "0");
+    for person in &asked.people[1..] {
+        assert_eq!(asked.read(person).await["customer_name"], "Cliente I.");
+    }
+    asked.settle(0).await;
+    assert_eq!(asked.emails.sent().len(), 2);
+}
+
+const HASHES: &str = "SELECT count(document_hash)::text FROM customers.departure_contacts";
+
+#[sqlx::test(migrations = false)]
+async fn after_the_term_the_document_finds_who_left_until_the_90th_day(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    asked.copy().await;
+    asked.originals(31).await;
+    let uri = asked.found(CPFS[0]).await;
+    let is_the_number = "SELECT (document_hash IS NOT NULL AND position('52998224725' IN document_hash::text) = 0)::text \
+                         FROM customers.departure_contacts";
+    assert_eq!(text(&asked.pool, is_the_number).await, "true");
+    let correction = json!({ "kind": "correction", "note": "O telefone" });
+    let ask = async || {
+        let (status, _) = call(
+            &asked.router,
+            &asked.of_ana,
+            "POST",
+            &uri,
+            correction.clone(),
+        )
+        .await;
+        status
+    };
+    assert_eq!(ask().await, 204);
+    assert_eq!(text(&asked.pool, HASHES).await, "1", "they may still ask");
+
+    asked
+        .run("UPDATE customers.departure_contacts SET left_at = now() - interval '90 days'")
+        .await;
+    asked.settle(0).await;
+    asked.found(CPFS[0]).await;
+    // The routine is late, and the day counts all the same.
+    asked
+        .run("UPDATE customers.departure_contacts SET left_at = now() - interval '91 days'")
+        .await;
+    let (_, found) = asked.search(&asked.of_ana, CPFS[0]).await;
+    assert_eq!(found["data"], json!([]));
+    assert_eq!(ask().await, 404);
+    assert_eq!(text(&asked.pool, HASHES).await, "1");
+    asked.settle(0).await;
+    assert_eq!(text(&asked.pool, HASHES).await, "0");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_late_term_keeps_no_hash_and_no_hash_finds_nobody(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    asked.copy().await;
+    let uri = asked.found(CPFS[0]).await;
+    asked.originals(91).await;
+    assert_eq!(asked.copies().await, "agency false, waits 1");
+    assert_eq!(text(&asked.pool, HASHES).await, "0");
+    let correction = json!({ "kind": "correction", "note": "O telefone" });
+    let (status, answer) = call(&asked.router, &asked.of_ana, "POST", &uri, correction).await;
+    assert_eq!(status, 404, "{answer}");
+}
+
+/// Nobody has anything of them, so nobody is asked, and the agency reads the same.
+#[sqlx::test(migrations = false)]
+async fn who_was_erased_on_both_sides_needs_no_answer(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let bia = &asked.people[1];
+    asked.copy().await;
+    asked.open_account(bia).await;
+    asked.arrive().await;
+    asked.originals(31).await;
+    asked
+        .run(
+            "UPDATE customers.contacts SET anonymized_at = now(), deleted_at = now() \
+             WHERE id IN (SELECT contact_id FROM customers.arrivals)",
+        )
+        .await;
+    asked.ask_to_erase(CPFS[0]).await;
+    let read = asked.read(bia).await;
+    assert_eq!(
+        (&read["answer"], &read["customer_name"]),
+        (&json!("done"), &Value::Null)
+    );
+    asked.settle(0).await;
+    assert_eq!(asked.emails.sent().len(), 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn another_agency_does_not_find_by_the_document_who_left_after_the_term(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    asked.copy().await;
+    asked.originals(31).await;
+    let uri = asked.found(CPFS[0]).await;
+    let phone = "+5562900000004";
+    let dora = Person::insert(&asked.pool, "dora@example.com", phone, CPFS[1], "owner").await;
+    let another = Uuid::now_v7();
+    for sql in [
+        "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, created_at, updated_at) \
+         SELECT $1, 'Outra Inventada', 'agency', 'cnpj', '11444777000161', now(), now() WHERE $2 IS NOT NULL",
+        "UPDATE auth.members SET workspace_id = $1, kind = 'agency' WHERE user_id = $2",
+    ] {
+        let moved = sqlx::query(sql).bind(another).bind(dora.user_id);
+        assert_eq!(moved.execute(&asked.pool).await.unwrap().rows_affected(), 1);
+    }
+    let of_dora = dora.sign_in(&asked.router).await;
+    let (status, found) = asked.search(&of_dora, CPFS[0]).await;
+    assert_eq!((status, found), (200, json!({ "data": [] })));
+    let correction = json!({ "kind": "correction", "note": "O telefone" });
+    let (status, answer) = call(&asked.router, &of_dora, "POST", &uri, correction).await;
+    assert_eq!(status, 404, "{answer}");
 }
 
 #[sqlx::test(migrations = false)]

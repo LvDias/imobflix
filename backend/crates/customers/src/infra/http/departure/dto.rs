@@ -43,7 +43,7 @@ pub struct DeparturePreviewResponse {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all. agency_copy_days: for how long the agency keeps its copy of a customer after they leave, unless a closed deal requires more. Null: nothing erases it, so the page may not promise a term"
+    description = "version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all. agency_copy_days: for how many days, at least, the agency keeps its copy of a customer after they leave. A closed deal, an open request to erase and a file not checked outside keep it for longer, so the page says after how many days, never a date. Null: nothing erases it, so the page may not promise a term"
 )]
 struct DeparturePreviewDto {
     version: String,

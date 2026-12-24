@@ -96,7 +96,7 @@ const DECIDED: &[Decided] = &[
         table: "departure_contacts",
         goes: "",
         goes_on_a_condition: "",
-        stays: "contact_id departure_id left_at original_erased_at workspace_id",
+        stays: "contact_id departure_id document_hash left_at original_erased_at workspace_id",
     },
     Decided {
         table: "departure_contests",
@@ -313,8 +313,8 @@ const ERASED_READS: [(&str, usize, &str); 20] = [
     ),
     (
         "departure_package/arrival.rs",
-        1,
-        "erased in the account where they arrived, and never by the term",
+        2,
+        "erased in the account where they arrived, and never by the term; the name of who was erased there is gone",
     ),
     (
         "departure_package/request.rs",

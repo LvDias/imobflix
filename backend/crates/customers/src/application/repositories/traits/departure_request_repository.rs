@@ -211,4 +211,7 @@ pub trait DepartureRequestRepository: Send + Sync {
         due: DueRequest,
         now: OffsetDateTime,
     ) -> Result<Vec<String>, UseCaseError>;
+
+    /// What still found who left after the term of the copy of the agency, and only for so many days.
+    async fn forget_documents(&self, today: Date) -> Result<(), UseCaseError>;
 }

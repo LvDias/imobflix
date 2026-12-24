@@ -550,11 +550,12 @@ async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_ba
     let hide = command_between("-c \"SELECT format('UPDATE customers.contacts", "\" \\");
     let hidden = run(&pool, hide.trim_start_matches("-c \"")).await;
     let hidden: Vec<String> = hidden.iter().map(|row| row.get(0)).collect();
-    let asked: Vec<Uuid> =
-        sqlx::query_scalar("SELECT id('c', n) FROM unnest(ARRAY[31, 36, 38, 43, 44, 54]) n")
-            .fetch_all(&pool)
-            .await
-            .unwrap();
+    let asked: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id('c', n) FROM unnest(ARRAY[31, 36, 38, 41, 42, 43, 44, 54]) n",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
     assert_eq!(hidden.len(), asked.len(), "{hidden:?}");
     for id in asked {
         assert!(
@@ -589,11 +590,11 @@ async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_ba
     for (lost, sql) in [
         (
             "customer who arrived in an individual account and has nowhere to come from",
-            "SELECT id('c', n) FROM unnest(ARRAY[33, 36, 37, 38, 39, 40]) n",
+            "SELECT id('c', n) FROM unnest(ARRAY[33, 36, 37, 38, 39, 40, 42]) n",
         ),
         (
             "file of a customer who arrives again, to put back",
-            "VALUES (id('q', 31)), (id('b', 32))",
+            "VALUES (id('q', 31)), (id('q', 41)), (id('b', 32))",
         ),
     ] {
         let ids: Vec<Uuid> = sqlx::query_scalar(sql).fetch_all(&pool).await.unwrap();
@@ -610,23 +611,28 @@ async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_ba
             "31 waits 1/1/1 erased 0/0/0 gone left",
             "32 to copy 0/0/0 original 4/1/1 here left",
             "33 empty 0/0/0 erased 0/0/0 gone left",
-            "34 empty 0/0/0 erased 0/0/0 gone left",
+            "34 empty 0/0/0 erased 0/0/0 gone left hash",
             "35 empty 0/0/0 erased 0/0/0 gone left",
             "36 empty 0/0/0 erased 0/0/0 gone left",
             "37 empty 0/0/0 erased 0/0/0 gone left",
             "38 empty 0/0/0 erased 0/0/0 gone left",
             "39 empty 0/0/0 erased 0/0/0 gone left",
             "40 empty 0/0/0 erased 0/0/0 gone left",
+            "41 waits 1/1/1 erased 0/0/0 gone left",
+            "42 empty 0/0/0 erased 0/0/0 gone left",
         ]
     );
     let has_the_whole_term: bool = sqlx::query_scalar(
-        "SELECT answer_until = current_date + 10 AND told_at IS NULL \
+        "SELECT bool_and((answer_until = current_date + 10 AND told_at IS NULL) = (contact_id = id('c', 31))) \
          FROM customers.departure_requests WHERE answer IS NULL",
     )
     .fetch_one(&restored)
     .await
     .unwrap();
-    assert!(has_the_whole_term, "31 is asked again");
+    assert!(
+        has_the_whole_term,
+        "31 is asked again, and 42 has nothing to be asked about"
+    );
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }

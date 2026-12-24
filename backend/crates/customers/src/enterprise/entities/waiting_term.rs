@@ -4,6 +4,12 @@ use time::{Date, Duration};
 /// these numbers.
 const DAYS_WAITING: i64 = 90;
 const DAYS_OF_WARNING: i64 = 7;
+/// Until the 90th day the agency still finds who asks for something about their data, arrived or not: who left
+/// this day or later.
+pub fn found_since(today: Date) -> Date {
+    today - Duration::days(DAYS_WAITING)
+}
+
 /// Before the end. The one of the departure goes out with it.
 const NOTICES: [i64; 3] = [1, DAYS_OF_WARNING, 30];
 /// For who the e-mail never reaches: day 120.

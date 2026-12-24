@@ -82,7 +82,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "departure_contacts",
-        "contact_id departure_id left_at original_erased_at workspace_id",
+        "contact_id departure_id document_hash left_at original_erased_at workspace_id",
     ),
     (
         "departure_contests",

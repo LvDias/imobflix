@@ -1,25 +1,28 @@
 use async_trait::async_trait;
-use shared_kernel::{UseCaseError, clock, outbox};
+use shared_kernel::{Encryption, UseCaseError, clock, outbox};
 use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::departure_package::request;
+use super::departure_requests::document_hash;
 use super::erasure::{Cause, Closings, deals_of, erase, last_closing, lock_deals_of_person};
 use super::postgres_departure_repository::people_of;
 use crate::application::audit::original_erased;
 use crate::application::repositories::traits::{
     CopyOutside, Departed, OriginalTermRepository, SharedFiles, StoredFile,
 };
+use crate::enterprise::entities::found_since;
 use crate::enterprise::value_objects::{original_term, retention};
 
 pub struct PostgresOriginalTermRepository {
     pool: PgPool,
+    encryption: Encryption,
 }
 
 impl PostgresOriginalTermRepository {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(pool: PgPool, encryption: Encryption) -> Self {
+        Self { pool, encryption }
     }
 }
 
@@ -144,16 +147,27 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
         if closed_on.is_some_and(|day| today < retention::may_erase_from(day)) {
             return Ok(None);
         }
+        let document: Option<String> = sqlx::query_scalar(
+            "SELECT document FROM customers.contacts WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace_id)
+        .bind(contact_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        let hash = document.map(|number| document_hash(&self.encryption, workspace_id, &number));
         let cause = Cause::Term;
         let erased = erase(&mut tx, workspace_id, contact_id, &deal_ids, cause, now).await?;
         sqlx::query(
-            "UPDATE customers.departure_contacts SET original_erased_at = $4 \
+            "UPDATE customers.departure_contacts SET original_erased_at = $4, document_hash = \
+             CASE WHEN (left_at AT TIME ZONE 'America/Sao_Paulo')::date >= $6 THEN $5::bytea END \
              WHERE workspace_id = $1 AND departure_id = $2 AND contact_id = $3",
         )
         .bind(workspace_id)
         .bind(departure_id)
         .bind(contact_id)
         .bind(now)
+        .bind(hash)
+        .bind(found_since(today))
         .execute(&mut *tx)
         .await?;
         let event = original_erased(workspace_id, contact_id, &erased)?;

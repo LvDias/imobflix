@@ -43,6 +43,36 @@ fn opened_file(
     opened(encryption, &context, details)
 }
 
+/// The name in what waits for the broker, or in the record that arrived. None: neither exists any more.
+pub async fn name_outside(
+    conn: &mut PgConnection,
+    encryption: &Encryption,
+    departed: Departed,
+) -> Result<Option<String>, UseCaseError> {
+    let found: Option<(Uuid, Option<Vec<u8>>, Option<String>)> = sqlx::query_as(
+        "SELECT p.id, f.value, kept.name FROM customers.departure_packages p \
+         LEFT JOIN customers.departure_package_fields f ON f.package_id = p.id AND f.block = 'name' \
+         LEFT JOIN customers.arrivals a ON a.package_id = p.id \
+         LEFT JOIN customers.contacts there ON there.id = a.contact_id \
+         LEFT JOIN customers.contacts kept ON kept.id = coalesce(there.merged_into_id, there.id) \
+         AND kept.anonymized_at IS NULL \
+         WHERE p.workspace_id = $1 AND p.departure_id = $2 AND p.contact_id = $3",
+    )
+    .bind(departed.workspace_id)
+    .bind(departed.departure_id)
+    .bind(departed.contact_id)
+    .fetch_optional(conn)
+    .await?;
+    let Some((package_id, waiting, arrived)) = found else {
+        return Ok(None);
+    };
+    let Some(waiting) = waiting else {
+        return Ok(arrived);
+    };
+    let context = format!("customers.departure_package:{package_id}:name");
+    opened(encryption, &context, &waiting).map(Some)
+}
+
 pub async fn files_of(
     conn: &mut PgConnection,
     encryption: &Encryption,
