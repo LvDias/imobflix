@@ -4,17 +4,21 @@ type Schemas = components["schemas"];
 type HeldDeal = Pick<Schemas["DealDto"], "parties"> & { hold: Schemas["DealHoldDto"] };
 
 const list = new Intl.ListFormat("pt-BR");
+// They may never have been in this deal: the API only says that somebody else leaves with it.
+const outsider = "um cliente do corretor que não está neste negócio";
 export const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export function whoLeaves({ hold, parties }: HeldDeal) {
   const leaving = parties.filter(({ contact_id }) => hold.leaving_contact_ids.includes(contact_id));
+  const inDeal = list.format(leaving.map(({ name }) => name));
+  const hasOutsider = hold.leaves_outside_deal || leaving.length === 0;
   const main = parties.find(({ is_main }) => is_main) ?? parties[0];
   const mainLeaves = leaving.some(({ contact_id }) => contact_id === main?.contact_id);
   return {
-    // Who leaves may not be in the deal any more: the API says that somebody does, without the id.
-    names: leaving.length > 0 ? list.format(leaving.map(({ name }) => name)) : "um cliente que esteve neste negócio",
-    many: leaving.length > 1,
-    onlyMain: mainLeaves && leaving.length === 1,
+    names: hasOutsider ? `${inDeal && `${inDeal} e também `}${outsider}` : inDeal,
+    withDeal: hasOutsider && inDeal ? `o negócio, ${inDeal} e também ${outsider}` : `o negócio e também ${inDeal || outsider}`,
+    many: leaving.length + Number(hasOutsider) > 1,
+    onlyMain: mainLeaves && leaving.length === 1 && !hasOutsider,
     stays: main && !mainLeaves ? `${main.name} continua na imobiliária.` : "",
     to: hold.broker_name ? `a ${hold.broker_name}` : "ao corretor",
   };
@@ -23,9 +27,9 @@ export function whoLeaves({ hold, parties }: HeldDeal) {
 // What losing or releasing takes out of the agency. Nothing when everything stays.
 export function departureText(deal: HeldDeal, when: "agora" | "na hora") {
   const { customer_leaves, deal_leaves } = deal.hold;
-  const { names, many, onlyMain, stays, to } = whoLeaves(deal);
+  const { names, withDeal, many, onlyMain, stays, to } = whoLeaves(deal);
   if (deal_leaves && customer_leaves) {
-    const both = onlyMain ? "o cliente e o negócio" : `o negócio e também ${names}`;
+    const both = onlyMain ? "o cliente e o negócio" : withDeal;
     return {
       what: `${both} saem da imobiliária ${when} e são entregues ${to}.`,
       rest: `${onlyMain || !stays ? "" : `${stays} `}Não dá para desfazer.`,

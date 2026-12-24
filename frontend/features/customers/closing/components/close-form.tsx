@@ -17,7 +17,7 @@ import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure"
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { useAfterRedraw } from "@/components/shared/focus-next";
-import { confirmsLeaving, isLeavingRefusal, LeavingWarning } from "@/features/customers/shared/components/hold";
+import { confirmsLeaving, isLeavingRefusal, leavingKey, LeavingWarning, useLeavingChanges } from "@/features/customers/shared/components/hold";
 import { capitalized, deliveredText, whoLeaves } from "@/features/customers/shared/components/hold-texts";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { closingForbidden } from "@/features/customers/shared/components/stage-rules";
@@ -70,15 +70,15 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const [lacking, setLacking] = useState<{ fields?: number; turn: number }>({ turn: 0 });
   const [changing, setChanging] = useState(false);
   const [typingPeople, setTypingPeople] = useState(false);
-  const [changes, setChanges] = useState(0);
   const [unread, setUnread] = useState(false);
   const hold = loaded?.hold;
   // Closing never takes the deal, only the customers.
   const held = loaded && hold?.customer_leaves ? { ...loaded, hold: { ...hold, deal_leaves: false } } : undefined;
   const leaving = held && whoLeaves(held);
+  const { changes, say } = useLeavingChanges(loaded && leavingKey(held?.hold));
   const { changeParties, close, keepMissing, missing, refresh } = useClosingWrites(deal.id);
   const rootRef = useRef<HTMLDivElement>(null);
-  const { failure, attempt, finish } = useEnding({
+  const { failure, isDelivered, attempt, finish } = useEnding({
     dealId: deal.id,
     forbidden: closingForbidden,
     undone: "O negócio não foi fechado",
@@ -134,8 +134,9 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   function finishClosing(values: ClosingValues) {
     const fee = parseMoney(values.fee_typed === "percentage" ? calculatedFee(values) : values.fee_amount_cents) ?? 0;
     const closed = held ? deliveredText("Negócio fechado", held) : "Negócio fechado.";
-    if (fee === 0 || !user?.workspace?.permissions.includes("finance:manage")) return finish(closed);
+    if (fee === 0 || !user?.workspace?.permissions.includes("finance:manage")) return finish(closed, { hold: held?.hold });
     return finish(`${closed} A comissão vai para o Financeiro, em Comissões, para você revisar.`, {
+      hold: held?.hold,
       duration: 10_000,
       action: {
         label: "Ver comissões",
@@ -182,7 +183,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
       if (isRefused) {
         const { isSuccess } = await query.refetch();
         setUnread(!isSuccess);
-        if (isSuccess) setChanges((turn) => turn + 1);
+        if (isSuccess) say();
       }
       if (answer?.missing) showMissing(answer.missing);
       else if (answer) await finishClosing(values);
@@ -283,7 +284,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
           onRetry={async () => {
             const { isSuccess } = await query.refetch();
             setUnread(!isSuccess);
-            if (isSuccess) setChanges((turn) => turn + 1);
+            if (isSuccess) say();
           }}
         >
           Não foi possível ver o que sai da imobiliária.
@@ -307,7 +308,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
       <FormSheetFooter
         form={formId}
         describedBy={leaving ? `${formId}-leaving ${formId}-erasure` : `${formId}-erasure`}
-        dirty={isDirty || typingPeople}
+        dirty={!isDelivered && (isDirty || typingPeople)}
         pending={isSubmitting || checking}
         pendingLabel={checking ? "Verificando…" : "Fechando…"}
       >

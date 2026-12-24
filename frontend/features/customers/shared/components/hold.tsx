@@ -1,4 +1,5 @@
 import { Lock, TriangleAlert } from "lucide-react";
+import { useState } from "react";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -49,7 +50,21 @@ export function HoldNotice({ until, action, children }: { until: string; action?
   );
 }
 
-// `changes` counts the times the API said that something else leaves: the warning is new, and takes the focus.
+export const leavingKey = (hold: Hold | null | undefined) =>
+  hold ? JSON.stringify([hold.customer_leaves, hold.deal_leaves, hold.leaves_outside_deal, hold.leaving_contact_ids.toSorted()]) : "";
+
+// Counts the times that what leaves changed after it was shown, by a read (`key`) or by a refusal of the API (`say`).
+export function useLeavingChanges(key: string | undefined) {
+  const [seen, setSeen] = useState(key);
+  const [changes, setChanges] = useState(0);
+  if (key !== undefined && key !== seen) {
+    setSeen(key);
+    if (seen !== undefined) setChanges(changes + 1);
+  }
+  return { changes, say: () => setChanges((turn) => turn + 1) };
+}
+
+// With `changes` the warning is new, and takes the focus.
 export function LeavingWarning({ id, changes, children }: { id: string; changes: number; children?: React.ReactNode }) {
   return (
     <div key={changes} ref={changes > 0 ? focusOnMount : undefined} tabIndex={-1} className="space-y-3 empty:hidden">

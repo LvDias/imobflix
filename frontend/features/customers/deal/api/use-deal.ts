@@ -58,7 +58,8 @@ export function useDealWrites(id: string) {
       const body = { version, ...confirmsLeaving(hold) };
       const { error, response } = await api.POST("/api/deals/{id}/release", { params: { path: { id } }, body });
       if (!response.ok) throw new ApiError(response, error);
-      if (hold?.customer_leaves) queryClient.removeQueries({ queryKey: ["customers", "contact"], type: "inactive" });
+      // The whole page is about to be replaced, with everything it read.
+      if (hold?.customer_leaves) return;
       if (hold?.deal_leaves) forget();
       else await saved(Promise.resolve());
     },

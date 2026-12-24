@@ -1,9 +1,11 @@
 import type { QueryClient } from "@tanstack/react-query";
+import type { components } from "@/lib/api/schema";
+import { replaceDocument } from "@/lib/session";
 
 const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("customer-erasure");
 
 export type ErasureNotice = string | { warning: string };
-export type Erasure = { id: string; reason: "merged" | "anonymized" };
+export type Erasure = { id: string; reason: "merged" | "anonymized" | "delivered" };
 type Forget = (erasure: Erasure, notice?: ErasureNotice) => void;
 let forgetInThisTab: Forget = () => {};
 
@@ -21,8 +23,23 @@ export function announceErasure(erasure: Erasure) {
   channel?.postMessage(erasure);
 }
 
-export function forgetHere(erasure: Erasure, notice: ErasureNotice) {
+export function forgetHere(erasure: Erasure, notice?: ErasureNotice) {
   forgetInThisTab(erasure, notice);
+}
+
+// The broker who left took customers of a held deal: no page may keep what it read of them. The deal goes along, because
+// the API does not say the id of who leaves without being in it. Another tab that shows only that person is not told.
+// `path`: where this page goes; without it the person already moved on, and only what was shown decides.
+export function forgetDelivered(
+  dealId: string,
+  { leaving_contact_ids }: components["schemas"]["DealHoldDto"],
+  notice: string,
+  path?: string,
+) {
+  const ids = [...leaving_contact_ids, dealId];
+  for (const id of ids) announceErasure({ id, reason: "delivered" });
+  if (path) return replaceDocument(path, notice);
+  for (const id of ids) forgetHere({ id, reason: "delivered" }, id === dealId ? notice : undefined);
 }
 
 const uuids = /[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/gi;
@@ -60,5 +77,5 @@ export function dropPersonalData(queryClient: QueryClient, reason: Erasure["reas
     queryClient.removeQueries({ queryKey, type: "inactive" });
     void queryClient.invalidateQueries({ queryKey });
   }
-  if (reason === "anonymized") void queryClient.resetQueries({ queryKey: commissions });
+  if (reason !== "merged") void queryClient.resetQueries({ queryKey: commissions });
 }

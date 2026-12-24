@@ -53,7 +53,7 @@ async function serve(page: Page, broker_name: string | null = broker) {
   await asAgency(page);
   const card: Schemas["DealCardDto"] = { ...deal, customer, checklist: { done: 0, total: 0 }, held_until: until };
   const free = { ...card, id: "0193e0a0-0000-7000-8000-0000000000d2", customer: { ...customer, name: "Davi Teste" }, held_until: null };
-  const hold = { until, broker_name, customer_leaves: true, deal_leaves: true, leaving_contact_ids: [customer.contact_id] };
+  const hold = { until, broker_name, customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, leaving_contact_ids: [customer.contact_id] };
   await page.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname.replace("/api/", "");
     const answer = (data: unknown, total = 0) => route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total } } });
@@ -132,7 +132,7 @@ for (const width of [320, 360, 1280]) {
         ...deal,
         fee: { typed: "percentage", percentage: "2.6000", amount_cents: 910_000 },
         missing: { deal: [], contacts: [] },
-        hold: { until, broker_name: broker, customer_leaves: true, deal_leaves: true, leaving_contact_ids: [customer.contact_id] },
+        hold: { until, broker_name: broker, customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, leaving_contact_ids: [customer.contact_id] },
       };
       await page.route(`**/api/deals/${deal.id}`, (route) => route.fulfill({ json: { data: ready } }));
       const released: unknown[] = [];

@@ -69,25 +69,10 @@ export function useClosingWrites(dealId: string) {
     );
   }
 
-  // The records of who was just delivered are not kept in this browser.
-  function forgetCustomers({ confirms_customer_leaves }: Pick<Schemas["CloseDealBody"], "confirms_customer_leaves">) {
-    if (!confirms_customer_leaves) return;
-    queryClient.removeQueries({ queryKey: ["customers", "contact"], type: "inactive" });
-    void queryClient.invalidateQueries({ queryKey: ["customers", "contact"], refetchType: "none" });
-  }
-
   return {
     refresh,
-    async close(body: Schemas["CloseDealBody"]) {
-      const result = await closeDeal(dealId, body);
-      if (!result.missing) forgetCustomers(body);
-      return result;
-    },
-    async lose(body: Schemas["LoseDealBody"]) {
-      const result = await answer(api.POST("/api/deals/{id}/lose", { params: { path }, body }));
-      forgetCustomers(body);
-      return result;
-    },
+    close: (body: Schemas["CloseDealBody"]) => closeDeal(dealId, body),
+    lose: (body: Schemas["LoseDealBody"]) => answer(api.POST("/api/deals/{id}/lose", { params: { path }, body })),
     reopen: (body: Schemas["ReopenDealBody"]) => answer(api.POST("/api/deals/{id}/reopen", { params: { path }, body })),
     changeParties: (version: number, parties: Parties) =>
       answer(api.PATCH("/api/deals/{id}", { params: { path }, body: { version, parties } })),

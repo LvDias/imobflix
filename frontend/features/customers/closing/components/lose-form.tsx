@@ -10,7 +10,7 @@ import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Textarea } from "@/components/ui/textarea";
 import { lossReasonLabels } from "@/features/customers/shared/components/history-text";
-import { confirmsLeaving, isLeavingRefusal, LeavingWarning } from "@/features/customers/shared/components/hold";
+import { confirmsLeaving, isLeavingRefusal, leavingKey, LeavingWarning, useLeavingChanges } from "@/features/customers/shared/components/hold";
 import { deliveredText, departureText } from "@/features/customers/shared/components/hold-texts";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { useClosingWrites, useDealToEnd } from "../api/use-closing";
@@ -34,11 +34,11 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const hold = loaded?.hold;
   const held = loaded && hold ? { ...loaded, hold } : undefined;
   const leaving = held && departureText(held, "na hora");
-  const [changes, setChanges] = useState(0);
+  const { changes, say } = useLeavingChanges(loaded && leavingKey(hold));
   const isUnread = reads && (!loaded || mustRead);
   const checking = isUnread && query.isFetching;
   const rootRef = useRef<HTMLFormElement>(null);
-  const { failure, attempt, finish } = useEnding({ dealId: deal.id, undone: "O negócio não foi marcado como perdido", rootRef, onFinished });
+  const { failure, isDelivered, attempt, finish } = useEnding({ dealId: deal.id, undone: "O negócio não foi marcado como perdido", rootRef, onFinished });
   const form = useForm<z.input<typeof lossSchema>, unknown, z.output<typeof lossSchema>>({
     resolver: zodResolver(lossSchema),
     defaultValues: { reason: "", text: "" },
@@ -51,7 +51,7 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
     const { isSuccess } = await query.refetch();
     if (!isSuccess || !refused) return;
     setMustRead(false);
-    setChanges((turn) => turn + 1);
+    say();
   }
 
   const submit = form.handleSubmit(async ({ reason, text }) => {
@@ -79,6 +79,7 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
     if (saved) {
       await finish(held ? deliveredText("Negócio marcado como perdido", held) : "Negócio marcado como perdido.", {
         hasLeft: hold?.deal_leaves,
+        hold,
       });
     }
   });
@@ -123,7 +124,7 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
         </p>
       )}
       <FormSheetFooter
-        dirty={isDirty}
+        dirty={isDirty && !isDelivered}
         destructive={Boolean(leaving)}
         describedBy={leaving && warningId}
         pending={isSubmitting || checking}
