@@ -210,6 +210,7 @@ test("a form open when the terms become required keeps what was typed", async ({
   await page.getByRole("button", { name: "Novo cliente" }).first().click();
   const name = page.getByRole("dialog").getByLabel("Nome", { exact: true });
   await name.fill("Bruno Exemplo");
+  await page.getByRole("dialog").getByLabel("WhatsApp").fill("62999990000");
   api.user = outdated;
   await page.route(/\/api\/(contacts|labels|stages|finance|deals|follow-ups)/, (route) => route.fulfill(refused));
   await page.getByRole("dialog").getByRole("button", { name: "Salvar" }).click();
@@ -223,3 +224,76 @@ test("a form open when the terms become required keeps what was typed", async ({
   await expect(page.getByText("Aceite registrado.")).toBeVisible();
   await expect(name).toHaveValue("Bruno Exemplo");
 });
+
+const deal: components["schemas"]["DealDto"] = {
+  id: "0193e0a0-0000-7000-8000-0000000000d1",
+  version: 1,
+  stage_id: "0193e0a0-0000-7000-8000-0000000000f1",
+  property_title: "Apartamento Exemplo",
+  value_cents: 35_000_000,
+  fee: null,
+  assignees: [],
+  labels: [],
+  leads: [],
+  erasure_request_ids: [],
+  missing: { deal: ["fee"], contacts: [] },
+  parties: [
+    {
+      contact_id: "0193e0a0-0000-7000-8000-0000000000b1",
+      name: "Bia Exemplo",
+      role: "buyer",
+      whatsapp: "+5562999990000",
+      is_main: true,
+    },
+  ],
+  is_late: false,
+  possible_duplicate: false,
+  created_at: "2026-12-01T15:00:00Z",
+  updated_at: "2026-12-01T15:00:00Z",
+};
+const stages: components["schemas"]["StageDto"][] = [
+  { id: deal.stage_id, kind: "documentation", name: "Documentação" },
+  { id: "0193e0a0-0000-7000-8000-0000000000f2", kind: "closed", name: "Fechado" },
+];
+
+for (const width of [360, 1280]) {
+  test(`closing a deal says only once that the terms changed at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const closings: unknown[] = [];
+    await page.route("**/api/**", (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === `/api/deals/${deal.id}/close`) {
+        closings.push(route.request().postDataJSON());
+        return route.fulfill({
+          status: 403,
+          json: { error: { code: "terms_outdated", message: "Erro", field: null } },
+        });
+      }
+      const data = path === `/api/deals/${deal.id}` ? deal : path === "/api/stages" ? stages : [];
+      return route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: 0 } } });
+    });
+    const api = await serve(page, owner);
+    await page.goto(`/negocios/${deal.id}`);
+    await page.getByRole("button", { name: "Fechar negócio", exact: true }).click();
+    const sheet = page.getByRole("dialog");
+    const fee = sheet.getByLabel("Honorários em reais");
+    await fee.fill("9.100,00");
+    const link = page.getByRole("link", { name: /^Ver e aceitar/ });
+    const notices = page.getByText(/Os Termos de uso mudaram\./).filter({ visible: true });
+
+    api.user = outdated;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(notices).toHaveCount(1);
+    await expect(link).toHaveCount(1);
+
+    await sheet.getByRole("button", { name: "Fechar negócio" }).click();
+    await expect(sheet.getByText("Nada foi salvo.")).toBeVisible();
+    await expect(page.locator("[data-terms-refusal]")).toBeFocused();
+    await expect(notices).toHaveCount(1);
+    await expect(link).toHaveCount(1);
+    await expect(fee).toHaveValue("9.100,00");
+    expect(closings).toHaveLength(1);
+    await expectAccessible(page, width);
+  });
+}
