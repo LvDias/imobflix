@@ -1,6 +1,6 @@
 # Properties for sale and for rent, and the captor
 
-**Status, 2026-12-23: P1a is closed and may be built.** P1b and P1c wait for T5 in main; P2 to P7 are not approved to build. `security-qa` accepted P1 with adjustments that are in the text; the code of each part has its own review. Where a recommendation is needed to build P1, it is assumed by Maestro, Luan may revisit. The **[confirmar]** points wait for the legal review. What waits for our market research is marked **[research]**. Track: Full in every delivery (migrations, the owner's personal data, isolation).
+**Status, 2026-12-23: P1a is closed and may be built.** P1b and P1c wait for T5 in main. P2 is closed: P2a may be built after P1a, and P2b after P1b. P3 to P8 are not approved to build. `security-qa` accepted P1 and P2 with adjustments that are in the text; the code of each part has its own review. Where a recommendation is needed to build P1, it is assumed by Maestro, Luan may revisit. The **[confirmar]** points wait for the legal review. Track: Full in every delivery (migrations, the owner's personal data, isolation).
 
 Goal: a broker or an agency keeps its properties in one place, links them to deals, and whoever captured a property keeps control of it.
 
@@ -28,20 +28,21 @@ Marks: **[L]** Luan said it. **[B]** already in the brief. **[R]** our recommend
 | | Delivery | Useful alone because | Depends on |
 |---|---|---|---|
 | **P1** | Register, list, link to a deal. Individual accounts | the broker stops retyping the property in each deal and finds it by filter | nothing |
-| **P2** | Photos, files and the authorization | a property can be shown and its authorization does not expire unnoticed | P1 |
+| **P2** | Photos, files and the authorization | a property can be shown and its authorization does not expire unnoticed | P1a for the photos, P1b for the rest |
 | **P3** | Agency: who captured, who sees what, the captor follows the stage, departure | the team works on one stock without exposing the owner | P1, P2, T3, T6 (after its copy, T6c) |
-| **P4** | Rent: funnel, parties and contract record | the same account works with rent | P1 |
+| **P4** | Rent: P4a contract, dates, adjustment and ending; P4b funnel; P4c the month | an adjustment or an end of contract is not forgotten | P1b for P4a; P1c for P4b; Luan for P4c. Files after P2b |
 | **P5** | Captor's own sign-up, and sharing with other accounts | the captor offers a property outside their account | P2, CRECI reading |
 | **P6** | The captor follows the stage in another account | Luan's item 4, across accounts | P5, simplified stages of `referrals` |
 | **P7** | Developments and floor plans (launches) | launches stop being typed text | P2 |
+| **P8** | What publishing on portals asks of the property | the same property goes out without typing it again | P1, P2, the phase of the portals |
 
-P2 and P4 can run in parallel after P1. **P3 is a condition to turn agencies on** (`AGENCY_CREATION_ENABLED`), besides T6, the legal review and Luan's GO [Maestro]. Without it the properties stay hidden in agency accounts (criterion 3). P7 is in the brief and gets its own spec; its place in the order is question 1.
+P2 and P4 can run in parallel. **P3 is a condition to turn agencies on** (`AGENCY_CREATION_ENABLED`), besides T6, the legal review and Luan's GO [Maestro]. Without it the properties stay hidden in agency accounts (criterion 3). P7 is in the brief and gets its own spec; its place in the order is question 1.
 
-Only P1 to P3 are detailed enough to plan. P4 to P6 fix the rules that P1 cannot contradict, and are detailed again before their code.
+Only P1 to P3 are detailed enough to plan. P4 to P6 and P8 fix the rules that P1 cannot contradict, and are detailed again before their code.
 
 ## Who sees what
 
-| | Property | Exact address | Owner's name and contact | Owner's CPF and RG | Authorization file |
+| | Property and photos | Exact address | Owner's name and contact | Owner's CPF and RG | Files and authorization, beyond its situation and dates |
 |---|---|---|---|---|---|
 | **Individual account** | | | | | |
 | Titular, admin, broker | yes | yes | yes | masked, revealed with audit, as today | yes |
@@ -57,7 +58,7 @@ Only P1 to P3 are detailed enough to plan. P4 to P6 fix the rules that P1 cannot
 
 "Registry number" follows the column of CPF and RG. Private notes: whoever has `property:write` in an individual account; in an agency, only titular, admin and the captor.
 
-"Exact address" is street number, complement, block, unit and postal code. Everybody who sees the property sees the city, the neighborhood and the name of the condominium.
+"Exact address" is street, number, complement, block, unit, postal code and the reference points. Everybody who sees the property sees the city, the neighborhood and the name of the condominium.
 
 ## P1. Register, list, link to a deal
 
@@ -102,14 +103,14 @@ Square metres have up to two decimal places, hectares up to four, and no area is
 
 4. Only this is required: purpose, category, state (UF), city and neighborhood. The rest shows as "Falta preencher" and never blocks saving. [R]
 5. **Purpose:** Venda, Locação or Venda e locação [L: both]. Sale has a price. Rent has monthly rent, accepted guarantees and the date it becomes available. Both have condominium fee and IPTU (monthly or yearly); in a sale they show apart, never added to the price [R]. Only the fields of the chosen purpose show. Money is in cents.
-6. **Category:** the 17 of the brief (apartamento, studio, flat, loft, cobertura, casa, sobrado, casa em condomínio, sala, loja, laje, ponto comercial, lote, terreno, chácara, sítio, fazenda) [B]. It decides the fields, as in "Fields by category". The API refuses with 422 a field that the category does not have; changing the category asks before dropping what no longer fits.
-7. Every category has address (street, number, complement, block, unit, postal code), three reference points (120 characters each), description (5,000) and private notes (2,000). All optional. The title has up to 200 characters. Accepted guarantees: caução, fiador, seguro-fiança, título de capitalização **[confirmar]**. [B, R] **[research]** which ones brokers really use; a new one enters later without breaking anything.
+6. **Category:** the 17 of the brief (apartamento, studio, flat, loft, cobertura, casa, sobrado, casa em condomínio, sala, loja, laje, ponto comercial, lote, terreno, chácara, sítio, fazenda) [B]. It decides the fields, as in "Fields by category". The API refuses with 422 a field that the category does not have; changing the category asks before dropping what no longer fits. When the unit of the total area changes (m² to hectares, or back), the recorded number leaves with it and is typed again: nothing is converted, and "500 m²" never becomes "500 hectares".
+7. Every category has address (street, number, complement, block, unit, postal code), three reference points (120 characters each), description (5,000) and private notes (2,000). All optional. The title has up to 200 characters. Accepted guarantees: caução, fiador, seguro-fiança, cessão fiduciária de quotas de fundo de investimento, and título de capitalização, which the law of tenancy does not list by name **[confirmar]**. [B, R] A new one enters later without breaking anything.
 8. The title is written by the system from the fields ("Apartamento de 3 quartos, Setor Bueno") and can be changed. One fact, one place: when it was not changed by hand, it follows the fields. [B] The automatic title never has the address nor the name of the condominium, because it is copied to the deal, where other features read it. Without bedrooms it is category and neighborhood; without neighborhood, category and city. On a title changed by hand: "Não escreva nome, telefone nem o número do imóvel."
 9. **Private notes** warn "Não escreva senhas nem códigos de alarme aqui." They are never shown outside the account, in any later delivery. The description may be shown outside one day, so it warns "Não escreva nome, telefone nem o número do imóvel."
 10. Each property has a short code, unique in the account and never reused ("IM-0042"), for conversation and search. [R]
-11. Changing a price keeps the history: old value, new value, who and when. [B]
+11. Changing a price keeps the history: old value, new value, who and when. [B] The first price is a line of its own ("Preço informado"), so a price informed and then changed twice has three lines.
 12. When the description has a price, the screen warns that it will get old. It does not block. [B]
-13. **Possible duplicate:** same postal code, number and complement, or same registry number ("matrícula"), as another property of the account. The screen warns with a link; saving is allowed. [R] The registry number goes in the body of the request, never in the address, and the warning does not show it. The warning by registry number arrives with the owners (P1b).
+13. **Possible duplicate:** same postal code, number and complement, or same registry number ("matrícula"), as another property of the account. Block and unit are compared too when both properties have them, or every flat of a building would be a duplicate. The screen warns with a link; saving is allowed. [R] The registry number goes in the body of the request, never in the address, and the warning does not show it. The warning by registry number arrives with the owners (P1b).
 14. Editing carries the version seen; a conflict returns 409 and nothing is overwritten, as in deals. **Kept from the start, for P3 and P5:** the membership, not only the login, of who registered the property and of who linked each owner, and who set each price.
 
 ### The owner of the property (LGPD)
@@ -119,12 +120,12 @@ Square metres have up to two decimal places, hectares up to four, and no area is
 17. The data of the owner follow the rules of the customer record that exist today: CPF and RG masked, revealing audited, origin and legal basis recorded, export and anonymization. No copy of these data is stored in `properties`; a test looks for them in the schema and in the audit. The only exception is criterion 59, with an end date.
 18. **The registry number is treated like a CPF:** with it anyone can ask the registry office for the certificate and read the owner's CPF and marital status. Only with `customer:document`, stored encrypted with a keyed search hash (HMAC), whose key is not in the database, masked, revealed with audit; the assistant never sees it. The history keeps price and status with their values; a change of address, registry number, notes or owner keeps only the name of the field and the ids. None of these values goes to the audit, the outbox, a log, a database error or a URL.
 19. **Exporting** a customer includes the properties they own, removed ones too: address, registry number, prices, description, private notes and authorization data. Never the name, contact or data of another owner.
-20. **Anonymizing** an owner removes the link in the same transaction. **If nobody else owns the property,** only this stays: code, purpose, category, city, status, prices with their history, and the deals. Everything else is erased, also title, description, reference points, condominium, neighborhood, areas and features, and in P2 every photo, original included, file and authorization. The title becomes the automatic one, the status becomes Fora do mercado, and the property takes no more edits, photos or files. **If another owner stays,** only the link and what is about the person alone are erased; address and registry number stay, because they are about the other owner too, and the confirmation lists these properties so that texts are reviewed by hand. It also covers removed properties and owners merged before. A test goes through every column of the schema and fails when a new one is not decided. **[confirmar]**
+20. **Anonymizing** an owner removes the link in the same transaction. **If nobody else owns the property,** only this stays: code, purpose, category, city, status, prices with their history, and the deals. Everything else is erased, also title, description, reference points, condominium, neighborhood, areas and features, and in P2 every photo, original included, file and authorization. The title becomes the automatic one, the status becomes Fora do mercado, and the property takes no more edits, photos or files. **If another owner stays,** only the link and what is about the person alone are erased; address and registry number stay, because they are about the other owner too, and the confirmation lists these properties so that texts are reviewed by hand. It also covers removed properties and owners merged before. It also covers authorizations given by the person, in properties they no longer own. **Given by this person alone:** erased, data and file. **Given with others:** the person becomes "Pessoa removida" in it, and the signed file stays because it is the proof of the others; the confirmation lists these files, and the matrícula and IPTU files too, to be reviewed by hand. A test goes through every column of the schema and fails when a new one is not decided. **[confirmar]**
 
     **The 5 years:** whoever owned a property when a deal linked to it closed is held for 5 years as a party of that deal is, also after leaving the property or the deal being reopened. The closing records the ids of the owners, and warns when no owner is in the deal. **[confirmar]**
 
     **The lock:** every write that adds an owner locks the customer first (`FOR SHARE`) and refuses one who is removed, merged or anonymized; the anonymization locks customers, then deals, then properties, in this order, in one transaction. Every edit of a property carries the version, and the anonymization moves it, so an old form cannot write the address back. A test does both at the same time. The erasure at the request of the person concerned (T5) follows the same path.
-21. Merging two customers moves the properties to the one that stays, in the same transaction. Removing a customer who owns a property is refused (409), as with deals and files today: take them out of the property first. Anonymizing and exporting work from Clientes removidos too.
+21. Merging two customers moves the properties, and the authorizations they gave, to the one that stays, in the same transaction. Removing a customer who owns a property is refused (409), as with deals and files today: take them out of the property first. Anonymizing and exporting work from Clientes removidos too.
 
 ### Status and list
 
@@ -145,22 +146,66 @@ Square metres have up to two decimal places, hectares up to four, and no area is
 
 ### Migration and quality
 
-33. The migration only adds: a new schema, and `property_id` in `customers.deals`, empty. A test runs it over a filled database and compares every existing row. Going back is a new version over it, never dropping the tables. The new schema enters `grants.sql`, the restore after a backup (`restore-keep.sql`) and its rehearsal; otherwise the property of an anonymized owner would come back with the address.
+33. The migration only adds: a new schema, and `property_id` in `customers.deals`, empty. A test runs it over a filled database and compares every existing row. Going back is a new version over it, never dropping the tables. The new schema enters `grants.sql`, the restore after a backup (`restore-keep.sql`) and its rehearsal; otherwise the property of an anonymized owner would come back with the address. The restore also brings the counter of the codes (criterion 10), never lower than the highest code already used: a code is never given twice. Test in the rehearsal: restore and register one more property.
 34. Screens at 360, 768, 1024 and 1280 px, by keyboard and with axe. An empty account sees what a property is for and one button.
 35. Journey: register a flat with an owner, find it by filter, create a deal from it, close the deal, mark it as sold.
 
-**Tests with numbers:** a rent of R$ 2.500,00 with condominium fee of R$ 480,00 and yearly IPTU of R$ 1.200,00 shows "R$ 3.080,00 por mês com condomínio e IPTU"; a farm of 12,5 hectares; a price changed twice, with two lines in the history.
+**Tests with numbers:** a rent of R$ 2.500,00 with condominium fee of R$ 480,00 and yearly IPTU of R$ 1.200,00 shows "R$ 3.080,00 por mês com condomínio e IPTU"; a farm of 12,5 hectares; a price informed and changed twice, with three lines in the history; a house of 500 m² that becomes a chácara, with the area empty; two flats at the same address, with different units (no warning) and one without a unit (warning).
 
 ## P2. Photos, files and the authorization
 
-36. **Photos:** JPG, PNG and WebP, and HEIC only when turned on (ADR 0002 waits for Luan on the patent question), several at once, progress per file, order, cover and caption. A job makes the WebP versions of 320, 640, 1024 and 1920 px, fixes rotation and removes metadata, location included; the original stays private; a failure keeps the original and can be tried again [B]. The JPG for portals waits for the publishing phase.
-37. Limits: 40 photos per property and 20 MB per file [R]. The type is checked by content. Photos are served by signed, short-lived URLs.
-38. A note on upload: "Evite fotos com pessoas, placas de carro ou documentos." [R]
-39. **Files** of the property (registry certificate, IPTU, floor plan): same formats and limits as customers' files, only for whoever has `customer:document`.
-40. **Authorization:** who authorized (one or more of the owners), to whom it was given, for sale, rent or both, exclusive or not, start, end, agreed fee, and the signed file [B, R]. A property without one works in the CRM and shows "Sem autorização para anunciar".
-41. Notice 30 and 7 days before the end, and when it expires, on Início. An expired one does not change the status. [R]
-42. The history of authorizations is kept. A new one does not erase the previous one.
+### Two parts
+
+| | Content | Starts |
+|---|---|---|
+| **P2a** | photos: 36 to 38 | after P1a |
+| **P2b** | files and the authorization: 39 to 43 | after P1b, because the authorization names the owners |
+
+Both stay behind `PROPERTIES_ENABLED`. Whichever of P1b and P2a comes second makes the anonymization (20) erase the photos.
+
+**Building P2a does not wait, turning it on does.** Before photos are turned on in production: the disk of the server and the time of the file backup are measured, the two limits of space (37) get their real numbers, and the backup of files copies only what changed, because the storage is paused while it runs.
+
+### Photos (P2a)
+
+36. **Preparing.** JPG, PNG and WebP. HEIC is refused with a clear message, until Luan decides on the patent question (ADR 0002). A job makes the WebP versions of 320, 640, 1024 and 1920 px, never enlarging, fixes the rotation, converts the color and removes metadata, location included [B].
+    - The original stays private and **no route serves it** in P2, because it keeps the location. No later delivery serves or publishes the original either: the JPG for portals is made without metadata, in the publishing phase.
+    - A photo that cannot be prepared keeps the original, shows the error and can be tried again. Preparing twice does not duplicate files.
+    - A decoder that breaks fails one photo, never the API. Width, height and memory have limits, and few photos are prepared at a time.
+    - Tests: a photo with GPS, whose served versions are searched byte by byte; a rotated one; a file that lies about its type; an image of enormous dimensions; the job interrupted in the middle.
+37. **Sending and organizing.** Up to 40 photos per property and 20 MB each [R]; the type is checked by content.
+    - Several at once, each in its own request, with progress: one that fails does not lose the others.
+    - Each request carries its place in the batch and a key of its own. Repeating it after a lost answer gives one photo, and the order is the one the person chose. The key only counts for the same person and the same property; from another account it is as if it did not exist.
+    - The same photo twice **in the same property** is refused. The API never says that it exists in another property.
+    - **The first photo is the cover.** One order, and no second choice. A photo still in preparation, or that failed, is not shown as the cover: the next ready one is.
+    - Changing the order carries a version; 409 if a photo came in or left meanwhile.
+    - Caption up to 120 characters, with the same warning of the title. Removing a photo erases it and all its versions; there is no restore.
+    - The property removed, or without its owner after an anonymization, takes no more photos (409).
+    - **Photos in transit:** receiving a photo and recording its versions lock the property and check again that it takes photos; if not, nothing is recorded. The anonymization erases the rows in its transaction and the objects after the commit. A cleanup erases every object that no row points to, also when the first try fails.
+    - Thumbnails and captions follow the stopped page and the erasure in another tab, as the other data of a customer do.
+    - Photos open for whoever has `property:read`, through signed addresses that last 10 minutes. They are not audited one by one. The key in the address is random and says nothing about the property. The page asks the browser for the photo directly, never through the image cache of Next. [R]
+    - **Space:** a limit per account, `PROPERTY_PHOTOS_MAX_GB`, 10 GB to begin with, counting originals and versions. Above it, sending is refused with a message and nothing is erased. The files share the server's disk with the database. Also a limit for the whole server, `PROPERTY_PHOTOS_TOTAL_GB`, and sending is refused when the disk has less than 20% free. Both are checked under a lock, so that simultaneous uploads do not pass them. The operator is told at 80%. There is also a limit of uploads per person and per hour. [M]
+38. Beside the button: "Evite fotos com pessoas, placas de carro ou documentos." [R]
+
+### Files (P2b)
+
+39. Matrícula, IPTU, Planta and Outro: same formats, limits, signed address and audit of each opening as customers' files. Seeing needs `customer:document`; changing needs `property:write` too. Without it the section is not shown and the API answers 403. A plan to be shown with the photos is sent as a photo.
+
+### Authorization (P2b)
+
+40. **What it records:** who authorized (one or more of the owners of the property), to whom it was given, for sale, rent or both, exclusive or not, start, end, agreed fee (amount or percentage, optional, with no suggested rate) and the signed file, which may come later [B, R]. **The term is either an end date or "Prazo indeterminado",** and one of the two must be chosen, because the models of the council of Goiás have no end date [M]. The end is never before the start. When exclusive, **"Exclusividade até"** is a field of its own, optional: the exclusivity may end and the authorization go on. An authorization without an end stays in force until "Encerrar". A property without owners asks to add one first. Data and file go in one request, all or nothing.
+    - A property without one works normally and shows "Sem autorização para anunciar"; one without the signed file shows "Falta o arquivo assinado."
+    - **One in force per purpose:** a property for sale and rent may have two. A new one for the same purpose takes the place of the current one from its start.
+    - **Who sees:** `customer:document` sees everything. With only `property:read`, the situation, the start and the end of the authorization: no names, fee, file, exclusivity nor its end.
+    - Situation by calendar days in `America/Sao_Paulo`: the last day is still in force.
+41. **Notice,** only for an authorization with an end date, on Início from 30 days before it, stronger in the last 7 and after it. Not for a property Vendido, Alugado or Fora do mercado, nor for one that was ended by hand. An expired one does not change the status of the property. The list gains the filter "Autorização": em vigor, vencendo ou vencida, sem autorização. No e-mail. [R]
+42. **History.** A new one does not erase the previous one. [R]
+    - **"Corrigir"** fixes a mistake in the current one; the history keeps who, when and the names of the fields, never the values. Replacing the signed file asks for confirmation and erases the old one; the history keeps who and when.
+    - **"Encerrar"** sets the last day, for when the owner gave up before the end. The file stays.
+    - Taking an owner out of the property does not change an authorization already given, and the screen says so.
+    - Exporting an owner includes the data of the authorizations they gave and lists the signed files and the photos, without the content, as for customers' files. Other owners are left out of the data. The screen says to open each file and to cover the data of other people before handing it over. **[confirmar]**
 43. Later, publishing is blocked without a written authorization in force [B]. P2 only records and shows it.
+
+    Tests: an authorization without an end, which never gives a notice and is in force until it is ended by hand; one whose exclusivity ended and which goes on; an authorization that ends today, ended yesterday, in 30, 31, 7 and 8 days, and across the turn of the year; two in force, one per purpose; a new one that starts before the end of the current one; an assistant reading the API answer field by field; the owner anonymized while a photo is being sent and while one is being prepared, with nothing left in the storage; a former owner anonymized, with an authorization given alone and one given with somebody else; simultaneous uploads at the limit of the account and of the server.
 
 ## P3. In an agency
 
@@ -169,14 +214,14 @@ Square metres have up to two decimal places, hectares up to four, and no area is
 44. Whoever registers says to whom the owner gave the authorization, with nothing preselected: **"Imobiliária"** or **"Eu, como captador"**. Without a choice, 422. Titular and admin may choose the agency or themselves, never another broker. [L: item 5; the way R]
 45. The captor is who registered it. Titular or admin may correct the captor of an agency's property, with history. The captor of a broker's own property only changes by the captor. [R]
 46. Changing from one side to the other needs both to accept, with the same mechanism as the customer's origin (T5). [R]
-47. **A property and its owner can have different origins.** A broker's own property only takes owners that the broker brought; otherwise 422, with the way to ask for the change. An agency's property takes owners of either side. [R] A change of the customer's origin, or a merge, that would leave a broker's own property with an agency's owner is refused (409) and names the property.
+47. **A property and its owner can have different origins.** A broker's own property only takes owners that the broker brought; otherwise 422, with the way to ask for the change. An agency's property takes owners of either side. [R] A captor who does not see the owner's customer record reads only name and WhatsApp in the property, and only while they are the captor: no e-mail, CPF, RG, personal address or labels, no link, and no id of the customer in the answer of the API, with a test field by field. A change of the customer's origin, or a merge, that would leave a broker's own property with an agency's owner is refused (409). It names the property only to who sees it; to the others: "Esta mudança não pode ser feita agora. Fale com o titular ou um administrador."
 
 ### Who sees it
 
 48. The table "Who sees what" holds in every place: list, search, counts, possible duplicate, the search inside a deal, timeline, notices and export. What a person cannot see behaves as nonexistent. Tests by titular, admin, captor and colleague.
-49. **Agency's property:** the whole team sees it, without the owner and the exact address [Q3]. "Peça ao captador" shows who the captor is.
-50. **Broker's own property:** titular and admin see it, as with customers. Colleagues only see it if the captor turns on "Mostrar para a equipe", off at first; turning it off hides it at once. [L: the captor decides, about others; inside the team R, Q2]
-51. The possible duplicate of 13 never tells a colleague about a property they cannot see. Titular and admin see the mark.
+49. **Agency's property:** the whole team sees it, without the owner and the exact address [Q3]. "Peça ao captador" shows who the captor is. Only titular, admin and the captor edit it; a colleague reads it and links it to a deal of their own. [R]
+50. **Broker's own property:** titular and admin see it, as with customers. Colleagues only see it if the captor turns on "Mostrar para a equipe", off at first; turning it off hides it at once. Titular and admin see and edit it, and the captor is told of the change as with a customer they brought; only the captor removes it, shows it to the team and adds owners. [L: the captor decides, about others; inside the team R, Q2]
+51. The possible duplicate of 13 never tells a colleague about a property they cannot see. Titular and admin see the mark. In the record of a customer, "Imóveis" lists only the properties whose owner the reader may see, without a count of the rest; totals and searches follow the same rule. What titular and admin export or anonymize is complete, because they see all of them. Whoever starts an erasure and does not see every property reads that others also change, without a number or a code.
 52. A linked deal that a person may see, of a property that they may not see any more, keeps the copied text without the link.
 
 ### The captor follows the stage
@@ -188,19 +233,47 @@ Square metres have up to two decimal places, hectares up to four, and no area is
 ### Departure
 
 56. **Agency's property:** stays, with its owner, files and authorization. The departed captor stays in the history, and titular or admin choose who looks after it. [L]
-57. **Broker's own property:** goes with the captor to the individual account, with photos, files, authorization, price history and owners, by the same path as the customers (T6): frozen at the departure, copied with new keys, and waiting 90 days for whoever has no individual account. [L: goes; the way R] The owners follow the rules of the customers at a departure: what the broker recorded, the kept value and the 30 days. The photos also leave the agency in 30 days.
-58. The deals of the agency linked to a property that left keep the copied text and lose the link.
-59. **An owner the broker brought, of a property authorized to the agency:** the customer goes with the broker. The agency keeps the name and the contact only while the authorization is in force or there is an open deal, and then erases them, except for the 5 years of a closed deal. The signed authorization stays for the same time, and it has CPF and RG in it: the screen says so. [R, Q4] **[confirmar]**
+57. **Broker's own property:** goes with the captor to the individual account, with photos, files, authorization, price history and owners, by the same path as the customers (T6): frozen at the departure, copied with new keys, and waiting 90 days for whoever has no individual account. [L: goes; the way R] The owners follow the rules of the customers at a departure: what the broker recorded, the kept value and the 30 days. The photos also leave the agency in 30 days. What happens to a property that nobody received after the 90 days is question 8.
+58. The deals of the agency linked to a property that left keep the copied text and lose the link, also a deal held at that departure, which goes on until its own end. The owner, when a party of the held deal, follows the hold.
+59. **An owner the broker brought, of a property authorized to the agency:** the customer goes with the broker. The agency keeps the name and the contact only while the authorization is in force or there is an open deal, and then erases them, except for the 5 years of a closed deal. The signed authorization stays for the same time, and it has CPF and RG in it: the screen says so. An authorization without an end, or with an end more than 90 days ahead, counts for this for at most 90 days from the departure: until then the agency gets a new one from the owner, who becomes its customer, or the data is erased. Tests: an authorization without an end, one that ends in 91 days and one that ends in 30. [R, Q4] **[confirmar]**
 60. The departure page lists the properties that go and the ones that stay, before confirming.
-61. **The rule that the broker accepts says this,** in version 2, which is only published with P3 delivered **[confirmar]**.
+61. **The rule that the broker accepts says this,** in version 2, which is only published with P3 delivered **[confirmar]**. The daily e-mail changes with P3 too, because a notice may be only about a property: subject "Avisos sobre clientes e imóveis"; sentence "Na conta {conta}, há avisos novos sobre clientes que você trouxe, imóveis seus ou pedidos sobre eles."
 
 ## P4. Rent (proposal, for Luan to correct)
 
-62. A second funnel, editable as the first: Novo, Em contato, Visita, Proposta, Análise cadastral, Contrato, Alugado, Perdido. The current one becomes "Venda", with no change in its stages, cards or order. [R]
-63. The parties are tenant, guarantor and landlord. A deal is of one funnel and does not move to the other.
-64. Dropping on Alugado records the contract: landlord, tenant, start, term, due day, rent, adjustment index, guarantee and management fee. One guarantee per contract **[confirmar]**, the law of tenancy. [R, Q5]
+Three parts, in this order [M]. **P4a, the contract and its dates,** is useful alone and moves no money. **P4b, the funnel,** comes after it. **P4c, the month,** waits for Luan (question 11). Before P3, only in individual accounts.
+
+62. **(P4b)** A second funnel, editable as the first: Novo, Em contato, Visita, Proposta, Análise cadastral, Contrato, Alugado, Perdido. The current one becomes "Venda", with no change in its stages, cards or order. [R]
+63. The parties are landlord, tenant and guarantor, all customer records, with their rules. The landlord is an owner of the property. **(P4b)** A deal is of one funnel and does not move to the other.
+64. **The contract** is recorded from the property ("Registrar locação") and, in P4b, also by dropping the card on Alugado. The property becomes Alugado. One contract in force per property. [R, Q5]
+    - **Required:** kind (residencial, comercial or temporada), landlord, tenant, start, rent, due day, and either an end date or "Sem prazo". A temporada has at most 90 days, counted from the start also when renewed (Law 8.245/1991, art. 48); it may go on without a term (art. 50) **[confirmar]**. Up to 10 tenants and 10 guarantors.
+    - **Condominium and IPTU of the contract,** optional, proposed from the property and kept in the contract, because the base of the fee may use them.
+    - A contract may start later; the property becomes Alugado at once, and the screen says from when.
+    - **Guarantee:** "Sem garantia" or **one** of those of criterion 7, with an end date of its own, optional. A second one is refused, because the law makes it void (art. 37, sole paragraph).
+    - **Adjustment, optional:** index, only as a name, and **the date of the next adjustment,** a field of its own, since a new agreement may restart the year.
+    - **"Você administra este aluguel?"** is optional and starts at no. With yes: the monthly fee, as an amount or a percentage, with its base (rent only, or rent plus condominium and IPTU), and the day of the transfer. The brokerage of the rental is **another field.** Neither has a suggested number. The percentage of the fee has up to two decimal places.
+    - Files: contract and inspection report ("vistoria"), read only by whoever has `customer:document`, because they have CPF and RG in them.
+    - Whoever has only `property:read` reads that the property is Alugado and until when: no names of landlord, tenant or guarantor, no fee, no due day and no amount to the owner. The notices of 83 follow the same rule.
 65. The document asks nothing about credit score or income in this delivery: the analysis is a stage and a file, not a new kind of data. [R]
-66. Out: monthly charge, transfer to the landlord, inspection, automatic adjustment and issuing the contract. The system does not move money. [R]
+66. Out of P4a: boleto, receiving and transferring the rent, receipts, tax invoice, fetching the index, automatic adjustment, reminders to the tenant, a form for the inspection and issuing the contract. The system does not move money. [M]
+83. **Notices on Início** [M]: next adjustment and end of the guarantee, from 30 days before; end of the contract, from 60; and, for comercial, one year before the end, that the period in which the tenant may ask for the renewal in court begins and until when it goes (six months before the end; art. 51, § 5), saying that it depends on the conditions of the law **[confirmar]**. No e-mail. A contract that was ended gives none. The one of the renewal asks for nothing and leaves with "Entendi".
+84. **"Reajustar"** [M]: the person types the percentage or the agreed rent, sees before and after, and confirms. Nothing changes alone.
+    - The percentage has up to four decimal places. It may be negative, and then the screen asks for one more confirmation. The result is rounded to the cent, half up.
+    - A percentage before one year from the start or from the last adjustment shows a warning, and saving asks for a confirmation **[confirmar]**. An agreed rent is accepted at any time (art. 18).
+    - The next date is proposed one year ahead, and can be changed. The history keeps old and new rent, percentage, date and author. The rent advertised in the property does not change.
+    - **"Desfazer reajuste"** undoes only the last one, and the history keeps both.
+    - **"Corrigir"** fixes a mistake in the contract; the history keeps who, when and the names of the fields. Replacing a party keeps the ids of both in the audit, without names. The person taken out by a correction is not held by the contract; the one put in is. Correcting the date of an ended contract moves the 5 years with it, and asks for a confirmation **[confirmar]**.
+85. **The end date** ends nothing alone. When it passes, the screen asks: "Renovar" (a new end), "Segue sem prazo" or "Encerrar". Until the answer, the contract is in force and the notice stays.
+    - While a contract is in force, the property can only be Alugado or Vendido, cannot stop being for rent and cannot be removed (409, with the reason and without the names of the parties).
+86. **"Encerrar"** asks for the date, today or earlier, and an optional reason. The reason is free text: it is erased with the person (88), only shows with `customer:document` and never goes to the audit. Before the end of a contract with a term, it shows the penalty in proportion to the time left (art. 4), from the penalty agreed, which the person types: penalty × time left ÷ total time, in months of the contract, a part of a month counted in days over 30. After a renewal, the total is the current term, from the renewal to the new end **[confirmar]**. It is **a calculation, not a charge,** and the screen says so. The property goes to "Fora do mercado", and the screen offers "Disponível". Ending can be undone by hand only while no other contract was recorded.
+87. **The money of the owner stays out of Financeiro** until it has a place of its own [M]. The contract shows, only to read, the rent, the fee and "Aluguel menos a taxa". It is never called the transfer, because who pays condominium and IPTU changes what the owner receives. P4a creates no entry and no commission: whoever wants the fee in Financeiro records only the fee.
+88. **Erasing** a party of a contract in force is refused. After it ends, the contract counts for them as a closed deal does: 5 years from the end **[confirmar]**, counted from the last ending when one was undone. It also holds for the guarantor.
+    - When somebody asks for erasure and the end date has passed, the screen asks first for the answer of 85. A contract in force refuses with the reason and the property, never with the name of the other parties.
+    - The 5 years keep only what proves the contract: names, documents, dates, amounts and the signed files. The rest of the record of tenant and guarantor (notes, e-mail, address of today, labels) can be erased at the request of the person **[confirmar]**, above all for the guarantor.
+
+**P4c, not detailed:** for each contract and month, "Recebido" and "Repassado", late rents, receipt and statement, and only the fee going to Financeiro through a review. It shows who owes and what each owner receives, so it needs a security review of its own.
+
+**Tests with numbers:** rent of R$ 2.500,00 with a fee of 10%: R$ 250,00, and R$ 2.250,00 of rent minus the fee; with R$ 480,00 of condominium in the base: R$ 298,00 and R$ 2.202,00; adjustment of 4,82%: R$ 2.620,50; adjustment of -1%: R$ 2.475,00, with one more confirmation; penalty of R$ 7.500,00 in 30 months, leaving after 12: R$ 4.500,00. Also: a start on 29 February and on 31 January; a contract without a term, with no penalty; a second contract in force refused, also at the same instant; a temporada of 91 days refused; the contract and its notices read field by field with only `property:read`; an erasure asked with the end date passed and without an answer; one refused without the name of the other parties; a contract ended, undone and ended again, with the 5 years from the last ending.
 
 ## P5. The captor's own account, and sharing
 
@@ -209,12 +282,32 @@ Square metres have up to two decimal places, hectares up to four, and no area is
 69. **Another account never reads the property itself.** It reads a separate copy, with an allowed list of fields, without owner, exact address, registry number, private notes, files or authorization. A new field stays out until someone adds it to the list, and a test fails if it is not decided. Closing the share removes the copy at once. Title, description and captions are free text: the copy has a text of its own, which the captor checks when opening the share, never the internal one. Photos go without metadata.
 70. To ask for the owner's data or a visit, the other broker sends a request, and the captor answers. Releasing the address or the contact is per request, recorded, and requires marking that the owner agreed. Requests have a limit per account and per day. **[confirmar]**
 71. Only a CRECI "Ativo" shares or sees shared properties, as for publishing. Without it, the person registers and manages, and does not share. [R, Q6] **[confirmar]** with the council whether capturing requires a CRECI.
-72. The commission of the captor is a field of the property: amount or percentage of the fee, with no default. It is recorded and shown; nothing is paid here. [R, Q7]
+72. The commission of the captor is a field of the property: amount, or percentage **of the total fee of the deal,** and the screen says this base ("% dos honorários totais"), with no default. It is recorded and shown; nothing is paid here. [R, Q7]
 
 ## P6. Following the stage across accounts
 
 73. As 53 to 55, when a deal of another account is linked to a shared property. **Until the legal reading, only the stage goes, without name or initial:** first name, initial, property and date are enough for the captor to recognize the person. The other broker is told, before linking, that the captor follows the stage. [L: sees the stage; the rest R]
 74. With a favorable reading, the first name and last initial may go too, if the customer was told. **[confirmar]**
+
+## P8. What publishing on portals asks of the property
+
+It is built with the phase of the portals of the brief, never before. It starts with the VRSync file, which ZAP, Viva Real and OLX read. Nothing here changes P1 or P2: **the limits of a portal are checked when publishing, never when registering.** [M]
+
+75. **What to show of the address:** "Só o bairro", "Até a rua" or "Completo", chosen per property, starting at "Só o bairro". **Only what was chosen is sent,** plus what the portal requires. For ZAP, Viva Real and OLX that is the postal code; the full address is recommended there, not required, and the number is announced as required soon for some types (their page, read on 2026-12-23). The screen says what the portal receives and does not show, because a postal code may lead to the street, and the authorization of the owner must cover it **[confirmar]**.
+76. **Contact of the ad:** name, e-mail and WhatsApp with country code. It belongs to the **account**, not to the property, and is never the owner's.
+77. **Land says whether it is residential or commercial,** a field of lote and terreno, asked only when publishing. The other categories already tell.
+78. **Limits per channel,** each kept with its source and date. For ZAP, Viva Real and OLX: title from 10 to 100 characters, description from 50 to 3,000, postal code, price, area, and at least 5 photos in JPG of up to 7 MB. The screen says what is missing in one sentence: "Falta para o ZAP: CEP e 2 fotos." A long text is never cut in silence: the channel gets a text of its own. The CRECI goes at the end of the description, written by the system, and counts in the limit.
+79. Money goes in whole reais and areas in whole square meters, by one rounding rule written in the channel. The property keeps the exact value.
+80. **Photos at a stable address** [accepted by `security-qa`]. The portal downloads hours later and takes the address as the identity of the photo, so the signed address of 10 minutes (37) does not serve. There is a public copy in JPG, only of the published photos, without metadata, at an address that changes when the photo changes. The original stays private (36).
+    - The address is random and says nothing of the account or the property. The copies live apart from the private files, in a place where only published copies are, and nobody can list it.
+    - Taking the property out, removing the photo, anonymizing the owner or leaving the account erases the copy, not only the address. The screen says that the portal and whoever downloaded it may keep theirs.
+81. **The file of the portal** [accepted by `security-qa`] has only published properties, and never the owner, the registry number, private notes, files or authorization.
+    - It may have the exact address of a published property, also when the portal shows only the neighborhood. So its own address is treated as a password: at least 128 random bits, shown again only to the owner and admins, never in a log or the audit, replaced by one button, turned off when the account stops publishing.
+    - If the portal accepts a password or a fixed list of IPs, that is required. Grupo OLX publishes the IPs it reads from; a password was not found in its page. If the portal accepts the neighborhood alone, only that is sent.
+    - Not indexed, not cached, limited per IP; an unknown or replaced address gives the same 404.
+    - Test: read the whole file and look for the owner's name, WhatsApp and CPF, the registry number and the notes.
+    - Before the code, confirm with each portal the password, the list of IPs and which parts of the address it requires.
+82. **New categories only when brokers use them.** Portals also have warehouse, kitnet, whole building, garage, village house, medical office and hotel. P1a accepts a new one later; which ones is question 9.
 
 ## For the backend
 
@@ -226,15 +319,11 @@ Square metres have up to two decimal places, hectares up to four, and no area is
 
 ## For the legal review [confirmar]
 
-What stays after anonymizing an owner (20); the 5 years for an owner who is not a party of the deal (20); what the agency keeps (59); releasing the owner's contact (70); the customer followed by a third party (74); whether capturing requires a CRECI (71); one guarantee per rent contract (64).
+What stays after anonymizing an owner (20); the 5 years for an owner who is not a party of the deal (20); the authorizations given by an anonymized owner and the export of signed files (20, 42); what the agency keeps (59); **keeping the brokerage contract:** the council of brokers has it kept on file for one year after its term (COFECI Resolution 146/82, art. 15, § 2), and erasing the authorization at the request of the owner (20) or after the departure (59) may come before that: which one prevails, and from when the year counts when the authorization has no end. **Until the answer, erasing prevails,** and the confirmation says to keep the signed contract outside Imobflix if the council requires it; releasing the owner's contact (70); the customer followed by a third party (74); whether capturing requires a CRECI (71); título de capitalização as a guarantee (7); for rent, how long to keep the contract, the inspection and the data of the guarantor (88), adjusting before one year (84), the notice of the commercial renewal (83), and whether a broker who is a person needs anything besides the CRECI to manage rentals. For the accountant: the tax invoice of the management fee, and the yearly Dimob.
 
 ## Out of scope
 
-Publishing on portals and on the site, the marketplace, content production and ads, map search, valuation, key control, electronic signature, importing properties (Phase 5), the referrer and the reviews.
-
-## Waiting for the research
-
-Fields brokers really fill in; how the known systems hide the owner and the address inside a team; usual terms of exclusivity; usual split with a captor; what a rent funnel has in Brazil. If something contradicts a criterion, the criterion changes and says why.
+Publishing itself, on portals and on the site (P8 only says what it needs from the property), the marketplace, content production and ads, map search, valuation, key control, electronic signature, importing properties (Phase 5), the referrer and the reviews.
 
 ## Questions for Luan
 
@@ -242,6 +331,11 @@ Fields brokers really fill in; how the known systems hide the owner and the addr
 2. **In an agency, a property that the broker captured for themselves: do colleagues see it?** *Recommendation:* only if the broker turns it on. The titular always sees it.
 3. **Do colleagues see the owner and the house number of the agency's properties?** *Recommendation:* no; they ask the captor. It protects the owner and avoids going around the captor.
 4. **The broker brought the owner, but the authorization is the agency's, and the broker leaves.** *Recommendation:* the property stays with the agency, which keeps only the owner's name, contact and authorization, and the broker also takes the customer.
-5. **Rent: is recording the contract enough at first,** without the monthly charge and the transfer? *Recommendation:* yes.
+5. **Rent: is recording the contract, with its dates, the adjustment and the ending, enough at first,** without the monthly charge and the transfer? *Recommendation:* yes. **[confirmar]**
 6. **Can someone without a CRECI be a captor?** *Recommendation:* they register and manage, but only share with others after the CRECI is active, until the council answers.
 7. **How much does the captor earn?** *Recommendation:* no standard; each property says the amount or the percentage of the fee.
+8. **A broker without an individual account leaves, and 90 days pass: what happens to the properties that waited?** *Recommendation:* the same as the documents of the customers: photos, files and authorization may be erased, with the same notices, and the erasure starts turned off. **[confirmar]**
+9. **Do you work with a category that is not in the list,** such as galpão or kitnet? *Recommendation:* add only those two, if you do.
+10. **Where do you advertise today, and which portal brings the most contacts?** *Recommendation:* start with ZAP, Viva Real and OLX, which read the same file.
+11. **Rent, the two that decide:** do you manage the rental after it starts, or only find the tenant? And does the rent go through your account, or does the tenant pay the owner directly? *Recommendation:* build P4a now, and P4c only if you manage and the money goes through you. **[confirmar]**
+12. **Rent, details, all [confirmar]:** what you already forgot and lost money with (adjustment, end, guarantee, transfer); how you charge and over which base; which index you use and what you do when it is negative; which guarantees you accept and who keeps the deposit; whether you work as a person or a company; whether you rent commercial or holiday properties; who pays condominium and IPTU, the tenant or the owner, because it changes what the owner receives. Until then the screen shows only "Aluguel menos a taxa". *Recommendation:* no answer holds P4a; they decide the first notice and what P4c needs.

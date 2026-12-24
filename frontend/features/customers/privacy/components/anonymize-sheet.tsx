@@ -12,17 +12,15 @@ import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure"
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SheetClose } from "@/components/ui/sheet";
+import { useAnonymizationPreview } from "@/features/customers/shared/api/use-erasures";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
 import { ApiError } from "@/lib/api/client";
-import type { components } from "@/lib/api/schema";
-import { anonymizeContact, useAnonymizationPreview, type Retention } from "../api/use-privacy";
-import { DealTabLink } from "./deal-tab-link";
+import { anonymizeContact, type Retention } from "../api/use-privacy";
 import { customers, useFinalWrite, type CustomerList } from "./use-final-write";
-
-type SharedDeal = components["schemas"]["SharedDealDto"];
+import { WhatIsErased, type SharedDeal } from "./what-is-erased";
 
 const schema = z.object({ name: z.string().trim().min(1, "O nome não confere.") });
 const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404;
@@ -31,7 +29,7 @@ function retentionText({ closed_on, allowed_on }: Retention) {
   return `Este cliente participou de um negócio fechado em ${formatDay(closed_on)}. Precisamos guardar estes dados até ${formatDay(allowed_on)}.`;
 }
 
-type Props = { contact: Person; list?: CustomerList; onExport?: () => void };
+type Props = { contact: Person; list?: CustomerList; onExport?: () => void; onAsk?: () => void };
 
 export function AnonymizeSheet({ sheet, ...props }: Props & { sheet: SheetControl["sheet"] }) {
   const busyRef = useRef(false);
@@ -63,7 +61,7 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
   );
 }
 
-function Anonymization({ contact, list = customers, onExport, busyRef }: Props & { busyRef: React.RefObject<boolean> }) {
+function Anonymization({ contact, list = customers, onExport, onAsk, busyRef }: Props & { busyRef: React.RefObject<boolean> }) {
   const query = useAnonymizationPreview(contact.id);
   const [retention, setRetention] = useState<Retention>();
 
@@ -89,6 +87,7 @@ function Anonymization({ contact, list = customers, onExport, busyRef }: Props &
       list={list}
       deals={query.data.deals_with_other_people}
       onExport={onExport}
+      onAsk={onAsk}
       onRetained={setRetention}
       busyRef={busyRef}
     />
@@ -100,6 +99,7 @@ function AnonymizeForm({
   list,
   deals,
   onExport,
+  onAsk,
   onRetained,
   busyRef,
 }: Props & {
@@ -119,9 +119,6 @@ function AnonymizeForm({
     if (errors.name) fieldRef.current?.scrollIntoView({ block: "nearest" });
   }, [errors.name]);
 
-  const live = deals.filter(({ is_removed }) => !is_removed);
-  const removed = deals.filter(({ is_removed }) => is_removed);
-
   const submit = form.handleSubmit(({ name }) => {
     setFailure(undefined);
     return run(
@@ -139,45 +136,17 @@ function AnonymizeForm({
 
   return (
     <form noValidate className="space-y-6" onSubmit={submit}>
-      {failure && <SaveFailure error={failure} />}
+      {failure && (
+        <SaveFailure error={failure}>
+          {onAsk && failure instanceof ApiError && failure.detail?.code === "refused" && (
+            <Button type="button" variant="outline" className="mt-2 h-11 text-foreground md:h-9" onClick={onAsk}>
+              Pedir para apagar
+            </Button>
+          )}
+        </SaveFailure>
+      )}
       <div className="space-y-4 text-sm">
-        <div id={id} className="space-y-4">
-          <p>
-            <strong className="font-semibold">Apaga de vez:</strong> nome, contatos, documentos, endereço, nascimento,
-            anotações, arquivos, dados do interesse e o texto da linha do tempo e dos follow-ups.
-          </p>
-          <p>
-            <strong className="font-semibold">Continua:</strong> os negócios, com valor, datas e etapa, em nome de
-            “Pessoa removida”. A descrição, o checklist e os comentários também são apagados quando não há outra pessoa
-            no negócio.
-          </p>
-        </div>
-        {live.length > 0 && (
-          <div className="space-y-2">
-            <p id={`${id}-live`}>
-              Nestes negócios há outra pessoa. Textos e arquivos ficam; confira se citam quem pediu.
-            </p>
-            <ul aria-labelledby={`${id}-live`} className="list-disc space-y-2 pl-5">
-              {live.map((deal) => (
-                <li key={deal.id}>
-                  <DealTabLink deal={deal} />
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {removed.length > 0 && (
-          <div className="space-y-2">
-            <p id={`${id}-removed`}>Estes negócios removidos serão apagados, mesmo com outra pessoa neles.</p>
-            <ul aria-labelledby={`${id}-removed`} className="list-disc space-y-2 pl-5">
-              {removed.map((deal) => (
-                <li key={deal.id} className="wrap-anywhere">
-                  {deal.property_title || "Negócio"}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        <WhatIsErased id={id} deals={deals} />
         <p>Negócios de que esta pessoa já saiu não aparecem aqui e podem ainda citar o nome dela.</p>
         <p id={`${id}-again`}>
           Confira também se a pessoa está em Clientes ou em Removidos com outro cadastro.

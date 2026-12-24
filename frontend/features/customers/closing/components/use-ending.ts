@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { toast } from "sonner";
+import { toast, type ExternalToast } from "sonner";
 import { failureText } from "@/components/shared/failure-text";
 import { ApiError } from "@/lib/api/client";
 import { useClosingWrites } from "../api/use-closing";
@@ -62,9 +62,9 @@ export function useEnding({
         }
       }
     },
-    async finish(text: string) {
+    async finish(text: string, options?: ExternalToast) {
       await leave();
-      toast.success(text);
+      toast.success(text, options);
       onFinished();
     },
   };

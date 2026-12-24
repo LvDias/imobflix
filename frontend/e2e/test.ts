@@ -53,6 +53,9 @@ export const test = base.extend({
     await context.route("**/api/me/rule-acceptances?*", (route) =>
       route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 } } }),
     );
+    await context.route("**/api/assistant", (route) =>
+      route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Não encontrado" } } }),
+    );
     await provide(context);
   },
 });

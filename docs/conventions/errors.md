@@ -11,6 +11,7 @@ Error types live only in `shared_kernel`, built with `thiserror`. The API respon
 | Error | HTTP |
 |---|---|
 | Invalid field or broken business rule | 422 |
+| Text that the database cannot keep, like a null character, `field` always null: `From<sqlx::Error>` answers it for every route | 422 |
 | Closing a deal with missing data (`closing_incomplete`): the list comes in `error.missing` | 422 |
 | Merging a buyer with a seller of the same deal (`opposite_sides`): the deal comes in `error.deal` | 422 |
 | Verification code that cannot be used, `field: "code"` (`code_invalid`, `code_expired`, `code_blocked`) | 422 |
@@ -28,6 +29,7 @@ Error types live only in `shared_kernel`, built with `thiserror`. The API respon
 | The state of the record does not allow it (`refused`): the message says why, in pt-BR and without personal data | 409 |
 | Anonymizing someone in a deal closed less than 5 years ago (`retention_period`): `error.closed_on` and `error.allowed_on` | 409 |
 | Temporary limit (`rate_limited`), daily limit (`daily_limit_reached`), spending ceiling (`sending_unavailable`) | 429 |
+| A limit with a code and a text of its own (`LimitReached`) | 429 with `retry_after`; 409 without it, when waiting does not help |
 | External service failed | 502 |
 
 Every 429 variant takes `retry_after` (`time::Duration`) and the response carries `Retry-After` in whole seconds, rounded up, never below 1.

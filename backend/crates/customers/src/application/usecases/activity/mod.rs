@@ -4,6 +4,7 @@ pub mod remove;
 pub mod update;
 
 use shared_kernel::{Actor, UseCaseError};
+use uuid::Uuid;
 
 use crate::enterprise::entities::Activity;
 
@@ -13,6 +14,12 @@ fn require_change(actor: &Actor, activity: &Activity) -> Result<(), UseCaseError
         return Ok(());
     }
     actor.require("customer:manage")
+}
+
+fn author_member_id(actor: &Actor, activity: &Activity) -> Option<Uuid> {
+    actor
+        .agency_member_id()
+        .filter(|_| activity.data().author_id == Some(actor.user_id()))
 }
 
 #[cfg(test)]

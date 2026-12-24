@@ -39,10 +39,16 @@ pub trait ActivityRepository: Send + Sync {
 
     async fn update(
         &self,
+        author_member_id: Option<Uuid>,
         before: &Activity,
         after: &Activity,
         event: &OutboxEvent,
     ) -> Result<(), UseCaseError>;
 
-    async fn remove(&self, activity: &Activity, event: &OutboxEvent) -> Result<(), UseCaseError>;
+    async fn remove(
+        &self,
+        author_member_id: Option<Uuid>,
+        activity: &Activity,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError>;
 }

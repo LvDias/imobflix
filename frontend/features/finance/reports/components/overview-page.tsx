@@ -5,9 +5,13 @@ import Link from "next/link";
 import { Plus, ReceiptText } from "lucide-react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { formatMoney } from "@/components/shared/money";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { Book } from "@/features/finance/shared/api/use-books";
+import { entryGroups } from "@/features/finance/shared/amounts";
+import { useBooks, type Book } from "@/features/finance/shared/api/use-books";
+import { useCommissionCounts } from "@/features/finance/shared/api/use-counts";
 import { FinanceBlock, showsOnlyError } from "@/features/finance/shared/components/finance-block";
 import { FinancePage } from "@/features/finance/shared/components/finance-page";
 import { floatingAction, underFloatingAction } from "@/features/finance/shared/components/floating-action";
@@ -15,23 +19,32 @@ import { HeaderImportLink, ImportLink } from "@/features/finance/shared/componen
 import { MonthlyChart } from "@/features/finance/shared/components/monthly-chart";
 import { useFinanceAddress } from "@/features/finance/shared/components/use-finance-address";
 import { totalsHelp } from "@/features/finance/shared/messages";
-import { capitalize, monthName, periodLabel, type Period } from "@/features/finance/shared/periods";
-import { useCashFlow, useSummary, type CashFlow } from "../api/use-reports";
+import { capitalize, monthName, periodLabel, wholeYear, type Period } from "@/features/finance/shared/periods";
+import { useCashFlow, useSummary, type CashFlow, type Totals } from "../api/use-reports";
 import { totalAndSettled } from "../statement-lines";
+import { AmountLink } from "./amount-link";
 import { ExpenseCategories } from "./expense-categories";
 import { StatementSection, StatementSkeleton } from "./statement-section";
 
 const errorText = "Não foi possível carregar o resumo.";
 
 export function OverviewPage() {
+  const { data: books = [] } = useBooks();
+  const seesBusiness = books.some(({ kind }) => kind === "business");
   return (
     <FinancePage title="Resumo" period="month" actions={<OverviewActions />} skeleton={<OverviewSkeleton />}>
-      {({ book, period }) => <Overview book={book} period={period} />}
+      {({ book, period }) => (
+        <div className="space-y-6">
+          {(book.kind === "business" || !seesBusiness) && <CommissionsToReview />}
+          <Overview book={book} period={period} />
+        </div>
+      )}
     </FinancePage>
   );
 }
 
 const entriesPath = "/financeiro/lancamentos";
+const textLink = "inline-flex min-h-11 items-center text-sm text-primary underline underline-offset-4 md:min-h-6";
 
 function OverviewActions() {
   const { href } = useFinanceAddress();
@@ -51,6 +64,27 @@ function OverviewActions() {
   );
 }
 
+function CommissionsToReview() {
+  const { href } = useFinanceAddress();
+  const readByTheMenu = useCommissionCounts(false);
+  const count = readByTheMenu.data?.to_review ?? 0;
+  if (readByTheMenu.isError || count === 0) return null;
+  return (
+    <Alert role="note">
+      <AlertDescription className="text-foreground">
+        <p>
+          {count === 1
+            ? "1 comissão a revisar ainda não entra em nenhum livro."
+            : `${count} comissões a revisar ainda não entram em nenhum livro.`}
+        </p>
+        <Link href={href("/financeiro/comissoes")} className={textLink}>
+          Revisar comissões
+        </Link>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 function Overview({ book, period }: { book: Book; period: Period }) {
   const summary = useSummary(book.id, period.year, period.month);
   const cashFlow = useCashFlow(book.id, period.year);
@@ -61,7 +95,11 @@ function Overview({ book, period }: { book: Book; period: Period }) {
       <FinanceBlock query={summary} errorText={errorText} skeleton={<StatementsSkeleton />}>
         {({ has_entries, shown, month, year, opening_balance }) => (
           <div className="space-y-6">
-            {!has_entries && <EmptyBook />}
+            {has_entries ? (
+              <IncomeCard shown={shown} month={month.statement.income} year={year.statement.income} />
+            ) : (
+              <EmptyBook />
+            )}
             <div className="grid gap-8 xl:grid-cols-2">
               <div className="space-y-4">
                 <StatementSection
@@ -97,6 +135,58 @@ function Overview({ book, period }: { book: Book; period: Period }) {
         )}
       </div>
     </div>
+  );
+}
+
+function IncomeCard({ shown, month, year }: { shown: { year: number; month: number }; month: Totals; year: Totals }) {
+  const { href } = useFinanceAddress();
+  const period = periodLabel({ ...shown, wholeYear: false });
+  const pendingInYear = year.counted - year.settled;
+  const incomeHref = (mes: string, situacao: string) =>
+    href(entriesPath, { ano: String(shown.year), mes, grupo: entryGroups.income.slug, situacao });
+  const amounts = [
+    { label: `Recebido em ${period}`, cents: month.settled, status: "efetivado" },
+    { label: `Ainda a receber em ${period}`, cents: month.counted - month.settled, status: "aguardando" },
+  ];
+  return (
+    <Card className="gap-4 p-4">
+      <dl className="grid gap-x-6 gap-y-3 md:grid-cols-[auto_minmax(0,1fr)] md:items-center">
+        {amounts.map(({ label, cents, status }) => (
+          <div key={status} className="md:contents">
+            <dt className="text-sm text-muted-foreground">{label}</dt>
+            <dd className="flex">
+              <AmountLink
+                label={label}
+                cents={cents}
+                href={incomeHref(String(shown.month), status)}
+                className="text-2xl font-semibold"
+              />
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {pendingInYear > 0 && (
+        <div className="flex border-t pt-4">
+          <Link href={incomeHref(wholeYear, "aguardando")} className={textLink}>
+            <span>
+              Ver tudo o que falta receber em {shown.year}{" "}
+              <span className="whitespace-nowrap">(R$ {formatMoney(pendingInYear)})</span>
+            </span>
+          </Link>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function IncomeCardSkeleton() {
+  return (
+    <Card className="gap-4 p-4">
+      <Skeleton className="h-[116px] w-full md:h-[76px]" />
+      <div className="border-t pt-4">
+        <Skeleton className="h-11 w-full md:h-6" />
+      </div>
+    </Card>
   );
 }
 
@@ -158,9 +248,12 @@ function OverviewSkeleton() {
 
 function StatementsSkeleton() {
   return (
-    <div className="grid gap-8 xl:grid-cols-2">
-      <StatementSkeleton />
-      <StatementSkeleton />
+    <div className="space-y-6">
+      <IncomeCardSkeleton />
+      <div className="grid gap-8 xl:grid-cols-2">
+        <StatementSkeleton />
+        <StatementSkeleton />
+      </div>
     </div>
   );
 }

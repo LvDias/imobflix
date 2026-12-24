@@ -141,7 +141,7 @@ async fn list_charges(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No finance access", body = ErrorBody),
         (status = 404, description = "Not a book this person can open", body = ErrorBody),
-        (status = 409, description = "Something chosen was removed meanwhile", body = ErrorBody),
+        (status = 409, description = "Something chosen was removed meanwhile, or the book already has 500 open charges (refused)", body = ErrorBody),
         (status = 422, description = "Invalid field", body = ErrorBody),
     )
 )]

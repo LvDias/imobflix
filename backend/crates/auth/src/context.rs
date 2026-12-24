@@ -12,7 +12,9 @@ use crate::application::limits::AuthLimits;
 use crate::application::phone_code_budget::PhoneCodeBudget;
 use crate::application::ports::{PasswordHasher, Secrets};
 use crate::application::rate_limiter::RateLimiter;
-use crate::application::repositories::traits::{MemberRepository, SessionRepository};
+use crate::application::repositories::traits::{
+    MemberRepository, SessionRepository, UserRepository,
+};
 use crate::application::session_starter::SessionStarter;
 use crate::application::two_factor_codes::TwoFactorCodes;
 use crate::application::usecases::sign_up::code_delivery::{CodeDelivery, CodeFlow};
@@ -22,7 +24,7 @@ use crate::infra::crypto::{
     AccessTokenKeys, Argon2PasswordHasher, AuthKeys, AwsLcSecrets, AwsLcTotp,
 };
 use crate::infra::database::{
-    PostgresMemberRepository, PostgresNoticeRepository, PostgresRateLimitRepository,
+    ManagerGuard, PostgresMemberRepository, PostgresNoticeRepository, PostgresRateLimitRepository,
     PostgresSessionRepository, PostgresSignUpRepository, PostgresUserRepository,
 };
 
@@ -58,6 +60,7 @@ pub struct AuthContext {
     pub(crate) email_gateway: Arc<dyn EmailGateway>,
     pub(crate) whatsapp_gateway: Arc<dyn WhatsAppGateway>,
     pub(crate) storage: Arc<dyn Storage>,
+    pub(crate) manager_guard: Option<Arc<dyn ManagerGuard>>,
 }
 
 impl AuthContext {
@@ -81,7 +84,13 @@ impl AuthContext {
             email_gateway,
             whatsapp_gateway,
             storage,
+            manager_guard: None,
         }
+    }
+
+    pub fn with_manager_guard(mut self, guard: Arc<dyn ManagerGuard>) -> Self {
+        self.manager_guard = Some(guard);
+        self
     }
 
     pub fn rate_limiter(&self) -> Arc<RateLimiter> {
@@ -134,6 +143,22 @@ impl AuthContext {
         }
     }
 
+    /// For another module to confirm who is signed in before something that cannot be undone.
+    pub async fn confirm_password(
+        &self,
+        user_id: Uuid,
+        password: &str,
+        ip_subject: &str,
+    ) -> Result<(), UseCaseError> {
+        let user = PostgresUserRepository::new(self.pool.clone())
+            .find_by_id(user_id)
+            .await?
+            .ok_or(UseCaseError::Unauthorized)?;
+        self.current_password_check()
+            .check(&user, password, ip_subject)
+            .await
+    }
+
     pub(crate) fn current_password_check(&self) -> CurrentPasswordCheck {
         CurrentPasswordCheck::new(
             self.password_hasher.clone(),
@@ -153,6 +178,7 @@ impl AuthContext {
             whatsapp_gateway: self.whatsapp_gateway.clone(),
             limits: self.config.limits.clone(),
             budget: self.config.phone_code_budget.clone(),
+            web_url: self.config.web_url.clone(),
         }
     }
 

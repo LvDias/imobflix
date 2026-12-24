@@ -1,9 +1,10 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
 import type { RemovedContact } from "../api/use-privacy";
 import { RemovedPage } from "./removed-page";
@@ -18,6 +19,8 @@ const bia: RemovedContact = {
   whatsapp_last_digits: "1234",
   // Already the next day in UTC.
   removed_at: "2026-12-24T01:00:00Z",
+  takes_a_request: false,
+  has_open_request: false,
 };
 const caio: RemovedContact = { ...bia, id: "0193e0a0-0000-7000-8000-0000000000c1", name: "Caio Exemplo", whatsapp_last_digits: null };
 
@@ -62,6 +65,7 @@ it("tells the people apart, without a link to a record that no longer opens", as
   expect(screen.getByRole("button", { name: "Anonimizar Bia Inventada, WhatsApp final 1234" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Exportar dados de Caio Exemplo, removido em 23/12/2026" })).toBeInTheDocument();
   expect(within(screen.getByRole("table")).queryByRole("link")).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Ver pedidos para apagar dados" })).not.toBeInTheDocument();
   expect(asked).toEqual(["?page=1&per_page=20"]);
 });
 
@@ -97,6 +101,115 @@ it("anonymizes and comes back to this list", async () => {
   await userEvent.type(await screen.findByLabelText("Digite Bia Inventada para confirmar"), "bia inventada");
   await press("Anonimizar");
   await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/clientes/removidos", "Dados apagados."));
+});
+
+it("asks, instead of erasing, for the customer that someone else brought", async () => {
+  people = [bia, { ...caio, takes_a_request: true }];
+  const sent = vi.fn(() => HttpResponse.error());
+  const erased = vi.fn(() => new HttpResponse(null, { status: 204 }));
+  server.use(
+    http.get("*/api/contacts/:id/anonymize", () =>
+      HttpResponse.json({ data: { contest_until: "2027-01-03", deals_with_other_people: [] } }),
+    ),
+    http.get("*/api/erasure-requests", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 20, total: 0 } })),
+    http.post("*/api/contacts/:id/erasure-requests", sent),
+    http.post("*/api/contacts/:id/anonymize", erased),
+  );
+  open();
+  expect(await screen.findByRole("button", { name: "Anonimizar Bia Inventada, WhatsApp final 1234" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Anonimizar Caio/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Ver pedidos para apagar dados" })).toHaveAttribute("href", "/clientes/apagamentos");
+  const opener = "Pedir para apagar dados de Caio Exemplo, removido em 23/12/2026";
+  await press(opener);
+  const sheet = within(await screen.findByRole("dialog", { name: "Pedir para apagar dados" }));
+  expect(await sheet.findByText(/pode contestar até o fim do dia 03\/01\/2027/)).toBeInTheDocument();
+  expect(sheet.queryByText(/não pode ser unido nem removido/)).not.toBeInTheDocument();
+  await userEvent.type(sheet.getByLabelText("Motivo"), "Pediu por e-mail");
+  await userEvent.type(sheet.getByLabelText("Senha atual"), "senha inventada");
+  await press("Enviar pedido");
+  expect(await sheet.findByText(/Confira em Pedidos para apagar dados antes de tentar de novo/)).toBeInTheDocument();
+  server.use(
+    http.post("*/api/contacts/:id/erasure-requests", () => HttpResponse.json({ data: { id: "pedido" } }, { status: 201 })),
+  );
+  await userEvent.type(sheet.getByLabelText("Senha atual"), "senha inventada");
+  const { held, release } = heldRequest();
+  server.use(
+    http.get("*/api/contacts/removed", async () => {
+      await held;
+      return HttpResponse.json({
+        data: [bia, { ...caio, takes_a_request: true, has_open_request: true }],
+        meta: { page: 1, per_page: 20, total: 2 },
+      });
+    }),
+  );
+  await press("Enviar pedido");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("button", { name: opener })).toHaveFocus());
+  release();
+  const row = await screen.findByRole("row", { name: /Caio Exemplo.*Pedido em aberto/ });
+  expect(within(row).queryByRole("button", { name: /apagar/ })).not.toBeInTheDocument();
+  await waitFor(() => expect(row).toHaveFocus());
+  expect(sent).toHaveBeenCalledOnce();
+  expect(erased).not.toHaveBeenCalled();
+});
+
+it("goes to the row when the list comes back before the sheet has closed", async () => {
+  people = [{ ...caio, takes_a_request: true }];
+  server.use(
+    http.get("*/api/erasure-requests", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 20, total: 0 } })),
+    http.post("*/api/contacts/:id/erasure-requests", () => {
+      people = [{ ...caio, takes_a_request: true, has_open_request: true }];
+      return HttpResponse.json({ data: { id: "pedido" } }, { status: 201 });
+    }),
+  );
+  const { client } = open();
+  await press(/^Pedir para apagar dados de Caio/);
+  await userEvent.type(await screen.findByLabelText("Motivo"), "Pediu por e-mail");
+  await userEvent.type(screen.getByLabelText("Senha atual"), "senha inventada");
+  // Already read again by somebody else while the sheet is open.
+  people = [{ ...caio, takes_a_request: true, has_open_request: true }];
+  await client.invalidateQueries({ queryKey: ["customers", "removed"] });
+  await screen.findByText("Pedido em aberto");
+  await press("Enviar pedido");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("row", { name: /Caio Exemplo/ })).toHaveFocus());
+});
+
+it("starts a new request for each person", async () => {
+  people = [bia, caio].map((person) => ({ ...person, takes_a_request: true }));
+  server.use(
+    http.post("*/api/contacts/:id/erasure-requests", () =>
+      HttpResponse.json({ data: { closed_on: "2026-12-22", allowed_on: "2031-12-22" } }),
+    ),
+    http.get("*/api/erasure-requests", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 20, total: 0 } })),
+  );
+  open();
+  const [first, second] = await screen.findAllByRole("button", { name: /^Pedir para apagar/ });
+  fireEvent.click(first);
+  await userEvent.type(await screen.findByLabelText("Motivo"), "Pedido da Bia");
+  await userEvent.type(screen.getByLabelText("Senha atual"), "senha inventada");
+  await press("Enviar pedido");
+  expect(await screen.findByText("Nada foi pedido")).toBeInTheDocument();
+  // Before the first sheet has left the page.
+  fireEvent.click(second);
+  expect(await screen.findByLabelText("Motivo")).toHaveValue("");
+  expect(screen.queryByText("Nada foi pedido")).not.toBeInTheDocument();
+});
+
+it("says that the person was already erased when asking finds nobody", async () => {
+  people = [{ ...bia, takes_a_request: true }];
+  server.use(
+    http.get("*/api/contacts/:id/anonymize", () => refuse(404)),
+    http.get("*/api/erasure-requests", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 20, total: 0 } })),
+  );
+  open();
+  await press(/^Pedir para apagar dados de Bia/);
+  expect(await screen.findByRole("heading", { name: "Não encontramos este cliente" })).toHaveFocus();
+  expect(screen.getByText("Os dados dele podem já ter sido apagados.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+  people = [];
+  await press("Entendi");
+  expect(await screen.findByText("Nenhum cliente removido")).toBeInTheDocument();
 });
 
 it("reads the list again after finding out that the person was already erased", async () => {

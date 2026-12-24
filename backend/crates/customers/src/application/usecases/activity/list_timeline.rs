@@ -128,7 +128,7 @@ mod tests {
             amount_cents: None,
         };
         let change = ActivityContent::History {
-            deal_id,
+            deal_id: Some(deal_id),
             change: HistoryChange::AssigneeAdded {
                 user_id: left.user_id,
             },

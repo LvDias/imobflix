@@ -1,5 +1,6 @@
 use std::env;
 use std::net::{IpAddr, Ipv4Addr};
+use std::num::NonZeroUsize;
 
 use auth::{AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits, Email, PhoneCodeBudget};
 use axum::http::Uri;
@@ -8,6 +9,7 @@ use time::Duration;
 
 use crate::gateways::{Gateways, gateways};
 use crate::storage::StorageConfig;
+use crate::uploads::UploadLimits;
 
 const EXAMPLE_KEYS: [&str; 3] = [
     "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -22,6 +24,7 @@ pub struct Config {
     pub auth: AuthConfig,
     pub gateways: Gateways,
     pub storage: StorageConfig,
+    pub upload_limits: UploadLimits,
 }
 
 impl Config {
@@ -80,6 +83,7 @@ impl Config {
             },
             gateways,
             storage: storage(&web_url, development)?,
+            upload_limits: upload_limits(|name| env::var(name).ok())?,
         })
     }
 }
@@ -267,6 +271,46 @@ fn person_event_retention(days: &str) -> Result<Option<Duration>, String> {
     }
 }
 
+fn upload_limits(read: impl Fn(&str) -> Option<String>) -> Result<UploadLimits, String> {
+    let number = |name: &str, default| match read(name).filter(|value| !value.is_empty()) {
+        None => Ok(default),
+        Some(value) => value
+            .parse::<NonZeroUsize>()
+            .map(NonZeroUsize::get)
+            .map_err(|_| format!("{name} must be empty or a whole number from 1 up")),
+    };
+    let default = UploadLimits::default();
+    let limits = UploadLimits {
+        per_person_per_day: number(
+            "FILE_UPLOADS_PER_PERSON_PER_DAY",
+            default.per_person_per_day,
+        )?,
+        per_account_per_day: number(
+            "FILE_UPLOADS_PER_ACCOUNT_PER_DAY",
+            default.per_account_per_day,
+        )?,
+        at_once: number("FILE_UPLOADS_AT_ONCE", default.at_once)?,
+        at_once_per_account: number(
+            "FILE_UPLOADS_AT_ONCE_PER_ACCOUNT",
+            default.at_once_per_account,
+        )?,
+        at_once_per_person: number(
+            "FILE_UPLOADS_AT_ONCE_PER_PERSON",
+            default.at_once_per_person,
+        )?,
+        seconds: number("FILE_UPLOAD_SECONDS", default.seconds)?,
+    };
+    if limits.per_account_per_day <= limits.per_person_per_day
+        || limits.at_once_per_account <= limits.at_once_per_person
+        || limits.at_once <= limits.at_once_per_account
+    {
+        return Err(
+            "the FILE_UPLOADS_* limits of a person must be below those of an account, and those below the total".into(),
+        );
+    }
+    Ok(limits)
+}
+
 fn web_url(value: &str, development: bool) -> Result<String, String> {
     if !is_origin(value, development) {
         return Err("WEB_URL must be the public address of the site, like https://example.com, without a final slash; http only when APP_ENV=development".to_string());
@@ -379,6 +423,33 @@ mod tests {
         assert_eq!(half_a_year, Ok(Some(Duration::days(180))));
         for invalid in ["0", "179", "-1", "6 months", "180.5"] {
             assert!(person_event_retention(invalid).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn one_person_never_has_the_whole_limit_of_uploads() {
+        let limits = |set: &[(&str, &str)]| {
+            upload_limits(|name| {
+                let found = set.iter().find(|(key, _)| *key == name)?;
+                Some(found.1.to_string())
+            })
+        };
+        let person = "FILE_UPLOADS_PER_PERSON_PER_DAY";
+        let account = "FILE_UPLOADS_PER_ACCOUNT_PER_DAY";
+        assert_eq!(limits(&[]), Ok(UploadLimits::default()));
+        assert_eq!(limits(&[(person, "")]), Ok(UploadLimits::default()));
+        let raised = limits(&[(person, "1000"), (account, "1001")]).unwrap();
+        assert_eq!(raised.per_person_per_day, 1_000);
+        assert_eq!(raised.per_account_per_day, 1_001);
+        for set in [
+            [(person, "0"), (account, "")],
+            [(person, "muitos"), (account, "")],
+            [(person, "1000"), (account, "1000")],
+            [("FILE_UPLOADS_AT_ONCE", "3"), (account, "")],
+            [("FILE_UPLOADS_AT_ONCE_PER_ACCOUNT", "2"), (account, "")],
+            [("FILE_UPLOAD_SECONDS", "0"), (account, "")],
+        ] {
+            assert!(limits(&set).is_err(), "{set:?}");
         }
     }
 

@@ -1,0 +1,128 @@
+pub mod customer;
+pub mod customers;
+pub mod preview;
+
+use std::collections::HashSet;
+
+use shared_kernel::{Actor, UseCaseError};
+use time::Date;
+use uuid::Uuid;
+
+use crate::application::ports::{Member, MemberDirectory};
+use crate::application::repositories::traits::{
+    DepartureContact, DepartureDeal, DepartureSnapshot, Leaver,
+};
+use crate::application::scope::READ_ALL_PERMISSION;
+use crate::enterprise::entities::DealFate;
+
+/// Without `member_id`, or with their own, who asks. The owner never leaves.
+async fn who_leaves(
+    members: &dyn MemberDirectory,
+    actor: &Actor,
+    member_id: Option<Uuid>,
+) -> Result<Member, UseCaseError> {
+    actor.require("customer:read")?;
+    let own_id = actor.agency_member_id().ok_or(UseCaseError::Forbidden)?;
+    let member_id = member_id.unwrap_or(own_id);
+    if member_id != own_id {
+        actor.require(READ_ALL_PERMISSION)?;
+    }
+    let listed = members.list(actor.workspace_id()).await?;
+    let member = listed
+        .into_iter()
+        .find(|member| member.id == member_id && member.is_active)
+        .ok_or(UseCaseError::NotFound("member"))?;
+    if member.is_owner {
+        return Err(UseCaseError::Forbidden);
+    }
+    Ok(member)
+}
+
+impl From<&Member> for Leaver {
+    fn from(member: &Member) -> Self {
+        Self {
+            member_id: member.id,
+            user_id: member.user_id,
+        }
+    }
+}
+
+/// What the departure does today with each deal and customer.
+struct Plan {
+    contacts: Vec<DepartureContact>,
+    deals: Vec<(DepartureDeal, DealFate)>,
+    held: HashSet<Uuid>,
+}
+
+impl Plan {
+    fn new(snapshot: DepartureSnapshot, today: Date) -> Self {
+        let deals: Vec<_> = snapshot
+            .deals
+            .into_iter()
+            .map(|deal| {
+                let fate = deal.at_departure.fate(today);
+                (deal, fate)
+            })
+            .collect();
+        let held = deals
+            .iter()
+            .filter(|(_, fate)| matches!(fate, DealFate::Held(_)))
+            .flat_map(|(deal, _)| deal.contact_ids.iter().copied())
+            .collect();
+        Self {
+            contacts: snapshot.contacts,
+            deals,
+            held,
+        }
+    }
+
+    fn mine(&self) -> impl Iterator<Item = &DepartureContact> {
+        self.contacts
+            .iter()
+            .filter(|contact| contact.is_mine && !contact.is_removed)
+    }
+
+    fn going(&self) -> impl Iterator<Item = &DepartureContact> {
+        self.mine()
+            .filter(|contact| !self.held.contains(&contact.id))
+    }
+
+    /// Of someone else, and attended by who leaves.
+    fn staying(&self) -> impl Iterator<Item = &DepartureContact> {
+        self.contacts.iter().filter(|contact| !contact.is_mine)
+    }
+
+    fn going_deals(&self) -> impl Iterator<Item = &DepartureDeal> {
+        self.deals
+            .iter()
+            .filter(|(_, fate)| *fate == DealFate::Goes)
+            .map(|(deal, _)| deal)
+    }
+
+    /// They leave now, and arrive with the held customer.
+    fn waits(&self, deal: &DepartureDeal) -> bool {
+        deal.main_contact_id
+            .is_some_and(|contact_id| self.held.contains(&contact_id))
+    }
+
+    /// The held customer the reader sees this deal leave with, now and not with the hold.
+    fn waiting_deals_of(&self, contact_id: Uuid) -> impl Iterator<Item = &DepartureDeal> {
+        self.seen_going_deals()
+            .filter(move |deal| deal.main_contact_id == Some(contact_id))
+    }
+
+    /// Not even a count says that a colleague has a deal with the customer.
+    fn seen_going_deals(&self) -> impl Iterator<Item = &DepartureDeal> {
+        self.going_deals().filter(|deal| deal.is_seen)
+    }
+
+    fn staying_deals(&self) -> impl Iterator<Item = &DepartureDeal> {
+        self.deals
+            .iter()
+            .filter(|(deal, fate)| {
+                deal.is_attended
+                    && matches!(fate, DealFate::StaysClosed | DealFate::StaysOfTheAgency)
+            })
+            .map(|(deal, _)| deal)
+    }
+}

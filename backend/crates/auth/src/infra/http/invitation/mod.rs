@@ -46,6 +46,8 @@ use crate::infra::database::{
 };
 
 const COOKIE: &str = "invitation";
+// Long enough for a second tab, or a retry after a lost answer, to be told that the person is in.
+const KEPT_AFTER_ACCEPTING: Duration = Duration::minutes(10);
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -76,6 +78,7 @@ pub(super) fn open_use_case(context: &AuthContext) -> OpenInvitationUseCase {
         invitation_repository: Arc::new(PostgresInvitationRepository::new(pool.clone())),
         workspace_repository: Arc::new(PostgresWorkspaceRepository::new(pool.clone())),
         user_repository: Arc::new(PostgresUserRepository::new(pool.clone())),
+        membership_repository: Arc::new(PostgresMembershipRepository::new(pool.clone())),
         secrets: context.secrets.clone(),
     }
 }
@@ -86,6 +89,7 @@ pub fn router(context: &AuthContext) -> Router {
     let memberships = Arc::new(PostgresMembershipRepository::new(pool.clone()));
     let workspaces = Arc::new(PostgresWorkspaceRepository::new(pool.clone()));
     let emails_per_workspace = context.config.limits.invitation_emails_per_workspace;
+    let emails_per_user = context.config.limits.invitation_emails_per_user;
     let open = Arc::new(open_use_case(context));
     let state = InvitationState {
         list: Arc::new(ListInvitationsUseCase::new(invitations.clone())),
@@ -98,6 +102,7 @@ pub fn router(context: &AuthContext) -> Router {
             secrets: context.secrets.clone(),
             rate_limiter: context.rate_limiter.clone(),
             emails_per_workspace,
+            emails_per_user,
             web_url: context.config.web_url.clone(),
         }),
         resend: Arc::new(ResendInvitationUseCase {
@@ -108,6 +113,7 @@ pub fn router(context: &AuthContext) -> Router {
             secrets: context.secrets.clone(),
             rate_limiter: context.rate_limiter.clone(),
             emails_per_workspace,
+            emails_per_user,
             web_url: context.config.web_url.clone(),
         }),
         remove: Arc::new(RemoveInvitationUseCase::new(invitations.clone())),
@@ -181,6 +187,7 @@ enum InvitationViewerDto {
     description = "rule comes only in an agency that has a deadline: what the caller has to accept before joining"
 )]
 struct OpenedInvitationDto {
+    id: Uuid,
     workspace_name: String,
     workspace_kind: WorkspaceKindDto,
     role: RoleDto,
@@ -192,6 +199,7 @@ struct OpenedInvitationDto {
 impl From<OpenedInvitation> for OpenedInvitationDto {
     fn from(opened: OpenedInvitation) -> Self {
         Self {
+            id: opened.invitation.id(),
             workspace_name: opened.workspace.name().to_string(),
             workspace_kind: opened.workspace.kind().into(),
             role: opened.invitation.role().into(),
@@ -246,6 +254,7 @@ struct OpenInvitationBody {
 
 #[derive(Deserialize, ToSchema)]
 struct AcceptInvitationBody {
+    invitation_id: Option<Uuid>,
     rule: Option<RuleAnswerBody>,
 }
 
@@ -425,6 +434,7 @@ async fn cancel_invitation(
     responses(
         (status = 200, description = "Remembers the invitation in a cookie, so it survives sign-up and sign-in; accepts nothing", body = OpenedInvitationResponse),
         (status = 404, description = "Expired, used, cancelled or invalid link", body = ErrorBody),
+        (status = 409, description = "conflict: the caller already joined this account with this link; anyone else gets the 404", body = ErrorBody),
     )
 )]
 async fn open_invitation(
@@ -462,6 +472,7 @@ async fn open_invitation(
     responses(
         (status = 200, description = "The invitation opened in this browser", body = OpenedInvitationResponse),
         (status = 404, description = "None opened, or it can no longer be used", body = ErrorBody),
+        (status = 409, description = "conflict: the caller joined this account with it in the last minutes", body = ErrorBody),
     )
 )]
 async fn get_opened_invitation(
@@ -497,14 +508,14 @@ async fn dismiss_opened_invitation() -> Result<(StatusCode, SetCookie), UseCaseE
     path = "/opened-invitation/accept",
     tag = "invitation",
     operation_id = "acceptOpenedInvitation",
-    request_body(content = Option<AcceptInvitationBody>, description = "Needed only in an agency, with what the invitation showed"),
+    request_body(content = Option<AcceptInvitationBody>, description = "What the page shows. Always send invitation_id: without it, or without rule, no agency can be joined"),
     responses(
         (status = 200, description = "The caller is now a member", body = JoinedWorkspaceResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "The invitation is for another e-mail", body = ErrorBody),
         (status = 404, description = "None opened, or it can no longer be used", body = ErrorBody),
-        (status = 409, description = "The caller already has a workspace, or the agency has no deadline yet (refused)", body = ErrorBody),
-        (status = 422, description = "Rule of the agency not accepted (accepted), or changed since it was shown (text_version, hold_days): nobody joined, read the invitation again", body = ErrorBody),
+        (status = 409, description = "invitation_changed: another invitation was opened in this browser since the page was read; nobody joined, read it again. conflict: the caller already belongs to this account. refused: the agency has no deadline yet", body = ErrorBody),
+        (status = 422, description = "page_outdated: an agency without invitation_id. Rule of the agency not accepted (accepted), or changed since it was shown (text_version, hold_days): nobody joined, read the invitation again", body = ErrorBody),
     )
 )]
 async fn accept_opened_invitation(
@@ -513,18 +524,21 @@ async fn accept_opened_invitation(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<(SetCookie, Json<JoinedWorkspaceResponse>), UseCaseError> {
-    let rule = match body.is_empty() {
+    let body = match body.is_empty() {
         true => None,
-        false => Json::<Option<AcceptInvitationBody>>::from_bytes(&body)?
-            .0
-            .and_then(|body| body.rule),
+        false => Json::<Option<AcceptInvitationBody>>::from_bytes(&body)?.0,
     };
+    let (shown_invitation_id, rule) =
+        body.map_or((None, None), |body| (body.invitation_id, body.rule));
+    let token = token_from(&headers)?;
+    let cookie = set_cookie(COOKIE, token.as_str(), KEPT_AFTER_ACCEPTING)?;
     let joined = state
         .accept
         .handle(
             user,
             AcceptInvitationRequest {
-                token: token_from(&headers)?,
+                token,
+                shown_invitation_id,
                 rule: rule.map(Into::into),
                 channel: Channel::Web,
             },
@@ -532,7 +546,7 @@ async fn accept_opened_invitation(
         .await?
         .data;
     Ok((
-        forget_invitation()?,
+        [(header::SET_COOKIE, cookie)],
         Json(JoinedWorkspaceResponse {
             data: JoinedWorkspaceDto {
                 id: joined.workspace.id(),

@@ -13,7 +13,10 @@ function freeze(original: Element, copy: Element) {
       copy.disabled = true;
       return;
     }
-    copy.value = original.value;
+    // Its type is text while the person shows it, and the HTML has the value too.
+    const isPassword = original.hasAttribute("data-password");
+    if (isPassword) copy.removeAttribute("value");
+    copy.value = isPassword ? "" : original.value;
     copy.checked = original.checked;
     copy.readOnly = true;
   } else if (original instanceof HTMLTextAreaElement && copy instanceof HTMLTextAreaElement) {

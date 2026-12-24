@@ -14,6 +14,7 @@ use super::verify_second_step::{
 };
 use crate::application::current_password::CurrentPasswordCheck;
 use crate::application::limits::AuthLimits;
+use crate::application::pending_flow::SECOND_STEP;
 use crate::application::ports::Secrets;
 use crate::application::ports::fakes::FakePasswordHasher;
 use crate::application::rate_limiter::RateLimiter;
@@ -22,7 +23,6 @@ use crate::application::repositories::fakes::{
     InMemoryTwoFactorRepository, InMemoryUserRepository,
 };
 use crate::application::repositories::traits::TwoFactorRepository;
-use crate::application::second_step;
 use crate::application::session_starter::SessionStarter;
 use crate::application::two_factor_codes::TwoFactorCodes;
 use crate::enterprise::entities::{TwoFactor, User, UserData};
@@ -76,7 +76,7 @@ impl Fixture {
     }
 
     pub fn second_step_token(&self, issued_at: OffsetDateTime) -> String {
-        second_step::issue(self.secrets.as_ref(), &self.user, issued_at)
+        SECOND_STEP.issue(self.secrets.as_ref(), &self.user, issued_at)
     }
 
     pub async fn stored(&self) -> Option<TwoFactor> {

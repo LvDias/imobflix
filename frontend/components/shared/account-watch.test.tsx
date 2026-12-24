@@ -7,6 +7,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { server } from "@/test/server";
 import { FormSheet, FormSheetFooter } from "./form-sheet";
 import { useLateSubmit } from "./late-submit";
+import { PasswordField } from "./password-field";
 
 vi.mock("./freeze-page", async (original) => {
   const real = await original<typeof import("./freeze-page")>();
@@ -136,6 +137,24 @@ it("sends the account of the page in reads and writes", async () => {
   ]);
 });
 
+it("repeats a write after renewing the session with the same account and body", async () => {
+  const { write } = await openPage();
+  const calls: unknown[] = [];
+  server.use(
+    http.post("*/api/sessions/refresh", () => {
+      calls.push("refresh");
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.patch("*/api/contacts/:id", async ({ request }) => {
+      calls.push([request.headers.get("X-Workspace-Id"), await request.json()]);
+      return calls.length === 1 ? new HttpResponse(null, { status: 401 }) : HttpResponse.json({ data: {} });
+    }),
+  );
+  expect((await write()).response.status).toBe(200);
+  expect(calls).toEqual([["conta-a", { version: 1 }], "refresh", ["conta-a", { version: 1 }]]);
+  expect(replaceDocument).not.toHaveBeenCalled();
+});
+
 it("stops the page when the account changed, and keeps the typed text to be copied", async () => {
   const { read, write, client } = await openPage();
   current = at("conta-b");
@@ -233,6 +252,33 @@ it("does not send, after the page stopped, a save that was waiting for a list", 
   expect(send).not.toHaveBeenCalled();
   expect(screen.getByLabelText("O que fazer?")).toHaveValue("Marcar visita");
   expect(screen.getByRole("button", { name: "Salvando…" })).toBeDisabled();
+});
+
+it.each(["hidden", "shown"])("leaves no typed password in a stopped page, %s or not", async (state) => {
+  function Reauthentication() {
+    const [open, setOpen] = useState(false);
+    const [password, setPassword] = useState("");
+    return (
+      <FormSheet title="Confirmar" trigger={<button>Abrir</button>} open={open} onOpenChange={setOpen}>
+        <label htmlFor="motivo">Motivo</label>
+        <textarea id="motivo" />
+        <label htmlFor="senha">Senha atual</label>
+        <PasswordField id="senha" value={password} onChange={(event) => setPassword(event.target.value)} />
+        <FormSheetFooter dirty={password !== ""} pending={false} />
+      </FormSheet>
+    );
+  }
+  await openPage(<Reauthentication />);
+  await userEvent.click(screen.getByRole("button", { name: "Abrir" }));
+  await userEvent.type(screen.getByLabelText("Motivo"), "Pediu por e-mail");
+  await userEvent.type(screen.getByLabelText("Senha atual"), "senha inventada");
+  if (state === "shown") await userEvent.click(screen.getByRole("button", { name: "Mostrar senha" }));
+  current = at("conta-b");
+  fireEvent.focus(window);
+  await notice();
+  expect(screen.getByLabelText("Motivo")).toHaveValue("Pediu por e-mail");
+  expect(screen.getByLabelText("Senha atual")).toHaveValue("");
+  expect(document.documentElement.outerHTML).not.toContain("senha inventada");
 });
 
 it("drops a stopped page when a customer is erased in another tab", async () => {

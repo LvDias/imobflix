@@ -47,12 +47,13 @@ impl TwoFactorCodes {
         user_id: Uuid,
         now: OffsetDateTime,
     ) -> Result<Reservation, UseCaseError> {
+        let user = user_id.to_string();
         self.rate_limiter
             .reserve(
-                &[(
-                    self.limits.wrong_second_factors_per_user,
-                    &user_id.to_string(),
-                )],
+                &[
+                    (self.limits.wrong_second_factors_per_user, &user),
+                    (self.limits.wrong_second_factors_per_user_per_day, &user),
+                ],
                 now,
             )
             .await
@@ -169,6 +170,8 @@ fn normalized(code: &str) -> String {
 #[cfg(test)]
 mod tests {
     use shared_kernel::clock;
+    use time::Duration;
+    use time::macros::datetime;
 
     use super::*;
     use crate::application::repositories::fakes::{
@@ -222,6 +225,30 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[tokio::test]
+    async fn twenty_wrong_codes_in_a_day_block_until_midnight_and_right_ones_do_not_count() {
+        let codes = codes();
+        let user = Uuid::now_v7();
+        let mut now = datetime!(2026-12-23 12:00 UTC);
+        for _ in 0..4 {
+            let right = codes.reserve_attempt(user, now).await.unwrap();
+            codes.release_attempt(right).await.unwrap();
+            for attempt in 1..=5 {
+                let wrong = codes.reserve_attempt(user, now).await.unwrap();
+                assert_eq!(wrong.is_last, attempt == 5);
+            }
+            now += Duration::minutes(15);
+        }
+
+        assert!(matches!(
+            codes.reserve_attempt(user, now).await.err(),
+            Some(UseCaseError::DailyLimitReached { .. })
+        ));
+        assert!(codes.reserve_attempt(Uuid::now_v7(), now).await.is_ok());
+        let tomorrow = clock::next_business_day_start(now);
+        assert!(codes.reserve_attempt(user, tomorrow).await.is_ok());
     }
 
     #[test]

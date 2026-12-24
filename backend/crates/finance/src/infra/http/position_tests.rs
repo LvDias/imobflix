@@ -353,6 +353,36 @@ async fn another_workspace_or_a_member_without_the_book_finds_nothing(pool: PgPo
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_loan_registered_in_february_takes_its_day_from_the_form(pool: PgPool) {
+    migrated(&pool).await;
+    let ana = owner(Uuid::now_v7());
+    let catalog = Catalog::stored(&pool, ana.workspace_id()).await;
+    let loans = format!("{}/loans", catalog.book.book_id);
+    let api = Api::new(&pool);
+    let mut body = bodies()[1].1.clone();
+    body["next_due_on"] = json!("2027-02-28");
+    let loan = api.post(&ana, &loans, body.clone()).await;
+    assert_eq!(loan["due_day"], 28);
+    let uri = format!("{loans}/{}", loan["id"].as_str().unwrap());
+    body["version"] = json!(1);
+    body["due_day"] = json!(31);
+    let (status, changed) = api.send(&ana, "PUT", &uri, &body).await;
+    assert_eq!(
+        (status, &changed["data"]["due_day"]),
+        (200, &json!(31)),
+        "{changed}"
+    );
+    let payment = json!({
+        "number": 31, "amount": 130_000, "date": "2027-02-28",
+        "category": catalog.category(EntryGroup::Expense)
+    });
+    let payments = format!("{uri}/payments");
+    let (status, paid) = api.send(&ana, "POST", &payments, &payment).await;
+    assert_eq!(status, 201, "{paid}");
+    assert_eq!(paid["data"]["next_due_on"], "2027-03-31");
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_form_with_a_wrong_or_missing_field_is_refused_on_it(pool: PgPool) {
     migrated(&pool).await;
     let ana = owner(Uuid::now_v7());
@@ -370,6 +400,8 @@ async fn a_form_with_a_wrong_or_missing_field_is_refused_on_it(pool: PgPool) {
         (1, "paid_installments", json!(49)),
         (1, "monthly_rate", json!("-1")),
         (1, "next_due_on", json!("2200-01-01")),
+        (1, "due_day", json!(30)),
+        (1, "due_day", json!(32)),
         (2, "value", json!(0)),
         (2, "valued_on", json!("1899-12-31")),
         (2, "note", json!("a".repeat(2_001))),

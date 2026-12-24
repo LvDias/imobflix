@@ -60,7 +60,17 @@ impl StatementImportRepository for InMemoryStatementImportRepository {
         Ok(expiries.get(usize::from(OPEN_PREVIEWS_MAX) - 1).copied())
     }
 
-    async fn create(&self, statement: &StatementImport) -> Result<(), UseCaseError> {
+    async fn create(
+        &self,
+        statement: &StatementImport,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        let (workspace_id, user_id) = (statement.workspace_id, statement.user_id);
+        if let Some(until) = self.full_until(workspace_id, user_id, now).await? {
+            return Err(UseCaseError::DailyLimitReached {
+                retry_after: until - now,
+            });
+        }
         self.statements.lock().unwrap().push(statement.clone());
         Ok(())
     }

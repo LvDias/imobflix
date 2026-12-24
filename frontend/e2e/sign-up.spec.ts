@@ -178,6 +178,7 @@ test("main buttons and checkbox rows are 44px tall at 360px and the secondary on
 test("the keyboard goes through the sign-up form in order", async ({ page }) => {
   await mockApi(page);
   await page.goto("/cadastro");
+  await expect(page.getByLabel("Nome completo")).toBeEnabled();
   await page.getByLabel("Nome completo").focus();
   for (const target of [
     page.getByLabel("E-mail"),

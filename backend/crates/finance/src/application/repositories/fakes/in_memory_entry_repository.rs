@@ -126,7 +126,20 @@ fn write(state: &mut State, batch: &EntryBatch) -> Result<(), UseCaseError> {
         let index = stored(&entries, entry)?;
         entries.remove(index);
     }
+    if let Some(installments) = batch.card_installments() {
+        let card = &installments.card;
+        let is_current = state.catalogs.iter().any(|catalog| {
+            let known = catalog.card(card.id());
+            known.is_some_and(|known| known.version() == card.version())
+        });
+        if !is_current {
+            return Err(UseCaseError::Conflict("card".into()));
+        }
+    }
     state.events.extend(batch.events()?);
+    if let Some(installments) = batch.card_installments() {
+        state.moves.extend(&installments.billed_on);
+    }
     for (before, after) in batch.updated() {
         if before.leaves_its_invoice(after) {
             state.moves.retain(|(id, _)| *id != before.id());
