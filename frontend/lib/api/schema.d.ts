@@ -3498,6 +3498,8 @@ export interface components {
             current_password?: string | null;
             /** @description Required to refuse. */
             reason?: string | null;
+            /** @description Required when done erases: whether the page showed place held, where everything is erased. */
+            saw_held?: boolean | null;
         };
         AnswerClosingBody: {
             /** @description The closing_id of every deal that the page showed with is_confirmed false. 409 conflict when they changed. */
@@ -8841,7 +8843,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: already answered, or a removed customer, erased in the list of the removed ones */
+            /** @description refused, with the message to show: already answered, or a removed customer, erased in the list of the removed ones. conflict: the hold started or ended since the page was read (saw_held); nothing was erased nor answered, and the page reads it again */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8850,7 +8852,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Field answer, reason or current_password */
+            /** @description Field answer, reason, current_password or saw_held */
             422: {
                 headers: {
                     [name: string]: unknown;
