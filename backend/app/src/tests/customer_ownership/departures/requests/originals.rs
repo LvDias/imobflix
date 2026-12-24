@@ -43,7 +43,7 @@ impl Storage for UnreadableStorage {
 
 impl Asked {
     /// The term of the copy of the agency, this many days after leaving.
-    async fn originals(&self, days: i64) {
+    pub async fn originals(&self, days: i64) {
         self.originals_at(clock::now() + time::Duration::days(days))
             .await;
     }

@@ -65,7 +65,7 @@ impl Asked {
         assert_eq!(status, 204, "{answer}");
     }
 
-    async fn broker_requests(&self, days: i64) {
+    pub(super) async fn broker_requests(&self, days: i64) {
         let requests = customers::broker_requests(&self.context);
         let now = clock::now() + time::Duration::days(days);
         requests.handle(now).await.unwrap();
@@ -698,7 +698,7 @@ async fn a_yes_erases_who_was_removed_with_a_contested_request_open(pool: PgPool
 }
 
 /// Bia opened her account and her customer arrived there.
-async fn arrived(asked: &Asked) -> (String, Uuid) {
+pub(super) async fn arrived(asked: &Asked) -> (String, Uuid) {
     let bia = &asked.people[1];
     asked.copy().await;
     asked.open_account(bia).await;
@@ -711,7 +711,7 @@ async fn arrived(asked: &Asked) -> (String, Uuid) {
     (bia.sign_in(&asked.router).await, contact.parse().unwrap())
 }
 
-async fn arrived_from(asked: &Asked, session: &str, contact: Uuid) -> Value {
+pub(super) async fn arrived_from(asked: &Asked, session: &str, contact: Uuid) -> Value {
     let uri = format!("/api/contacts/{contact}/anonymize");
     let (status, preview) = get_as(&asked.router, session, &uri).await;
     assert_eq!(status, StatusCode::OK, "{preview}");
