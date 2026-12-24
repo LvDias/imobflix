@@ -6,13 +6,13 @@ import { focusOnMount } from "@/components/shared/failure-text";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { brandName } from "@/lib/brand";
+import { holdBrowser } from "@/components/shared/hold-browser";
 import { showsRecoveryCodes } from "@/components/shared/shows-recovery-codes";
 import { CopyButton } from "@/components/shared/copy-button";
 import { buttonClass } from "./inline-form";
 
 function useUnloadWarning() {
   useEffect(() => {
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     const leaveByDocument = (event: MouseEvent) => {
       const link = event.target instanceof Element ? event.target.closest("a") : null;
       if (!link || link.target || link.origin !== window.location.origin) return;
@@ -21,12 +21,12 @@ function useUnloadWarning() {
       event.stopPropagation();
       window.location.assign(link.href);
     };
-    window.addEventListener("beforeunload", warn);
+    const release = holdBrowser();
     window.addEventListener("click", leaveByDocument, true);
     document.documentElement.setAttribute(showsRecoveryCodes, "");
     return () => {
       document.documentElement.removeAttribute(showsRecoveryCodes);
-      window.removeEventListener("beforeunload", warn);
+      release();
       window.removeEventListener("click", leaveByDocument, true);
     };
   }, []);

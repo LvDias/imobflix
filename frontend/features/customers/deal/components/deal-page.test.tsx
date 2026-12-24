@@ -5,6 +5,7 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
+import { pageHasToGo } from "@/components/shared/hold-browser";
 import { Toaster } from "@/components/ui/sonner";
 import type { MergeSheetType } from "@/features/customers/shared/components/privacy-slots";
 import { drawFramesEarly, member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
@@ -334,14 +335,7 @@ describe("releasing a held deal", () => {
     answers = [];
     deal = { ...openDeal, hold };
     replaceDocument.mockClear();
-    // The window is the same in every test: what one of them listens to must not reach the next.
-    const listen = vi.spyOn(window, "addEventListener");
-    onTestFinished(() => {
-      for (const [type, listener, options] of listen.mock.calls) {
-        if (type === "beforeunload") window.removeEventListener(type, listener, options);
-      }
-      listen.mockRestore();
-    });
+    onTestFinished(() => document.documentElement.removeAttribute(pageHasToGo));
     window.history.replaceState(null, "", `/negocios/${openDeal.id}`);
     onTestFinished(() => window.history.replaceState(null, "", "/"));
     server.use(
@@ -429,6 +423,22 @@ describe("releasing a held deal", () => {
     await confirm();
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledOnce());
     expect(bodies).toHaveLength(1);
+  });
+
+  it("goes back to the text also when the move sheet was the way to lose the deal", async () => {
+    open([...owner, "deal:close"], () => <p>Folha aberta</p>);
+    const section = await screen.findByRole("region", { name: "Descrição" });
+    await userEvent.click(within(section).getByRole("button", { name: /Adicionar|Editar/ }));
+    const text = within(section).getByRole("textbox");
+    await userEvent.type(text, "x");
+    await userEvent.click(await screen.findByRole("button", { name: "Mover para" }));
+    const sheet = within(await screen.findByRole("dialog"));
+    await userEvent.click(sheet.getByRole("radio", { name: "Perdido" }));
+    await userEvent.click(sheet.getByRole("button", { name: "Mover" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Continuar editando" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(text).toHaveFocus());
+    expect(screen.queryByText("Folha aberta")).not.toBeInTheDocument();
   });
 
   it("asks about the description before the sheet that closes the deal opens", async () => {
