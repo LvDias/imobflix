@@ -31,7 +31,7 @@ const lost: Schemas["SettledDealDto"] = {
 };
 const contest = { contested_on: "2026-12-22", reason: "Eu levei a proposta. ".repeat(20), asked: null, answer: null, answered_on: null };
 const mine: Schemas["MyDepartureDto"] = {
-  id, agency_name: longName, left_on: "2026-12-20", was_removed: false, hold_days: 90, held_deals: 1, commissions_to_answer: 1, without_commission: 0,
+  id, agency_name: longName, left_on: "2026-12-20", was_removed: false, hold_days: 90, held_deals: 1, commissions_to_answer: 1, without_commission: 0, open_requests: 3, requests_until: "2099-01-02",
 };
 const theirs: Schemas["MemberDepartureDto"] = {
   id, member_name: longName, left_on: "2026-12-20", was_removed: true, ended_by_name: "Ana Exemplo", hold_days: 90, held_deals: 1, without_commission: 1, contests_to_answer: 1,
@@ -40,13 +40,21 @@ const theirs: Schemas["MemberDepartureDto"] = {
 const request: Schemas["CustomerRequestDto"] = {
   id: "esperando", kind: "erasure", customer_name: "Bia I.", note: null, recorded_on: "2026-12-21", answer_until: "2099-01-02",
   has_arrived: false, arrived_contact_id: null, answer: null, answered_on: null, contest_reason: null, block: null, document_kind: null,
-  is_held: false, was_removed: false, was_applied: false, is_attached: false, contested_before: true,
+  is_held: false, was_removed: false, was_applied: false, is_attached: false, contested_before: true, has_own_erasure_request: false,
 };
 const requests: Schemas["CustomerRequestDto"][] = [
   request,
   { ...request, id: "retido", customer_name: `${"Sobrenome".repeat(8)} T.`, is_held: true, is_attached: true, document_kind: "proof_of_income" },
   { ...request, id: "correcao", kind: "correction", answer_until: null, note: "O endereço. ".repeat(30) },
   { ...request, id: "contestado", customer_name: null, answer_until: null, answer: "contested", answered_on: "2026-12-22", contest_reason: "Ainda atendo. ".repeat(20) },
+];
+
+const broker = { departure_id: id, broker_name: longName, left_on: "2026-12-20", contact_id: "bia", recorded_on: "2026-12-21" };
+const brokerRequests: Schemas["BrokerRequestDto"][] = [
+  { ...broker, id: "saiu", customer_name: `${"Sobrenome".repeat(8)} T.`, place: "left", kind: "erasure", is_late: true },
+  { ...broker, id: "retido", customer_name: "Bia I.", place: "held", kind: "erasure", is_late: false },
+  { ...broker, id: "removido", customer_name: "Davi T.", place: "removed", kind: "erasure", is_late: false },
+  { ...broker, id: "corrigir", customer_name: "Eva E.", place: "held", kind: "correction", note: "O endereço. ".repeat(30), is_late: false },
 ];
 
 async function serve(page: Page) {
@@ -59,6 +67,12 @@ async function serve(page: Page) {
     route.fulfill({ json: { data: [{ contact_id: "bia", name: `${"Sobrenome".repeat(8)} T.` }] } }),
   );
   await page.route("**/api/departures/*/customers/*/requests", (route) => route.fulfill({ status: 204 }));
+  let open = brokerRequests;
+  await page.route("**/api/broker-requests", (route) => route.fulfill({ json: { data: open } }));
+  await page.route("**/api/broker-requests/*/answer", (route) => {
+    open = open.filter(({ id }) => !route.request().url().includes(`/${id}/`));
+    return route.fulfill({ status: 204 });
+  });
   await page.route("**/api/member-departures/search", (route) =>
     route.fulfill({ json: { data: [{ departure_id: id, contact_id: "bia", broker_name: longName, left_on: "2026-12-20" }] } }),
   );
@@ -123,6 +137,18 @@ for (const width of [320, 360, 1280]) {
         await expect(page.getByText(/^Pedido enviado à imobiliária\./)).toBeFocused();
         expect(page.url()).not.toContain("529");
         await expectAccessible(page, width);
+      });
+
+      test("the agency answers what who left passed on", async ({ page }) => {
+        await page.goto("/configuracoes/membros/saidas");
+        await expect(page.getByText("Atrasado")).toBeVisible();
+        await expectAccessible(page, width);
+        await page.getByRole("button", { name: /^Apagar dados: pedido de Sobrenome/ }).click();
+        await page.getByLabel("Senha atual", { exact: true }).fill("senha inventada");
+        await expectAccessible(page, width);
+        await page.getByRole("dialog").getByRole("button", { name: "Apagar dados" }).click();
+        await expect(page.getByRole("heading", { name: "Pedidos de clientes" })).toBeFocused();
+        await expect(page.getByText("Atrasado")).toHaveCount(0);
       });
 
       test("the agency records what a customer who left asked for", async ({ page }) => {

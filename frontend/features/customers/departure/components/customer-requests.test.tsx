@@ -27,6 +27,7 @@ const waiting: CustomerRequest = {
   was_applied: false,
   is_attached: false,
   contested_before: false,
+  has_own_erasure_request: false,
 };
 const closed = { customer_name: null, note: null, answer_until: null, answered_on: "2026-12-23" };
 

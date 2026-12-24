@@ -11,6 +11,7 @@ export type MemberDeparture = Schemas["MemberDepartureDto"];
 export type FoundCustomer = Schemas["FoundCustomerDto"];
 export type CustomerRequest = Schemas["CustomerRequestDto"];
 
+export type BrokerRequest = Schemas["BrokerRequestDto"];
 export type NewCustomerRequest = Schemas["RecordCustomerRequestBody"];
 
 export const departuresPerPage = 20;
@@ -87,6 +88,25 @@ export const searchKnownCustomers = async (id: string, number: string) =>
 
 export const recordBrokerRequest = (id: string, contact_id: string, { kind, note }: NewCustomerRequest) =>
   done(api.POST("/api/departures/{id}/customers/{contact_id}/requests", { params: { path: { id, contact_id } }, body: { kind, note } }));
+
+// What who left recorded for a customer, still without an answer.
+export function useBrokerRequests(enabled: boolean) {
+  return useQuery({
+    queryKey: [...recordKey, "members", "broker-requests"],
+    enabled,
+    queryFn: async ({ signal }) => (await whole(api.GET("/api/broker-requests", { signal }))).data,
+  });
+}
+
+export function useBrokerRequestWrites() {
+  const queryClient = useQueryClient();
+  return {
+    // A yes about a held customer also opens a request to erase, and the notices are read again.
+    reload: () => queryClient.invalidateQueries({ queryKey: ["customers"] }),
+    answer: (id: string, body: Schemas["AnswerBrokerRequestBody"]) =>
+      done(api.POST("/api/broker-requests/{id}/answer", { params: { path: { id } }, body })),
+  };
+}
 
 export function useMemberDepartureWrites(id: string) {
   const queryClient = useQueryClient();

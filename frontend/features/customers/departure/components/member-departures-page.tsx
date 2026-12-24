@@ -16,6 +16,7 @@ import { useCanManagePrivacy } from "@/features/customers/shared/components/iden
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { ApiError } from "@/lib/api/client";
 import { departuresPerPage, useMemberDepartures } from "../api/use-record";
+import { BrokerRequests } from "./broker-requests";
 import { DepartedCustomerSearch } from "./departed-customer-search";
 
 export const useSeesDepartures = () => {
@@ -34,6 +35,7 @@ export function MemberDeparturesPage() {
     <div className="space-y-6">
       <PageHeader title="Quem saiu" before={<BackLink href="/configuracoes/membros">Membros</BackLink>} />
       {forbidden && <ErrorState {...pageForbidden} />}
+      {!forbidden && <BrokerRequests />}
       {!forbidden && !query.isPending && data?.meta.total !== 0 && <DepartedCustomerSearch />}
       {!forbidden && (
         <section aria-labelledby="quem-saiu" className="space-y-4">

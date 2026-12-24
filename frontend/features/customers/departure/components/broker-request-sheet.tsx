@@ -1,0 +1,153 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useId, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import { toast } from "sonner";
+import { z } from "zod";
+import { FormAlert } from "@/components/shared/form-alert";
+import { FormField } from "@/components/shared/form-field";
+import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { requiredField } from "@/components/shared/messages";
+import { PasswordField } from "@/components/shared/password-field";
+import { showFieldFailure } from "@/components/shared/save-failure";
+import { Textarea } from "@/components/ui/textarea";
+import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
+import { text } from "@/features/customers/shared/schemas/text";
+import { useBrokerRequestWrites, type BrokerRequest } from "../api/use-record";
+import { UnsureFailure } from "./unsure-failure";
+
+export type BrokerRequestAction = "erase" | "refuse" | "solve";
+type Props = {
+  action: BrokerRequestAction;
+  request: BrokerRequest;
+  isOver: boolean;
+  waitForAnswer: (waits: boolean) => void;
+  onDone: () => void;
+};
+
+const unsure = "Não deu para confirmar se a resposta foi registrada. Confira na lista antes de tentar de novo.";
+const words = {
+  erase: { send: "Apagar dados", sending: "Apagando…", done: "Pedido para apagar aceito." },
+  refuse: { send: "Recusar pedido", sending: "Recusando…", done: "Pedido recusado." },
+  solve: { send: "Já resolvi", sending: "Enviando…", done: "Pedido resolvido." },
+};
+
+const schemaOf = (action: BrokerRequestAction) =>
+  z.object({
+    reason: text(500).refine((reason) => action !== "refuse" || reason !== "", "Escreva o motivo."),
+    current_password: z.string().min(action === "erase" ? 1 : 0, requiredField),
+  });
+
+export function BrokerRequestSheet({ sheet, ...props }: Props & { sheet: SheetControl["sheet"] }) {
+  const { customer_name } = props.request;
+  const titles = {
+    erase: `Apagar os dados de ${customer_name}?`,
+    refuse: `Recusar o pedido de ${customer_name}?`,
+    solve: "Marcar como resolvido?",
+  };
+  return (
+    <FormSheet title={titles[props.action]} startsAtTitle {...sheet}>
+      <AnswerForm {...props} />
+    </FormSheet>
+  );
+}
+
+function Effect({ action, request }: Pick<Props, "action" | "request">) {
+  const broker = request.broker_name ?? "o corretor";
+  const final = <strong className="font-semibold">Não dá para desfazer.</strong>;
+  if (action === "solve") return <>O nome do cliente e o que corrigir saem desta lista. {final}</>;
+  if (action === "refuse") return <>Nada é apagado por este pedido. {final}</>;
+  if (request.place === "left") {
+    return (
+      <>
+        A cópia que ficou na imobiliária é apagada, menos o que um negócio fechado exige. Os dados que foram com {broker}{" "}
+        não mudam. {final}
+      </>
+    );
+  }
+  return (
+    <>
+      Todos os dados do cliente são apagados, menos o que um negócio fechado exige, e não vão para {broker} no fim da
+      retenção. Não há prazo para contestar. {final}
+    </>
+  );
+}
+
+function AnswerForm({ action, request, isOver, waitForAnswer, onDone }: Props) {
+  const { answer, reload } = useBrokerRequestWrites();
+  const id = useId();
+  const isLate = useLateFailure(unsure);
+  const [failure, setFailure] = useState<Error>();
+  const form = useForm({
+    resolver: zodResolver(schemaOf(action)),
+    defaultValues: { reason: "", current_password: "" },
+  });
+  const { errors, isDirty, isSubmitting } = form.formState;
+  const password = useWatch({ control: form.control, name: "current_password" });
+
+  const submit = form.handleSubmit(async ({ reason, current_password }) => {
+    setFailure(undefined);
+    waitForAnswer(true);
+    try {
+      await answer(request.id, {
+        answer: action === "refuse" ? "refused" : "done",
+        ...(action === "refuse" && { reason }),
+        ...(action === "erase" && { current_password }),
+      });
+    } catch (error) {
+      form.setValue("current_password", "");
+      const isShown = showFieldFailure(form, error);
+      // The request may be over, or the answer recorded and lost.
+      if (!isShown) void reload();
+      if (isLate(error) || isShown) return;
+      if (error instanceof Error) setFailure(error);
+      return;
+    }
+    toast.success(words[action].done);
+    await reload();
+    // An answer that is late must not close the sheet of another request.
+    if (document.getElementById(id)) onDone();
+  });
+
+  return (
+    <form id={id} noValidate className="space-y-6" onSubmit={submit}>
+      {isOver && !isSubmitting && <FormAlert>Este pedido não está mais aberto.</FormAlert>}
+      {failure && <UnsureFailure error={failure} unsure={unsure} />}
+      <p id={`${id}-effect`} className="text-sm wrap-anywhere">
+        <Effect action={action} request={request} />
+      </p>
+      {action === "refuse" && (
+        <FormField
+          label="Motivo"
+          help="Fica registrado na imobiliária. Não escreva CPF, telefone ou renda do cliente."
+          error={errors.reason?.message}
+        >
+          {(control) => <Textarea {...control} {...form.register("reason")} rows={4} readOnly={isSubmitting} />}
+        </FormField>
+      )}
+      {action === "erase" && (
+        <FormField label="Senha atual" error={errors.current_password?.message}>
+          {(control) => (
+            <PasswordField
+              {...control}
+              {...form.register("current_password")}
+              value={password}
+              autoComplete="current-password"
+              readOnly={isSubmitting}
+            />
+          )}
+        </FormField>
+      )}
+      <FormSheetFooter
+        destructive={action === "erase"}
+        dirty={isDirty}
+        pending={isSubmitting}
+        pendingLabel={words[action].sending}
+        describedBy={`${id}-effect`}
+      >
+        {words[action].send}
+      </FormSheetFooter>
+    </form>
+  );
+}

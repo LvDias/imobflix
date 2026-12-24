@@ -24,6 +24,7 @@ const mine: MyDeparture = {
   hold_days: 90,
   held_deals: 1,
   commissions_to_answer: 1,
+  open_requests: 0,
   without_commission: 0,
 };
 const theirs: MemberDeparture = {
@@ -85,6 +86,7 @@ beforeEach(() => {
     http.get("*/api/departures", () => list([mine])),
     http.get("*/api/departures/:id", () => HttpResponse.json({ data: mine, deals })),
     http.get("*/api/departures/:id/requests", () => HttpResponse.json({ data: [] })),
+    http.get("*/api/broker-requests", () => HttpResponse.json({ data: [] })),
     http.get("*/api/member-departures", () => list([theirs])),
     http.get("*/api/member-departures/:id", () => HttpResponse.json({ data: theirs, deals })),
     http.post("*/api/member-departures/search", async ({ request }) => {

@@ -308,6 +308,10 @@ Rules in `../../conventions/customers-ownership.md`, "The record of a departure"
     - Found: the short name that this person knew. Otherwise "Nenhum cliente seu tem este número."
     - Always the same end: "Pedido enviado à imobiliária. Este pedido é só para a imobiliária. Se os dados deste cliente vierem para a sua conta, apague lá também." The page never shows what the agency answered.
     - 409: the text of the API, and the requests of the page are read again.
+  - **"Pedidos de clientes"**, first in "Quem saiu" and only when there is one: what who left recorded, for who has `customer:manage`. "Atrasado" comes from the API (`is_late`, from the 10th day).
+    - Correction: "Já resolvi". Erasure: "Apagar dados" with the password, or "Recusar" with a reason.
+    - Who left: only the copy of the agency. Who is held: everything, without a term to contest. Who had been removed: no "Apagar dados", a link to Clientes removidos instead.
+    - The answer takes the request out of the list, with the focus on the title of the section, or of the page after the last one †.
   - **A request to erase that was open when the customer left** (`is_only_agency_copy`), in Pedidos para apagar dados: no term, no link to the customer, "Este pedido apaga só a cópia que ficou na imobiliária" †. A no about a closed deal says "A cópia que ficou na imobiliária é apagada em seguida. Não dá para desfazer." †, unless another deal keeps the data.
 - **Refused (409):** the text of the API with the focus, and the page is read again. In a sheet, what was typed stays.
 - **No reason:** "O texto não foi guardado, porque os dados de um cliente deste negócio foram apagados.", to both. Known limit: this tells that somebody of the deal had their data erased, without saying who.
