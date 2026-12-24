@@ -154,7 +154,10 @@ test("a merge is refused for two people, two sides of a deal or an old compariso
   context,
 }) => {
   await signUpOwner(context, "Ana");
-  const [bia, caio] = [await register(context, "Bia Inventada", complete()), await register(context, "Caio Inventado", complete())];
+  const [ofBia, ofCaio] = [complete(), complete()];
+  // The screen has only the last two digits to compare.
+  while (ofCaio.document.value.slice(-2) === ofBia.document.value.slice(-2)) ofCaio.document.value = newCpf();
+  const [bia, caio] = [await register(context, "Bia Inventada", ofBia), await register(context, "Caio Inventado", ofCaio)];
   const davi = await register(context, "Davi Inventado");
   const deal = await openDeal(context, bia.id, {
     parties: [
