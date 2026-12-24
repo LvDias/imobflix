@@ -362,6 +362,33 @@ async fn the_notice_also_goes_to_the_address_changed_in_the_last_seven_days(pool
     assert!(!sent[1].text.contains("/recuperar-senha"));
 }
 
+#[sqlx::test(migrations = "./migrations")]
+async fn an_address_changed_before_the_notice_goes_hears_from_the_support(pool: PgPool) {
+    let (ana, mut browser) = person(&pool).await;
+    assert_eq!(copy(&mut browser, PASSWORD, "").await.status, 200);
+    sqlx::query("UPDATE auth.users SET email = $2, email_normalized = $2 WHERE id = $1")
+        .bind(ana)
+        .bind("nova@example.com")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let mut context = context(pool.clone());
+    let emails = Arc::new(InMemoryEmailGateway::default());
+    context.email_gateway = emails.clone();
+    notices(&context).handle().await.unwrap();
+
+    let sent = emails.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].to, EMAIL);
+    assert!(
+        sent[0]
+            .text
+            .contains("fale agora com o suporte do Imobflix")
+    );
+    assert!(!sent[0].text.contains("/recuperar-senha"));
+}
+
 #[derive(Default)]
 struct BrokenStorage(InMemoryStorage);
 

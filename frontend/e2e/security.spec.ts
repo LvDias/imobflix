@@ -66,6 +66,20 @@ async function mockSecurity(context: BrowserContext) {
   return api;
 }
 
+async function withConversations(context: BrowserContext) {
+  const assistant: Schemas["AssistantDto"] = {
+    status: "on",
+    text_version: 1,
+    accepted: true,
+    can_manage: true,
+    has_conversations: true,
+    enabled_at: null,
+    enabled_by_name: null,
+    personal_books: null,
+  };
+  await context.route("**/api/assistant", (route) => route.fulfill({ json: { data: assistant } }));
+}
+
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const heading = (page: Page, name: string | RegExp) => page.getByRole("heading", { name });
 
@@ -285,17 +299,7 @@ for (const colorScheme of ["light", "dark"] as const) {
   test(`the copy of the own data fits in 320px ${colorScheme}, and leads to the conversations`, async ({ page, context }) => {
     const api = await mockSecurity(context);
     api.twoFactor = { enabled: true, recovery_codes_left: 2 };
-    const assistant: Schemas["AssistantDto"] = {
-      status: "on",
-      text_version: 1,
-      accepted: true,
-      can_manage: true,
-      has_conversations: true,
-      enabled_at: null,
-      enabled_by_name: null,
-      personal_books: null,
-    };
-    await context.route("**/api/assistant", (route) => route.fulfill({ json: { data: assistant } }));
+    await withConversations(context);
     await context.route("**/api/me/data-copy", (route) =>
       route.request().method() === "GET" ? route.fallback() : route.abort("connectionreset"),
     );
@@ -322,6 +326,30 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expectAccessible(page, 320);
   });
 }
+
+test("the focus goes to the title when the form closes under the conversations", async ({ page, context }) => {
+  await mockSecurity(context);
+  await withConversations(context);
+  let arrive = () => {};
+  const arrived = new Promise<void>((resolve) => (arrive = resolve));
+  await context.route("**/api/me/data-copy", async (route) => {
+    if (route.request().method() !== "GET") await arrived;
+    await route.fallback();
+  });
+  await openPage(page, 1280);
+  await button(page, "Baixar meus dados").click();
+  await page.getByLabel("Senha atual").fill("senha");
+  await page.keyboard.press("Enter");
+  await expect(button(page, "Preparando…")).toBeVisible();
+  await button(page, "Leia lá").click();
+  await expect(heading(page, "Suas conversas")).toBeFocused();
+  arrive();
+  await expect(page.getByText("Arquivo baixado. Avisamos no seu e-mail.")).toBeVisible();
+  await expect(page.getByText("Leia lá")).toHaveCount(0);
+  await expect(heading(page, "Suas conversas")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(heading(page, "Segurança").first()).toBeFocused();
+});
 
 test("the copy of the own data is saved as a file, and nothing of it stays in the address", async ({ page, context }) => {
   await mockSecurity(context);

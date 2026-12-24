@@ -12,6 +12,7 @@ import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { SaveFailure } from "@/components/shared/save-failure";
 import { SettingsRow } from "@/components/shared/settings-list";
+import { shownTitle } from "@/components/shared/shown-element";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -48,10 +49,12 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
   const barRef = useRef<HTMLButtonElement>(null);
   const closedRef = useRef(false);
   const hasEntry = showsEntry(assistant);
+  const hasConversations = Boolean(assistant?.has_conversations);
   useEffect(() => {
-    // Whoever erased their last conversation loses the entry right after the sheet gave the focus back to it.
-    if (!hasEntry && closedRef.current && document.activeElement === document.body) document.querySelector("h1")?.focus();
-  }, [hasEntry]);
+    // Whoever erased their last conversation loses the entry, or the link to them, right after the sheet gave the focus back to it.
+    const isGone = !hasEntry || !hasConversations;
+    if (isGone && closedRef.current && document.activeElement === document.body) shownTitle()?.focus();
+  }, [hasEntry, hasConversations]);
   if (pathname !== lastPathname) {
     setLastPathname(pathname);
     setOpen(false);
@@ -94,8 +97,9 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
             closedRef.current = true;
             // A link of the sheet opened another page, which already has the focus.
             if (document.activeElement !== document.body) return;
-            // The row of "Mais" is gone with its sheet: the button of the top bar does the same.
-            (opener.current?.isConnected ? opener.current : (barRef.current ?? document.querySelector("h1")))?.focus();
+            // The row of "Mais" is gone with its sheet: the button of the top bar does the same, where there is one.
+            const bar = barRef.current?.checkVisibility?.() === false ? null : barRef.current;
+            (opener.current?.isConnected ? opener.current : (bar ?? shownTitle()))?.focus();
           }}
         >
           <SheetHeader className="flex-row items-start justify-between pr-14">

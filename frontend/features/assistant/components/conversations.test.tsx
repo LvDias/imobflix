@@ -285,9 +285,12 @@ it("has the conversations one step away while the chat is on", async () => {
 
 const showLink = (assistantProvider = true) => {
   const text = (
-    <p>
-      <ConversationsLink>Leia lá</ConversationsLink>.
-    </p>
+    <>
+      <h1 tabIndex={-1}>Segurança</h1>
+      <p>
+        <ConversationsLink>Leia lá</ConversationsLink>.
+      </p>
+    </>
   );
   return render(
     <QueryClientProvider client={createQueryClient()}>
@@ -307,6 +310,18 @@ it.each<Assistant["status"]>(["on", "off", "new_text"])(
     await waitFor(async () => expect(await button("Leia lá")).toHaveFocus());
   },
 );
+
+it("moves to the title when the owner erases the last one opened from the text", async () => {
+  assistant = { ...assistant, status: "on", can_manage: true };
+  conversations = [conversation("23")];
+  showLink();
+  await press("Leia lá");
+  await erase("Apagar conversa de 23/12/2026 14:05");
+  await waitFor(() => expect(screen.queryByRole("button", { name: /^Conversa de/ })).not.toBeInTheDocument());
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Leia lá" })).not.toBeInTheDocument());
+  expect(screen.getByRole("heading", { name: "Segurança" })).toHaveFocus();
+});
 
 it("leaves only the text for who has no conversation to open, or no chat", async () => {
   conversations = [];
