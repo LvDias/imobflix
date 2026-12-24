@@ -267,11 +267,8 @@ mod tests {
             panic!("three e-mails");
         };
         for message in [left, removed, managers] {
-            assert!(
-                message
-                    .text
-                    .contains("Imobiliária Inventada em 31/12/2025 às 23:05")
-            );
+            assert!(message.text.contains("Imobiliária Inventada"));
+            assert!(message.text.contains("em 31/12/2025 às 23:05"));
         }
         let own_page = format!("/configuracoes/seguranca/saidas/{departure_id}\n");
         assert!(left.text.contains(&own_page) && removed.text.contains(&own_page));

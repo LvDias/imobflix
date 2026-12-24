@@ -183,7 +183,7 @@ async fn the_code_is_spent_only_with_the_departure(pool: PgPool) {
         refusal(409, "conflict", None)
     );
     let used = "SELECT count(*)::text FROM auth.recovery_codes WHERE used_at IS NOT NULL";
-    let told = "SELECT count(*)::text FROM auth.person_events WHERE kind = 'recovery_code_used'";
+    let told = "SELECT count(*)::text FROM auth.person_events WHERE event = 'recovery_code_used'";
     assert_eq!(
         (text(&pool, used).await, text(&pool, told).await),
         ("0".into(), "0".into())
@@ -479,11 +479,7 @@ async fn who_left_the_owner_and_the_admins_are_told_at_the_address_of_that_day(p
     let emails = Arc::new(InMemoryEmailGateway::default());
     let (router, auth) = departing_with(&app, AuthLimits::default(), emails.clone());
     let (workspace_id, [ana, bia, caio]) = agency(&pool).await;
-    let [of_ana, of_bia, of_caio] = [
-        ana.sign_in(&router).await,
-        bia.sign_in(&router).await,
-        caio.sign_in(&router).await,
-    ];
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
     let caio_id = member_of(&pool, &caio).await;
     promote(&router, &of_ana, caio_id).await;
     register(&router, &of_bia, "Cliente Reservado", Some("me")).await;
@@ -639,6 +635,7 @@ async fn the_same_departure_sent_twice_at_once_happens_once(pool: PgPool) {
     );
     let mut statuses = [one.0, other.0];
     statuses.sort_unstable();
+    // The second one waited, and who asked is no longer in the agency.
     assert_eq!(statuses, [201, 403], "{} {}", one.1, other.1);
     assert_eq!(departures(&pool).await.len(), 1);
     let used = "SELECT count(*)::text FROM auth.recovery_codes WHERE used_at IS NOT NULL";
@@ -680,6 +677,7 @@ async fn of_two_admins_who_remove_each_other_only_one_leaves(pool: PgPool) {
     );
     let mut statuses = [one.0, other.0];
     statuses.sort_unstable();
+    // The second one waited, and who asked is no longer in the agency.
     assert_eq!(statuses, [201, 403], "{} {}", one.1, other.1);
     assert_eq!(departures(&pool).await.len(), 1);
     assert_ne!(
