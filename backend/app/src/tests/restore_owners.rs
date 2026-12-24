@@ -267,16 +267,21 @@ async fn who_owned_the_property_of_a_deal_closed_after_the_backup_is_still_kept(
 
     let keep = KEEP.replace("imobflix_before", &name_of(&pool).await);
     let lists = run(&restored, &keep).await;
-    let mut closed: Vec<String> = lists
-        .iter()
-        .filter(|row| {
-            row.try_get::<String, _>("lost")
-                .is_ok_and(|lost| lost == "deal closed after the backup")
-        })
-        .map(|row| row.get::<Uuid, _>("id").to_string())
-        .collect();
-    closed.sort();
-    assert_eq!(closed, deals[..2]);
+    let listed = |what: &str| {
+        let mut ids: Vec<String> = lists
+            .iter()
+            .filter(|row| {
+                row.try_get::<String, _>("lost")
+                    .is_ok_and(|lost| lost == what)
+            })
+            .map(|row| row.get::<Uuid, _>("id").to_string())
+            .collect();
+        ids.sort();
+        ids
+    };
+    assert_eq!(listed("deal closed after the backup"), deals[..2]);
+    let undone = listed("customer kept as an owner because a merge was undone");
+    assert_eq!(undone, [lia.clone(), lia_twin.clone()]);
 
     let back = router(restored.clone());
     let session = ana.sign_in(&back).await;
