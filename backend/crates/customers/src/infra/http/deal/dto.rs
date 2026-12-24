@@ -374,12 +374,12 @@ pub struct DealHoldDto {
     until: Date,
     /// Who left the agency.
     broker_name: Option<String>,
-    /// Closing it, marking it lost or releasing it takes a customer out of the agency: warn, and send confirms_departure.
+    /// Closing it, marking it lost or releasing it takes a customer out of the agency: warn, and send confirms_customer_leaves.
     customer_leaves: bool,
     /// The customers of this deal who leave the agency when its hold ends.
     leaving_contact_ids: Vec<Uuid>,
     /// Marking it lost, releasing it or the end of the term takes the deal out of the agency, also when the customer
-    /// stays for another held deal: warn, and send confirms_departure. Closing never does.
+    /// stays for another held deal: warn, and send confirms_deal_leaves. Closing never does.
     deal_leaves: bool,
 }
 

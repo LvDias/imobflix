@@ -4,7 +4,9 @@ use shared_kernel::{Actor, AuditAction, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::audit::deal_event;
-use crate::application::repositories::traits::{DealOutcome, DealRepository, StageRepository};
+use crate::application::repositories::traits::{
+    DealOutcome, DealRepository, HoldTakes, StageRepository,
+};
 use crate::enterprise::entities::{Deal, DealData, DealEnding, HistoryChange};
 use crate::enterprise::value_objects::text::{self, LONG};
 use crate::enterprise::value_objects::{LossReason, StageKind};
@@ -14,7 +16,7 @@ pub struct LoseDealRequest {
     pub version: i64,
     pub reason: LossReason,
     pub text: Option<String>,
-    pub confirms_departure: bool,
+    pub confirmed: HoldTakes,
 }
 
 pub struct LoseDealResponse {
@@ -107,7 +109,7 @@ impl LoseDealUseCase {
             checked_contacts: Vec::new(),
             events: &events,
             requests: None,
-            confirms_departure: request.confirms_departure,
+            confirmed: request.confirmed,
         };
         self.deal_repository
             .conclude(actor.into(), outcome, actor.user_id())

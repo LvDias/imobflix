@@ -11,11 +11,19 @@ pub struct HeldDeal {
     pub deal_id: Uuid,
 }
 
+/// What ends in the agency with a hold: what does leave, or what the reader confirmed. Each one is
+/// confirmed by itself, because a colleague may end another hold after the page was read.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct HoldTakes {
+    pub deal: bool,
+    pub customer: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HoldRelease {
     pub deal_id: Uuid,
     pub version: i64,
-    pub confirms_departure: bool,
+    pub confirmed: HoldTakes,
 }
 
 #[async_trait]

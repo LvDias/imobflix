@@ -10,7 +10,7 @@ use crate::application::audit::{deal_event, erasure_request_event};
 use crate::application::ports::MemberDirectory;
 use crate::application::queries::{DealQuery, MissingToClose};
 use crate::application::repositories::traits::{
-    DealOutcome, DealRepository, RequestsToErase, StageRepository,
+    DealOutcome, DealRepository, HoldTakes, RequestsToErase, StageRepository,
 };
 use crate::enterprise::entities::{Closing, Deal, DealData, DealEnding, HistoryChange, Property};
 use crate::enterprise::value_objects::{Fee, MissingDealField, StageKind};
@@ -25,7 +25,7 @@ pub struct CloseDealRequest {
     pub fee: Option<Fee>,
     pub closed_on: Option<Date>,
     pub erasure_request_ids: Vec<Uuid>,
-    pub confirms_departure: bool,
+    pub confirmed: HoldTakes,
 }
 
 pub enum ClosingAttempt {
@@ -170,7 +170,7 @@ impl CloseDealUseCase {
                 shown: request.erasure_request_ids,
                 audit: &audit,
             }),
-            confirms_departure: request.confirms_departure,
+            confirmed: request.confirmed,
         };
         self.deal_repository
             .conclude(actor.into(), outcome, actor.user_id())

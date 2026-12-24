@@ -95,8 +95,8 @@ impl HoldRepository for PostgresHoldRepository {
         let by = scope.agency_member_id();
         hold_facts::end_all(&mut tx, workspace_id, &[deal_id], by, now).await?;
         let how = HoldEnd::Released;
-        let left = departure_hold::end(&mut tx, actor, deal_id, None, how, now).await?;
-        departure_hold::refuse_unconfirmed(left, release.confirms_departure)?;
+        let takes = departure_hold::end(&mut tx, actor, deal_id, None, how, now).await?;
+        departure_hold::refuse_unconfirmed(takes, release.confirmed)?;
         tx.commit().await?;
         Ok(())
     }

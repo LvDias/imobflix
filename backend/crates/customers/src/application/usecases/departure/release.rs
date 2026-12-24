@@ -3,13 +3,13 @@ use std::sync::Arc;
 use shared_kernel::{Actor, UseCaseError, clock};
 use uuid::Uuid;
 
-use crate::application::repositories::traits::{HoldRelease, HoldRepository};
+use crate::application::repositories::traits::{HoldRelease, HoldRepository, HoldTakes};
 use crate::application::scope::READ_ALL_PERMISSION;
 
 pub struct ReleaseHoldRequest {
     pub deal_id: Uuid,
     pub version: i64,
-    pub confirms_departure: bool,
+    pub confirmed: HoldTakes,
 }
 
 /// The agency gives up a deal it holds because of a broker who left.
@@ -28,7 +28,7 @@ impl ReleaseHoldUseCase {
         let release = HoldRelease {
             deal_id: request.deal_id,
             version: request.version,
-            confirms_departure: request.confirms_departure,
+            confirmed: request.confirmed,
         };
         self.holds.release(actor, release, clock::now()).await
     }

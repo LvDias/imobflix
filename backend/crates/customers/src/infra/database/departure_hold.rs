@@ -5,10 +5,8 @@ use uuid::Uuid;
 
 use crate::application::audit::{ContactAtDeparture, contact_departed, hold_ended};
 use crate::application::queries::DealHold;
+use crate::application::repositories::traits::HoldTakes;
 use crate::enterprise::entities::Deal;
-
-/// The same words with or without an individual account to receive them.
-const IT_LEAVES: &str = "O negócio ou o cliente sai da imobiliária. Confirme para continuar.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HoldEnd {
@@ -177,9 +175,19 @@ pub async fn refuse_another_deal(
     Ok(())
 }
 
-pub fn refuse_unconfirmed(left: bool, is_confirmed: bool) -> Result<(), UseCaseError> {
-    if left && !is_confirmed {
-        return Err(UseCaseError::validation("confirms_departure", IT_LEAVES));
+/// The same words with or without an individual account to receive them.
+pub fn refuse_unconfirmed(takes: HoldTakes, confirmed: HoldTakes) -> Result<(), UseCaseError> {
+    if takes.customer && !confirmed.customer {
+        return Err(UseCaseError::validation(
+            "confirms_customer_leaves",
+            "O cliente sai da imobiliária. Confirme para continuar.",
+        ));
+    }
+    if takes.deal && !confirmed.deal {
+        return Err(UseCaseError::validation(
+            "confirms_deal_leaves",
+            "O negócio sai da imobiliária. Confirme para continuar.",
+        ));
     }
     Ok(())
 }
@@ -198,7 +206,7 @@ pub async fn refuse_removal(conn: &mut PgConnection, deal: &Deal) -> Result<(), 
 }
 
 /// The caller took `hold_customers` and then the deal. `departure_id`: only the hold of this one,
-/// unless the deal leaves, which ends every other. Nothing happens to a deal that is not held. Whether the deal or a customer left.
+/// unless the deal leaves, which ends every other. Nothing happens to a deal that is not held.
 pub async fn end(
     conn: &mut PgConnection,
     actor: &Actor,
@@ -206,7 +214,7 @@ pub async fn end(
     departure_id: Option<Uuid>,
     how: HoldEnd,
     now: OffsetDateTime,
-) -> Result<bool, UseCaseError> {
+) -> Result<HoldTakes, UseCaseError> {
     let workspace_id = actor.workspace_id();
     let held: Vec<(Uuid, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT h.departure_id, {DEAL_LEAVES} \
@@ -230,7 +238,7 @@ pub async fn end(
         .filter(|id| leaves_with.is_some() || is_ending(*id))
         .collect();
     if ending.is_empty() {
-        return Ok(false);
+        return Ok(HoldTakes::default());
     }
     sqlx::query(
         "UPDATE customers.departure_deals SET ended_as = $4, ended_at = $5, status = CASE \
@@ -260,7 +268,10 @@ pub async fn end(
     outbox::publish(&mut *conn, &ended).await?;
     let events = let_customers_go(conn, actor, deal_id, &ending, now).await?;
     outbox::publish_all(conn, &events).await?;
-    Ok(leaves_with.is_some() || !events.is_empty())
+    Ok(HoldTakes {
+        deal: leaves_with.is_some(),
+        customer: !events.is_empty(),
+    })
 }
 
 /// Everyone of these departures whom no deal holds any more.
