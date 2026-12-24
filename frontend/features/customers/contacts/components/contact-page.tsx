@@ -88,7 +88,9 @@ export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions
           />
         )}
         {contact && <RefreshNotice query={query} onRetry={retry} />}
-        {query.isPending && !refusal && <LoadingRows rows={8} />}
+        {query.isPending &&
+          !refusal &&
+          (query.isPaused ? <RefreshNotice query={query} onRetry={retry} /> : <LoadingRows rows={8} />)}
         {anonymizedOn && <DealsBlock id="negocios" title="Negócios" contactId={id} readOnly />}
         {contact && <Record contact={contact} PrivacyActions={PrivacyActions} />}
       </div>
@@ -133,7 +135,9 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
   const canSeeDocuments = useCanSeeDocuments();
   const owned = useContactProperties(contact.id);
   const retriesProperties = owned.isPending && owned.errorUpdateCount > 0;
-  const showsProperties = owned.isError || retriesProperties || Boolean(owned.data?.total);
+  // "Not found" is also the answer of an account without properties: asking again brings the same.
+  const hasNone = useRefusal(contact.id, owned) === "gone";
+  const showsProperties = !hasNone && (owned.isError || retriesProperties || Boolean(owned.data?.total));
   const showedProperties = useRef(false);
   const contactId = contact.id;
   const mergeFrom =

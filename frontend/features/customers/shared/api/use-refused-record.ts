@@ -5,6 +5,7 @@ import { lastingNotice } from "@/components/shared/lasting-notice";
 import { shownTitle } from "@/components/shared/shown-element";
 import { useUnsavedText } from "@/components/shared/use-unsaved-text";
 import { ApiError } from "@/lib/api/client";
+import { dropLeftBehind } from "./drop-left-behind";
 
 // The API does not give this record to this person any more, so the page may not keep showing what it read before.
 // New terms are only a question: after the answer the same page goes on. Without the code of the API, somebody else on the
@@ -73,7 +74,7 @@ export function useErasedRecord(
         queryKey: ["customers"],
         predicate: ({ queryKey: key }) => key[1] !== area || key[2] !== id,
       });
-    } else queryClient.removeQueries({ queryKey: ["customers"], type: "inactive" });
+    } else dropLeftBehind(queryClient, ["customers"]);
   });
 
   useEffect(() => {

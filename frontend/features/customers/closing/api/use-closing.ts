@@ -25,7 +25,7 @@ const readContact = (id: string, signal?: AbortSignal) =>
 
 function useSinceOpening<Data>(queryKey: string[], read: (signal: AbortSignal) => Promise<Data>, enabled = true) {
   const [openedAt] = useState(() => Date.now());
-  const { data, dataUpdatedAt, error, isError, isFetching, refetch } = useQuery({
+  const { data, dataUpdatedAt, error, isError, isFetching, isPending, refetch } = useQuery({
     ...keptForReturn,
     queryKey,
     queryFn: ({ signal }) => read(signal),
@@ -34,7 +34,7 @@ function useSinceOpening<Data>(queryKey: string[], read: (signal: AbortSignal) =
   });
   // What the API refuses now is not shown from an earlier reading.
   const isCurrent = dataUpdatedAt >= openedAt && !refusalOf(error);
-  return { data: isCurrent ? data : undefined, dataUpdatedAt, isError, isFetching, refetch };
+  return { data: isCurrent ? data : undefined, dataUpdatedAt, error, isError, isFetching, isPending, refetch };
 }
 
 export const useDealToEnd = (id: string, enabled?: boolean) =>

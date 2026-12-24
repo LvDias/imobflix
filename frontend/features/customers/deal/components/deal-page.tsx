@@ -136,7 +136,9 @@ export function DealPage({
               Não foi possível carregar as etapas.
             </LoadFailure>
           )}
-          {query.isPending && !refusal && <LoadingRows rows={8} />}
+          {query.isPending &&
+          !refusal &&
+          (query.isPaused ? <RefreshNotice query={query} onRetry={retry} /> : <LoadingRows rows={8} />)}
           {deal && (
             <OpenDeal deal={deal} stages={stages.data} MergeSheet={MergeSheet} property={property} askFirst={askFirst} />
           )}

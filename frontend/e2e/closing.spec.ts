@@ -570,9 +570,11 @@ test.describe("the page left behind", () => {
       await goTo(page, "/configuracoes/perfil");
       isRefused = true;
       await page.goBack();
-      await expect(sheet(page).getByText(/^Não foi possível (verificar o que falta|carregar os dados)\./)).toBeVisible();
+      const gone = what === "the deal" ? "Este negócio não está mais disponível." : "Este cliente não está mais disponível.";
+      await expect(sheet(page).getByText(gone)).toBeVisible();
+      await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(1);
       await expect(buyer).toHaveCount(0);
-      await expect(sheet(page).getByRole("button", { name: "Tentar novamente" })).toBeVisible();
+      await expect(sheet(page).getByRole("button", { name: "Tentar novamente" })).toHaveCount(0);
     });
   }
 

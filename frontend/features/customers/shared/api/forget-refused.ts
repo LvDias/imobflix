@@ -1,29 +1,40 @@
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import type { Query, QueryClient, QueryKey } from "@tanstack/react-query";
+import { dropLeftBehind } from "./drop-left-behind";
 import { refusalOf } from "./use-refused-record";
 
-// The readings that answer "not found" only when the customer is gone. The properties of an owner do it also when the
-// account has no properties.
-function customerOf([, area, first, second]: QueryKey) {
-  if (area === "contact" || area === "contact-consents") return first;
-  if (area === "timeline" && first === "contact") return second;
+// The properties of an owner are not here: they answer it also when the account has no properties.
+// The readings that answer "not found" only when the record is gone, and the reading of that record.
+function recordOf([, area, first, second]: QueryKey) {
+  if (area === "contact-consents") return ["customers", "contact", first];
+  if (area === "checklist") return ["customers", "deal", first];
+  if (area === "timeline") return ["customers", first, second];
 }
 
 // A record that the API refuses leaves the memory at once, whichever page asked: a page left behind, which is not
 // listening, would show it again after a failure.
 export function forgetRefused(queryClient: QueryClient) {
   const cache = queryClient.getQueryCache();
+  const refused = new WeakSet<Query>();
   return cache.subscribe((event) => {
-    if (event.type !== "updated" || event.action.type !== "error") return;
+    if (event.type !== "updated") return;
+    if (event.action.type === "success") refused.delete(event.query);
+    if (event.action.type !== "error") return;
     const { queryKey } = event.query;
     const { error } = event.action;
     const refusal = refusalOf(error);
     if (queryKey[0] !== "customers" || !refusal) return;
     const isRecord = queryKey[1] === "contact" || queryKey[1] === "deal";
     if (!isRecord && refusal !== "gone") return;
-    const customer = customerOf(queryKey);
-    if (!isRecord && !customer) return;
-    const record = isRecord ? event.query : cache.find({ queryKey: ["customers", "contact", customer] });
-    if (!record || record.state.data === undefined) return;
-    record.setState({ data: undefined, dataUpdatedAt: 0, error, status: "error" });
+    const recordKey = isRecord ? queryKey : recordOf(queryKey);
+    const record = recordKey && cache.find({ queryKey: recordKey });
+    if (record && record.state.data !== undefined) {
+      // An older question still on its way would answer over the refusal.
+      if (record !== event.query) void record.cancel({ silent: true });
+      record.setState({ data: undefined, dataUpdatedAt: 0, error, status: "error", fetchStatus: "idle" });
+    }
+    if (refusal !== "forbidden" || refused.has(event.query)) return;
+    // Once for each refusal, as the page of the record does.
+    refused.add(event.query);
+    dropLeftBehind(queryClient, ["customers"]);
   });
 }

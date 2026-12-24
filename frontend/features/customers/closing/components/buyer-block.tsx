@@ -12,6 +12,7 @@ import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure"
 import { Button } from "@/components/ui/button";
 import { AddressFields } from "@/features/customers/shared/components/address-fields";
 import { useDocumentLock } from "@/features/customers/shared/api/use-ownership";
+import { useRefusal } from "@/features/customers/shared/api/use-refused-record";
 import {
   documentLocked,
   RgField,
@@ -24,6 +25,7 @@ import { LoadingRows } from "@/features/customers/shared/components/loading-rows
 import { ApiError } from "@/lib/api/client";
 import { findByDocument, useBuyer, useClosingWrites, type Contact, type Missing } from "../api/use-closing";
 import { buyerSchema, type BuyerValues } from "../schemas/closing";
+import { RefusedWhileEnding } from "./refused-while-ending";
 import { lateFailureText } from "./use-ending";
 
 export type BuyerHandle = { focus: () => void; check: () => Promise<void> };
@@ -36,6 +38,7 @@ type BuyerProps = {
   participantIds: string[];
   onSaved: () => void;
   onTyping: (contactId: string, dirty: boolean) => void;
+  onTyped: (contactId: string, dirty: boolean) => void;
   onReplace: (other: Person) => Promise<void>;
 };
 
@@ -45,15 +48,17 @@ const nothingSaved = { saved: null, reveal: () => Promise.resolve("") };
 
 export function BuyerBlock({
   contactId,
+  takeTyped,
   ref,
   ...props
-}: BuyerProps & { contactId: string; ref: React.Ref<BuyerHandle> }) {
+}: BuyerProps & { contactId: string; takeTyped: () => boolean; ref: React.Ref<BuyerHandle> }) {
   const id = useId();
   const { name, fields } = props;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<Pick<BuyerHandle, "check">>(null);
   const canSeeDocuments = useCanSeeDocuments();
   const query = useBuyer(contactId);
+  const isRefused = Boolean(useRefusal(contactId, query));
   const [reloads, setReloads] = useState(0);
   const lock = useDocumentLock(query.data?.origin);
   const asksDocument = fields.includes("document");
@@ -77,8 +82,9 @@ export function BuyerBlock({
       <h4 id={id} ref={headingRef} tabIndex={-1} className="text-sm font-semibold wrap-anywhere">
         {name}
       </h4>
-      {!contact && !query.isError && <LoadingRows />}
-      {!query.data && query.isError && (
+      {isRefused && <RefusedWhileEnding what="cliente" takeTyped={takeTyped} />}
+      {!contact && !query.isError && !isRefused && <LoadingRows />}
+      {!query.data && query.isError && !isRefused && (
         <LoadFailure
           retrying={query.isFetching}
           onRetry={() => {
@@ -135,6 +141,7 @@ function BuyerForm({
   contact,
   onSaved,
   onTyping,
+  onTyped,
   onReplace,
   onReload,
   ref,
@@ -184,6 +191,8 @@ function BuyerForm({
     onTyping(start.id, isDirty);
     return () => onTyping(start.id, false);
   }, [isDirty, onTyping, start.id]);
+
+  useLayoutEffect(() => onTyped(start.id, isDirty), [isDirty, onTyped, start.id]);
 
   useImperativeHandle(ref, () => ({
     check: () =>

@@ -866,6 +866,25 @@ test.describe("what was typed is there after more minutes than the cache keeps",
       await expect(notice).toHaveCount(0);
     });
 
+    test(`${kind}, no network and nothing kept any more: a notice says so, and the page arrives with the network`, async ({ page, context }) => {
+      await page.clock.install();
+      await serve(page);
+      await page.goto(list);
+      await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+      await expect(title(page, "Bia Teste")).toBeVisible();
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`${list}$`));
+      await page.clock.runFor(61 * 60_000);
+      await context.setOffline(true);
+      await page.goForward();
+      const notice = page.getByRole("alert").filter({ hasText: "Sem conexão." });
+      await expect(notice).toBeVisible();
+      await expect(title(page, "Bia Teste")).toHaveCount(0);
+      await context.setOffline(false);
+      await expect(title(page, "Bia Teste")).toBeVisible();
+      await expect(notice).toHaveCount(0);
+    });
+
     const panel = kind === "customer" ? { name: "Editar Contato", field: "Nome" } : { name: "Editar Imóvel e valores", field: "Título do imóvel (opcional)" };
     for (const failure of ["500", "no network"]) {
       test(`${kind}, ${failure} on the way back: the data and the text stay, a notice says so and trying again works, at 320px`, async ({ page, context }) => {
@@ -1056,7 +1075,8 @@ test.describe("a customer that this tab already knows to be gone does not come b
     await refused;
     answer = failure;
     const failed = page.waitForResponse((response) => response.url().endsWith(bia) && response.status() === 500);
-    await press(page, "Tentar novamente");
+    await page.keyboard.press("Escape");
+    await press(page, "Fechar negócio");
     await failed;
     await page.keyboard.press("Escape");
     await goTo(page, "Clientes");
@@ -1064,6 +1084,35 @@ test.describe("a customer that this tab already knows to be gone does not come b
     await expect(page).toHaveURL(new RegExp(uuid("b1")));
     await page.waitForTimeout(500);
     await expectNothingOf(page, "Bia Teste");
+  });
+
+  test("a deal refused on the board: the list of customers shows nothing of before, with no network", async ({ page, context }) => {
+    const closed = { id: uuid("f3"), kind: "closed", name: "Fechado" };
+    const forbidden = { status: 403, json: { error: { code: "forbidden", field: null, message: "x" } } };
+    let isOffline = false;
+    await serve(page, {
+      reader: ana,
+      special: (path) => {
+        if (path === "stages") return { json: { data: [...stages, closed] } };
+        if (path === `deals/${uuid("d1")}`) return forbidden;
+        if (isOffline) return never;
+      },
+    });
+    await page.goto("/clientes");
+    const listed = page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true });
+    await expect(listed).toHaveCount(1);
+    await goTo(page, "Negócios");
+    await page.getByRole("button", { name: /^Mover .*Bia Teste/ }).filter({ visible: true }).click();
+    await page.getByRole("dialog").getByRole("radio", { name: "Fechado", exact: true }).click();
+    await press(page, "Mover");
+    await expect(page.getByRole("dialog").getByText("Este negócio não está mais disponível.")).toBeVisible();
+    await page.keyboard.press("Escape");
+    isOffline = true;
+    await context.setOffline(true);
+    await page.goBack();
+    await expect(page).toHaveURL(/clientes$/);
+    await page.waitForTimeout(500);
+    await expect(listed).toHaveCount(0);
   });
 
   test("an account without properties keeps the page of the customer", async ({ page }) => {
@@ -1079,25 +1128,36 @@ test.describe("a customer that this tab already knows to be gone does not come b
     await page.waitForTimeout(500);
     await expect(title(page, "Bia Teste")).toBeVisible();
     await expect(page.locator("#contato").filter({ visible: true })).toHaveCount(1);
+    await expect(page.locator("#imoveis")).toHaveCount(0);
   });
 
-  test("the history of the customer is gone, and the record fails to read", async ({ page }) => {
-    let isGone = false;
-    await serve(page, {
-      special: (path) => (!isGone ? undefined : path === bia ? failure : path === `${bia}/timeline` ? gone : undefined),
+  const deal1 = `deals/${uuid("d1")}`;
+  for (const { what, list, record, gonePath, heading, panel, field } of [
+    { what: "customer: the history", list: "Clientes", record: bia, gonePath: `${bia}/timeline`, heading: "Não encontramos este cliente", panel: "Editar Contato", field: "Nome" },
+    { what: "deal: the history", list: "Negócios", record: deal1, gonePath: `${deal1}/timeline`, heading: "Não encontramos este negócio", panel: "Editar Imóvel e valores", field: "Título do imóvel (opcional)" },
+    { what: "deal: the checklist", list: "Negócios", record: deal1, gonePath: `${deal1}/checklist`, heading: "Não encontramos este negócio", panel: "Editar Imóvel e valores", field: "Título do imóvel (opcional)" },
+  ]) {
+    test(`${what} is gone, and the record fails to read until the last attempt`, async ({ page }) => {
+      let isGone = false;
+      await page.clock.install();
+      await serve(page, {
+        special: (path) => (!isGone ? undefined : path === record ? failure : path === gonePath ? gone : undefined),
+      });
+      await page.goto(list === "Clientes" ? "/clientes" : "/negocios");
+      await open(page, "Bia Teste");
+      await press(page, panel);
+      await page.getByRole("dialog").getByLabel(field, { exact: true }).fill(typed);
+      await page.goBack();
+      await expect(title(page, list)).toBeVisible();
+      isGone = true;
+      await page.goForward();
+      await expect(title(page, heading)).toBeFocused();
+      await expectNothingOf(page, "Bia Teste");
+      await expect(page.locator("[data-sonner-toast]").filter({ hasText: "O que você digitou não foi salvo." })).toHaveCount(1);
+      await page.clock.runFor(20_000);
+      await expect(title(page, heading)).toBeVisible();
     });
-    await page.goto("/clientes");
-    await open(page, "Bia Teste");
-    await press(page, "Editar Contato");
-    await page.getByRole("dialog").getByLabel("Nome", { exact: true }).fill(typed);
-    await page.goBack();
-    await expect(title(page, "Clientes")).toBeVisible();
-    isGone = true;
-    await page.goForward();
-    await expect(title(page, "Não encontramos este cliente")).toBeFocused();
-    await expectNothingOf(page, "Bia Teste");
-    await expect(page.locator("[data-sonner-toast]").filter({ hasText: "O que você digitou não foi salvo." })).toHaveCount(1);
-  });
+  }
 });
 
 for (const failure of ["is still loading", "fails"]) {
@@ -1135,7 +1195,7 @@ for (const failure of ["is still loading", "fails"]) {
     // Closing the deal reads who buys: that keeps the record in memory, and not the list of labels.
     await page.getByRole("button", { name: "Fechar negócio" }).filter({ visible: true }).click();
     await expect(sheet.getByRole("form", { name: "Dados de Bia Teste" })).toBeVisible();
-    await page.clock.runFor(6 * 60_000);
+    await page.clock.runFor(61 * 60_000);
     isBack = true;
     await page.goForward();
     await expect(sheet.getByRole("checkbox", { name: "Comprador" })).toBeVisible();

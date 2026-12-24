@@ -11,12 +11,14 @@ import { LoadingRows } from "@/features/customers/shared/components/loading-rows
 import { isRestricted, RestrictedData } from "@/features/customers/shared/components/restricted-data";
 import type { Deal, Missing, Parties } from "../api/use-closing";
 import { BuyerBlock, type BuyerHandle } from "./buyer-block";
+import { RefusedWhileEnding } from "./refused-while-ending";
 
 export type MissingHandle = { focusFirst: () => void };
 type Person = { id: string; name: string };
 
 export function MissingToClose({
   deal,
+  refused,
   failed,
   retrying,
   onRetry,
@@ -28,6 +30,7 @@ export function MissingToClose({
   ref,
 }: {
   deal: Deal | undefined;
+  refused: boolean;
   failed: boolean;
   retrying: boolean;
   onRetry: () => Promise<unknown>;
@@ -45,6 +48,8 @@ export function MissingToClose({
   const searchRef = useRef<HTMLInputElement>(null);
   const blocks = useRef(new Map<string, BuyerHandle>());
   const changing = useRef(false);
+  // Kept while the page is hidden, unlike `typing`: it may come back without the forms.
+  const typed = useRef(new Set<string>());
   const afterRedraw = useAfterRedraw();
   const [completed, setCompleted] = useState<string[]>([]);
   const [typing, setTyping] = useState<string[]>([]);
@@ -80,6 +85,17 @@ export function MissingToClose({
       setTyping((ids) => [...ids.filter((other) => other !== contactId), ...(dirty ? [contactId] : [])]),
     [],
   );
+
+  const onTypedIn = useCallback((contactId: string, dirty: boolean) => {
+    if (dirty) typed.current.add(contactId);
+    else typed.current.delete(contactId);
+  }, []);
+
+  function takeTyped() {
+    const had = typed.current.size > 0;
+    typed.current.clear();
+    return had;
+  }
 
   // Whoever already went on to another field keeps the focus: what they type must not land on a button.
   function moveFocus(move: () => void) {
@@ -146,7 +162,8 @@ export function MissingToClose({
           <h3 id={id} ref={headingRef} tabIndex={-1} className="text-base font-semibold">
             Falta para fechar
           </h3>
-          {failed && (
+          {refused && <RefusedWhileEnding what="negócio" takeTyped={takeTyped} />}
+          {failed && !refused && (
             <LoadFailure
               retrying={retrying}
               onRetry={() => {
@@ -157,7 +174,7 @@ export function MissingToClose({
               Não foi possível verificar o que falta.
             </LoadFailure>
           )}
-          {!deal && !failed && <LoadingRows />}
+          {!deal && !failed && !refused && <LoadingRows />}
           {noBuyer && (
             <div className="space-y-3">
               <p className="text-sm">Este negócio não tem comprador.</p>
@@ -222,6 +239,8 @@ export function MissingToClose({
                 participantIds={parties.map((party) => party.contact_id)}
                 onSaved={() => saved({ id: contact_id, name })}
                 onTyping={onTypingIn}
+                onTyped={onTypedIn}
+                takeTyped={() => typed.current.delete(contact_id)}
                 onReplace={(other) =>
                   changeParties(
                     currentParties().map((party) =>

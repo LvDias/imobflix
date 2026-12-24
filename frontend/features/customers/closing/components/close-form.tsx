@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { useAfterRedraw } from "@/components/shared/focus-next";
 import { useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
+import { useRefusal } from "@/features/customers/shared/api/use-refused-record";
 import { confirmsLeaving, isLeavingRefusal, leavingKey, LeavingWarning, useLeavingChanges } from "@/features/customers/shared/components/hold";
 import { capitalized, deliveredText, whoLeaves } from "@/features/customers/shared/components/hold-texts";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
@@ -68,6 +69,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const { canRead } = usePropertyAccess();
   const query = useDealToEnd(deal.id);
   const loaded = query.data;
+  const isRefused = Boolean(useRefusal(deal.id, query));
   useLostParticipants(loaded, query.dataUpdatedAt, () => {
     onFinished();
     return true;
@@ -201,17 +203,17 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
         erasure_request_ids: loaded.erasure_request_ids,
         ...confirmsLeaving(held?.hold),
       };
-      let isRefused = false;
+      let isLeavingRefused = false;
       const answer = await attempt(
         () => close(body),
         (error) => {
-          isRefused = isLeavingRefusal(error);
+          isLeavingRefused = isLeavingRefusal(error);
           const names = { sale_value_cents: "value", value_cents: "value", fee: `fee_${values.fee_typed}` };
-          return isRefused || showFieldFailure(form, error, names);
+          return isLeavingRefused || showFieldFailure(form, error, names);
         },
         held?.hold,
       );
-      if (isRefused) {
+      if (isLeavingRefused) {
         const { isSuccess } = await query.refetch();
         setUnread(!isSuccess);
         if (isSuccess) say();
@@ -280,6 +282,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
       <MissingToClose
         ref={missingRef}
         deal={loaded}
+        refused={isRefused}
         failed={query.isError}
         retrying={query.isFetching}
         onRetry={() => query.refetch()}
