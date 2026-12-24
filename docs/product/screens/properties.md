@@ -165,6 +165,19 @@ The first section. Not designed before the build: the choices below are of the b
 - An order changed elsewhere: "As fotos deste imóvel mudaram em outro lugar. Confira a ordem e tente de novo.", with the new order on the screen.
 - Who only reads sees the photos and the captions. Empty: "Nenhuma foto."
 
+### "Autorização para anunciar" (P2b)
+
+After "Localização". Not designed before the build: texts and choices below are of the build, for review †.
+
+- **With only `property:read`:** the situation, the start and the end, from their own route, and nothing else is requested. "De 01/01/2026 a 31/12/2026" or "Desde 01/01/2026, prazo indeterminado". None: "Sem autorização para anunciar". A property for sale and rent has a line for each purpose.
+- Badges: "Ainda não começou", "Em vigor", "Vence em breve", "Vencida", "Encerrada", "Substituída".
+- **With `customer:document`:** each authorization with everything that was agreed; "Falta o arquivo assinado."; "Alterações", with who, when and the names of the fields. The ones whose place was taken are under "Autorizações anteriores (n)", where only the signed file can still be sent or replaced.
+- **"Registrar autorização",** `FormSheet`: "Quem autorizou" (already checked when there is only one owner), "A quem foi dada", "Finalidade", "Início", "Prazo" ("Tem data para acabar" + "Fim", or "Prazo indeterminado"), "Exclusiva" + "Exclusividade até (opcional)", "Honorários combinados" ("Não informar", "Em porcentagem", "Em reais"), "Arquivo assinado (opcional)". Nothing that has legal weight comes chosen. When there is one already: "A partir do início, ela toma o lugar da atual da mesma finalidade. A anterior fica guardada."
+- Without owners: "Para registrar uma autorização, adicione antes um proprietário ao imóvel." + "Ir para Proprietários".
+- **"Corrigir":** who gave it and left the property stays in the list as "{nome} (não é mais proprietário)". Unchecking somebody with the file sent: "O arquivo assinado continua guardado. Se ele tiver dados de quem você tirou, troque o arquivo depois de salvar."
+- **"Encerrar":** "Último dia", between the start and the end. Also for one that expired, which ends the notice. After it, "Mudar último dia".
+- **"Trocar arquivo":** has to check "Apagar o arquivo atual e guardar o novo no lugar". Not checked: "Confirme para trocar o arquivo."
+
 ### "Arquivos" (P2b)
 
 After "Matrícula", only with `customer:document`; sending and removing also need `property:write`. Not designed before the build: the choices below are of the build, for review †.
@@ -183,7 +196,7 @@ On saving "Localização" with the same CEP, number and complement, or "Matrícu
 - `<ul>`: name (link to the record), WhatsApp, "Tirar deste imóvel" (accessible name with the person's name). Empty: "Nenhum proprietário informado." + "Adicionar proprietário".
 - **"Adicionar proprietário":** `FormSheet`, `ContactSearch` or a new customer with name and WhatsApp, `PossibleMatches` included. "O proprietário entra em Clientes. Isso não cria um negócio." A new one has the fields of any quick registration, with the source "Captação" already chosen. Already there: "Já é proprietário", cannot be picked. Toast "Proprietário adicionado."
 - 10: "Este imóvel já tem o máximo de proprietários.", without the button.
-- "Tirar": `ConfirmDialog` "Tirar {nome} deste imóvel?", "O cadastro do cliente continua.", "Tirar". Focus on the next row or the heading.
+- "Tirar": `ConfirmDialog` "Tirar {nome} deste imóvel?", "O cadastro do cliente continua. As autorizações que ele já deu não mudam." †, "Tirar". Focus on the next row or the heading.
 - No CPF and no document here: they are in the customer's record, with its rules.
 
 ### "Negócios"

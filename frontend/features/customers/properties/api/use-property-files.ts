@@ -29,6 +29,10 @@ export function usePropertyFiles(id: string) {
           signal,
         }),
       );
+    } catch (error) {
+      // The property was removed, or lost the data of its owner, after the page was read.
+      if (error instanceof ApiError && error.status === 409) void queryClient.invalidateQueries({ queryKey: ["properties"] });
+      throw error;
     } finally {
       await reload();
     }

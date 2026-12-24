@@ -85,6 +85,7 @@ export function PropertyForm<Input extends FieldValues, Output>({
   unconfirmed,
   notice,
   submitLabel,
+  pendingLabel,
   onSaved,
   onReload,
   children,
@@ -99,6 +100,7 @@ export function PropertyForm<Input extends FieldValues, Output>({
   unconfirmed?: () => string | undefined;
   notice: string;
   submitLabel?: string;
+  pendingLabel?: string;
   children: React.ReactNode;
 }) {
   const [failure, setFailure] = useState<Error>();
@@ -141,7 +143,7 @@ export function PropertyForm<Input extends FieldValues, Output>({
     >
       {failure && <SaveFailure error={failure} onReload={onReload} />}
       {children}
-      <FormSheetFooter dirty={isDirty} pending={isSubmitting}>
+      <FormSheetFooter dirty={isDirty} pending={isSubmitting} pendingLabel={pendingLabel}>
         {submitLabel}
       </FormSheetFooter>
     </form>

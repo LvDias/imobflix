@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { AuthorizationSection } from "@/features/customers/properties/components/authorization-section";
 import { FilesSection } from "@/features/customers/properties/components/files-section";
 import { OwnersSection } from "@/features/customers/properties/components/owners-section";
 import { RegistryNumberSection } from "@/features/customers/properties/components/registry-number-section";
@@ -15,6 +16,12 @@ const extra: ExtraSection[] = [
     permission: "customer:read",
     missing: { label: "Proprietário", before: "description" },
     Content: OwnersSection,
+  },
+  {
+    id: "autorizacao",
+    title: "Autorização para anunciar",
+    place: { after: "location" },
+    Content: AuthorizationSection,
   },
   {
     id: "matricula",
