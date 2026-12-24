@@ -555,6 +555,7 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - A loan with installments recorded here is removed only after undoing them: its expenses are changed only at their origin (criterion 24).
 - The number of paid installments may be corrected by hand, but not below the last one recorded here.
 - The day of the first due date stays through shorter months: 31/01, 28/02, 31/03.
+  - A loan registered on the last day of a short month says its day in `due_day`; it is never guessed, because day 28 is as valid as 31. Loans already saved stay as they are: who sees the wrong day edits the loan and chooses it, or types the date again in a long month.
 - In a plan, a debt whose balance passes the largest amount accepted counts as one that never ends, but the others still get their term. The totals are then empty. While it is within that amount it still takes the extra when it comes first.
 - A removed card stays, with its name, in the debt that already used it.
 - Each list has at most 500 active records per book and is not paginated: the plan needs every debt.
