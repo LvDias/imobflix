@@ -30,6 +30,7 @@ pub struct DealFilter {
     pub property: Option<String>,
     pub customer: Option<String>,
     pub contact_id: Option<Uuid>,
+    pub property_id: Option<Uuid>,
     pub stage_id: Option<Uuid>,
     pub stopped_since: Option<OffsetDateTime>,
 }

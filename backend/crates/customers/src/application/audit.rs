@@ -325,6 +325,11 @@ fn deal_changes(before: Option<&Deal>, after: &Deal) -> AuditChanges {
             json!(loss_reason(new)),
         ),
         (
+            "property_id",
+            old.map(|data| json!(data.property.id)),
+            json!(new.property.id),
+        ),
+        (
             "property_use",
             old.map(|data| json!(data.property.property_use.map(PropertyUse::as_str))),
             json!(new.property.property_use.map(PropertyUse::as_str)),

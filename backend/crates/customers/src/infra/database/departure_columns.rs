@@ -71,7 +71,7 @@ const DECIDED: &[Decided] = &[
         table: "deals",
         goes: "development due_on floor_plan property_title property_type property_use stage_id value_cents",
         goes_on_a_condition: "loss_reason",
-        stays: "closed_on closing_id contract_url created_at deleted_at description external_reference fee_cents fee_percentage id position possible_duplicate transferred_at updated_at version workspace_id",
+        stays: "closed_on closing_id contract_url created_at deleted_at description external_reference fee_cents fee_percentage id position possible_duplicate property_id transferred_at updated_at version workspace_id",
     },
     Decided {
         table: "departure_contacts",

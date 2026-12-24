@@ -101,6 +101,12 @@ impl Status {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuildingUse {
+    Residential,
+    Commercial,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Family {
     Apartment,
     House,
@@ -121,6 +127,15 @@ impl Category {
             }
             Self::Lot | Self::Land => Family::Land,
             Self::Smallholding | Self::CountryPlace | Self::Farm => Family::Rural,
+        }
+    }
+
+    /// Land may become either one.
+    pub fn building_use(self) -> Option<BuildingUse> {
+        match self.family() {
+            Family::Apartment | Family::House => Some(BuildingUse::Residential),
+            Family::Commercial => Some(BuildingUse::Commercial),
+            Family::Land | Family::Rural => None,
         }
     }
 

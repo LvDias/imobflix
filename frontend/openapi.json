@@ -3748,7 +3748,7 @@
         "tags": [
           "deal"
         ],
-        "description": "assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal; stopped=true keeps only the stopped deals",
+        "description": "assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal; stopped=true keeps only the stopped deals; property_id is the one of a registered property",
         "operationId": "listDeals",
         "parameters": [
           {
@@ -3816,6 +3816,15 @@
           },
           {
             "name": "contact_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "property_id",
             "in": "query",
             "required": false,
             "schema": {
@@ -3947,7 +3956,7 @@
             }
           },
           "422": {
-            "description": "Invalid field, a contact that is not registered, or a stage that is not open",
+            "description": "Invalid field, a contact that is not registered, a stage that is not open, or a property_id that is not registered, was removed or is only for rent",
             "content": {
               "application/json": {
                 "schema": {
@@ -4252,7 +4261,7 @@
             }
           },
           "409": {
-            "description": "conflict: changed by someone else meanwhile; refused: property, value, fee and parties of a closed deal are locked",
+            "description": "conflict: the deal, or the property being linked, was changed by someone else meanwhile; refused: property, value, fee and parties of a closed deal are locked",
             "content": {
               "application/json": {
                 "schema": {
@@ -4262,7 +4271,7 @@
             }
           },
           "422": {
-            "description": "Invalid field, a person in charge who is not a member, or a contact that is not registered",
+            "description": "Invalid field, a person in charge who is not a member, a contact that is not registered, or a property_id that is not registered, was removed or is only for rent",
             "content": {
               "application/json": {
                 "schema": {
@@ -23633,7 +23642,7 @@
       },
       "CreateDealBody": {
         "type": "object",
-        "description": "Either contact_id, for someone already registered, or name and whatsapp, which register a new contact",
+        "description": "Either contact_id, for someone already registered, or name and whatsapp, which register a new contact. property_id copies title, use, type and price of a registered property; property_title and value_cents, when sent, win over the copy",
         "properties": {
           "contact_id": {
             "type": [
@@ -23667,6 +23676,13 @@
                 "type": "null"
               }
             ]
+          },
+          "property_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "property_title": {
             "type": [
@@ -24189,7 +24205,7 @@
       },
       "DealDto": {
         "type": "object",
-        "description": "fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost. days_to_close counts from the first contact of the main customer",
+        "description": "fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost. days_to_close counts from the first contact of the main customer. linked_property is the registered property this deal took its data from, null when there is none or the reader does not see properties: the data here is a copy, and does not follow it",
         "required": [
           "id",
           "version",
@@ -24303,6 +24319,16 @@
             "items": {
               "$ref": "#/components/schemas/LeadDto"
             }
+          },
+          "linked_property": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LinkedPropertyDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "loss_reason": {
             "oneOf": [
@@ -27508,6 +27534,27 @@
           "similar",
           "error"
         ]
+      },
+      "LinkedPropertyDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "is_removed"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "IM-0042"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_removed": {
+            "type": "boolean"
+          }
+        }
       },
       "ListedLeadFormDto": {
         "allOf": [
@@ -34711,7 +34758,7 @@
       },
       "UpdateDealBody": {
         "type": "object",
-        "description": "Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer",
+        "description": "Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer. property_id links a registered property and copies its title, use and type, and its price when the deal has no value; a field sent together wins over the copy. null takes the link away and keeps what was copied",
         "required": [
           "version"
         ],
@@ -34780,6 +34827,13 @@
             },
             "maxItems": 60,
             "minItems": 1
+          },
+          "property_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "property_title": {
             "type": [

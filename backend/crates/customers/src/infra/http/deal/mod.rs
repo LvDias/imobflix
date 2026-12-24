@@ -58,6 +58,7 @@ pub fn router(context: &CustomersContext) -> Router {
     let deals = Arc::new(PostgresDealRepository::new(
         pool.clone(),
         context.encryption.clone(),
+        context.property_lock.clone(),
     ));
     let state = DealState {
         board: Arc::new(GetBoardUseCase::new(
@@ -71,9 +72,22 @@ pub fn router(context: &CustomersContext) -> Router {
             members.clone(),
             stopped_after,
         )),
-        get: Arc::new(GetDealUseCase::new(query, members.clone(), stopped_after)),
-        register: Arc::new(RegisterDealUseCase::new(stages.clone(), deals.clone())),
-        update: Arc::new(UpdateDealUseCase::new(deals.clone(), members.clone())),
+        get: Arc::new(GetDealUseCase::new(
+            query,
+            members.clone(),
+            context.properties.clone(),
+            stopped_after,
+        )),
+        register: Arc::new(RegisterDealUseCase::new(
+            stages.clone(),
+            deals.clone(),
+            context.properties.clone(),
+        )),
+        update: Arc::new(UpdateDealUseCase::new(
+            deals.clone(),
+            members.clone(),
+            context.properties.clone(),
+        )),
         place: Arc::new(PlaceDealUseCase::new(stages.clone(), deals.clone())),
         remove: Arc::new(RemoveDealUseCase::new(stages, deals)),
     };
@@ -127,7 +141,7 @@ async fn get_board(
     path = "/deals",
     tag = "deal",
     operation_id = "listDeals",
-    description = "assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal; stopped=true keeps only the stopped deals",
+    description = "assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal; stopped=true keeps only the stopped deals; property_id is the one of a registered property",
     params(ListDealsQuery),
     responses(
         (status = 200, description = "OK; deals without a value or a due date go last", body = DealListResponse),
@@ -144,6 +158,7 @@ async fn list_deals(
     let Query(query) = query?;
     let request = ListDealsRequest {
         contact_id: query.contact_id,
+        property_id: query.property_id,
         stage_id: query.stage_id,
         stopped: query.stopped.unwrap_or_default(),
         sort: query.sort.map(Into::into).unwrap_or_default(),
@@ -192,7 +207,7 @@ async fn get_deal(
         (status = 201, description = "The card at the top of the stage, which is the first one when stage_id is omitted; the caller is in charge", body = SavedDealResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 422, description = "Invalid field, a contact that is not registered, or a stage that is not open", body = ErrorBody),
+        (status = 422, description = "Invalid field, a contact that is not registered, a stage that is not open, or a property_id that is not registered, was removed or is only for rent", body = ErrorBody),
     )
 )]
 async fn create_deal(
@@ -217,8 +232,8 @@ async fn create_deal(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission, no workspace yet, fee without deal:close, or contract_url without customer:document", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "conflict: changed by someone else meanwhile; refused: property, value, fee and parties of a closed deal are locked", body = ErrorBody),
-        (status = 422, description = "Invalid field, a person in charge who is not a member, or a contact that is not registered", body = ErrorBody),
+        (status = 409, description = "conflict: the deal, or the property being linked, was changed by someone else meanwhile; refused: property, value, fee and parties of a closed deal are locked", body = ErrorBody),
+        (status = 422, description = "Invalid field, a person in charge who is not a member, a contact that is not registered, or a property_id that is not registered, was removed or is only for rent", body = ErrorBody),
     )
 )]
 async fn update_deal(

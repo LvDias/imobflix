@@ -3,8 +3,12 @@ use std::sync::Arc;
 use shared_kernel::{Actor, AuditAction, UseCaseError, clock};
 use uuid::Uuid;
 
+use super::property_link::property_to_link;
 use crate::application::audit::{contact_event, deal_event, lead_event};
-use crate::application::repositories::traits::{DealRepository, NewCard, StageRepository};
+use crate::application::ports::PropertyDirectory;
+use crate::application::repositories::traits::{
+    DealRepository, NewCard, PropertyCopied, StageRepository,
+};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
     Contact, ContactData, Deal, DealData, DealParty, Lead, LeadData, Property, Utm,
@@ -27,6 +31,7 @@ pub struct RegisterDealRequest {
     pub stage_id: Option<Uuid>,
     pub intent: LeadIntent,
     pub source: Option<LeadSource>,
+    pub property_id: Option<Uuid>,
     pub property_title: Option<String>,
     pub value_cents: Option<i64>,
 }
@@ -38,16 +43,19 @@ pub struct RegisterDealResponse {
 pub struct RegisterDealUseCase {
     stage_repository: Arc<dyn StageRepository>,
     deal_repository: Arc<dyn DealRepository>,
+    properties: Arc<dyn PropertyDirectory>,
 }
 
 impl RegisterDealUseCase {
     pub fn new(
         stage_repository: Arc<dyn StageRepository>,
         deal_repository: Arc<dyn DealRepository>,
+        properties: Arc<dyn PropertyDirectory>,
     ) -> Self {
         Self {
             stage_repository,
             deal_repository,
+            properties,
         }
     }
 
@@ -85,6 +93,10 @@ impl RegisterDealUseCase {
                 None => stage.kind() == StageKind::New,
             })
             .ok_or_else(|| UseCaseError::validation("stage_id", "Escolha uma etapa aberta."))?;
+        let linked = match request.property_id {
+            Some(id) => Some(property_to_link(self.properties.as_ref(), actor, id).await?),
+            None => None,
+        };
         let role = match request.intent {
             LeadIntent::Buy => PartyRole::Buyer,
             LeadIntent::Sell => PartyRole::Seller,
@@ -94,11 +106,22 @@ impl RegisterDealUseCase {
             DealData {
                 stage_id: stage.id(),
                 position: 0,
-                property: Property {
-                    title: request.property_title,
-                    ..Property::default()
+                value_cents: request.value_cents.or(linked
+                    .as_ref()
+                    .and_then(|property| property.sale_price_cents)),
+                property: match linked.clone() {
+                    Some(property) => Property {
+                        id: Some(property.id),
+                        title: request.property_title.or(Some(property.title)),
+                        property_use: property.property_use,
+                        property_type: Some(property.property_type),
+                        ..Property::default()
+                    },
+                    None => Property {
+                        title: request.property_title,
+                        ..Property::default()
+                    },
                 },
-                value_cents: request.value_cents,
                 fee: None,
                 contract_url: None,
                 ending: None,
@@ -137,6 +160,7 @@ impl RegisterDealUseCase {
             origin,
             deal,
             lead,
+            property: linked.as_ref().map(PropertyCopied::from),
         };
         self.deal_repository
             .insert(actor.into(), &card, actor.user_id(), &events)
@@ -149,6 +173,7 @@ impl RegisterDealUseCase {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::application::ports::fakes::InMemoryPropertyDirectory;
     use crate::application::repositories::fakes::{
         InMemoryDealRepository, InMemoryStageRepository,
     };
@@ -166,7 +191,11 @@ mod tests {
         let deals = Arc::new(InMemoryDealRepository::default());
         Setup {
             workspace_id: Uuid::now_v7(),
-            use_case: RegisterDealUseCase::new(stages.clone(), deals.clone()),
+            use_case: RegisterDealUseCase::new(
+                stages.clone(),
+                deals.clone(),
+                Arc::new(InMemoryPropertyDirectory::default()),
+            ),
             stages,
             deals,
         }
@@ -182,6 +211,7 @@ mod tests {
             stage_id: None,
             intent: LeadIntent::Buy,
             source: None,
+            property_id: None,
             property_title: None,
             value_cents: None,
         }
@@ -224,6 +254,7 @@ mod tests {
             stage_id: Some(stage_id),
             intent: LeadIntent::Sell,
             source: Some(LeadSource::Ad),
+            property_id: None,
             property_title: Some(" Casa Inventada ".into()),
             value_cents: Some(35_000_000),
         };

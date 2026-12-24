@@ -38,7 +38,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `contact_documents` and the object in the bucket | moves | list, without the content | of the person, and of the deals with nobody else: name erased, row removed, object deleted after the commit. If that fails, the 6-hour cleanup deletes it |
 | `contact_labels` | moves, without repeating | names | deleted |
 | `deal_parties` | moves; the strongest role stays | role of the person | stays, pointing to `Pessoa removida` |
-| `deals` | version goes up | property, stage, value, dates; loss reason and texts only with nobody else in it | with nobody else: `description`, `contract_url` and `external_reference` erased. Property, amounts and dates stay |
+| `deals` | version goes up | property, stage, value, dates; loss reason and texts only with nobody else in it | with nobody else: `description`, `contract_url` and `external_reference` erased. Property, amounts and dates stay, and `property_id`, which only points to the registered property |
 | `deal_checklist_items` | no | only with nobody else in the deal | same rule: text erased and removed |
 | `hold_facts` (`customers-ownership.md`) | no | no data of the person | ended, in the deals that are erased |
 | `ownership_requests` (`customers-ownership.md`) | moves; refused while one is open | destination, state, reason and date, without who asked | the open one is cancelled; `reason` erased, also in the merged ones |

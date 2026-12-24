@@ -4,7 +4,7 @@ use time::{Date, OffsetDateTime, Time};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use crate::application::ports::Member;
+use crate::application::ports::{Member, RegisteredProperty};
 use crate::application::queries::{
     CardLabel, DealSort, MissingParty, MissingToClose, NextAction, PartyDetail, SourceFilter,
 };
@@ -311,13 +311,32 @@ impl From<MissingToClose> for MissingToCloseDto {
 }
 
 #[derive(Serialize, ToSchema)]
+struct LinkedPropertyDto {
+    id: Uuid,
+    #[schema(example = "IM-0042")]
+    code: String,
+    is_removed: bool,
+}
+
+impl From<RegisteredProperty> for LinkedPropertyDto {
+    fn from(property: RegisteredProperty) -> Self {
+        Self {
+            id: property.id,
+            code: property.code,
+            is_removed: property.is_removed,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
 #[schema(
-    description = "fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost. days_to_close counts from the first contact of the main customer"
+    description = "fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost. days_to_close counts from the first contact of the main customer. linked_property is the registered property this deal took its data from, null when there is none or the reader does not see properties: the data here is a copy, and does not follow it"
 )]
 pub struct DealDto {
     id: Uuid,
     version: i64,
     stage_id: Uuid,
+    linked_property: Option<LinkedPropertyDto>,
     property_title: Option<String>,
     development: Option<String>,
     floor_plan: Option<String>,
@@ -361,6 +380,7 @@ impl From<DealView> for DealDto {
             detail,
             card,
             missing,
+            linked_property,
             shows_fee,
             shows_contract,
             is_in_agency,
@@ -381,6 +401,7 @@ impl From<DealView> for DealDto {
             id: detail.deal.id(),
             version: detail.deal.version(),
             stage_id: data.stage_id,
+            linked_property: linked_property.map(Into::into),
             property_title: data.property.title,
             development: data.property.development,
             floor_plan: data.property.floor_plan,
@@ -478,6 +499,7 @@ pub struct ListDealsQuery {
     #[param(max_length = 200)]
     customer: Option<String>,
     pub contact_id: Option<Uuid>,
+    pub property_id: Option<Uuid>,
     pub stage_id: Option<Uuid>,
     pub stopped: Option<bool>,
     #[param(inline)]
@@ -556,7 +578,7 @@ impl From<DealSortDto> for DealSort {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "Either contact_id, for someone already registered, or name and whatsapp, which register a new contact"
+    description = "Either contact_id, for someone already registered, or name and whatsapp, which register a new contact. property_id copies title, use, type and price of a registered property; property_title and value_cents, when sent, win over the copy"
 )]
 pub struct CreateDealBody {
     contact_id: Option<Uuid>,
@@ -567,6 +589,8 @@ pub struct CreateDealBody {
     stage_id: Option<Uuid>,
     intent: Option<LeadIntentDto>,
     source: Option<LeadSourceDto>,
+    #[schema(value_type = Option<Uuid>)]
+    property_id: Option<Uuid>,
     property_title: Option<String>,
     #[schema(minimum = 0)]
     value_cents: Option<i64>,
@@ -595,6 +619,7 @@ impl TryFrom<CreateDealBody> for RegisterDealRequest {
             stage_id: body.stage_id,
             intent: body.intent.map_or(LeadIntent::Buy, Into::into),
             source: body.source.map(Into::into),
+            property_id: body.property_id,
             property_title: body.property_title,
             value_cents: body.value_cents,
         })
@@ -609,10 +634,13 @@ pub struct DealPartyBody {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer"
+    description = "Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer. property_id links a registered property and copies its title, use and type, and its price when the deal has no value; a field sent together wins over the copy. null takes the link away and keeps what was copied"
 )]
 pub struct UpdateDealBody {
     pub version: i64,
+    #[serde(default, deserialize_with = "sent")]
+    #[schema(value_type = Option<Uuid>)]
+    property_id: Option<Option<Uuid>>,
     #[serde(default, deserialize_with = "sent")]
     #[schema(value_type = Option<String>)]
     property_title: Option<Option<String>>,
@@ -660,6 +688,7 @@ impl TryFrom<UpdateDealBody> for DealChanges {
             .map(|fee| fee.map(TryInto::try_into).transpose())
             .transpose()?;
         Ok(Self {
+            property_id: body.property_id,
             property_title: body.property_title,
             development: body.development,
             floor_plan: body.floor_plan,

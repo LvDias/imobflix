@@ -3,6 +3,7 @@ use sqlx::PgPool;
 
 use super::*;
 use crate::application::audit::deal_event;
+use crate::application::ports::fakes::InMemoryPropertyDirectory;
 use crate::application::repositories::traits::StageRepository;
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
@@ -25,7 +26,11 @@ async fn scene(pool: PgPool) -> Scene {
     let workspace_id = Uuid::now_v7();
     Scene {
         writer: actor(workspace_id, &[]),
-        repository: PostgresDealRepository::new(pool.clone(), encryption()),
+        repository: PostgresDealRepository::new(
+            pool.clone(),
+            encryption(),
+            Arc::new(InMemoryPropertyDirectory::default()),
+        ),
         stages: PostgresStageRepository::new(pool.clone())
             .list(workspace_id)
             .await
@@ -65,6 +70,7 @@ impl Scene {
             contact: None,
             lead: Lead::new(self.writer.workspace_id(), lead).unwrap(),
             deal,
+            property: None,
         }
     }
 
@@ -286,11 +292,14 @@ async fn an_edit_read_before_a_reorder_does_not_bring_the_old_position_back(pool
         .repository
         .update(
             Scope::everything_in(b.workspace_id()),
-            &[],
-            &b,
-            &edited,
+            DealEdit {
+                receivers: &[],
+                before: &b,
+                after: &edited,
+                property: None,
+                event: &scene.event(&edited),
+            },
             scene.writer.user_id(),
-            &scene.event(&edited),
         )
         .await
         .unwrap();
@@ -365,11 +374,14 @@ async fn a_party_of_another_workspace_is_422_and_changes_nothing(pool: PgPool) {
         .repository
         .update(
             Scope::everything_in(deal.workspace_id()),
-            &[],
-            &deal,
-            &after,
+            DealEdit {
+                receivers: &[],
+                before: &deal,
+                after: &after,
+                property: None,
+                event: &scene.event(&after),
+            },
             scene.writer.user_id(),
-            &scene.event(&after),
         )
         .await
         .unwrap_err();
@@ -385,8 +397,6 @@ async fn a_party_of_another_workspace_is_422_and_changes_nothing(pool: PgPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn another_workspace_reaches_no_deal_lead_or_stage_over_http(pool: PgPool) {
-    use std::sync::Arc;
-
     use axum::Router;
     use axum::body::{Body, to_bytes};
     use axum::http::Request;
@@ -409,6 +419,12 @@ async fn another_workspace_reaches_no_deal_lead_or_stage_over_http(pool: PgPool)
     let ana_member = member("Ana Inventada", true);
     let members = InMemoryMemberDirectory::default().with(ana.workspace_id(), ana_member.clone());
     let context = CustomersContext {
+        properties: Arc::new(
+            crate::application::ports::fakes::InMemoryPropertyDirectory::default(),
+        ),
+        property_lock: Arc::new(
+            crate::application::ports::fakes::InMemoryPropertyDirectory::default(),
+        ),
         managers: Arc::new(crate::infra::database::TheseManagers::default()),
         pool: pool.clone(),
         encryption: encryption(),

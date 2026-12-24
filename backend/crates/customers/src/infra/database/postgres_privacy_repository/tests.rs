@@ -66,7 +66,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "deals",
-        "closed_on closing_id contract_url created_at deleted_at description development due_on external_reference fee_cents fee_percentage floor_plan id loss_reason position possible_duplicate property_title property_type property_use stage_id transferred_at updated_at value_cents version workspace_id",
+        "closed_on closing_id contract_url created_at deleted_at description development due_on external_reference fee_cents fee_percentage floor_plan id loss_reason position possible_duplicate property_id property_title property_type property_use stage_id transferred_at updated_at value_cents version workspace_id",
     ),
     (
         "departure_contacts",

@@ -57,6 +57,16 @@ These functions take a connection, so that an area composes them in its own tran
 - **Removal** is refused only by a live deal or file. Follow-ups, activities and labels stay on the removed contact: whoever lists them joins `contacts` with `deleted_at IS NULL`.
 - The deals of the record come from `GET /deals?contact_id=` (C2), and labels are written by C5. Days to close ("prazo") is `days_to_close` of `GET /deals/{id}`, from the first contact of the main customer (C6).
 
+## Registered property of a deal (P1c of `product/properties.md`)
+
+- **`property_id` in `POST /deals` and `PATCH /deals/{id}`** copies title, use and type, and the price only into an empty value. A field sent in the same request wins over the copy. Sending the id the deal already has copies nothing again; `null` takes the link away and keeps the text.
+- **It is a copy.** Changing, removing or anonymizing the property rewrites no deal, and closing or reopening a deal changes no property. In a closed deal the link is locked with the rest of the property (409 `refused`).
+- **Refused with 422 on `property_id`,** with the same words, when the property is of another account, removed or does not exist, and in an agency or with properties turned off. One only for rent has its own words. Without `property:read`: 403.
+- `GET /deals/{id}` has `linked_property` (`id`, `code`, `is_removed`), null for who does not see properties.
+- **The deals of a property** are `GET /deals?property_id=`, with the scope of every list of deals. With `stage_id` of the closed stage, `meta.total` says whether one closed.
+- The owner of the property never enters the deal by itself.
+- `customers` knows `properties` only by `PropertyDirectory` and `PropertyLock`, implemented in `app/src/deal_properties.rs`. The lock is taken after the contacts and the deal, at the version that was copied: if the property changed meanwhile, 409 `conflict` and nothing is written.
+
 ## Files (C4)
 
 - **Routes:** `GET /contact-documents?contact_id=` or `?deal_id=` (one of them; every file, newest first), `POST /contact-documents?kind=&contact_id=&deal_id=`, `DELETE /contact-documents/{id}`, `POST /contact-documents/{id}/reveals` → `{ data: { url } }`. All need `customer:document`.

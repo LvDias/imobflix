@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use shared_kernel::{Encryption, OutboxEvent, UseCaseError, clock, outbox};
 use sqlx::{PgConnection, PgPool};
@@ -5,7 +7,7 @@ use uuid::Uuid;
 
 use super::membership;
 use crate::application::repositories::traits::{
-    DealOutcome, DealRepository, NewCard, RequestsToErase,
+    DealEdit, DealOutcome, DealRepository, NewCard, PropertyCopied, RequestsToErase,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Deal, HistoryChange};
@@ -14,14 +16,49 @@ use crate::infra::database::deals::{self, DealUpdate};
 use crate::infra::database::postgres_erasure_request_repository::changes_of;
 use crate::infra::database::{contacts, erasure_closings, leads, places};
 
+/// Until the transaction ends, the property is not removed, changed or anonymized. `Conflict` when it
+/// already was since that version. Taken after the contacts and the deals.
+#[async_trait]
+pub trait PropertyLock: Send + Sync {
+    async fn hold(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        id: Uuid,
+        version: i64,
+    ) -> Result<(), UseCaseError>;
+}
+
 pub struct PostgresDealRepository {
     pool: PgPool,
     encryption: Encryption,
+    property_lock: Arc<dyn PropertyLock>,
 }
 
 impl PostgresDealRepository {
-    pub fn new(pool: PgPool, encryption: Encryption) -> Self {
-        Self { pool, encryption }
+    pub fn new(pool: PgPool, encryption: Encryption, property_lock: Arc<dyn PropertyLock>) -> Self {
+        Self {
+            pool,
+            encryption,
+            property_lock,
+        }
+    }
+
+    async fn hold_property(
+        &self,
+        conn: &mut PgConnection,
+        scope: Scope,
+        property: Option<PropertyCopied>,
+    ) -> Result<(), UseCaseError> {
+        match property {
+            Some(PropertyCopied { id, version }) => {
+                let workspace_id = scope.workspace_id();
+                self.property_lock
+                    .hold(conn, workspace_id, id, version)
+                    .await
+            }
+            None => Ok(()),
+        }
     }
 }
 
@@ -76,6 +113,7 @@ impl DealRepository for PostgresDealRepository {
             origin,
             deal,
             lead,
+            property,
         } = card;
         let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         if let Some(contact) = contact {
@@ -95,6 +133,7 @@ impl DealRepository for PostgresDealRepository {
             clock::now(),
         )
         .await?;
+        self.hold_property(&mut tx, scope, *property).await?;
         leads::insert(&mut tx, lead).await?;
         for event in events {
             outbox::publish(&mut tx, event).await?;
@@ -106,12 +145,16 @@ impl DealRepository for PostgresDealRepository {
     async fn update(
         &self,
         scope: Scope,
-        receivers: &[Uuid],
-        before: &Deal,
-        after: &Deal,
+        edit: DealEdit<'_>,
         author_id: Uuid,
-        event: &OutboxEvent,
     ) -> Result<(), UseCaseError> {
+        let DealEdit {
+            receivers,
+            before,
+            after,
+            property,
+            event,
+        } = edit;
         let change = DealUpdate {
             scope,
             before,
@@ -123,6 +166,7 @@ impl DealRepository for PostgresDealRepository {
         deals::update(&mut tx, change, Some(author_id), clock::now())
             .await
             .map_err(contact_gone("parties"))?;
+        self.hold_property(&mut tx, scope, property).await?;
         outbox::publish(&mut tx, event).await?;
         tx.commit().await?;
         Ok(())

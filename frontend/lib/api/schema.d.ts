@@ -635,7 +635,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal; stopped=true keeps only the stopped deals */
+        /** @description assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal; stopped=true keeps only the stopped deals; property_id is the one of a registered property */
         get: operations["listDeals"];
         put?: never;
         post: operations["createDeal"];
@@ -4105,13 +4105,15 @@ export interface components {
         };
         /** @enum {string} */
         ConversationStatusDto: "open" | "read_only" | "unavailable";
-        /** @description Either contact_id, for someone already registered, or name and whatsapp, which register a new contact */
+        /** @description Either contact_id, for someone already registered, or name and whatsapp, which register a new contact. property_id copies title, use, type and price of a registered property; property_title and value_cents, when sent, win over the copy */
         CreateDealBody: {
             /** Format: uuid */
             contact_id?: string | null;
             intent?: components["schemas"]["LeadIntentDto"] | null;
             name?: string | null;
             ownership?: components["schemas"]["ChosenOwnershipDto"] | null;
+            /** Format: uuid */
+            property_id?: string | null;
             property_title?: string | null;
             source?: components["schemas"]["LeadSourceDto"] | null;
             /** Format: uuid */
@@ -4239,7 +4241,7 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        /** @description fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost. days_to_close counts from the first contact of the main customer */
+        /** @description fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost. days_to_close counts from the first contact of the main customer. linked_property is the registered property this deal took its data from, null when there is none or the reader does not see properties: the data here is a copy, and does not follow it */
         DealDto: {
             assignees: components["schemas"]["AssigneeDto"][];
             /** Format: date */
@@ -4266,6 +4268,7 @@ export interface components {
             is_late: boolean;
             labels: components["schemas"]["CardLabelDto"][];
             leads: components["schemas"]["LeadDto"][];
+            linked_property?: components["schemas"]["LinkedPropertyDto"] | null;
             loss_reason?: components["schemas"]["LossReasonDto"] | null;
             missing?: components["schemas"]["MissingToCloseDto"] | null;
             parties: components["schemas"]["DealPartyDto"][];
@@ -5105,6 +5108,13 @@ export interface components {
         LegalBasisDto: "consent" | "pre_contract" | "legitimate_interest";
         /** @enum {string} */
         LineSituationDto: "new" | "already_imported" | "similar" | "error";
+        LinkedPropertyDto: {
+            /** @example IM-0042 */
+            code: string;
+            /** Format: uuid */
+            id: string;
+            is_removed: boolean;
+        };
         /** @description has_old_code: in the last 30 days a site sent a lead with another consent_version, or with an unknown one */
         ListedLeadFormDto: components["schemas"]["LeadFormDto"] & {
             has_old_code: boolean;
@@ -6979,7 +6989,7 @@ export interface components {
             whatsapp?: string | null;
             zip_code?: string | null;
         };
-        /** @description Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer */
+        /** @description Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer. property_id links a registered property and copies its title, use and type, and its price when the deal has no value; a field sent together wins over the copy. null takes the link away and keeps what was copied */
         UpdateDealBody: {
             assignee_ids?: string[] | null;
             /** @example https://exemplo.com/contrato */
@@ -6991,6 +7001,8 @@ export interface components {
             fee?: components["schemas"]["FeeBody"] | null;
             floor_plan?: string | null;
             parties?: components["schemas"]["DealPartyBody"][] | null;
+            /** Format: uuid */
+            property_id?: string | null;
             property_title?: string | null;
             property_type?: string | null;
             property_use?: components["schemas"]["PropertyUseDto"] | null;
@@ -10100,6 +10112,7 @@ export interface operations {
                 property?: string;
                 customer?: string;
                 contact_id?: string;
+                property_id?: string;
                 stage_id?: string;
                 stopped?: boolean;
                 sort?: "last_change" | "highest_value" | "lowest_value" | "due_date" | "board" | "longest_stopped";
@@ -10188,7 +10201,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid field, a contact that is not registered, or a stage that is not open */
+            /** @description Invalid field, a contact that is not registered, a stage that is not open, or a property_id that is not registered, was removed or is only for rent */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -10410,7 +10423,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: changed by someone else meanwhile; refused: property, value, fee and parties of a closed deal are locked */
+            /** @description conflict: the deal, or the property being linked, was changed by someone else meanwhile; refused: property, value, fee and parties of a closed deal are locked */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10419,7 +10432,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid field, a person in charge who is not a member, or a contact that is not registered */
+            /** @description Invalid field, a person in charge who is not a member, a contact that is not registered, or a property_id that is not registered, was removed or is only for rent */
             422: {
                 headers: {
                     [name: string]: unknown;

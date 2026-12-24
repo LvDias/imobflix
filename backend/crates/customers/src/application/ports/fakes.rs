@@ -1,10 +1,14 @@
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use shared_kernel::UseCaseError;
+use shared_kernel::{Actor, UseCaseError};
+use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::{Limit, Limits, Member, MemberDirectory, PasswordCheck};
+use super::{
+    Limit, Limits, Member, MemberDirectory, PasswordCheck, PropertyDirectory, RegisteredProperty,
+};
+use crate::infra::database::PropertyLock;
 
 pub const PASSWORD: &str = "senha inventada";
 
@@ -109,4 +113,54 @@ async fn members_of_another_workspace_are_absent() {
 
     assert_eq!(directory.list(workspace_id).await.unwrap(), [ana]);
     assert_eq!(directory.list(Uuid::now_v7()).await.unwrap(), []);
+}
+
+#[derive(Default)]
+pub struct InMemoryPropertyDirectory {
+    properties: Vec<(Uuid, RegisteredProperty)>,
+}
+
+impl InMemoryPropertyDirectory {
+    pub fn with(mut self, workspace_id: Uuid, property: RegisteredProperty) -> Self {
+        self.properties.push((workspace_id, property));
+        self
+    }
+}
+
+#[async_trait]
+impl PropertyDirectory for InMemoryPropertyDirectory {
+    async fn find(
+        &self,
+        actor: &Actor,
+        id: Uuid,
+    ) -> Result<Option<RegisteredProperty>, UseCaseError> {
+        let found = self
+            .properties
+            .iter()
+            .find(|(workspace_id, property)| {
+                *workspace_id == actor.workspace_id() && property.id == id
+            })
+            .map(|(_, property)| property.clone());
+        Ok(found)
+    }
+}
+
+#[async_trait]
+impl PropertyLock for InMemoryPropertyDirectory {
+    async fn hold(
+        &self,
+        _: &mut PgConnection,
+        workspace_id: Uuid,
+        id: Uuid,
+        version: i64,
+    ) -> Result<(), UseCaseError> {
+        let is_same = self.properties.iter().any(|(of, property)| {
+            *of == workspace_id && property.id == id && property.version == version
+        });
+        if is_same {
+            Ok(())
+        } else {
+            Err(UseCaseError::Conflict("property".into()))
+        }
+    }
 }

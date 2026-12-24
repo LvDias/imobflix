@@ -391,6 +391,7 @@ The agency and the broker's individual account are treated here as two controlle
 | Files of a deal that leaves, except the contract | goes if the broker sent it; with someone left out, only as in criterion 41 | |
 | Files of a closed deal | only as in criterion 45 | The 5 years |
 | Contract, file or link, of any deal | stays | |
+| Link of a deal to a registered property (`property_id`) | stays: the copied text goes | |
 | Any of the above recorded only by a colleague, the agency or a site form | stays | |
 | Lead: intent, property of interest, down payment, installment, date | goes | |
 | Lead: message, campaign, UTM fields, page and consent | stays | A consent given to the agency does not cover the broker (art. 7, § 5) |

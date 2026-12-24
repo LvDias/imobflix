@@ -24,7 +24,9 @@ pub use contact_repository::{
     ContactRepository, ContactSummary, ContactTerm, LabelTag, MATCH_LIMIT, OpenOwnershipRequest,
     RepeatedContact,
 };
-pub use deal_repository::{DealOutcome, DealRepository, NewCard, RequestsToErase};
+pub use deal_repository::{
+    DealEdit, DealOutcome, DealRepository, NewCard, PropertyCopied, RequestsToErase,
+};
 pub use departure_repository::{
     DepartureContact, DepartureContactDetail, DepartureDeal, DepartureFile, DepartureRepository,
     DepartureSnapshot, Leaver,

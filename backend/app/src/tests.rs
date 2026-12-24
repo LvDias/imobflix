@@ -25,6 +25,7 @@ use utoipa::OpenApi;
 use uuid::Uuid;
 
 use crate::charge_mailer::EmailChargeMailer;
+use crate::deal_properties::PropertiesOfDeals;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
@@ -42,6 +43,7 @@ mod commissions;
 mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
+mod deal_properties;
 mod old_data;
 mod person_record;
 mod properties;
@@ -207,7 +209,13 @@ fn limited_router(
 }
 
 fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
+    let properties = Arc::new(PropertiesOfDeals {
+        pool: pool.clone(),
+        is_enabled: auth.properties_enabled(),
+    });
     CustomersContext {
+        properties: properties.clone(),
+        property_lock: properties,
         pool: pool.clone(),
         encryption: Encryption::from_hex(&"01".repeat(32)).unwrap(),
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),

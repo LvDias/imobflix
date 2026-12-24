@@ -231,6 +231,16 @@ Taken by the developer of the task; reversible:
 - **Restoring checks neither the version nor a possible duplicate.** The property comes back with the status it had.
 - **A property without block or unit matches every other at the same postal code, number and complement.** The warning never blocks.
 
+## 2026-12-24 — A registered property in a deal (P1c)
+
+Taken by the developer of the task; reversible:
+
+- **The link goes in the routes the deal already has** (`property_id` in creating and changing it), and the deals of a property are a filter of the list of deals. No route is new.
+- **Linking replaces title, use and type, also when they were typed.** A lot or a rural property leaves the use empty. Development and floor plan stay as they are, because a registered property does not have them yet.
+- **Taking the link away keeps the copied text.** Linking the same property again needs the link to be taken away first.
+- **A property for sale and for rent copies the sale price.**
+- **A property of any status may be linked:** the broker may be recording a deal that already happened.
+
 ## 2026-12-23 — Rule of the agency (T4)
 
 **Assumed by the Maestro; Luan may revisit:**
