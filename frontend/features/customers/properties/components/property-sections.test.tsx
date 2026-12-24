@@ -368,6 +368,25 @@ describe("owners", () => {
     await waitFor(() => expect(target()).toHaveFocus());
   });
 
+  it.each([
+    ["was refused", () => refuse(500)],
+    ["had no answer", () => HttpResponse.error()],
+  ])("forgets the removal that %s when the owner is still there", async (_, answer) => {
+    owners = [bia, caio];
+    server.use(http.put("*/api/properties/imovel/owners", answer));
+    const { client } = open();
+    await press("Tirar deste imóvel: Bia Inventada");
+    await press("Tirar");
+    await waitFor(() => expect(document.querySelector("[data-sonner-toast]")).toBeInTheDocument());
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    await userEvent.click(document.body);
+    owners = [caio];
+    version = 5;
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Bia Inventada" })).not.toBeInTheDocument());
+    expect(document.body).toHaveFocus();
+  });
+
   it("changes nothing when the property changed before the removal, and shows it as it is", async () => {
     owners = [bia, caio];
     open();

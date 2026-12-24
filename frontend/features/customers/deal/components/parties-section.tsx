@@ -56,9 +56,10 @@ export function PartiesSection({
   const mainChange = useMainChange(parties);
 
   useEffect(() => {
-    focusNext(null, landingRef.current);
+    const landing = landingRef.current;
     landingRef.current = null;
-  }, [parties]);
+    if (landing) focusNext(null, landing.isConnected ? landing : headingRef.current);
+  }, [headingRef, parties]);
 
   return (
     <RecordSection {...section} headingRef={headingRef}>
@@ -142,13 +143,17 @@ function PartyRow({
   async function remove() {
     const row = rowRef.current;
     if (!row) return;
-    landingRef.current = rowAfter(row) ?? headingRef.current;
-    afterRef.current = landingRef.current;
+    const landing = rowAfter(row) ?? headingRef.current;
+    landingRef.current = landing;
+    afterRef.current = landing;
     try {
       const parties = toPartyBody(deal.parties).filter((party) => party.contact_id !== contact_id);
       await update(deal.version, { parties });
     } catch (error) {
-      await report(error);
+      const current = await report(error);
+      // Read again, the list may no longer have the row, and then the place still serves.
+      const isGone = current && !current.parties.some((party) => party.contact_id === contact_id);
+      if (!isGone && landingRef.current === landing) landingRef.current = null;
       return;
     }
     toast.success("Participante removido do negócio.");

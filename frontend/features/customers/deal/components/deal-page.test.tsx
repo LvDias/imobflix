@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { QueryClient } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { toast } from "sonner";
@@ -970,13 +971,17 @@ describe("parties", () => {
   });
 
   describe("while the removal is being saved", () => {
-    const removeCaio = async () => {
+    const saved = () => {
+      deal = { ...openDeal, version: 5, parties: openDeal.parties.slice(0, 1) };
+      return answerDeal();
+    };
+    const removeCaio = async (answer: () => Response = saved, parties = openDeal.parties) => {
+      deal = { ...openDeal, parties };
       const { promise: held, resolve: release } = Promise.withResolvers<void>();
       server.use(
         http.patch("*/api/deals/:id", async () => {
           await held;
-          deal = { ...openDeal, version: 5, parties: openDeal.parties.slice(0, 1) };
-          return answerDeal();
+          return answer();
         }),
       );
       const { client } = renderSignedIn(
@@ -984,6 +989,7 @@ describe("parties", () => {
           <main tabIndex={-1}>
             <DealPage id={openDeal.id} />
           </main>
+          <Toaster />
         </NuqsTestingAdapter>,
         owner,
       );
@@ -991,6 +997,10 @@ describe("parties", () => {
       await press("Remover");
       await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
       return { client, release };
+    };
+    const readAgainWith = async (client: QueryClient, parties: typeof openDeal.parties) => {
+      deal = { ...openDeal, version: 9, parties };
+      await act(() => client.invalidateQueries({ queryKey: ["customers", "deal"] }));
     };
     const isGone = () =>
       waitFor(() => expect(screen.queryByRole("link", { name: caio.name })).not.toBeInTheDocument());
@@ -1010,10 +1020,33 @@ describe("parties", () => {
       await isGone();
       expect(other).toHaveFocus();
       screen.getByRole("main").focus();
-      deal = { ...openDeal, version: 6 };
-      await act(() => client.invalidateQueries({ queryKey: ["customers", "deal"] }));
+      await readAgainWith(client, openDeal.parties);
       expect(await screen.findByRole("link", { name: caio.name })).toBeInTheDocument();
       expect(screen.getByRole("main")).toHaveFocus();
+    });
+
+    it.each([
+      [500, "error"],
+      [409, "conflict"],
+    ])("forgets the removal that failed with %i when the person is still there", async (status, code) => {
+      const { client, release } = await removeCaio(() => refuse(status, code));
+      release();
+      await screen.findByText(status === 409 ? /foi alterado por outra pessoa/ : /^Não foi possível/);
+      screen.getByRole("main").focus();
+      await readAgainWith(client, openDeal.parties.slice(0, 1));
+      await isGone();
+      expect(screen.getByRole("main")).toHaveFocus();
+    });
+
+    it("goes to the title when the next one is gone too", async () => {
+      const { release } = await removeCaio(() => {
+        deal = { ...openDeal, version: 9, parties: openDeal.parties.slice(0, 1) };
+        return refuse(409, "conflict");
+      }, [openDeal.parties[0]!, openDeal.parties[1]!, { ...openDeal.parties[1]!, contact_id: "dora", name: "Dora Exemplo" }]);
+      screen.getByRole("main").focus();
+      release();
+      await isGone();
+      await waitFor(() => expect(screen.getByRole("heading", { name: "Participantes" })).toHaveFocus());
     });
   });
 });

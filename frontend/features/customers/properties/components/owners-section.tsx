@@ -97,7 +97,12 @@ function OwnerList({
   }, [headingRef, owners]);
 
   async function remove(owner: PropertyOwner, row: HTMLElement) {
-    landingRef.current = rowAfter(row) ?? headingRef.current;
+    const landing = rowAfter(row) ?? headingRef.current;
+    landingRef.current = landing;
+    const forgetUnlessGone = (current?: PropertyOwners) => {
+      const isGone = current && !current.owners.some(({ contact_id }) => contact_id === owner.contact_id);
+      if (!isGone && landingRef.current === landing) landingRef.current = null;
+    };
     setRemoving(owner.contact_id);
     try {
       await setOwners(
@@ -106,11 +111,11 @@ function OwnerList({
       );
     } catch (error) {
       // After a refusal the list is read again, and the row may be gone from it.
-      if (!(error instanceof ApiError)) landingRef.current = null;
+      if (!(error instanceof ApiError)) forgetUnlessGone();
       if (!(error instanceof Error)) return;
       const isStale = error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
       toast.error(isStale ? changeNotSaved : failureText(error));
-      if (error instanceof ApiError) void reload().catch(() => {});
+      if (error instanceof ApiError) void reload().catch(() => undefined).then(forgetUnlessGone);
       return;
     } finally {
       setRemoving(undefined);
