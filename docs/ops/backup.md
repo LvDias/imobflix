@@ -218,6 +218,15 @@ Count on it not coming back. Delete by date, never to take one person out: a cop
 
 If step 1 fails, try restic's own B2 access: `RESTIC_REPOSITORY=b2:<bucket>`, with `B2_ACCOUNT_ID` and `B2_ACCOUNT_KEY` in the place of the two `AWS_` ones. If step 3 deletes something, stop and ask for help.
 
+### The chat with Claude after a restore
+
+The backup brings back an old record of what the chat spent, or none, so the ceilings would allow spending again. Before the API starts:
+
+1. Remove `ANTHROPIC_API_KEY` from the API in EasyPanel. The chat starts off.
+2. In the Anthropic Console, see what this month already cost.
+3. Put in `ASSISTANT_MONTHLY_BUDGET_USD` only what is left, in whole dollars, and the key back. With nothing left, leave the key out until the month turns.
+4. When the month turns, put the usual value back.
+
 ## Test a backup
 
 Do it once before real users, then every month, so that a tested copy is always within the 30 days. Use a machine that is not the server, with only Docker, an encrypted disk, `backup.sh` and a `backup.env` (`chmod 600`) in a new folder made with `mkdir -m 700`. That `backup.env` has only the first four lines, with the **read-only key** (`imobflix-restore`). Nothing here changes production or the copies.
