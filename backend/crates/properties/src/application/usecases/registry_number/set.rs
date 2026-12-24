@@ -147,11 +147,11 @@ mod tests {
         assert_eq!(scene.history(id).await[0], changed);
         let events = scene.properties.events();
         assert_eq!(events.len(), 3);
-        assert!(
-            events
-                .iter()
-                .all(|event| !event.payload.to_string().contains("345"))
-        );
+        // Whole, because a random id may have three digits of it.
+        for event in &events {
+            let payload = event.payload.to_string();
+            assert!(!payload.contains("12.345") && !payload.contains("12345"));
+        }
 
         let cleared = set(&scene, &broker, (id, 2), None).await.unwrap();
         assert_eq!((cleared.property_version, cleared.masked), (3, None));
