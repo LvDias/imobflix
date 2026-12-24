@@ -3,6 +3,7 @@ use assistant::{
     ToolUse, Turn, Usage, answer_lines,
 };
 use async_trait::async_trait;
+use axum::response::Response;
 use tokio::sync::mpsc;
 
 use super::assistant_locks::{contexts, session_of};
@@ -27,7 +28,7 @@ impl Model for OneTool {
         &self,
         turns: &[Turn],
         _: bool,
-        _: &mut OnTold<'_>,
+        on_told: &mut OnTold<'_>,
     ) -> Result<ModelReply, ModelError> {
         let reply = |text: &str, tool_uses, end| ModelReply {
             blocks: vec![],
@@ -53,7 +54,9 @@ impl Model for OneTool {
         .await
         .unwrap();
         *self.found.lock().unwrap() = Some((results[0].is_error, audited, linked));
-        Ok(reply("Pronto", vec![], ReplyEnd::Complete))
+        let text = "Primeira linha.\nPronto";
+        on_told(Told::Text(text));
+        Ok(reply(text, vec![], ReplyEnd::Complete))
     }
 
     fn most(&self, _: &[Turn], _: bool) -> Result<i64, UseCaseError> {
@@ -412,12 +415,7 @@ async fn each_tool_is_linked_and_audited_before_the_model_sees_its_result(pool: 
     assert_eq!(found, None);
 }
 
-/// The route as the page calls it: status, content type and one value for each line.
-async fn ask_by_the_route(
-    web: &Router,
-    session: &str,
-    question: &Value,
-) -> (u16, String, Vec<Value>) {
+async fn send_by_the_route(web: &Router, session: &str, question: &Value) -> Response {
     let request = Request::builder()
         .method("POST")
         .uri("/api/assistant/messages")
@@ -426,7 +424,16 @@ async fn ask_by_the_route(
         .header(header::COOKIE, session)
         .body(Body::from(question.to_string()))
         .unwrap();
-    let response = web.clone().oneshot(request).await.unwrap();
+    web.clone().oneshot(request).await.unwrap()
+}
+
+/// The route as the page calls it: status, content type and one value for each line.
+async fn ask_by_the_route(
+    web: &Router,
+    session: &str,
+    question: &Value,
+) -> (u16, String, Vec<Value>) {
+    let response = send_by_the_route(web, session, question).await;
     let status = response.status().as_u16();
     let kind = response.headers()["content-type"].to_str().unwrap().into();
     let body = to_bytes(response.into_body(), 100_000).await.unwrap();
@@ -489,5 +496,110 @@ async fn the_page_asks_only_after_the_acceptance_and_only_in_its_own_open_conver
     .unwrap();
     assert_eq!(refused(409, &ana, &again).await, "conflict");
     assert_eq!(messages().await, 4);
+    app.close().await;
+}
+
+/// Everything of the server but the model, with this ceiling for each account.
+fn web_with(pool: &PgPool, model: Arc<dyn Model>, account: i64) -> Router {
+    let mut chat = assistant_on().unwrap();
+    chat.model = model;
+    chat.config.ceilings.account = account;
+    let (auth, customers) = contexts(pool);
+    let limits = UploadLimits::default();
+    showing_the_active_account(http::router(
+        pool.clone(),
+        auth,
+        customers,
+        Some(chat),
+        limits,
+    ))
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_tool_called_by_the_route_reads_the_api_and_the_limit_may_come_halfway(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let web = router(app.clone());
+    let ana = account(&pool, &web, Person::ana(&pool).await, "Azul").await;
+    let session = ana.person.sign_in(&web).await;
+    turn_on(&web, &session).await;
+    let mut inputs = every_input(&ana).into_iter();
+    let (_, input) = inputs.find(|(name, _)| *name == "read_contact").unwrap();
+    let question = json!({ "question": "Pergunta inventada" });
+    let ask = async |ceiling: i64| {
+        let model = Arc::new(OneTool {
+            pool: pool.clone(),
+            name: "read_contact".into(),
+            input: input.clone(),
+            found: Mutex::default(),
+        });
+        let web = web_with(&app, model.clone(), ceiling);
+        let (status, _, lines) = ask_by_the_route(&web, &session, &question).await;
+        assert_eq!(status, 200, "{lines:?}");
+        let found = *model.found.lock().unwrap();
+        let kinds: Vec<_> = lines.iter().map(|line| line["type"].clone()).collect();
+        (kinds, lines, found)
+    };
+
+    // Each send reserves 10, and there are two.
+    let (kinds, lines, found) = ask(20).await;
+    let (is_error, audited, linked) = found.unwrap();
+    assert_eq!((is_error, audited), (false, 1));
+    assert!(linked > 0);
+    assert_eq!(kinds, ["started", "consulting", "lines", "done"]);
+    assert_eq!(lines[1]["subject"], "contacts");
+    assert_eq!(lines[2]["text"], "Primeira linha.\n");
+    assert_eq!(lines[3]["is_stored"], true);
+
+    let (kinds, lines, found) = ask(39).await;
+    assert_eq!(found, None);
+    assert_eq!(kinds, ["started", "consulting", "error"]);
+    assert_eq!(lines[2]["code"], "monthly_limit_reached");
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_limit_reached_before_the_question_answers_429_and_stores_nothing(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let web = router(app.clone());
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&web).await;
+    turn_on(&web, &session).await;
+    let question = json!({ "question": "Pergunta inventada" });
+    // One question that spent the whole month of the account, and then 29 more on the same day.
+    for (questions, code, longest_wait) in [
+        (1, "monthly_limit_reached", 31 * 86_400),
+        (29, "daily_limit_reached", 86_400),
+    ] {
+        for _ in 0..questions {
+            sqlx::query(
+                "INSERT INTO assistant.model_calls (id, workspace_id, user_id, answer_id, model, \
+                 business_day, reserved_micros, started_at) VALUES ($1, $2, $3, $1, 'invented', \
+                 (now() AT TIME ZONE 'America/Sao_Paulo')::date, 5000000, now())",
+            )
+            .bind(Uuid::now_v7())
+            .bind(ana.workspace_id)
+            .bind(ana.user_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        let response = send_by_the_route(&web, &session, &question).await;
+        assert_eq!(response.status(), 429);
+        let wait = response.headers()[header::RETRY_AFTER].to_str().unwrap();
+        let wait: i64 = wait.parse().unwrap();
+        assert!((1..=longest_wait).contains(&wait), "{code} {wait}");
+        let body = to_bytes(response.into_body(), 100_000).await.unwrap();
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(body["error"]["code"], code);
+    }
+    let stored: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM assistant.conversations), \
+         (SELECT count(*) FROM assistant.messages), \
+         (SELECT count(*) FROM assistant.model_calls)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored, (0, 0, 30));
     app.close().await;
 }
