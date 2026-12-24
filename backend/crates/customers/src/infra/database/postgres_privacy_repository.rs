@@ -17,7 +17,9 @@ use super::{
     contacts, data_facts, deals, leads, ownership_requests, postgres_erasure_request_repository,
 };
 use crate::application::repositories::traits::{
-    AnonymizeResult, ContactExport, ContactMerge, ErasureAudit, Exported, ExportedActivity, ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, PrivacyRepository, RemovedContact, SharedDeal,
+    AnonymizeResult, ContactExport, ContactMerge, ErasureAudit, Exported, ExportedActivity,
+    ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, PrivacyRepository, RemovedContact,
+    SharedDeal,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactDocument, HistoryChange, OwnerNoticeKind};
@@ -454,9 +456,10 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                 .bind(scope.only_member())
                 .fetch_one(&mut *conn)
                 .await?;
-        let removed: Vec<(Uuid, String, Option<String>, OffsetDateTime)> =
+        let removed: Vec<(Uuid, String, Option<String>, OffsetDateTime, bool)> =
             sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "SELECT id, name, nullif(right(whatsapp, 4), ''), deleted_at {filtered} \
+                "SELECT id, name, nullif(right(whatsapp, 4), ''), deleted_at, \
+                 owner_member_id IS NOT NULL AND owner_member_id IS DISTINCT FROM $7 {filtered} \
                  ORDER BY deleted_at DESC, id DESC LIMIT $5 OFFSET $6"
             )))
             .bind(scope.workspace_id())
@@ -465,16 +468,18 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             .bind(scope.only_member())
             .bind(page.limit())
             .bind(page.offset())
+            .bind(scope.agency_member_id())
             .fetch_all(&mut *conn)
             .await?;
         let removed = removed
             .into_iter()
             .map(
-                |(id, name, whatsapp_last_digits, removed_at)| RemovedContact {
+                |(id, name, whatsapp_last_digits, removed_at, takes_a_request)| RemovedContact {
                     id,
                     name,
                     whatsapp_last_digits,
                     removed_at,
+                    takes_a_request,
                 },
             )
             .collect();

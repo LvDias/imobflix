@@ -25,6 +25,7 @@ impl MarkOwnerNoticesSeenUseCase {
         actor: &Actor,
         request: MarkOwnerNoticesSeenRequest,
     ) -> Result<(), UseCaseError> {
+        actor.require_change()?;
         actor.require("customer:read")?;
         actor.agency_member_id().ok_or(UseCaseError::Forbidden)?;
         if request.ids.len() > MAX_IDS {

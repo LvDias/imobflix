@@ -546,6 +546,8 @@ struct RemovedContactDto {
     whatsapp_last_digits: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     removed_at: OffsetDateTime,
+    /// True when another broker brought the customer: erasing takes `POST /contacts/{id}/erasure-requests`.
+    takes_a_request: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -564,6 +566,7 @@ impl From<ListRemovedContactsResponse> for RemovedContactListResponse {
                 name: contact.name,
                 whatsapp_last_digits: contact.whatsapp_last_digits,
                 removed_at: contact.removed_at,
+                takes_a_request: contact.takes_a_request,
             })
             .collect();
         Self {

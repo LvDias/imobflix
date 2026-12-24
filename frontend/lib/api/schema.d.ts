@@ -3978,6 +3978,8 @@ export interface components {
             document_kind?: components["schemas"]["DocumentKindDto"] | null;
             /** Format: uuid */
             id: string;
+            /** @description The customer has no page anymore: show the name without a link. */
+            is_contact_removed: boolean;
             reason?: string | null;
             /** Format: uuid */
             requested_by_id: string;
@@ -5221,6 +5223,8 @@ export interface components {
             name: string;
             /** Format: date-time */
             removed_at: string;
+            /** @description True when another broker brought the customer: erasing takes `POST /contacts/{id}/erasure-requests`. */
+            takes_a_request: boolean;
             /** @description The last 4 digits, to tell two people with the same name apart. */
             whatsapp_last_digits?: string | null;
         };

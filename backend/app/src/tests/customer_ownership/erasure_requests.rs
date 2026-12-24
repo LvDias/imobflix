@@ -253,12 +253,20 @@ async fn each_side_lists_its_requests_and_only_the_agency_opens_the_document(poo
         .execute(&pool)
         .await
         .unwrap();
-    let (_, listed) = list(&of_bia, "").await;
-    let row = &listed["data"][0];
-    assert_eq!(
-        (&row["contact_name"], &row["reason"]),
-        (&Value::Null, &Value::Null)
-    );
+    let shown = async || {
+        let (_, listed) = list(&of_bia, "").await;
+        let row = &listed["data"][0];
+        assert_eq!(row["is_contact_removed"], true);
+        (row["contact_name"].clone(), row["reason"].clone())
+    };
+    let still_stored = (json!("Segunda da Bia"), json!("Segundo"));
+    assert_eq!(shown().await, still_stored);
+    sqlx::query("UPDATE customers.contacts SET anonymized_at = now() WHERE id = $1")
+        .bind(second)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(shown().await, (Value::Null, Value::Null));
 }
 
 #[sqlx::test(migrations = false)]
@@ -536,4 +544,100 @@ async fn a_request_for_one_item_never_becomes_one_for_the_whole_customer(pool: P
     let files = format!("/api/contact-documents?contact_id={contact}");
     let (_, files) = get_as(&router, &of_bia, &files).await;
     assert_eq!(files["data"], json!([]));
+}
+
+#[sqlx::test(migrations = false)]
+async fn removing_the_customer_of_a_broker_never_skips_the_request_to_erase(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let contact = register(&router, &of_bia, "Cliente da Bia", Some("me")).await;
+    let of_house = register(&router, &of_bia, "Da casa", Some("agency")).await;
+    for id in [of_house, contact] {
+        let uri = format!("/api/contacts/{id}");
+        let (status, answer) = call(&router, &of_bia, "DELETE", &uri, Value::Null).await;
+        assert_eq!(status, 200, "{answer}");
+    }
+
+    let uri = format!("/api/contacts/{contact}");
+    let name = json!({ "name": "Cliente da Bia" });
+    let list = "/api/contacts/removed";
+    for (method, uri) in [
+        ("GET", list.to_string()),
+        ("POST", format!("{uri}/exports")),
+        ("GET", format!("{uri}/anonymize")),
+        ("POST", format!("{uri}/anonymize")),
+    ] {
+        let (status, _) = call(&router, &of_bia, method, &uri, name.clone()).await;
+        assert_eq!(status, 403, "{method} {uri}");
+    }
+    let (_, listed) = get_as(&router, &of_ana, list).await;
+    let removed = listed["data"].as_array().unwrap().iter();
+    let removed: Vec<_> = removed
+        .map(|row| (row["id"].clone(), row["takes_a_request"].clone()))
+        .collect();
+    let expected = [
+        (json!(contact), json!(true)),
+        (json!(of_house), json!(false)),
+    ];
+    assert_eq!(removed, expected);
+
+    let exports = format!("{uri}/exports");
+    let (status, export) = call(&router, &of_ana, "POST", &exports, Value::Null).await;
+    assert_eq!(status, 200, "{export}");
+    let told = async || {
+        let (_, notices) = get_as(&router, &of_bia, "/api/owner-notices").await;
+        notices["data"][0].clone()
+    };
+    let notice = told().await;
+    assert_eq!(notice["kind"], "contact_exported", "{notice}");
+
+    let anonymize = format!("{uri}/anonymize");
+    let (status, answer) = call(&router, &of_ana, "POST", &anonymize, name).await;
+    assert_eq!((status, &answer["error"]["code"]), (409, &json!("refused")));
+    let (_, preview) = get_as(&router, &of_ana, &anonymize).await;
+    assert!(preview["data"]["contest_until"].is_string(), "{preview}");
+
+    let reason: (&str, &[u8]) = ("reason", b"A pessoa pediu");
+    let password: (&str, &[u8]) = ("current_password", PASSWORD.as_bytes());
+    let fields = [reason, password, ("file", PDF)];
+    let (status, _) = ask_to_erase(&router, &of_ana, of_house, &fields).await;
+    assert_eq!(status, 409, "nobody to wait for");
+    let mark = async |column: &str, value: &str| {
+        let sql = format!("UPDATE customers.contacts SET {column} = {value} WHERE id = $1");
+        let sql = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(contact);
+        sql.execute(&pool).await.unwrap();
+    };
+    for (column, value) in [
+        ("merged_into_id", format!("'{of_house}'")),
+        ("anonymized_at", "now()".to_string()),
+    ] {
+        mark(column, &value).await;
+        let (status, _) = ask_to_erase(&router, &of_ana, contact, &fields).await;
+        assert_eq!(status, 404, "{column}");
+        mark(column, "NULL").await;
+    }
+
+    let (status, answer) = ask_to_erase(&router, &of_ana, contact, &fields).await;
+    assert_eq!(status, 201, "{answer}");
+    assert_eq!(told().await["kind"], "erasure_requested");
+    let (_, asked) = get_as(&router, &of_bia, "/api/erasure-requests").await;
+    let asked = &asked["data"][0];
+    assert_eq!(asked["contact_name"], "Cliente da Bia");
+    assert_eq!(
+        (&asked["is_contact_removed"], &asked["can_contest"]),
+        (&json!(true), &json!(true))
+    );
+    let is_erased = async || -> bool {
+        sqlx::query_scalar("SELECT anonymized_at IS NOT NULL FROM customers.contacts WHERE id = $1")
+            .bind(contact)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    days_later(&app, 4).await;
+    assert!(!is_erased().await, "the days to contest are running");
+    days_later(&app, 6).await;
+    assert!(is_erased().await);
 }

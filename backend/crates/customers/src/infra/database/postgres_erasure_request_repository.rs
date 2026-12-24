@@ -7,6 +7,7 @@ use sqlx::{PgConnection, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::contacts::STILL_STORED;
 use super::erasure::{erase, erase_block, erase_file, last_closing, lock_deals};
 use super::owner_notices::tell_member;
 use super::ownership_requests::{Cancelled, cancel_open};
@@ -154,6 +155,7 @@ struct ListedRow {
     #[sqlx(flatten)]
     request: ShownRow,
     contact_name: String,
+    is_contact_removed: bool,
     document_kind: Option<String>,
     sees: bool,
 }
@@ -189,6 +191,7 @@ impl TryFrom<ListedRow> for ListedErasure {
             id: row.id,
             contact_id: shown.contact_id,
             contact_name: sees.then_some(row.contact_name),
+            is_contact_removed: row.is_contact_removed,
             target: target(&shown.target, shown.block.as_deref(), shown.document_id)?,
             status: stored(
                 "erasure_requests.status",
@@ -349,10 +352,10 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         } = request;
         let workspace_id = scope.workspace_id();
         let mut tx = self.pool.begin().await?;
-        let owner: Option<Uuid> = sqlx::query_scalar(
+        let owner: Option<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT owner_member_id FROM customers.contacts WHERE workspace_id = $1 AND id = $2 \
-             AND deleted_at IS NULL AND transferred_at IS NULL FOR UPDATE",
-        )
+             AND {STILL_STORED} AND transferred_at IS NULL FOR UPDATE"
+        )))
         .bind(workspace_id)
         .bind(contact_id)
         .fetch_optional(&mut *tx)
@@ -578,10 +581,10 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
                 .await?;
         let sees = sees_contact("c", 2);
         let rows: Vec<ListedRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT r.*, c.name AS contact_name, \
+            "SELECT r.*, c.name AS contact_name, c.deleted_at IS NOT NULL AS is_contact_removed, \
              (SELECT f.kind FROM customers.contact_documents f \
               WHERE f.workspace_id = r.workspace_id AND f.id = r.document_id) AS document_kind, \
-             coalesce(c.deleted_at IS NULL AND {sees}, false) AS sees \
+             coalesce({STILL_STORED} AND {sees}, false) AS sees \
              {SHOWN} ORDER BY r.created_at DESC, r.id DESC LIMIT $8 OFFSET $9"
         )))
         .bind(scope.workspace_id())

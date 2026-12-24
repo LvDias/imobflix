@@ -137,6 +137,8 @@ pub struct RemovedContact {
     pub name: String,
     pub whatsapp_last_digits: Option<String>,
     pub removed_at: OffsetDateTime,
+    /// Another broker brought it: erasing gives them time to contest.
+    pub takes_a_request: bool,
 }
 
 #[async_trait]

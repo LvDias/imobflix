@@ -149,6 +149,8 @@ struct ErasureDto {
     id: Uuid,
     contact_id: Uuid,
     contact_name: Option<String>,
+    /// The customer has no page anymore: show the name without a link.
+    is_contact_removed: bool,
     block: Option<DataBlockDto>,
     document_id: Option<Uuid>,
     status: ErasureStatusDto,
@@ -199,6 +201,7 @@ impl ErasureListResponse {
                     id: listed.id,
                     contact_id: listed.contact_id,
                     contact_name: listed.contact_name,
+                    is_contact_removed: listed.is_contact_removed,
                     block,
                     document_id,
                     status: listed.status.into(),

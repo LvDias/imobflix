@@ -78,7 +78,7 @@ Removing the customer, or a deal whose main customer they brought, is 409 `refus
 
 ## Asking to erase the customer of a broker
 
-`customers.erasure_requests` (T5c, criteria 37 to 41), only in an agency and only on the web. Owner and admin never erase at once what another person brought: `POST /contacts/{id}/anonymize` is 409 `refused` there. An individual account, and an owner or admin who brought the customer themselves, still erase at once (a broker never could: 403).
+`customers.erasure_requests` (T5c, criteria 37 to 41), only in an agency and only on the web. Owner and admin never erase at once what another person brought: `POST /contacts/{id}/anonymize` is 409 `refused` there, also when the broker already removed the customer: the request accepts a removed one, never a merged or an erased one. An individual account, and an owner or admin who brought the customer themselves, still erase at once (a broker never could: 403).
 
 | Step | Who | What |
 |---|---|---|
@@ -94,6 +94,7 @@ Removing the customer, or a deal whose main customer they brought, is 409 `refus
 - A deal closed in the last 5 years keeps the data, the whole customer or one item alike: nothing is opened (200 with the two dates), and a deal closed meanwhile makes the request wait (`retained_until`).
 - While one is open, merging and removing the customer are refused, also for the broker. One that only waits for the 5 years does not stop removing: it is applied to a removed customer too. It still stops merging; cancelling it allows the merge.
 - Erasing the whole customer, by the button or by the routine, cancels its other open requests in the same transaction, with nobody in `cancelled_by_member_id`, and tells each side once that the data was erased; the audit record of the erasure has their ids. The routine applies the requests for a whole customer first, so nobody hears "nothing was erased" about somebody erased in the same run. Known limit: if applying the whole customer fails with an error, the item can still fall in that run.
+- The list keeps the name and the reasons of a removed customer while the data is stored, or the broker could not tell whom to contest for. `is_contact_removed` says that there is no page to link to.
 - A wrong current password counts as a failed sign-in.
 - The broker never opens the file, only learns that it was attached and by whom. Opening it is in the audit and shares the limit of customer files. The file goes to the folder `erasure-requests`; the cleanup deletes only what no request points to.
 - The e-mail of its own (`usecases/erasure/send_emails.rs`) goes out at any hour, at most one per customer and day, and names no customer. What it told is not told again by the daily one. It goes out only while a request of that day can still be contested.

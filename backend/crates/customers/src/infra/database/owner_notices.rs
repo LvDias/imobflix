@@ -3,6 +3,7 @@ use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::contacts::STILL_STORED;
 use crate::application::repositories::traits::ExportedPreviousContact;
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactData, OwnerNoticeKind, PreviousContact};
@@ -42,13 +43,13 @@ pub async fn tell_owner(
             encryption.encrypt(&context(id), &text)
         })
         .transpose()?;
-    let told = sqlx::query(
+    let told = sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO customers.owner_notices (id, workspace_id, member_id, contact_id, deal_id, kind, \
          actor_member_id, fields, removed_user_ids, previous_value, occurred_at) \
          SELECT $1, workspace_id, owner_member_id, id, $4, $5, $6, $7, $8, $9, $10 \
-         FROM customers.contacts WHERE workspace_id = $2 AND id = $3 AND deleted_at IS NULL \
-         AND owner_member_id <> $6",
-    )
+         FROM customers.contacts WHERE workspace_id = $2 AND id = $3 AND {STILL_STORED} \
+         AND owner_member_id <> $6"
+    )))
     .bind(id)
     .bind(scope.workspace_id())
     .bind(contact_id)

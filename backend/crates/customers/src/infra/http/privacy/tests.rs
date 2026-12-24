@@ -325,7 +325,8 @@ async fn a_customer_removed_from_the_list_is_found_exported_and_erased(pool: PgP
     assert_eq!(shown["id"], json!(ana.id()));
     let last = &whatsapp[whatsapp.len() - 4..];
     assert_eq!(shown["whatsapp_last_digits"], last);
-    assert_eq!(shown.as_object().unwrap().len(), 4, "nothing else is shown");
+    assert_eq!(shown.as_object().unwrap().len(), 5, "nothing else is shown");
+    assert_eq!(shown["takes_a_request"], false);
     let ana_name = json!(ana.data().name);
     let only_ana = (vec![ana_name.clone()], json!(1));
     let whole = format!("?text={}", whatsapp.trim_start_matches('+'));

@@ -22070,6 +22070,7 @@
         "required": [
           "id",
           "contact_id",
+          "is_contact_removed",
           "status",
           "broker_id",
           "requested_by_id",
@@ -22198,6 +22199,10 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "is_contact_removed": {
+            "type": "boolean",
+            "description": "The customer has no page anymore: show the name without a link."
           },
           "reason": {
             "type": [
@@ -26933,7 +26938,8 @@
         "required": [
           "id",
           "name",
-          "removed_at"
+          "removed_at",
+          "takes_a_request"
         ],
         "properties": {
           "id": {
@@ -26946,6 +26952,10 @@
           "removed_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "takes_a_request": {
+            "type": "boolean",
+            "description": "True when another broker brought the customer: erasing takes `POST /contacts/{id}/erasure-requests`."
           },
           "whatsapp_last_digits": {
             "type": [
