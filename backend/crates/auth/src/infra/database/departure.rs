@@ -5,12 +5,16 @@ use uuid::Uuid;
 
 use super::postgres_invitation_repository::cancel_invitations_of;
 use super::postgres_member_repository::{ManagerGuard, is_manager};
+use super::postgres_notice_repository::insert_notice;
 use super::postgres_person_event_repository::insert_person_event;
 use super::postgres_two_factor_repository::consume;
 use super::workspace_kind;
 use crate::application::current_password::CurrentPasswordCheck;
 use crate::application::identity::{ConfirmedIdentity, missing_code};
-use crate::enterprise::entities::{Member, MemberData, PersonEvent, PersonEventKind, SecondFactor};
+use crate::enterprise::entities::{
+    EndedMembership, Member, MemberData, Notice, NoticeKind, PersonEvent, PersonEventKind,
+    SecondFactor,
+};
 use crate::enterprise::value_objects::{Role, WorkspaceKind};
 
 /// The part of `auth` in a departure, in the transaction that also hides the customers (ADR 0003).
@@ -120,6 +124,46 @@ fn author_and_leaver<'a>(
         return Err(UseCaseError::Forbidden);
     }
     Ok((author, leaver))
+}
+
+/// The e-mails of the day, in the transaction of the departure: to who left, and to the owner and the
+/// admins but the one who ended it. The address is the one of now, so that who takes the login later
+/// does not receive them.
+pub async fn tell_of_departure(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    ended: EndedMembership,
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    let people: Vec<(Uuid, Uuid, String)> = sqlx::query_as(
+        "SELECT m.id, m.user_id, u.email FROM auth.members m JOIN auth.users u ON u.id = m.user_id \
+         WHERE m.workspace_id = $1 AND u.deleted_at IS NULL AND (m.id = $2 OR (m.id <> $3 \
+         AND m.role IN ('owner', 'admin') AND m.deleted_at IS NULL)) ORDER BY m.user_id",
+    )
+    .bind(workspace_id)
+    .bind(ended.member_id)
+    .bind(ended.ended_by_member_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    for (member_id, user_id, recipient) in people {
+        let kind = if member_id != ended.member_id {
+            NoticeKind::MemberLeft
+        } else if ended.ended_by_member_id == ended.member_id {
+            NoticeKind::LeftAgency
+        } else {
+            NoticeKind::RemovedFromAgency
+        };
+        let notice = Notice {
+            id: Uuid::now_v7(),
+            user_id,
+            kind,
+            recipient,
+            occurred_at: now,
+            departure: Some(ended),
+        };
+        insert_notice(conn, &notice).await?;
+    }
+    Ok(())
 }
 
 /// The end of what cannot be undone, in its transaction: the password and the second step are still the

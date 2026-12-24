@@ -204,11 +204,12 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - **Order:** the role, then 10 attempts in an hour, the password, the code, the 10 removals in a day of an admin, and only then the transaction. The role is read again under the locks.
 - **`auth::confirm_identity` spends nothing.** `auth::spend_identity`, at the end of the transaction, checks the password and the second step again and spends the code. `finish_identity` counts a wrong attempt only when the code no longer served. Any other write that cannot be undone may use the three.
 - **A wait that ran out** (`55P03`) is 409 `refused`, with a message to try again, wherever `lock_timeout` limits the wait.
+- **E-mails:** `auth::tell_of_departure` writes them in `auth.notices`, in the same transaction, for who left and for the owner and the admins but the one who confirmed. The row has the address of that moment and ids; the names are read when it is sent. Who has no individual account also gets the one of `TellWhoLeftUseCase`, about the customers who wait.
 - **Known limit:** the 5 seconds are for each lock, not for the whole departure.
 
 ## The end of a hold
 
-`infra/database/departure_hold.rs`. Nobody leaves an agency yet, and the routine only runs with `DEPARTURE_PACKAGES_ENABLED`.
+`infra/database/departure_hold.rs`. The routine only runs with `DEPARTURE_PACKAGES_ENABLED`.
 
 - A hold ends when the deal is closed or lost, when owner or admin release it (`POST /deals/{id}/release`), or the day after `held_until` (`ExpireHoldsUseCase`). Moving the deal, or changing the proposal, ends nothing. After the last day the deal no longer closes, even if the routine has not run.
 - Closed in time, the deal stays, also when it is reopened later. Lost, released or expired, it leaves if it followed the broker at the departure (`follows_the_broker`), and stays if it is of the agency.

@@ -1,4 +1,4 @@
-use auth::{AuthContext, ConfirmedIdentity, Role};
+use auth::{AuthContext, ConfirmedIdentity, EndedMembership, Role};
 use customers::{Leaving, Member};
 use shared_kernel::{Actor, Encryption, SignedInUser, UseCaseError, clock};
 use sqlx::{PgConnection, PgPool};
@@ -137,5 +137,12 @@ pub async fn depart(
         hold_days,
         version,
     };
-    customers::depart(conn, encryption, leaving).await
+    let departure_id = customers::depart(&mut *conn, encryption, leaving).await?;
+    let ended = EndedMembership {
+        departure_id,
+        member_id,
+        ended_by_member_id: actor.agency_member_id().ok_or(UseCaseError::Forbidden)?,
+    };
+    auth::tell_of_departure(conn, actor.workspace_id(), ended, clock::now()).await?;
+    Ok(departure_id)
 }

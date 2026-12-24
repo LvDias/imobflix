@@ -4,6 +4,14 @@ use crate::tests::person_record::totp;
 const START: &str = "/api/member-departures/start";
 
 fn departing(pool: &PgPool, limits: AuthLimits) -> Router {
+    departing_with(pool, limits, Arc::default()).0
+}
+
+fn departing_with(
+    pool: &PgPool,
+    limits: AuthLimits,
+    emails: Arc<InMemoryEmailGateway>,
+) -> (Router, AuthContext) {
     let auth = AuthContext::new(
         pool.clone(),
         AuthConfig {
@@ -11,19 +19,21 @@ fn departing(pool: &PgPool, limits: AuthLimits) -> Router {
             limits,
             ..auth_config()
         },
-        Arc::new(InMemoryEmailGateway::default()),
+        emails,
         Arc::new(InMemoryWhatsAppGateway::default()),
         Arc::new(InMemoryStorage::default()),
     )
     .with_manager_guard(Arc::new(ManagersOfAccount));
     let customers = customers_context(pool, &auth);
-    showing_the_active_account(http::router(
+    let limits = UploadLimits::default();
+    let api = http::router(
         pool.clone(),
-        auth,
+        auth.clone(),
         customers,
         assistant_on(),
-        UploadLimits::default(),
-    ))
+        limits,
+    );
+    (showing_the_active_account(api), auth)
 }
 
 fn body(member: Option<Uuid>, version: &str, password: &str, code: Option<&str>) -> Value {
@@ -126,6 +136,9 @@ async fn only_who_may_end_a_membership_starts_a_departure(pool: PgPool) {
         refusal(409, "conflict", None)
     );
     assert!(departures(&pool).await.is_empty());
+
+    let notices = "SELECT count(*)::text FROM auth.notices";
+    assert_eq!(text(&pool, notices).await, "0");
 
     let of_bia_departure = started(&router, &of_bia, leaves).await;
     let of_leaver = preview(&router, &of_ana, &format!("?member_id={caio_id}")).await;
@@ -406,4 +419,86 @@ async fn a_change_of_role_and_a_departure_at_the_same_instant_never_half_happen(
     assert!([200, 404, 409].contains(&promoted.0), "{}", promoted.1);
     assert!(left.0 == 201 || promoted.0 == 200, "one of them happens");
     assert_eq!(departures(&pool).await.len(), usize::from(has_left));
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_left_the_owner_and_the_admins_are_told_at_the_address_of_that_day(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let emails = Arc::new(InMemoryEmailGateway::default());
+    let (router, auth) = departing_with(&app, AuthLimits::default(), emails.clone());
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let [of_ana, of_bia, of_caio] = [
+        ana.sign_in(&router).await,
+        bia.sign_in(&router).await,
+        caio.sign_in(&router).await,
+    ];
+    let caio_id = member_of(&pool, &caio).await;
+    let role = json!({ "role": "admin" });
+    let uri = format!("/api/members/{caio_id}");
+    let (status, answer) = call(&router, &of_ana, "PATCH", &uri, role).await;
+    assert_eq!(status, 200, "{answer}");
+    register(&router, &of_bia, "Cliente Reservado", Some("me")).await;
+    let sent = async || {
+        // The routine never ends by itself.
+        let routine = auth::send_notices(auth.clone());
+        let _ = tokio::time::timeout(Duration::from_millis(500), routine).await;
+        let mut sent: Vec<_> = emails
+            .sent()
+            .into_iter()
+            .map(|email| (email.to, email.text))
+            .collect();
+        sent.sort();
+        sent
+    };
+
+    let mine = preview(&router, &of_bia, "").await;
+    emails.refuse(true);
+    let departure = started(&router, &of_bia, body(None, version(&mine), PASSWORD, None)).await;
+    assert!(sent().await.is_empty(), "a failed e-mail does not undo it");
+    sqlx::query(
+        "UPDATE auth.users SET email = 'outra@example.com', email_normalized = 'outra@example.com' \
+         WHERE id = $1",
+    )
+    .bind(bia.user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE auth.notices SET next_attempt_at = now()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    emails.refuse(false);
+    let told = sent().await;
+    let mut expected = [ana.email, bia.email, caio.email];
+    expected.sort_unstable();
+    assert_eq!(
+        told.iter().map(|(to, _)| to.as_str()).collect::<Vec<_>>(),
+        expected
+    );
+    for (to, text) in &told {
+        let page = if to == bia.email {
+            "seguranca"
+        } else {
+            "membros"
+        };
+        assert!(
+            text.contains(&format!("/configuracoes/{page}/saidas/{departure}")),
+            "{text}"
+        );
+        assert!(
+            !text.contains("Reservado") && !text.contains("cliente"),
+            "{text}"
+        );
+    }
+
+    let of_leaver = preview(&router, &of_ana, &format!("?member_id={caio_id}")).await;
+    let removes = body(Some(caio_id), version(&of_leaver), PASSWORD, None);
+    started(&router, &of_ana, removes).await;
+    let told = sent().await;
+    let of_the_second: Vec<_> = told
+        .iter()
+        .filter(|(_, text)| text.contains("terminou em"))
+        .collect();
+    assert_eq!(of_the_second.len(), 1, "who confirmed is not told");
+    assert_eq!((told.len(), of_the_second[0].0.as_str()), (4, caio.email));
 }

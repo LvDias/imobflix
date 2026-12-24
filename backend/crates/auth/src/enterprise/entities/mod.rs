@@ -23,7 +23,7 @@ pub use marketing_consent::{MARKETING_CONSENT_VERSION, MarketingConsent};
 
 pub use invitation::{INVITATION_LIFETIME, Invitation, InvitationData};
 pub use member::{Member, MemberData};
-pub use notice::{Notice, NoticeKind};
+pub use notice::{EndedMembership, Notice, NoticeKind};
 pub use password_recovery::PasswordRecovery;
 pub use person_event::{PersonEvent, PersonEventKind};
 pub use profile::{Profile, ProfileData, Registration, StoredFile};

@@ -8,6 +8,15 @@ use crate::enterprise::entities::Notice;
 pub struct ClaimedNotice {
     pub notice: Notice,
     pub attempts: i32,
+    /// Of now, when the notice is about a departure.
+    pub names: Option<DepartureNames>,
+}
+
+#[derive(Clone)]
+pub struct DepartureNames {
+    pub agency: String,
+    pub who_left: String,
+    pub who_ended_it: String,
 }
 
 #[async_trait]
