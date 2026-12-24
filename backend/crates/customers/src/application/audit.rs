@@ -5,7 +5,7 @@ use shared_kernel::{
 use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
-use crate::application::repositories::traits::{Erased, LabelTarget, RequestStep};
+use crate::application::repositories::traits::{ArrivalStep, Erased, LabelTarget, RequestStep};
 use crate::application::repositories::traits::{ErasureChange, SettledErasure};
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityTarget, ChecklistItem, Contact, ContactData,
@@ -76,6 +76,34 @@ pub fn contact_departed(
         changes,
     )
     .into_event(actor.workspace_id())
+}
+
+/// Nobody signed in did it, and it says nothing of the account they came from.
+pub fn contact_arrived(
+    workspace_id: Uuid,
+    contact_id: Uuid,
+    fields: &[&str],
+    document_ids: &[Uuid],
+    deal_ids: &[Uuid],
+) -> Result<OutboxEvent, UseCaseError> {
+    let actor = Actor::new(Uuid::nil(), workspace_id, Vec::new(), Channel::System);
+    let changes = AuditChanges::new()
+        .value("arrival", true)
+        .value("fields", json!(fields))
+        .value("document_ids", json!(document_ids))
+        .value("deal_ids", json!(deal_ids));
+    AuditEntry::new(&actor, AuditAction::Created, "contact", contact_id, changes)
+        .into_event(workspace_id)
+}
+
+pub fn arrival_marked(
+    actor: &Actor,
+    contact_id: Uuid,
+    step: ArrivalStep,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new().value(step.as_str(), true);
+    AuditEntry::new(actor, AuditAction::Updated, "contact", contact_id, changes)
+        .into_event(actor.workspace_id())
 }
 
 pub fn deal_left_by(

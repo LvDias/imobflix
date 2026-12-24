@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { SearchX, SlidersHorizontal, UserRoundPlus, Users } from "lucide-react";
+import { PackageOpen, SearchX, SlidersHorizontal, UserRoundPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createParser, parseAsInteger, parseAsStringLiteral, useQueryStates } from "nuqs";
@@ -44,6 +44,7 @@ const address = {
     serialize: String,
   }),
   origem: parseAsOption(sourceLabels),
+  chegada: parseAsStringLiteral(["pendentes"]),
   pagina: parseAsInteger.withDefault(1),
   novo: parseAsStringLiteral(["1"]),
 };
@@ -56,7 +57,7 @@ function toIdentity(text: string): IdentityQuery | undefined {
 
 export function ContactsPage() {
   const router = useRouter();
-  const [{ busca, perfil, etiqueta, origem, pagina, novo }, setAddress] = useQueryStates(address);
+  const [{ busca, perfil, etiqueta, origem, chegada, pagina, novo }, setAddress] = useQueryStates(address);
   const [hiddenSearch, setHiddenSearch] = useState("");
   const [filtering, setFiltering] = useState(false);
   const canSeeDocuments = useCanSeeDocuments();
@@ -84,15 +85,20 @@ export function ContactsPage() {
       profile: perfil ?? undefined,
       label_id: label ?? undefined,
       source: origem ?? undefined,
+      arrival: chegada ? "pending" : undefined,
     },
     identity,
     page,
     keepInMemory: !hiddenSearch,
     enabled: !refused,
   });
-  const chosen = [perfil, label, origem].filter(Boolean).length;
+  const chosen = [perfil, label, origem, chegada].filter(Boolean).length;
   const filtered = search !== "" || chosen > 0;
   const total = query.data?.meta.total;
+  // The empty list of the other filters says nothing about these.
+  const awaited = query.isPlaceholderData && total === 0;
+  const onlyArrived = chegada !== null && chosen === 1 && !search;
+  const allChecked = "Você já avisou e conferiu todos.";
   const totalPages = Math.max(1, Math.ceil((total ?? 0) / contactsPerPage));
 
   function applySearch(text: string) {
@@ -103,7 +109,7 @@ export function ContactsPage() {
 
   function clear() {
     setHiddenSearch("");
-    void setAddress({ busca: null, perfil: null, etiqueta: null, origem: null, pagina: null });
+    void setAddress({ busca: null, perfil: null, etiqueta: null, origem: null, chegada: null, pagina: null });
     searchRef.current?.focus();
   }
 
@@ -241,13 +247,31 @@ export function ContactsPage() {
           {identity && !refused && chosen > 0 && "A busca por CPF ou CNPJ não usa os filtros."}
         </p>
       </div>
+      {chegada && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <p className="text-sm font-semibold">Clientes que chegaram</p>
+          <Button
+            variant="outline"
+            className="h-11 md:h-9"
+            onClick={() => {
+              void setAddress({ chegada: null, pagina: null });
+              // This button goes away.
+              searchRef.current?.focus();
+            }}
+          >
+            Ver todos os clientes
+          </Button>
+        </div>
+      )}
       <ResultMessage
-        scope={`${search} ${perfil} ${label} ${origem}`}
+        scope={`${search} ${perfil} ${label} ${origem} ${chegada}`}
         text={
           total === undefined || query.isPlaceholderData || refused || filtering
             ? undefined
             : total === 0
-              ? "Nenhum cliente encontrado."
+              ? onlyArrived
+                ? allChecked
+                : "Nenhum cliente encontrado."
               : `${total} ${total === 1 ? "cliente encontrado" : "clientes encontrados"}.`
         }
       />
@@ -277,8 +301,8 @@ export function ContactsPage() {
               Não foi possível atualizar seus clientes.
             </LoadFailure>
           )}
-          {query.isPending && <LoadingRows rows={10} />}
-          {query.data && total === 0 && !filtered && (
+          {(query.isPending || awaited) && <LoadingRows rows={10} />}
+          {query.data && total === 0 && !awaited && !filtered && (
             <EmptyState
               icon={Users}
               title="Nenhum cliente ainda"
@@ -290,7 +314,8 @@ export function ContactsPage() {
               }
             />
           )}
-          {query.data && total === 0 && filtered && (
+          {query.data && total === 0 && !awaited && onlyArrived && <EmptyState icon={PackageOpen} title={allChecked} />}
+          {query.data && total === 0 && !awaited && filtered && !onlyArrived && (
             <EmptyState
               icon={SearchX}
               title="Nada encontrado com estes filtros"
@@ -319,7 +344,11 @@ export function ContactsPage() {
               aria-busy={query.isPlaceholderData}
               className={cn("space-y-4 transition-opacity duration-150", query.isPlaceholderData && "opacity-60")}
             >
-              <ContactList contacts={query.data.data} caption={`Clientes, página ${page} de ${totalPages}`} />
+              <ContactList
+                contacts={query.data.data}
+                caption={`Clientes, página ${page} de ${totalPages}`}
+                arrived={Boolean(chegada) && !identity && !query.isPlaceholderData}
+              />
               {total > contactsPerPage && (
                 <Pagination page={page} totalPages={totalPages} total={total} onPageChange={goTo} />
               )}
@@ -372,7 +401,7 @@ export function ContactsPage() {
             variant="outline"
             className="h-11"
             onClick={() => {
-              void setAddress({ perfil: null, etiqueta: null, origem: null, pagina: null });
+              void setAddress({ perfil: null, etiqueta: null, origem: null, chegada: null, pagina: null });
               setFiltering(false);
             }}
           >

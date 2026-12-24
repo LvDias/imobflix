@@ -98,6 +98,35 @@ VALUES (id('a', 1), id('x', 1), id('c', 10), id('b', 2)), (id('a', 1), id('x', 1
 INSERT INTO customers.departure_deals (workspace_id, departure_id, deal_id, status, was_seen, held_by_proposal, held_by_documentation, held_until)
 VALUES (id('a', 1), id('x', 1), id('d', 6), 'left', true, false, false, NULL), (id('a', 1), id('x', 1), id('d', 7), 'held', true, true, false, current_date + 90),
        (id('a', 1), id('x', 1), id('d', 8), 'left', true, false, false, NULL);
+INSERT INTO customers.follow_ups (id, workspace_id, contact_id, action, due_on, created_at, updated_at)
+VALUES (id('w', 3), id('a', 1), id('c', 10), 'new', current_date, now(), now());
+INSERT INTO customers.departure_follow_ups (workspace_id, departure_id, follow_up_id)
+VALUES (id('a', 1), id('x', 1), id('w', 2)), (id('a', 1), id('x', 1), id('w', 3));
+INSERT INTO customers.departure_packages (id, workspace_id, departure_id, contact_id, content, checked_at)
+VALUES (id('p', 1), id('a', 1), id('x', 1), id('c', 10), '\x01', now()), (id('p', 2), id('a', 1), id('x', 1), id('c', 12), '\x02', now());
+INSERT INTO customers.departure_package_files (id, workspace_id, package_id, document_id, details, storage_key, sha256)
+VALUES (id('q', 1), id('a', 1), id('p', 2), id('b', 3), '\x03', 'package-1', sha256('a'));
+INSERT INTO customers.departure_package_fields (workspace_id, package_id, block, value) VALUES (id('a', 1), id('p', 2), 'name', '\x04');
+INSERT INTO customers.departure_package_deals (workspace_id, departure_id, deal_id, content) VALUES (id('a', 1), id('x', 1), id('d', 8), '\x05');
+UPDATE customers.departures SET told_at = now() WHERE id = id('x', 1);
+UPDATE customers.departure_packages SET told_days = 7, warned_on = current_date, documents_erased_on = current_date, erased_blocks = '{document,files}'
+ WHERE id = id('p', 1);
+INSERT INTO customers.departure_wait_emails (id, user_id, day, attempts, next_attempt_at, sent_at)
+VALUES (id('we', 1), id('u', 3), current_date, 1, now(), now());
+-- Five arrived in the individual account: one is there, one was erased there, one was removed there, and
+-- two were merged there, into the erased one and into the one who is there.
+INSERT INTO customers.departure_contacts (workspace_id, departure_id, contact_id, left_at) VALUES (id('a', 1), id('x', 1), id('c', 9), now());
+INSERT INTO customers.departure_fields (workspace_id, departure_id, contact_id, block, changed_on, value)
+VALUES (id('a', 1), id('x', 1), id('c', 9), 'whatsapp', current_date, '\x07');
+INSERT INTO customers.departure_packages (id, workspace_id, departure_id, contact_id, checked_at, arrived_at)
+SELECT id('p', n), id('a', 1), id('x', 1), id('c', (ARRAY[9, 5, 8, 4, 6])[n - 2]), now(), now() FROM generate_series(3, 7) n;
+INSERT INTO customers.contacts (id, workspace_id, contact_type, name, whatsapp, profiles, first_contact_on, legal_basis, version, created_at, updated_at, anonymized_at, deleted_at, merged_into_id)
+SELECT id('c', n + 20), id('a', 2), 'person', 'Cliente', '', '{}', current_date, 'pre_contract', 1, now(), now(),
+       CASE WHEN n = 4 THEN now() END, CASE WHEN n > 3 THEN now() END, CASE n WHEN 6 THEN id('c', 24) WHEN 7 THEN id('c', 23) END FROM generate_series(3, 7) n;
+INSERT INTO customers.arrivals (workspace_id, contact_id, package_id, arrived_at, changes, missing_files, files_may_name_others)
+SELECT id('a', 2), id('c', n + 20), id('p', n), now(), '{}', '{}', false FROM generate_series(3, 7) n;
+INSERT INTO customers.departure_package_deals (workspace_id, departure_id, deal_id, content, arrived_as)
+VALUES (id('a', 1), id('x', 1), id('d', 6), NULL, gen_random_uuid()), (id('a', 1), id('x', 1), id('d', 7), '\x06', gen_random_uuid());
 
 DELETE FROM finance.book_access;
 INSERT INTO finance.book_access (workspace_id, book_id, member_id) VALUES (id('a', 1), id('o', 1), id('m', 2));

@@ -150,6 +150,37 @@ WHERE document IS NOT NULL AND deleted_at IS NULL GROUP BY 1, 2 HAVING count(*) 
 
 With a row there, keep the new indexes or restore the backup made before the deploy. Never delete contacts to make the old index fit.
 
+## The arrival in the individual account
+
+`usecases/departure::ArriveUseCase` delivers each package. Nothing starts it yet.
+
+- **Whole or not at all, and once.** The files are copied and compared first; the customer, the deals, the history and the end of the package are one transaction, which locks the package. Who has no individual account goes on waiting. The account comes from `MemberDirectory::individual_account_of`, never from a request.
+- **The CPF or CNPJ does not repeat.** When the account already has it, the customer arrives without it, and `arrivals.repeated_document_of` says where it is. A removed or merged record does not count.
+- **A deal arrives with the first of its customers,** in the stage of the same name or in Novo, and the others join it (`departure_package_deals.arrived_as`). What names a person arrives with them. A lost one stays lost, without a reason when the reason did not go.
+- **The author is the broker or nobody,** and no `deal.closed` nor new lead goes out. The audit in the destination has the `system` channel and never says which account they came from.
+- **Known limit:** a deal the broker removed before the second customer arrives stays removed, and that customer joins it there. In the same way, a deal emptied because its only customer was erased stays empty.
+
+### The card of who arrived
+
+- `GET /contacts/{id}/arrival` answers `data: null` for who did not arrive from an agency. It never says which agency: other people of the account read it.
+- It is pending until "Já avisei" (`POST .../arrival/told`) and "Já conferi" (`POST .../arrival/reviewed`). The first time of each stays. `GET /contacts?arrival=pending` lists them, and its `meta.total` is the number in Início.
+- The Imobflix sends nothing to the customer, and the agency does not see whether they were told.
+- Who has the same CPF or CNPJ is only for who has `customer:document`. The others read `may_be_repeated`, as for the same WhatsApp or e-mail. The names of the missing files too: the others read `missing_files_count`.
+- `changes` has only the block and the day: the value on the page is already the one of the broker. A document that did not arrive is not there.
+- The missing file, without its name, and the erased documents are also in the history, without an author.
+
+## Who waits without an individual account
+
+`usecases/departure::WaitForAccountsUseCase` tells the person and, at the end, erases the documents of the package. The numbers are in `enterprise/entities/waiting_term.rs`. Nothing starts it: `DEPARTURE_WAIT_TERM_ENABLED` is refused while the erasure of the originals (criterion 74) does not exist.
+
+- **90 days for each customer,** in days of São Paulo, from the day they left the agency. On day 90 they arrive whole; the documents go on day 91.
+- **The e-mail of the departure** goes out with it, on every departure, and has no switch and no term (`TellWhoLeftUseCase`). It counts every customer who waits, also without documents. Who was held and leaves later makes it go out again, with the new count. When the term is turned on, this e-mail must also say the date.
+- **Notices of the term** 30, 7 and 1 days before, one e-mail a day for each person, with the nearest date and how many customers have it. One with another date is told on another day. No name of a customer or of the agency.
+- **At least 7 days from the warning,** also for who already waited when this is turned on: the date in the e-mail is then 7 days ahead, not the past one.
+- **When the warning is refused,** the operation gets an e-mail (`ALERT_EMAIL`), the first time and on every day of the warning. The documents go at most on day 120, after 3 days of trying. A day counts only when that alert went out: it proves that the provider was working. Without it the limit moves one day.
+- **It never runs for who owns an individual account,** also when the arrival keeps failing. That is read again with the package locked.
+- **What goes:** the lines of `departure_package_fields` but name, WhatsApp and e-mail, all of `departure_package_files`, and the same lines of `departure_fields` and `departure_files`, so that a copy made again does not bring them. A file without a customer named passes to another customer of the same departure who still waits and has it in their list, the last one who left, and is erased with them. Known limit: with several customers of the same deal who have no document of their own, each passage adds about 8 days. `documents_erased_on` and `erased_blocks` are the record, without values. Nothing is written to the audit of the agency, which would tell who has no account. `arrivals.documents_erased_on` is what the page of a later arrival shows.
+
 ## The preview of a departure
 
 `GET /departure-preview` and its two customer routes only read. Removing someone from an agency is still refused.

@@ -63,10 +63,13 @@ No code yet. **Answered by Luan, relayed to the Maestro:**
   - It waits for the e-mail of 7 days before to be accepted by the provider, up to day 120. That limit does not run while the sending fails for everyone. The date is also shown on the departure page and on entering Imobflix.
   - The key only turns on together with the one that erases the original (criterion 74), or the documents would stay hidden in the agency.
   - Turning it on erases nothing at once. The backups keep the documents until they expire.
+  - Assumed by the backend, to be confirmed by the security review: the e-mail counts as failing for this person alone only on a day when the alert to the operation went out, so a provider that is down never costs anybody the documents. For who already waited when it is turned on, the limit is 30 days after the date that the warning would have.
+  - Nothing goes to the audit of the agency, which would tell it who has no account. The record is on the package.
 
 From the security review:
 
 - **Known limit, accepted by the security review** [to confirm with the lawyer]: In a deal that stays, what the team wrote stays as it was: notes, calls, visits and proposals, the text of a follow-up, the description, the checklist, and a file with no customer named. It may mention a customer who left. Nobody can tell which text does, so nothing is hidden. The agency can edit or remove it.
+- **Known limit, accepted by the security review** [to confirm with the lawyer]: a note already copied may still name someone erased afterwards, as in the deal that stays in the agency. The files without a customer named are taken out of the package.
 - **After the departure, a customer the broker had removed is exported only for a registered request of the person concerned,** with the reason, the current password and the written request attached, because nobody is left to contest it. It counts in the limits, is audited, and the broker is told at once. [confirmar] the document (art. 18, § 3). Anonymizing it is direct, within the 5 years of closed deals. With the broker active nothing changes.
 - **Erasing the original depends only on the checked package,** never on the arrival: the date would show who has no account.
 - **During a hold the protections of criterion 36 stay,** although the membership has ended. A new request to change who brought the customer is refused, because nobody in the account can answer it.

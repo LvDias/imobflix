@@ -20,6 +20,12 @@ const DECIDED: &[Decided] = &[
         stays: "author_id contact_id created_at deal_id deleted_at id updated_at version workspace_id",
     },
     Decided {
+        table: "arrivals",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "arrived_at changes contact_id documents_erased_on files_may_name_others missing_files package_id repeated_document_of reviewed_at told_at workspace_id",
+    },
+    Decided {
         table: "contact_data_facts",
         goes: "",
         goes_on_a_condition: "kept_value",
@@ -98,10 +104,47 @@ const DECIDED: &[Decided] = &[
         stays: "contact_id departure_id document_id workspace_id",
     },
     Decided {
+        table: "departure_follow_ups",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "departure_id follow_up_id workspace_id",
+    },
+    // The copy itself, on the way.
+    Decided {
+        table: "departure_package_deals",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "arrived_as content deal_id departure_id workspace_id",
+    },
+    Decided {
+        table: "departure_package_fields",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "block changed_on package_id value workspace_id",
+    },
+    Decided {
+        table: "departure_package_files",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "details document_id id package_id sha256 storage_key workspace_id",
+    },
+    Decided {
+        table: "departure_packages",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "arrived_at checked_at contact_id content departure_id documents_erased_on erased_at erased_blocks id refused_since told_days warned_on workspace_id",
+    },
+    Decided {
+        table: "departure_wait_emails",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "attempts day id next_attempt_at provider_worked sent_at user_id",
+    },
+    Decided {
         table: "departures",
         goes: "",
         goes_on_a_condition: "",
-        stays: "ended_by_member_id hold_days id left_at member_id user_id workspace_id",
+        stays: "ended_by_member_id hold_days id left_at member_id next_tell_at tell_attempts told_at user_id workspace_id",
     },
     // What the agency answered about its own 5 years, and who answered.
     Decided {

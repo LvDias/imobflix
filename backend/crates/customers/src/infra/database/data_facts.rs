@@ -31,7 +31,7 @@ pub fn encrypted(
     encryption.encrypt(&context(contact_id, block), &value.to_string())
 }
 
-fn decrypted(
+pub fn decrypted(
     encryption: &Encryption,
     contact_id: Uuid,
     block: DataBlock,

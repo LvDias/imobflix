@@ -7,7 +7,8 @@ use uuid::Uuid;
 
 use super::stored;
 use crate::enterprise::entities::{
-    Activity, ActivityContent, ActivityData, ActivityTarget, HistoryChange, RequestStatus,
+    Activity, ActivityContent, ActivityData, ActivityTarget, EntryFate, HistoryChange,
+    RequestStatus,
 };
 use crate::enterprise::value_objects::{LossReason, Ownership, PartyRole, RecordKind, StageKind};
 
@@ -172,7 +173,7 @@ impl<'a> From<&'a ActivityContent> for Columns<'a> {
             HistoryChange::DealLost { reason, text } => Self {
                 kind: "deal_lost",
                 body: text.as_deref(),
-                details: Some(Details::Reason {
+                details: reason.map(|reason| Details::Reason {
                     reason: reason.as_str().into(),
                 }),
                 ..base
@@ -241,6 +242,50 @@ impl<'a> From<&'a ActivityContent> for Columns<'a> {
                 ..base
             },
         }
+    }
+}
+
+/// An entry of the history as it goes with a broker who leaves.
+#[derive(Serialize, Deserialize)]
+pub struct PackagedEntry {
+    kind: String,
+    occurred_at: OffsetDateTime,
+    is_by_the_broker: bool,
+    contact_id: Option<Uuid>,
+    body: Option<String>,
+    amount_cents: Option<i64>,
+    details: Option<Details>,
+}
+
+impl PackagedEntry {
+    /// Of an entry that does not stay.
+    pub fn new(data: &ActivityData, fate: EntryFate, is_by_the_broker: bool) -> Self {
+        let columns = Columns::from(&data.content);
+        let is_whole = fate != EntryFate::OnlyKindAndDate;
+        Self {
+            kind: columns.kind.into(),
+            occurred_at: data.occurred_at,
+            is_by_the_broker,
+            contact_id: columns.contact_id,
+            body: columns
+                .body
+                .filter(|_| fate == EntryFate::Goes)
+                .map(str::to_string),
+            amount_cents: columns.amount_cents.filter(|_| is_whole),
+            details: columns.details.filter(|_| is_whole),
+        }
+    }
+
+    pub fn is_loss(&self) -> bool {
+        self.kind == "deal_lost"
+    }
+
+    pub fn has_details(&self) -> bool {
+        self.details.is_some()
+    }
+
+    pub fn contact_id(&self) -> Option<Uuid> {
+        self.contact_id
     }
 }
 
@@ -324,8 +369,12 @@ fn content(row: &ActivityRow) -> Option<ActivityContent> {
             sale_value_cents: row.amount_cents?,
         },
         ("deal_lost", Some(Details::Reason { reason })) => HistoryChange::DealLost {
-            reason: LossReason::parse(reason)?,
+            reason: Some(LossReason::parse(reason)?),
             text: row.body.clone(),
+        },
+        ("deal_lost", None) => HistoryChange::DealLost {
+            reason: None,
+            text: None,
         },
         ("deal_reopened", None) => HistoryChange::DealReopened {
             reason: row.body.clone(),
@@ -400,6 +449,34 @@ pub async fn insert(conn: &mut PgConnection, activity: &Activity) -> Result<(), 
     .bind(columns.details.map(Json))
     .bind(data.occurred_at)
     .bind(activity.version())
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Only the broker is named as author: the others are not of this account.
+pub async fn insert_packaged(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    [contact_id, deal_id]: [Option<Uuid>; 2],
+    broker: Uuid,
+    entry: &PackagedEntry,
+) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "INSERT INTO customers.activities (id, workspace_id, contact_id, deal_id, author_id, kind, body, \
+         amount_cents, details, occurred_at, version, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 1, now(), now())",
+    )
+    .bind(Uuid::now_v7())
+    .bind(workspace_id)
+    .bind(contact_id)
+    .bind(deal_id)
+    .bind(entry.is_by_the_broker.then_some(broker))
+    .bind(&entry.kind)
+    .bind(&entry.body)
+    .bind(entry.amount_cents)
+    .bind(entry.details.as_ref().map(Json))
+    .bind(entry.occurred_at)
     .execute(conn)
     .await?;
     Ok(())
@@ -486,8 +563,12 @@ mod tests {
                 sale_value_cents: 35_000_000,
             },
             HistoryChange::DealLost {
-                reason: LossReason::Other,
+                reason: Some(LossReason::Other),
                 text: Some("Mudou de cidade".into()),
+            },
+            HistoryChange::DealLost {
+                reason: None,
+                text: None,
             },
             HistoryChange::DealReopened {
                 reason: Some("Voltou".into()),

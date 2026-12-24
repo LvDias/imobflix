@@ -11,7 +11,7 @@ export type ContactSummary = Schemas["ContactSummaryDto"];
 export type NewContact = Schemas["RegisterContactBody"];
 export type ContactChange = Omit<Schemas["UpdateContactBody"], "version">;
 export type IdentityQuery = { document: string } | { document_or_whatsapp: string };
-export type ContactFilters = Pick<ListQuery, "text" | "profile" | "label_id" | "source">;
+export type ContactFilters = Pick<ListQuery, "text" | "profile" | "label_id" | "source" | "arrival">;
 
 export const contactsPerPage = 20;
 const contactsKey = ["customers", "contacts"];

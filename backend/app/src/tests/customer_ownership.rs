@@ -225,6 +225,24 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
         ("GET", c, at(c, contact), none.clone()),
         (
             "GET",
+            "/api/contacts/{id}/arrival",
+            at("/api/contacts/{id}/arrival", contact),
+            none.clone(),
+        ),
+        (
+            "POST",
+            "/api/contacts/{id}/arrival/told",
+            at("/api/contacts/{id}/arrival/told", contact),
+            none.clone(),
+        ),
+        (
+            "POST",
+            "/api/contacts/{id}/arrival/reviewed",
+            at("/api/contacts/{id}/arrival/reviewed", contact),
+            none.clone(),
+        ),
+        (
+            "GET",
             "/api/departure-preview/customers/{id}",
             at("/api/departure-preview/customers/{id}", contact),
             none.clone(),

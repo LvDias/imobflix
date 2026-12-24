@@ -91,6 +91,14 @@ impl MemberDirectory for InMemoryMemberDirectory {
     async fn accepted_hold_days(&self, _: Uuid, _: Uuid) -> Result<Option<i64>, UseCaseError> {
         Ok(Some(90))
     }
+
+    async fn individual_account_of(&self, user_id: Uuid) -> Result<Option<Uuid>, UseCaseError> {
+        let mut members = self.members.iter();
+        let own = members.find(|(_, member)| {
+            member.user_id == user_id && member.is_owner && !member.is_in_agency
+        });
+        Ok(own.map(|(workspace_id, _)| *workspace_id))
+    }
 }
 
 #[tokio::test]

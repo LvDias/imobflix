@@ -4,16 +4,23 @@ use std::time::Duration;
 use shared_kernel::clock;
 use tokio::time::sleep;
 
-use crate::application::ports::OwnerNoticeMailer;
+use crate::application::ports::{OwnerNoticeMailer, WaitingMailer};
 use crate::application::usecases::contact_document::clean_up::CleanUpContactDocumentsUseCase;
+use crate::application::usecases::departure::arrive::ArriveUseCase;
+use crate::application::usecases::departure::clean_up::CleanUpPackagesUseCase;
+use crate::application::usecases::departure::copy::CopyDeparturesUseCase;
+use crate::application::usecases::departure::tell::TellWhoLeftUseCase;
+use crate::application::usecases::departure::wait::WaitForAccountsUseCase;
 use crate::application::usecases::erasure::send_emails::SendErasureEmailsUseCase;
 use crate::application::usecases::erasure::settle::SettleErasuresUseCase;
 use crate::application::usecases::owner_notice::send_emails::SendOwnerNoticeEmailsUseCase;
 use crate::application::usecases::privacy::erase_kept_values::EraseKeptValuesUseCase;
 use crate::context::CustomersContext;
 use crate::infra::database::{
-    PostgresContactDocumentRepository, PostgresErasureRequestRepository,
-    PostgresOwnerNoticeRepository, PostgresPrivacyRepository,
+    PostgresArrivalRepository, PostgresContactDocumentRepository,
+    PostgresDepartureNoticeRepository, PostgresDeparturePackageRepository,
+    PostgresErasureRequestRepository, PostgresOwnerNoticeRepository, PostgresPrivacyRepository,
+    PostgresWaitingTermRepository,
 };
 
 const EMAIL_INTERVAL: Duration = Duration::from_secs(300);
@@ -61,6 +68,68 @@ pub fn erasures(context: &CustomersContext) -> SettleErasuresUseCase {
     }
 }
 
+/// Nothing starts this one and the next three: nobody leaves an agency yet.
+pub fn departure_copies(context: &CustomersContext) -> CopyDeparturesUseCase {
+    CopyDeparturesUseCase {
+        packages: packages(context),
+        storage: context.storage.clone(),
+    }
+}
+
+pub fn departure_arrivals(context: &CustomersContext) -> ArriveUseCase {
+    ArriveUseCase {
+        arrivals: Arc::new(PostgresArrivalRepository::new(
+            context.pool.clone(),
+            context.encryption.clone(),
+        )),
+        members: context.members.clone(),
+        storage: context.storage.clone(),
+    }
+}
+
+/// Starts with the route of the departure.
+pub fn departure_notices(
+    context: &CustomersContext,
+    mailer: Arc<dyn WaitingMailer>,
+) -> TellWhoLeftUseCase {
+    TellWhoLeftUseCase {
+        departures: Arc::new(PostgresDepartureNoticeRepository::new(context.pool.clone())),
+        members: context.members.clone(),
+        mailer,
+    }
+}
+
+/// Starts only together with the erasure of the original (criterion 74), which does not exist yet.
+pub fn departure_waits(
+    context: &CustomersContext,
+    mailer: Arc<dyn WaitingMailer>,
+) -> WaitForAccountsUseCase {
+    WaitForAccountsUseCase {
+        packages: Arc::new(PostgresWaitingTermRepository::new(
+            context.pool.clone(),
+            context.managers.clone(),
+        )),
+        members: context.members.clone(),
+        mailer,
+        storage: context.storage.clone(),
+    }
+}
+
+/// Runs even while nothing is copied: a file may be left from before that was turned off.
+pub fn departure_leftovers(context: &CustomersContext) -> CleanUpPackagesUseCase {
+    CleanUpPackagesUseCase {
+        packages: packages(context),
+        storage: context.storage.clone(),
+    }
+}
+
+fn packages(context: &CustomersContext) -> Arc<PostgresDeparturePackageRepository> {
+    Arc::new(PostgresDeparturePackageRepository::new(
+        context.pool.clone(),
+        context.encryption.clone(),
+    ))
+}
+
 pub async fn apply_erasures(context: CustomersContext) {
     let erasures = erasures(&context);
     loop {
@@ -72,6 +141,7 @@ pub async fn apply_erasures(context: CustomersContext) {
 }
 
 pub async fn clean_up(context: CustomersContext) {
+    let leftovers = departure_leftovers(&context);
     let kept_values = EraseKeptValuesUseCase::new(Arc::new(PostgresPrivacyRepository::new(
         context.pool.clone(),
         context.encryption,
@@ -83,6 +153,9 @@ pub async fn clean_up(context: CustomersContext) {
     loop {
         if let Err(error) = cleanup.handle().await {
             tracing::error!(%error, "contact documents were not cleaned, will run again");
+        }
+        if let Err(error) = leftovers.handle(clock::now()).await {
+            tracing::error!(%error, "files of departures were not cleaned, will run again");
         }
         if let Err(error) = kept_values.handle().await {
             tracing::error!(%error, "kept values were not erased, will run again");

@@ -452,6 +452,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contacts/{id}/arrival": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getArrival"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{id}/arrival/reviewed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["markArrivalReviewed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{id}/arrival/told": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["markArrivalTold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts/{id}/assignee": {
         parameters: {
             query?: never;
@@ -3234,6 +3282,36 @@ export interface components {
         };
         /** @enum {string} */
         AnswerSubjectDto: "contacts" | "deals" | "follow_ups" | "finance" | "charges" | "budgets";
+        /** @description The agency changed the block on this day. The customer has the value of the broker */
+        ArrivalChangeDto: {
+            block: components["schemas"]["DataBlockDto"];
+            /** Format: date */
+            changed_on: string;
+        };
+        /** @description A customer who came with the broker from an agency, which is never named. It is pending until told_at and reviewed_at are both there */
+        ArrivalDto: {
+            /** Format: date-time */
+            arrived_at: string;
+            changes: components["schemas"]["ArrivalChangeDto"][];
+            /**
+             * Format: date
+             * @description The documents were erased because there was no individual account until this day.
+             */
+            documents_waited_until: string | null;
+            files_may_name_others: boolean;
+            may_be_repeated: boolean;
+            /** @description The names. Empty without customer:document, even when missing_files_count is not zero. */
+            missing_files: string[];
+            missing_files_count: number;
+            /** Format: date-time */
+            reviewed_at: string | null;
+            same_document_as: components["schemas"]["SameDocumentDto"] | null;
+            /** Format: date-time */
+            told_at: string | null;
+        };
+        ArrivalResponse: {
+            data: components["schemas"]["ArrivalDto"] | null;
+        };
         AskAssistantBody: {
             /**
              * Format: uuid
@@ -6397,6 +6475,11 @@ export interface components {
              */
             text_version: number;
         };
+        SameDocumentDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         SavedDealDto: {
             /** Format: uuid */
             id: string;
@@ -6768,7 +6851,7 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "deal_lost";
-            reason: components["schemas"]["LossReasonDto"];
+            reason?: components["schemas"]["LossReasonDto"] | null;
             text?: string | null;
         } | {
             /** @enum {string} */
@@ -8730,6 +8813,7 @@ export interface operations {
                 profile?: components["schemas"]["ContactProfileDto"];
                 label_id?: string;
                 source?: components["schemas"]["LeadSourceDto"];
+                arrival?: "pending";
             };
             header?: never;
             path?: never;
@@ -8737,7 +8821,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description By name. text looks at name, WhatsApp and e-mail; source at the contact and its leads. A CPF or CNPJ goes to searchContacts */
+            /** @description By name. text looks at name, WhatsApp and e-mail; source at the contact and its leads; arrival=pending, who came with the broker from an agency and is not told and checked yet. A CPF or CNPJ goes to searchContacts */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9369,6 +9453,149 @@ export interface operations {
             };
             /** @description Field name: it is not the name of the contact */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getArrival: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description data is null when the contact did not arrive from an agency */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArrivalResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No customer:read */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, or not visible to this person */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    markArrivalReviewed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The broker checked the rest. The first time stays */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No customer:write */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, not visible to this person, or did not arrive from an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    markArrivalTold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The broker told the customer who has their data now. The first time stays */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No customer:write */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, not visible to this person, or did not arrive from an agency */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

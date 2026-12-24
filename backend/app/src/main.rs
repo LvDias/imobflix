@@ -24,6 +24,9 @@ mod spend_mailer;
 mod storage;
 mod terms_routes;
 mod uploads;
+// Nothing starts the notices of who waits yet.
+#[cfg(test)]
+mod waiting_mailer;
 
 use std::error::Error;
 use std::net::SocketAddr;

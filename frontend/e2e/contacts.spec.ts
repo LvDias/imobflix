@@ -48,6 +48,7 @@ const deal = {
   stage_id: "visita",
   value_cents: 35_000_000,
   updated_at: "2026-12-01T15:00:00Z",
+  customer: { contact_id: bia.id, name: longName },
   parties: [{ contact_id: bia.id, role: "buyer", name: longName, whatsapp: bia.whatsapp, is_main: true }],
 };
 
@@ -300,4 +301,90 @@ test("an error under a focused field stays clear of the sheet footer at 360x800"
   const lastLine = await sheet.locator(`[id="${ids.at(-1)}"]`).boundingBox();
   const footer = await sheet.getByRole("button", { name: "Cancelar" }).locator("..").boundingBox();
   expect((footer?.y ?? 0) - ((lastLine?.y ?? 0) + (lastLine?.height ?? 0))).toBeGreaterThanOrEqual(24);
+});
+
+const arrived = {
+  arrived_at: "2026-12-23T15:00:00Z",
+  told_at: null as string | null,
+  reviewed_at: null as string | null,
+  changes: [
+    { block: "name", changed_on: "2026-12-10" },
+    { block: "address", changed_on: "2026-12-11" },
+  ],
+  same_document_as: { id: "outra", name: "Outra Pessoa Inventada ".repeat(5).trim() },
+  may_be_repeated: true,
+  missing_files: [`${"contrato-assinado-".repeat(6)}.pdf`],
+  missing_files_count: 1,
+  documents_waited_until: "2026-12-20",
+  files_may_name_others: true,
+};
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`who arrived from an agency, from Início to the last step, at ${width}px ${colorScheme}`, async ({ page }) => {
+      await serve(page, { total: 1 });
+      let arrival = arrived;
+      await page.route("**/api/contacts/*/arrival", (route) => route.fulfill({ json: { data: arrival } }));
+      await page.route("**/api/contacts/*/arrival/*", (route) => {
+        const step = route.request().url().endsWith("told") ? "told_at" : "reviewed_at";
+        arrival = { ...arrival, [step]: "2026-12-24T15:00:00Z" };
+        return route.fulfill({ status: 204 });
+      });
+      await open(page, "/", width, colorScheme);
+      const block = region(page, "Clientes que chegaram (1)");
+      await expect(block).toBeVisible();
+      await expectAccessible(page, width);
+      await block.getByRole("link", { name: "Ver clientes" }).click();
+      await expect(page).toHaveURL(/\/clientes\?chegada=pendentes$/);
+      await expect(page.getByText("Chegou agora").filter({ visible: true })).toHaveCount(1);
+      await expectAccessible(page, width);
+      await page.getByRole("link", { name: longName }).click();
+
+      const card = region(page, "Este cliente chegou de uma imobiliária");
+      await expect(card.getByRole("link", { name: /^Escrever no WhatsApp/ })).toHaveAttribute(
+        "href",
+        /^https:\/\/wa\.me\/5562999990000\?text=Ol%C3%A1%2C%20Bia!/,
+      );
+      await expect(card.getByRole("button", { name: /^Unir com/ })).toBeVisible();
+      await expectAccessible(page, width);
+      await card.getByRole("button", { name: "Conferir a base legal" }).click();
+      await expect(page.getByRole("heading", { name: "Perfil e origem" })).toBeFocused();
+      await card.getByRole("button", { name: "Já avisei" }).click();
+      await expect(card.getByText("Avisado em 24/12/2026.")).toBeFocused();
+      await card.getByRole("button", { name: "Já conferi" }).click();
+      await expect(card.getByRole("heading")).toBeFocused();
+      await expect(card.getByRole("button")).toHaveCount(0);
+      await expectAccessible(page, width);
+      await page.getByRole("main").getByRole("link", { name: "Clientes", exact: true }).click();
+      await expect(page).toHaveURL(/\/clientes\?chegada=pendentes$/);
+    });
+  }
+}
+
+test("Conferir goes to the record on the screen, with another one opened before", async ({ page }) => {
+  await serve(page, { total: 2 });
+  const other = { ...bia, id: "cliente-1", name: "Cliente 1" };
+  await page.route("**/api/contacts/cliente-1", (route) => route.fulfill({ json: { data: other } }));
+  await page.route("**/api/contacts/*/arrival", (route) =>
+    route.fulfill({ json: { data: route.request().url().includes(bia.id) ? arrived : null } }),
+  );
+  await open(page, "/clientes", 1280);
+  await page.getByRole("link", { name: "Cliente 1", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Cliente 1" })).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: "Clientes", exact: true }).click();
+  await page.getByRole("link", { name: longName }).click();
+  const card = region(page, "Este cliente chegou de uma imobiliária");
+  await card.getByRole("button", { name: "Conferir a base legal" }).click();
+  await expect(page.getByRole("heading", { name: "Perfil e origem" })).toBeFocused();
+  await expect(page).toHaveURL(new RegExp(`${record}$`));
+  await page.goBack();
+  await expect(page).toHaveURL(/\/clientes$/);
+});
+
+test("the card of who arrived fits in 320px", async ({ page }) => {
+  await serve(page);
+  await page.route("**/api/contacts/*/arrival", (route) => route.fulfill({ json: { data: arrived } }));
+  await open(page, record, 320);
+  await expect(region(page, "Este cliente chegou de uma imobiliária")).toBeVisible();
+  await expectAccessible(page, 320);
 });

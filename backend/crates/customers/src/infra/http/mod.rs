@@ -1,4 +1,5 @@
 mod activity;
+mod arrival;
 mod checklist;
 mod closing;
 mod contact;
@@ -41,6 +42,7 @@ impl OpenApi for ApiDoc {
             .merge_from(owner_notice::ApiDoc::openapi())
             .merge_from(ownership::ApiDoc::openapi())
             .merge_from(departure::ApiDoc::openapi())
+            .merge_from(arrival::ApiDoc::openapi())
     }
 }
 
@@ -62,4 +64,5 @@ pub fn router(context: &CustomersContext) -> Router {
         .merge(owner_notice::router(context))
         .merge(ownership::router(context))
         .merge(departure::router(context))
+        .merge(arrival::router(context))
 }

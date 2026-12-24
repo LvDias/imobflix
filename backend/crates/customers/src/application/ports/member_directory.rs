@@ -25,6 +25,9 @@ pub trait MemberDirectory: Send + Sync {
         workspace_id: Uuid,
         member_id: Uuid,
     ) -> Result<Option<i64>, UseCaseError>;
+
+    /// The individual account this person owns, never one where they are only a member.
+    async fn individual_account_of(&self, user_id: Uuid) -> Result<Option<Uuid>, UseCaseError>;
 }
 
 /// Who hears about a request to erase, besides its broker.

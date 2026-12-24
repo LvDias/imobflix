@@ -327,6 +327,23 @@ pub async fn find_even_removed(
     find_where(conn, encryption, scope, id, STILL_STORED).await
 }
 
+/// No screen sees them any more, so no scope says who may.
+pub async fn find_who_left(
+    conn: &mut PgConnection,
+    encryption: &Encryption,
+    workspace_id: Uuid,
+    id: Uuid,
+) -> Result<Option<Contact>, UseCaseError> {
+    let sql = format!("{SELECT} AND id = $2 AND transferred_at IS NOT NULL AND {STILL_STORED}");
+    sqlx::query_as::<_, ContactRow>(sqlx::AssertSqlSafe(sql))
+        .bind(workspace_id)
+        .bind(id)
+        .fetch_optional(conn)
+        .await?
+        .map(|row| row.into_contact(encryption))
+        .transpose()
+}
+
 async fn find_where(
     conn: &mut PgConnection,
     encryption: &Encryption,

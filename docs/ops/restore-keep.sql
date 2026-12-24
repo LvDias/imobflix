@@ -38,6 +38,11 @@ DO $$ BEGIN
     IF to_regclass('customers.departures') IS NULL AND EXISTS (SELECT 1 FROM was_customers.departures) THEN
         RAISE EXCEPTION 'someone already left an agency: restore a version that has customers.departures';
     END IF;
+    IF to_regclass('customers.departure_packages') IS NULL AND to_regclass('was_customers.departure_packages') IS NOT NULL THEN
+        IF EXISTS (SELECT 1 FROM was_customers.departure_packages) THEN
+            RAISE EXCEPTION 'customers wait for a broker who left: restore a version that has customers.departure_packages';
+        END IF;
+    END IF;
 END $$;
 
 -- Copies every column of the rows that exist on both sides, except the ones listed.
@@ -263,6 +268,13 @@ DO $$ BEGIN
     IF to_regclass('customers.departures') IS NOT NULL THEN
         UPDATE customers.follow_ups t SET assignee_id = NULL
           FROM was_customers.follow_ups w WHERE w.id = t.id AND w.assignee_id IS NULL;
+        IF to_regclass('customers.departure_packages') IS NOT NULL THEN
+            DELETE FROM customers.departure_package_files;
+            DELETE FROM customers.departure_package_fields;
+            DELETE FROM customers.departure_package_deals;
+            DELETE FROM customers.departure_packages;
+            DELETE FROM customers.departure_follow_ups;
+        END IF;
         DELETE FROM customers.departure_files;
         DELETE FROM customers.departure_fields;
         DELETE FROM customers.departure_deals;
@@ -278,6 +290,34 @@ DO $$ BEGIN
           JOIN customers.contact_documents d ON d.id = w.document_id;
         INSERT INTO customers.departure_deals
         SELECT w.* FROM was_customers.departure_deals w JOIN customers.deals d ON d.id = w.deal_id;
+    END IF;
+END $$;
+CALL pg_temp.replace_rows('customers.departure_follow_ups', 'w.follow_up_id IN (SELECT id FROM customers.follow_ups)');
+-- Whole, also of a customer the backup does not have: the package does not depend on the original.
+CALL pg_temp.replace_rows('customers.departure_packages');
+CALL pg_temp.replace_rows('customers.departure_package_files');
+CALL pg_temp.replace_rows('customers.departure_package_fields');
+CALL pg_temp.replace_rows('customers.departure_package_deals');
+-- Whoever was told stays told, and the documents erased at the end of the term stay erased.
+CALL pg_temp.replace_rows('customers.departure_wait_emails');
+-- A customer who arrived after the backup is not in the individual account any more: the copy and the arrival
+-- run again, from the original in the agency. Not of who was erased or removed there: the empty package stays.
+DO $$ BEGIN
+    IF to_regclass('customers.arrivals') IS NOT NULL THEN
+        UPDATE customers.arrivals a SET missing_files = '{}'
+          FROM customers.contacts c WHERE c.id = a.contact_id AND c.anonymized_at IS NOT NULL;
+        IF to_regclass('was_customers.arrivals') IS NOT NULL THEN
+            DELETE FROM customers.departure_packages p WHERE p.arrived_at IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM customers.arrivals a WHERE a.package_id = p.id)
+               AND NOT EXISTS (
+                SELECT 1 FROM was_customers.arrivals w JOIN was_customers.contacts c ON c.id = w.contact_id
+                  JOIN was_customers.contacts kept ON kept.id = coalesce(c.merged_into_id, c.id)
+                 WHERE w.package_id = p.id AND (kept.anonymized_at IS NOT NULL OR kept.deleted_at IS NOT NULL));
+        END IF;
+        DELETE FROM customers.departure_package_deals k WHERE k.content IS NULL
+           AND NOT EXISTS (SELECT 1 FROM customers.deals d WHERE d.id = k.arrived_as);
+        UPDATE customers.departure_package_deals k SET arrived_as = NULL WHERE k.arrived_as IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM customers.deals d WHERE d.id = k.arrived_as);
     END IF;
 END $$;
 CALL pg_temp.copy_rows('customers.deal_checklist_items', '{workspace_id,deal_id}', $$w.text = '' OR w.deleted_at IS NOT NULL$$);

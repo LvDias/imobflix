@@ -42,8 +42,9 @@ pub enum HistoryChange {
     DealClosed {
         sale_value_cents: i64,
     },
+    /// Without a reason, a colleague marked it before the broker left with it.
     DealLost {
-        reason: LossReason,
+        reason: Option<LossReason>,
         text: Option<String>,
     },
     DealReopened {

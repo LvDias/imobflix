@@ -1933,11 +1933,22 @@
             "schema": {
               "$ref": "#/components/schemas/LeadSourceDto"
             }
+          },
+          {
+            "name": "arrival",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending"
+              ]
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "By name. text looks at name, WhatsApp and e-mail; source at the contact and its leads. A CPF or CNPJ goes to searchContacts",
+            "description": "By name. text looks at name, WhatsApp and e-mail; source at the contact and its leads; arrival=pending, who came with the broker from an agency and is not told and checked yet. A CPF or CNPJ goes to searchContacts",
             "content": {
               "application/json": {
                 "schema": {
@@ -2744,6 +2755,175 @@
           },
           "422": {
             "description": "Field name: it is not the name of the contact",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contacts/{id}/arrival": {
+      "get": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "getArrival",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "data is null when the contact did not arrive from an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArrivalResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No customer:read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contacts/{id}/arrival/reviewed": {
+      "post": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "markArrivalReviewed",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The broker checked the rest. The first time stays"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No customer:write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, not visible to this person, or did not arrive from an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contacts/{id}/arrival/told": {
+      "post": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "markArrivalTold",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The broker told the customer who has their data now. The first time stays"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No customer:write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, not visible to this person, or did not arrive from an agency",
             "content": {
               "application/json": {
                 "schema": {
@@ -20292,6 +20472,119 @@
           "budgets"
         ]
       },
+      "ArrivalChangeDto": {
+        "type": "object",
+        "description": "The agency changed the block on this day. The customer has the value of the broker",
+        "required": [
+          "block",
+          "changed_on"
+        ],
+        "properties": {
+          "block": {
+            "$ref": "#/components/schemas/DataBlockDto"
+          },
+          "changed_on": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "ArrivalDto": {
+        "type": "object",
+        "description": "A customer who came with the broker from an agency, which is never named. It is pending until told_at and reviewed_at are both there",
+        "required": [
+          "arrived_at",
+          "told_at",
+          "reviewed_at",
+          "changes",
+          "same_document_as",
+          "may_be_repeated",
+          "missing_files",
+          "missing_files_count",
+          "documents_waited_until",
+          "files_may_name_others"
+        ],
+        "properties": {
+          "arrived_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArrivalChangeDto"
+            }
+          },
+          "documents_waited_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The documents were erased because there was no individual account until this day."
+          },
+          "files_may_name_others": {
+            "type": "boolean"
+          },
+          "may_be_repeated": {
+            "type": "boolean"
+          },
+          "missing_files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names. Empty without customer:document, even when missing_files_count is not zero."
+          },
+          "missing_files_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reviewed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "same_document_as": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SameDocumentDto",
+                "description": "Who already had the CPF or CNPJ in this account. Only with customer:document."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "told_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ArrivalResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ArrivalDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "AskAssistantBody": {
         "type": "object",
         "required": [
@@ -32364,6 +32657,22 @@
           }
         }
       },
+      "SameDocumentDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "SavedDealDto": {
         "type": "object",
         "required": [
@@ -33787,7 +34096,6 @@
           {
             "type": "object",
             "required": [
-              "reason",
               "kind"
             ],
             "properties": {
@@ -33798,7 +34106,14 @@
                 ]
               },
               "reason": {
-                "$ref": "#/components/schemas/LossReasonDto"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/LossReasonDto"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "text": {
                 "type": [

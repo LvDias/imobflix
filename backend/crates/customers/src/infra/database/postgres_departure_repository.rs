@@ -37,11 +37,22 @@ pub fn deals_of_the_departure() -> String {
     )
 }
 
-/// Someone in the deal of `deal_id` who is not a customer of who leaves.
-fn has_someone_left_out(deal_id: &str) -> String {
+/// Who is in the deal of `deal_id`, and who was taken out of it. $1 is the workspace.
+pub fn people_of(deal_id: &str) -> String {
     format!(
-        "EXISTS (SELECT FROM customers.deal_parties p JOIN customers.contacts c ON c.id = p.contact_id \
-         WHERE p.workspace_id = $1 AND p.deal_id = {deal_id} AND ({MINE}) IS NOT TRUE)"
+        "SELECT p.contact_id FROM customers.deal_parties p WHERE p.workspace_id = $1 AND p.deal_id = {deal_id} \
+         UNION ALL SELECT gone.contact_id FROM customers.activities gone WHERE gone.workspace_id = $1 \
+         AND gone.deal_id = {deal_id} AND gone.kind = 'party_removed' AND gone.deleted_at IS NULL"
+    )
+}
+
+/// Someone who is or was in the deal of `deal_id` and is not a customer of `member_id`, or was
+/// erased. The preview, the departure and the package ask it, so it cannot look at who already left.
+pub fn has_someone_left_out(deal_id: &str, member_id: &str) -> String {
+    let people = people_of(deal_id);
+    format!(
+        "EXISTS (SELECT FROM customers.contacts c WHERE c.workspace_id = $1 AND c.id IN ({people}) \
+         AND (c.ownership = 'broker' AND c.owner_member_id = {member_id} AND c.anonymized_at IS NULL) IS NOT TRUE)"
     )
 }
 
@@ -243,7 +254,10 @@ pub async fn files_of(
     leaver: Leaver,
     contact_ids: &[Uuid],
 ) -> Result<Vec<(Uuid, DepartureFile)>, UseCaseError> {
-    let (sees_file, left_out) = (sees_deal_of("t", 4), has_someone_left_out("t.deal_id"));
+    let (sees_file, left_out) = (
+        sees_deal_of("t", 4),
+        has_someone_left_out("t.deal_id", "$2"),
+    );
     let rows: Vec<FileRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT mine.id AS contact_id, t.id, t.file_name, t.kind, \
          t.sender_member_id IS NOT DISTINCT FROM $2 AS was_sent_by_the_broker, \
@@ -354,7 +368,10 @@ impl DepartureRepository for PostgresDepartureRepository {
             .collect();
 
         let files = files_of(&mut tx, reader, leaver, &[contact_id]).await?;
-        let (left_out, sees_deal) = (has_someone_left_out("mine.deal_id"), sees_deal("d", 4));
+        let (left_out, sees_deal) = (
+            has_someone_left_out("mine.deal_id", "$2"),
+            sees_deal("d", 4),
+        );
         let has_mixed_deal: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT EXISTS (SELECT FROM customers.deal_parties mine JOIN customers.deals d \
              ON d.workspace_id = mine.workspace_id AND d.id = mine.deal_id \

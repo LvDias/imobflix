@@ -252,6 +252,14 @@ async fn every_change_of_a_deal_reads_with_names_and_without_ids(pool: PgPool) {
             json!({ "reason": "other", "text": "Mudou" }),
         ),
         (
+            "deal_lost",
+            None,
+            None,
+            None,
+            Value::Null,
+            json!({ "reason": null, "text": null }),
+        ),
+        (
             "deal_reopened",
             None,
             Some("Voltou"),

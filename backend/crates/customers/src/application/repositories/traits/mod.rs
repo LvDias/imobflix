@@ -1,8 +1,12 @@
 mod activity_repository;
+mod arrival_card_repository;
+mod arrival_repository;
 mod checklist_repository;
 mod contact_document_repository;
 mod contact_repository;
 mod deal_repository;
+mod departure_notice_repository;
+mod departure_package_repository;
 mod departure_repository;
 mod erasure_request_repository;
 mod follow_up_repository;
@@ -15,8 +19,11 @@ mod ownership_request_repository;
 mod privacy_repository;
 mod site_lead_repository;
 mod stage_repository;
+mod waiting_term_repository;
 
 pub use activity_repository::{ActivityRepository, TimelineFilter, TimelineItem};
+pub use arrival_card_repository::{ArrivalCard, ArrivalCardRepository, ArrivalStep};
+pub use arrival_repository::{ArrivalRepository, ArrivedFile, Arriving, PackedFile};
 pub use checklist_repository::ChecklistRepository;
 pub use contact_document_repository::{ContactDocumentRepository, DocumentOwner, MAX_DOCUMENTS};
 pub use contact_repository::{
@@ -25,6 +32,10 @@ pub use contact_repository::{
     RepeatedContact,
 };
 pub use deal_repository::{DealOutcome, DealRepository, NewCard, RequestsToErase};
+pub use departure_notice_repository::{DepartureNoticeRepository, Untold};
+pub use departure_package_repository::{
+    Departed, DepartedFile, DeparturePackageRepository, FileCopy, StoredCopy,
+};
 pub use departure_repository::{
     DepartureContact, DepartureContactDetail, DepartureDeal, DepartureFile, DepartureRepository,
     DepartureSnapshot, Leaver,
@@ -55,3 +66,4 @@ pub use site_lead_repository::{
     Arrival, ContactConsent, SiteLead, SiteLeadRepository, SiteSubmission,
 };
 pub use stage_repository::StageRepository;
+pub use waiting_term_repository::{Waiting, WaitingTermRepository};

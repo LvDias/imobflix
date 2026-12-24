@@ -1,3 +1,5 @@
+use customers::WaitingMailer;
+
 use super::*;
 
 async fn preview(router: &Router, session: &str, query: &str) -> Value {
@@ -551,6 +553,15 @@ async fn who_leaves_takes_the_customers_they_brought_and_nothing_else_changes(po
         "action": "Ligar", "due_on": "2027-01-10", "assignee_id": bia_id, "contact_id": agencys,
     });
     create(&router, &of_ana, "/api/follow-ups", task).await;
+    for (assignee_id, action) in [
+        (bia_id, "Visitar"),
+        (member_of(&pool, &ana).await, "Cobrar"),
+    ] {
+        let task = json!({
+            "action": action, "due_on": "2027-01-10", "assignee_id": assignee_id, "contact_id": goes,
+        });
+        create(&router, &of_ana, "/api/follow-ups", task).await;
+    }
     let ask = format!("{uri}/ownership-requests");
     create(&router, &of_bia, &ask, json!({ "reason": "Fui eu" })).await;
     let of_colleague = register(&router, &of_caio, "Cliente do Caio", Some("me")).await;
@@ -601,6 +612,8 @@ async fn who_leaves_takes_the_customers_they_brought_and_nothing_else_changes(po
         FROM customers.departure_contacts l JOIN customers.contacts c ON c.id = l.contact_id \
         UNION ALL SELECT 'deal ' || d.property_title || ' ' || l.status || ' ' || l.held_by_proposal \
         FROM customers.departure_deals l JOIN customers.deals d ON d.id = l.deal_id \
+        UNION ALL SELECT 'follow-up ' || f.action \
+        FROM customers.departure_follow_ups l JOIN customers.follow_ups f ON f.id = l.follow_up_id \
         UNION ALL SELECT 'field ' || c.name || ' ' || l.block || ' ' || (l.value IS NOT NULL) \
         FROM customers.departure_fields l JOIN customers.contacts c ON c.id = l.contact_id) rows";
     let expected = [
@@ -612,12 +625,13 @@ async fn who_leaves_takes_the_customers_they_brought_and_nothing_else_changes(po
         "field Cliente retido whatsapp true",
         "field Trocado name true",
         "field Trocado whatsapp false",
+        "follow-up Visitar",
     ];
     assert_eq!(text(&pool, lists).await, expected.join("; "));
     let nobody = "SELECT concat_ws(' ', \
         (SELECT count(*) FROM customers.contacts WHERE assignee_member_id IS NOT NULL AND name <> 'Cliente do Caio'), \
         (SELECT count(*) FROM customers.deal_assignees), \
-        (SELECT count(*) FROM customers.follow_ups WHERE assignee_id IS NOT NULL), \
+        (SELECT count(*) FROM customers.follow_ups WHERE assignee_id IS NOT NULL AND action <> 'Cobrar'), \
         (SELECT count(*) FROM customers.ownership_requests WHERE status = 'open'), \
         (SELECT count(*) FROM customers.owner_notices WHERE previous_value IS NOT NULL))";
     assert_eq!(text(&pool, nobody).await, "0 0 0 0 0");
@@ -1509,4 +1523,634 @@ async fn who_leaves_has_their_pending_invitations_cancelled_and_nobody_elses(poo
     .await
     .unwrap();
     assert_eq!(joined, [eva.user_id]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_package_has_only_what_the_broker_may_take(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let bia_id = member_of(&pool, &bia).await;
+    let goes = register(&router, &of_bia, "Cliente que vai", Some("me")).await;
+    let erased = register(&router, &of_bia, "Cliente apagado", Some("me")).await;
+    let agencys = register(&router, &of_ana, "Cliente da imobiliária", Some("agency")).await;
+    let uri = format!("/api/contacts/{goes}");
+    for (session, change) in [
+        (&of_bia, json!({ "profession": "Profissao-Bia" })),
+        (&of_ana, json!({ "notes": "Observacao-Ana" })),
+    ] {
+        let change = with_version(&router, session, &uri, change).await;
+        let (status, answer) = call(&router, session, "PATCH", &uri, change).await;
+        assert_eq!(status, 200, "{answer}");
+    }
+    let sale = async |title: &str| {
+        let body = json!({ "contact_id": goes, "property_title": title });
+        create(&router, &of_bia, "/api/deals", body).await
+    };
+    let [lost_by_ana, lost_by_bia, told_by_ana, told_by_bia, shared] = [
+        sale("Casa-Um").await,
+        sale("Casa-Dois").await,
+        sale("Casa-Tres").await,
+        sale("Casa-Quatro").await,
+        sale("Casa-Mista").await,
+    ];
+    sqlx::query(
+        "INSERT INTO customers.deal_parties (workspace_id, deal_id, contact_id, role, position) \
+         VALUES ($1, $2, $3, 'seller', 1)",
+    )
+    .bind(workspace_id)
+    .bind(shared)
+    .bind(agencys)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (session, deal, text) in [
+        (&of_bia, lost_by_ana, "Nota-Bia"),
+        (&of_ana, lost_by_ana, "Nota-Ana"),
+        (&of_bia, shared, "Nota-Mista"),
+    ] {
+        let note = json!({
+            "deal_id": deal, "kind": "note", "occurred_at": "2026-12-20T12:00:00Z", "text": text,
+        });
+        create(&router, session, "/api/activities", note).await;
+    }
+    for (session, deal, reason, text) in [
+        (&of_ana, lost_by_ana, "credit_denied", None),
+        (&of_bia, lost_by_bia, "gave_up", None),
+        (&of_ana, told_by_ana, "other", Some("Motivo-Ana")),
+        (&of_bia, told_by_bia, "other", Some("Motivo-Bia")),
+    ] {
+        let lose = json!({ "reason": reason, "text": text });
+        on_deal(&router, session, deal, "lose", lose).await;
+    }
+
+    let auth = auth_context(app.clone(), Arc::default(), Arc::default());
+    let context = customers_context(&app, &auth);
+    let storage = context.storage.clone();
+    let documents = [("rg.pdf", bia_id), ("sumiu.pdf", bia_id)];
+    for (name, sender) in documents {
+        sqlx::query(
+            "INSERT INTO customers.contact_documents (id, workspace_id, contact_id, kind, file_name, \
+             storage_key, content_type, size_bytes, sender_member_id, created_at, updated_at) \
+             VALUES ($1, $2, $3, 'identity', $4, 'contact-documents/' || $4, 'application/pdf', 2, $5, now(), now())",
+        )
+        .bind(Uuid::now_v7())
+        .bind(workspace_id)
+        .bind(goes)
+        .bind(name)
+        .bind(sender)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let origin = "contact-documents/rg.pdf";
+    let kept = storage.put(workspace_id, origin, b"rg".to_vec(), "application/pdf");
+    kept.await.unwrap();
+
+    let mine = preview(&router, &of_bia, "").await;
+    leave(&app, workspace_id, &bia, bia_id, version(&mine))
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE customers.contacts SET anonymized_at = now(), deleted_at = now() WHERE id = $1",
+    )
+    .bind(erased)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let copies = customers::departure_copies(&context);
+    for _ in 0..2 {
+        copies.handle(clock::now()).await.unwrap();
+    }
+
+    let encryption = Encryption::from_hex(&"01".repeat(32)).unwrap();
+    let packages: Vec<(Uuid, Uuid, Uuid, Vec<u8>)> = sqlx::query_as(
+        "SELECT id, contact_id, departure_id, content FROM customers.departure_packages",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let [(package, contact, departure, content)] = &packages[..] else {
+        panic!("{} packages", packages.len());
+    };
+    assert_eq!(*contact, goes);
+    let context_of = format!("customers.departure_package:{package}");
+    let mut whole = encryption.decrypt(&context_of, content).unwrap();
+    let fields: Vec<(String, Vec<u8>)> = sqlx::query_as(
+        "SELECT block, value FROM customers.departure_package_fields ORDER BY block",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let blocks: Vec<&str> = fields.iter().map(|(block, _)| block.as_str()).collect();
+    assert_eq!(blocks, ["name", "profession", "whatsapp"]);
+    for (block, value) in &fields {
+        let context_of = format!("{context_of}:{block}");
+        whole += &encryption.decrypt(&context_of, value).unwrap();
+    }
+    let deals: Vec<(Uuid, Vec<u8>)> =
+        sqlx::query_as("SELECT deal_id, content FROM customers.departure_package_deals")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(deals.len(), 5);
+    for (deal, content) in &deals {
+        let context_of = format!("customers.departure_package_deal:{departure}:{deal}");
+        whole += &encryption.decrypt(&context_of, content).unwrap();
+    }
+    for goes in [
+        "Cliente que vai",
+        "Profissao-Bia",
+        "Casa-Um",
+        "Casa-Mista",
+        "Nota-Bia",
+        "gave_up",
+        "Motivo-Bia",
+    ] {
+        assert!(whole.contains(goes), "{goes}: {whole}");
+    }
+    let [ana_id, agencys] = [ana.user_id, agencys].map(|id| id.to_string());
+    for stays in [
+        "Observacao-Ana",
+        "Nota-Ana",
+        "Nota-Mista",
+        "credit_denied",
+        "Motivo-Ana",
+        "Cliente apagado",
+        "Cliente da imobiliária",
+        &ana_id,
+        &agencys,
+    ] {
+        assert!(!whole.contains(stays), "{stays}: {whole}");
+    }
+
+    let files: Vec<(Uuid, Vec<u8>, Option<String>)> =
+        sqlx::query_as("SELECT id, details, storage_key FROM customers.departure_package_files")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let mut copied = Vec::new();
+    for (id, details, key) in files {
+        let context_of = format!("customers.departure_package_file:{id}");
+        let details = encryption.decrypt(&context_of, &details).unwrap();
+        let details: Value = serde_json::from_str(&details).unwrap();
+        copied.push((details["file_name"].as_str().unwrap().to_string(), key));
+    }
+    copied.sort();
+    assert_eq!(copied[1], ("sumiu.pdf".into(), None));
+    let in_use = copied[0].1.clone().unwrap();
+    assert_eq!(copied[0].0, "rg.pdf");
+
+    let unused = format!("departure-packages/{}.pdf", Uuid::now_v7());
+    let left = storage.put(*departure, &unused, b"x".to_vec(), "application/pdf");
+    left.await.unwrap();
+    let leftovers = customers::departure_leftovers(&context);
+    let hours = time::Duration::hours;
+    for (after, expected) in [(hours(11), true), (hours(13), false)] {
+        leftovers.handle(clock::now() + after).await.unwrap();
+        let read = storage.read(*departure, &unused).await.unwrap();
+        assert_eq!(read.is_some(), expected);
+    }
+    let read = storage.read(*departure, &in_use).await.unwrap();
+    assert_eq!(read, Some(b"rg".to_vec()));
+    let read = storage.read(workspace_id, origin).await.unwrap();
+    assert_eq!(read, Some(b"rg".to_vec()));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_customer_who_left_arrives_once_and_whole_in_the_individual_account(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (agency_id, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let bia_id = member_of(&pool, &bia).await;
+    let patch = async |session: &str, id: Uuid, change: Value| {
+        let uri = format!("/api/contacts/{id}");
+        let change = with_version(&router, session, &uri, change).await;
+        let (status, answer) = call(&router, session, "PATCH", &uri, change).await;
+        assert_eq!(status, 200, "{answer}");
+    };
+    let buyer = register(&router, &of_bia, "Compradora Inventada", Some("me")).await;
+    let partner = register(&router, &of_bia, "Parceiro Inventado", Some("me")).await;
+    patch(&of_bia, buyer, json!({ "rg": "1234567" })).await;
+    let cpf = json!({ "document": { "type": "cpf", "value": "52998224725" } });
+    patch(&of_bia, partner, cpf.clone()).await;
+    patch(&of_ana, buyer, json!({ "whatsapp": "62911112222" })).await;
+    let sale = async |title: &str| {
+        let body = json!({ "contact_id": buyer, "property_title": title });
+        create(&router, &of_bia, "/api/deals", body).await
+    };
+    let [both, lost] = [sale("Casa-Dupla").await, sale("Casa-Perdida").await];
+    for sql in [
+        "INSERT INTO customers.deal_parties (workspace_id, deal_id, contact_id, role, position) \
+         VALUES ($1, $2, $3, 'co_buyer', 1)",
+        "UPDATE customers.deals SET stage_id = (SELECT id FROM customers.stages WHERE workspace_id = $1 \
+         AND kind = 'open' ORDER BY position LIMIT 1) WHERE id = $2 AND $3::uuid IS NOT NULL",
+    ] {
+        let run = sqlx::query(sql).bind(agency_id).bind(both).bind(partner);
+        run.execute(&pool).await.unwrap();
+    }
+    let lose = json!({ "reason": "credit_denied", "text": null });
+    on_deal(&router, &of_ana, lost, "lose", lose).await;
+
+    let auth = auth_context(app.clone(), Arc::default(), Arc::default());
+    let context = customers_context(&app, &auth);
+    for name in ["rg.pdf", "sumiu.pdf"] {
+        sqlx::query(
+            "INSERT INTO customers.contact_documents (id, workspace_id, contact_id, kind, file_name, \
+             storage_key, content_type, size_bytes, sender_member_id, created_at, updated_at) \
+             VALUES ($1, $2, $3, 'identity', $4, 'contact-documents/' || $4, 'application/pdf', 2, $5, now(), now())",
+        )
+        .bind(Uuid::now_v7())
+        .bind(agency_id)
+        .bind(buyer)
+        .bind(name)
+        .bind(bia_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let kept = context.storage.put(
+        agency_id,
+        "contact-documents/rg.pdf",
+        b"rg".to_vec(),
+        "application/pdf",
+    );
+    kept.await.unwrap();
+    let mine = preview(&router, &of_bia, "").await;
+    leave(&app, agency_id, &bia, bia_id, version(&mine))
+        .await
+        .unwrap();
+    let copies = customers::departure_copies(&context);
+    copies.handle(clock::now()).await.unwrap();
+    let arrivals = customers::departure_arrivals(&context);
+    arrivals.handle(clock::now()).await.unwrap();
+    let count = async |sql: &str| -> i64 {
+        let query = sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_string()));
+        query.fetch_one(&pool).await.unwrap()
+    };
+    let waiting = "SELECT count(*) FROM customers.departure_packages WHERE content IS NOT NULL";
+    assert_eq!(count(waiting).await, 2, "without an account, they wait");
+
+    let own_id = Uuid::now_v7();
+    for sql in [
+        "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, created_at, updated_at) \
+         SELECT $1, 'Conta Inventada', 'individual', 'cpf', '11144477735', now(), now() WHERE $2::uuid IS NOT NULL",
+        "INSERT INTO auth.members (id, workspace_id, user_id, role, kind, created_at, updated_at) \
+         VALUES (gen_random_uuid(), $1, $2, 'owner', 'individual', now(), now())",
+    ] {
+        let run = sqlx::query(sql).bind(own_id).bind(bia.user_id);
+        run.execute(&pool).await.unwrap();
+    }
+    let of_bia = bia.sign_in(&router).await;
+    let already_there = register(&router, &of_bia, "Quem já estava", None).await;
+    patch(&of_bia, already_there, cpf).await;
+    let (one, other) = tokio::join!(arrivals.handle(clock::now()), arrivals.handle(clock::now()));
+    one.unwrap();
+    other.unwrap();
+    arrivals.handle(clock::now()).await.unwrap();
+
+    let arrived: Vec<(Uuid, String, Option<Uuid>, Vec<String>)> = sqlx::query_as(
+        "SELECT c.id, c.name, a.repeated_document_of, a.missing_files FROM customers.arrivals a \
+         JOIN customers.contacts c ON c.id = a.contact_id WHERE a.workspace_id = $1 ORDER BY c.name",
+    )
+    .bind(own_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let [(buyer_there, _, None, missing), (_, name, Some(same), _)] = &arrived[..] else {
+        panic!("{arrived:?}");
+    };
+    assert_eq!(
+        (name.as_str(), *same),
+        ("Parceiro Inventado", already_there)
+    );
+    assert_eq!(*missing, ["sumiu.pdf"]);
+    let with_cpf = "SELECT count(*) FROM customers.contacts WHERE document = '52998224725'";
+    assert_eq!(
+        count(with_cpf).await,
+        2,
+        "the one of the agency and the one already there"
+    );
+    let deals: Vec<(Uuid, String, String, Option<String>, i64)> = sqlx::query_as(
+        "SELECT d.id, d.property_title, s.kind, d.loss_reason, (SELECT count(*) FROM customers.deal_parties p \
+         WHERE p.deal_id = d.id) FROM customers.deals d JOIN customers.stages s ON s.id = d.stage_id \
+         WHERE d.workspace_id = $1 ORDER BY d.property_title",
+    )
+    .bind(own_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let read = deals.iter().map(|(_, title, kind, reason, people)| {
+        (title.as_str(), kind.as_str(), reason.as_deref(), *people)
+    });
+    let read: Vec<_> = read.collect();
+    assert_eq!(
+        read,
+        [
+            ("Casa-Dupla", "open", None, 2),
+            ("Casa-Perdida", "lost", None, 1)
+        ]
+    );
+    for uri in [
+        format!("/api/contacts/{buyer_there}"),
+        format!("/api/contacts/{buyer_there}/timeline"),
+        format!("/api/deals/{}", deals[0].0),
+        format!("/api/deals/{}", deals[1].0),
+        format!("/api/deals/{}/timeline", deals[1].0),
+    ] {
+        let (status, answer) = get_as(&router, &of_bia, &uri).await;
+        assert_eq!(status, StatusCode::OK, "{uri} {answer}");
+        assert!(!answer.to_string().contains("credit_denied"), "{answer}");
+    }
+    let partner_there = arrived[1].0;
+    let card = async |id: Uuid| -> Value {
+        let (status, answer) =
+            get_as(&router, &of_bia, &format!("/api/contacts/{id}/arrival")).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        assert!(
+            !answer.to_string().contains(&agency_id.to_string()),
+            "{answer}"
+        );
+        answer["data"].clone()
+    };
+    let of_buyer = card(*buyer_there).await;
+    assert_eq!(of_buyer["changes"][0]["block"], "whatsapp", "{of_buyer}");
+    assert_eq!(of_buyer["missing_files"], json!(["sumiu.pdf"]));
+    assert_eq!(of_buyer["missing_files_count"], 1);
+    let in_history: Vec<String> = sqlx::query_scalar(
+        "SELECT body FROM customers.activities WHERE contact_id = $1 AND body LIKE '%arquivo%'",
+    )
+    .bind(*buyer_there)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(in_history, ["Um arquivo não foi encontrado"]);
+    assert_eq!(of_buyer["same_document_as"], Value::Null);
+    let of_partner = card(partner_there).await;
+    assert_eq!(
+        of_partner["same_document_as"],
+        json!({ "id": already_there, "name": "Quem já estava" })
+    );
+    assert_eq!(card(already_there).await, Value::Null);
+    let pending = async || {
+        let (_, answer) = get_as(&router, &of_bia, "/api/contacts?arrival=pending").await;
+        answer["meta"]["total"].as_u64().unwrap()
+    };
+    assert_eq!(pending().await, 2);
+    for (step, left) in [("told", 2), ("told", 2), ("reviewed", 1)] {
+        let uri = format!("/api/contacts/{partner_there}/arrival/{step}");
+        let (status, answer) = call(&router, &of_bia, "POST", &uri, Value::Null).await;
+        assert_eq!(status, 204, "{answer}");
+        assert_eq!(pending().await, left);
+    }
+
+    let encryption = Encryption::from_hex(&"01".repeat(32)).unwrap();
+    let rg_of = async |id: Uuid| -> Vec<u8> {
+        let query = sqlx::query_scalar("SELECT rg FROM customers.contacts WHERE id = $1").bind(id);
+        query.fetch_one(&pool).await.unwrap()
+    };
+    let context_of = format!("customers.rg:{buyer_there}");
+    let there = encryption.decrypt(&context_of, &rg_of(*buyer_there).await);
+    assert_eq!(there.unwrap(), "1234567");
+    assert!(
+        encryption
+            .decrypt(&context_of, &rg_of(buyer).await)
+            .is_err()
+    );
+    let key: String = sqlx::query_scalar(
+        "SELECT storage_key FROM customers.contact_documents WHERE workspace_id = $1",
+    )
+    .bind(own_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let file = context.storage.read(own_id, &key).await.unwrap();
+    assert_eq!(file, Some(b"rg".to_vec()));
+
+    for emptied in [
+        "SELECT count(*) FROM customers.departure_package_fields",
+        "SELECT count(*) FROM customers.departure_package_files",
+        "SELECT count(*) FROM customers.departure_package_deals WHERE content IS NOT NULL",
+        waiting,
+    ] {
+        assert_eq!(count(emptied).await, 0, "{emptied}");
+    }
+    let events: Vec<String> = sqlx::query_scalar(
+        "SELECT payload::text FROM kernel.outbox WHERE payload::text LIKE '%\"arrival\"%'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(events.len(), 2, "{events:?}");
+    let agency_id = agency_id.to_string();
+    for private in [agency_id.as_str(), "Inventad", "1234567"] {
+        assert!(
+            !events.iter().any(|event| event.contains(private)),
+            "{events:?}"
+        );
+    }
+
+    // A restore of a backup from before the arrival, where the individual account has nobody.
+    for sql in [
+        "DELETE FROM customers.arrivals WHERE package_id = (SELECT id FROM customers.departure_packages WHERE contact_id = $1)",
+        "DELETE FROM customers.departure_packages WHERE contact_id = $1",
+    ] {
+        sqlx::query(sql).bind(buyer).execute(&pool).await.unwrap();
+    }
+    copies.handle(clock::now()).await.unwrap();
+    arrivals.handle(clock::now()).await.unwrap();
+    let numbers: Vec<String> = sqlx::query_scalar(
+        "SELECT whatsapp FROM customers.contacts WHERE workspace_id = $1 AND name = 'Compradora Inventada'",
+    )
+    .bind(own_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        numbers, ["+5562987654321"; 2],
+        "never the one of the agency"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_waits_without_an_account_is_told_without_names_and_keeps_all_after_creating_one(
+    pool: PgPool,
+) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (agency_id, [_, bia, _]) = agency(&pool).await;
+    let of_bia = bia.sign_in(&router).await;
+    let bia_id = member_of(&pool, &bia).await;
+    let ana = register(&router, &of_bia, "Cliente Inventada", Some("me")).await;
+    let departure_id = Uuid::now_v7();
+    for sql in [
+        "INSERT INTO customers.departures (id, workspace_id, member_id, user_id, ended_by_member_id, left_at) \
+         SELECT $1, $2, $3, $4, $3, now() - interval '83 days' WHERE $5 IS NOT NULL",
+        "INSERT INTO customers.departure_contacts (workspace_id, departure_id, contact_id, left_at) \
+         SELECT $2, $1, $5, now() - interval '83 days' WHERE num_nonnulls($3, $4) = 2",
+        "INSERT INTO customers.departure_packages (id, workspace_id, departure_id, contact_id, content, checked_at) \
+         SELECT $1, $2, $1, $5, '\\x01', now() WHERE num_nonnulls($3, $4) = 2",
+        "INSERT INTO customers.departure_package_fields (workspace_id, package_id, block, value) \
+         SELECT $2, $1, block, '\\x01' FROM unnest(ARRAY['name', 'rg']) block WHERE num_nonnulls($3, $4, $5) = 3",
+    ] {
+        sqlx::query(sql)
+            .bind(departure_id)
+            .bind(agency_id)
+            .bind(bia_id)
+            .bind(bia.user_id)
+            .bind(ana)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let emails = Arc::new(InMemoryEmailGateway::default());
+    let auth = auth_context(app.clone(), emails.clone(), Arc::default());
+    let mailer = EmailWaitingMailer {
+        pool: app.clone(),
+        email_gateway: emails.clone(),
+        web_url: "https://imobflix.example".into(),
+        alert_email: Some("alerta@example.com".into()),
+    };
+    let waits = customers::departure_waits(&customers_context(&app, &auth), Arc::new(mailer));
+    let day = |days: u64| {
+        let midnight = clock::next_business_day_start(clock::now());
+        midnight + Duration::from_secs((days * 24 + 9) * 3600)
+    };
+    waits.handle(day(0)).await.unwrap();
+    let sent = emails.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].to, bia.email);
+    let text = &sent[0].text;
+    assert!(
+        text.contains("1 cliente que você trouxe espera por você"),
+        "{text}"
+    );
+    assert!(
+        text.contains("https://imobflix.example/criar-conta\n"),
+        "{text}"
+    );
+    for hidden in ["Cliente Inventada", "Imobiliária Inventada"] {
+        assert!(!text.contains(hidden), "{text}");
+    }
+
+    let erased = async || -> bool {
+        sqlx::query_scalar(
+            "SELECT documents_erased_on IS NOT NULL FROM customers.departure_packages",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let own_id = Uuid::now_v7();
+    for sql in [
+        "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, created_at, updated_at) \
+         SELECT $1, 'Conta Inventada', 'individual', 'cpf', '11144477735', now(), now() WHERE $2::uuid IS NOT NULL",
+        "INSERT INTO auth.members (id, workspace_id, user_id, role, kind, created_at, updated_at) \
+         VALUES (gen_random_uuid(), $1, $2, 'owner', 'individual', now(), now())",
+    ] {
+        let run = sqlx::query(sql).bind(own_id).bind(bia.user_id);
+        run.execute(&pool).await.unwrap();
+    }
+    waits.handle(day(40)).await.unwrap();
+    assert!(!erased().await, "the arrival is still being tried");
+    sqlx::query("DELETE FROM auth.members WHERE workspace_id = $1")
+        .bind(own_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    waits.handle(day(40)).await.unwrap();
+    assert!(erased().await);
+    assert_eq!(emails.sent().len(), 1);
+
+    emails.refuse(true);
+    let waiting = customers::WaitingEmail {
+        id: Uuid::now_v7(),
+        user_id: Uuid::now_v7(),
+        customers: 2,
+        last_day: clock::business_date(clock::now()),
+    };
+    let mailer = EmailWaitingMailer {
+        pool: app.clone(),
+        email_gateway: emails.clone(),
+        web_url: String::new(),
+        alert_email: None,
+    };
+    assert!(mailer.send(&waiting).await.is_err(), "nobody has this id");
+    assert!(mailer.alert(1).await.is_err(), "there is no address");
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_left_is_told_of_every_customer_who_waits_and_again_when_a_held_one_leaves(
+    pool: PgPool,
+) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (agency_id, [_, bia, _]) = agency(&pool).await;
+    let of_bia = bia.sign_in(&router).await;
+    let bia_id = member_of(&pool, &bia).await;
+    let first = register(&router, &of_bia, "Cliente Inventada", Some("me")).await;
+    register(&router, &of_bia, "Outro Inventado", Some("me")).await;
+    let mine = preview(&router, &of_bia, "").await;
+    leave(&app, agency_id, &bia, bia_id, version(&mine))
+        .await
+        .unwrap();
+    // Neither has a document. One was still held in the agency.
+    let left = "UPDATE customers.departure_contacts SET left_at = $2 WHERE contact_id = $1";
+    let held = sqlx::query(left)
+        .bind(first)
+        .bind(None::<time::OffsetDateTime>);
+    held.execute(&pool).await.unwrap();
+
+    let emails = Arc::new(InMemoryEmailGateway::default());
+    let auth = auth_context(app.clone(), emails.clone(), Arc::default());
+    let mailer = EmailWaitingMailer {
+        pool: app.clone(),
+        email_gateway: emails.clone(),
+        web_url: "https://imobflix.example".into(),
+        alert_email: None,
+    };
+    let notices = customers::departure_notices(&customers_context(&app, &auth), Arc::new(mailer));
+    let now = clock::now();
+    emails.refuse(true);
+    notices.handle(now).await.unwrap();
+    emails.refuse(false);
+    notices.handle(now).await.unwrap();
+    assert_eq!(emails.sent().len(), 0, "not time to try again");
+    let later = now + Duration::from_secs(3600);
+    let (one, other) = tokio::join!(notices.handle(later), notices.handle(later));
+    one.unwrap();
+    other.unwrap();
+    let sent = emails.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].to, bia.email);
+    assert_eq!(
+        sent[0].text,
+        "Você saiu de uma imobiliária, e 1 cliente que você trouxe espera por você no Imobflix.\n\n\
+         Para receber, crie a sua conta individual. É grátis:\nhttps://imobflix.example/criar-conta\n"
+    );
+
+    // Accepted by the provider, and the answer was lost.
+    sqlx::query("UPDATE customers.departures SET told_at = NULL, next_tell_at = NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    notices.handle(later).await.unwrap();
+    let sent = emails.sent();
+    assert_eq!(sent.len(), 2);
+    assert_eq!((sent[1].id, &sent[1].text), (sent[0].id, &sent[0].text));
+
+    // The same day, during that round and after it counted.
+    let released = later - Duration::from_secs(60);
+    let release = sqlx::query(left).bind(first).bind(released);
+    release.execute(&pool).await.unwrap();
+    for _ in 0..2 {
+        let next = later + Duration::from_secs(3600);
+        notices.handle(next).await.unwrap();
+    }
+    let sent = emails.sent();
+    assert_eq!(sent.len(), 3);
+    assert!(sent[2].text.contains("2 clientes que você trouxe esperam"));
+    assert_ne!(sent[2].id, sent[1].id);
 }

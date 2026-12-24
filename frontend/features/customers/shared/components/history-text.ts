@@ -33,7 +33,7 @@ export type HistoryChange =
   | { kind: "party_added" | "party_removed"; name: string; role: PartyRole }
   | { kind: "party_role_changed"; name: string; from: PartyRole; to: PartyRole }
   | { kind: "deal_closed" }
-  | { kind: "deal_lost"; reason: keyof typeof lossReasonLabels; text?: string | null }
+  | { kind: "deal_lost"; reason?: keyof typeof lossReasonLabels | null; text?: string | null }
   | { kind: "deal_reopened"; reason?: string | null }
   | { kind: "ownership_requested"; to: Ownership }
   | { kind: "ownership_answered"; to: Ownership; status: RequestStatus }
@@ -63,8 +63,10 @@ export function historyText(change: HistoryChange) {
       return `Papel de ${change.name}: ${partyRoleLabels[change.from]} → ${partyRoleLabels[change.to]}`;
     case "deal_closed":
       return "Negócio fechado";
-    case "deal_lost":
-      return `Negócio perdido: ${change.text || lossReasonLabels[change.reason]}`;
+    case "deal_lost": {
+      const reason = change.text || (change.reason && lossReasonLabels[change.reason]);
+      return reason ? `Negócio perdido: ${reason}` : "Negócio perdido";
+    }
     case "deal_reopened":
       return change.reason ? `Negócio reaberto: ${change.reason}` : "Negócio reaberto";
     case "ownership_requested":

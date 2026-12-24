@@ -194,7 +194,7 @@ enum TimelineChangeDto {
     },
     DealClosed,
     DealLost {
-        reason: LossReasonDto,
+        reason: Option<LossReasonDto>,
         text: Option<String>,
     },
     DealReopened {
@@ -267,7 +267,7 @@ impl TimelineContentDto {
             }
             HistoryChange::DealClosed { .. } => TimelineChangeDto::DealClosed,
             HistoryChange::DealLost { reason, text } => TimelineChangeDto::DealLost {
-                reason: reason.into(),
+                reason: reason.map(Into::into),
                 text,
             },
             HistoryChange::DealReopened { reason } => TimelineChangeDto::DealReopened { reason },
