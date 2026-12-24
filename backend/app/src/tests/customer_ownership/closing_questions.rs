@@ -501,6 +501,18 @@ async fn a_no_says_until_when_a_deal_closed_before_the_request_keeps_the_data(po
         json!("2031-06-01"),
         "reopened, it still holds from its last closing"
     );
+    let other = register(&router, &of_bia, "Outra cliente", Some("me")).await;
+    let uri = format!("/api/deals/{earlier}");
+    let without_them = json!({ "parties": [{ "contact_id": other, "role": "buyer" }] });
+    let without_them = with_version(&router, &of_bia, &uri, without_them).await;
+    let (status, answer) = call(&router, &of_bia, "PATCH", &uri, without_them).await;
+    assert_eq!(status, 200, "{answer}");
+    let seen = read(&router, &of_ana).await;
+    assert_eq!(
+        seen["kept_anyway_until"],
+        json!("2031-06-01"),
+        "taken out of the deal, the customer is still in its closing"
+    );
     closed_at("2020-06-01T12:00:00Z").await;
     let seen = read(&router, &of_ana).await;
     assert_eq!(seen["kept_anyway_until"], Value::Null);
