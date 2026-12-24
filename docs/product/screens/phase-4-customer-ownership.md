@@ -293,6 +293,8 @@ Rules in `../../conventions/customers-ownership.md`, "The record of a departure"
     - `contested_before`: "A contestação que você fez antes de sair não vale para a sua cópia. Responda de novo."
     - Correction: "Já resolvi" asks first †, because the name and the text leave the page for good.
     - Over: answered, "Encerrado… Nada foi apagado por este pedido." † (`cancelled`), "Encerrado…, sem uma resposta sua. Os dados foram apagados." † (`expired`), "A imobiliária já apagou estes dados." † (`was_applied`). The API no longer says who asked.
+    - The top of the page says that the agency reads the answers about deals and commissions, and that each request says whether it reads that one †.
+    - A lost answer: "Não deu para confirmar se a resposta foi enviada. Confira no pedido antes de tentar de novo.", and the request is read again.
     - Known limit: another tab keeps the first name and the initial of who was erased here until it reads again.
   - Never why a hold ended, nor by whom. A deal they could not open has no property.
 - **The agency:** `/configuracoes/membros/saidas` and `/{id}`, for `customer:manage`, from "Quem saiu" in Membros, which is there only when somebody left. Each deal is in one group: held, contested, the others, left with the broker. "Alterar comissão" goes away after one is accepted. The sheet shows the commission it replaces (`replaces_id`). When another person changed it, the save is refused, the sheet stays with what was typed, the warning says the new value, and the next save replaces that one, unless it was accepted. When the new one cannot be read, the old one is not shown, and there is a new try.

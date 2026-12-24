@@ -177,6 +177,7 @@ describe("the requests of customers who left", () => {
       { ...waiting, ...closed, id: "6", answer: "expired" },
       { ...waiting, ...closed, id: "7", answer: "contested", contest_reason: "Ainda atendo.", is_held: true, was_applied: true },
       { ...waiting, ...closed, id: "8", answer: "done", is_held: true },
+      { ...waiting, id: "9", answer_until: "2026-01-01", is_held: true },
     ];
     open();
     const items = (await section()).getAllByRole("listitem");
@@ -190,7 +191,8 @@ describe("the requests of customers who left", () => {
     says(5, "Encerrado em 23/12/2026, sem uma resposta sua. Os dados foram apagados.");
     says(6, "Você contestou em 23/12/2026.Ainda atendo.A imobiliária já apagou estes dados.");
     says(7, "A imobiliária apaga em seguida, menos o que um negócio fechado exige.");
-    for (const index of [2, 3, 4, 5, 6, 7]) {
+    says(8, "Os dados serão apagados em breve, menos o que um negócio fechado exige.");
+    for (const index of [2, 3, 4, 5, 6, 7, 8]) {
       expect(within(items[index] as HTMLElement).queryByRole("button")).not.toBeInTheDocument();
     }
   });
@@ -223,5 +225,80 @@ describe("the requests of customers who left", () => {
     expect(await screen.findByText("Este pedido já foi respondido.")).toBeInTheDocument();
     expect(await screen.findByText("Este pedido não está mais aberto.")).toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: "Apagar os dados de Bia I.?" })).toBeInTheDocument();
+  });
+
+  it("keeps the sheet of another request open when an answer is late, and does not lose the focus", async () => {
+    requests = [waiting, { ...waiting, id: "outro", customer_name: "Davi T." }];
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.post("*/api/departures/:id/requests/pedido/answer", async () => {
+        await held;
+        requests = [{ ...waiting, id: "outro", customer_name: "Davi T." }, { ...waiting, ...closed, answer: "contested" }];
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    open();
+    for (const name of ["Bia I.", "Davi T."]) {
+      await press(`Contestar: os dados de ${name}`);
+      await userEvent.type((await sheet("Contestar o pedido")).getByLabelText("Motivo da contestação"), name);
+      if (name === "Davi T.") break;
+      await press("Enviar contestação");
+      await press("Cancelar");
+      await press("Descartar");
+    }
+    release();
+    expect(await screen.findByText("Contestação enviada.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Motivo da contestação")).toHaveValue("Davi T.");
+  });
+
+  it.each(["Apagar dados", "Contestar"])("lands on the request when the sheet was closed while sending (%s)", async (action) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.post("*/api/departures/:id/requests/:request/answer", async () => {
+        await held;
+        requests = [{ ...waiting, ...closed, answer: action === "Contestar" ? "contested" : "done" }];
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    open();
+    await press(`${action}: os dados de Bia I.`);
+    const form = within(await screen.findByRole("dialog"));
+    await userEvent.type(form.getByLabelText(action === "Contestar" ? "Motivo da contestação" : "Senha atual"), "x");
+    await userEvent.click(form.getByRole("button", { name: action === "Contestar" ? "Enviar contestação" : "Apagar dados" }));
+    await press("Cancelar");
+    await press("Descartar");
+    await waitFor(() => expect(screen.getByRole("button", { name: `${action}: os dados de Bia I.` })).toHaveFocus());
+    release();
+    await waitFor(() => expect(screen.getByRole("heading", { name: /de um cliente$/ })).toHaveFocus());
+  });
+
+  it("says why a correction was refused after its button is gone", async () => {
+    requests = [{ ...waiting, kind: "correction", answer_until: null, note: "O endereço." }];
+    open();
+    await press("Já resolvi: correção de Bia I.");
+    respond = () => {
+      requests = [{ ...waiting, ...closed, kind: "correction", answer: "done" }];
+      return refused("refused", "Este pedido já foi respondido.");
+    };
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Já resolvi" }));
+    const reason = await screen.findByText("Este pedido já foi respondido.");
+    expect(screen.getByText("Você resolveu em 23/12/2026.")).toBeInTheDocument();
+    await waitFor(() => expect(reason.closest("[tabindex='-1']")).toHaveFocus());
+  });
+
+  it("does not say that nothing was recorded when the answer is lost, and reads the request again", async () => {
+    open();
+    await press("Apagar dados: os dados de Bia I.");
+    const form = await sheet("Apagar os dados de Bia I.?");
+    respond = () => {
+      requests = [{ ...waiting, ...closed, answer: "done" }];
+      return HttpResponse.error();
+    };
+    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
+    expect(await form.findByText(/^Não deu para confirmar se a resposta foi enviada\./)).toBeInTheDocument();
+    expect(await form.findByText("Este pedido não está mais aberto.")).toBeInTheDocument();
   });
 });

@@ -1,6 +1,8 @@
 import { erasedItem } from "@/features/customers/shared/components/erasure-status";
 import type { CustomerRequest } from "../api/use-record";
 
+export const unsureAnswer = "Não deu para confirmar se a resposta foi enviada. Confira no pedido antes de tentar de novo.";
+
 export const requestHeadingId = (id: string) => `pedido-de-cliente-${id}`;
 
 export const isOneItem = ({ block, document_kind }: CustomerRequest) => Boolean(block || document_kind);

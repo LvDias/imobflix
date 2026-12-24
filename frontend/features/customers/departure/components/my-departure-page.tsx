@@ -59,7 +59,7 @@ export function MyDeparturePage({ id }: { id: string }) {
 }
 
 const leftText = ({ left_on, was_removed }: MyDeparture) =>
-  `${was_removed ? "A imobiliária encerrou a sua participação" : "Você saiu"} em ${formatDay(left_on)}. Só você vê esta página. A imobiliária vê as suas respostas e contestações.`;
+  `${was_removed ? "A imobiliária encerrou a sua participação" : "Você saiu"} em ${formatDay(left_on)}. Só você vê esta página. A imobiliária vê as suas respostas sobre negócios e comissões. Em cada pedido de cliente, dizemos se ela vê.`;
 
 function Deals({ departureId, deals }: { departureId: string; deals: SettledDeal[] }) {
   const items = useRef(new Map<string, HTMLElement>());

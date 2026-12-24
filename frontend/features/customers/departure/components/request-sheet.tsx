@@ -9,10 +9,10 @@ import { z } from "zod";
 import { useAfterRedraw } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
 import { requiredField } from "@/components/shared/messages";
 import { PasswordField } from "@/components/shared/password-field";
-import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { showFieldFailure } from "@/components/shared/save-failure";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDay } from "@/features/customers/shared/components/dates";
@@ -20,13 +20,15 @@ import type { SheetControl } from "@/features/customers/shared/components/use-sh
 import { text } from "@/features/customers/shared/schemas/text";
 import { ApiError } from "@/lib/api/client";
 import { useMyDepartureWrites, type CustomerRequest } from "../api/use-record";
-import { isInAgency, isOneItem, whatIsErased, whoAsked } from "./request-texts";
+import { isInAgency, isOneItem, unsureAnswer, whatIsErased, whoAsked } from "./request-texts";
+import { UnsureFailure } from "./unsure-failure";
 
 export type RequestAction = "erase" | "contest";
-type Props = { departureId: string; request: CustomerRequest; onDone: () => void };
+type Props = { departureId: string; request: CustomerRequest; waitForAnswer: (waits: boolean) => void; onDone: () => void };
 
-const unsure = "Não deu para confirmar se a resposta foi enviada. Confira no pedido antes de tentar de novo.";
-const changed = (error: unknown) => error instanceof ApiError && [404, 409].includes(error.status);
+// The page behind is read again: the request changed, or the answer was lost and may have been recorded.
+const mayHaveChanged = (error: unknown) =>
+  error instanceof Error && (isUnconfirmed(error) || (error instanceof ApiError && [404, 409].includes(error.status)));
 
 export function RequestSheet({ action, sheet, ...props }: Props & { action: RequestAction; sheet: SheetControl["sheet"] }) {
   const { request } = props;
@@ -52,10 +54,10 @@ function eraseEffect(request: CustomerRequest) {
   return "Eles não vão chegar à sua conta.";
 }
 
-function EraseForm({ departureId, request, onDone }: Props) {
+function EraseForm({ departureId, request, waitForAnswer, onDone }: Props) {
   const { answerRequest, reload } = useMyDepartureWrites(departureId);
   const id = useId();
-  const isLate = useLateFailure(unsure);
+  const isLate = useLateFailure(unsureAnswer);
   const [failure, setFailure] = useState<Error>();
   const form = useForm({
     resolver: zodResolver(z.object({ current_password: z.string().min(1, requiredField) })),
@@ -67,10 +69,12 @@ function EraseForm({ departureId, request, onDone }: Props) {
 
   const submit = form.handleSubmit(async ({ current_password }) => {
     setFailure(undefined);
+    waitForAnswer(true);
     try {
       await answerRequest(request.id, { answer: "done", current_password });
     } catch (error) {
-      if (changed(error)) void reload();
+      if (mayHaveChanged(error)) void reload();
+      else waitForAnswer(false);
       if (isLate(error)) return;
       form.setValue("current_password", "");
       if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
@@ -84,7 +88,7 @@ function EraseForm({ departureId, request, onDone }: Props) {
 
   return (
     <form id={id} noValidate className="space-y-6" onSubmit={submit}>
-      {failure && <SaveFailure error={failure} />}
+      {failure && <UnsureFailure error={failure} unsure={unsureAnswer} />}
       <p id={`${id}-effect`} className="text-sm">
         {eraseEffect(request)} <strong className="font-semibold">Não dá para desfazer.</strong>
       </p>
@@ -114,10 +118,10 @@ function EraseForm({ departureId, request, onDone }: Props) {
 
 const contestSchema = z.object({ reason: text(500).refine((reason) => reason !== "", "Diga por que você contesta.") });
 
-function ContestForm({ departureId, request, onDone, what }: Props & { what: string }) {
+function ContestForm({ departureId, request, waitForAnswer, onDone, what }: Props & { what: string }) {
   const { answerRequest, reload } = useMyDepartureWrites(departureId);
   const id = useId();
-  const isLate = useLateFailure(unsure);
+  const isLate = useLateFailure(unsureAnswer);
   const afterRedraw = useAfterRedraw();
   const [refusedAsAttached, setRefusedAsAttached] = useState(false);
   const [failure, setFailure] = useState<Error>();
@@ -129,10 +133,12 @@ function ContestForm({ departureId, request, onDone, what }: Props & { what: str
 
   const submit = form.handleSubmit(async ({ reason }) => {
     setFailure(undefined);
+    waitForAnswer(true);
     try {
       await answerRequest(request.id, { answer: "contested", reason, saw_document: isAttached });
     } catch (error) {
-      if (changed(error)) void reload();
+      if (mayHaveChanged(error)) void reload();
+      else waitForAnswer(false);
       if (isLate(error)) return;
       // The written request came after the page was read: the warning is read before a new click.
       if (error instanceof ApiError && error.status === 409 && error.detail?.code === "conflict") {
@@ -148,7 +154,7 @@ function ContestForm({ departureId, request, onDone, what }: Props & { what: str
 
   return (
     <form id={id} noValidate className="space-y-6" onSubmit={submit}>
-      {failure && <SaveFailure error={failure} />}
+      {failure && <UnsureFailure error={failure} unsure={unsureAnswer} />}
       <div className="space-y-4 text-sm">
         <p className="wrap-anywhere">Pedido: apagar {what}.</p>
         <p>Não dá para retirar nem mudar a contestação.</p>
