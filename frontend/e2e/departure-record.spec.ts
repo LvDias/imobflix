@@ -90,3 +90,83 @@ for (const width of [320, 360, 1280]) {
     });
   }
 }
+
+const recordPath = `/configuracoes/membros/saidas/${id}`;
+
+async function typeCommission(page: Page, value: string) {
+  await page.getByRole("radio", { name: "Valor", exact: true }).click();
+  await page.getByLabel("Valor em reais").fill(value);
+}
+
+test("an answer that is late leaves the sheet of another deal open, with what was typed", async ({ page }) => {
+  await serve(page);
+  const deals = [{ ...held, commission: null }, { ...held, deal_id: "outro", customer_name: "Davi T.", commission: null }];
+  await page.route(`**/api/member-departures/${id}`, (route) => route.fulfill({ json: { data: theirs, deals } }));
+  let release = () => {};
+  const waiting = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/deals/retido/commission", async (route) => {
+    await waiting;
+    await route.fulfill({ status: 204 });
+  });
+  await page.goto(recordPath);
+  await page.getByRole("button", { name: "Registrar comissão: Bia I." }).click();
+  await typeCommission(page, "100,00");
+  const sent = page.waitForRequest("**/deals/retido/commission");
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await sent;
+  await page.getByRole("button", { name: "Cancelar" }).click();
+  await page.getByRole("button", { name: "Descartar" }).click();
+  await page.getByRole("button", { name: "Registrar comissão: Davi T." }).click();
+  await typeCommission(page, "200,00");
+  release();
+  await expect(page.getByText("Comissão registrada.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Registrar comissão" })).toBeVisible();
+  await expect(page.getByLabel("Valor em reais")).toHaveValue("200,00");
+});
+
+test("a commission that another person recorded is shown first, and only the second save replaces it", async ({ page }) => {
+  await serve(page);
+  let commission: Schemas["SettledDealDto"]["commission"] = null;
+  const sent: Schemas["RecordCommissionBody"][] = [];
+  await page.route(`**/api/member-departures/${id}`, (route) =>
+    route.fulfill({ json: { data: theirs, deals: [{ ...held, commission }] } }),
+  );
+  await page.route("**/deals/retido/commission", (route) => {
+    const body: Schemas["RecordCommissionBody"] = route.request().postDataJSON();
+    sent.push(body);
+    if (body.replaces_id === commission?.id) return route.fulfill({ status: 204 });
+    const message = "Outra pessoa mudou esta comissão. Confira antes de salvar.";
+    return route.fulfill({ status: 409, json: { error: { code: "refused", field: null, message } } });
+  });
+  await page.goto(recordPath);
+  await page.getByRole("button", { name: "Registrar comissão: Bia I." }).click();
+  await typeCommission(page, "100,00");
+  commission = { id: "outra", value: { amount_cents: 200_000 }, recorded_on: "2026-12-22", answer: null, answered_on: null };
+  await page.getByRole("button", { name: "Salvar" }).click();
+  const sheet = page.getByRole("dialog", { name: "Alterar comissão" });
+  await expect(sheet.getByText(/^Agora ela é R\$\s2\.000,00 · esperando resposta\. Se você salvar, a sua entra no lugar\.$/)).toBeVisible();
+  await expect(sheet.getByLabel("Valor em reais")).toHaveValue("100,00");
+  const typed = { commission: { amount_cents: 10_000 } };
+  expect(sent).toEqual([{ ...typed, replaces_id: null }]);
+  await sheet.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Comissão registrada.", { exact: true })).toBeVisible();
+  await expect(sheet).toBeHidden();
+  expect(sent).toEqual([{ ...typed, replaces_id: null }, { ...typed, replaces_id: "outra" }]);
+});
+
+test("a tab that only opened Segurança keeps what is typed when somebody is anonymized", async ({ page }) => {
+  await serve(page);
+  await page.goto("/configuracoes/seguranca");
+  await expect(page.getByText("Suas saídas")).toBeVisible();
+  await page.getByRole("button", { name: "Alterar senha" }).click();
+  const field = page.getByLabel("Senha atual");
+  await field.fill("frase inventada");
+  // The list is read again once the notice was heard.
+  const heard = page.waitForResponse("**/api/departures?*");
+  await page.evaluate(() =>
+    new BroadcastChannel("customer-erasure").postMessage({ id: "0193e0a0-0000-7000-8000-0000000000c1", reason: "anonymized" }),
+  );
+  await heard;
+  await expect(page.getByText("Suas saídas")).toBeVisible();
+  await expect(field).toHaveValue("frase inventada");
+});
