@@ -5,13 +5,14 @@ import { propertiesKey, type PropertyFilters } from "../../shared/api/use-proper
 const maxResults = 5;
 
 async function find(filters: PropertyFilters, signal: AbortSignal) {
-  const query = { ...filters, per_page: maxResults };
+  const query = { ...filters, without_anonymized: true, per_page: maxResults };
   const { data, error, response } = await api.GET("/api/properties", { params: { query }, signal });
   if (!data) throw new ApiError(response, error);
   return data;
 }
 
 // Of every situation, the ones on the market first. Without `status` the API gives only these.
+// An anonymized property is left out by the server, so that the total does not count it: no deal can take one.
 export function usePropertySearch(text: string, enabled: boolean) {
   return useQuery({
     queryKey: [...propertiesKey, "search", text],

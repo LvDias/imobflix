@@ -21706,6 +21706,8 @@ export interface operations {
                 price_from?: number;
                 price_to?: number;
                 bedrooms_from?: number;
+                /** @description Leaves out, also from the total, the ones emptied with an anonymized owner, which no deal can take. */
+                without_anonymized?: boolean;
                 sort?: "updated" | "price_asc" | "price_desc" | "area_asc" | "area_desc";
             };
             header?: never;

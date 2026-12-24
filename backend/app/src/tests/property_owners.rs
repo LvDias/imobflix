@@ -360,6 +360,28 @@ async fn an_owner_is_exported_merged_and_anonymized_with_what_they_own(pool: PgP
     assert_eq!(shown["data"]["status"], "off_market");
     assert_eq!(shown["data"]["sale_price_cents"], 100);
     assert!(shown["data"]["anonymized_at"].is_string());
+    for (query, expected) in [
+        ("status=all", vec![&both, &alone, &shared]),
+        (
+            "status=all&without_anonymized=false",
+            vec![&both, &alone, &shared],
+        ),
+        ("status=all&without_anonymized=true", vec![&shared]),
+        ("status=off_market&without_anonymized=true", vec![]),
+    ] {
+        let (_, page) = get_as(&router, &session, &format!("/api/properties?{query}")).await;
+        let mut found: Vec<_> = page["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|one| &one["id"])
+            .collect();
+        let mut expected: Vec<_> = expected.into_iter().map(|id| json!(id)).collect();
+        found.sort_by_key(|id| id.to_string());
+        expected.sort_by_key(|id| id.to_string());
+        assert_eq!(found, expected.iter().collect::<Vec<_>>(), "{query}");
+        assert_eq!(page["meta"]["total"], expected.len(), "{query}");
+    }
     let (_, history) = get_as(&router, &session, &format!("{}/history", uri(&alone))).await;
     let last = &history["data"][0];
     let change = [&last["kind"], &last["to_status"], &last["changed_by"]];

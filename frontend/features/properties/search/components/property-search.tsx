@@ -14,6 +14,7 @@ import { usePropertyPermissions, type PropertySummary } from "../../shared/api/u
 import { dealUseOf } from "../../shared/fields";
 import { counted } from "../../shared/format";
 import { categoryLabels, hasSale, statuses } from "../../shared/options";
+import { searchRefusal } from "../../shared/text";
 import { usePropertySearch } from "../api/use-property-search";
 
 type Picked = {
@@ -24,8 +25,6 @@ type Picked = {
   type: string;
   sale_price_cents: number | null;
 };
-
-const refusal = "Busque pelo título, pelo código ou pelo condomínio, sem CPF nem CNPJ.";
 
 function resultText(total: number) {
   if (total === 0) return "Nenhum imóvel encontrado.";
@@ -82,7 +81,7 @@ export function PropertySearch({
         )}
       </FormField>
       <p role="status" className="text-sm text-muted-foreground empty:sr-only">
-        {refused && refusal}
+        {refused && searchRefusal}
         {searching && settled && query.data && resultText(query.data.total)}
       </p>
       {searching && query.isError && (

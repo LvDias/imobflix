@@ -84,6 +84,15 @@ beforeEach(() => {
       const body = (await request.json()) as Record<string, unknown>;
       changes.push(body);
       deal = { ...deal, version: deal.version + 1 };
+      if (body.parties) {
+        const entered = body.parties as { contact_id: string; role: "buyer" | "seller" }[];
+        deal.parties = entered.map((party) => ({
+          name: party.contact_id === rui.contact_id ? rui.name : bia.name,
+          whatsapp: "+5562999990000",
+          is_main: party.role === "buyer",
+          ...party,
+        }));
+      }
       if ("property_id" in body) deal.linked_property = body.property_id ? linked : null;
       return HttpResponse.json({ data: { id: deal.id, version: deal.version, stage_id: deal.stage_id } });
     }),
@@ -124,6 +133,30 @@ describe("linking", () => {
     expect(await screen.findByText("Valor: R$ 650.000,00")).toBeInTheDocument();
     await press("Ligar imóvel");
     await waitFor(() => expect(changes).toEqual([{ version: 4, property_id: flat.id }]));
+  });
+
+  const stays = (name: string) => `${name} continua como vendedor neste negócio. Se não for mais, tire em Participantes.`;
+
+  it.each([
+    ["seller" as const, true],
+    ["buyer" as const, false],
+  ])("on a change, says that the owner of the property before stays as %s: %s", async (role, said) => {
+    const before = { ...linked, id: "antes", code: "IM-0007", lacks_owner_in_deal: false };
+    const person = { whatsapp: "+5562999990000", is_main: false };
+    deal = { ...deal, linked_property: before, parties: [...deal.parties, { ...rui, ...person, role }, { ...caio, ...person, role: "seller" }] };
+    server.use(
+      http.get("*/api/properties/:id/owners", ({ params }) => {
+        const owner = params.id === "antes" ? rui : bia;
+        return HttpResponse.json({ data: { property_version: 1, owners: [{ ...owner, whatsapp: null, is_removed: false }] } });
+      }),
+    );
+    open();
+    await press("Trocar o imóvel ligado");
+    await press(flat.title);
+    await screen.findByText(`${bia.name} já participa`);
+    if (said) expect(await screen.findByText(stays(rui.name))).toBeInTheDocument();
+    else expect(screen.queryByText(stays(rui.name))).not.toBeInTheDocument();
+    expect(screen.queryByText(stays(caio.name))).not.toBeInTheDocument();
   });
 
   it("has no checkbox for an owner who is already there", async () => {
@@ -199,6 +232,30 @@ describe("a linked property", () => {
     await press("Incluir");
     expect(await screen.findByText("Proprietário incluído no negócio.")).toBeInTheDocument();
     expect(changes).toEqual([{ version: 4, parties: [buyer, { contact_id: rui.contact_id, role: "seller" }] }]);
+  });
+
+  it("lands on the owner who entered, and not on the same person in a page left behind", async () => {
+    const left = document.createElement("div");
+    left.innerHTML = `<p id="participante-${rui.contact_id}" tabindex="-1"></p>`;
+    document.body.prepend(left);
+    HTMLElement.prototype.checkVisibility = function () {
+      return !left.contains(this);
+    };
+    try {
+      open();
+      await press("Incluir proprietário");
+      await userEvent.click(await screen.findByRole("checkbox", { name: rui.name }));
+      await press("Incluir");
+      const row = await waitFor(() => {
+        const found = within(screen.getByRole("region", { name: "Participantes" })).getByText(rui.name).closest("li");
+        expect(found).toHaveFocus();
+        return found;
+      });
+      expect(left.contains(row)).toBe(false);
+    } finally {
+      left.remove();
+      Reflect.deleteProperty(HTMLElement.prototype, "checkVisibility");
+    }
   });
 
   it("does not offer the owner when somebody already sells", async () => {

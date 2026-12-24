@@ -17,6 +17,7 @@ import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure"
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { useAfterRedraw } from "@/components/shared/focus-next";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { closingForbidden } from "@/features/customers/shared/components/stage-rules";
 import { ValueAndFee } from "@/features/customers/shared/components/value-and-fee";
 import { calculatedFee, toFeeBody, toFeeValues } from "@/features/customers/shared/schemas/fee";
@@ -60,6 +61,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const router = useRouter();
   const client = useQueryClient();
   const { data: user } = useCurrentUser();
+  const { canRead } = usePropertyAccess();
   const query = useDealToClose(deal.id);
   const loaded = query.data;
   const version = useRef<number>(undefined);
@@ -125,7 +127,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
 
   function finishClosing(values: ClosingValues) {
     const fee = parseMoney(values.fee_typed === "percentage" ? calculatedFee(values) : values.fee_amount_cents) ?? 0;
-    const linked = loaded?.linked_property;
+    const linked = canRead ? loaded?.linked_property : undefined;
     const seeProperty = linked &&
       !linked.is_removed && { label: "Ver imóvel", onClick: () => router.push(`/imoveis/${linked.id}`) };
     const classNames = { actionButton: "h-11! md:h-9!", cancelButton: "h-11! md:h-9!" };
@@ -142,7 +144,12 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
         },
       },
       ...(seeProperty && { cancel: seeProperty }),
-      classNames,
+      // Two buttons beside the text would leave it a few letters wide on a phone: they go below it.
+      classNames: {
+        actionButton: `${classNames.actionButton} ${seeProperty ? "ml-0!" : ""}`,
+        cancelButton: classNames.cancelButton,
+        ...(seeProperty && { toast: "flex-wrap!", content: "grow basis-[calc(100%-2rem)]!" }),
+      },
     });
   }
 
@@ -266,7 +273,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
           </Alert>
         )}
       </div>
-      {loaded && <OwnerNotice deal={loaded} onParties={onParties} onIncluded={() => afterRedraw(focusConfirm)} />}
+      {loaded && canRead && <OwnerNotice deal={loaded} onParties={onParties} onIncluded={() => afterRedraw(focusConfirm)} />}
       <p className="text-sm text-muted-foreground">
         O valor, os honorários e os participantes ficam bloqueados. Dá para reabrir depois, informando o motivo.
       </p>

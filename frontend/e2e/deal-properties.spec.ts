@@ -65,7 +65,7 @@ const stages = [
   { id: "perdido", name: "Perdido", kind: "lost" },
 ];
 
-async function serve(page: Page, { linked = false, closed = 0 } = {}) {
+async function serve(page: Page, { linked = false, closed = 0, enabled = true } = {}) {
   let property = flat;
   let deal: Schemas["DealDto"] = start;
   const link = (lacks: boolean) => ({ id: flat.id, code: flat.code, is_removed: false, lacks_owner_in_deal: lacks });
@@ -86,7 +86,7 @@ async function serve(page: Page, { linked = false, closed = 0 } = {}) {
     updated_at: at,
   }));
   const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write", "property:manage"];
-  const user = { ...owner, properties_enabled: true, workspace: { ...owner.workspace, permissions } };
+  const user = { ...owner, properties_enabled: enabled, workspace: { ...owner.workspace, permissions } };
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -168,7 +168,7 @@ for (const width of [360, 768, 1024, 1280]) {
       await serve(page, { linked: true });
       await open(page, "/negocios/negocio", width, colorScheme);
       await openClosing(page);
-      await expect(page.getByText("O proprietário do imóvel não está neste negócio.")).toBeVisible();
+      await expect(page.getByText("Rui Inventado, proprietário do imóvel, não está neste negócio.")).toBeVisible();
       await expect(page.getByRole("dialog").getByRole("button", { name: "Incluir proprietário" })).toBeVisible();
       await expectAccessible(page, width);
     });
@@ -200,7 +200,7 @@ test("by keyboard, the owner enters before closing, and the closing leads to the
   await openClosing(page);
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("button", { name: "Incluir proprietário" }).press("Enter");
-  await expect(sheet.getByText("O proprietário do imóvel não está neste negócio.")).toHaveCount(0);
+  await expect(sheet.getByText("não está neste negócio.")).toHaveCount(0);
   await expect(sheet.getByRole("button", { name: "Fechar negócio" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByText(/^Negócio fechado\./)).toBeVisible();
@@ -234,4 +234,51 @@ test("taking the property away asks first, and leaves the text", async ({ page }
   await expect(page.getByText("Imóvel desligado.")).toBeVisible();
   await expect(button(page, "Ligar a um imóvel")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Imóvel e valores" })).toBeFocused();
+});
+
+test("with properties turned off, the deal is the one of today and asks nothing of a property", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    const { pathname, search } = new URL(request.url());
+    if (pathname.startsWith("/api/") && /propert/.test(pathname + search)) asked.push(pathname + search);
+  });
+  await serve(page, { linked: true, enabled: false });
+  await open(page, "/negocios/negocio", 360);
+  const typed = region(page, "Imóvel e valores");
+  await expect(typed).toContainText(longTitle);
+  await expect(region(page, "Participantes")).toContainText(longName);
+  const nothingNew = async () => {
+    await expect(page.getByText(/Imóvel cadastrado|Estes dados são do negócio|IM-0042|proprietári/)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Ligar a um imóvel|o imóvel ligado|Desligar|Incluir propriet/ })).toHaveCount(0);
+    await expect(page.locator('a[href^="/imoveis"]')).toHaveCount(0);
+  };
+  await nothingNew();
+  await openClosing(page);
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByRole("button", { name: "Fechar negócio" })).toBeVisible();
+  await nothingNew();
+  await sheet.getByRole("button", { name: "Fechar negócio" }).press("Enter");
+  await expect(page.getByText(/^Negócio fechado\./)).toBeVisible();
+  await expect(button(page, "Ver imóvel")).toHaveCount(0);
+  expect(asked).toEqual([]);
+});
+
+test("at 320 px, the notice of the closing holds the commission and the property", async ({ page }) => {
+  await serve(page, { linked: true });
+  await open(page, "/negocios/negocio", 320);
+  await openClosing(page);
+  await page.getByRole("dialog").getByRole("button", { name: "Fechar negócio" }).press("Enter");
+  const notice = page.getByRole("listitem").filter({ hasText: "A comissão vai para o Financeiro" });
+  await expect(notice).toBeVisible();
+  for (const name of ["Ver comissões", "Ver imóvel"]) {
+    const box = await notice.getByRole("button", { name }).boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+    expect(box?.x).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 321)).toBeLessThanOrEqual(320);
+  }
+  const text = await notice.getByText(/^Negócio fechado\./).boundingBox();
+  expect(text?.width).toBeGreaterThanOrEqual(190);
+  const clipped = await notice.evaluate((element) => element.scrollWidth > element.clientWidth);
+  expect(clipped).toBe(false);
+  await expectAccessible(page, 320);
 });

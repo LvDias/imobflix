@@ -204,10 +204,10 @@ Without a name, the row says "por pessoa que saiu da conta": today it is only mi
 
 ### Sheet "Ligar a um imóvel"
 
-1. **`PropertySearch`** (new, copies `ContactSearch`): "Buscar imóvel por título, código ou condomínio", from 2 characters, 5 results as buttons: title, code, neighborhood, price, situation. All situations, those on the market first. Only for rent: listed, cannot be picked, "Só para locação. Ainda não dá para ligar." Last item: "Cadastrar imóvel", in a new tab. "3 imóveis encontrados." / "Nenhum imóvel encontrado."
-2. **Chosen:** the property and "Escolher outro"; then **"O que muda no negócio"**, only what changes, old and new: "Título: “Ap Bueno 3q” → “Apartamento de 3 quartos, Setor Bueno”", "Uso", "Tipo". The value: empty in the deal, "Valor: R$ 650.000,00"; filled and different, "O valor do negócio continua R$ 630.000,00. O imóvel está por R$ 650.000,00."
+1. **`PropertySearch`** (new, copies `ContactSearch`): "Buscar imóvel por título, código ou condomínio", from 2 characters, 5 results as buttons: title, code, neighborhood, price, situation. All situations, those on the market first. Only for rent: listed, cannot be picked, "Só para locação. Ainda não dá para ligar." Last item: "Cadastrar imóvel", in a new tab. "3 imóveis encontrados." / "Nenhum imóvel encontrado." An anonymized property is neither listed nor counted. A CPF, a CNPJ or a code without "IM" is refused with the text of the list.
+2. **Chosen:** the property and "Escolher outro"; then **"O que muda no negócio"**, only what changes, old and new: "Título: “Ap Bueno 3q” → “Apartamento de 3 quartos, Setor Bueno”", "Uso", "Tipo". The value: empty in the deal, "Valor: R$ 650.000,00"; filled and different, "O valor do negócio continua R$ 630.000,00. O imóvel está por R$ 650.000,00." On a change, when an owner of the property before is in the deal as a seller: "{nome} continua como vendedor neste negócio. Se não for mais, tire em Participantes."
 3. **Owners**, when there are: checkboxes, unticked, "Incluir como vendedor no negócio": each name. Already in the deal: "{nome} já participa", without a checkbox.
-4. "Ligar imóvel" / "Ligando…". Toast "Imóvel ligado ao negócio." If the property was linked and an owner was not: the sheet closes, and a toast that stays: "O imóvel foi ligado, mas {nome} não entrou como vendedor. Adicione em Participantes."
+4. "Ligar imóvel" / "Ligando…". Toast "Imóvel ligado ao negócio." The property and the owners are saved together: both or none.
 
 Refusals: 422 of a rent-only property, the sentence of item 1; 404, "Este imóvel não existe mais.", back to the search; 409, shared; deal closed meanwhile, the text of today.
 
@@ -219,7 +219,7 @@ The `FormSheet` "Novo negócio" of the board, with the property fixed at the top
 
 ### Elsewhere
 
-- **Closing** (`phase-2-closing.md`): "Título do imóvel" is already filled. When the linked property has owners and none is in the deal, a neutral `Alert` above "Fechar negócio", which does not block: "**O proprietário do imóvel não está neste negócio.** Se a venda é dele, inclua antes de fechar: depois, os participantes ficam bloqueados." + "Incluir proprietário". Property without an owner: "O imóvel não tem proprietário informado." With a linked property, the toast gains the link "Ver imóvel", which has the alert of section 3.
+- **Closing** (`phase-2-closing.md`): "Título do imóvel" is already filled. When the linked property has owners and none is in the deal, a neutral `Alert` above "Fechar negócio", which does not block: "**O proprietário do imóvel não está neste negócio.** Se a venda é dele, inclua antes de fechar: depois, os participantes ficam bloqueados." + "Incluir proprietário". With a single owner, who enters with one click, the first sentence says who: "**{nome}, proprietário do imóvel, não está neste negócio.**" If the owners cannot be read: "Não foi possível carregar os proprietários." + "Tentar novamente". Property without an owner: "O imóvel não tem proprietário informado.", never when the owner was removed from Clientes. With a linked property, the toast gains the link "Ver imóvel", which has the alert of section 3.
 - **Board and list:** the card shows the text of the deal, as today, and the filter "Imóvel" goes on searching that text.
 
 ## 6. "Imóveis" in the customer's record
@@ -231,8 +231,8 @@ After "Negócios", only for who has `property:read` and only when the person own
 **"Anonimizar",** customer who owns properties, also removed ones. After the deals, `h3` "Imóveis desta pessoa", two lists, each only if it has items:
 
 - **Nobody else owns it:** "Nestes imóveis não há outro proprietário. Quase tudo é apagado:" and the list (code, title). Under it: "Sai: endereço, bairro, matrícula, título, descrição, áreas, características, condomínio, IPTU, condições de venda e locação, anotações e fotos. Fica: código, finalidade, categoria, cidade, preços de venda e de aluguel e negócios. O imóvel vai para Fora do mercado e não pode mais ser editado." Then: "Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa."
-- **Another owner stays:** "Estes imóveis têm outro proprietário e continuam como estão, com as fotos. Confira se os textos citam quem pediu:" with links to each.
-- **[confirmar]** The 5 years after a closed deal follow the form of today, "Ainda não é possível anonimizar", with "Esta pessoa era proprietária de um imóvel vendido em {data}." when that is the reason (†).
+- **Another owner stays:** "Estes imóveis têm outro proprietário e continuam como estão, com as fotos. Confira se os textos citam quem pediu:" with links to each. Then the same sentence about the copy of the title.
+- **[confirmar]** The 5 years after a closed deal follow the form of today, "Ainda não é possível anonimizar", with "Esta pessoa era proprietária do imóvel de um negócio fechado em {data}." when that is the reason (†).
 
 **The property after it.** `h1` is the automatic title, "Apartamento, Goiânia"; `Alert`, neutral: "Os dados deste imóvel foram apagados a pedido do proprietário. Ele não pode mais ser editado." Only prices, deals and history show. No "Editar", "Mudar situação", "Criar negócio", photo or file; "Falta preencher" is not rendered. "Remover imóvel" stays. In the search of a deal it does not appear.
 

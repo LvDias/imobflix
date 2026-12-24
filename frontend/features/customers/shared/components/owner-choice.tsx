@@ -4,7 +4,7 @@ import { useId } from "react";
 import { CheckboxList } from "@/components/shared/checkbox-list";
 import { FieldProblem } from "@/components/shared/field-problem";
 import type { components } from "@/lib/api/schema";
-import { useOwnersToInclude } from "../api/use-owners-to-include";
+import { useLinkedOwners } from "../api/use-linked-owners";
 import { LoadFailure } from "./load-failure";
 import { LoadingRows } from "./loading-rows";
 
@@ -26,8 +26,9 @@ export function OwnerChoice({
   error?: string;
 }) {
   const id = useId();
-  const { data: owners, isError, isFetching, refetch } = useOwnersToInclude(propertyId);
+  const { data, isError, isFetching, refetch } = useLinkedOwners(propertyId);
   const inDeal = ({ contact_id }: Schemas["PropertyOwnerDto"]) => parties.some((party) => party.contact_id === contact_id);
+  const owners = data?.filter(({ is_removed }) => !is_removed);
   if (!owners && isError) {
     return (
       <LoadFailure retrying={isFetching} onRetry={() => void refetch()}>

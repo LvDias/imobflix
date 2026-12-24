@@ -223,7 +223,8 @@ fn filtered() -> String {
               OR properties.search_key(p.district) = (SELECT properties.search_key($9))) \
          AND ($10::bigint IS NULL OR {PRICE} >= $10) \
          AND ($11::bigint IS NULL OR {PRICE} <= $11) \
-         AND ($12::smallint IS NULL OR p.bedrooms >= $12)"
+         AND ($12::smallint IS NULL OR p.bedrooms >= $12) \
+         AND NOT ($13 AND p.anonymized_at IS NOT NULL)"
     )
 }
 
@@ -259,6 +260,7 @@ macro_rules! bind_filter {
             .bind($filter.price_from)
             .bind($filter.price_to)
             .bind($filter.bedrooms_from)
+            .bind($filter.without_anonymized)
     };
 }
 
@@ -381,7 +383,7 @@ impl PropertyRepository for PostgresPropertyRepository {
             .fetch_one(&self.pool)
             .await?;
         let sql = format!(
-            "SELECT {} {filtered} {} LIMIT $13 OFFSET $14",
+            "SELECT {} {filtered} {} LIMIT $14 OFFSET $15",
             columns(),
             order(filter.sort)
         );

@@ -51,7 +51,7 @@ export function PartiesSection({
   const [registered, setRegistered] = useState<Customer | null>(null);
   const role = useSheet(headingRef);
   const landingRef = useRef<HTMLElement>(null);
-  const focusRow = (contactId: string) => document.getElementById(rowId(contactId));
+  const focusRow = (contactId: string) => shownElement(`#${rowId(contactId)}`);
   const mainChange = useMainChange(parties);
 
   useEffect(() => {
@@ -104,7 +104,7 @@ export function PartiesSection({
             onRegistered={setRegistered}
             onAdded={(contactId) => {
               setRegistered(null);
-              adding.landOn(() => shownElement(`#${rowId(contactId)}`));
+              adding.landOn(() => focusRow(contactId));
             }}
           />
         )}

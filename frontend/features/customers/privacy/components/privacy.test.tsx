@@ -648,9 +648,8 @@ describe("anonymizing", () => {
     expect(within(kept).getByRole("link")).toHaveAttribute("href", "/imoveis/dos-dois");
     expect(kept).toHaveTextContent("IM-0003, Sala Exemplo (removido)");
     expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Sai: endereço, bairro, matrícula.* e fotos/);
-    expect(
-      screen.getByText("Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa."),
-    ).toBeInTheDocument();
+    const copiedTitle = "Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa.";
+    for (const group of [erased, kept]) expect(group.parentElement).toHaveTextContent(copiedTitle);
   });
 
   it("does not speak of properties to who has none", async () => {
@@ -703,7 +702,7 @@ describe("anonymizing", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  it("says that who owned a property that was sold is kept too", async () => {
+  it("says that who owned the property of a closed deal is kept too", async () => {
     server.use(
       http.post("*/api/contacts/:id/anonymize", () =>
         refuse(409, { code: "retention_period", closed_on: "2026-12-22", allowed_on: "2031-12-22", as_owner: true }),
@@ -715,7 +714,7 @@ describe("anonymizing", () => {
     await submit();
     expect(
       await screen.findByText(
-        "Esta pessoa era proprietária de um imóvel vendido em 22/12/2026. Precisamos guardar estes dados até 22/12/2031.",
+        "Esta pessoa era proprietária do imóvel de um negócio fechado em 22/12/2026. Precisamos guardar estes dados até 22/12/2031.",
       ),
     ).toBeInTheDocument();
   });

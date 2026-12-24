@@ -8,9 +8,11 @@ import { PropertySearch } from "./property-search";
 
 const sold = { ...flat, id: "vendido", code: "IM-0001", title: "Casa vendida", status: "sold" as const };
 const rented = { ...flat, id: "locacao", code: "IM-0002", title: "Sala para alugar", purpose: "rent" as const, sale_price_cents: null };
+const emptied = { ...flat, id: "anonimizado", code: "IM-0003", title: "Apartamento, Goiânia", status: "off_market" as const };
 let asked: (string | null)[];
 let onPick: ReturnType<typeof vi.fn<(property: unknown) => void>>;
 
+const refusal = "Aqui não dá para buscar por CPF ou CNPJ. Para buscar pelo código, digite IM-0042.";
 const label = "Buscar imóvel por título, código ou condomínio";
 const search = (text: string) => userEvent.type(screen.getByLabelText(label), text);
 
@@ -21,7 +23,8 @@ beforeEach(() => {
     http.get("*/api/properties", ({ request }) => {
       const params = new URL(request.url).searchParams;
       asked.push(params.get("text"));
-      return params.get("status") === "all" ? list([sold, rented, flat]) : list([rented, flat]);
+      const anonymized = params.get("without_anonymized") === "true" ? [] : [emptied];
+      return params.get("status") === "all" ? list([sold, rented, flat, ...anonymized]) : list([rented, flat]);
     }),
   );
 });
@@ -52,10 +55,25 @@ it("shows the ones on the market first, and gives what the deal copies", async (
   });
 });
 
+it("leaves the anonymized out of the rows and of the total", async () => {
+  renderSignedIn(<PropertySearch onPick={onPick} />);
+  await search("ap");
+  expect(await screen.findByText("3 imóveis encontrados.")).toBeInTheDocument();
+  expect(screen.queryByText(emptied.code, { exact: false })).not.toBeInTheDocument();
+});
+
+it("refuses a code without IM like the list does, and teaches it", async () => {
+  renderSignedIn(<PropertySearch onPick={onPick} />);
+  await search("0042");
+  expect(await screen.findByText(refusal)).toBeInTheDocument();
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(asked).toEqual([]);
+});
+
 it("never sends a CPF in the address", async () => {
   renderSignedIn(<PropertySearch onPick={onPick} />);
   await search("529.982.247-25");
-  expect(await screen.findByText("Busque pelo título, pelo código ou pelo condomínio, sem CPF nem CNPJ.")).toBeInTheDocument();
+  expect(await screen.findByText(refusal)).toBeInTheDocument();
   await new Promise((resolve) => setTimeout(resolve, 400));
   expect(asked.filter((text) => text?.includes("247-25"))).toEqual([]);
 });

@@ -247,7 +247,7 @@ Taken by the developer of the task; reversible:
 - **Closing takes the customers in one query:** the ones of a held deal, the ones in the deal and the owners of its property, by id, before the deal (`hold_customers` in `departure_hold.rs`). A second query, or holding the owners after the deal, may end in a deadlock.
 - **Mandatory before properties open to agencies (P3)** [Maestro and security-qa]:
   - The question of a closing recorded while there is a request to erase is only about the parties of the deal. It has to reach the owners of the property too.
-  - The list of owners leaves out who the broker does not see, and the `PUT` with the whole list would take that owner out. The answer has to say that there is another one, without a name, and the server has to refuse to take out who the actor does not see. With a test.
+  - The list of owners leaves out who the broker does not see, and the `PUT` with the whole list would take that owner out. The answer has to say that there is another one, without a name, and the server has to refuse to take out who the actor does not see. With a test. The screens need the same answer: with an owner the broker does not see, "O imóvel não tem proprietário informado." would be false.
 
 ## 2026-12-24 — Photos of properties (P2a), server side
 
