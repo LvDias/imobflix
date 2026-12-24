@@ -468,6 +468,26 @@ async fn a_contest_behind_the_term_keeps_its_reason_until_the_answer(pool: PgPoo
     assert_eq!(text(&asked.pool, REASON).await, "1 none");
 }
 
+/// Bia said that Ana asked, and the agency did not answer.
+#[sqlx::test(migrations = false)]
+async fn a_contest_after_the_term_keeps_no_reason_about_who_asked(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let bia = &asked.people[1];
+    asked.copy().await;
+    asked.can_be_contested().await;
+    let (_, found) = asked.looks_for(bia, CPFS[0]).await;
+    let contact = found["data"][0]["contact_id"].as_str().unwrap();
+    let erasure = json!({ "kind": "erasure" });
+    let (status, answer) = asked.passes_on(bia, contact, erasure).await;
+    assert_eq!(status, 204, "{answer}");
+    asked.originals(31).await;
+    assert_eq!(asked.copies().await, "agency false, waits 1");
+    let session = bia.sign_in(&asked.router).await;
+    let (status, answer) = asked.is_contested(&session).await;
+    assert_eq!(status, 204, "{answer}");
+    assert_eq!(text(&asked.pool, REASON).await, "1 none");
+}
+
 /// A closed deal still keeps the copy: a reason that vanished would tell what who left answered.
 #[sqlx::test(migrations = false)]
 async fn the_page_of_the_agency_stays_the_same_after_the_answer_of_who_left(pool: PgPool) {
