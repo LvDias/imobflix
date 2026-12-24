@@ -19,4 +19,7 @@ it("sends the form only when the button says so", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Exportar" }));
   expect(send).toHaveBeenCalledOnce();
   expect(screen.getByRole("link", { name: "Ajuda" })).not.toHaveAttribute("type");
+  expect(screen.getByRole("button", { name: "Exportar" })).toHaveAttribute("formmethod", "post");
+  expect(screen.getByRole("button", { name: "Abrir" })).not.toHaveAttribute("formmethod");
+  expect(screen.getByRole("link", { name: "Ajuda" })).not.toHaveAttribute("formmethod");
 });
