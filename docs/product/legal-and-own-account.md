@@ -1,6 +1,6 @@
 # Legal texts and the person's own account
 
-**Status, 2026-12-23: L1 and L2 may be built, in this order; L3 after them.** `security-qa` accepted the three with adjustments that are in the text. **L4 is not approved:** `security-qa` reads it again before its code. The proposals follow the Maestro, and Luan may revisit. The final legal texts come from Luan and the legal review; this spec says what the product does with them.
+**Status, 2026-12-23: L1 and L2 may be built, in this order; L3 after them.** `security-qa` accepted the three with adjustments that are in the text. **L4 is accepted by `security-qa` as text; its code waits for Luan's OK and the legal reading.** The proposals follow the Maestro, and Luan may revisit. The final legal texts come from Luan and the legal review; this spec says what the product does with them.
 
 Marks: **[M]** asked by the Maestro, Luan may revisit · **[R]** our recommendation · **[Qn]** question at the end · **[confirmar]** legal reading. Every term in days is **[confirmar]**.
 
@@ -16,7 +16,7 @@ Marks: **[M]** asked by the Maestro, Luan may revisit · **[R]** our recommendat
 | **L1** | Links and notice in the public form | the visitor knows who gets the data | the final privacy policy |
 | **L2** | New acceptance when the version changes | the texts can change after opening | nothing; needed before the final text replaces 0.1 for whoever already has an account |
 | **L3** | "Baixar meus dados" | answers a request for access without work by hand | nothing |
-| **L4** | "Excluir minha conta" | the person leaves without asking | L3, Luan's OK to erase, the legal reading and a second reading by `security-qa` |
+| **L4** | "Excluir minha conta" | the person leaves without asking | L3, Luan's OK to erase and the legal reading |
 
 **Until L3 and L4 exist,** requests come by e-mail and are answered with a written script in `docs/ops/`, which says how to check who is asking, what to send and what is kept. [R]
 
@@ -38,7 +38,7 @@ Tests: old and new codes; a policy with `http:`, `javascript:` and quotes in the
 9. **Asks for acceptance:** it is announced before it takes effect, with a date. From the announcement, whoever is signed in sees "Os Termos de uso e a Política de privacidade mudam em {data}", with one button, "Ver o que mudou". Accepting is on that page, with the box. The advance is **[confirmar]**; proposal, 15 days. An e-mail goes once to each person, without promotional content.
 10. **From that date,** whoever did not accept lands on a page with what changed, the links and "Li e aceito", unticked. Without accepting, nothing of the account opens. What still works is the list of 11: on screen, the texts, the whole of Configurações → Segurança and "Sair". [R]
 11. The server decides, not the screen. **Every signed-in route answers 403 `terms_outdated`, except an exact list,** checked by the test that goes over every route, so a new route starts closed. The list: reading the texts and accepting; `/me`, with only what these screens need, renewing and signing out; activity and sessions; password; second step; correcting e-mail and phone; withdrawing the marketing consent; downloading and deleting one's own data. The check comes after the 401 and before the account; the chat stops too.
-    - An open tab stops as in the account switch, behind a fixed banner, only to copy what was typed. The stopped page only sends again after the person accepts and opens a new page: nothing is sent by itself.
+    - **An open form does not stop.** It stays, says "Nada foi salvo. Os Termos de uso mudaram. Aceite a versão nova e salve de novo.", and the acceptance opens in another tab. The refused save sends nothing again by itself, also when the other tab says that the person accepted; the click sends the same account and the same version of the record as before. Any new reading or change of page goes to the acceptance. If the account or the person changed meanwhile, the page stops as today. A password typed is cleared.
     - A sign-up started before the date and finished after it: the text the person saw counts, and they are asked when they sign in.
     - Whoever refuses still has customers who may ask for access or erasure: the script by e-mail covers it **[confirmar]**.
 12. Every person accepts for themselves, assistants included. Nobody accepts for another, and one person's refusal does not stop the colleagues. If the owner does not accept, the others go on **[confirmar]**.
@@ -47,7 +47,7 @@ Tests: old and new codes; a policy with `http:`, `javascript:` and quotes in the
 15. "Only tells" shows the notice once, with "Entendi", and stops nothing.
 16. The texts of the chat with Claude and the rule of the agency have their own acceptance and version. This one does not replace them, and the marketing consent is never part of it.
 
-Tests: a person on 0.1 before, on and after the date (America/Sao_Paulo); two versions announced before the person comes back (accepts only the last); a tab open at the turn; accepting twice at the same time records one; each route of the account refused, through the test that goes over every route; an invited person accepts the current version at sign-up and is not asked again.
+Tests: accepting in another tab with a form open, nothing sent until the click, and the same with the account changed before the click; a person on 0.1 before, on and after the date (America/Sao_Paulo); two versions announced before the person comes back (accepts only the last); a tab open at the turn; accepting twice at the same time records one; each route of the account refused, through the test that goes over every route; an invited person accepts the current version at sign-up and is not asked again.
 
 ## L3. "Baixar meus dados"
 
@@ -63,9 +63,9 @@ Tests: the file of a member of two accounts, opened and searched for a colleague
 
 ## L4. "Excluir minha conta"
 
-22. In Configurações → Segurança. **The page only exists while the erasure is on** (27). It says, before anything, what is erased, what is kept and why, and when. It offers "Baixar meus dados". It asks for the password and the 2FA code. It is never a pre-ticked option or a link in an e-mail.
+22. In Configurações → Segurança. **The page only exists while the erasure is on** (27). It says, before anything, what is erased, what is kept and why, and when. It offers "Baixar meus dados". It asks for the password and the 2FA code. The request is refused for 7 days after the password was recovered or the e-mail or phone changed, with or without 2FA, and says from when it can be made. It is never a pre-ticked option or a link in an e-mail.
 23. **What happens depends on who asks:**
-    - **Member, not owner:** loses the access at once, but only leaves the accounts of other people at the end of the wait, so that undoing gives them back. In an agency, the departure is that of `accounts-and-team.md` (T6): it comes first, by its own page; until then, 409 with the list of agencies.
+    - **Member, not owner:** loses the access at once, but only leaves the accounts of other people at the end of the wait, so that undoing gives them back. Meanwhile, in the accounts of other people they show as "Sem acesso", without the reason; nothing new can be assigned to them, they get no e-mail from them, and owner or admin can remove them as today. In an agency, the departure is that of `accounts-and-team.md` (T6): it comes first, by its own page; until then, 409 with the list of agencies.
     - **Owner of an individual account:** the same 409 while the person is still in an agency. The account goes too, with its customers, deals, files, finance and forms. The other members are told by e-mail and lose access when the wait begins.
     - **Owner of an agency:** refused (409), with the way to ask by e-mail. Closing an agency involves the customers of its brokers and needs a spec of its own.
 24. **There is a wait before erasing.** Proposal, 30 days **[confirmar, Q1]**. On the request: every session ends, nobody opens the account, public forms answer as nonexistent, pending invitations are cancelled, and e-mails and routines of the account stop. An e-mail says the date and how to undo.
@@ -87,7 +87,7 @@ Tests: the file of a member of two accounts, opened and searched for a colleague
 31. A request of a customer to be erased cannot wait for this. With one still open in the account, "Excluir minha conta" is refused (409) with the list, until it is applied. During the wait, a new one is answered by the script.
 32. The support never erases by telephone or on the word of who writes: the script asks for a sign-in or the confirmation by the registered e-mail. Whoever lost both is never identified only by a copy of a document sent by e-mail: both contacts are told, and 7 days pass before anything **[confirmar]**.
 
-Tests: member, owner with and without members, person with an individual account and an agency, owner of an agency (refused); undoing on the last day and the day after, and at the same instant as the erasure; with the role of the API, a direct DELETE in the audit is refused, and the function refuses an account without a request, in the middle of the wait and undone; turned off and on again with an old request; still in an agency; an open request of a customer; the routine stopped in the middle and repeated; a lead sent during the wait; the same CPF registered during the wait (refused with the same answer as a used one) and after it; a search for the person's name, e-mail, CPF and files in every table and in the storage at the end; a new table without a decision fails; restoring a backup erases again who had been erased.
+Tests: member, owner with and without members, person with an individual account and an agency, owner of an agency (refused); a request on day 6 and on day 8 after the password was recovered; undoing on the last day and the day after, and at the same instant as the erasure; with the role of the API, a direct DELETE in the audit is refused, and the function refuses an account without a request, in the middle of the wait and undone; turned off and on again with an old request; still in an agency; an open request of a customer; the routine stopped in the middle and repeated; a lead sent during the wait; the same CPF registered during the wait (refused with the same answer as a used one) and after it; a search for the person's name, e-mail, CPF and files in every table and in the storage at the end; a new table without a decision fails; restoring a backup erases again who had been erased.
 
 ## Out of scope
 
