@@ -230,6 +230,7 @@ fn assistant_on() -> Option<Chat> {
             },
         },
         model: assistant_chat::two_lines(false),
+        alert_email: None,
     })
 }
 
@@ -1462,6 +1463,8 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "UPDATE assistant.model_calls SET reserved_micros = 1",
         "UPDATE assistant.model_calls SET business_day = now()",
         "DELETE FROM assistant.model_calls",
+        "UPDATE assistant.spend_warnings SET warned_at = now()",
+        "DELETE FROM assistant.spend_warnings",
         "SELECT * FROM auth._sqlx_migrations",
         "ALTER TABLE audit.records ADD COLUMN x INT",
         "ALTER TABLE audit.records DISABLE TRIGGER ALL",

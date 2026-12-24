@@ -28,6 +28,17 @@ pub trait SpendRepository: Send + Sync {
     /// Of one account in the month of `day`, with what is still reserved.
     async fn account_spend(&self, workspace_id: Uuid, day: Date) -> Result<i64, UseCaseError>;
 
+    /// Of every account in the month of `day`, with what is still reserved.
+    async fn total_spend(&self, day: Date) -> Result<i64, UseCaseError>;
+
+    async fn is_warned(&self, month: Date) -> Result<bool, UseCaseError>;
+
+    async fn store_warning(
+        &self,
+        month: Date,
+        warned_at: OffsetDateTime,
+    ) -> Result<(), UseCaseError>;
+
     /// Takes the login out of the calls of every account before `first_kept`. The amounts stay.
     async fn forget_logins(&self, first_kept: Date) -> Result<(), UseCaseError>;
 }

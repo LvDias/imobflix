@@ -15,6 +15,7 @@ UPDATE assistant.model_calls SET charged_micros = 60, input_tokens = 1, output_t
 INSERT INTO assistant.model_calls (id, workspace_id, user_id, answer_id, model, business_day, reserved_micros, started_at)
 VALUES (id('mc', 2), id('a', 9), id('u', 9), id('an', 2), 'm', '2026-01-02', 100, '2026-01-02T12:00Z'),
        (id('mc', 3), id('a', 1), NULL, id('an', 3), 'm', '2026-01-02', 100, '2026-01-02T12:00Z');
+INSERT INTO assistant.spend_warnings VALUES ('2026-01-01', '2026-01-02T12:00Z');
 
 UPDATE properties.properties SET title = 'new', street = 'new', private_notes = 'new', sale_price_cents = 200, version = 3,
        deleted_at = now(), removed_by_member_id = id('m', 1) WHERE id = id('i', 1);

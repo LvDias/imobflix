@@ -20,6 +20,7 @@ mod owner_notice_mailer;
 mod passwords;
 mod personal_books;
 mod property_members;
+mod spend_mailer;
 mod storage;
 mod terms_routes;
 mod uploads;
@@ -28,6 +29,7 @@ use std::error::Error;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
+use assistant::SpendMailer;
 use auth::AuthContext;
 use customers::{CustomersContext, SiteFormLimits};
 use finance::FinanceContext;
@@ -43,6 +45,7 @@ use crate::limits::AuthLimiter;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::passwords::AuthPasswords;
+use crate::spend_mailer::EmailSpendMailer;
 use crate::storage::PublicUrlStorage;
 
 #[tokio::main]
@@ -101,6 +104,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
         email_gateway: config.gateways.email.clone(),
         web_url: config.auth.web_url.clone(),
     };
+    if let Some(chat) = &chat {
+        let mailer = chat.alert_email.as_ref().map(|to| {
+            Arc::new(EmailSpendMailer {
+                to: to.address().into(),
+                email_gateway: config.gateways.email.clone(),
+            }) as Arc<dyn SpendMailer>
+        });
+        let ceilings = chat.config.ceilings;
+        tokio::spawn(assistant::warn_of_spend(pool.clone(), ceilings, mailer));
+    }
     let auth = AuthContext::new(
         pool.clone(),
         config.auth,

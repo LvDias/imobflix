@@ -173,6 +173,7 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
              UNION ALL SELECT 'accepted ' || t::text FROM assistant.person_acceptances t \
              UNION ALL SELECT 'books ' || t::text FROM assistant.personal_book_choices t \
              UNION ALL SELECT 'spent ' || t::text FROM assistant.model_calls t \
+             UNION ALL SELECT 'warned ' || t::text FROM assistant.spend_warnings t \
              UNION ALL SELECT 'conversation ' || t::text FROM assistant.conversations t WHERE id <> id('v', 4) \
              UNION ALL SELECT 'message ' || t::text FROM assistant.messages t WHERE conversation_id <> id('v', 4) \
              UNION ALL SELECT 'record ' || t::text FROM assistant.conversation_records t WHERE conversation_id <> id('v', 4) \

@@ -6,7 +6,7 @@ use assistant::{
 };
 use assistant_tools::{call, catalog, hide_numbers};
 use async_trait::async_trait;
-use auth::AuthContext;
+use auth::{AuthContext, Email};
 use axum::Router;
 use serde_json::{Value, json};
 use shared_kernel::{Actor, SignedInUser, UseCaseError};
@@ -17,6 +17,7 @@ use uuid::Uuid;
 pub struct Chat {
     pub config: AssistantConfig,
     pub model: Arc<dyn Model>,
+    pub alert_email: Option<Email>,
 }
 
 pub struct SignedInSessions(pub AuthContext);

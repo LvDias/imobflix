@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use assistant::{Anthropic, AssistantConfig, Ceilings, MODEL, Workspaces};
+use auth::Email;
 use uuid::Uuid;
 
 use crate::assistant_chat::{Chat, definitions};
@@ -14,9 +15,17 @@ pub fn chat(read: impl Fn(&str) -> Option<String>) -> Result<Option<Chat>, Strin
     };
     let key = read("ANTHROPIC_API_KEY").unwrap_or_default();
     let model = Anthropic::new(key.trim(), definitions())?;
+    let alert_email = match read("ASSISTANT_ALERT_EMAIL").unwrap_or_default().trim() {
+        "" => None,
+        address => Some(
+            Email::parse(address)
+                .map_err(|_| "ASSISTANT_ALERT_EMAIL must be a valid e-mail address")?,
+        ),
+    };
     Ok(Some(Chat {
         config,
         model: Arc::new(model),
+        alert_email,
     }))
 }
 
@@ -123,6 +132,30 @@ mod tests {
         assert!(with_key("").unwrap().is_none());
         let wrong = with_key("inven\nted").err().unwrap();
         assert!(!wrong.contains("inven"), "{wrong}");
+    }
+
+    #[test]
+    fn the_address_of_the_alert_may_be_missing_but_not_wrong() {
+        let with_address = |address: Option<&str>| {
+            chat(|asked| {
+                if asked == "ASSISTANT_ALERT_EMAIL" {
+                    return address.map(str::to_string);
+                }
+                let found = COMPLETE.iter().find(|(name, _)| *name == asked);
+                found.map(|(_, value)| value.to_string())
+            })
+        };
+        for (value, expected) in [
+            (None, None),
+            (Some(" "), None),
+            (Some(" alertas@example.com "), Some("alertas@example.com")),
+        ] {
+            let chat = with_address(value).unwrap().unwrap();
+            let address = chat.alert_email.as_ref().map(Email::address);
+            assert_eq!(address, expected);
+        }
+        let wrong = with_address(Some("alertas")).err().unwrap();
+        assert!(wrong.starts_with("ASSISTANT_ALERT_EMAIL"));
     }
 
     #[test]

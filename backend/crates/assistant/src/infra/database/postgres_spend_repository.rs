@@ -117,6 +117,45 @@ impl SpendRepository for PostgresSpendRepository {
         Ok(spent)
     }
 
+    async fn total_spend(&self, day: Date) -> Result<i64, UseCaseError> {
+        let spent = sqlx::query_scalar(
+            "SELECT coalesce(sum(coalesce(charged_micros, reserved_micros)), 0)::bigint \
+             FROM assistant.model_calls \
+             WHERE business_day >= date_trunc('month', $1::date::timestamp)::date \
+             AND business_day < (date_trunc('month', $1::date::timestamp) + interval '1 month')::date",
+        )
+        .bind(day)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(spent)
+    }
+
+    async fn is_warned(&self, month: Date) -> Result<bool, UseCaseError> {
+        let warned = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM assistant.spend_warnings WHERE month = $1)",
+        )
+        .bind(month)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(warned)
+    }
+
+    async fn store_warning(
+        &self,
+        month: Date,
+        warned_at: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        sqlx::query(
+            "INSERT INTO assistant.spend_warnings (month, warned_at) VALUES ($1, $2) \
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(month)
+        .bind(warned_at)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     async fn forget_logins(&self, first_kept: Date) -> Result<(), UseCaseError> {
         sqlx::query(
             "UPDATE assistant.model_calls SET user_id = NULL \
@@ -331,6 +370,21 @@ mod tests {
             let spent = repository.account_spend(account, day).await.unwrap();
             assert_eq!(spent, expected, "{day}");
         }
+        for (day, expected) in [(date!(2026 - 12 - 31), 23), (date!(2027 - 01 - 01), 10)] {
+            assert_eq!(repository.total_spend(day).await.unwrap(), expected);
+        }
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn a_warning_is_of_one_month(pool: PgPool) {
+        let repository = repository(&pool).await;
+        let [december, january] = [date!(2026 - 12 - 01), date!(2027 - 01 - 01)];
+        assert!(!repository.is_warned(december).await.unwrap());
+        for _ in 0..2 {
+            repository.store_warning(december, NOON).await.unwrap();
+        }
+        assert!(repository.is_warned(december).await.unwrap());
+        assert!(!repository.is_warned(january).await.unwrap());
     }
 
     #[sqlx::test(migrations = false)]
