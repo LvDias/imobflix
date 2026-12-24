@@ -660,3 +660,34 @@ test.describe("the sheets are outside the pages, in the order they were opened",
     });
   }
 });
+
+test.describe("a record that the API does not give any more on the way back", () => {
+  const editing = (page: Page) => page.getByRole("dialog").filter({ visible: true });
+  for (const typed of [true, false]) {
+    test(`customer: nothing of it stays, ${typed ? "and the text that was lost is said" : "and the text of another page is not taken for its own"}`, async ({ page }) => {
+      let isRefused = false;
+      await serve(page, {
+        special: (path) =>
+          isRefused && path === `contacts/${uuid("b1")}`
+            ? { status: 403, json: { error: { code: "forbidden", field: null, message: "x" } } }
+            : undefined,
+      });
+      await page.goto("/clientes");
+      for (const name of typed ? ["Bia Teste"] : ["Leo Teste", "Bia Teste"]) {
+        await toContact(page, name);
+        await page.getByRole("button", { name: "Editar Contato" }).filter({ visible: true }).click();
+        if (typed || name === "Leo Teste") await editing(page).getByLabel("Nome").fill("Outro Nome");
+        await page.goBack();
+        await expect(title(page, "Clientes")).toBeVisible();
+      }
+      isRefused = true;
+      await page.goForward();
+      await expect(title(page, "Acesso não permitido")).toBeVisible();
+      await expect(editing(page)).toHaveCount(0);
+      await expect(page.getByText("Bia Teste").filter({ visible: true })).toHaveCount(0);
+      await expect(page).not.toHaveTitle(/Bia/);
+      await expect(title(page, "Acesso não permitido")).toBeFocused();
+      await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(typed ? 1 : 0);
+    });
+  }
+});

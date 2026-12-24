@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { File as NodeFile } from "node:buffer";
@@ -641,5 +641,50 @@ describe("privacy", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Novo negócio" })).not.toBeInTheDocument();
     expect(client.getQueryData(["customers", "timeline", "contact", bia.id])).toBeUndefined();
+  });
+});
+
+describe("a record the API does not give any more", () => {
+  const unsaved = "O que você digitou não foi salvo.";
+  const elsewhere = ["customers", "contact", "outro"];
+
+  async function readAgain(status: number, code: string, types = true) {
+    const { client } = open();
+    await edit("Contato");
+    if (types) await userEvent.type(within(screen.getByRole("dialog")).getByLabelText("Nome"), " de Tal");
+    client.setQueryData(elsewhere, { name: "Leo Teste" });
+    server.use(http.get("*/api/contacts/:id", () => refuse(status, "Recusado", null, code)));
+    await act(() => client.refetchQueries({ queryKey: ["customers", "contact", bia.id] }));
+    return client;
+  }
+
+  it.each([
+    [404, "not_found", "Não encontramos este cliente"],
+    [403, "forbidden", "Acesso não permitido"],
+  ])("leaves nothing of it on the page (%s), says that the text was lost and goes to the title", async (status, code, title) => {
+    const client = await readAgain(status, code);
+    const heading = await screen.findByRole("heading", { level: 1, name: title });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.documentElement).not.toHaveTextContent(bia.name);
+    expect(document.title).not.toContain(bia.name);
+    expect(screen.getByRole("link", { name: "Ver clientes" })).toBeInTheDocument();
+    expect(await screen.findByText(unsaved)).toBeInTheDocument();
+    expect(client.getQueryData(elsewhere)).toBeUndefined();
+    await waitFor(() => expect(heading).toHaveFocus());
+  });
+
+  it("says nothing about text when none was typed", async () => {
+    await readAgain(403, "forbidden", false);
+    expect(await screen.findByRole("heading", { level: 1, name: "Acesso não permitido" })).toBeInTheDocument();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByText(unsaved)).not.toBeInTheDocument();
+  });
+
+  it("keeps the page and the text while only the new terms are asked", async () => {
+    await readAgain(403, "terms_outdated");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(within(screen.getByRole("dialog")).getByLabelText("Nome")).toHaveDisplayValue(/ de Tal$/);
+    expect(screen.queryByText("Acesso não permitido")).not.toBeInTheDocument();
   });
 });

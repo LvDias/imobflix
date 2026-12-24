@@ -13,7 +13,7 @@ export type Lead = Schemas["LeadDto"];
 export type DealChange = Omit<Schemas["UpdateDealBody"], "version">;
 export type LeadChange = Omit<Schemas["UpdateLeadBody"], "version">;
 
-const dealKey = (id: string) => ["customers", "deal", id];
+export const dealKey = (id: string) => ["customers", "deal", id];
 
 export function useDeal(id: string) {
   return useQuery({

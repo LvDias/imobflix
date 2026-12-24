@@ -7,11 +7,13 @@ import { toast } from "sonner";
 import { BackLink } from "@/components/shared/back-link";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
+import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { shownTitle } from "@/components/shared/shown-element";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
+import { refusalOf, useErasedRecord } from "@/features/customers/shared/api/use-refused-record";
 import { useStages, type Stage } from "@/features/customers/shared/api/use-stages";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { FollowUpsBlock } from "@/features/customers/shared/components/follow-ups-block";
@@ -23,7 +25,7 @@ import type { MergeSheetType } from "@/features/customers/shared/components/priv
 import type { PropertySlots } from "@/features/customers/shared/components/property-slots";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
-import { useDeal, useDealWrites, type Deal } from "../api/use-deal";
+import { dealKey, useDeal, useDealWrites, type Deal } from "../api/use-deal";
 import { dealsPath, useBackToDeals } from "./back-to-deals";
 import { ChecklistSection } from "./checklist-section";
 import { DealActions, type EndingSheetType } from "./deal-actions";
@@ -59,8 +61,10 @@ export function DealPage({
   const query = useDeal(id);
   const stages = useStages();
   const askFirst: AskFirst = useRef(null);
-  const gone = query.error instanceof ApiError && query.error.status === 404;
-  const deal = gone ? undefined : query.data;
+  const refusal = refusalOf(query.error);
+  const deal = refusal ? undefined : query.data;
+  useErasedRecord(dealKey(id), Boolean(deal), Boolean(refusal));
+  const refusedTitle = refusal === "gone" ? "Não encontramos este negócio" : pageForbidden.title;
   const customer = deal && mainPartyOf(deal)?.name;
   const stage = stages.data?.find(({ id }) => id === deal?.stage_id);
 
@@ -72,10 +76,12 @@ export function DealPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title={gone ? "Não encontramos este negócio" : (customer ?? "Negócio")}
+        title={refusal ? refusedTitle : (customer ?? "Negócio")}
         description={
-          gone
-            ? "Ele pode ter sido removido."
+          refusal
+            ? refusal === "gone"
+              ? "Ele pode ter sido removido."
+              : "Você não tem permissão para ver este negócio."
             : deal && (deal.property_title || "Imóvel não informado")
         }
         before={<BackLink href={dealsPath}>Negócios</BackLink>}
@@ -95,12 +101,12 @@ export function DealPage({
           )
         }
       />
-      {gone && (
+      {refusal && (
         <Button asChild className="h-11 md:h-9">
           <Link href={dealsPath}>Ver negócios</Link>
         </Button>
       )}
-      {!deal && !gone && query.isError && (
+      {!deal && !refusal && query.isError && (
         <ErrorState
           description="Não foi possível carregar este negócio."
           retrying={query.isFetching}
