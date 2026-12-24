@@ -98,6 +98,9 @@ it("asks instead of erasing when someone else brought the customer", async () =>
     ),
   );
   expect(screen.getByText("Casa Exemplo")).toBeInTheDocument();
+  // Nothing about properties to speak of.
+  expect(screen.queryByText(/É o que vale hoje/)).not.toBeInTheDocument();
+  expect(send).not.toHaveAccessibleDescription(/É o que vale hoje/);
   await userEvent.click(send);
   expect(await screen.findByText("Diga por que os dados serão apagados.")).toBeInTheDocument();
   expect(sent).toEqual([]);

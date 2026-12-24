@@ -17,7 +17,7 @@ export function WhatHappensToProperties({ id, preview }: { id: string; preview: 
       <Authorizations id={`${id}-authorizations`} preview={preview} />
       <KeptFiles id={`${id}-files`} preview={preview} />
       {canRead && (
-        <p>
+        <p id={`${id}-former`}>
           Imóveis que já foram desta pessoa e que ela não autorizou anunciar não aparecem aqui, e os textos e arquivos
           deles podem ainda citar o nome dela.
         </p>
@@ -26,11 +26,15 @@ export function WhatHappensToProperties({ id, preview }: { id: string; preview: 
   );
 }
 
-function Properties({ id, preview: { properties, kept_property_files } }: { id: string; preview: Preview }) {
+function Properties({ id, preview }: { id: string; preview: Preview }) {
+  const { properties, kept_property_files, erased_property_authorizations } = preview;
   if (properties.length === 0) return null;
   const erased = properties.filter(({ has_other_owners }) => !has_other_owners);
   const kept = properties.filter(({ has_other_owners }) => has_other_owners);
   const keepsFile = erased.some((property) => kept_property_files.some(({ property_id }) => property_id === property.id));
+  const losesAuthorization = kept.some((property) =>
+    erased_property_authorizations.some(({ property_id }) => property_id === property.id),
+  );
   return (
     <section aria-labelledby={`${id}-title`} className="space-y-4">
       <h3 id={`${id}-title`} className="text-base font-semibold">
@@ -58,8 +62,8 @@ function Properties({ id, preview: { properties, kept_property_files } }: { id: 
       {kept.length > 0 && (
         <div className="space-y-2">
           <p id={`${id}-kept`}>
-            Estes imóveis têm outro proprietário e continuam como estão, com as fotos e os arquivos. Confira se citam quem
-            pediu:
+            Estes imóveis têm outro proprietário e continuam como estão, com as fotos e os arquivos
+            {losesAuthorization && ", menos as autorizações apagadas da lista abaixo"}. Confira se citam quem pediu:
           </p>
           <ul aria-labelledby={`${id}-kept`} className="list-disc space-y-2 pl-5">
             {kept.map((property) => (
@@ -99,7 +103,11 @@ function Authorizations({ id, preview }: { id: string; preview: Preview }) {
         )}
         {kept.length > 0 && (
           <div className="space-y-2">
-            <p id={`${id}-kept`}>A autorização que outra pessoa também deu continua, sem o nome desta:</p>
+            <p id={`${id}-kept`}>
+              {kept.some(({ signed_files }) => signed_files > 0)
+                ? "A autorização que outra pessoa também deu continua. O nome desta sai do cadastro, mas o arquivo assinado fica como está, com os dados dela:"
+                : "A autorização que outra pessoa também deu continua, sem o nome desta:"}
+            </p>
             <AuthorizationCounts labelledBy={`${id}-kept`} rows={kept} />
           </div>
         )}

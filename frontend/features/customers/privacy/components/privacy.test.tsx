@@ -649,7 +649,7 @@ describe("anonymizing", () => {
     const erased = screen.getByRole("list", { name: /^Nestes imóveis não há outro proprietário/ });
     expect(within(erased).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["IM-0001, Casa Exemplo"]);
     expect(within(erased).queryByRole("link")).not.toBeInTheDocument();
-    const kept = screen.getByRole("list", { name: /^Estes imóveis têm outro proprietário e continuam como estão, com as fotos e os arquivos/ });
+    const kept = screen.getByRole("list", { name: /^Estes imóveis têm outro proprietário e continuam como estão, com as fotos e os arquivos\. Confira/ });
     expect(within(kept).getByRole("link")).toHaveAttribute("href", "/imoveis/dos-dois");
     expect(kept).toHaveTextContent("IM-0003, Sala Exemplo (removido)");
     expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Sai: endereço, bairro, matrícula.*, fotos, arquivos e a autorização para anunciar que só esta pessoa deu\./);
@@ -722,6 +722,25 @@ describe("anonymizing", () => {
     expect(screen.getByRole("list", { name: "A autorização que outra pessoa também deu continua, sem o nome desta:" })).toHaveTextContent("1 autorização");
   });
 
+  it("says that a signed file that stays keeps the data of the person, and what another owner loses", async () => {
+    owned = [{ id: "dos-dois", code: "IM-0002", title: "Lote Exemplo", is_removed: false, has_other_owners: true }];
+    const row = { property_id: "dos-dois", code: "IM-0002", is_removed: false, count: 1, signed_files: 0 };
+    keptOfProperties.erased_property_authorizations = [row];
+    keptOfProperties.kept_property_authorizations = [row, { ...row, property_id: "outro", code: "IM-0004", signed_files: 1 }];
+    open();
+    await press("Anonimizar");
+    expect(
+      await screen.findByRole("list", {
+        name: "A autorização que outra pessoa também deu continua. O nome desta sai do cadastro, mas o arquivo assinado fica como está, com os dados dela:",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("list", {
+        name: "Estes imóveis têm outro proprietário e continuam como estão, com as fotos e os arquivos, menos as autorizações apagadas da lista abaixo. Confira se citam quem pediu:",
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("counts the photos alone, without speaking of replacing files", async () => {
     keptOfProperties.kept_property_photos = [{ property_id: "vendido", code: "IM-0002", is_removed: false, count: 3 }];
     open();
@@ -737,6 +756,7 @@ describe("anonymizing", () => {
     expect(screen.getAllByText(/imóveis/i).map(({ textContent }) => textContent)).toEqual([
       "Imóveis que já foram desta pessoa e que ela não autorizou anunciar não aparecem aqui, e os textos e arquivos deles podem ainda citar o nome dela.",
     ]);
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Imóveis que já foram desta pessoa/);
   });
 
   it("does not speak of properties while they are off", async () => {
