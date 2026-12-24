@@ -76,6 +76,10 @@ async fn the_preview_says_what_goes_waits_and_stays_and_changes_nothing(pool: Pg
     assert_eq!(waiting[0]["id"], json!(held_sale));
     assert_eq!(waiting[0]["contact"]["name"], "Cliente retido");
     assert_eq!(waiting[0]["customer_is_mine"], true);
+    assert_eq!(
+        (&waiting[0]["is_seen"], &contestable[0]["is_seen"]),
+        (&json!(true), &json!(true))
+    );
     assert_eq!(waiting[0]["reasons"][0]["reason"], "proposal");
     assert_eq!(waiting[0]["reasons"][0]["ended_on"], Value::Null);
     assert_eq!(
@@ -230,8 +234,9 @@ async fn a_deal_the_broker_cannot_open_is_neither_counted_nor_listed(pool: PgPoo
     };
     let goes = register(&router, &of_bia, "Cliente que vai", Some("me")).await;
     let held = register(&router, &of_bia, "Cliente retido", Some("me")).await;
+    let proposed = sale(held).await;
     let proposal = json!({
-        "deal_id": sale(held).await, "kind": "proposal", "occurred_at": "2026-12-20T12:00:00Z",
+        "deal_id": proposed, "kind": "proposal", "occurred_at": "2026-12-20T12:00:00Z",
         "text": "x",
     });
     create(&router, &of_bia, "/api/activities", proposal).await;
@@ -261,6 +266,16 @@ async fn a_deal_the_broker_cannot_open_is_neither_counted_nor_listed(pool: PgPoo
 
     let seen = preview(&router, &of_ana, &format!("?member_id={bia_id}")).await;
     assert_eq!(seen["goes"], json!({ "customers": 1, "deals": 1 }));
+    let uri = format!("/api/deals/{proposed}");
+    let body = json!({ "assignee_ids": [caio_id] });
+    let body = with_version(&router, &of_ana, &uri, body).await;
+    let (status, answer) = call(&router, &of_ana, "PATCH", &uri, body).await;
+    assert_eq!(status, 200, "{answer}");
+    let hidden = &preview(&router, &of_bia, "").await["held_deals"][0];
+    assert_eq!(
+        (&hidden["is_seen"], &hidden["property_title"]),
+        (&json!(false), &Value::Null)
+    );
     let customer = &seen["held_customers"][0];
     assert_eq!(customer["other_deals_total"], 1);
     assert_eq!(customer["other_deals"][0]["id"], json!(given[1]));

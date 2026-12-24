@@ -91,9 +91,12 @@ struct DepartureContactDto {
 }
 
 #[derive(Serialize, ToSchema)]
-#[schema(description = "contact and property_title are null when the reader cannot see them")]
+#[schema(
+    description = "contact is null when the reader cannot see it, and is_seen is false when they cannot open the deal"
+)]
 struct HeldDealDto {
     id: Uuid,
+    is_seen: bool,
     property_title: Option<String>,
     contact: Option<DepartureContactDto>,
     customer_is_mine: bool,
@@ -133,6 +136,7 @@ struct OtherDealDto {
 #[derive(Serialize, ToSchema)]
 struct ContestableDealDto {
     id: Uuid,
+    is_seen: bool,
     property_title: Option<String>,
     contact: Option<DepartureContactDto>,
     reason: ContestReasonDto,
@@ -159,6 +163,7 @@ impl From<HeldDeal> for HeldDealDto {
     fn from(held: HeldDeal) -> Self {
         Self {
             id: held.deal.id,
+            is_seen: held.deal.is_seen,
             contact: contact_of(&held.deal),
             property_title: held.deal.property_title,
             customer_is_mine: held.is_customer_mine,
@@ -198,6 +203,7 @@ impl From<ContestableDeal> for ContestableDealDto {
     fn from(contestable: ContestableDeal) -> Self {
         Self {
             id: contestable.deal.id,
+            is_seen: contestable.deal.is_seen,
             contact: contact_of(&contestable.deal),
             property_title: contestable.deal.property_title,
             reason: contestable.reason.into(),

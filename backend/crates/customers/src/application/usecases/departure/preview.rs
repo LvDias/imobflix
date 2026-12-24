@@ -37,7 +37,8 @@ pub struct HeldReason {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DealShown {
     pub id: Uuid,
-    /// None also when the reader cannot open the deal.
+    /// By the reader. The title is None when it is not, and also when the deal has none.
+    pub is_seen: bool,
     pub property_title: Option<String>,
     /// None when the reader does not see the main customer.
     pub contact: Option<(Uuid, String)>,
@@ -220,6 +221,7 @@ impl PreviewDepartureUseCase {
 fn shown(deal: &DepartureDeal) -> DealShown {
     DealShown {
         id: deal.id,
+        is_seen: deal.is_seen,
         property_title: deal.property_title.clone().filter(|_| deal.is_seen),
         contact: deal.main_contact_id.zip(deal.main_contact_name.clone()),
     }
