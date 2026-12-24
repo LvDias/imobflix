@@ -24,6 +24,7 @@ import { LoadFailure } from "@/features/customers/shared/components/load-failure
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { MergeSheetType } from "@/features/customers/shared/components/privacy-slots";
 import type { PropertySlots } from "@/features/customers/shared/components/property-slots";
+import { RefreshNotice } from "@/features/customers/shared/components/refresh-notice";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
 import { dealKey, useDeal, useDealWrites, type Deal } from "../api/use-deal";
@@ -115,11 +116,7 @@ export function DealPage({
             onRetry={retry}
           />
         )}
-        {deal && (query.isRefetchError || query.isPaused) && (
-          <LoadFailure retrying={query.isFetching} onRetry={retry}>
-            Não foi possível atualizar.
-          </LoadFailure>
-        )}
+        {deal && <RefreshNotice query={query} onRetry={retry} />}
         {deal && stages.isLoadingError && (
           <LoadFailure
             retrying={stages.isFetching}

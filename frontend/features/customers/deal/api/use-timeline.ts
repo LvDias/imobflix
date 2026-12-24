@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { answer } from "@/features/customers/shared/api/answer";
+import { keptForReturn } from "@/features/customers/shared/api/kept-for-return";
 import { joinPages, pages } from "@/features/customers/shared/api/pages";
 import type { SaveActivity } from "@/features/customers/shared/components/activity-sheet";
 import { api, ApiError } from "@/lib/api/client";
@@ -8,6 +9,7 @@ type Activity = Parameters<SaveActivity>[0];
 
 export function useTimeline(dealId: string, type: "record" | "history" | undefined) {
   return useInfiniteQuery({
+    ...keptForReturn,
     queryKey: ["customers", "timeline", "deal", dealId, type],
     queryFn: async ({ pageParam, signal }) => {
       const { data, error, response } = await api.GET("/api/deals/{id}/timeline", {

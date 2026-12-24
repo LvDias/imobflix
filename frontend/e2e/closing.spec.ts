@@ -475,6 +475,29 @@ test.describe("the page left behind", () => {
     });
   }
 
+  for (const [what, path, status, code] of [
+    ["the deal", `deals/${id}`, 403, "forbidden"],
+    ["who buys", `contacts/${bia.contact_id}`, 404, "not_found"],
+  ] as const) {
+    test(`closing from the board: ${what}, refused on the way back, is not shown from the earlier reading`, async ({ page }) => {
+      await serve(page);
+      let isRefused = false;
+      await page.route(`**/api/${path}`, (route) =>
+        isRefused ? route.fulfill({ status, json: { error: { code, message: "x", field: null } } }) : route.fallback(),
+      );
+      await open(page, "/negocios", 1280);
+      await sendTo(page, "Fechado");
+      const buyer = sheet(page).getByRole("form", { name: `Dados de ${bia.name}` });
+      await buyer.getByLabel("Rua", { exact: true }).fill("Rua Inventada");
+      await goTo(page, "/configuracoes/perfil");
+      isRefused = true;
+      await page.goBack();
+      await expect(sheet(page).getByText(/^Não foi possível (verificar o que falta|carregar os dados)\./)).toBeVisible();
+      await expect(buyer).toHaveCount(0);
+      await expect(sheet(page).getByRole("button", { name: "Tentar novamente" })).toBeVisible();
+    });
+  }
+
   test("two deals left behind keep each its own sheet, with the focus in it", async ({ page }) => {
     await serve(page);
     const other = uuid("d2");

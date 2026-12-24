@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { answer } from "@/features/customers/shared/api/answer";
 import { keptForReturn } from "@/features/customers/shared/api/kept-for-return";
+import { refusalOf } from "@/features/customers/shared/api/use-refused-record";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
@@ -23,14 +24,16 @@ const readContact = (id: string, signal?: AbortSignal) =>
 
 function useSinceOpening<Data>(queryKey: string[], read: (signal: AbortSignal) => Promise<Data>, enabled = true) {
   const [openedAt] = useState(() => Date.now());
-  const { data, dataUpdatedAt, isError, isFetching, refetch } = useQuery({
+  const { data, dataUpdatedAt, error, isError, isFetching, refetch } = useQuery({
     ...keptForReturn,
     queryKey,
     queryFn: ({ signal }) => read(signal),
     refetchOnMount: "always",
     enabled,
   });
-  return { data: dataUpdatedAt >= openedAt ? data : undefined, isError, isFetching, refetch };
+  // What the API refuses now is not shown from an earlier reading.
+  const isCurrent = dataUpdatedAt >= openedAt && !refusalOf(error);
+  return { data: isCurrent ? data : undefined, isError, isFetching, refetch };
 }
 
 export const useDealToEnd = (id: string, enabled?: boolean) =>

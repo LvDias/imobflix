@@ -790,8 +790,20 @@ test.describe("what was typed is there after more minutes than the cache keeps",
     possible_duplicate: false,
   } as Schemas["FollowUpDto"];
   const lead = { id: uuid("a2"), version: 1, intent: "buy", source: "site", received_at: "2026-12-20T15:00:00Z", contact_id: uuid("b1") };
+  const registered = {
+    id: uuid("a3"),
+    type: "record",
+    version: 1,
+    kind: "call",
+    text: "Texto antigo",
+    occurred_at: "2026-12-20T15:00:00Z",
+    author: caio.name,
+    can_edit: true,
+  };
   const special: Special = (path, method) => {
     if (method !== "GET") return;
+    if (path.endsWith("/timeline")) return { json: { data: [registered], meta: { page: 1, per_page: 20, total: 1 } } };
+    if (path.endsWith("/checklist")) return { json: { data: [{ id: uuid("a4"), version: 1, done: false, text: "Pedir certidão" }] } };
     if (path === "follow-ups") return { json: { data: [followUp], meta: { page: 1, per_page: 20, total: 1 } } };
     if (path === `deals/${uuid("d1")}`) return { json: { data: { ...deal("d1", "Bia Teste"), leads: [lead] } } };
   };
@@ -806,6 +818,9 @@ test.describe("what was typed is there after more minutes than the cache keeps",
     { list: "/clientes", name: "Editar Sobre a pessoa", field: "Profissão (opcional)" },
     { list: "/clientes", name: "Editar Endereço", field: /^Bairro/ },
     { list: "/clientes", name: "Editar Perfil e origem", field: "Anotações (opcional)" },
+    { list: "/clientes", name: /^Editar ?: Ligação/, field: /^Detalhes/ },
+    { list: "/negocios", name: /^Editar ?: Ligação/, field: /^Detalhes/ },
+    { list: "/negocios", name: "Editar Pedir certidão", field: "Texto do item" },
     { list: "/negocios", name: "Novo follow-up", field: "O que fazer?" },
     { list: "/negocios", name: "Concluir: Ligar amanhã", field: "Como foi? (opcional)" },
     { list: "/negocios", name: "Editar Imóvel e valores", field: "Título do imóvel (opcional)" },
@@ -834,6 +849,23 @@ test.describe("what was typed is there after more minutes than the cache keeps",
   }
 
   for (const [kind, path, list] of [["customer", `contacts/${uuid("b1")}`, "/clientes"], ["deal", `deals/${uuid("d1")}`, "/negocios"]] as const) {
+    test(`${kind}, no network: the notice has no button`, async ({ page, context }) => {
+      await serve(page);
+      await page.goto(list);
+      await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+      await expect(title(page, "Bia Teste")).toBeVisible();
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`${list}$`));
+      await context.setOffline(true);
+      await page.goForward();
+      const notice = page.getByRole("alert").filter({ hasText: "Sem conexão. Os dados são atualizados quando a internet voltar." });
+      await expect(notice).toBeVisible();
+      await expect(notice.getByRole("button")).toHaveCount(0);
+      await expect(page.getByText("Não foi possível atualizar.")).toHaveCount(0);
+      await context.setOffline(false);
+      await expect(notice).toHaveCount(0);
+    });
+
     const panel = kind === "customer" ? { name: "Editar Contato", field: "Nome" } : { name: "Editar Imóvel e valores", field: "Título do imóvel (opcional)" };
     for (const failure of ["500", "no network"]) {
       test(`${kind}, ${failure} on the way back: the data and the text stay, a notice says so and trying again works, at 320px`, async ({ page, context }) => {
@@ -858,7 +890,7 @@ test.describe("what was typed is there after more minutes than the cache keeps",
         else await context.setOffline(true);
         await page.goForward();
         await page.clock.runFor(10_000);
-        const notice = page.getByText("Não foi possível atualizar.").filter({ visible: true });
+        const notice = page.getByText(failure === "500" ? "Não foi possível atualizar." : "Sem conexão.").filter({ visible: true });
         await expect(notice).toHaveCount(1);
         await expect(box).toHaveValue(typed);
         isFailing = false;
@@ -875,6 +907,23 @@ test.describe("what was typed is there after more minutes than the cache keeps",
       });
     }
   }
+
+  test("a new deal opened from a customer", async ({ page }) => {
+    await page.clock.install();
+    await serve(page, { special });
+    await page.goto("/clientes");
+    await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+    await page.getByRole("link", { name: "Novo negócio" }).filter({ visible: true }).click();
+    const box = sheet(page).getByLabel("Imóvel (opcional)", { exact: true });
+    await box.fill(typed);
+    await page.goBack();
+    await expect(title(page, "Bia Teste")).toBeVisible();
+    await page.clock.runFor(away);
+    await page.goForward();
+    await expect(box).toHaveValue(typed);
+    await page.clock.runFor(1_000);
+    await expect(box).toHaveValue(typed);
+  });
 
   for (const reason of ["anonymized", "merged", "delivered"]) {
     test(`a customer ${reason} meanwhile: nothing of the page left behind shows before it is read again`, async ({ page }) => {

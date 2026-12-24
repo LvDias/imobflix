@@ -25,9 +25,9 @@ import { FollowUpsBlock } from "@/features/customers/shared/components/follow-up
 import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
 import { HoldNotice } from "@/features/customers/shared/components/hold";
 import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
-import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { PrivacyActionsType } from "@/features/customers/shared/components/privacy-slots";
+import { RefreshNotice } from "@/features/customers/shared/components/refresh-notice";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
 import { contactKey, useContact, useContactWrites, type Contact } from "../api/use-contacts";
@@ -87,11 +87,7 @@ export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions
             onRetry={retry}
           />
         )}
-        {contact && (query.isRefetchError || query.isPaused) && (
-          <LoadFailure retrying={query.isFetching} onRetry={retry}>
-            Não foi possível atualizar.
-          </LoadFailure>
-        )}
+        {contact && <RefreshNotice query={query} onRetry={retry} />}
         {query.isPending && !refusal && <LoadingRows rows={8} />}
         {anonymizedOn && <DealsBlock id="negocios" title="Negócios" contactId={id} readOnly />}
         {contact && <Record contact={contact} PrivacyActions={PrivacyActions} />}
