@@ -153,6 +153,28 @@ it("asks, instead of erasing, for the customer that someone else brought", async
   expect(erased).not.toHaveBeenCalled();
 });
 
+it("goes to the row when the list comes back before the sheet has closed", async () => {
+  people = [{ ...caio, takes_a_request: true }];
+  server.use(
+    http.get("*/api/erasure-requests", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 20, total: 0 } })),
+    http.post("*/api/contacts/:id/erasure-requests", () => {
+      people = [{ ...caio, takes_a_request: true, has_open_request: true }];
+      return HttpResponse.json({ data: { id: "pedido" } }, { status: 201 });
+    }),
+  );
+  const { client } = open();
+  await press(/^Pedir para apagar dados de Caio/);
+  await userEvent.type(await screen.findByLabelText("Motivo"), "Pediu por e-mail");
+  await userEvent.type(screen.getByLabelText("Senha atual"), "senha inventada");
+  // Already read again by somebody else while the sheet is open.
+  people = [{ ...caio, takes_a_request: true, has_open_request: true }];
+  await client.invalidateQueries({ queryKey: ["customers", "removed"] });
+  await screen.findByText("Pedido em aberto");
+  await press("Enviar pedido");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("row", { name: /Caio Exemplo/ })).toHaveFocus());
+});
+
 it("starts a new request for each person", async () => {
   people = [bia, caio].map((person) => ({ ...person, takes_a_request: true }));
   server.use(

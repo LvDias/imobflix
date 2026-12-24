@@ -94,6 +94,9 @@ export function RemovedPage() {
       setPerson(chosen);
       openerRef.current = opener;
       (chosen.takes_a_request ? asking : anonymizing).show(opener);
+      // The list may come back, without the button, before the sheet has closed.
+      const row = opener.closest<HTMLElement>("tr, li");
+      asking.landOn(() => [opener, row].find((place) => place?.isConnected) ?? null);
     },
   };
 

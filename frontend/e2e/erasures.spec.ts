@@ -103,6 +103,7 @@ async function serve(page: Page, { reader = ana as typeof ana | typeof caio, ope
       const removed = { id: bia.id, name: bia.name, whatsapp_last_digits: "0000", removed_at: "2026-12-23T15:00:00Z", has_open_request: false };
       return list([
         { ...removed, takes_a_request: true, has_open_request: requests.length > 0 },
+        { ...removed, id: "davi", name: "Davi Modelo", takes_a_request: true },
         { ...removed, id: "outro", name: "Caio Exemplo", takes_a_request: false },
       ] satisfies Schemas["RemovedContactDto"][]);
     }
@@ -179,13 +180,14 @@ for (const width of [360, 1280]) {
         await sheet.getByLabel("Senha atual").fill("senha inventada");
         await sheet.getByRole("button", { name: "Enviar pedido" }).click();
         await expect(page.getByText("Pedido em aberto")).toBeVisible();
+        await expect(page.getByRole(width === 360 ? "listitem" : "row").filter({ hasText: "Pedido em aberto" })).toBeFocused();
         await expect(opener).toHaveCount(0);
         await expectAccessible(page, width);
         await shot(page, `removidos-em-aberto-${at}`);
         expect(sent).toHaveLength(1);
         await page.getByRole("link", { name: "Ver pedidos para apagar dados" }).click();
         await expect(page.getByRole("heading", { level: 2, name: "Apagar todos os dados do cliente" })).toBeVisible();
-        await expect(page.getByText(bia.name)).toBeVisible();
+        await expect(page.getByText(bia.name).filter({ visible: true })).toHaveCount(1);
         await expect(page.getByRole("link", { name: bia.name })).toHaveCount(0);
         await expectAccessible(page, width);
       });
