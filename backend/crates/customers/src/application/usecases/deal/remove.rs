@@ -55,7 +55,9 @@ impl RemoveDealUseCase {
             ));
         }
         let event = deal_event(actor, AuditAction::Deleted, Some(&deal), &deal)?;
-        self.deal_repository.remove(&deal, &event).await?;
+        self.deal_repository
+            .remove(actor.into(), &deal, &event)
+            .await?;
 
         Ok(RemoveDealResponse { data: deal })
     }

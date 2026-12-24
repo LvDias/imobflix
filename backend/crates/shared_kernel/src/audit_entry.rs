@@ -13,10 +13,17 @@ pub enum AuditAction {
     Updated,
     Deleted,
     Revealed,
+    Consulted,
 }
 
 impl AuditAction {
-    pub const ALL: [Self; 4] = [Self::Created, Self::Updated, Self::Deleted, Self::Revealed];
+    pub const ALL: [Self; 5] = [
+        Self::Created,
+        Self::Updated,
+        Self::Deleted,
+        Self::Revealed,
+        Self::Consulted,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -24,6 +31,7 @@ impl AuditAction {
             Self::Updated => "updated",
             Self::Deleted => "deleted",
             Self::Revealed => "revealed",
+            Self::Consulted => "consulted",
         }
     }
 }
@@ -61,7 +69,7 @@ impl AuditEntry {
     }
 
     pub fn into_event(self, workspace_id: Uuid) -> Result<OutboxEvent, UseCaseError> {
-        if self.channel == Channel::Assistant {
+        if self.channel == Channel::Assistant && self.action != AuditAction::Consulted.as_str() {
             return Err(UseCaseError::Forbidden);
         }
         let payload = serde_json::to_value(self)
@@ -87,12 +95,12 @@ mod tests {
     fn the_action_vocabulary_is_the_one_the_audit_screen_translates() {
         assert_eq!(
             AuditAction::ALL.map(AuditAction::as_str),
-            ["created", "updated", "deleted", "revealed"]
+            ["created", "updated", "deleted", "revealed", "consulted"]
         );
     }
 
     #[test]
-    fn only_the_assistant_is_refused_a_change() {
+    fn the_assistant_records_only_what_it_consulted() {
         let workspace_id = Uuid::now_v7();
         for (channel, refused) in [
             (Channel::Assistant, true),
@@ -109,7 +117,7 @@ mod tests {
                 let event = entry.into_event(workspace_id);
                 assert_eq!(
                     matches!(event, Err(UseCaseError::Forbidden)),
-                    refused,
+                    refused && action != AuditAction::Consulted,
                     "{channel:?} {action:?}"
                 );
             }

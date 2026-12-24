@@ -94,9 +94,9 @@ impl SendDueNoticesUseCase {
                 "Alguém errou várias vezes o código do seu acesso ao Imobflix",
                 format!(
                     "Em {when}, alguém errou várias vezes o código da verificação em duas etapas \
-                     do seu acesso ao Imobflix. Bloqueamos novas tentativas por alguns minutos."
+                     do seu acesso ao Imobflix. Bloqueamos novas tentativas por um tempo."
                 ),
-                "Se foi você, espere alguns minutos e tente de novo.",
+                "Se foi você, espere e tente de novo mais tarde.",
                 format!(
                     "Se não foi você, alguém pode saber a sua senha. Crie uma nova agora:\n{recovery}"
                 ),

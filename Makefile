@@ -55,7 +55,7 @@ e2e-run:
 	done; \
 	env -u CI E2E_PORT=$(E2E_PORT) pnpm test:e2e --reporter=line $(E2E_ARGS)
 
-# Seven ports from E2E_STACK_PORT on. Own project, volumes and network: it never touches `make dev`.
+# Eight ports from E2E_STACK_PORT on. Own project, volumes and network: it never touches `make dev`.
 e2e-stack-%: export WEB_PORT := $(E2E_STACK_PORT)
 e2e-stack-%: export API_PORT := $(shell expr $(E2E_STACK_PORT) + 1)
 e2e-stack-%: export POSTGRES_PORT := $(shell expr $(E2E_STACK_PORT) + 2)
@@ -63,6 +63,7 @@ e2e-stack-%: export RUSTFS_PORT := $(shell expr $(E2E_STACK_PORT) + 3)
 e2e-stack-%: export MAILPIT_SMTP_PORT := $(shell expr $(E2E_STACK_PORT) + 4)
 e2e-stack-%: export MAILPIT_UI_PORT := $(shell expr $(E2E_STACK_PORT) + 5)
 e2e-stack-%: export AGENCY_API_PORT := $(shell expr $(E2E_STACK_PORT) + 6)
+e2e-stack-%: export LISTED_API_PORT := $(shell expr $(E2E_STACK_PORT) + 7)
 E2E_COMPOSE := docker compose --env-file .env.example -f deploy/compose.dev.yml -f deploy/compose.e2e.yml -f deploy/compose.e2e-agency.yml
 
 e2e-stack:

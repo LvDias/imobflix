@@ -1,7 +1,10 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { TriangleAlert } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { Controller, FormProvider, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { businessDate } from "@/components/shared/business-date";
@@ -11,11 +14,13 @@ import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter } from "@/components/shared/form-sheet";
 import { parseMoney } from "@/components/shared/money";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { useAfterRedraw } from "@/components/shared/focus-next";
 import { closingForbidden } from "@/features/customers/shared/components/stage-rules";
 import { ValueAndFee } from "@/features/customers/shared/components/value-and-fee";
 import { calculatedFee, toFeeBody, toFeeValues } from "@/features/customers/shared/schemas/fee";
+import { useCurrentUser } from "@/lib/session";
 import { useClosingWrites, useDealToClose, type Deal, type Missing, type Parties } from "../api/use-closing";
 import { closingSchema, requiredToClose, type ClosingValues } from "../schemas/closing";
 import type { EndingFormProps } from "./ending-sheet";
@@ -51,6 +56,9 @@ function withTyped(loaded: Deal, typed: ClosingValues, dirty: Partial<Record<key
 
 export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const formId = useId();
+  const router = useRouter();
+  const client = useQueryClient();
+  const { data: user } = useCurrentUser();
   const query = useDealToClose(deal.id);
   const loaded = query.data;
   const version = useRef<number>(undefined);
@@ -114,6 +122,22 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
     else afterRedraw(() => missingRef.current?.focusFirst());
   }
 
+  function finishClosing(values: ClosingValues) {
+    const fee = parseMoney(values.fee_typed === "percentage" ? calculatedFee(values) : values.fee_amount_cents) ?? 0;
+    if (fee === 0 || !user?.workspace?.permissions.includes("finance:manage")) return finish("Negócio fechado.");
+    return finish("Negócio fechado. A comissão vai para o Financeiro, em Comissões, para você revisar.", {
+      duration: 10_000,
+      action: {
+        label: "Ver comissões",
+        onClick: () => {
+          void client.invalidateQueries({ queryKey: ["finance"] });
+          router.push("/financeiro/comissoes");
+        },
+      },
+      classNames: { actionButton: "h-11! md:h-9!" },
+    });
+  }
+
   const submit = () => form.handleSubmit(
     async (values) => {
       sayLacking();
@@ -132,6 +156,8 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
         sale_value_cents: parseMoney(values.value),
         fee: toFeeBody(values),
         closed_on: values.closed_on,
+        // Only what the page warned about: another request asks its own question.
+        erasure_request_ids: loaded.erasure_request_ids,
       };
       const answer = await attempt(
         () => close(body),
@@ -139,7 +165,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
           showFieldFailure(form, error, { sale_value_cents: "value", value_cents: "value", fee: `fee_${values.fee_typed}` }),
       );
       if (answer?.missing) showMissing(answer.missing);
-      else if (answer) await finish("Negócio fechado.");
+      else if (answer) await finishClosing(values);
     },
     (invalid) => sayLacking(Object.keys(invalid).length),
   )();
@@ -210,11 +236,33 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
         onTyping={setTypingPeople}
         focusConfirm={() => document.querySelector<HTMLElement>(`button[form="${formId}"]`)?.focus()}
       />
+      <div id={`${formId}-erasure`} role="status" className="empty:sr-only">
+        {loaded && loaded.erasure_request_ids.length > 0 && (
+          <Alert role="presentation">
+            <TriangleAlert className="text-warning!" aria-hidden />
+            <AlertDescription className="text-foreground">
+              <p>
+                <strong className="font-semibold">Há um pedido para apagar os dados deste cliente.</strong> Fechar este
+                negócio guarda os dados por 5 anos.
+              </p>
+              <a
+                href="/clientes/apagamentos"
+                target="_blank"
+                rel="noopener"
+                className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
+              >
+                Ver pedidos <span className="sr-only">(abre em nova aba)</span>
+              </a>
+            </AlertDescription>
+          </Alert>
+        )}
+      </div>
       <p className="text-sm text-muted-foreground">
         O valor, os honorários e os participantes ficam bloqueados. Dá para reabrir depois, informando o motivo.
       </p>
       <FormSheetFooter
         form={formId}
+        describedBy={`${formId}-erasure`}
         dirty={isDirty || typingPeople}
         pending={isSubmitting || checking}
         pendingLabel={checking ? "Verificando…" : "Fechando…"}

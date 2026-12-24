@@ -34,6 +34,100 @@ A new customer route needs a case in `every_customer_route_hides_the_customer_of
 - `origin.repeated` in `getContact`: other contacts with the same document; the same WhatsApp alone does not count, because families share it. It never goes to a broker, not even empty.
 - Exports: 10 per person per hour and, in an agency, 50 per day. The numbers are constants in `usecases/privacy/export.rs`.
 
+## What holds a deal at a departure
+
+`customers.hold_facts` (criterion 42), only in an agency. **What is not written there cannot be recovered later.** One place writes it: `infra/database/hold_facts.rs`, inside the transaction of the change. A new way of moving a deal or recording a proposal has to go through `deals::update`, `deals::insert` or `activity_changed`.
+
+| Who does what | Fact |
+|---|---|
+| A person records a proposal in a deal, also when completing a follow-up, or turns their own record into one | `proposal`, with the time of now, never the typed one |
+| A person creates, moves or reopens a deal into a stage of kind `documentation` | `documentation` |
+| Closing the deal, or between two stages of that kind (today an account has only one) | nothing |
+| The author removes their proposal or turns it into something else | ends that fact |
+| Correcting a proposal that stays one, or anyone else editing or removing it | nothing |
+| Taking the deal out of Documentação, or reopening into an open stage a deal closed from there | ends the `documentation` ones |
+| Perdido, or removing the deal | ends all |
+| Anonymizing that erases the deal | ends all, with nobody in `ended_by_member_id` |
+
+- An ending by another person replaces the one by who recorded the fact, and never the contrary. Only a fact that is live, or ended by its own member in the 30 days before, counts at the departure (T6). T6 must check that the deal is in progress: a proposal recorded in a lost deal is live too.
+- When the author removes the own record, or saves it as something else than a proposal, its fact ends, even if someone else had already changed the kind. One record never has two live facts.
+- `stage_changed` in the history keeps the kinds of both stages, because names change. Rows from before have none.
+
+## What only who brought the customer does
+
+Removing the customer, or a deal whose main customer they brought, is 409 `refused` for everybody else, owner and admin too. Nobody makes the main customer of a deal someone of another owner, not even through a merge: the deal follows that customer.
+
+## Asking to change who brought the customer
+
+`customers.ownership_requests` (T5b), only in an agency. A customer of a broker can only go to the agency, and one of the agency can only go to the person in charge. Nothing changes until the other side accepts.
+
+| Who asks | Who answers |
+|---|---|
+| The broker of the request (who brought the customer, or is in charge of it) | another owner or admin |
+| Owner or admin, about someone else | that broker |
+
+- One rule, in `entities/ownership_request.rs`. Only who asked cancels. A request nobody could answer is not opened (409), and nobody answers their own, also by a CHECK in the table.
+- Accepting carries the `version` of the customer on the screen, and a different one is 409 `conflict`: who is in charge may have changed, and with it what the broker loses.
+- Accepting to the agency keeps the person in charge and erases the values kept for the broker (`kept_value`). When someone else is in charge, the broker loses the customer at once; the screen has to say so before.
+- **Repeated document.** It is checked where the customer would go. Who sees both contacts is told; who does not is told nothing: a broker opens the request as usual and the manager gets the reason on accepting. If it is the broker who accepts, the request is cancelled by the system and answers the same "Este pedido não vale mais." as any closed one; the audit of the agency says `repeated_document`.
+- `reason` is a free text for the two sides only: never in the audit, the log or the history of the customer. Who no longer sees the customer reads neither the name nor the reason in the list.
+- A colleague who attends the customer gets `open_request: null`, but reads in the history that there was a request and how it ended, on purpose: criterion 35 puts both there. The history never has the reason.
+- An open request refuses a merge of either contact. Removing or anonymizing the customer cancels it, and changing the person in charge cancels one that would give the customer to the one before. Then nobody is in `answered_by_member_id`, and the audit of that change says `ownership_request: cancelled`.
+- Locks: the contact first, then the request.
+- A customer that goes to a broker by request counts as reviewed, also as repeated: both sides agreed, so it never enters the review list.
+
+## Asking to erase the customer of a broker
+
+`customers.erasure_requests` (T5c, criteria 37 to 41), only in an agency and only on the web. Owner and admin never erase at once what another person brought: `POST /contacts/{id}/anonymize` is 409 `refused` there, also when the broker already removed the customer: the request accepts a removed one, never a merged or an erased one. An individual account, and an owner or admin who brought the customer themselves, still erase at once (a broker never could: 403).
+
+| Step | Who | What |
+|---|---|---|
+| Ask (`reason`, current password, optional file) | owner or admin, never the broker of the request | the whole customer, a block of data or a file |
+| Contest (`is_attached`: what the page showed) | the broker of the request, up to `contest_until` | without the written request of the person by `attach_until`, it falls. With it, contesting stops nothing; if it was attached after the page was read, 409 `conflict` |
+| Attach the written request | owner or admin, with the current password after `contest_until` | while the days to contest run, nothing is erased; after them, it is erased within the hour |
+| Answer about a closing (`keeps_data`, `closing_ids`: what the page showed, and the current password for a no) | owner or admin, never the broker of the request | see "A deal closed after the request" |
+| Cancel | owner or admin | nothing is erased, and the file is dropped: only an open or applied request keeps it, as the proof |
+
+- The two numbers are `DAYS_TO_CONTEST` and `DAYS_TO_ATTACH` in `entities/erasure_request.rs`, **provisional** until the legal review and Luan. The last day of each term counts whole.
+- `infra/jobs.rs` runs every hour in every API. `settle` locks the contact and the request, checks everything again and applies once. One that fails does not stop the others.
+- One place erases, `infra/database/erasure.rs`, for the button and for the routine.
+- After a request about the customer was contested and fell or was cancelled, any new one about the same customer needs the file from the start. Otherwise cancelling and asking again would wear the broker out.
+- A deal closed in the last 5 years keeps the data, the whole customer or one item alike: nothing is opened (200 with the two dates), and one closed after the request follows the rule below.
+- While one is open, merging and removing the customer are refused, also for the broker. One that only waits for the 5 years does not stop removing: it is applied to a removed customer too. It still stops merging; cancelling it allows the merge.
+- Erasing the whole customer, by the button or by the routine, cancels its other open requests in the same transaction, with nobody in `cancelled_by_member_id`, and tells each side once that the data was erased; the audit record of the erasure has their ids. The routine applies the requests for a whole customer first, so nobody hears "nothing was erased" about somebody erased in the same run. Known limit: if applying the whole customer fails with an error, the item can still fall in that run.
+- The list keeps the name and the reasons of a removed customer while the data is stored, or the broker could not tell whom to contest for. `is_contact_removed` says that there is no page to link to.
+- A wrong current password counts as a failed sign-in.
+- The broker never opens the file, only learns that it was attached and by whom. Opening it is in the audit and shares the limit of customer files. The file goes to the folder `erasure-requests`; the cleanup deletes only what no request points to.
+- The e-mail of its own (`usecases/erasure/send_emails.rs`) goes out at any hour, at most one per customer and day, and names no customer. What it told is not told again by the daily one. It goes out only while a request of that day can still be contested.
+
+### A deal closed after the request
+
+Criterion 36. "After" is when the closing was recorded (`erasure_closings`), never the date typed. The closing counts while the deal still has the same `closing_id`, so reopening ends it.
+
+- **Closed by an owner or admin who is not the broker of the request**, it is born confirmed, but only for the requests the page warned about: the deal has `erasure_request_ids` and the closing sends them back. A request left out is asked about, also to whoever closed. From a colleague or the broker the field is ignored.
+- **Closed by anybody else**, the request gets one open question (`question_since`). Nothing is erased for lack of an answer. Who asked and everybody who can answer are told at once and every 5 days (`DAYS_BETWEEN_REMINDERS`); from the 15th day it `is_late`, which changes nothing else.
+- **Yes** confirms only the closings shown: another one meanwhile gives 409 `conflict`. **No** covers the ones not confirmed and every later one, whoever closes it, and can still become a yes. It never undoes a closing already confirmed, and never hurries the days to contest.
+- **An answer to a request that is already due** also writes `retained_until`, when a closed deal keeps the data, and tells who follows it (`retain`, the same as the routine), once for each date. Otherwise the page would say for up to an hour that the data is about to be erased. **Known limit:** it still says so until the routine runs, at most an hour, when the yes came before the end of the days to contest and they have just ended, or when the document is attached after them and a closing was already confirmed. Nothing is erased: the routine checks again first.
+- **`kept_anyway_until`**, while there is a question and only for who can answer: until when another closed deal keeps the data even after a no. It comes from `kept_until`, the same calculation that applies the request, so a deal closed before the request holds also if it was reopened or if the customer was taken out of it.
+- A closing nobody confirmed does not count for a later request either (`Closings::BeforeANewRequest`): if the deal is still closed, the new request asks again; if it was reopened, it is as if it never closed.
+- A confirmed closing that was reopened still counts for a later request, as any closed deal does [to confirm by legal, with the 5 years]. In the request it was confirmed for, reopening releases the data.
+- Erasing directly, without a request, counts every closing, because there is nobody to ask. So a customer who went from the broker to the agency with a closing nobody confirmed is kept for up to 5 years.
+- **Known limits:** who closes is owner or admin as the request to the API began, so one demoted at that instant still confirms. A closing at the instant the last person who can answer leaves may open a question nobody can answer; nothing is erased, and the page says to invite another admin.
+- Only this question waits forever. A broker who does not contest does not stop the erasure, and a contested request without the document still falls.
+- **Who answers is checked in the transaction** (`AccountManagers`), and the last person who can answer an open question is neither demoted nor removed (409, `ManagerGuard` in `auth`). Both are implemented in `app`, because the modules do not know each other.
+- The contacts of the deal are locked before the deal, as `settle` does.
+- While it waits, merging is refused and removing is accepted.
+
+## Telling who brought the customer
+
+`customers.owner_notices` (T5b), only in an agency. One writer, `infra/database/owner_notices.rs`, in the transaction of the change. Nobody is told of what they did themselves (also a CHECK).
+
+- In a deal, the one told is who brought its main customer. In a request, the broker of that request.
+- `GET /owner-notices` answers by what the reader sees **now**: without the customer, `about` is null (a removed one is still named while its data is stored, with `is_contact_removed`, or the notice of an export would not say of whom); without the deal, `deal` is null and `fields` is empty. The rows only have ids and names of fields.
+- `previous_value` is the name, WhatsApp and e-mail that were replaced, encrypted per notice. Accepting a request to the agency and anonymizing erase it; a merge moves the notice; an export has it, without saying who can read it.
+- `contact_id` has no foreign key: a deal is locked before its customer here and after it in a merge.
+- The e-mail (`usecases/owner_notice/send_emails.rs`) follows the one of overdue charges: one reservation per person, account and day in `owner_notice_emails`, so two processes or a repetition never send two. What is seen before it goes out is not sent. Someone who left the account gets nothing.
+
 ## One CPF per person
 
 | Index | Refuses the same document twice |
@@ -42,7 +136,7 @@ A new customer route needs a case in `every_customer_route_hides_the_customer_of
 | `contacts_document_of_broker_unique` | for the broker who brought it |
 | `contacts_document_of_agency_unique` | for the person in charge, in customers of the agency |
 
-The document of a colleague's customer is accepted and says nothing about it.
+The document of a colleague's customer is accepted and says nothing about it. For the same reason, who only attends a customer that a broker brought gets 409 when filling in, changing or erasing the document, or changing between person and company, for any number (`refuse_document_of_another`, under the lock of the customer). Who brought it, the owner and admins may.
 
 ## Going back
 
@@ -54,3 +148,16 @@ WHERE document IS NOT NULL AND deleted_at IS NULL GROUP BY 1, 2 HAVING count(*) 
 ```
 
 With a row there, keep the new indexes or restore the backup made before the deploy. Never delete contacts to make the old index fit.
+
+## The preview of a departure
+
+`GET /departure-preview` and its two customer routes only read. Removing someone from an agency is still refused.
+
+- What goes, waits or stays is decided in `enterprise/entities/departure.rs`, and `usecases/departure::Plan` puts a whole account together. The departure itself must use the same two, so that it does what was shown.
+- One `REPEATABLE READ` transaction reads everything. `version` is a hash of it, with the day and the days accepted.
+- `held_until` counts from the rule this person accepted, never from the one the agency has now.
+- The person is never told what they could not already see: a deal they do not open has no title, and what stays without them seeing it is left out.
+- Without `customer:read_all`, a deal the person does not open is not counted nor listed among those that go: a count would already say that a colleague has a deal with their customer.
+- **Known limit:** `version` also changes when a deal the person does not open changes, or when a colleague attaches a file to it or to the customer. It says neither which nor what, and confirming the departure needs it.
+- The lists have limits (100 deals held, 100 to contest, 100 held customers with 20 other deals each, 20 closed deals per customer) and come with the total. The other deals of a held customer come once per customer, never once per held deal.
+- The owner has no departure (403). Owner and admin see the summary of someone else, not the customers one by one.

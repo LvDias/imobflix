@@ -1,7 +1,7 @@
-REVOKE ALL ON ALL TABLES IN SCHEMA kernel, audit, auth, billing, customers, finance FROM imobflix_app;
-REVOKE ALL ON SCHEMA kernel, audit, auth, billing, customers, finance FROM imobflix_app;
+REVOKE ALL ON ALL TABLES IN SCHEMA kernel, audit, auth, billing, customers, finance, assistant FROM imobflix_app;
+REVOKE ALL ON SCHEMA kernel, audit, auth, billing, customers, finance, assistant FROM imobflix_app;
 
-GRANT USAGE ON SCHEMA kernel, audit, auth, billing, customers, finance TO imobflix_app;
+GRANT USAGE ON SCHEMA kernel, audit, auth, billing, customers, finance, assistant TO imobflix_app;
 
 GRANT SELECT, INSERT, UPDATE (processed_at, attempts, next_attempt_at, last_error, failed_at)
     ON kernel.outbox TO imobflix_app;
@@ -47,6 +47,19 @@ GRANT SELECT, INSERT, UPDATE ON
     customers.lead_submissions
     TO imobflix_app;
 GRANT SELECT, INSERT ON customers.lead_form_consents TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (ended_at, ended_by_member_id) ON customers.hold_facts TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (contact_id, reason, status, answered_at, answered_by_member_id)
+    ON customers.ownership_requests TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (contact_id, previous_value, seen_at, emailed_on)
+    ON customers.owner_notices TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (contact_id, reason, status, contested_at, contested_by_member_id, contest_reason,
+    attach_until, term_told_at, attachment_key, attachment_sha256, attached_at, attached_by_member_id,
+    retained_until, closed_at, cancelled_by_member_id, question_since, question_told_on,
+    closing_refused_at, closing_refused_by_member_id)
+    ON customers.erasure_requests TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (confirmed_at, confirmed_by_member_id) ON customers.erasure_closings TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (attempts, next_attempt_at, sent_at) ON customers.erasure_request_emails TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON customers.owner_notice_emails TO imobflix_app;
 GRANT SELECT, INSERT, DELETE ON
     customers.deal_parties,
     customers.deal_assignees,
@@ -88,3 +101,10 @@ GRANT SELECT, INSERT ON
     finance.actions,
     finance.imported_lines
     TO imobflix_app;
+
+GRANT SELECT, INSERT ON assistant.account_choices, assistant.person_acceptances,
+    assistant.personal_book_choices, assistant.messages, assistant.conversation_records TO imobflix_app;
+GRANT UPDATE (read_at) ON assistant.conversation_records TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (last_message_at), DELETE ON assistant.conversations TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (charged_micros, input_tokens, cache_write_tokens, cache_read_tokens,
+    output_tokens, settled_at, user_id) ON assistant.model_calls TO imobflix_app;

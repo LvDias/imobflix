@@ -62,7 +62,7 @@ Newest first, paginated: deal, amount, book, "1 de 3 recebidas", link to its ent
 ## States
 
 - **Loading:** 3 skeleton rows.
-- **Nothing to review:** icon `BadgeDollarSign`, "Nenhuma comissão para revisar", "Quando um negócio for fechado, a comissão aparece aqui."
+- **Nothing to review:** icon `BadgeDollarSign`, "Nenhuma comissão para revisar", "Quando um negócio com honorários for fechado, a comissão aparece aqui em alguns segundos."
 - **No issue:** "Nenhuma pendência." **None confirmed:** "Nenhuma comissão confirmada."
 - **Already reviewed by someone else (409):** "Esta comissão já foi revisada." and the list reloads.
 - **Error:** "Não foi possível carregar as comissões."

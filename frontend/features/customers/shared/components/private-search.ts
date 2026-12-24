@@ -18,6 +18,8 @@ export function staysOutOfAddress(typed: string) {
   const phone = /^\+?[\d\s()-]+$/.test(text) && (/^[+(]/.test(text) || /^\d{2}9\d{8}$/.test(digits));
   if (phone) return false;
   if (/^\d[\d.\-/\s]*$/.test(text) || /^\d[\da-z.\-/]*$/i.test(text)) return true;
+  // A CPF that is still being typed after a name. "Lote 250.000" looks the same and stays out too.
+  if (/(?<![\d.])\d{3}\.\d/.test(text)) return true;
   return digits.length >= 9;
 }
 

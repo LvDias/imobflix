@@ -1,0 +1,192 @@
+"use client";
+
+import Link from "next/link";
+import { ErrorState } from "@/components/shared/error-state";
+import { pageForbidden } from "@/components/shared/messages";
+import { PageHeader } from "@/components/shared/page-header";
+import { BackLink } from "@/components/shared/settings-back-link";
+import { Card } from "@/components/ui/card";
+import { useIsInAgency } from "@/features/customers/shared/api/use-ownership";
+import { formatDay } from "@/features/customers/shared/components/dates";
+import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
+import { ApiError } from "@/lib/api/client";
+import { useCurrentUser } from "@/lib/session";
+import { useDeparturePreview, type ContestableDeal, type DeparturePreview } from "../api/use-departure";
+import { DepartingCustomers } from "./departing-customers";
+import { DepartureSummary } from "./departure-summary";
+import {
+  customersText,
+  dealName,
+  dealsText,
+  firstOnesText,
+  seenDealsText,
+  unseenCustomer,
+  unseenDeal,
+} from "./departure-texts";
+import { HeldDeals, OtherDeals, Section } from "./held-deals";
+
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+const membersLink = <BackLink href="/configuracoes/membros">Membros</BackLink>;
+
+export function LeavePage() {
+  const { data: user } = useCurrentUser();
+  const inAgency = useIsInAgency();
+  const account = user?.workspaces?.find(({ id }) => id === user.workspace?.id);
+  // The owner has no departure.
+  const allowed = inAgency && user?.workspace?.role !== "owner";
+  const query = useDeparturePreview(undefined, allowed);
+  const forbidden = !allowed || (query.error instanceof ApiError && query.error.status === 403);
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={account && !forbidden ? `Sair de ${account.name}` : "Sair da imobiliária"}
+        description={
+          forbidden ? undefined : "Confira o que vai com você e o que fica. Nada muda até você confirmar no fim."
+        }
+        before={membersLink}
+      />
+      {forbidden && <ErrorState {...pageForbidden} />}
+      {!forbidden && query.isPending && <LoadingRows rows={6} />}
+      {!forbidden && query.isError && !query.data && (
+        <ErrorState
+          description="Não foi possível carregar o que vai com você."
+          retrying={query.isFetching}
+          onRetry={() => void query.refetch()}
+        />
+      )}
+      {!forbidden && query.data && <Preview preview={query.data} />}
+    </div>
+  );
+}
+
+function Preview({ preview }: { preview: DeparturePreview }) {
+  const { goes, held, stays, held_until, held_deals, contestable_deals, removed_customers } = preview;
+  const { held_customers, held_customers_total, contestable_total } = preview;
+  const moreHeld = firstOnesText(held_deals.length, held.deals);
+  return (
+    <>
+      <DepartureSummary
+        rows={[
+          { label: "Vão com você", value: `${customersText(goes.customers)} e ${lowerFirst(seenDealsText(goes.deals))}` },
+          {
+            label: "Ficam retidos",
+            value:
+              held.deals === 0 ? (
+                "Nenhum negócio"
+              ) : (
+                <>
+                  <p>
+                    {dealsText(held.deals)}
+                    {held.customers > 0 && `, com ${customersText(held.customers)} ${held.customers === 1 ? "seu" : "seus"}`}
+                  </p>
+                  {held_until && (
+                    <p className="font-normal">Prazo da retenção: até o fim do dia {formatDay(held_until)}</p>
+                  )}
+                </>
+              ),
+          },
+          {
+            label: "Ficam na imobiliária",
+            value: `${customersText(stays.customers)} que você atende e ${lowerFirst(seenDealsText(stays.deals))}`,
+          },
+        ]}
+      />
+      <Section id="o-que-acontece" title="O que acontece quando você sair">
+        <WhatHappens preview={preview} />
+      </Section>
+      {removed_customers > 0 && (
+        <p className="text-sm">
+          {removed_customers === 1
+            ? "1 cliente que você tinha removido fica na imobiliária. Se ele pedir"
+            : `${removed_customers} clientes que você tinha removido ficam na imobiliária. Se um deles pedir`}{" "}
+          para corrigir ou apagar os dados, você pode registrar o pedido na página da sua saída.
+        </p>
+      )}
+      {held_deals.length > 0 && (
+        <Section id="negocios-retidos" title="Negócios retidos">
+          <p className="text-sm">
+            Ficam na imobiliária até fechar, ser perdidos, liberados ou o prazo acabar. Se um deles fechar, o negócio
+            fica na imobiliária, e o seu cliente vai para você.
+          </p>
+          <HeldDeals deals={held_deals} />
+          {moreHeld && <p className="text-sm text-muted-foreground">{moreHeld}</p>}
+          {held_customers.length > 0 && <OtherDeals customers={held_customers} total={held_customers_total} />}
+        </Section>
+      )}
+      {goes.customers > 0 && <DepartingCustomers group="goes" title="Vão com você" />}
+      {(stays.customers > 0 || stays.deals > 0) && (
+        <DepartingCustomers group="stays" title="Ficam na imobiliária" />
+      )}
+      {contestable_deals.length > 0 && (
+        <Section id="contestar" title="Negócios que você pode contestar">
+          <p className="text-sm">Depois de sair, você pode contestar cada um na página da sua saída.</p>
+          <Contestable deals={contestable_deals} total={contestable_total} />
+        </Section>
+      )}
+    </>
+  );
+}
+
+function WhatHappens({ preview: { attended_by_colleagues, documents_kept_until } }: { preview: DeparturePreview }) {
+  const { data: user } = useCurrentUser();
+  // The person may also help in the individual account of somebody else.
+  const own = user?.workspaces?.find(({ kind, role }) => kind === "individual" && role === "owner");
+  return (
+    <ul className="list-disc space-y-2 pl-5 text-sm wrap-anywhere">
+      <li>
+        Você perde o acesso a esta conta na hora. Links de arquivos já abertos funcionam por mais alguns minutos.
+      </li>
+      {own ? (
+        <li>
+          Os seus clientes vão para {own.name}. Quem tem acesso a clientes nessa conta verá os que chegarem.
+        </li>
+      ) : (
+        <li>
+          Você ainda não tem conta individual. Os seus clientes esperam por você até você criar uma, que é grátis.
+          {documents_kept_until &&
+            ` Crie até o fim do dia ${formatDay(documents_kept_until)}: depois, os documentos e arquivos podem ser apagados.`}{" "}
+          <Link href="/criar-conta" className="text-primary underline">
+            Criar conta individual
+          </Link>
+        </li>
+      )}
+      {attended_by_colleagues > 0 && (
+        <li>
+          {attended_by_colleagues === 1
+            ? "1 dos seus clientes é atendido por colegas, que perdem o acesso."
+            : `${attended_by_colleagues} dos seus clientes são atendidos por colegas, que perdem o acesso.`}
+        </li>
+      )}
+      <li>
+        Pedidos em aberto para mudar quem trouxe um cliente são cancelados. Vale o que está marcado hoje.
+      </li>
+      <li>Se a imobiliária convidar você de novo, você começa do zero.</li>
+    </ul>
+  );
+}
+
+function Contestable({ deals, total }: { deals: ContestableDeal[]; total: number }) {
+  const more = firstOnesText(deals.length, total);
+  return (
+    <>
+      <Card className="py-0">
+        <ul className="divide-y px-4">
+          {deals.map(({ id, property_title, is_seen, contact, reason, happened_on }) => (
+            <li key={id} className="space-y-1 py-4 text-sm wrap-anywhere">
+              <h3 className="font-semibold">{is_seen ? dealName(property_title) : unseenDeal}</h3>
+              <p>{contact?.name ?? unseenCustomer}</p>
+              <p>
+                {reason === "lost"
+                  ? "A imobiliária marcou como perdido"
+                  : "A imobiliária tirou o negócio de Documentação"}{" "}
+                em {formatDay(happened_on)}.
+              </p>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      {more && <p className="text-sm text-muted-foreground">{more}</p>}
+    </>
+  );
+}

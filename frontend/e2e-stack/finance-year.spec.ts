@@ -1,26 +1,6 @@
 import type { Page } from "@playwright/test";
-import { createBook, createEntry, dialog, expectStatement, october, place, readBook, type Book } from "./finance";
+import { addEntry, createBook, createEntry, dialog, expectStatement, october, place, readBook, type Book } from "./finance";
 import { button, expect, get, heading, region, send, signUpOwner, test, type Schemas } from "./test";
-
-type NewEntry = { type?: string; amount: string; description: string; category: string; date: string; source?: string; installments?: string };
-
-async function addEntry(page: Page, { type, amount, description, category, date, source, installments }: NewEntry) {
-  await button(page, "Novo lançamento").first().click();
-  const form = dialog(page, "Novo lançamento");
-  if (type) await form.getByRole("radio", { name: type, exact: true }).click();
-  await form.getByLabel("Valor em reais").fill(amount);
-  await form.getByLabel("Descrição").fill(description);
-  await form.getByLabel("Categoria", { exact: true }).selectOption(category);
-  await form.getByLabel("Data", { exact: true }).fill(date);
-  if (source) await form.getByLabel("Conta ou cartão").selectOption(source);
-  if (installments) {
-    await form.getByRole("checkbox", { name: "Parcelar" }).click();
-    await form.getByLabel("Número de parcelas").fill(installments);
-  }
-  await form.getByRole("button", { name: "Salvar", exact: true }).click();
-  await expect(form).toHaveCount(0);
-  await expect(button(page, new RegExp(`^${description}`)).first()).toBeVisible();
-}
 
 async function createBookOnScreen(page: Page, kind: string, name: string) {
   const form = dialog(page, "Criar livro");

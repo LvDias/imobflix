@@ -28,7 +28,11 @@ pub trait StatementImportRepository: Send + Sync {
         now: OffsetDateTime,
     ) -> Result<Option<OffsetDateTime>, UseCaseError>;
 
-    async fn create(&self, statement: &StatementImport) -> Result<(), UseCaseError>;
+    async fn create(
+        &self,
+        statement: &StatementImport,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError>;
 
     async fn find(
         &self,

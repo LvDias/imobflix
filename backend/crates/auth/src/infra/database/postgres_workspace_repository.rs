@@ -1,13 +1,15 @@
 use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, UseCaseError, outbox};
-use sqlx::PgPool;
+use sqlx::{PgExecutor, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{insert_member, lock_person, unless_duplicate};
+use super::{insert_member, lock_person, unless_violates, workspace_kind};
 use crate::application::repositories::traits::{WorkspaceInsertion, WorkspaceRepository};
 use crate::enterprise::entities::{Member, Workspace};
-use crate::enterprise::value_objects::{Document, DocumentType, HoldDays, WorkspaceKind};
+use crate::enterprise::value_objects::{
+    AccountLimits, Document, DocumentType, HoldDays, OwnedAccount, WorkspaceKind, second_individual,
+};
 
 pub struct PostgresWorkspaceRepository {
     pool: PgPool,
@@ -53,6 +55,51 @@ impl TryFrom<WorkspaceRow> for Workspace {
     }
 }
 
+async fn find_owned(
+    executor: impl PgExecutor<'_>,
+    user_id: Uuid,
+    kind: WorkspaceKind,
+    document: &Document,
+) -> Result<Option<Workspace>, UseCaseError> {
+    sqlx::query_as::<_, WorkspaceRow>(
+        "SELECT w.id, w.name, w.kind, w.holder_document_type, w.holder_document, w.hold_days, w.created_at \
+         FROM auth.members m JOIN auth.workspaces w ON w.id = m.workspace_id \
+         WHERE m.user_id = $1 AND m.kind = $2 AND m.role = 'owner' AND m.deleted_at IS NULL \
+         AND w.holder_document_type = $3 AND w.holder_document = $4 AND w.deleted_at IS NULL",
+    )
+    .bind(user_id)
+    .bind(kind.as_str())
+    .bind(document.document_type().as_str())
+    .bind(document.number())
+    .fetch_optional(executor)
+    .await?
+    .map(TryInto::try_into)
+    .transpose()
+}
+
+async fn list_owned(
+    executor: impl PgExecutor<'_>,
+    user_id: Uuid,
+) -> Result<Vec<OwnedAccount>, UseCaseError> {
+    let rows: Vec<(String, OffsetDateTime, bool)> = sqlx::query_as(
+        "SELECT m.kind, w.created_at, m.deleted_at IS NULL \
+         FROM auth.members m JOIN auth.workspaces w ON w.id = m.workspace_id \
+         WHERE m.user_id = $1 AND m.role = 'owner'",
+    )
+    .bind(user_id)
+    .fetch_all(executor)
+    .await?;
+    rows.into_iter()
+        .map(|(kind, created_at, is_active)| {
+            Ok(OwnedAccount {
+                kind: workspace_kind(&kind)?,
+                created_at,
+                is_active,
+            })
+        })
+        .collect()
+}
+
 #[async_trait]
 impl WorkspaceRepository for PostgresWorkspaceRepository {
     async fn insert(
@@ -61,19 +108,20 @@ impl WorkspaceRepository for PostgresWorkspaceRepository {
         owner: &Member,
         session_id: Uuid,
         events: &[OutboxEvent],
+        limits: &AccountLimits,
     ) -> Result<WorkspaceInsertion, UseCaseError> {
         let mut tx = self.pool.begin().await?;
         lock_person(&mut tx, owner.user_id()).await?;
-        let is_member: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM auth.members WHERE user_id = $1 AND deleted_at IS NULL)",
-        )
-        .bind(owner.user_id())
-        .fetch_one(&mut *tx)
-        .await?;
-        if is_member {
-            return Ok(WorkspaceInsertion::AlreadyMember);
-        }
         let document = workspace.holder_document();
+        let kind = workspace.kind();
+        if find_owned(&mut *tx, owner.user_id(), kind, document)
+            .await?
+            .is_some()
+        {
+            return Ok(WorkspaceInsertion::AlreadyOwned);
+        }
+        let owned = list_owned(&mut *tx, owner.user_id()).await?;
+        limits.admit(kind, &owned, workspace.created_at())?;
         let inserted = sqlx::query(
             "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, hold_days, created_at, updated_at) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $7)",
@@ -87,11 +135,11 @@ impl WorkspaceRepository for PostgresWorkspaceRepository {
         .bind(workspace.created_at())
         .execute(&mut *tx)
         .await;
-        if !unless_duplicate(inserted)? {
+        if !unless_violates("workspaces_holder_document_key", inserted)? {
             return Ok(WorkspaceInsertion::DocumentTaken);
         }
-        if !insert_member(&mut tx, owner, session_id).await? {
-            return Ok(WorkspaceInsertion::AlreadyMember);
+        if !insert_member(&mut tx, owner, session_id, "members_individual_owner_key").await? {
+            return Err(second_individual());
         }
         for event in events {
             outbox::publish(&mut tx, event).await?;
@@ -116,18 +164,12 @@ impl WorkspaceRepository for PostgresWorkspaceRepository {
         &self,
         user_id: Uuid,
         kind: WorkspaceKind,
+        document: &Document,
     ) -> Result<Option<Workspace>, UseCaseError> {
-        sqlx::query_as::<_, WorkspaceRow>(
-            "SELECT w.id, w.name, w.kind, w.holder_document_type, w.holder_document, w.hold_days, w.created_at \
-             FROM auth.members m JOIN auth.workspaces w ON w.id = m.workspace_id \
-             WHERE m.user_id = $1 AND m.kind = $2 AND m.role = 'owner' AND m.deleted_at IS NULL \
-             AND w.deleted_at IS NULL ORDER BY w.created_at, w.id LIMIT 1",
-        )
-        .bind(user_id)
-        .bind(kind.as_str())
-        .fetch_optional(&self.pool)
-        .await?
-        .map(TryInto::try_into)
-        .transpose()
+        find_owned(&self.pool, user_id, kind, document).await
+    }
+
+    async fn list_owned(&self, user_id: Uuid) -> Result<Vec<OwnedAccount>, UseCaseError> {
+        list_owned(&self.pool, user_id).await
     }
 }

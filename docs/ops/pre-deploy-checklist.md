@@ -10,7 +10,8 @@ Items that must be done before the first production deploy. From security review
 - [x] Containers run with a read-only disk, no capabilities and `no-new-privileges`; exceptions in `deploy.md`. Done in I1c.
 - [x] Backup and restore procedure written and executed once on a local stack with the same images, on 22/12/2026, with invented data (`backup.md`). Done in I1c.
 - [ ] RustFS root key and API key are both non-default and different. The production Compose already turns the console off and blocks public access.
-- [ ] Daily backup scheduled, encrypted and copied off the server; one real backup restored as a test (`backup.md`).
+- [ ] **Before the first real customer:** `deploy/backup.sh` running every day on the server and sending to a storage outside it, one copy of the night seen in the list, one real copy restored on another machine, the key proven unable to delete for good ("Prove the key"), and the warning e-mail tested, with the Monday check in the calendar (`backup.md`).
+- [ ] How long to keep the backups decided by Luan with the lawyer, and written in `KEEP_DAYS` ("How long to keep the copies", in `backup.md`; the proposal is 30 days in total, `KEEP_DAYS=16`).
 - [ ] `SHOW log_error_verbosity` answers `terse` (`deploy.md`, check 4). The Compose files set it; a managed Postgres needs it set in its panel. Without it the log keeps the CPF, e-mail or phone of a refused registration (LGPD, criterion 60).
 - [ ] `files.` answers 404 for everything but reads of the bucket (`deploy.md`, check 3): the RustFS administration API must never be public (security-qa I1b).
 - [ ] Transactional e-mail provider chosen with Luan's GO; SPF, DKIM and DMARC set.

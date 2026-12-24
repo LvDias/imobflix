@@ -15,20 +15,20 @@ use crate::application::usecases::workspace::register::{
 };
 use crate::context::AuthContext;
 use crate::enterprise::value_objects::WorkspaceKind;
-use crate::infra::database::{PostgresMembershipRepository, PostgresWorkspaceRepository};
+use crate::infra::database::PostgresWorkspaceRepository;
 
 #[derive(OpenApi)]
 #[openapi(paths(create_workspace))]
 pub struct ApiDoc;
 
 pub fn router(context: &AuthContext) -> Router {
-    let register = Arc::new(RegisterWorkspaceUseCase::new(
-        Arc::new(PostgresWorkspaceRepository::new(context.pool.clone())),
-        Arc::new(PostgresMembershipRepository::new(context.pool.clone())),
-        context.rate_limiter.clone(),
-        context.config.limits.refused_documents_per_user,
-        context.config.agency_creation_enabled,
-    ));
+    let register = Arc::new(RegisterWorkspaceUseCase {
+        workspace_repository: Arc::new(PostgresWorkspaceRepository::new(context.pool.clone())),
+        rate_limiter: context.rate_limiter.clone(),
+        refused_documents: context.config.limits.refused_documents_per_user,
+        limits: context.config.limits.accounts,
+        agency_creation_enabled: context.config.agency_creation_enabled,
+    });
     Router::new()
         .route("/workspaces", post(create_workspace))
         .with_state(register)
@@ -92,9 +92,9 @@ struct WorkspaceResponse {
         (status = 201, description = "The workspace of the caller; repeating the same kind and document returns the one already created. Without kind, individual", body = WorkspaceResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Agencies cannot be created yet (agency_unavailable)", body = ErrorBody),
-        (status = 409, description = "The caller is already a member of a workspace, whatever the document", body = ErrorBody),
+        (status = 409, description = "conflict: the caller already owns an individual account. refused: the caller reached the number of agencies a person may own. Both whatever the document", body = ErrorBody),
         (status = 422, description = "Invalid kind, name, document_type or document, an agency without a CNPJ, or a document that cannot be used", body = ErrorBody),
-        (status = 429, description = "Too many refused documents today", body = ErrorBody),
+        (status = 429, description = "Too many agencies created or too many refused documents today", body = ErrorBody),
     )
 )]
 async fn create_workspace(

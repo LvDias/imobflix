@@ -9,7 +9,7 @@ mod token;
 
 pub use token::InvitationToken;
 
-use shared_kernel::UseCaseError;
+use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::gateways::{EmailGateway, EmailMessage};
@@ -25,6 +25,19 @@ async fn workspace_of(
         .find_by_id(id)
         .await?
         .ok_or(UseCaseError::NotFound("workspace"))
+}
+
+pub fn cancellation(actor: &Actor, invitation: &Invitation) -> Result<OutboxEvent, UseCaseError> {
+    AuditEntry::new(
+        actor,
+        AuditAction::Deleted,
+        "invitation",
+        invitation.id(),
+        AuditChanges::new()
+            .masked("email", invitation.email().address())
+            .value("role", invitation.role().as_str()),
+    )
+    .into_event(invitation.workspace_id())
 }
 
 async fn send_invitation(
