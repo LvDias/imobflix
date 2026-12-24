@@ -36,6 +36,12 @@ const bia: Schemas["ContactDto"] = {
   external_reference: null,
   notes: "Gosta de varanda.",
 };
+const consents = Array.from({ length: 21 }, (_, index): Schemas["ContactConsentDto"] => ({
+  accepted_at: `2026-12-${String(23 - index).padStart(2, "0")}T15:00:00Z`,
+  form_name: "Página inicial",
+  consent_version: index ? 2 : null,
+  page_url: `https://www.sitedeexemplo.com.br/${"imovel".repeat(12)}?origem=campanha`,
+}));
 const deal = {
   id: "0193e0a0-0000-7000-8000-0000000000d1",
   property_title: "Apartamento Exemplo no Residencial Inventado",
@@ -82,6 +88,7 @@ async function serve(page: Page, { total = 45 } = {}) {
       return list([row(7)]);
     }
     if (path === `contacts/${bia.id}/timeline`) return list([]);
+    if (path === `contacts/${bia.id}/consents`) return list(consents);
     if (path === `contacts/${bia.id}/reveals`) return route.fulfill({ json: { data: { value: "52998224725" } } });
     if (path === `contacts/${bia.id}`) {
       if (method === "PATCH") contact = { ...contact, ...request.postDataJSON(), version: contact.version + 1 };
@@ -132,6 +139,11 @@ for (const width of [360, 1280]) {
       await open(page, record, width, colorScheme);
       await expect(region(page, "Negócios").getByText("Visita · Comprador")).toBeVisible();
       await expect(region(page, "Arquivos").getByText("1,5 MB").first()).toBeVisible();
+      const profile = region(page, "Perfil e origem");
+      await expect(profile.getByText("Autorização sem comprovante")).toBeVisible();
+      await expect(profile.getByRole("link")).toHaveCount(0);
+      await profile.getByRole("button", { name: "Carregar mais" }).click();
+      await expect(profile.getByText(/^Autorização pelo site em 03\/12\/2026/)).toBeFocused();
       await expectAccessible(page, width);
       for (const section of ["Documentos pessoais", "Endereço", "Perfil e origem"]) {
         await page.getByRole("button", { name: `Editar ${section}` }).click();

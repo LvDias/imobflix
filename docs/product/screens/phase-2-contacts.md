@@ -40,7 +40,10 @@ By name, 20 per page, shared pagination. Loading: 10 rows. Empty: icon `Users`, 
 | "Perfil e origem" | profiles, labels, "Primeiro contato em", "Base legal", "Referência importada" (read only, when filled), "Anotações" |
 
 - "Estado civil": "Solteiro(a)", "Casado(a)", "União estável", "Divorciado(a)", "Separado(a)", "Viúvo(a)".
-- "Base legal", with help "Por que você pode guardar estes dados (LGPD).": "Consentimento", "Procedimentos para contrato", "Interesse legítimo". One received from the site shows the date and page of the consent.
+- "Base legal", with help "Por que você pode guardar estes dados (LGPD).": "Consentimento", "Procedimentos para contrato", "Interesse legítimo". Below the value, one line for each submission of the site, newest first, with "Carregar mais":
+  - with proof: "Autorização pelo site em {data}, na página {endereço}.", or only the date without a page. The address is text, never a link;
+  - without proof (`consent_version` null): "**Autorização sem comprovante** · envio do site em {data}" and "Não conseguimos comprovar qual texto esta pessoa viu. Use os dados desse envio só para responder ao que ela pediu.";
+  - no submission: nothing. A failure: "Não foi possível carregar os envios do site." and "Tentar de novo". The name of the form is never shown.
 - Age is never typed. Birth date in the future: "Informe uma data que já passou.".
 - All sections share the version of the customer; each sends only its own fields.
 
