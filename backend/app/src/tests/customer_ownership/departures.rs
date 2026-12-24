@@ -1546,9 +1546,11 @@ async fn a_package_has_only_what_the_broker_may_take(pool: PgPool) {
         let body = json!({ "contact_id": goes, "property_title": title });
         create(&router, &of_bia, "/api/deals", body).await
     };
-    let [lost_by_ana, lost_by_bia, shared] = [
+    let [lost_by_ana, lost_by_bia, told_by_ana, told_by_bia, shared] = [
         sale("Casa-Um").await,
         sale("Casa-Dois").await,
+        sale("Casa-Tres").await,
+        sale("Casa-Quatro").await,
         sale("Casa-Mista").await,
     ];
     sqlx::query(
@@ -1572,8 +1574,10 @@ async fn a_package_has_only_what_the_broker_may_take(pool: PgPool) {
         create(&router, session, "/api/activities", note).await;
     }
     for (session, deal, reason, text) in [
-        (&of_ana, lost_by_ana, "credit_denied", "Motivo-Ana"),
-        (&of_bia, lost_by_bia, "gave_up", "Motivo-Bia"),
+        (&of_ana, lost_by_ana, "credit_denied", None),
+        (&of_bia, lost_by_bia, "gave_up", None),
+        (&of_ana, told_by_ana, "other", Some("Motivo-Ana")),
+        (&of_bia, told_by_bia, "other", Some("Motivo-Bia")),
     ] {
         let lose = json!({ "reason": reason, "text": text });
         on_deal(&router, session, deal, "lose", lose).await;
@@ -1648,7 +1652,7 @@ async fn a_package_has_only_what_the_broker_may_take(pool: PgPool) {
             .fetch_all(&pool)
             .await
             .unwrap();
-    assert_eq!(deals.len(), 3);
+    assert_eq!(deals.len(), 5);
     for (deal, content) in &deals {
         let context_of = format!("customers.departure_package_deal:{departure}:{deal}");
         whole += &encryption.decrypt(&context_of, content).unwrap();
