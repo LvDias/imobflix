@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 import { useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { pageHasToGo } from "@/components/shared/hold-browser";
 import { useLeaveGuard } from "@/components/shared/leave-dialog";
 import { Toaster } from "@/components/ui/sonner";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
@@ -83,22 +84,7 @@ function hold() {
   return { held, release: () => release() };
 }
 
-// The window is the same in every test: what one of them listens to must not reach the next.
-const listeners: Parameters<typeof window.removeEventListener>[] = [];
-let stopListening = () => {};
-beforeEach(() => {
-  const listen = window.addEventListener.bind(window);
-  const spy = vi.spyOn(window, "addEventListener").mockImplementation((...args: Parameters<typeof listen>) => {
-    if (args[0] === "beforeunload") listeners.push(args);
-    listen(...args);
-  });
-  stopListening = () => spy.mockRestore();
-});
-afterEach(() => {
-  stopListening();
-  for (const args of listeners.splice(0)) window.removeEventListener(...args);
-});
-
+afterEach(() => document.documentElement.removeAttribute(pageHasToGo));
 afterEach(() => {
   toast.dismiss();
 });
