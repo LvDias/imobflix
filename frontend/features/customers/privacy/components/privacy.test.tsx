@@ -11,6 +11,7 @@ import type { Person } from "@/features/customers/shared/components/privacy-slot
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
+import { RecoveryCodes } from "@/features/security/components/recovery-codes";
 import { useComparison, type Contact, type DifferentField } from "../api/use-privacy";
 import { ErasureWatch } from "./erasure-watch";
 import { mergeRows } from "./merge-rows";
@@ -826,7 +827,7 @@ describe("other tabs", () => {
       const { client } = renderSignedIn(<ErasureWatch>{page}</ErasureWatch>, owner);
       client.setQueryData(["customers", "contact", bia.id], bia);
     };
-    const lost = { warning: "O que você estava digitando não foi salvo." };
+    const lost = { warning: "O que você estava digitando ou enviando pode não ter sido salvo. Confira antes de repetir." };
 
     it.each(["anonymized", "delivered"])("is replaced without asking, and says that the text was lost (%s)", async (reason) => {
       openTyped(<Typed />);
@@ -856,12 +857,25 @@ describe("other tabs", () => {
       expect(asks()).toBe(true);
     });
 
-    it("leaves alone a tab that never showed the person", async () => {
+    it.each(["anonymized", "delivered"])("leaves alone a tab that never showed who left (%s)", async (reason) => {
       openTyped(<Typed />);
-      otherTab.postMessage({ id: beatriz.id, reason: "delivered" });
-      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      // One for each customer and one for the deal.
+      for (const id of [beatriz.id, deal.id]) {
+        otherTab.postMessage({ id, reason });
+        await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      }
       expect(replaceDocument).not.toHaveBeenCalled();
       expect(asks()).toBe(true);
+    });
+
+    it("says that the recovery codes left the screen", async () => {
+      openTyped(<RecoveryCodes codes={["codigo-de-teste"]} onDone={() => {}} />);
+      otherTab.postMessage({ id: bia.id, reason: "delivered" });
+      await waitFor(() =>
+        expect(replaceDocument).toHaveBeenCalledWith("/", {
+          warning: `${lost.warning} Os códigos de recuperação saíram da tela. Se você não os guardou, desative e ative de novo para gerar outros.`,
+        }),
+      );
     });
   });
 
