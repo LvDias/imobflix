@@ -172,6 +172,7 @@ dependencies = [
  "async-trait",
  "aws-lc-rs",
  "axum",
+ "futures-util",
  "ipnet",
  "jsonwebtoken",
  "reqwest",
