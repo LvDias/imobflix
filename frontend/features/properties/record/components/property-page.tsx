@@ -1,10 +1,10 @@
 "use client";
 
 import { cn } from "cn";
-import { ArrowLeft, Info } from "lucide-react";
+import { Info } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useState } from "react";
-import { useBackToList } from "@/components/shared/back-to-list";
+import { BackLink } from "@/components/shared/back-link";
 import { CopyButton } from "@/components/shared/copy-button";
 import { ErrorState } from "@/components/shared/error-state";
 import { LoadFailure } from "@/components/shared/load-failure";
@@ -83,7 +83,6 @@ const missingOrder: MissingField[] = ["price", "area", "bedrooms", "address", "d
 
 export function PropertyPage({ id, extra = [], deals }: { id: string; extra?: ExtraSection[]; deals?: DealSlots }) {
   const query = useProperty(id);
-  const back = useBackToList("/imoveis");
   const { canWrite } = usePropertyPermissions();
   const editorOf = useEditors();
   const gone = query.error instanceof ApiError && query.error.status === 404;
@@ -99,16 +98,7 @@ export function PropertyPage({ id, extra = [], deals }: { id: string; extra?: Ex
       <PageHeader
         title={gone ? "Não encontramos este imóvel" : (property?.title ?? "Imóvel")}
         description={gone ? "Ele pode ter sido removido." : undefined}
-        before={
-          <Link
-            href="/imoveis"
-            onClick={back.onClick}
-            className="inline-flex h-11 items-center gap-1 rounded-md text-sm text-primary underline md:h-auto"
-          >
-            <ArrowLeft className="size-4" aria-hidden />
-            Imóveis
-          </Link>
-        }
+        before={<BackLink href="/imoveis">Imóveis</BackLink>}
         details={property && <PropertyDetails property={property} />}
         actions={
           property &&

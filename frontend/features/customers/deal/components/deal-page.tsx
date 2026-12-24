@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowLeft, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { BackLink } from "@/components/shared/back-link";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
 import { PageHeader } from "@/components/shared/page-header";
@@ -56,7 +57,6 @@ export function DealPage({
 }) {
   const query = useDeal(id);
   const stages = useStages();
-  const back = useBackToDeals();
   const askFirst: AskFirst = useRef(null);
   const gone = query.error instanceof ApiError && query.error.status === 404;
   const deal = gone ? undefined : query.data;
@@ -77,16 +77,7 @@ export function DealPage({
             ? "Ele pode ter sido removido."
             : deal && (deal.property_title || "Imóvel não informado")
         }
-        before={
-          <Link
-            href={dealsPath}
-            onClick={back.onClick}
-            className="inline-flex h-11 items-center gap-1 rounded-md text-sm text-primary underline md:h-auto"
-          >
-            <ArrowLeft className="size-4" aria-hidden />
-            Negócios
-          </Link>
-        }
+        before={<BackLink href={dealsPath}>Negócios</BackLink>}
         details={deal && <DealDetails deal={deal} stage={stage} />}
         actions={
           deal &&
