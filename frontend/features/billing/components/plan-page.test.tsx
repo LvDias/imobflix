@@ -60,7 +60,7 @@ describe("PlanPage", () => {
   });
 
   it.each([
-    [37, "do limite deste mês. Volta em 01/01/2027."],
+    [37, "do limite deste mês. Recomeça em 01/01/2027."],
     [100, "O limite deste mês acabou. Volta em 01/01/2027."],
   ])("shows %i%% of the month used in the chat, and no money", async (percent, text) => {
     server.use(http.get(url, () => respond(active)));

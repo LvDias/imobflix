@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -211,6 +211,56 @@ it("sends once on a double click, and stops only on another click", async () => 
   await waitFor(() => expect(signal?.aborted).toBe(true));
 });
 
+it("gives the question back when it stops before being stored, and a double click does not send it again", async () => {
+  await openChat();
+  await askSomething();
+  await userEvent.dblClick(await button("Parar"));
+  expect(await field()).toHaveValue("Quem ligar hoje?");
+  await button("Enviar");
+  expect(sent).toHaveLength(1);
+});
+
+it("gives the question back when another conversation starts before it is stored", async () => {
+  await openChat();
+  await askSomething();
+  await userEvent.type(await field(), "rascunho");
+  await press("Nova conversa");
+  expect(await field()).toHaveValue("Quem ligar hoje?\n\nrascunho");
+  await waitFor(() => expect(signal?.aborted).toBe(true));
+});
+
+it("goes to the end again when the keyboard opens, and gives the focus to the list with 'Ir para o fim'", async () => {
+  const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(3_000);
+  const whole = window.innerHeight;
+  const resize = (height: number) =>
+    act(async () => {
+      window.innerHeight = height;
+      window.dispatchEvent(new Event("resize"));
+    });
+  try {
+    await openChat();
+    const list = screen.getByRole("region", { name: "Conversa" });
+    const page = list.parentElement!;
+    page.scrollTop = 0;
+    await resize(400);
+    expect(page.scrollTop).toBe(3_000);
+
+    page.scrollTop = 100;
+    fireEvent.scroll(page);
+    await press("Ir para o fim");
+    expect(page.scrollTop).toBe(3_000);
+    expect(list).toHaveFocus();
+
+    page.scrollTop = 100;
+    fireEvent.scroll(page);
+    await resize(420);
+    expect(page.scrollTop).toBe(100);
+  } finally {
+    await resize(whole);
+    tall.mockRestore();
+  }
+});
+
 it("gives the question back when it was not sent, and tries again", async () => {
   await openChat();
   const stream = answer;
@@ -315,6 +365,20 @@ it("goes on with a stored conversation, each answer under its own question", asy
   expect(await screen.findByText("Como posso ajudar?")).toBeInTheDocument();
 });
 
+it("takes an answer that has just arrived off the screen, and off the screen reader, when the conversation is lost", async () => {
+  const client = await openChat();
+  await askSomething();
+  const final = message("r1", "assistant", "Segredo.");
+  messages = [message("p1", "person", "Quem ligar hoje?"), final];
+  await push(started("Quem ligar hoje?"), { type: "done", answer: final, is_stored: true });
+  await waitFor(() => expect(status()).toHaveTextContent("Segredo."));
+  conversation = stored({ status: "unavailable", created_at: null, last_message_at: null });
+  messages = [];
+  await act(() => client.refetchQueries({ queryKey: ["assistant-conversation"] }));
+  expect(await screen.findByText("Esta conversa não está mais disponível.")).toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent("Segredo");
+});
+
 it("takes the messages off the screen when the conversation is lost while open", async () => {
   messages = [message("p1", "person", "Segredo")];
   const client = await openChat();
@@ -352,6 +416,6 @@ it("says where to accept the new terms, with the question kept", async () => {
   await openChat();
   answer = () => refuse(403, "terms_outdated");
   await askSomething();
-  expect((await screen.findByText("Nada foi salvo.")).closest("[data-terms-refusal]")).toHaveFocus();
+  expect((await screen.findByText("Sua pergunta não foi enviada.")).closest("[data-terms-refusal]")).toHaveFocus();
   expect(await field()).toHaveValue("Quem ligar hoje?");
 });

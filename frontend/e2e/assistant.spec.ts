@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
@@ -188,11 +188,21 @@ async function serveChat(page: Page, lines: object[]) {
   );
   await page.route("**/api/assistant/messages", (route) => {
     messages.push(question);
-    if (lines.some((line) => "answer" in line)) messages.push(answer);
+    for (const line of lines) if ("answer" in line) messages.push(line.answer as object);
     const body = lines.map((line) => `${JSON.stringify(line)}\n`).join("");
     return route.fulfill({ contentType: "application/x-ndjson", body });
   });
 }
+// In view, and with nothing over it.
+const expectFree = (target: Locator) =>
+  expect
+    .poll(() =>
+      target.evaluate((node) => {
+        const { left, top, bottom, width } = node.getBoundingClientRect();
+        return [top + 2, bottom - 2].every((y) => node.contains(document.elementFromPoint(left + width / 2, y)));
+      }),
+    )
+    .toBe(true);
 const started = { type: "started", conversation_id: "conversa", question };
 const done = { type: "done", answer, is_stored: true };
 
@@ -246,12 +256,41 @@ test("on a low screen the whole sheet scrolls, and Enviar stays in reach", async
   await button(page, "Ajuda com IA").click();
   const field = page.getByRole("textbox", { name: "Sua pergunta" });
   await expect(field).toBeFocused();
-  await expect(button(page, "Enviar")).toBeInViewport({ ratio: 1 });
+  await expectFree(button(page, "Enviar"));
   await field.fill("Quem ligar hoje?");
   await button(page, "Enviar").click();
   const link = page.getByRole("link", { name: "Ver em Clientes" });
-  await link.scrollIntoViewIfNeeded();
-  await expect(link).toBeInViewport({ ratio: 1 });
-  await expect(button(page, "Enviar")).toBeInViewport({ ratio: 1 });
+  await expect(link).toBeAttached();
+  const list = page.getByRole("region", { name: "Conversa", exact: true });
+  await list.evaluate((node) => node.parentElement!.scrollTo(0, 0));
+  await expectFree(button(page, "Ir para o fim"));
+  await list.focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("region", { name: /^Tabela/ })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(link).toBeFocused();
+  await expectFree(link);
+  await expectFree(button(page, "Enviar"));
   await expectAccessible(page, 320);
+});
+
+test("the keyboard of the phone leaves the field and the end of a long conversation in view", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const long = { ...answer, text: "Uma linha comprida da resposta.\n\n".repeat(60), has_outside_contact: false };
+  await serveChat(page, [started, { ...done, answer: long }]);
+  await page.goto("/");
+  await button(page, "Ajuda com IA").click();
+  const field = page.getByRole("textbox", { name: "Sua pergunta" });
+  await field.fill("Quem ligar hoje?");
+  await button(page, "Enviar").click();
+  const link = page.getByRole("link", { name: "Ver em Clientes" });
+  await expectFree(link);
+  await field.focus();
+  for (const height of [400, 800]) {
+    await page.setViewportSize({ width: 360, height });
+    await expectFree(field);
+    await expectFree(link);
+    await expectFree(button(page, "Enviar"));
+  }
 });

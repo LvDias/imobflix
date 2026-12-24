@@ -4,13 +4,13 @@ API: `../../conventions/assistant.md`, "The answer by lines". Code: `frontend/fe
 
 - `use-chat.ts` holds the conversation in use, above the sheet: closing the sheet, or changing page, does not stop the answer. With the sheet closed and nothing being answered, what was read is dropped and asked again on opening; the text being typed stays until the page is reloaded.
 - Each answer goes under its question (`answer_to`). What the server stored wins over what the page saw arriving.
-- "Parar" takes the place of "Enviar", in the same button. The part that came stays, with "Você interrompeu a resposta."; stopped before the question was stored, the question goes back to the field.
+- "Parar" takes the place of "Enviar", in the same button. The part that came stays, with "Você interrompeu a resposta."; stopped, or left for another conversation, before the question was stored, the question goes back to the field, above what was typed meanwhile.
 - An error gives the question back to the field, unless something else was typed there. The daily and monthly limits and a conversation too long take the place of the field; they are tried again when the sheet closes and opens.
 - `conflict` and `not_found` read the state again: the screen then says that the chat was turned off, or that the conversation closed.
 - The answer draws only the marks of the guide (`answer-text.tsx`). Only `links` are links.
 - Enter sends with a mouse, and breaks the line on a touch screen.
-- Under 600 px of visible height the whole sheet scrolls and only "Enviar" stays fixed. `use-visible-area.ts` measures it, because the keyboard of the iPhone does not make the page smaller.
-- `data-not-copied` keeps what was read out of the copy of a page that stopped; the text being typed is copied.
-- "Plano e uso" shows the owner `used_percent` while the chat is on, with the day it comes back and no money.
+- Under 600 px of visible height the whole sheet scrolls and only "Enviar" stays fixed. `use-visible-area.ts` measures it, because the keyboard of the iPhone does not make the page smaller. When it opens, the sheet goes to the end again, where the field is.
+- `data-not-copied` keeps what was read out of the copy of a page that stopped; the text being typed, and a question the server did not store yet, are copied.
+- "Plano e uso" shows the owner `used_percent` while the chat is on, with the day it starts again ("Recomeça em"; "Volta em" only at 100%) and no money.
 
 Known limits: "Tentar novamente" after the question was stored stores it again; an answer that is cut with the sheet closed shows only the question on opening. Files come with A6.

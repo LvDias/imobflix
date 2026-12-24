@@ -23,11 +23,16 @@ const isAtEnd = ({ scrollHeight, scrollTop, clientHeight }: HTMLElement) => scro
 export function ChatView({
   chat,
   assistant,
+  height,
+  isLow,
   onSamePage,
   onNew,
 }: {
   chat: ChatState;
   assistant: Assistant;
+  // Of what the keyboard leaves visible.
+  height: number;
+  isLow: boolean;
   onSamePage: () => void;
   onNew: () => void;
 }) {
@@ -51,9 +56,13 @@ export function ChatView({
     for (const { current } of [listRef, pageRef]) if (current) current.scrollTop = current.scrollHeight;
   };
   useLayoutEffect(() => {
+    // The keyboard opened: the field is now at the end of the page that scrolls.
+    if (isLow && document.activeElement === fieldRef.current) follows.current = true;
+  }, [isLow]);
+  useLayoutEffect(() => {
     if (!follows.current) return;
     for (const { current } of [listRef, pageRef]) if (current) current.scrollTop = current.scrollHeight;
-  }, [arrived, shown.length, isAnswering, failure]);
+  }, [arrived, shown.length, isAnswering, failure, height, isLow]);
   const onScroll = (event: React.UIEvent<HTMLElement>) => {
     if (event.target !== event.currentTarget) return;
     follows.current = isAtEnd(event.currentTarget);
@@ -75,7 +84,7 @@ export function ChatView({
     chat.send(question);
   };
   return (
-    <div ref={pageRef} onScroll={onScroll} className="flex min-h-0 flex-1 flex-col group-data-low/chat:overflow-y-auto">
+    <div ref={pageRef} onScroll={onScroll} className={`flex min-h-0 flex-1 flex-col group-data-low/chat:overflow-y-auto ${isAway ? "scroll-pb-30" : "scroll-pb-18"}`}>
       <div
         ref={listRef}
         onScroll={onScroll}
@@ -95,7 +104,7 @@ export function ChatView({
         ) : (
           <Messages turns={shown} onSamePage={onSamePage}>
             {isAnswering && arrived === undefined && (
-              <li aria-hidden className="flex items-center gap-2 text-muted-foreground">
+              <li aria-hidden data-not-copied className="flex items-center gap-2 text-muted-foreground">
                 <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" />
                 {progressText(chat.subject)}
               </li>
@@ -110,7 +119,7 @@ export function ChatView({
             Não foi possível carregar a conversa.
           </Failure>
         )}
-        {failure?.kind === "terms" && <TermsRefusal />}
+        {failure?.kind === "terms" && <TermsRefusal isQuestion />}
         {failure && !closed && canAsk && failure.kind !== "terms" && (
           <FormAlert>
             <p>{failure.text}</p>
@@ -131,16 +140,28 @@ export function ChatView({
         )}
       </div>
       <p role="status" data-not-copied className="sr-only whitespace-pre-wrap">
-        {chat.said}
+        {isLost ? "" : chat.said}
       </p>
       {isAway && (
-        <Button type="button" variant="outline" className="mx-auto mb-2 h-11 md:h-9" onClick={toEnd}>
+        <Button
+          type="button"
+          variant="outline"
+          // On a low screen it stays over the fixed bar of "Enviar".
+          className={`mx-auto mb-2 h-11 group-data-low/chat:sticky group-data-low/chat:z-10 md:h-9 dark:bg-background ${
+            closed || !canAsk ? "group-data-low/chat:bottom-2" : "group-data-low/chat:bottom-17"
+          }`}
+          onClick={() => {
+            toEnd();
+            // This button goes away.
+            listRef.current?.focus({ preventScroll: true });
+          }}
+        >
           <ArrowDown aria-hidden />
           Ir para o fim
         </Button>
       )}
       {closed || !canAsk ? (
-        <div className="space-y-3 border-t px-4 py-4">
+        <div data-dirty={chat.draft ? true : undefined} className="space-y-3 border-t px-4 py-4">
           <ClosedNotice key={closed}>
             {closed ? <Notice>{closed}</Notice> : <ReadOnlyNotice assistant={assistant} onSamePage={onSamePage} onReadText={onNew} />}
           </ClosedNotice>
@@ -211,7 +232,7 @@ function Composer({
       }}
     >
       <div className="space-y-3 group-data-low/chat:px-4">
-        <TermsChanged dirty={question !== ""} />
+        <TermsChanged dirty={question !== ""} purpose="perguntar" />
         <FormField label="Sua pergunta" error={error}>
           {(control) => (
             <Textarea
@@ -241,8 +262,9 @@ function Composer({
           variant={isAnswering ? "outline" : "default"}
           className="h-11 shrink-0"
           onClick={(event) => {
-            // The second click of a double click on "Enviar" does not stop what the first one sent.
-            if (!isAnswering || event.detail > 1) return;
+            // The second click of a double click does not undo what the first one did.
+            if (event.detail > 1) return event.preventDefault();
+            if (!isAnswering) return;
             event.preventDefault();
             chat.stop();
           }}

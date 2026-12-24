@@ -47,14 +47,19 @@ function Note({ warning = false, children }: { warning?: boolean; children: stri
 
 export function Messages({ turns, onSamePage, children }: { turns: Turn[]; onSamePage?: () => void; children?: React.ReactNode }) {
   return (
-    // The copy of a page that stopped keeps what was typed, never what was read.
-    <ol data-not-copied className="space-y-4 text-sm">
+    <ol className="space-y-4 text-sm">
       {turns.map(({ question, answer, isInterrupted }, index) => {
         const asked = typeof question === "string" ? question : question.text;
+        // The copy of a page that stopped keeps what was typed and not stored yet, never what was read.
+        const isStored = typeof question !== "string";
         const written = typeof answer === "string" ? { text: answer } : answer;
         return (
           <Fragment key={typeof question === "string" ? index : question.id}>
-            <li className="ml-auto w-fit max-w-[85%] space-y-2">
+            <li
+              data-not-copied={isStored || undefined}
+              data-dirty={!isStored || undefined}
+              className="ml-auto w-fit max-w-[85%] space-y-2"
+            >
               <p className="rounded-lg bg-muted px-3 py-2 wrap-anywhere whitespace-pre-wrap">
                 <span className="sr-only">Você: </span>
                 {asked}
@@ -62,7 +67,7 @@ export function Messages({ turns, onSamePage, children }: { turns: Turn[]; onSam
               {/\[(CPF|CNPJ) oculto\]/.test(asked) && <Note>Escondemos um número que parece CPF ou CNPJ.</Note>}
             </li>
             {(written || isInterrupted) && (
-              <li className="space-y-3">
+              <li data-not-copied className="space-y-3">
                 <span className="sr-only">Ajuda com IA: </span>
                 {written && <AnswerText>{written.text}</AnswerText>}
                 {written && "links" in written && written.links.length > 0 && (

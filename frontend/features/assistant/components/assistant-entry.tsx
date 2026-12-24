@@ -40,7 +40,7 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
   const { data: assistant } = useAssistant();
   const [open, setOpen] = useState(false);
   const chat = useChat();
-  const { isLow, style } = useVisibleArea();
+  const { height, isLow, style } = useVisibleArea();
   // "" is the list of conversations, and null the chat.
   const [conversation, setConversation] = useState<string | null>(null);
   const [stopped, setStopped] = useState("");
@@ -135,7 +135,15 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
             </div>
           </SheetHeader>
           {assistant && shown === null && (!isOn || canAsk) ? (
-            <ChatView key={chat.turn} chat={chat} assistant={assistant} onSamePage={() => setOpen(false)} onNew={startNew} />
+            <ChatView
+              key={chat.turn}
+              chat={chat}
+              assistant={assistant}
+              height={height}
+              isLow={isLow}
+              onSamePage={() => setOpen(false)}
+              onNew={startNew}
+            />
           ) : (
             <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-6">
               {!assistant ? null : shown === null ? (

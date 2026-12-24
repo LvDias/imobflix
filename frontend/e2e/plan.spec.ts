@@ -85,7 +85,7 @@ for (const [status, count] of [["on", 1], ["off", 0]] as const) {
     await page.goto("/configuracoes/plano");
     await expect(page.getByText("Imóveis publicados")).toBeVisible();
     await expect(page.getByText("37%")).toHaveCount(count);
-    await expect(page.getByText("do limite deste mês. Volta em 01/01/2027.")).toHaveCount(count);
+    await expect(page.getByText("do limite deste mês. Recomeça em 01/01/2027.")).toHaveCount(count);
     await expectAccessible(page, 360);
   });
 }

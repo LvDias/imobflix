@@ -107,7 +107,7 @@ it("leaves no message of a conversation on the page that stopped", async () => {
   expect(document.body).not.toHaveTextContent("Quem ligar hoje");
 });
 
-it("keeps the question being typed on the page that stopped, and never the messages", async () => {
+async function openStoredConversation() {
   status = "on";
   server.use(
     http.get("*/api/assistant", () =>
@@ -119,8 +119,43 @@ it("keeps the question being typed on the page that stopped, and never the messa
   await userEvent.click(await screen.findByRole("button", { name: "Conversas" }));
   await userEvent.click(await screen.findByRole("button", { name: "Conversa de 23/12/2026 14:05" }));
   expect(await screen.findByText(/Quem ligar hoje/)).toBeInTheDocument();
-  await userEvent.type(screen.getByRole("textbox", { name: "Sua pergunta" }), "minha pergunta");
+  return screen.getByRole("textbox", { name: "Sua pergunta" });
+}
+
+it("keeps the question being typed on the page that stopped, and never the messages", async () => {
+  await userEvent.type(await openStoredConversation(), "minha pergunta");
   const stopped = await switchInAnotherTab();
   expect(document.body).not.toHaveTextContent("Quem ligar hoje");
   expect(stopped.querySelector("textarea")).toHaveValue("minha pergunta");
+});
+
+it("keeps the question just sent when the account had already changed, and sends it to nobody", async () => {
+  server.use(
+    http.post("*/api/assistant/messages", () => {
+      sent.push("POST");
+      return new HttpResponse(null, { status: 500 });
+    }),
+  );
+  const field = await openStoredConversation();
+  active = "conta-b";
+  await userEvent.type(field, "minha pergunta{Enter}");
+  await screen.findByText(/^A conta ativa mudou em outra aba\./);
+  const stopped = document.querySelector<HTMLElement>("[data-account-changed]")!;
+  expect(stopped).toHaveTextContent("minha pergunta");
+  expect(document.body).not.toHaveTextContent("Quem ligar hoje");
+  expect(document.body).not.toHaveTextContent("Pensando");
+  expect(sent).toEqual([]);
+});
+
+it("keeps the question when a limit took the place of the field", async () => {
+  server.use(
+    http.post("*/api/assistant/messages", () =>
+      HttpResponse.json({ error: { code: "daily_limit_reached", message: "Limite.", field: null } }, { status: 429 }),
+    ),
+  );
+  await userEvent.type(await openStoredConversation(), "minha pergunta{Enter}");
+  await screen.findByText("Limite.");
+  const stopped = await switchInAnotherTab();
+  expect(stopped.querySelector("textarea")).toHaveValue("minha pergunta");
+  expect(document.body).not.toHaveTextContent("Quem ligar hoje");
 });

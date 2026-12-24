@@ -66,6 +66,13 @@ function failureOfRequest(error: unknown): Omit<Failure, "question"> {
   return failureOf(code, message ?? noAnswer);
 }
 
+// The question that the server did not store yet is only here.
+function withPending({ turns, draft }: Chat) {
+  const question = turns[turns.length - 1]?.question;
+  return typeof question === "string" ? joinText(question, draft) : draft;
+}
+const joinText = (question: string, draft: string) => (draft ? `${question}\n\n${draft}` : question);
+
 // The conversation in use. It lives above the sheet: closing it does not stop the answer.
 export function useChat() {
   const client = useQueryClient();
@@ -131,7 +138,7 @@ export function useChat() {
       }
     } catch (error) {
       if (!isLive()) return;
-      // The page stopped, and its copy keeps what was typed.
+      // The page stopped: its copy keeps the question, which the list still shows.
       if (error instanceof AccountChangedError) failure = { kind: "state", text: noAnswer };
       else if (!isStarted) failure = failureOfRequest(error);
     }
@@ -144,7 +151,8 @@ export function useChat() {
       subject: undefined,
       // A question that was not stored leaves the list: it is back in the field.
       turns: failure && !isStarted ? turns.slice(0, -1) : turns,
-      draft: failure && !draft ? question : draft,
+      // "Tentar novamente" has the question too, and a stored one is in the list.
+      draft: failure && (!draft || (!isStarted && failure.kind !== "retry")) ? joinText(question, draft) : draft,
       failure: failure && { ...failure, question },
       said: failure ? "" : said,
     }));
@@ -162,7 +170,7 @@ export function useChat() {
         isAnswering: false,
         subject: undefined,
         turns: isStored ? [...now.turns.slice(0, -1), { ...last, isInterrupted: true }] : now.turns.slice(0, -1),
-        draft: isStored || now.draft || typeof last.question !== "string" ? now.draft : last.question,
+        draft: withPending(now),
         said: "Resposta interrompida.",
       };
     });
@@ -174,7 +182,7 @@ export function useChat() {
     if (conversationId !== null && conversationId === chat.conversationId) return;
     running.current?.abort();
     running.current = null;
-    setChat(({ draft, turn }) => ({ ...empty, turn: turn + 1, conversationId, draft }));
+    setChat((now) => ({ ...empty, turn: now.turn + 1, conversationId, draft: withPending(now) }));
   };
 
   // What was read is not kept with the sheet closed: it is asked again on opening.

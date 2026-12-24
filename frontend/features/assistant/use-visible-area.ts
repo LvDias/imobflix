@@ -22,5 +22,5 @@ function read() {
 // On the iPhone the keyboard covers the page instead of making it smaller.
 export function useVisibleArea() {
   const [whole, height, top] = useSyncExternalStore(subscribe, read, () => "800 800 0").split(" ").map(Number);
-  return { isLow: height < 600, style: height < whole ? { height, top, bottom: "auto" } : undefined };
+  return { height, isLow: height < 600, style: height < whole ? { height, top, bottom: "auto" } : undefined };
 }

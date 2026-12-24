@@ -62,7 +62,7 @@ function AcceptLink() {
 }
 
 // The answer to a save that the server refused. Nothing is sent again by itself: only the click does it.
-export function TermsRefusal() {
+export function TermsRefusal({ isQuestion = false }: { isQuestion?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   // Not from the context: the pages that open without an account are out of TermsWatch.
   const { data: user } = useCurrentUser();
@@ -82,8 +82,8 @@ export function TermsRefusal() {
       {!accepted && (
         <FormAlert>
           <p>
-            <strong className="font-semibold">Nada foi salvo.</strong> Os Termos de uso mudaram. Aceite a versão nova e
-            salve de novo.
+            <strong className="font-semibold">{isQuestion ? "Sua pergunta não foi enviada." : "Nada foi salvo."}</strong> Os
+            Termos de uso mudaram. Aceite a versão nova e {isQuestion ? "envie" : "salve"} de novo.
           </p>
           <AcceptLink />
         </FormAlert>
@@ -94,7 +94,7 @@ export function TermsRefusal() {
             <Info aria-hidden />
             <AlertDescription className="text-foreground">
               <p>
-                <strong className="font-semibold">Aceite registrado.</strong> Agora salve de novo.
+                <strong className="font-semibold">Aceite registrado.</strong> Agora {isQuestion ? "envie" : "salve"} de novo.
               </p>
             </AlertDescription>
           </Alert>
@@ -105,7 +105,7 @@ export function TermsRefusal() {
 }
 
 // Above the button of a form with something typed, when nobody tried to save yet.
-export function TermsChanged({ dirty }: { dirty: boolean }) {
+export function TermsChanged({ dirty, purpose = "salvar" }: { dirty: boolean; purpose?: "salvar" | "perguntar" }) {
   const { outdated } = useContext(TermsContext);
   const shown = outdated && dirty;
   useSaying(shown);
@@ -115,7 +115,7 @@ export function TermsChanged({ dirty }: { dirty: boolean }) {
       // The refusal may be out of the form, in the same sheet.
       className="empty:sr-only [form:has([data-terms-refusal])_&]:hidden [[role=dialog]:has([data-terms-refusal])_&]:hidden"
     >
-      {shown && <Waiting purpose="salvar" />}
+      {shown && <Waiting purpose={purpose} />}
     </div>
   );
 }
@@ -141,7 +141,7 @@ export function TermsPageNotice() {
   );
 }
 
-function Waiting({ purpose }: { purpose: "salvar" | "continuar" }) {
+function Waiting({ purpose }: { purpose: "salvar" | "perguntar" | "continuar" }) {
   return (
     <Alert role={undefined}>
       <Info aria-hidden />

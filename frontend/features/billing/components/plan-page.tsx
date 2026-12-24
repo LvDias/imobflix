@@ -113,7 +113,7 @@ function UsageCard({ usage, assistantPercent }: AssistantPercent & { usage: Usag
           <Measure
             label="Ajuda com IA"
             value={`${assistantPercent}%`}
-            text={`${assistantPercent >= 100 ? "O limite deste mês acabou." : "do limite deste mês."} Volta em ${renewalDay(usage.period)}.`}
+            text={`${assistantPercent >= 100 ? "O limite deste mês acabou. Volta" : "do limite deste mês. Recomeça"} em ${renewalDay(usage.period)}.`}
           />
         )}
       </dl>
