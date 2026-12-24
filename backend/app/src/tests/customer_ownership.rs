@@ -1133,7 +1133,8 @@ async fn who_only_attends_never_learns_that_a_colleague_has_a_document(pool: PgP
     let sale = json!({ "contact_id": contact, "property_title": "Casa Inventada" });
     let sale = create(&router, &of_bia, "/api/deals", sale).await;
     let sale_uri = format!("/api/deals/{sale}");
-    let share = json!({ "assignee_ids": [bia.user_id, caio.user_id] });
+    let people = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
+    let share = json!({ "assignee_ids": people });
     let (status, answer) = patch(&of_bia, &sale_uri, share).await;
     assert_eq!(status, 200, "{answer}");
     let close = json!({
