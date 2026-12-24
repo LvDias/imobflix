@@ -7,6 +7,7 @@ use tokio::sync::mpsc;
 
 use super::assistant_locks::{contexts, session_of};
 use super::assistant_reading::{account, api, every_input};
+use super::terms::{IN_FORCE, auth_asking_for, router_asking_for};
 use super::*;
 use crate::assistant_chat::{ApiTools, SignedInSession, definitions};
 use crate::assistant_members::AuthAssistantMembers;
@@ -229,6 +230,106 @@ async fn an_answer_comes_by_lines_and_closing_it_keeps_what_was_shown(pool: PgPo
     .await
     .unwrap();
     assert_eq!(paired, 2);
+}
+
+#[sqlx::test(migrations = false)]
+async fn with_new_terms_pending_each_person_reads_and_erases_their_own_and_cannot_ask(
+    pool: PgPool,
+) {
+    migrate(&pool).await.unwrap();
+    let before = router(pool.clone());
+    let (_, [owner, broker, _]) = customer_ownership::agency(&pool).await;
+    let session = owner.sign_in(&before).await;
+    let other = broker.sign_in(&before).await;
+    turn_on(&before, &session).await;
+    let user = session_of(&pool, owner.user_id).await;
+    let ask = async |auth: AuthContext, conversation_id: Option<Uuid>| {
+        let model = Arc::new(TwoLines {
+            hangs: false,
+            has_said: Mutex::default(),
+        });
+        let context = context_of(&pool, &auth);
+        let session = SignedInSession {
+            auth,
+            user,
+            workspace_id: owner.workspace_id,
+        };
+        let request = AskRequest {
+            conversation_id,
+            question: "Pergunta inventada".into(),
+        };
+        let tools = Arc::new(ApiTools { api: api(&pool) });
+        let answer = answer_lines(context.ask(tools, model.clone()), session, request).await;
+        let body = match answer {
+            Ok(response) => axum::body::to_bytes(response.into_body(), 100_000).await,
+            Err(error) => return Err((error, *model.has_said.lock().unwrap())),
+        };
+        let body = String::from_utf8(body.unwrap().to_vec()).unwrap();
+        let started: Value = serde_json::from_str(body.lines().next().unwrap()).unwrap();
+        Ok(started["conversation_id"]
+            .as_str()
+            .unwrap()
+            .parse::<Uuid>()
+            .unwrap())
+    };
+    let (auth, _) = contexts(&pool);
+    let id: Uuid = ask(auth, None).await.unwrap();
+
+    let web = router_asking_for(&pool, IN_FORCE);
+    // `GET /me` leaves the account out while terms are pending, so the page has to know it already.
+    let shown = async |cookies: &str, method: &str, uri: &str| {
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("sec-fetch-site", "same-origin")
+            .header(SHOWN_WORKSPACE, owner.workspace_id.to_string())
+            .header(header::COOKIE, cookies)
+            .body(Body::empty())
+            .unwrap();
+        web.clone().oneshot(request).await.unwrap().status()
+    };
+    let list = "/api/assistant/conversations";
+    let uri = format!("{list}/{id}");
+    let (status, contacts) = get_as(&web, &session, "/api/contacts").await;
+    assert_eq!(
+        (status.as_u16(), &contacts["error"]["code"]),
+        (403, &json!("terms_outdated"))
+    );
+    let (status, listed) = get_as(&web, &session, list).await;
+    assert_eq!(status, 200);
+    assert_eq!(listed["data"][0]["id"], json!(id));
+    let (status, found) = get_as(&web, &session, &uri).await;
+    assert_eq!(status, 200);
+    assert_eq!(found["data"]["messages"].as_array().unwrap().len(), 2);
+
+    for conversation_id in [None, Some(id)] {
+        let auth = auth_asking_for(&pool, IN_FORCE);
+        let (refused, has_said) = ask(auth, conversation_id).await.unwrap_err();
+        assert!(matches!(refused, UseCaseError::TermsOutdated));
+        assert!(!has_said);
+    }
+    let text = json!({ "text_version": 1 });
+    let acceptances = "/api/assistant/acceptances";
+    let (status, refused) = call(&web, &session, "POST", acceptances, text).await;
+    assert_eq!(
+        (status, &refused["error"]["code"]),
+        (403, &json!("terms_outdated"))
+    );
+
+    let (status, listed) = get_as(&web, &other, list).await;
+    assert_eq!((status.as_u16(), &listed["data"]), (200, &json!([])));
+    for method in ["GET", "DELETE"] {
+        assert_eq!(shown(&other, method, &uri).await, 404, "{method}");
+    }
+    let messages = async || -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM assistant.messages")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    assert_eq!(messages().await, 2);
+    assert_eq!(shown(&session, "DELETE", &uri).await, 204);
+    assert_eq!(messages().await, 0);
 }
 
 #[sqlx::test(migrations = false)]

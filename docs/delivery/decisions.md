@@ -173,6 +173,7 @@ Spec: `docs/product/legal-and-own-account.md`. Asked by the Maestro; Luan may re
 
 - **A new version holds only when configured** (`TERMS_VERSIONS`). Without it, nothing changes for anybody.
 - **Every signed-in route is closed to whoever did not accept, except an exact list,** checked by a test over every route.
+- **With a new version pending, each person still lists, reads and erases their own conversations with the chat.** Asking and accepting the text of the chat wait for the terms. It is the rule of criterion 6 of `assistant-chat.md`. Maestro, 2026-12-24.
 - **Accepting carries the version shown;** another is 409. The API only reads and inserts in the table.
 
 Taken by the developer of the task; reversible:

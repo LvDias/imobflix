@@ -29,6 +29,10 @@ pub const OPEN: OpenRoutes = &[
     ("POST", "/api/contact-changes/{channel}/confirm"),
     ("GET", "/api/marketing-consent"),
     ("PUT", "/api/marketing-consent"),
+    // Their own conversations. Asking stays closed in `AuthContext::assistant_actor`.
+    ("GET", "/api/assistant/conversations"),
+    ("GET", "/api/assistant/conversations/{id}"),
+    ("DELETE", "/api/assistant/conversations/{id}"),
 ];
 
 pub const WITHOUT_SIGNING_IN: OpenRoutes = &[

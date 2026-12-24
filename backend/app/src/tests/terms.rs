@@ -6,15 +6,19 @@ use crate::terms_routes;
 
 const ACCEPTANCES: &str = "/api/me/terms-acceptances";
 const NOTICES: &str = "/api/me/terms-notices";
-const IN_FORCE: &str = "1.0@2026-01-01";
-const ANNOUNCED: &str = "1.0@2999-01-01";
+pub(super) const IN_FORCE: &str = "1.0@2026-01-01";
+pub(super) const ANNOUNCED: &str = "1.0@2999-01-01";
 const WEBHOOK_KEY: &str = "0123456789abcdef0123456789abcdef";
 
-fn auth_asking_for(pool: &PgPool, versions: &str) -> AuthContext {
+pub(super) fn auth_asking_for(pool: &PgPool, versions: &str) -> AuthContext {
     auth_sending(pool, versions, Arc::new(InMemoryEmailGateway::default()))
 }
 
-fn auth_sending(pool: &PgPool, versions: &str, emails: Arc<InMemoryEmailGateway>) -> AuthContext {
+pub(super) fn auth_sending(
+    pool: &PgPool,
+    versions: &str,
+    emails: Arc<InMemoryEmailGateway>,
+) -> AuthContext {
     AuthContext::new(
         pool.clone(),
         AuthConfig {
@@ -28,7 +32,7 @@ fn auth_sending(pool: &PgPool, versions: &str, emails: Arc<InMemoryEmailGateway>
     )
 }
 
-fn router_asking_for(pool: &PgPool, versions: &str) -> Router {
+pub(super) fn router_asking_for(pool: &PgPool, versions: &str) -> Router {
     let (_, customers) = contexts(pool);
     let auth = auth_asking_for(pool, versions);
     showing_the_active_account(http::router(
