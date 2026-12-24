@@ -11,6 +11,7 @@ import { ErrorState } from "@/components/shared/error-state";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { PageHeader } from "@/components/shared/page-header";
+import { shownTitle } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
 import { useBroughtBySomeoneElse, useCanMerge, useIsInAgency } from "@/features/customers/shared/api/use-ownership";
@@ -129,8 +130,16 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
   const timeline = useContactTimeline(contact.id);
   const canSeeDocuments = useCanSeeDocuments();
   const owned = useContactProperties(contact.id);
-  const showsProperties = owned.isError || Boolean(owned.data?.total);
+  const retriesProperties = owned.isPending && owned.errorUpdateCount > 0;
+  const showsProperties = owned.isError || retriesProperties || Boolean(owned.data?.total);
+  const showedProperties = useRef(false);
   const contactId = contact.id;
+
+  useEffect(() => {
+    const isGone = showedProperties.current && !showsProperties;
+    showedProperties.current = showsProperties;
+    if (isGone && document.activeElement === document.body) shownTitle()?.focus();
+  }, [showsProperties]);
 
   useEffect(() => {
     document.getElementById(window.location.hash.slice(1))?.focus();

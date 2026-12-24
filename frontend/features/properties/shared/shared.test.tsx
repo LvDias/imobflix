@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { PriceText } from "./components/price-text";
 import { emptyDetails, parseArea, toDetailsBody } from "./details";
 import { areaUnitOf, hasField, type CategoryField } from "./fields";
-import { automaticTitle, formatArea, mainFeatures } from "./format";
+import { automaticTitle, formatArea, formatPlace, mainFeatures } from "./format";
 import { categoryGroups, categoryLabels, keysOf } from "./options";
 import { flat, summary } from "./test-support";
 
@@ -71,6 +71,11 @@ it("writes the automatic title as the API does", () => {
     "Apartamento de 1 quarto, Setor Bueno",
     "Apartamento de 3 quartos, Setor Bueno",
   ]);
+});
+
+it("names only the city of a property without a district", () => {
+  expect(formatPlace({ district: "Centro", city: "Goiânia" })).toBe("Centro, Goiânia");
+  expect(formatPlace({ district: "", city: "Goiânia" })).toBe("Goiânia");
 });
 
 describe("price", () => {

@@ -4,29 +4,18 @@ import { ChevronDown, ListTodo } from "lucide-react";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import type { Property } from "../../shared/api/use-properties";
 import { counted } from "../../shared/format";
 
-export type MissingField = Property["missing"][number];
-
-const labels: Record<MissingField, string> = {
-  price: "Preço",
-  area: "Área",
-  bedrooms: "Quartos",
-  address: "CEP e número",
-  description: "Descrição",
-};
+export type MissingItem = { name: string; label: string; solve: (opener: HTMLElement) => void };
 
 export function MissingSection({
   id,
   title,
   missing,
-  onSolve,
 }: {
   id: string;
   title: string;
-  missing: MissingField[];
-  onSolve: (field: MissingField, opener: HTMLElement) => void;
+  missing: MissingItem[];
 }) {
   const listId = useId();
   const [expanded, setExpanded] = useState(false);
@@ -49,14 +38,14 @@ export function MissingSection({
         </Button>
         <div id={listId} hidden={!expanded} className="space-y-2 text-sm">
           <ul className="flex flex-wrap gap-x-4">
-            {missing.map((field) => (
-              <li key={field}>
+            {missing.map(({ label, name, solve }) => (
+              <li key={name}>
                 <button
                   type="button"
                   className="inline-flex min-h-11 items-center text-left text-primary underline md:min-h-6"
-                  onClick={(event) => onSolve(field, event.currentTarget)}
+                  onClick={(event) => solve(event.currentTarget)}
                 >
-                  {labels[field]}
+                  {label}
                 </button>
               </li>
             ))}
