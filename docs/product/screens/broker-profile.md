@@ -10,7 +10,7 @@ Collect the full professional profile in short steps, saving each one, and show 
 
 - Back link "← Configurações". `h1`: "Perfil". Text: "Preencha aos poucos. Cada etapa fica salva."
 - **Publishing summary**, first block:
-  - Missing: "Faltam {N} itens no seu perfil" + a list of links to the exact field: "Documento", "CRECI", "Foto", "Endereço", "Área de atuação". Text: "Você pode usar o sistema normalmente. Eles serão pedidos quando der para publicar imóveis."
+  - Missing: "Faltam {N} itens no seu perfil" + a list of links to the exact field: "Documento", "CRECI", "Foto", "Endereço", "Área de atuação". Text: "Você pode usar o sistema normalmente. Isso será pedido quando der para publicar imóveis."
   - Intern CRECI: the item stays in the list as "CRECI", with "O CRECI de estagiário não permite anunciar em nome próprio." The same text shows under "Tipo" when "Estagiário" is chosen.
   - CRECI "Suspenso" or "Cancelado": the item stays in the list as "CRECI", with "Só um CRECI ativo permite publicar imóveis." The same text shows under "Situação" when one of them is chosen.
   - Complete: `CircleCheck` + "Seu perfil está completo."

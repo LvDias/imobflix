@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { UserRoundPlus } from "lucide-react";
-import { useEffect, useId, useImperativeHandle, useRef, useState } from "react";
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { FormField } from "@/components/shared/form-field";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,19 @@ const rowClass =
 function resultText(count: number) {
   if (count === 0) return "Nenhum cliente encontrado.";
   return count === 1 ? "1 cliente encontrado." : `${count} clientes encontrados.`;
+}
+
+// A search read again may find someone: the focus then goes to the field, never to the top of the page.
+function Nobody({ inputRef, children }: { inputRef: React.RefObject<HTMLInputElement | null>; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const box = ref.current;
+    const input = inputRef.current;
+    return () => {
+      if (box?.contains(document.activeElement)) input?.focus();
+    };
+  }, [inputRef]);
+  return <div ref={ref}>{children}</div>;
 }
 
 export function ContactSearch({
@@ -102,7 +115,9 @@ export function ContactSearch({
         {refused}
         {searching && settled && query.isSuccess && resultText(query.data.length)}
       </p>
-      {searching && settled && query.data?.length === 0 && whenNobody}
+      {whenNobody && searching && text === wanted && !query.isPlaceholderData && query.data?.length === 0 && (
+        <Nobody inputRef={inputRef}>{whenNobody}</Nobody>
+      )}
       {searching && query.isError && (
         <LoadFailure
           retrying={query.isFetching}

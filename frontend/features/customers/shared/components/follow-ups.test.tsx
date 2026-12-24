@@ -163,16 +163,26 @@ describe("follow-ups", () => {
 
   it("leads to registering a customer that the search does not find, without losing the form", async () => {
     let people: Awaited<ReturnType<FollowUpSource["searchContacts"]>> = [];
-    renderSignedIn(<Example change={{ searchContacts: async () => people }} />, ["customer:read", "customer:write"]);
+    const again = heldRequest();
+    const searchContacts = vi.fn(async () => {
+      if (searchContacts.mock.calls.length > 1) await again.held;
+      return people;
+    });
+    renderSignedIn(<Example change={{ searchContacts }} />, ["customer:read", "customer:write"]);
     await press("Novo follow-up");
     await userEvent.type(await screen.findByRole("searchbox", { name: "Buscar cliente" }), "bia");
     const link = await screen.findByRole("link", { name: "Cadastre em Clientes antes. (abre em nova aba)" });
     expect(link).toHaveAttribute("href", "/clientes?novo=1");
     expect(link).toHaveAttribute("target", "_blank");
     people = [{ ...bia, profiles: [] }];
-    // Back from the other tab.
+    act(() => link.focus());
+    // Back from the other tab: the link stays while the search is read again.
     act(() => void document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+    await waitFor(() => expect(searchContacts).toHaveBeenCalledTimes(2));
+    expect(link).toHaveFocus();
+    again.release();
     expect(await screen.findByRole("button", { name: /Bia Inventada/ })).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Buscar cliente" })).toHaveFocus();
   });
 
   it("does not say that there is no deal while they load, and saving waits for them", async () => {

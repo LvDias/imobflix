@@ -614,7 +614,7 @@ describe("Cobranças a vencer", () => {
     const block = await region("Cobranças a vencer (7)");
     expect(within(block).getByRole("listitem")).toHaveTextContent("Venceu em 10/10/2026");
     expect(within(block).getByText("Empresa Exemplo")).toBeInTheDocument();
-    expect(within(block).getByRole("link", { name: /^Empresa Exemplo \(\d+\)$/ })).toHaveAttribute(
+    expect(within(block).getByRole("link", { name: /^Ver cobranças: Empresa Exemplo \(\d+\)$/ })).toHaveAttribute(
       "href",
       "/financeiro/avisos?livro=empresa",
     );

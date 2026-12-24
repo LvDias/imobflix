@@ -58,7 +58,7 @@ describe("publishing summary", () => {
     serve(newProfile);
     renderPage();
     expect(await screen.findByText("Faltam 4 itens no seu perfil")).toBeInTheDocument();
-    expect(screen.getByText("Você pode usar o sistema normalmente. Eles serão pedidos quando der para publicar imóveis.")).toBeInTheDocument();
+    expect(screen.getByText("Você pode usar o sistema normalmente. Isso será pedido quando der para publicar imóveis.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("link", { name: "Foto" }));
     expect(screen.getByRole("button", { name: "Escolher foto" })).toHaveFocus();
     await userEvent.click(screen.getByRole("link", { name: "Endereço" }));

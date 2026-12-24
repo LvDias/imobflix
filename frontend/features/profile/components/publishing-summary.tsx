@@ -34,7 +34,7 @@ export function PublishingSummary({ profile, onOpen }: { profile: Profile; onOpe
           </li>
         ))}
       </ul>
-      <p className="text-sm text-muted-foreground">Você pode usar o sistema normalmente. Eles serão pedidos quando der para publicar imóveis.</p>
+      <p className="text-sm text-muted-foreground">Você pode usar o sistema normalmente. Isso será pedido quando der para publicar imóveis.</p>
     </Card>
   );
 }

@@ -42,6 +42,7 @@ export function ChargesBlock() {
               {links.map(({ id, text }) => (
                 <Button key={id} asChild variant="outline" className="h-auto min-h-11 whitespace-normal md:min-h-9">
                   <Link href={href("/financeiro/avisos", { livro: id })} className="wrap-anywhere">
+                    {books.length > 1 && <><span className="sr-only">Ver cobranças:</span>{" "}</>}
                     {text}
                   </Link>
                 </Button>
