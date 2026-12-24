@@ -24,6 +24,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { searchContacts } from "@/features/customers/shared/api/contacts";
 import { useAllMembers } from "@/features/customers/shared/api/use-members";
 import { useIsInAgency, whoLosesAccess } from "@/features/customers/shared/api/use-ownership";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
@@ -158,6 +159,7 @@ function ResultStep({
   onBack: () => void;
   busyRef: React.RefObject<boolean>;
 }) {
+  const { canRead: readsProperties } = usePropertyAccess();
   const queryClient = useQueryClient();
   const query = useComparison(contactId, otherId);
   const [current, other] = query.data?.compared ?? [];
@@ -295,7 +297,7 @@ function ResultStep({
               <Verdict {...choice} /> será descartado.
             </p>
             <Result rows={mergeRows(choice.kept.contact, choice.discarded.contact, query.data?.different)} />
-            <p>Negócios, linha do tempo, follow-ups, arquivos e etiquetas dos dois ficam juntos.</p>
+            <p>Negócios, {readsProperties && "imóveis, "}linha do tempo, follow-ups, arquivos e etiquetas dos dois ficam juntos.</p>
             {lost && (
               <p className="wrap-anywhere">
                 <strong className="font-semibold">{lost.who}</strong> {lost.keeps}

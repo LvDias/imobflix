@@ -1,0 +1,123 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http } from "msw";
+import { beforeEach, expect, it, vi } from "vitest";
+import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
+import { server } from "@/test/server";
+import type { ContactProperty } from "../api/use-record";
+import { ContactPage } from "./contact-page";
+import { bia, list, refuse, serveRecord } from "./test-support";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
+
+const broker = ["customer:read", "customer:write", "customer:document", "property:read", "property:write"];
+const property = (number: number, change: Partial<ContactProperty> = {}): ContactProperty => ({
+  id: `imovel-${number}`,
+  code: `IM-000${number}`,
+  status: "available",
+  title: `Apartamento Exemplo ${number}`,
+  purpose: "sale",
+  category: "apartment",
+  state: "GO",
+  city: "Goiânia",
+  district: "Centro",
+  total_area_unit: "square_meter",
+  sale_price_cents: 65_000_000,
+  updated_at: "2026-12-22T15:00:00Z",
+  ...change,
+});
+
+let asked: string[];
+const serve = (properties: ContactProperty[]) =>
+  server.use(
+    http.get("*/api/properties/of-owner/:id", ({ params }) => {
+      asked.push(String(params.id));
+      return list(properties);
+    }),
+  );
+const open = (permissions = broker, kind: "individual" | "agency" = "individual", enabled = true) =>
+  renderSignedIn(<ContactPage id={bia.id} />, permissions, kind, enabled);
+const block = () => screen.findByRole("region", { name: "Imóveis" });
+
+beforeEach(() => {
+  asked = [];
+  serveMembers([member("membro-ana", "Ana Exemplo", true)]);
+  serveRecord();
+});
+
+it("lists what the customer owns after the deals, with the situation and the price", async () => {
+  serve([
+    property(1),
+    property(2, { status: "rented", purpose: "sale_and_rent", rent_cents: 250_000 }),
+    property(3, { status: "off_market", sale_price_cents: null }),
+  ]);
+  open();
+  const rows = within(await block()).getAllByRole("listitem");
+  expect(rows).toHaveLength(3);
+  expect(within(rows[0]!).getByRole("link", { name: "Apartamento Exemplo 1" })).toHaveAttribute("href", "/imoveis/imovel-1");
+  expect(rows[0]).toHaveTextContent("IM-0001DisponívelR$ 650.000,00");
+  expect(rows[1]).toHaveTextContent("AlugadoVenda: R$ 650.000,00Locação: R$ 2.500,00 por mês");
+  expect(rows[2]).toHaveTextContent("Fora do mercadoPreço não informado");
+  expect(asked).toEqual([bia.id]);
+  const titles = screen.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent);
+  expect(titles.indexOf("Imóveis")).toBe(titles.indexOf("Negócios") + 1);
+  expect(within(screen.getByLabelText("Ir para")).getByRole("option", { name: "Imóveis" })).toBeInTheDocument();
+});
+
+it("shows five, and the others when asked, with the focus on the first one that came", async () => {
+  serve([1, 2, 3, 4, 5, 6].map((number) => property(number)));
+  open();
+  expect(within(await block()).getAllByRole("listitem")).toHaveLength(5);
+  await userEvent.click(screen.getByRole("button", { name: "Ver todos (6)" }));
+  const rows = within(await block()).getAllByRole("listitem");
+  expect(rows).toHaveLength(6);
+  await waitFor(() => expect(rows[5]).toHaveFocus());
+  expect(screen.queryByRole("button", { name: /Ver todos/ })).not.toBeInTheDocument();
+});
+
+it("shows nothing for a customer who owns none", async () => {
+  serve([]);
+  open();
+  await screen.findByRole("region", { name: "Negócios" });
+  await waitFor(() => expect(asked).toHaveLength(1));
+  expect(screen.queryByRole("region", { name: "Imóveis" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: "Imóveis" })).not.toBeInTheDocument();
+});
+
+it("fails alone, and tries again", async () => {
+  serve([property(1)]);
+  server.use(http.get("*/api/properties/of-owner/:id", () => refuse(500), { once: true }));
+  open();
+  expect(await within(await block()).findByText("Não foi possível carregar os imóveis deste cliente.")).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Negócios" })).toBeInTheDocument();
+  await userEvent.click(within(await block()).getByRole("button", { name: "Tentar novamente" }));
+  expect(await screen.findByRole("link", { name: "Apartamento Exemplo 1" })).toBeInTheDocument();
+});
+
+it.each([
+  ["without the permission", ["customer:read", "customer:write"], "individual", true],
+  ["in an agency", broker, "agency", false],
+  ["with properties turned off", broker, "individual", false],
+] as const)("asks for nothing %s", async (_, permissions, kind, enabled) => {
+  serve([property(1)]);
+  open([...permissions], kind, enabled);
+  await screen.findByRole("region", { name: "Negócios" });
+  await userEvent.click(screen.getByRole("button", { name: "Remover cliente" }));
+  expect(await screen.findByRole("alertdialog")).not.toHaveTextContent("imóveis");
+  expect(asked).toEqual([]);
+  expect(screen.queryByRole("region", { name: "Imóveis" })).not.toBeInTheDocument();
+});
+
+it("says that who owns a property cannot be removed, and why it was refused", async () => {
+  const reason = "Este cliente é proprietário de um imóvel. Tire o cliente do imóvel antes de remover.";
+  serve([property(1)]);
+  server.use(http.delete("*/api/contacts/:id", () => refuse(409, reason, null, "refused")));
+  open();
+  await block();
+  await userEvent.click(screen.getByRole("button", { name: "Remover cliente" }));
+  expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+    "Quem tem negócios, imóveis ou arquivos não pode ser removido.",
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Remover" }));
+  expect(await screen.findByText(reason)).toBeInTheDocument();
+});

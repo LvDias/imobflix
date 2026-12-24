@@ -18,6 +18,8 @@ const sectionTexts: Record<components["schemas"]["PropertySectionDto"], string> 
   location: "Localização alterada",
   description: "Descrição alterada",
   private_notes: "Anotações internas alteradas",
+  owners: "Proprietários alterados",
+  registry_number: "Matrícula alterada",
 };
 
 function EntryText({ entry }: { entry: HistoryEntry }) {

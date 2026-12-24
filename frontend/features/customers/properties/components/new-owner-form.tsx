@@ -1,0 +1,196 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useRef, useState } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import type { z } from "zod";
+import { FieldProblem } from "@/components/shared/field-problem";
+import { useAfterRedraw } from "@/components/shared/focus-next";
+import { FormField } from "@/components/shared/form-field";
+import { InternationalPhoneField } from "@/components/shared/international-phone-field";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { findMatches, searchContacts } from "@/features/customers/shared/api/contacts";
+import { ContactSearch } from "@/features/customers/shared/components/contact-search";
+import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
+import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
+import { useCurrentUser } from "@/lib/session";
+import { registerOwner } from "../api/use-property";
+import { newOwnerSchema, type Customer } from "../schemas/property";
+import { PropertyForm, type PropertyFormProps } from "./property-form";
+
+const sources = Object.entries(sourceLabels).filter(([source]) => source !== "site");
+
+export function NewOwnerForm({
+  ownerIds,
+  registered,
+  onRegistered,
+  onAdd,
+  ...props
+}: Omit<PropertyFormProps<unknown>, "start"> & {
+  ownerIds: string[];
+  // Kept outside: a reload after a conflict must not register the same person twice.
+  registered: Customer | null;
+  onRegistered: (customer: Customer) => void;
+  onAdd: (contactId: string) => Promise<void>;
+}) {
+  const canRegister = useCurrentUser().data?.workspace?.permissions.includes("customer:write");
+  const formRef = useRef<HTMLFormElement>(null);
+  const confirmedNew = useRef(false);
+  const afterRedraw = useAfterRedraw();
+  const [start] = useState(registered);
+  const { matches, clear, isNew } = usePossibleMatches(findMatches);
+  const schema = newOwnerSchema(ownerIds);
+  const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
+    resolver: zodResolver(schema),
+    defaultValues: { contact: start, registering: false, name: "", whatsapp: "", source: "capture" },
+  });
+  const { control, formState, register, setFocus, setValue } = form;
+  const { errors, isSubmitting } = formState;
+  const [contact, registering] = useWatch({ control, name: ["contact", "registering"] });
+
+  function personChanged() {
+    confirmedNew.current = false;
+    clear();
+  }
+
+  function choose(next: { contact: Customer | null; registering: boolean }) {
+    personChanged();
+    setValue("contact", next.contact, { shouldDirty: true });
+    setValue("registering", next.registering, { shouldDirty: true });
+    form.clearErrors(["contact", "name", "whatsapp"]);
+  }
+
+  const focusLater = (name: "contact" | "name" | "whatsapp") => afterRedraw(() => setFocus(name));
+
+  return (
+    <PropertyForm
+      {...props}
+      form={form}
+      formRef={formRef}
+      fieldNames={{ contact_ids: "contact" }}
+      notice="Proprietário adicionado."
+      before={async ({ contact, name, whatsapp }) =>
+        contact !== null || confirmedNew.current || (await isNew({ name, whatsapp }))
+      }
+      save={async ({ contact, name, whatsapp, source }) => {
+        let customer = contact;
+        if (!customer) {
+          const { id } = await registerOwner({ name, whatsapp, source: source || null });
+          customer = { id, name };
+          choose({ contact: customer, registering: false });
+          onRegistered(customer);
+        }
+        await onAdd(customer.id);
+      }}
+    >
+      <p className="text-sm text-muted-foreground">O proprietário entra em Clientes. Isso não cria um negócio.</p>
+      {contact && (
+        <div className="space-y-2">
+          <p className="text-sm">
+            Cliente
+            <span className="block text-base font-semibold wrap-anywhere">{contact.name}</span>
+          </p>
+          {errors.contact && <FieldProblem>{errors.contact.message}</FieldProblem>}
+          <Button
+            variant="outline"
+            type="button"
+            className="h-11 md:h-9"
+            onClick={() => {
+              choose({ contact: null, registering: false });
+              focusLater("contact");
+            }}
+          >
+            Trocar cliente
+          </Button>
+        </div>
+      )}
+      {!contact && !registering && (
+        <Controller
+          control={control}
+          name="contact"
+          render={({ field: { ref } }) => (
+            <ContactSearch
+              ref={ref}
+              search={searchContacts}
+              participantIds={ownerIds}
+              participantText="Já é proprietário"
+              error={errors.contact?.message}
+              onPick={({ id, name }) => {
+                choose({ contact: { id, name }, registering: false });
+                afterRedraw(() => formRef.current?.querySelector<HTMLElement>("[type=submit]")?.focus());
+              }}
+              onCreate={
+                canRegister
+                  ? (typed) => {
+                      choose({ contact: null, registering: true });
+                      if (typed.name) setValue("name", typed.name, { shouldDirty: true });
+                      if (typed.whatsapp) setValue("whatsapp", typed.whatsapp, { shouldDirty: true });
+                      focusLater(typed.name ? "whatsapp" : "name");
+                    }
+                  : undefined
+              }
+            />
+          )}
+        />
+      )}
+      {!contact && registering && (
+        <>
+          <FormField label="Nome" error={errors.name?.message}>
+            {(field) => <Input {...field} {...register("name", { onChange: personChanged })} autoComplete="off" />}
+          </FormField>
+          <Controller
+            control={control}
+            name="whatsapp"
+            render={({ field: { onChange, ...field } }) => (
+              <InternationalPhoneField
+                {...field}
+                error={errors.whatsapp?.message}
+                onChange={(phone) => {
+                  personChanged();
+                  onChange(phone);
+                }}
+              />
+            )}
+          />
+          <FormField label="Origem (opcional)" error={errors.source?.message}>
+            {(field) => (
+              <NativeSelect {...field} {...register("source")}>
+                <NativeSelectOption value="">Não informada</NativeSelectOption>
+                {sources.map(([source, label]) => (
+                  <NativeSelectOption key={source} value={source}>
+                    {label}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            )}
+          </FormField>
+          <Button
+            variant="outline"
+            type="button"
+            className="h-11 md:h-9"
+            onClick={() => {
+              choose({ contact: null, registering: false });
+              focusLater("contact");
+            }}
+          >
+            Buscar cliente cadastrado
+          </Button>
+        </>
+      )}
+      <PossibleMatches
+        matches={matches}
+        pending={isSubmitting}
+        onUse={({ id, name }) => {
+          choose({ contact: { id, name }, registering: false });
+          formRef.current?.requestSubmit();
+        }}
+        onCreateAnyway={() => {
+          confirmedNew.current = true;
+          formRef.current?.requestSubmit();
+        }}
+      />
+    </PropertyForm>
+  );
+}

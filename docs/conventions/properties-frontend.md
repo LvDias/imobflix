@@ -20,8 +20,8 @@ One component per section, in `record/components`. `property-page.tsx` lists the
 
   ```tsx
   const extra: ExtraSection[] = [
-    { id: "proprietarios", title: "Proprietários", place: "side", Content: OwnersSection },
-    { id: "matricula", title: "Matrícula", place: { after: "location" }, permission: "customer:document", Content: RegistrySection },
+    { id: "proprietarios", title: "Proprietários", place: "side", permission: "customer:read", Content: OwnersSection },
+    { id: "matricula", title: "Matrícula", place: { after: "location" }, permission: "customer:document", Content: RegistryNumberSection },
   ];
   ```
 
@@ -29,6 +29,10 @@ One component per section, in `record/components`. `property-page.tsx` lists the
 - **A section of properties itself** (photos, for example) enters `sections` and `main` in `property-page.tsx`.
 - **The addresses of the photos** are signed and change in every answer. `use-photos.ts` keeps the ones on the screen for 8 minutes, so that the browser does not download the same picture again. They go in a plain `img`: `next/image` would keep a copy after the photo is removed.
 - **What changed the property outside a section** (owners, photos) invalidates `["properties", "record", id]`: the record, "Falta preencher" and the history come again.
+
+## A property whose owner was anonymized
+
+With `anonymized_at` the page shows a notice and only what is in `staysErased` (`property-page.tsx`), without editing and without any `extra`. A new section that has to stay enters that list. The API writes the change of its status without an author.
 
 ## Rules
 

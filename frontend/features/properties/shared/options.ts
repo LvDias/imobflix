@@ -1,5 +1,4 @@
-import { CircleCheck, CircleOff, Clock, Handshake, KeyRound } from "lucide-react";
-import type { Status } from "@/components/shared/status-badge";
+import { propertyStatuses } from "@/components/shared/property-text";
 import type { components } from "@/lib/api/schema";
 
 type Schemas = components["schemas"];
@@ -48,13 +47,7 @@ export const categoryGroups: { label: string; categories: Category[] }[] = [
   { label: "Rural", categories: ["smallholding", "country_place", "farm"] },
 ];
 
-export const statuses: Record<PropertyStatus, Status> = {
-  available: { label: "Disponível", icon: CircleCheck, tone: "success" },
-  reserved: { label: "Reservado", icon: Clock, tone: "muted" },
-  sold: { label: "Vendido", icon: Handshake, tone: "muted" },
-  rented: { label: "Alugado", icon: KeyRound, tone: "muted" },
-  off_market: { label: "Fora do mercado", icon: CircleOff, tone: "muted" },
-};
+export const statuses = propertyStatuses;
 
 export const guaranteeLabels: Record<Guarantee, string> = {
   deposit: "Caução",
