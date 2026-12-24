@@ -5180,6 +5180,90 @@
         }
       }
     },
+    "/api/deals/{id}/release": {
+      "post": {
+        "tags": [
+          "departure"
+        ],
+        "operationId": "releaseDeal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseDealBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Not held any more. It left the agency with the customer the broker brought, or stayed when it is of the agency"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only owner and admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused: no broker who left holds it; conflict: changed by someone else meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A customer leaves and confirms_departure did not come",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/deals/{id}/reopen": {
       "post": {
         "tags": [
@@ -22960,6 +23044,17 @@
             "type": "string",
             "format": "date"
           },
+          "hold": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ContactHoldDto",
+                "description": "Only from getContact, while a deal of a broker who left the agency holds the customer."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -23179,6 +23274,25 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/ContactExportDto"
+          }
+        }
+      },
+      "ContactHoldDto": {
+        "type": "object",
+        "required": [
+          "until"
+        ],
+        "properties": {
+          "broker_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "until": {
+            "type": "string",
+            "format": "date",
+            "description": "The last day. After it, or before if the deal ends, the customer goes to the broker."
           }
         }
       },
@@ -24175,6 +24289,14 @@
             ],
             "format": "date"
           },
+          "held_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Only while the deal stays because of a broker who left the agency: the last day."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -24460,9 +24582,16 @@
           "customer_leaves"
         ],
         "properties": {
+          "broker_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who left the agency."
+          },
           "customer_leaves": {
             "type": "boolean",
-            "description": "Closing it or marking it lost takes a customer out of the agency: warn, and send confirms_departure."
+            "description": "Closing it, marking it lost or releasing it takes a customer out of the agency: warn, and send confirms_departure."
           },
           "until": {
             "type": "string",
@@ -31740,6 +31869,25 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/RegisteredStatementDto"
+          }
+        }
+      },
+      "ReleaseDealBody": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "confirms_departure": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Needed when hold.customer_leaves is true: the reader was told that the customer leaves the agency."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
