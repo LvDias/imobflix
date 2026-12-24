@@ -669,6 +669,7 @@ mod tests {
     /// Ana asked the agency, and the broker contested or did not answer yet.
     #[sqlx::test(migrations = "./migrations")]
     async fn the_copy_of_the_agency_goes_and_the_package_of_who_asked_stays_whole(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
         let left = left(&pool).await;
         let of_ana = left.of(&left.ana);
         let by = (Uuid::now_v7(), Uuid::now_v7());

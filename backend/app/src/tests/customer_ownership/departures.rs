@@ -3317,9 +3317,20 @@ async fn one_behind_the_other<A, B>(
     first: impl Future<Output = A>,
     second: impl Future<Output = B>,
 ) -> (A, B) {
-    let mut outbox = pool.begin().await.unwrap();
-    sqlx::query("LOCK TABLE kernel.outbox IN SHARE MODE")
-        .execute(&mut *outbox)
+    one_behind_the_other_at(pool, "kernel.outbox", first, second).await
+}
+
+/// `table` is the last one the first writes to.
+async fn one_behind_the_other_at<A, B>(
+    pool: &PgPool,
+    table: &str,
+    first: impl Future<Output = A>,
+    second: impl Future<Output = B>,
+) -> (A, B) {
+    let mut last = pool.begin().await.unwrap();
+    let lock = format!("LOCK TABLE {table} IN SHARE MODE");
+    sqlx::query(sqlx::AssertSqlSafe(lock))
+        .execute(&mut *last)
         .await
         .unwrap();
     let second = async {
@@ -3331,7 +3342,7 @@ async fn one_behind_the_other<A, B>(
         let writing = "SELECT count(*)::text FROM pg_stat_activity WHERE datname = current_database() \
             AND wait_event_type = 'Lock' AND wait_event = 'relation'";
         let writing = text(pool, writing).await;
-        outbox.commit().await.unwrap();
+        last.commit().await.unwrap();
         writing
     };
     let (first, second, writing) = tokio::join!(first, second, unlock);

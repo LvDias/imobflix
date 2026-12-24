@@ -1,9 +1,63 @@
 mod on_leaving;
 
+use std::time::Duration;
+
+use async_trait::async_trait;
+use shared_kernel::Storage;
+use tokio::sync::Notify;
+
 use super::*;
 
 const ALERTS: &str = "operacao@imobflix.example";
 const CPFS: [&str; 2] = ["52998224725", "11144477735"];
+
+/// Stops before each file of a package is written, until told to go on.
+#[derive(Default)]
+struct PausingStorage {
+    files: InMemoryStorage,
+    is_copying: Notify,
+    go_on: Notify,
+}
+
+#[async_trait]
+impl Storage for PausingStorage {
+    async fn put(
+        &self,
+        workspace_id: Uuid,
+        key: &str,
+        bytes: Vec<u8>,
+        content_type: &str,
+    ) -> Result<(), UseCaseError> {
+        if key.starts_with("departure-packages/") {
+            self.is_copying.notify_one();
+            self.go_on.notified().await;
+        }
+        self.files.put(workspace_id, key, bytes, content_type).await
+    }
+
+    async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Option<Vec<u8>>, UseCaseError> {
+        self.files.read(workspace_id, key).await
+    }
+
+    async fn presigned_get(
+        &self,
+        workspace_id: Uuid,
+        key: &str,
+        expires_in: Duration,
+    ) -> Result<String, UseCaseError> {
+        self.files
+            .presigned_get(workspace_id, key, expires_in)
+            .await
+    }
+
+    async fn delete(&self, workspace_id: Uuid, key: &str) -> Result<(), UseCaseError> {
+        self.files.delete(workspace_id, key).await
+    }
+
+    async fn list(&self, workspace_id: Uuid, folder: &str) -> Result<Vec<String>, UseCaseError> {
+        self.files.list(workspace_id, folder).await
+    }
+}
 
 /// Who left the agency, each with one customer found by the number at the same place of `CPFS`.
 struct Asked {
@@ -635,6 +689,30 @@ async fn who_is_arriving_is_not_erased_by_an_answer(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn who_is_being_erased_by_an_answer_does_not_arrive(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let bia = &asked.people[1];
+    asked.copy().await;
+    asked.ask_to_erase(CPFS[0]).await;
+    asked.open_account(bia).await;
+    let done = json!({ "answer": "done", "current_password": PASSWORD });
+    let erase = asked.answer(bia, done);
+    // The answer records no event: what it writes last is the request.
+    let requests = "customers.departure_requests";
+    let ((status, answer), ()) =
+        one_behind_the_other_at(&asked.pool, requests, erase, asked.arrive()).await;
+    assert_eq!(status, 204, "{answer}");
+    let read = asked.read(bia).await;
+    assert_eq!(
+        (&read["answer"], &read["has_arrived"]),
+        (&json!("done"), &json!(false))
+    );
+    let arrived = "SELECT count(*)::text FROM customers.arrivals";
+    assert_eq!(text(&asked.pool, arrived).await, "0");
+    assert_eq!(asked.copies().await, "agency false, waits 0");
+}
+
+#[sqlx::test(migrations = false)]
 async fn who_was_erased_before_the_copy_is_not_copied_and_never_arrives(pool: PgPool) {
     let asked = Asked::begin(pool, 1).await;
     let bia = &asked.people[1];
@@ -648,4 +726,111 @@ async fn who_was_erased_before_the_copy_is_not_copied_and_never_arrives(pool: Pg
     let copied = "SELECT format('%s %s %s', (SELECT count(*) FROM customers.departure_packages WHERE content IS NOT NULL), \
                   (SELECT count(*) FROM customers.departure_package_fields), (SELECT count(*) FROM customers.arrivals))";
     assert_eq!(text(&asked.pool, copied).await, "0 0 0");
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_arrival_behind_the_end_of_a_request_finds_nobody_to_bring(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let bia = &asked.people[1];
+    // Before the copy, so the routine still takes the copy of the agency, and records it.
+    asked.ask_to_erase(CPFS[0]).await;
+    asked.settle(0).await;
+    asked.copy().await;
+    asked.open_account(bia).await;
+    one_behind_the_other(&asked.pool, asked.settle(11), asked.arrive()).await;
+    let read = asked.read(bia).await;
+    assert_eq!(read["answer"], "expired");
+    assert_eq!(read["has_arrived"], false);
+    let arrived = "SELECT count(*)::text FROM customers.arrivals";
+    assert_eq!(text(&asked.pool, arrived).await, "0");
+    assert_eq!(asked.copies().await, "agency false, waits 0");
+}
+
+/// Bia did not answer, and Caio already erased it.
+#[sqlx::test(migrations = false)]
+async fn a_request_during_the_copy_of_the_files_leaves_no_half_package(pool: PgPool) {
+    let mut asked = Asked::begin(pool, 2).await;
+    let storage = Arc::new(PausingStorage::default());
+    asked.context.storage = storage.clone();
+    let left: Vec<(Uuid, Uuid, Uuid)> = sqlx::query_as(
+        "SELECT l.workspace_id, l.departure_id, l.contact_id FROM customers.departure_contacts l \
+         JOIN customers.departures e ON e.id = l.departure_id ORDER BY l.left_at",
+    )
+    .fetch_all(&asked.pool)
+    .await
+    .unwrap();
+    let [(agency, of_bia, _), (_, of_caio, _)] = left[..] else {
+        panic!("{left:?}");
+    };
+    for (workspace_id, departure_id, contact_id) in &left {
+        let document_id = Uuid::now_v7();
+        let key = format!("contact-documents/{document_id}.pdf");
+        for sql in [
+            "INSERT INTO customers.contact_documents (id, workspace_id, contact_id, kind, file_name, storage_key, \
+             content_type, size_bytes, created_at, updated_at) \
+             SELECT $1, $2, $4, 'identity', 'rg.pdf', $5, 'application/pdf', 2, now(), now() WHERE $3 <> $1",
+            "INSERT INTO customers.departure_files (workspace_id, departure_id, contact_id, document_id) \
+             SELECT $2, $3, $4, $1 WHERE $5 <> ''",
+        ] {
+            let run = sqlx::query(sql).bind(document_id).bind(workspace_id);
+            let run = run.bind(departure_id).bind(contact_id).bind(&key);
+            run.execute(&asked.pool).await.unwrap();
+        }
+        let kept = storage.put(*workspace_id, &key, b"rg".to_vec(), "application/pdf");
+        kept.await.unwrap();
+    }
+    let files = async || {
+        let mut counts = Vec::new();
+        for (owner, folder) in [
+            (agency, "contact-documents"),
+            (of_bia, "departure-packages"),
+            (of_caio, "departure-packages"),
+        ] {
+            counts.push(storage.list(owner, folder).await.unwrap().len());
+        }
+        counts
+    };
+    let clean_up = async |days: i64| {
+        let leftovers = customers::departure_leftovers(&asked.context);
+        let now = clock::now() + time::Duration::days(days);
+        leftovers.handle(now).await.unwrap();
+    };
+
+    let ask = async {
+        storage.is_copying.notified().await;
+        asked.ask_to_erase(CPFS[0]).await;
+        storage.go_on.notify_one();
+        storage.is_copying.notified().await;
+        asked.ask_to_erase(CPFS[1]).await;
+        let done = json!({ "answer": "done", "current_password": PASSWORD });
+        let (status, answer) = asked.answer(&asked.people[2], done).await;
+        assert_eq!(status, 204, "{answer}");
+        storage.go_on.notify_one();
+    };
+    let both = async { tokio::join!(asked.copy(), ask) };
+    tokio::time::timeout(Duration::from_secs(30), both)
+        .await
+        .expect("each customer has a file to copy");
+    assert_eq!(asked.copies().await, "agency true true, waits 1");
+    assert_eq!(files().await, [2, 1, 1]);
+    let packaged = "SELECT string_agg(p.departure_id::text, ' ') FROM customers.departure_package_files f \
+                    JOIN customers.departure_packages p ON p.id = f.package_id WHERE f.storage_key IS NOT NULL";
+    assert_eq!(text(&asked.pool, packaged).await, of_bia.to_string());
+
+    asked.settle(0).await;
+    assert_eq!(asked.copies().await, "agency false false, waits 1");
+    clean_up(3).await;
+    assert_eq!(
+        files().await,
+        [0, 1, 0],
+        "only the one of Bia has a package"
+    );
+
+    asked.copy().await;
+    asked.settle(11).await;
+    clean_up(14).await;
+    assert_eq!(asked.copies().await, "agency false false, waits 0");
+    assert_eq!(files().await, [0, 0, 0]);
+    assert_eq!(asked.read(&asked.people[1]).await["answer"], "expired");
+    assert_eq!(asked.read(&asked.people[2]).await["answer"], "done");
 }
