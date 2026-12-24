@@ -147,12 +147,13 @@ function TurnOn({ turnedOnRef }: { turnedOnRef: React.RefObject<boolean> }) {
     toast.success("Ajuda com IA ligada.");
   };
 
+  if (!account) return null;
   return (
     <form noValidate method="post" onSubmit={(event) => void save(event)} className="space-y-4 border-t pt-4">
       {choose.error && <SaveFailure key={choose.submittedAt} error={choose.error} />}
       <CheckboxRow
         ref={boxRef}
-        label={`Li e aceito, em nome da conta ${account?.name}.`}
+        label={`Li e aceito, em nome da conta ${account.name}.`}
         checked={ticked}
         onCheckedChange={(checked) => {
           setTicked(checked === true);
