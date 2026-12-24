@@ -1,9 +1,11 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
+import { AskErasureSheet } from "@/features/customers/shared/components/ask-erasure-sheet";
+import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
 import type { ErasureRequest } from "@/features/customers/shared/api/use-erasures";
 import type { Origin } from "@/features/customers/shared/api/use-ownership";
 import { member, renderSignedIn, sendFilesNatively, serveMembers } from "@/features/customers/shared/components/test-support";
@@ -220,4 +222,41 @@ it("clears only the password when the terms changed, and says so on its field", 
   expect(screen.getByLabelText("Senha atual")).toHaveValue("");
   expect(screen.getByText("Digite a senha de novo.")).toBeInTheDocument();
   expect(screen.getByLabelText("Motivo")).toHaveValue(reason);
+});
+
+it.each([
+  [403, "forbidden", "Acesso não permitido"],
+  [404, "not_found", "Não encontramos este cliente"],
+])("takes the form away when the preview is refused with the page in sight, %i", async (status, code, title) => {
+  open();
+  await press("Pedir para apagar");
+  await fill();
+  server.use(http.get("*/api/contacts/:id/anonymize", () => refuse(status, "x", null, code)));
+  act(() => void window.dispatchEvent(new Event("visibilitychange")));
+  expect(await screen.findByRole("heading", { name: title })).toHaveFocus();
+  expect(screen.queryByRole("textbox", { name: "Motivo" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+  expect(await screen.findByText("O que você digitou não foi salvo.")).toBeInTheDocument();
+});
+
+it.each([
+  ["what is erased of the customer", null, 0],
+  ["the term", "2027-01-09", 1],
+])("of a single item, says only that the term changed: %s", async (_, term, notices) => {
+  const control = { sheet: { open: true, onOpenChange: vi.fn() }, landOn: vi.fn() } as unknown as SheetControl;
+  const item = { target: { kind: "document" } as never, name: "CPF" };
+  renderSignedIn(<AskErasureSheet contact={{ id: "bia", name: "Bia Inventada" }} item={item} control={control} />, owner, "agency");
+  await screen.findByRole("textbox", { name: "Motivo" });
+  let reads = 0;
+  server.use(
+    http.get("*/api/contacts/:id/anonymize", () => {
+      reads += 1;
+      return HttpResponse.json({ data: { contest_until: term ?? contestUntil, deals_with_other_people: [], properties: [] } });
+    }),
+  );
+  act(() => void window.dispatchEvent(new Event("visibilitychange")));
+  await waitFor(() => expect(reads).toBe(1));
+  await screen.findByText(term ? /09\/01\/2027/ : /03\/01\/2027/);
+  await act(async () => {});
+  expect(screen.queryAllByText("Mudou o prazo ou o que será apagado. Confira antes de enviar.")).toHaveLength(notices);
 });

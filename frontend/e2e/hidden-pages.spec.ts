@@ -1039,7 +1039,7 @@ test.describe("what confirms something that cannot be undone is not kept", () =>
       expect(sent).toHaveLength(0);
       again.resolve(term("2099-01-03"));
       await expect(send(page)).toBeVisible();
-      await expect(sheet.getByText("O que será apagado ou o prazo mudou.")).toHaveCount(0);
+      await expect(sheet.getByText("Mudou o prazo ou o que será apagado.")).toHaveCount(0);
       await expect(sheet.getByLabel("Senha atual", { exact: true })).toHaveValue("senha inventada");
       expect(sent).toHaveLength(0);
       await send(page).click();
@@ -1052,8 +1052,8 @@ test.describe("what confirms something that cannot be undone is not kept", () =>
     const { sheet, sent } = await ask(page, [term("2099-01-03"), term("2099-01-04")]);
     await leaveFor(page, 0);
     await page.goForward();
-    await expect(sheet.getByText("O que será apagado ou o prazo mudou. Confira antes de enviar.")).toBeInViewport();
-    await expect(page.locator(":focus")).toContainText("O que será apagado ou o prazo mudou.");
+    await expect(sheet.getByText("Mudou o prazo ou o que será apagado. Confira antes de enviar.")).toBeInViewport();
+    await expect(page.locator(":focus")).toContainText("Mudou o prazo ou o que será apagado.");
     await expect(sheet.getByText(/04\/01\/2099/)).toBeVisible();
     await expect(sheet.getByLabel("Motivo")).toHaveValue("A pessoa pediu.");
     expect(sent).toHaveLength(0);
@@ -1078,14 +1078,53 @@ test.describe("what confirms something that cannot be undone is not kept", () =>
   });
 
   for (const [status, code] of [[403, "forbidden"], [404, "not_found"]] as const) {
-    test(`Pedir para apagar takes the form away when the new reading answers ${status}`, async ({ page }) => {
-      const { sheet } = await ask(page, [term("2099-01-03"), { status, json: { error: { code, field: null, message: "x" } } }]);
-      await leaveFor(page, 0);
-      await page.goForward();
-      await expect(sheet).toBeVisible();
-      await expect(sheet.getByLabel("Motivo")).toHaveCount(0);
-    });
+    for (const how of ["on the way back", "with the page in sight"]) {
+      test(`Pedir para apagar takes the form away when it is refused ${how}, ${status}`, async ({ page }) => {
+        const { sheet } = await ask(page, [term("2099-01-03"), { status, json: { error: { code, field: null, message: "x" } } }]);
+        if (how === "on the way back") {
+          await leaveFor(page, 0);
+          await page.goForward();
+        } else await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+        await expect(sheet.getByLabel("Motivo")).toHaveCount(0);
+        await expect(sheet.getByRole("heading", { level: 3 })).toBeFocused();
+        await expect(sheet.getByRole("button", { name: "Tentar novamente" })).toHaveCount(0);
+        await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(1);
+        await expect(page.locator("h1", { hasText: "Bia Teste" })).toBeAttached();
+      });
+    }
   }
+
+  test("Pedir para apagar says that there is no network, and sends after it is back", async ({ page, context }) => {
+    const { sheet, sent } = await ask(page, [term("2099-01-03")]);
+    await page.goBack();
+    await expect(title(page, "Clientes")).toBeVisible();
+    await context.setOffline(true);
+    await page.goForward();
+    const offline = sheet.getByText("Sem conexão. Dá para enviar quando a internet voltar.");
+    await expect(offline).toBeVisible();
+    await sheet.getByLabel("Senha atual", { exact: true }).fill("senha inventada");
+    await send(page).click();
+    await expect(offline).toBeVisible();
+    expect(sent).toHaveLength(0);
+    await context.setOffline(false);
+    await expect(offline).toHaveCount(0);
+    expect(sent).toHaveLength(0);
+    await send(page).click();
+    await expect.poll(() => sent.length).toBe(1);
+  });
+
+  test("Pedir para apagar forgets that the reading had changed when the page is left again", async ({ page }) => {
+    const { sheet } = await ask(page, [term("2099-01-03"), term("2099-01-04")]);
+    const changed = sheet.getByText("Mudou o prazo ou o que será apagado.");
+    await leaveFor(page, 0);
+    await page.goForward();
+    await expect(changed).toBeVisible();
+    await leaveFor(page, 0);
+    await page.goForward();
+    await expect(send(page)).toBeVisible();
+    await expect(changed).toHaveCount(0);
+    await expect(sheet.getByLabel("Motivo")).toHaveValue("A pessoa pediu.");
+  });
 
   for (const minutes of [0, 6]) {
     test(`Anonimizar comes back empty, ${minutes} minutes away`, async ({ page }) => {

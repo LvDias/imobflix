@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { useEffectEvent, useId, useLayoutEffect, useState } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast, type ExternalToast } from "sonner";
 import { z } from "zod";
@@ -38,6 +38,7 @@ import { LoadFailure } from "./load-failure";
 import { LoadingRows } from "./loading-rows";
 import { MemberName } from "./member-name";
 import type { Person } from "./privacy-slots";
+import { useIsWaitingForNetwork, WithoutNetwork } from "./refresh-notice";
 import type { SheetControl } from "./use-sheet";
 
 type Preview = components["schemas"]["AnonymizationPreviewDto"];
@@ -83,6 +84,8 @@ function noticeElsewhere(description: string, openRecord?: () => void): External
     },
   };
 }
+
+const withoutNetwork = "Sem conexão. Dá para enviar quando a internet voltar.";
 
 // The API refuses another request without the document after one that was contested and did not erase.
 const needsDocument = (requests: ErasureRequest[]) =>
@@ -139,14 +142,32 @@ function AskSteps(props: AskProps & { openingId: string }) {
   const [leftAt, setLeftAt] = useState(0);
   const [changes, setChanges] = useState(0);
   const isFresh = preview.dataUpdatedAt > leftAt;
-  const isRefused = Boolean(refusalOf(preview.error));
+  const refusal = refusalOf(preview.error);
+  const isWaiting = useIsWaitingForNetwork(preview.isPaused);
 
-  const leave = useEffectEvent(() => setLeftAt(Date.now()));
+  const leave = useEffectEvent(() => {
+    setLeftAt(Date.now());
+    setChanges(0);
+  });
   useLayoutEffect(() => () => leave(), []);
-  if (preview.data && isFresh && preview.data !== seen) {
-    if (seen && JSON.stringify(seen) !== JSON.stringify(preview.data)) setChanges(changes + 1);
+  // What is erased of a single item is what the sheet already says: only the term may change.
+  const shownOf = ({ contest_until, ...erased }: Preview) => JSON.stringify(props.item ? contest_until : [contest_until, erased]);
+  if (refusal) {
+    if (seen) setSeen(undefined);
+  } else if (preview.data && isFresh && preview.data !== seen) {
+    if (seen && shownOf(seen) !== shownOf(preview.data)) setChanges(changes + 1);
     setSeen(preview.data);
-  } else if (isRefused && seen) setSeen(undefined);
+  }
+
+  // Said once, and only by a sheet that had a form.
+  const isTyped = useRef(false);
+  const sayLoss = useEffectEvent(() => {
+    if (isTyped.current) toast.warning("O que você digitou não foi salvo.", lastingNotice);
+    isTyped.current = false;
+  });
+  useEffect(() => {
+    if (refusal) sayLoss();
+  }, [refusal]);
 
   if (retained) {
     return (
@@ -165,7 +186,11 @@ function AskSteps(props: AskProps & { openingId: string }) {
       </Notice>
     );
   }
+  if (refusal) {
+    return <Notice title="Acesso não permitido">Você não tem permissão para fazer este pedido.</Notice>;
+  }
   if (!seen) {
+    if (isWaiting) return <WithoutNetwork>{withoutNetwork}</WithoutNetwork>;
     if (!preview.isError) return <LoadingRows rows={6} />;
     return (
       <ErrorState
@@ -180,7 +205,8 @@ function AskSteps(props: AskProps & { openingId: string }) {
       {...props}
       preview={seen}
       changes={changes}
-      reading={{ isFresh, isFetching: preview.isFetching, isError: preview.isError, retry: preview.refetch }}
+      isTypedRef={isTyped}
+      reading={{ isFresh, isWaiting, isFetching: preview.isFetching, isError: preview.isError || preview.isPaused, retry: preview.refetch }}
       fileRequired={needsDocument(earlier.data?.data ?? [])}
       onRefused={async () => needsDocument((await earlier.refetch()).data?.data ?? [])}
       onRetained={setRetained}
@@ -196,6 +222,7 @@ function AskForm({
   children,
   preview,
   changes,
+  isTypedRef,
   reading,
   fileRequired,
   onRefused,
@@ -206,7 +233,9 @@ function AskForm({
   openingId: string;
   preview: Preview;
   changes: number;
-  reading: { isFresh: boolean; isFetching: boolean; isError: boolean; retry: () => Promise<unknown> };
+  // Whether what is typed would be lost with the form.
+  isTypedRef: React.RefObject<boolean>;
+  reading: { isFresh: boolean; isWaiting: boolean; isFetching: boolean; isError: boolean; retry: () => Promise<unknown> };
   fileRequired: boolean;
   // Whether the document is what was missing.
   onRefused: () => Promise<boolean>;
@@ -227,6 +256,10 @@ function AskForm({
   });
   const { errors, isDirty, isSubmitting } = form.formState;
   const [password, file] = useWatch({ control: form.control, name: ["current_password", "file"] });
+  useLayoutEffect(() => {
+    // What is being sent says by itself what came of it.
+    isTypedRef.current = isDirty && !isSubmitting;
+  }, [isDirty, isSubmitting, isTypedRef]);
   const broker = brokerId ? <MemberName id={brokerId} /> : "Quem trouxe o cliente";
   const { contest_until } = preview;
   const afterTerm = contest_until ? "dessa data" : "do prazo";
@@ -305,10 +338,11 @@ function AskForm({
         ))}
       {changes > 0 && (
         <div key={changes} ref={focusOnMount} tabIndex={-1}>
-          <FormAlert>O que será apagado ou o prazo mudou. Confira antes de enviar.</FormAlert>
+          <FormAlert>Mudou o prazo ou o que será apagado. Confira antes de enviar.</FormAlert>
         </div>
       )}
-      {!reading.isFresh && reading.isError && (
+      {!reading.isFresh && reading.isWaiting && <WithoutNetwork>{withoutNetwork}</WithoutNetwork>}
+      {!reading.isFresh && !reading.isWaiting && reading.isError && (
         <LoadFailure retrying={reading.isFetching} onRetry={() => void reading.retry()}>
           Não foi possível conferir o prazo deste pedido.
         </LoadFailure>
