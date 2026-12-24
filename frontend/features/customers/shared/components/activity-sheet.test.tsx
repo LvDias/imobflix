@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { ActivitySheet, type SaveActivity } from "./activity-sheet";
@@ -21,6 +21,11 @@ async function start(onSave: SaveActivity) {
 const save = () => userEvent.click(screen.getByRole("button", { name: "Salvar" }));
 
 describe("ActivitySheet", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
+    return () => vi.useRealTimers();
+  });
+
   it("records a call right now with nothing else typed", async () => {
     const onSave = vi.fn<SaveActivity>(async () => {});
     await start(onSave);

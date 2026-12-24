@@ -1,0 +1,40 @@
+-- One row for each thing that is not as it should be after the script.
+SELECT what FROM (VALUES
+('people keep the new e-mail, password, consent and Pix key', (SELECT array_agg(concat_ws(' ', email, password_hash, marketing_revoked_at IS NOT NULL) ORDER BY phone) FROM auth.users)
+    = ARRAY['new@example.com new t', 'p1@example.com old f', 'p3@example.com old f', 'p4@example.com old f'] AND (SELECT pix_key FROM auth.broker_profiles) = 'new'),
+('everyone can still be verified', (SELECT bool_and(email_verified_at IS NOT NULL AND phone_verified_at IS NOT NULL) FROM auth.users)),
+('sessions and links are over', (SELECT bool_and(ended_at IS NOT NULL) FROM auth.sessions) AND NOT EXISTS (SELECT 1 FROM auth.password_recoveries)),
+('a used code stays used', (SELECT bool_and(used_at IS NOT NULL) FROM auth.recovery_codes)),
+('roles and departures stay', (SELECT array_agg(role || ' ' || (deleted_at IS NOT NULL)::text ORDER BY n) FROM auth.members JOIN generate_series(1, 4) n ON id = id('m', n))
+    = ARRAY['admin false', 'owner false', 'broker false', 'broker true']),
+('the cancelled invitation stays cancelled', (SELECT bool_and(deleted_at IS NOT NULL) FROM auth.invitations)),
+('the deadline, the acceptance and the person''s record stay', (SELECT hold_days FROM auth.workspaces) = 30
+    AND (SELECT array_agg(id) FROM auth.rule_acceptances) = ARRAY[id('n', 3)] AND EXISTS (SELECT 1 FROM auth.person_events)),
+('an erased customer stays erased', (SELECT name = 'Pessoa removida' AND num_nonnulls(email, rg, street, notes, document) = 0 AND anonymized_at IS NOT NULL FROM customers.contacts WHERE id = id('c', 1))
+    AND NOT EXISTS (SELECT 1 FROM customers.contact_data_facts WHERE contact_id = id('c', 1))
+    AND (SELECT message IS NULL FROM customers.leads WHERE id = id('l', 1)) AND (SELECT page_url IS NULL FROM customers.lead_submissions WHERE lead_id = id('l', 1))),
+('R3: what was emptied stays empty', (SELECT deleted_at IS NULL AND num_nonnulls(email, rg, rg_issuer, street, city, notes, document, document_type) = 0 FROM customers.contacts WHERE id = id('c', 2))),
+('R2: a removed customer and deal stay removed', (SELECT deleted_at IS NOT NULL FROM customers.contacts WHERE id = id('c', 3))
+    AND (SELECT deleted_at IS NOT NULL FROM customers.deals WHERE id = id('d', 1))
+    AND NOT EXISTS (SELECT 1 FROM customers.deal_parties WHERE deal_id = id('d', 2) AND contact_id = id('c', 3))),
+('R2: what was removed around a customer stays removed', (SELECT array_agg(deleted_at IS NOT NULL ORDER BY id = id('v', 2)) FROM customers.activities) = '{t,f}'
+    AND (SELECT array_agg(deleted_at IS NOT NULL ORDER BY id = id('w', 2)) FROM customers.follow_ups) = '{t,f}'
+    AND (SELECT array_agg(deleted_at IS NOT NULL ORDER BY id = id('k', 2)) FROM customers.deal_checklist_items) = '{t,f}'
+    AND (SELECT array_agg(deleted_at IS NOT NULL ORDER BY id = id('b', 2)) FROM customers.contact_documents) = '{t,f}'),
+('R4: the document of a removed customer goes to the other one', (SELECT document = '33333333333' AND owner_member_id = id('m', 4) FROM customers.contacts WHERE id = id('c', 4))),
+('a corrected value keeps the one of the backup, the document does not', (SELECT email = 'old@example.com' AND rg = 'old' AND document = '55555555550' FROM customers.contacts WHERE id = id('c', 5))),
+('the document goes with who recorded it', (SELECT array_agg((member_id = id('m', 1))::text || ' ' || (replaced_at IS NULL)::text ORDER BY member_id = id('m', 1)) FROM customers.contact_data_facts
+    WHERE contact_id = id('c', 5) AND block = 'document') = ARRAY['false false', 'true true']),
+('a merge is undone without giving access', (SELECT deleted_at IS NULL AND assignee_member_id = id('m', 4) FROM customers.contacts WHERE id = id('c', 7))
+    AND (SELECT assignee_member_id IS NULL AND document = '66666666666' FROM customers.contacts WHERE id = id('c', 6))),
+('two customers that changed brokers', (SELECT assignee_member_id = id('m', 3) FROM customers.contacts WHERE id = id('c', 9))
+    AND (SELECT assignee_member_id = id('m', 9) FROM customers.contacts WHERE id = id('c', 8))),
+('an emptied deal stays empty, with who attends it now', (SELECT description IS NULL AND deleted_at IS NULL FROM customers.deals WHERE id = id('d', 2))
+    AND (SELECT array_agg(user_id) FROM customers.deal_assignees WHERE deal_id = id('d', 2)) = ARRAY[id('u', 2)]),
+('what nobody touched is as in the backup', (SELECT description = 'old' AND deleted_at IS NULL FROM customers.deals WHERE id = id('d', 3))
+    AND (SELECT message = 'old' FROM customers.leads WHERE id = id('l', 2)) AND EXISTS (SELECT 1 FROM customers.contact_data_facts WHERE contact_id = id('c', 5))),
+('R1: the form keeps its key, its state and both texts', (SELECT consent_version = 2 AND NOT is_active AND public_key = id('key', 2) FROM customers.lead_forms)
+    AND (SELECT array_agg(version || ' ' || text ORDER BY version) FROM customers.lead_form_consents) = ARRAY['1 first', '2 second']),
+('finance access taken away stays away and a new one does not come', NOT EXISTS (SELECT 1 FROM finance.book_access)),
+('nothing sent goes out again', (SELECT bool_and(processed_at IS NOT NULL) FROM kernel.outbox) AND (SELECT bool_and(sent_at IS NOT NULL) FROM finance.charge_emails))
+) checks (what, ok) WHERE ok IS NOT TRUE;
