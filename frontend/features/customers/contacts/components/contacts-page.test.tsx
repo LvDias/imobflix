@@ -134,6 +134,20 @@ describe("list", () => {
     expect(asked.map((query) => query.get("text")).filter((text) => /\d/.test(text ?? ""))).toEqual([]);
   }, 15_000);
 
+  it("keeps a CPF typed slowly after a name out of the address and the query", async () => {
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+    open("", broker, onUrlUpdate);
+    await screen.findByRole("table");
+    await userEvent.setup({ delay: 400 }).type(search(), "Bia 529.982.247-25");
+    expect(await screen.findByText(/Digite o CPF ou CNPJ completo, sem outras palavras/)).toBeInTheDocument();
+    const sent = [
+      ...onUrlUpdate.mock.calls.map(([{ queryString }]) => queryString),
+      ...asked.map((query) => query.get("text") ?? ""),
+    ];
+    expect(sent.filter((text) => /529\.\d|\d{4}/.test(text))).toEqual([]);
+    expect(searches).toEqual([]);
+  }, 15_000);
+
   it.each(["529.982.247", "529.982.247-26", "Bia 529.982.247-25"])("asks nothing about %s", async (text) => {
     open();
     await screen.findByRole("table");
@@ -323,7 +337,7 @@ describe("new customer", () => {
     open("?novo=1");
     await fill();
     await save();
-    expect(await screen.findByText(/Verifique sua conexão/)).toBeInTheDocument();
+    expect(await screen.findByText(/O problema é nosso/)).toBeInTheDocument();
     expect(created).toEqual([]);
   });
 

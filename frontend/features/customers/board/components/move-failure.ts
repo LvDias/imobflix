@@ -1,4 +1,4 @@
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, retryAdvice } from "@/components/shared/failure-text";
 import { ApiError } from "@/lib/api/client";
 
 export const removedDeal = "Este negócio foi removido.";
@@ -17,5 +17,5 @@ export function moveFailureText(error: Error) {
   if (isStale(error)) return movedByOthers;
   if (error instanceof ApiError && error.status === 409 && error.detail) return error.detail.message;
   if (error instanceof ApiError && error.status < 500) return failureText(error);
-  return "Não foi possível mover. Verifique sua conexão e tente de novo.";
+  return `Não foi possível mover. ${retryAdvice(error)}`;
 }

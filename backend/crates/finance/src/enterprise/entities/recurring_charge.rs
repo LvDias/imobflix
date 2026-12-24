@@ -99,13 +99,7 @@ impl ChargeData {
 
     pub fn late_count(&self, today: Date) -> u32 {
         let until = self.ended_on.unwrap_or(today);
-        let mut due_date = self.next_due_date();
-        let mut count = 0;
-        while due_date < until {
-            due_date = self.schedule.first_due_after(due_date);
-            count += 1;
-        }
-        count
+        self.schedule.due_dates_between(self.next_due_date(), until)
     }
 
     pub fn late_total(&self, today: Date) -> i64 {

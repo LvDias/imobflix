@@ -11,6 +11,7 @@ mod profile_steps;
 mod rule_acceptance;
 mod session;
 mod sign_up;
+mod terms;
 mod two_factor;
 mod user;
 mod verification_code;
@@ -32,6 +33,7 @@ pub use profile_steps::{
 pub use rule_acceptance::{RULE_TEXT_VERSION, RuleAcceptance};
 pub use session::{RefreshTokenState, Session};
 pub use sign_up::{SignUp, SignUpData, TERMS_VERSION};
+pub use terms::{PendingTerms, TermsAcceptance, TermsAnnouncement, TermsNotice, TermsSchedule};
 pub use two_factor::{RecoveryCode, SecondFactor, TwoFactor};
 pub use user::{User, UserData};
 pub use verification_code::{CodeState, ResendBlock, VerificationCode, VerificationCodeData};

@@ -8,23 +8,37 @@ import { cn } from "cn";
 import { brandName } from "@/lib/brand";
 import { useCurrentUser } from "@/lib/session";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { newAccountsFor } from "./account-kind";
 import { AccountSwitcher } from "./account-switcher";
-import { canOpen, isActive, navItems, type NavItem } from "./nav-items";
-
-const primaryMobile = navItems.slice(0, 4);
-const moreMobile = navItems.slice(4);
+import { canOpen, isActive, navItems, phoneItems, type NavItem } from "./nav-items";
 
 type Counters = Partial<Record<string, React.ReactNode>>;
+type Help = Record<"sidebar" | "bar" | "more", React.ReactNode>;
 
-export function AppShell({ counters = {}, children }: { counters?: Counters; children: React.ReactNode }) {
+export const sidebarItemClass =
+  "relative flex h-9 w-full items-center gap-3 rounded-md px-3 text-sm transition-colors duration-150 ease-out hover:bg-sidebar-accent";
+export const moreItemClass = "flex h-12 items-center gap-3 rounded-md px-3 text-base";
+
+export function AppShell({
+  counters = {},
+  help,
+  children,
+}: {
+  counters?: Counters;
+  help?: Help;
+  children: React.ReactNode;
+}) {
   const pathname = usePathname();
   const { data: user, isPending } = useCurrentUser();
   const allowed = (item: NavItem) => canOpen(item, user?.workspace?.permissions);
   const hasPlace = (item: NavItem) => isPending || allowed(item);
 
+  const { direct, more } = phoneItems(hasPlace);
   const accounts = user?.workspaces ?? [];
   const switcher = (side: "left" | "bottom") =>
-    user?.workspace && <AccountSwitcher accounts={accounts} activeId={user.workspace.id} side={side} />;
+    user?.workspace && (
+      <AccountSwitcher accounts={accounts} activeId={user.workspace.id} creatable={newAccountsFor(user)} side={side} />
+    );
 
   if (user && !user.workspace) {
     return (
@@ -46,24 +60,25 @@ export function AppShell({ counters = {}, children }: { counters?: Counters; chi
       </a>
       <Sidebar
         account={switcher("left")}
-        pathname={pathname} items={navItems.filter(hasPlace)} allowed={allowed} counters={counters} />
+        pathname={pathname} items={navItems.filter(hasPlace)} allowed={allowed} counters={counters} help={help?.sidebar} />
       <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-3 border-b bg-background px-4 lg:hidden">
-        <Link href="/" className="shrink-0 text-base font-semibold">
+        <Link href="/" className="mr-auto shrink-0 text-base font-semibold">
           {brandName}
         </Link>
         {switcher("bottom")}
+        {help?.bar}
       </header>
       <main id="conteudo" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-6 pb-24 in-data-account-changed:pb-68 has-data-full-width:max-w-none md:px-6 lg:px-8 lg:pb-6">
         {children}
       </main>
-      <BottomBar pathname={pathname} items={primaryMobile.filter(hasPlace)} allowed={allowed} counters={counters} />
+      <BottomBar pathname={pathname} items={direct} more={more} allowed={allowed} counters={counters} help={help?.more} />
     </div>
   );
 }
 
-type NavProps = { pathname: string; items: NavItem[]; allowed: (item: NavItem) => boolean; counters: Counters };
+type NavProps = { pathname: string; items: NavItem[]; allowed: (item: NavItem) => boolean; counters: Counters; help?: React.ReactNode };
 
-function Sidebar({ account, pathname, items, allowed, counters }: NavProps & { account: React.ReactNode }) {
+function Sidebar({ account, pathname, items, allowed, counters, help }: NavProps & { account: React.ReactNode }) {
   const main = items.slice(0, -1);
   const settings = items[items.length - 1];
   return (
@@ -81,7 +96,8 @@ function Sidebar({ account, pathname, items, allowed, counters }: NavProps & { a
               )}
             </li>
           ))}
-          <li className="mt-auto border-t border-sidebar-border pt-3">
+          {help}
+          <li className="mt-auto border-t border-sidebar-border pt-3 [[data-help]+&]:mt-0">
             <SidebarLink item={settings} active={isActive(pathname, settings.href)} />
           </li>
         </ul>
@@ -97,7 +113,7 @@ function SidebarLink({ item, active, counter }: { item: NavItem; active: boolean
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex h-9 items-center gap-3 rounded-md px-3 text-sm transition-colors duration-150 ease-out hover:bg-sidebar-accent",
+        sidebarItemClass,
         active &&
           "bg-sidebar-accent font-semibold text-sidebar-accent-foreground before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-sidebar-primary",
       )}
@@ -124,10 +140,10 @@ function BottomIcon({ icon: Icon, active }: { icon: NavItem["icon"]; active: boo
   );
 }
 
-function BottomBar({ pathname, items, allowed, counters }: NavProps) {
+function BottomBar({ pathname, items, more, allowed, counters, help }: NavProps & { more: NavItem[] }) {
   const [open, setOpen] = useState(false);
   const navigating = useRef(false);
-  const moreActive = moreMobile.some((item) => isActive(pathname, item.href));
+  const moreActive = more.some((item) => isActive(pathname, item.href));
   return (
     <nav
       aria-label="Principal"
@@ -145,7 +161,10 @@ function BottomBar({ pathname, items, allowed, counters }: NavProps) {
                 className={cn(bottomItemClass, active && bottomActiveClass)}
               >
                 <BottomIcon icon={item.icon} active={active} />
-                {item.label}
+                <span data-corner>
+                  {item.label}
+                  {counters[item.href]}
+                </span>
               </Link>
             </li>
           );
@@ -161,16 +180,17 @@ function BottomBar({ pathname, items, allowed, counters }: NavProps) {
               className="pb-[env(safe-area-inset-bottom)]"
               aria-describedby={undefined}
               onCloseAutoFocus={(event) => {
-                if (!navigating.current) return;
+                // The page or the sheet that a row opened may already have the focus.
+                if (navigating.current || document.activeElement !== document.body) event.preventDefault();
                 navigating.current = false;
-                event.preventDefault();
               }}
             >
               <SheetHeader>
                 <SheetTitle>Mais opções</SheetTitle>
               </SheetHeader>
               <ul className="px-2 pb-4">
-                {moreMobile.filter(allowed).map((item) => {
+                {help}
+                {more.filter(allowed).map((item) => {
                   const active = isActive(pathname, item.href);
                   const Icon = item.icon;
                   return (
@@ -183,7 +203,7 @@ function BottomBar({ pathname, items, allowed, counters }: NavProps) {
                           setOpen(false);
                         }}
                         className={cn(
-                          "flex h-12 items-center gap-3 rounded-md px-3 text-base",
+                          moreItemClass,
                           active && "bg-accent font-semibold text-accent-foreground",
                         )}
                       >

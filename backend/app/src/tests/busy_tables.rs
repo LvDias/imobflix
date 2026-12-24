@@ -10,6 +10,10 @@ fn migrator(mut migrator: Migrator, schema: &str) -> Migrator {
     migrator
 }
 
+fn auth_migrator() -> Migrator {
+    migrator(sqlx::migrate!("../crates/auth/migrations"), "auth")
+}
+
 /// While a write of somebody else holds the tables, the migration stops soon and leaves nothing behind.
 /// Once they are free, it applies.
 async fn gives_up_on(
@@ -63,6 +67,36 @@ async fn state(pool: &PgPool, schema: &str, created: &str) -> (i64, i64) {
         .fetch_one(pool)
         .await
         .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_acceptances_of_the_terms_give_up_on_a_busy_table(pool: PgPool) {
+    let version = 20261224130000;
+    let tables = "auth.users";
+    gives_up_on(
+        &pool,
+        "auth",
+        auth_migrator(),
+        version,
+        tables,
+        "terms_acceptances",
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_notices_of_the_terms_give_up_on_a_busy_table(pool: PgPool) {
+    let version = 20261224140000;
+    let tables = "auth.users";
+    gives_up_on(
+        &pool,
+        "auth",
+        auth_migrator(),
+        version,
+        tables,
+        "terms_notices",
+    )
+    .await;
 }
 
 #[sqlx::test(migrations = false)]

@@ -53,7 +53,7 @@ Let the account owner see who changed what, when and through which channel. Read
 **Invalid page in URL** (`pagina=abc`, `0`, negative) — treat as 1 and rewrite the URL with `replace`.
 
 **Error**
-- Network or 5xx: title "Não foi possível carregar", text "Verifique sua conexão e tente novamente.", button "Tentar novamente" (`refetch`).
+- Network or 5xx: title "Não foi possível carregar", text "Verifique sua conexão e tente de novo." with no answer, and "O problema é nosso, não da sua conexão. Tente de novo em alguns minutos." with a 5xx, button "Tentar novamente" (`refetch`).
 - 401 / 403: title "Acesso não permitido", text "Você não tem permissão para ver a auditoria desta conta.", no retry button.
 - When the previous page's data is on screen (`placeholderData: keepPreviousData`) and the next page fails, keep the old rows, show the error state above them, and keep "Anterior"/"Próxima" usable.
 

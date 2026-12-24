@@ -19,6 +19,8 @@ export function tooManyReveals(retryAfterSeconds?: number) {
   return `Você consultou muitos documentos. Tente de novo em ${minutes} ${minutes === 1 ? "minuto" : "minutos"}.`;
 }
 
+export const documentLocked = "Só quem trouxe o cliente, o titular ou um administrador preenche o CPF ou CNPJ.";
+
 const useCan = (permission: string) => useCurrentUser().data?.workspace?.permissions.includes(permission) ?? false;
 
 export const useCanSeeDocuments = () => useCan("customer:document");
@@ -30,8 +32,10 @@ function PersonalNumberField({
   recordId,
   saved,
   reveal,
+  locked,
   children,
 }: SavedValue & {
+  locked?: boolean;
   name: "document" | "rg";
   label: string;
   children: (autoFocus: boolean) => React.ReactNode;
@@ -44,14 +48,16 @@ function PersonalNumberField({
     clearErrors(name);
   }
 
-  if (!allowed) {
+  if (!allowed || (locked && !saved)) {
     return (
       <div className="space-y-1">
         <p className="text-sm font-semibold">{label}</p>
         <p className="tabular-nums">
           {saved ? <MaskedValue saved={saved} /> : <span className="text-muted-foreground">Não informado</span>}
         </p>
-        <p className="text-sm text-muted-foreground">Você não tem acesso aos documentos.</p>
+        <p className="text-sm text-muted-foreground">
+          {allowed ? documentLocked : "Você não tem acesso aos documentos."}
+        </p>
       </div>
     );
   }
@@ -63,8 +69,9 @@ function PersonalNumberField({
       saved={saved}
       reveal={reveal}
       tooManyReveals={tooManyReveals}
-      editing={watch(name) !== null}
-      onEdit={() => change("")}
+      editing={!locked && watch(name) !== null}
+      onEdit={locked ? undefined : () => change("")}
+      help={locked ? documentLocked : undefined}
       onCancel={() => change(null)}
     >
       {children}
@@ -76,7 +83,7 @@ export function TaxDocumentField({
   documentType,
   error,
   ...saved
-}: SavedValue & { documentType: DocumentType; error?: React.ReactNode }) {
+}: SavedValue & { documentType: DocumentType; error?: React.ReactNode; locked?: boolean }) {
   const { formState, register } = useFormContext<IdentityValues>();
   const label = documentLabels[documentType];
   return (

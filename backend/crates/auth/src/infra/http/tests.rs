@@ -25,6 +25,10 @@ use crate::test_support::{
 };
 
 mod agency_rule;
+mod sent_invitations;
+mod several_accounts;
+mod sign_up_switch;
+mod terms;
 mod workspace_kind;
 
 const CPF_A: &str = "52998224725";
@@ -475,7 +479,7 @@ async fn an_opened_invitation_survives_sign_up_and_is_accepted_only_on_request(p
     let (token, opened) = api.open_last_invitation(None).await;
     assert_eq!(
         opened.body["data"],
-        json!({ "workspace_name": "Conta Inventada", "workspace_kind": "individual", "role": "finance", "viewer": "signed_out" })
+        json!({ "id": invited.body["data"]["id"], "workspace_name": "Conta Inventada", "workspace_kind": "individual", "role": "finance", "viewer": "signed_out" })
     );
     let cookie = opened.cookie.unwrap();
     assert!(cookie.starts_with("__Host-invitation="));
@@ -498,10 +502,8 @@ async fn an_opened_invitation_survives_sign_up_and_is_accepted_only_on_request(p
     let accepted = call(Method::POST, "/opened-invitation/accept", nova).await;
     assert_eq!(accepted.status, StatusCode::OK);
     assert_eq!(accepted.body["data"]["role"], "finance");
-    assert!(accepted.cookie.unwrap().contains("Max-Age=0"));
+    assert!(accepted.cookie.unwrap().contains("Max-Age=600;"));
     assert_eq!(api.get("/members", nova).await.status, StatusCode::OK);
-    let again = call(Method::GET, "/opened-invitation", nova).await;
-    assert_eq!(again.status, StatusCode::NOT_FOUND);
     assert_eq!(
         api.get("/invitations", owner_b).await.body["meta"]["total"],
         0
@@ -596,7 +598,7 @@ async fn the_inviter_gets_the_same_answer_for_known_and_unknown_emails(pool: PgP
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn simultaneous_acceptances_join_only_one_workspace(pool: PgPool) {
+async fn simultaneous_acceptances_join_each_account_once(pool: PgPool) {
     let TwoWorkspaces {
         api,
         owner_a,
@@ -622,15 +624,89 @@ async fn simultaneous_acceptances_join_only_one_workspace(pool: PgPool) {
     .await;
 
     let joined = replies.iter().filter(|r| r.status == StatusCode::OK);
-    assert_eq!(joined.count(), 1);
+    assert_eq!(joined.count(), 2);
     for reply in replies.iter().filter(|r| r.status != StatusCode::OK) {
-        assert!(matches!(reply.status.as_u16(), 404 | 409));
+        assert_eq!(reply.error(), (409, "conflict", None));
     }
-    assert_eq!(
-        api.count("SELECT count(*) FROM auth.invitations WHERE accepted_at IS NOT NULL")
-            .await,
-        1
-    );
+    let members = "SELECT count(*) FROM auth.members WHERE deleted_at IS NULL";
+    assert_eq!(api.count(members).await, 6);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn only_who_joined_with_a_link_and_is_still_in_learns_that_it_was_used(pool: PgPool) {
+    let TwoWorkspaces { api, owner_b, .. } = two_workspaces(pool.clone()).await;
+    let nova = insert_user(&pool, "nova@example.com", "62900000009").await;
+    let stranger = insert_user(&pool, "outra@example.com", "62900000010").await;
+    api.invite(owner_b, "nova@example.com", "broker").await;
+    let (token, _) = api.open_last_invitation(None).await;
+    let answers = async |user: Option<Uuid>, token: &str| {
+        let cookie = format!("__Host-invitation={token}");
+        let link = json!({ "token": token });
+        let open = "/opened-invitation";
+        let mut answers = vec![
+            api.call(Method::POST, open, user, None, link).await,
+            api.call(Method::GET, open, user, Some(&cookie), Value::Null)
+                .await,
+        ];
+        if user.is_some() {
+            let accept = "/opened-invitation/accept";
+            answers.push(
+                api.call(Method::POST, accept, user, Some(&cookie), Value::Null)
+                    .await,
+            );
+        }
+        answers
+    };
+    let unknown = async |user: Option<Uuid>, token: &str| {
+        for reply in answers(user, token).await {
+            assert_eq!(reply.error(), (404, "not_found", None));
+            assert_eq!(reply.body, replaced_body());
+            assert!(reply.cookie.is_none());
+        }
+    };
+    let cookie = format!("__Host-invitation={token}");
+    let accept = "/opened-invitation/accept";
+    let joined = api
+        .call(Method::POST, accept, Some(nova), Some(&cookie), Value::Null)
+        .await;
+    assert_eq!(joined.status, StatusCode::OK);
+    let [members, outbox] = [
+        "SELECT count(*) FROM auth.members",
+        "SELECT count(*) FROM kernel.outbox",
+    ];
+    let before = [api.count(members).await, api.count(outbox).await];
+
+    for reply in answers(Some(nova), &token).await {
+        assert_eq!(reply.error(), (409, "conflict", None));
+        assert!(!reply.body.to_string().contains("Conta Inventada"));
+        assert!(reply.cookie.is_none());
+    }
+    let (id, secret) = token.split_once('.').unwrap();
+    let wrong = format!("{id}.{}", secret.chars().rev().collect::<String>());
+    unknown(Some(nova), &wrong).await;
+    for user in [None, Some(owner_b), Some(stranger)] {
+        unknown(user, &token).await;
+    }
+    assert_eq!([api.count(members).await, api.count(outbox).await], before);
+
+    sqlx::query("UPDATE auth.members SET deleted_at = now() WHERE user_id = $1")
+        .bind(nova)
+        .execute(&pool)
+        .await
+        .unwrap();
+    unknown(Some(nova), &token).await;
+
+    let workspace_id = joined.body["data"]["id"].as_str().unwrap();
+    api.invite(owner_b, "outra@example.com", "broker").await;
+    let (cancelled, _) = api.open_last_invitation(None).await;
+    sqlx::query("UPDATE auth.invitations SET deleted_at = now() WHERE accepted_at IS NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    unknown(Some(stranger), &cancelled).await;
+    let workspace_id: Uuid = workspace_id.parse().unwrap();
+    insert_member(&pool, workspace_id, stranger, Role::Broker).await;
+    unknown(Some(stranger), &cancelled).await;
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -652,7 +728,7 @@ async fn twenty_five_simultaneous_invitations_send_at_most_twenty_emails(pool: P
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn accepting_and_creating_a_workspace_at_once_leave_one_membership(pool: PgPool) {
+async fn accepting_and_creating_a_workspace_at_once_both_succeed(pool: PgPool) {
     let TwoWorkspaces { api, owner_b, .. } = two_workspaces(pool.clone()).await;
     let documents = [
         "39053344705",
@@ -695,14 +771,11 @@ async fn accepting_and_creating_a_workspace_at_once_leave_one_membership(pool: P
         .collect();
         statuses.sort_unstable();
 
-        assert!(
-            matches!(statuses.as_slice(), [200, 409] | [201, 404] | [201, 409]),
-            "{statuses:?}"
-        );
+        assert_eq!(statuses, [200, 201]);
         let memberships = api
             .count("SELECT count(*) FROM auth.members WHERE deleted_at IS NULL")
             .await;
-        assert_eq!(memberships, 4 + i64::from(round) + 1);
+        assert_eq!(memberships, 4 + 2 * (i64::from(round) + 1));
         let orphans = api
             .count(
                 "SELECT count(*) FROM auth.workspaces w WHERE NOT EXISTS \
@@ -968,10 +1041,6 @@ async fn joining_or_creating_an_account_becomes_active_alone_only_for_who_had_no
         owner_b,
         ..
     } = two_workspaces(pool.clone()).await;
-    sqlx::query("DROP INDEX auth.members_user_key")
-        .execute(&pool)
-        .await
-        .unwrap();
     let nova = insert_user(&pool, "nova@example.com", "62900000009").await;
     let session = api.session_cookie(nova).await;
     let send = |method, path: &'static str, cookies: String, body| {
@@ -1017,16 +1086,6 @@ async fn joining_or_creating_an_account_becomes_active_alone_only_for_who_had_no
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn a_member_of_another_account_cannot_create_one(pool: PgPool) {
-    let TwoWorkspaces { api, broker_b, .. } = two_workspaces(pool).await;
-
-    let refused = api.create_workspace(broker_b, "39053344705").await;
-
-    assert_eq!(refused.error(), (409, "conflict", None));
-    assert_eq!(api.count("SELECT count(*) FROM auth.workspaces").await, 2);
-}
-
-#[sqlx::test(migrations = "./migrations")]
 async fn a_member_never_joins_the_same_account_twice(pool: PgPool) {
     let TwoWorkspaces {
         api,
@@ -1038,10 +1097,6 @@ async fn a_member_never_joins_the_same_account_twice(pool: PgPool) {
     api.invite(owner_b, "nova@example.com", "broker").await;
     let (token, _) = api.open_last_invitation(None).await;
     let cookie = format!("__Host-invitation={token}");
-    sqlx::query("DROP INDEX auth.members_user_key")
-        .execute(&pool)
-        .await
-        .unwrap();
     let workspace_of = async |owner: Uuid| -> Uuid {
         sqlx::query_scalar("SELECT workspace_id FROM auth.members WHERE user_id = $1")
             .bind(owner)
@@ -1059,47 +1114,4 @@ async fn a_member_never_joins_the_same_account_twice(pool: PgPool) {
         .await;
 
     assert_eq!(again.error(), (409, "conflict", None));
-}
-
-#[sqlx::test(migrations = "./migrations")]
-async fn a_member_never_learns_whether_a_document_has_an_account(pool: PgPool) {
-    let TwoWorkspaces { api, broker_b, .. } = two_workspaces(pool).await;
-
-    let free = api.create_workspace(broker_b, "39053344705").await;
-    let taken = api.create_workspace(broker_b, CPF_A).await;
-
-    assert_eq!(free.error(), (409, "conflict", None));
-    assert_eq!(taken.error(), free.error());
-}
-
-#[sqlx::test(migrations = "./migrations")]
-async fn who_joins_an_account_while_creating_one_never_learns_about_the_document(pool: PgPool) {
-    let TwoWorkspaces { api, .. } = two_workspaces(pool.clone()).await;
-    let joined = insert_workspace(&pool, "12345678909").await;
-
-    for (email, phone, document) in [
-        ("nova@example.com", "62900000009", "39053344705"),
-        ("novo@example.com", "62900000010", CPF_A),
-    ] {
-        let person = insert_user(&pool, email, phone).await;
-        let mut joining = pool.begin().await.unwrap();
-        sqlx::query(
-            "INSERT INTO auth.members (id, workspace_id, user_id, role, created_at, updated_at) \
-             VALUES ($1, $2, $3, 'broker', now(), now())",
-        )
-        .bind(Uuid::now_v7())
-        .bind(joined)
-        .bind(person)
-        .execute(&mut *joining)
-        .await
-        .unwrap();
-        let creator = api.clone();
-        let creating =
-            tokio::spawn(async move { creator.create_workspace(person, document).await });
-        wait_for_a_blocked_query(&pool).await;
-        joining.commit().await.unwrap();
-
-        let refused = creating.await.unwrap();
-        assert_eq!(refused.error(), (409, "conflict", None), "{document}");
-    }
 }

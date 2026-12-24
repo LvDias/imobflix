@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { legalVersion } from "@/lib/legal";
+import { marketingConsentVersion } from "@/lib/legal";
 import { server } from "@/test/server";
 import { click, fail, mockSecurity, ok, renderPage } from "./test-support";
 
@@ -48,8 +48,8 @@ describe("marketing consent", () => {
     expect(await consent()).not.toBeChecked();
     expect(screen.queryByText(/^Autorizado em/)).not.toBeInTheDocument();
     expect(bodies).toEqual([
-      { granted: true, version: legalVersion.number },
-      { granted: false, version: legalVersion.number },
+      { granted: true, version: marketingConsentVersion },
+      { granted: false, version: marketingConsentVersion },
     ]);
   });
 

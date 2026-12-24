@@ -70,6 +70,7 @@ pub trait FollowUpRepository: Send + Sync {
 
     async fn complete(
         &self,
+        scope: Scope,
         completed: &FollowUp,
         result: Option<&Activity>,
         events: &[OutboxEvent],

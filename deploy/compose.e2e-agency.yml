@@ -1,6 +1,6 @@
 # Apart from compose.e2e.yml because the workflow builds the images from that one with bake, which cannot follow `extends` here.
 services:
-  # The same API with agencies on, which stay off for the web. Only `signUpAgency` calls it, to create one.
+  # The same API the other way round: agencies and the chat on, sign-ups closed and properties off. Only the tests call it.
   api-agency:
     extends:
       file: compose.dev.yml
@@ -12,5 +12,31 @@ services:
     environment:
       TRUSTED_PROXIES: 10.231.78.10/32
       AGENCY_CREATION_ENABLED: "true"
+      SIGN_UP_OPEN: "false"
+      PROPERTIES_ENABLED: "false"
+      <<: &chat
+        # Not a key, and nothing leaves: `extra_hosts` keeps the address of Anthropic inside the container.
+        ANTHROPIC_API_KEY: not-a-key-of-the-tests
+        ASSISTANT_MONTHLY_BUDGET_USD: "50"
+        ASSISTANT_ACCOUNT_MONTHLY_BUDGET_USD: "5"
+        ASSISTANT_MODEL: claude-opus-5-6
+      ASSISTANT_WORKSPACES: "*"
+    extra_hosts: &nowhere
+      - "api.anthropic.com:127.0.0.1"
     ports: !override
       - "127.0.0.1:${AGENCY_API_PORT:-8081}:8080"
+  # The chat only for the accounts of the list, nobody until `openChatTo` starts it again with one.
+  api-listed:
+    extends:
+      file: compose.dev.yml
+      service: api
+    container_name: !reset null
+    image: imobflix-api:e2e
+    networks: !override
+      default: {}
+    environment:
+      <<: *chat
+      ASSISTANT_WORKSPACES: ${CHAT_WORKSPACES:-00000000-0000-7000-8000-000000000000}
+    extra_hosts: *nowhere
+    ports: !override
+      - "127.0.0.1:${LISTED_API_PORT:-8082}:8080"

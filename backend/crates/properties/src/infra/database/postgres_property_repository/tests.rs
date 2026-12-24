@@ -1,0 +1,597 @@
+use rust_decimal::Decimal;
+use serde_json::json;
+use shared_kernel::{Actor, AuditAction, AuditChanges};
+use time::macros::date;
+
+use super::*;
+use crate::application::audit::property_event;
+use crate::enterprise::entities::PropertyData;
+use crate::enterprise::value_objects::{Guarantee, Purpose, TaxPeriod};
+use crate::test_support::{actor, flat, migrated};
+
+struct Scene {
+    pool: PgPool,
+    repository: PostgresPropertyRepository,
+    ana: Actor,
+    member_id: Uuid,
+}
+
+impl Scene {
+    async fn new(pool: &PgPool) -> Self {
+        migrated(pool).await;
+        Self {
+            pool: pool.clone(),
+            repository: PostgresPropertyRepository::new(pool.clone()),
+            ana: actor(Uuid::now_v7(), &[]),
+            member_id: Uuid::now_v7(),
+        }
+    }
+
+    fn of_another_account(&self) -> Self {
+        Self {
+            pool: self.pool.clone(),
+            repository: PostgresPropertyRepository::new(self.pool.clone()),
+            ana: actor(Uuid::now_v7(), &[]),
+            member_id: Uuid::now_v7(),
+        }
+    }
+
+    fn workspace_id(&self) -> Uuid {
+        self.ana.workspace_id()
+    }
+
+    fn new_property(&self, data: PropertyData) -> Property {
+        let today = date!(2026 - 12 - 23);
+        Property::new(self.workspace_id(), self.member_id, data, today).unwrap()
+    }
+
+    fn event(&self, property: &Property) -> OutboxEvent {
+        let changes = AuditChanges::new();
+        property_event(&self.ana, AuditAction::Updated, property, changes).unwrap()
+    }
+
+    async fn register(&self, data: PropertyData) -> Property {
+        let property = self.new_property(data);
+        let event = self.event(&property);
+        let id = self.repository.register(&property, Uuid::now_v7(), event);
+        self.find(id.await.unwrap()).await.unwrap().property
+    }
+
+    async fn find(&self, id: Uuid) -> Option<StoredProperty> {
+        self.repository.find(self.workspace_id(), id).await.unwrap()
+    }
+
+    async fn save(
+        &self,
+        kind: HistoryKind,
+        before: &Property,
+        after: Property,
+    ) -> Result<Property, UseCaseError> {
+        let change = PropertyChange {
+            kind,
+            before: before.clone(),
+            after: after.clone(),
+            member_id: self.member_id,
+            audit: self.event(before),
+        };
+        self.repository.save(change).await.map(|()| after)
+    }
+
+    async fn update(&self, before: &Property, data: PropertyData) -> Property {
+        let today = date!(2026 - 12 - 23);
+        let after = before.changed(before.record().version, data, true, today);
+        self.save(HistoryKind::Updated, before, after.unwrap())
+            .await
+            .unwrap()
+    }
+
+    async fn touch(&self, kind: HistoryKind, before: &Property) -> Property {
+        let after = before.touched(before.record().version).unwrap();
+        self.save(kind, before, after).await.unwrap()
+    }
+
+    async fn codes(&self, filter: PropertyFilter) -> Vec<i32> {
+        let page = PageRequest::default();
+        let listed = self.repository.list(self.workspace_id(), &filter, page);
+        let (found, total) = listed.await.unwrap();
+        assert_eq!(found.len() as u64, total);
+        let codes = found
+            .iter()
+            .map(|stored| stored.property.record().code_number);
+        codes.collect()
+    }
+}
+
+fn everything() -> PropertyFilter {
+    PropertyFilter {
+        text: None,
+        code_number: None,
+        purpose: None,
+        statuses: Status::ALL.to_vec(),
+        category: None,
+        state: None,
+        city: None,
+        district: None,
+        price_from: None,
+        price_to: None,
+        bedrooms_from: None,
+        sort: PropertySort::Updated,
+    }
+}
+
+fn text(value: &str) -> Option<String> {
+    Some(value.to_string())
+}
+
+fn decimal(value: &str) -> Option<Decimal> {
+    Some(value.parse().unwrap())
+}
+
+fn full() -> PropertyData {
+    PropertyData {
+        purpose: Purpose::SaleAndRent,
+        category: Category::Penthouse,
+        manual_title: text("Vista para o parque"),
+        sale_price_cents: Some(90_000_000),
+        accepts_financing: Some(true),
+        accepts_exchange: Some(false),
+        rent_cents: Some(250_000),
+        guarantees: Guarantee::ALL.to_vec(),
+        available_from: Some(date!(2027 - 01 - 10)),
+        condominium_fee_cents: Some(48_000),
+        property_tax_cents: Some(120_000),
+        property_tax_period: Some(TaxPeriod::Yearly),
+        private_area: decimal("82.5"),
+        total_area: decimal("120.25"),
+        bedrooms: Some(3),
+        suites: Some(1),
+        bathrooms: Some(2),
+        parking_spaces: Some(2),
+        floor: Some(12),
+        built_in: Some(2015),
+        furnished: Some(false),
+        condominium_name: text("Condomínio Inventado"),
+        zip_code: text("74000000"),
+        street: text("Rua Inventada"),
+        number: text("10"),
+        complement: text("Fundos"),
+        block: text("B"),
+        unit: text("1201"),
+        reference_points: vec!["Parque".into(), "Escola".into()],
+        description: text("Linha 1\nLinha 2"),
+        private_notes: text("Chave na portaria"),
+        ..flat()
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn every_field_is_stored_changed_and_never_read_by_another_account(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let created = scene.register(full()).await;
+    assert_eq!(*created.data(), full());
+    let id = created.record().id;
+
+    let office = PropertyData {
+        purpose: Purpose::Rent,
+        category: Category::Office,
+        rooms: Some(4),
+        floors: Some(2),
+        private_bathroom: Some(true),
+        sale_price_cents: None,
+        accepts_financing: None,
+        accepts_exchange: None,
+        bedrooms: None,
+        suites: None,
+        ..full()
+    };
+    let changed = scene.update(&created, office.clone()).await;
+    let stored = scene.find(id).await.unwrap();
+    assert_eq!(stored.property, changed);
+    assert_eq!(*stored.property.data(), office);
+    assert!(stored.has_price_history);
+
+    let bia = scene.of_another_account();
+    let page = PageRequest::default();
+    let (theirs, repository) = (bia.workspace_id(), &scene.repository);
+    assert_eq!(bia.find(id).await, None);
+    assert!(bia.codes(everything()).await.is_empty());
+    assert!(repository.list_places(theirs).await.unwrap().is_empty());
+    let prices = repository.list_price_changes(theirs, id, page).await;
+    assert_eq!(prices.unwrap(), (vec![], 0));
+    let history = repository.list_history(theirs, id, page).await;
+    assert_eq!(history.unwrap(), (vec![], 0));
+    let address = PropertyAddress {
+        zip_code: "74000000".into(),
+        number: "10".into(),
+        complement: text("fundos"),
+        block: text("b"),
+        unit: text("1201"),
+    };
+    let same = repository.list_matches(theirs, &address, None).await;
+    assert!(same.unwrap().is_empty());
+    let foreign = Property::restore(crate::enterprise::entities::PropertyRecord {
+        workspace_id: theirs,
+        ..changed.record().clone()
+    });
+    let refused = bia.save(HistoryKind::Removed, &foreign, foreign.touched(2).unwrap());
+    assert!(matches!(refused.await, Err(UseCaseError::Conflict(_))));
+
+    scene.touch(HistoryKind::Removed, &changed).await;
+    assert_eq!(repository.find_removed(theirs, id).await.unwrap(), None);
+    let removed = repository.list_removed(theirs, None, page).await;
+    assert_eq!(removed.unwrap(), (vec![], 0));
+}
+
+#[sqlx::test(migrations = false)]
+async fn codes_follow_in_each_account_and_are_never_used_again(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let (first, second) = tokio::join!(scene.register(flat()), scene.register(flat()));
+    let mut codes = [first.record().code_number, second.record().code_number];
+    codes.sort_unstable();
+    assert_eq!(codes, [1, 2]);
+    scene.touch(HistoryKind::Removed, &second).await;
+    assert_eq!(scene.register(flat()).await.code(), "IM-0003");
+    let bia = scene.of_another_account();
+    assert_eq!(bia.register(flat()).await.code(), "IM-0001");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_repeated_action_at_the_same_time_saves_once(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let action_id = Uuid::now_v7();
+    let register = async || {
+        let property = scene.new_property(flat());
+        let event = scene.event(&property);
+        let saved = scene.repository.register(&property, action_id, event);
+        saved.await.unwrap()
+    };
+    let (first, second) = tokio::join!(register(), register());
+    assert_eq!(first, second);
+    let counts: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM kernel.outbox), (SELECT count(*) FROM properties.history)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(counts, (1, 1));
+    assert_eq!(scene.register(flat()).await.code(), "IM-0002");
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_old_version_or_a_repeated_removal_saves_nothing(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let created = scene.register(flat()).await;
+    let changed = scene.update(&created, full()).await;
+    for (kind, before) in [
+        (HistoryKind::Updated, &created),
+        (HistoryKind::Removed, &created),
+        (HistoryKind::Restored, &changed),
+    ] {
+        let after = before.touched(before.record().version).unwrap();
+        let refused = scene.save(kind, before, after).await;
+        assert!(
+            matches!(refused, Err(UseCaseError::Conflict(_))),
+            "{kind:?}"
+        );
+    }
+    let id = created.record().id;
+    let removed = scene.touch(HistoryKind::Removed, &changed).await;
+    let again = scene.save(HistoryKind::Removed, &removed, removed.touched(3).unwrap());
+    assert!(matches!(again.await, Err(UseCaseError::Conflict(_))));
+    assert_eq!(scene.find(id).await, None);
+
+    let (workspace_id, page) = (scene.workspace_id(), PageRequest::default());
+    for (registered_by, expected) in [
+        (None, 1),
+        (Some(scene.member_id), 1),
+        (Some(Uuid::now_v7()), 0),
+    ] {
+        let listed = scene
+            .repository
+            .list_removed(workspace_id, registered_by, page);
+        let (rows, total) = listed.await.unwrap();
+        assert_eq!((rows.len(), total), (expected, expected as u64));
+        assert!(
+            rows.iter()
+                .all(|row| row.removed_by_member_id == scene.member_id)
+        );
+    }
+    scene.touch(HistoryKind::Restored, &removed).await;
+    assert_eq!(scene.find(id).await.unwrap().property.data(), &full());
+    let lines = scene.repository.list_history(workspace_id, id, page);
+    let (lines, total) = lines.await.unwrap();
+    assert_eq!((lines.len(), total), (6, 6));
+    assert_eq!(lines[0].event, HistoryEvent::Restored);
+    assert_eq!(lines[1].event, HistoryEvent::Removed);
+    assert_eq!(lines[5].event, HistoryEvent::Registered);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_dropped_price_and_a_status_are_kept_in_the_history(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let created = scene.register(full()).await;
+    let id = created.record().id;
+    let rent = PropertyData {
+        purpose: Purpose::Rent,
+        ..full()
+    };
+    let changed = scene.update(&created, rent).await;
+    let rented = changed.with_status(2, Status::Rented).unwrap();
+    scene
+        .save(HistoryKind::StatusChanged, &changed, rented)
+        .await
+        .unwrap();
+
+    let workspace_id = scene.workspace_id();
+    let page = PageRequest::default();
+    let prices = scene.repository.list_price_changes(workspace_id, id, page);
+    let (prices, total) = prices.await.unwrap();
+    let dropped = PriceChange {
+        kind: PriceKind::Sale,
+        from_cents: Some(90_000_000),
+        to_cents: None,
+    };
+    assert_eq!((prices[0].price, total), (dropped, 3));
+    assert!(
+        prices[1..]
+            .iter()
+            .all(|line| line.price.from_cents.is_none())
+    );
+    assert_eq!(prices[0].changed_by_member_id, scene.member_id);
+    let first = PageRequest::new(None, Some(1)).unwrap();
+    let newest = scene.repository.list_history(workspace_id, id, first);
+    let (newest, total) = newest.await.unwrap();
+    assert_eq!((newest.len(), total), (1, 6));
+    let status = HistoryEvent::StatusChanged {
+        from: Status::Available,
+        to: Status::Rented,
+    };
+    assert_eq!(newest[0].event, status);
+}
+
+async fn by_two<T, F>(list: impl Fn(PageRequest) -> F) -> Vec<T>
+where
+    F: Future<Output = Result<(Vec<T>, u64), UseCaseError>>,
+{
+    let mut all = Vec::new();
+    for number in 1.. {
+        let page = PageRequest::new(Some(number), Some(2)).unwrap();
+        let (rows, total) = list(page).await.unwrap();
+        if rows.is_empty() {
+            assert_eq!(all.len() as u64, total);
+            break;
+        }
+        all.extend(rows);
+    }
+    all
+}
+
+#[sqlx::test(migrations = false)]
+async fn pages_neither_repeat_nor_skip_lines_of_the_same_instant(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let (repository, workspace_id) = (&scene.repository, scene.workspace_id());
+    let created = scene.register(full()).await;
+    let id = created.record().id;
+    let repriced = PropertyData {
+        sale_price_cents: Some(80_000_000),
+        rent_cents: Some(240_000),
+        ..full()
+    };
+    scene.update(&created, repriced).await;
+    let price = |line: &PriceChange| (line.kind, line.from_cents, line.to_cents);
+    let (sale, rent) = (PriceKind::Sale, PriceKind::Rent);
+    let expected = [
+        (rent, Some(250_000), Some(240_000)),
+        (sale, Some(90_000_000), Some(80_000_000)),
+        (rent, None, Some(250_000)),
+        (sale, None, Some(90_000_000)),
+    ];
+    let prices = by_two(|page| repository.list_price_changes(workspace_id, id, page)).await;
+    let prices: Vec<_> = prices.iter().map(|line| price(&line.price)).collect();
+    assert_eq!(prices, expected);
+
+    let history = by_two(|page| repository.list_history(workspace_id, id, page)).await;
+    let kinds: Vec<_> = history
+        .iter()
+        .map(|line| match &line.event {
+            HistoryEvent::PriceChanged(line) => Some(price(line)),
+            _ => None,
+        })
+        .collect();
+    let [last_rent, last_sale, first_rent, first_sale] = expected.map(Some);
+    assert_eq!(
+        kinds,
+        [last_rent, last_sale, first_rent, first_sale, None],
+        "a change of price alone has its own lines and no updated one"
+    );
+
+    for _ in 0..4 {
+        let property = scene.register(flat()).await;
+        scene.touch(HistoryKind::Removed, &property).await;
+    }
+    sqlx::query("UPDATE properties.properties SET deleted_at = now() WHERE deleted_at IS NOT NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let removed = by_two(|page| repository.list_removed(workspace_id, None, page)).await;
+    let codes: Vec<_> = removed.iter().map(|row| row.code.as_str()).collect();
+    assert_eq!(codes, ["IM-0005", "IM-0004", "IM-0003", "IM-0002"]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_list_filters_and_sorts_with_empty_values_last(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    for data in [
+        PropertyData {
+            sale_price_cents: Some(300),
+            private_area: decimal("80"),
+            bedrooms: Some(3),
+            condominium_name: text("Edifício Araçá"),
+            ..flat()
+        },
+        PropertyData {
+            purpose: Purpose::SaleAndRent,
+            sale_price_cents: Some(100),
+            rent_cents: Some(900),
+            district: "setor  bueno".into(),
+            ..flat()
+        },
+        PropertyData {
+            purpose: Purpose::Rent,
+            rent_cents: Some(500),
+            private_area: decimal("200"),
+            ..flat()
+        },
+        PropertyData {
+            category: Category::Farm,
+            total_area: decimal("12.5"),
+            city: "Anápolis".into(),
+            district: "Zona Rural".into(),
+            ..flat()
+        },
+    ] {
+        scene.register(data).await;
+    }
+    let sorted = |sort, purpose| PropertyFilter {
+        sort,
+        purpose,
+        ..everything()
+    };
+    let (sale, rent) = (Some(PriceKind::Sale), Some(PriceKind::Rent));
+    let by_text = |value: &str, code_number| PropertyFilter {
+        text: text(value),
+        code_number,
+        ..everything()
+    };
+    let in_city = |city, district| PropertyFilter {
+        state: text("GO"),
+        city: text(city),
+        district,
+        ..everything()
+    };
+    for (filter, expected) in [
+        (everything(), vec![4, 3, 2, 1]),
+        (sorted(PropertySort::PriceAsc, sale), vec![2, 1, 4]),
+        (sorted(PropertySort::PriceDesc, sale), vec![1, 2, 4]),
+        (sorted(PropertySort::PriceAsc, rent), vec![3, 2]),
+        (sorted(PropertySort::AreaAsc, None), vec![1, 3, 4, 2]),
+        (sorted(PropertySort::AreaDesc, None), vec![4, 3, 1, 2]),
+        (by_text("ARACA", None), vec![1]),
+        (by_text("im-000", None), vec![4, 3, 2, 1]),
+        (by_text("im", None), vec![]),
+        (by_text("-", None), vec![]),
+        (by_text("im-3", Some(3)), vec![3]),
+        (by_text("50%", None), vec![]),
+        (in_city("goiania", text("Setor Bueno")), vec![3, 2, 1]),
+        (in_city("Anápolis", None), vec![4]),
+        (
+            PropertyFilter {
+                price_from: Some(100),
+                price_to: Some(299),
+                ..sorted(PropertySort::Updated, sale)
+            },
+            vec![2],
+        ),
+        (
+            PropertyFilter {
+                price_from: Some(600),
+                ..sorted(PropertySort::Updated, rent)
+            },
+            vec![2],
+        ),
+        (
+            PropertyFilter {
+                bedrooms_from: Some(3),
+                ..everything()
+            },
+            vec![1],
+        ),
+        (
+            PropertyFilter {
+                category: Some(Category::Farm),
+                ..everything()
+            },
+            vec![4],
+        ),
+        (
+            PropertyFilter {
+                statuses: vec![Status::Sold],
+                ..everything()
+            },
+            vec![],
+        ),
+    ] {
+        assert_eq!(scene.codes(filter.clone()).await, expected, "{filter:?}");
+    }
+    let places = scene.repository.list_places(scene.workspace_id());
+    let places = places.await.unwrap();
+    let shown: Vec<_> = places
+        .iter()
+        .map(|place| (place.city.as_str(), place.districts.len()))
+        .collect();
+    assert_eq!(shown, [("Anápolis", 1), ("Goiânia", 1)]);
+    let second = PageRequest::new(Some(2), Some(3)).unwrap();
+    let filter = everything();
+    let listed = scene.repository.list(scene.workspace_id(), &filter, second);
+    let (rows, total) = listed.await.unwrap();
+    assert_eq!((rows.len(), total), (1, 4));
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_same_address_ignores_case_accents_and_removed_ones(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let created = scene.register(full()).await;
+    let address = |unit: Option<&str>| PropertyAddress {
+        zip_code: "74000000".into(),
+        number: "10".into(),
+        complement: text(" FUNDOS"),
+        block: text("b"),
+        unit: unit.map(String::from),
+    };
+    let id = created.record().id;
+    let workspace_id = scene.workspace_id();
+    let matches = async |unit, except_id| {
+        let address = address(unit);
+        let found = scene
+            .repository
+            .list_matches(workspace_id, &address, except_id);
+        found.await.unwrap().len()
+    };
+    assert_eq!(matches(Some("1201"), None).await, 1);
+    assert_eq!(matches(Some("1202"), None).await, 0);
+    assert_eq!(matches(None, None).await, 1);
+    assert_eq!(matches(Some("1201"), Some(id)).await, 0);
+    scene.touch(HistoryKind::Removed, &created).await;
+    assert_eq!(matches(Some("1201"), None).await, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_outbox_has_no_address_nor_text_of_the_property(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let created = scene.register(flat()).await;
+    let changes = crate::application::audit::data_changes(created.data(), &full());
+    let event = property_event(&scene.ana, AuditAction::Updated, &created, changes).unwrap();
+    let after = created.changed(1, full(), true, date!(2026 - 12 - 23));
+    let change = PropertyChange {
+        kind: HistoryKind::Updated,
+        before: created,
+        after: after.unwrap(),
+        member_id: scene.member_id,
+        audit: event,
+    };
+    scene.repository.save(change).await.unwrap();
+    let recorded: serde_json::Value =
+        sqlx::query_scalar("SELECT payload->'changes' FROM kernel.outbox ORDER BY id DESC LIMIT 1")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let changed = json!({ "changed": true });
+    assert_eq!(
+        recorded,
+        json!({
+            "sale_price_cents": [null, 90_000_000], "rent_price_cents": [null, 250_000],
+            "purpose_and_title": changed, "prices": changed, "features": changed,
+            "location": changed, "description": changed, "private_notes": changed,
+        })
+    );
+}

@@ -9,6 +9,7 @@ export const urls = {
   phone: "*/api/sign-ups/current/phone",
   codes: "*/api/sign-ups/current/:channel/codes",
   confirm: "*/api/sign-ups/current/:channel/confirm",
+  terms: "*/api/terms",
   me: "*/api/me",
   refresh: "*/api/sessions/refresh",
 };

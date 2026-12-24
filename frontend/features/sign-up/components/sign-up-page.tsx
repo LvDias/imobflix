@@ -4,10 +4,11 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ExternalLink, Info } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { CheckboxRow } from "@/components/shared/checkbox-row";
+import { Delayed } from "@/components/shared/delayed";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
@@ -16,12 +17,15 @@ import { PasswordField } from "@/components/shared/password-field";
 import { passwordError } from "@/components/shared/password-rules";
 import { PhoneField } from "@/components/shared/phone-field";
 import { SubmitButton } from "@/components/shared/submit-button";
+import { SupportContact } from "@/components/shared/support-contact";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
-import { legalVersion, marketingConsentText } from "@/lib/legal";
+import { legalVersion, marketingConsentText, marketingConsentVersion } from "@/lib/legal";
 import { replaceDocument, useCurrentUser } from "@/lib/session";
-import { useCreateSignUp, useCurrentSignUp } from "../api/use-sign-up";
+import { useCreateSignUp, useCurrentSignUp, useSignUpAccess, useTermsInForce } from "../api/use-sign-up";
 import { FreshOnReturn } from "./fresh-on-return";
 import { linkClass } from "./link-class";
 import { phoneSchema } from "./phone-schema";
@@ -60,6 +64,7 @@ export function SignUpPage() {
 function SignUpContent() {
   const { isSuccess, isFetching } = useCurrentUser();
   const creation = useCreateSignUp();
+  const access = useSignUpAccess();
   const inProgress = useCurrentSignUp().isSuccess && (creation.isIdle || creation.isError);
 
   const signedIn = isSuccess && !isFetching && creation.isIdle;
@@ -68,24 +73,60 @@ function SignUpContent() {
     if (signedIn) replaceDocument("/");
   }, [signedIn]);
 
+  const continueNotice = inProgress && (
+    <Alert role="status">
+      <Info aria-hidden />
+      <AlertDescription>
+        <p>Você tem um cadastro em andamento.</p>
+        <Link href="/cadastro/verificacao" className={`inline-flex min-h-11 items-center ${linkClass}`}>
+          Continuar de onde parei
+        </Link>
+      </AlertDescription>
+    </Alert>
+  );
+
+  if (access.isPending) {
+    return (
+      <Delayed>
+        <div aria-busy="true" className="space-y-6">
+          <span className="sr-only">Carregando…</span>
+          <Skeleton className="h-8 w-48" />
+          <Skeleton className="h-11 w-full" />
+          <Skeleton className="h-11 w-full" />
+        </div>
+      </Delayed>
+    );
+  }
+  if (access.data === "closed") {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="O cadastro está fechado no momento"
+          description="Se você recebeu um convite, abra o link do e-mail neste navegador."
+        />
+        {continueNotice}
+        <div className="space-y-3">
+          <p className="text-sm">Já tem cadastro?</p>
+          <Button asChild className="h-11 w-full">
+            <Link href="/entrar">Entrar</Link>
+          </Button>
+          {process.env.NEXT_PUBLIC_SUPPORT_EMAIL && (
+            <p className="text-sm">
+              <SupportContact />
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="space-y-6">
       <PageHeader
         title="Fazer cadastro"
         description="Depois desta etapa, vamos confirmar seu e-mail e seu celular."
       />
-      {inProgress && (
-        <Alert role="status">
-          <Info aria-hidden />
-          <AlertDescription>
-            <p>Você tem um cadastro em andamento.</p>
-            <Link href="/cadastro/verificacao" className={`inline-flex min-h-11 items-center ${linkClass}`}>
-              Continuar de onde parei
-            </Link>
-          </AlertDescription>
-        </Alert>
-      )}
-      <SignUpForm creation={creation} />
+      {continueNotice}
+      <SignUpForm creation={creation} invited={access.data === "invited"} />
       <p className="text-sm">
         Já tem cadastro?{" "}
         <Link href="/entrar" className={`font-semibold ${linkClass}`}>
@@ -96,24 +137,36 @@ function SignUpContent() {
   );
 }
 
-function SignUpForm({ creation }: { creation: ReturnType<typeof useCreateSignUp> }) {
+function SignUpForm({ creation, invited }: { creation: ReturnType<typeof useCreateSignUp>; invited: boolean }) {
   const router = useRouter();
   const interactive = useSyncExternalStore(subscribeNever, () => true, () => false);
   const { mutateAsync, isPending, isSuccess, error } = creation;
-  const { control, formState, handleSubmit, register, setError } = useForm({
+  const terms = useTermsInForce();
+  const termsProblem = useRef<HTMLDivElement>(null);
+  const { control, formState, handleSubmit, register, setError, setFocus } = useForm({
     resolver: zodResolver(schema),
     defaultValues: { ...readSignUpDraft(), password: "", terms: false, marketing_consent: false },
   });
-  const { errors } = formState;
+  const { errors, isSubmitting } = formState;
   const password = useWatch({ control, name: "password" });
   const field = error instanceof ApiError ? formFields.safeParse(error.detail?.field).data : undefined;
 
-  const submit = handleSubmit(async (values) => {
+  const retryTerms = async () => {
+    if ((await terms.refetch()).data === legalVersion.number) setFocus("terms");
+    else termsProblem.current?.focus();
+  };
+
+  const submit = async (values: z.output<typeof schema>) => {
+    const inForce = terms.data ?? (await terms.refetch()).data;
+    if (inForce !== legalVersion.number) {
+      termsProblem.current?.focus();
+      return;
+    }
     try {
       await mutateAsync({
         ...values,
-        terms_version: legalVersion.number,
-        marketing_consent_version: legalVersion.number,
+        terms_version: inForce,
+        marketing_consent_version: marketingConsentVersion,
       });
     } catch (failure) {
       const detail = failure instanceof ApiError ? failure.detail : undefined;
@@ -123,20 +176,24 @@ function SignUpForm({ creation }: { creation: ReturnType<typeof useCreateSignUp>
     }
     saveSignUpDraft({ name: values.name, email: values.email, phone: values.phone });
     router.push("/cadastro/verificacao");
-  });
+  };
 
   return (
-    <form noValidate method="post" onSubmit={submit}>
+    <form noValidate method="post" onSubmit={(event) => void handleSubmit(submit)(event)}>
       <fieldset disabled={!interactive} className="space-y-6">
         {error && !field && (
           <div ref={focusOnMount} tabIndex={-1}>
-            <FormAlert>{failureText(error)}</FormAlert>
+            <FormAlert>{closedText(error) ?? failureText(error)}</FormAlert>
           </div>
         )}
         <FormField label="Nome completo" error={errors.name?.message}>
           {(props) => <Input {...props} {...register("name")} autoComplete="name" className="md:h-11" />}
         </FormField>
-        <FormField label="E-mail" error={errors.email?.message}>
+        <FormField
+          label="E-mail"
+          help={invited ? "Use o e-mail que recebeu o convite." : undefined}
+          error={errors.email?.message}
+        >
           {(props) => (
             <Input
               {...props}
@@ -188,6 +245,27 @@ function SignUpForm({ creation }: { creation: ReturnType<typeof useCreateSignUp>
               Versão {legalVersion.number}, de {legalVersion.date}.
             </p>
           </div>
+          <div ref={termsProblem} tabIndex={-1}>
+            {terms.data === undefined && terms.errorUpdateCount > 0 && (
+              <FormAlert>
+                <p>Não foi possível conferir a versão dos termos. O que você digitou continua aqui.</p>
+                <Button
+                  variant="outline"
+                  type="button"
+                  className="mt-2 h-11 text-foreground aria-disabled:opacity-50 md:h-9"
+                  aria-disabled={terms.isFetching}
+                  onClick={terms.isFetching ? undefined : retryTerms}
+                >
+                  {terms.isFetching ? "Tentando…" : "Tentar novamente"}
+                </Button>
+              </FormAlert>
+            )}
+            {terms.data !== undefined && terms.data !== legalVersion.number && (
+              <FormAlert>
+                Os termos mudaram. Recarregue a página, leia de novo e aceite. Você vai precisar preencher de novo.
+              </FormAlert>
+            )}
+          </div>
         </div>
         <Controller
           control={control}
@@ -203,12 +281,16 @@ function SignUpForm({ creation }: { creation: ReturnType<typeof useCreateSignUp>
             />
           )}
         />
-        <SubmitButton pending={isPending || isSuccess} pendingLabel="Enviando…">
+        <SubmitButton pending={isSubmitting || isPending || isSuccess} pendingLabel="Enviando…">
           Continuar
         </SubmitButton>
       </fieldset>
     </form>
   );
+}
+
+function closedText(error: Error) {
+  return error instanceof ApiError && error.detail?.code === "sign_up_closed" ? error.detail.message : undefined;
 }
 
 function LegalLink({ href, label }: { href: string; label: string }) {

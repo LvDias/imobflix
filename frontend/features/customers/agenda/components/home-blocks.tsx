@@ -1,24 +1,31 @@
 "use client";
 
-import { Hourglass, UserRoundPlus } from "lucide-react";
+import { Hourglass, TriangleAlert } from "lucide-react";
 import Link from "next/link";
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import { businessDate } from "@/components/shared/business-date";
-import { EmptyState } from "@/components/shared/empty-state";
 import { HomeBlock } from "@/components/shared/home-block";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
+import { useErasuresToAnswer } from "@/features/customers/shared/api/use-erasures";
+import { useHasNoContacts } from "@/features/customers/shared/api/use-no-contacts";
 import { useStageNames } from "@/features/customers/shared/api/use-stage-names";
+import { useUnseenNotices } from "@/features/customers/shared/api/use-owner-notices";
+import { useRequestsToAnswer } from "@/features/customers/shared/api/use-ownership-requests";
+import { formatDay, localDateTime } from "@/features/customers/shared/components/dates";
 import { DealLink } from "@/features/customers/shared/components/deal-link";
+import { erasedItem } from "@/features/customers/shared/components/erasure-status";
 import { FollowUpItem } from "@/features/customers/shared/components/follow-up-item";
 import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
+import { NoticeCustomer, noticeMoment, noticeTitle } from "@/features/customers/shared/components/owner-notice";
+import { RequestChange } from "@/features/customers/shared/components/request-change";
 import { useCurrentUser } from "@/lib/session";
 import {
   homeItems,
   useBirthdays,
   useFollowUpsForHome,
-  useHasNoContacts,
   useStoppedDeals,
 } from "../api/use-agenda";
 import { BirthdayItem } from "./birthday-item";
@@ -32,15 +39,156 @@ function BlockLink({ href, children }: { href: string; children: string }) {
   );
 }
 
+// Only when there is something to answer: loading or failing must not push the day's work around.
+export function RequestsBlock() {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const query = useRequestsToAnswer();
+  const total = query.data?.meta.total;
+  if (!query.data || !total) return null;
+  return (
+    <HomeBlock
+      title="Pedidos para responder"
+      count={total}
+      empty=""
+      query={query}
+      headingRef={headingRef}
+      action={<BlockLink href="/clientes/pedidos">Ver pedidos</BlockLink>}
+    >
+      <ul className="divide-y">
+        {query.data.data.map((request) => (
+          <li key={request.id} className="space-y-1 py-3 text-sm wrap-anywhere">
+            <Link
+              href={`/clientes/${request.contact_id}#atendimento`}
+              className="inline-flex min-h-11 items-center font-semibold text-primary underline md:min-h-0"
+            >
+              {request.contact_name}
+            </Link>
+            <p><RequestChange request={request} /></p>
+            <p className="text-muted-foreground">Pedido em {formatDay(localDateTime(request.created_at).date)}</p>
+          </li>
+        ))}
+      </ul>
+    </HomeBlock>
+  );
+}
+
+// First of the page: a term is running.
+export function ErasuresBlock() {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const query = useErasuresToAnswer();
+  const total = query.data?.meta.total;
+  if (!query.data || !total) return null;
+  const rows = query.data.data
+    .map((request) => ({
+      request,
+      isQuestion: request.waits_for_answer && !request.can_contest,
+      until: (request.can_contest ? request.contest_until : request.attach_until) ?? "",
+    }))
+    // A question waits forever, so it is the one that only ends with an answer: the oldest first.
+    .sort(
+      (a, b) =>
+        Number(b.isQuestion) - Number(a.isQuestion) ||
+        (a.isQuestion
+          ? (a.request.waiting_since ?? "").localeCompare(b.request.waiting_since ?? "")
+          : a.until.localeCompare(b.until)),
+    )
+    .slice(0, 5);
+  return (
+    <HomeBlock
+      title="Pedidos para apagar dados"
+      count={total}
+      empty=""
+      query={query}
+      headingRef={headingRef}
+      action={<BlockLink href="/clientes/apagamentos">Ver pedidos</BlockLink>}
+    >
+      <ul className="divide-y">
+        {rows.map(({ request, isQuestion, until }) => (
+          <li key={request.id} className="space-y-1 py-3 text-sm wrap-anywhere">
+            <p className="font-semibold">Apagar {erasedItem(request)}</p>
+            <p>
+              {request.contact_name && request.is_contact_removed ? (
+                request.contact_name
+              ) : request.contact_name ? (
+                <Link
+                  href={`/clientes/${request.contact_id}`}
+                  className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
+                >
+                  {request.contact_name}
+                </Link>
+              ) : (
+                <span className="text-muted-foreground">Cliente que você não atende mais</span>
+              )}
+            </p>
+            <p>
+              {isQuestion ? (
+                <span className="flex flex-wrap items-center gap-x-2">
+                  <Link
+                    href={request.is_contact_removed ? "/clientes/apagamentos" : `/clientes/${request.contact_id}`}
+                    className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
+                  >
+                    Responder <span className="sr-only">ao pedido para apagar {erasedItem(request)}</span>
+                  </Link>
+                  {request.is_late && (
+                    <StatusBadge status={{ label: "Atrasado", icon: TriangleAlert, tone: "warning" }} />
+                  )}
+                </span>
+              ) : (
+                `${request.can_contest ? "Contestar" : "Anexar"} até ${formatDay(until)}`
+              )}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </HomeBlock>
+  );
+}
+
+export function NoticesBlock() {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const query = useUnseenNotices();
+  const total = query.data?.meta.total;
+  if (!query.data || !total) return null;
+  return (
+    <HomeBlock
+      title="Avisos novos"
+      count={total}
+      empty=""
+      query={query}
+      headingRef={headingRef}
+      action={<BlockLink href="/clientes/avisos">Ver avisos</BlockLink>}
+    >
+      <ul className="divide-y">
+        {query.data.data.map((notice) => (
+          <li key={notice.id} className="space-y-1 py-3 text-sm wrap-anywhere">
+            <p className="font-semibold">{noticeTitle(notice)}</p>
+            <p><NoticeCustomer notice={notice} /></p>
+            <p className="text-muted-foreground">{noticeMoment(notice)}</p>
+          </li>
+        ))}
+      </ul>
+    </HomeBlock>
+  );
+}
+
+// Without a customer there is no routine to talk about: an empty block gives its place to FirstCustomer, and says nothing
+// until that is known.
+function useRoutine(total: number | undefined) {
+  const { data: noContacts, isPending } = useHasNoContacts(true);
+  return { count: total === 0 && isPending ? undefined : total, hidden: Boolean(noContacts) && !total };
+}
+
 export function TodayBlock() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useFollowUpsForHome();
   const source = useFollowUpSource();
+  const { count, hidden } = useRoutine(query.data?.meta.total);
+  if (hidden) return null;
   return (
     <FollowUpProvider source={source}>
       <HomeBlock
         title="Para hoje"
-        count={query.data?.meta.total}
+        count={count}
         empty="Tudo em dia. Nada para hoje."
         query={query}
         headingRef={headingRef}
@@ -61,10 +209,12 @@ export function StoppedDealsBlock() {
   const listRef = useRef<HTMLUListElement>(null);
   const deals = useStoppedDeals();
   const stages = useStageNames();
+  const { count, hidden } = useRoutine(stages.data && deals.data?.total);
+  if (hidden) return null;
   return (
     <HomeBlock
       title="Negócios parados"
-      count={stages.data && deals.data?.total}
+      count={count}
       empty="Nenhum negócio parado."
       query={{
         isLoadingError: deals.isLoadingError || stages.isLoadingError,
@@ -104,10 +254,12 @@ export function BirthdaysBlock() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useBirthdays();
   const today = query.data?.filter(({ birthday_on }) => birthday_on === businessDate());
+  const { count, hidden } = useRoutine(today?.length);
+  if (hidden) return null;
   return (
     <HomeBlock
       title="Aniversários de hoje"
-      count={today?.length}
+      count={count}
       empty="Ninguém faz aniversário hoje."
       query={query}
       headingRef={headingRef}
@@ -122,22 +274,33 @@ export function BirthdaysBlock() {
   );
 }
 
-export function FirstCustomer() {
+export function FirstCustomer({ children }: { children?: React.ReactNode }) {
+  const id = useId();
   const { data: user } = useCurrentUser();
-  const { data: noContacts } = useHasNoContacts(Boolean(user?.workspace?.permissions.includes("customer:read")));
+  const can = (permission: string) => Boolean(user?.workspace?.permissions.includes(permission));
+  const { data: noContacts } = useHasNoContacts(can("customer:read"));
   if (!noContacts) return null;
+  const canRegister = can("customer:write");
   return (
-    <Card className="p-4">
-      <EmptyState
-        icon={UserRoundPlus}
-        title="Comece pelo primeiro cliente"
-        description="Com nome e WhatsApp ele já entra no quadro."
-        action={
-          <Button asChild className="h-11 md:h-9">
-            <Link href="/negocios">Novo negócio</Link>
+    <section aria-labelledby={id}>
+      <Card className="gap-4 p-4">
+        <div className="space-y-1">
+          <h2 id={id} className="text-base font-semibold">
+            {canRegister ? "Comece pelo primeiro cliente" : "Nenhum cliente ainda"}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {canRegister
+              ? "Com nome e WhatsApp ele já entra no quadro."
+              : "Os clientes desta conta aparecem aqui."}
+          </p>
+        </div>
+        {canRegister && (
+          <Button asChild className="h-11 md:self-start">
+            <Link href="/negocios?novo=1">Novo negócio</Link>
           </Button>
-        }
-      />
-    </Card>
+        )}
+        <div className="border-t pt-2 empty:hidden">{children}</div>
+      </Card>
+    </section>
   );
 }

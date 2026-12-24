@@ -2,6 +2,187 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-23 — Chat with Claude: how long the spend keeps the login
+
+**Decided by Luan; the legal reading still confirms the period:**
+
+- **The login of the person leaves the record of spend 12 months after the month closes; the amounts stay.** Why: the login is only there for the ceiling of each person across accounts.
+- **It also leaves when the person deletes their account, never before the month turns.** Why: their ceiling would start again. Deleting an account does not exist yet, so this part is not built.
+
+## 2026-12-23 — Chat with Claude: stored conversations while the server has no chat
+
+**Decided by the Maestro; Luan may revisit:**
+
+- **For now every route of the chat answers 404** without the key, or for an account out of the list, also the ones that list, read and erase conversations. Only one account, with invented data, uses it.
+- **Turning the chat off also turns off the personal book.** Turned on again, it starts off and the owner chooses again. Why: who turns the chat off does not expect it to read their private finance later without being asked.
+- **Listing, reading and erasing their own conversations never needs the acceptance of the text,** also of a new version. Only asking does.
+- **Before the first real account, a person lists, reads and erases their own conversations in both cases.** Why: whoever stored texts must be able to read and erase them at any time, even after the server closes the chat. Every other route keeps the 404.
+
+## 2026-12-23 — Chat with Claude inside Imobflix
+
+Spec: `docs/product/assistant-chat.md`. D1 (help, reading, attachments) is closed; D2 (writing with confirmation) is read again by `security-qa` before its code.
+
+**Answered by Luan, relayed to the Maestro:**
+
+- **The chat sees what the person already sees in the active account,** with CPF, CNPJ, RG and bank data hidden. Attachments are in the first delivery.
+- **One key for everybody, in EasyPanel.** Nothing else is built for now.
+- **Ceilings of USD 50 a month in total and USD 5 per account,** in variables.
+- **Only his account, with invented data, until the legal reading.**
+- **No conversation or file of the chat is erased by date, and conversations stay when a customer is anonymized.** The person erases by hand.
+- **The owner may erase by hand, without reading, the conversations linked to a customer,** also of whoever left the account (criterion 65). Never automatic. Built only before real accounts, and the legal reading still looks at it.
+
+**Assumed by the Maestro; Luan may revisit:**
+
+- **Claude Opus 5.6 in his account,** changed by a variable, until cost and quality are measured.
+- **In the chat, only the owner turns on personal finance, for their own conversations.** For everybody else a personal book never enters it. Changes section 10 of the brief for this channel.
+- **A new version of the text stops the chat for the whole account** until the owner accepts it.
+- **WhatsApp, e-mail, address, birth date, marital status and profession go to Anthropic in the open.** [confirmar] before real accounts.
+
+## 2026-12-23 — Departure of a broker (T6, plan)
+
+No code yet. **Answered by Luan, relayed to the Maestro:**
+
+- **The customers of a broker without an individual account wait for 90 days,** with notices by e-mail.
+- **What goes with the broker** is only what they recorded; the contract stays; a value the agency changed in the 30 days before goes with the value of the broker.
+
+**Assumed by the Maestro; Luan may revisit:**
+
+- **The departure writes in `auth` and `customers` in one transaction,** the only exception to events between modules, and not a precedent (`docs/adr/0003-departure-transaction.md`).
+- **One path for everyone:** each customer who leaves is copied to an encrypted package, and from there to the individual account. Who has no account only stops at the package. The files are copied twice for it.
+- **"Entregue ao corretor" appears at the departure,** or when the hold ends, and not when the copy ends. The original is only erased with the copy checked.
+- **The other deals of a held customer** leave the agency at the departure and arrive together with the customer. The preview tells the broker.
+- **A customer the broker had already removed from the list stays** among the removed. The preview and the departure page say how many they are and that they stay. The broker cannot bring them back, but can record a request of the person concerned (criterion 73).
+- **A name, WhatsApp or e-mail the agency changed in the last 30 days** goes with the value of the broker, with a warning, like the other data. The three get a data fact and a kept value, as in criterion 76, because a notice does not say who wrote the previous value.
+  - These three always go. The fact only decides which value goes; without a fact, the current one goes.
+  - Emptying the e-mail stays allowed, and keeps the value of the broker.
+  - The three do not become an item of an erasure request.
+  - The kept value is in the export for the person concerned, and goes with the anonymization, like the others.
+- **The terms are in one place each,** easy to change.
+- **After 90 days without an account** the documents, the other protected data and the files are erased from the package, in every form; the name, the contacts and the history go on waiting. It is built turned off, with a key of its own, until the legal review [confirmar].
+  - The term does not run for who already owns an individual account.
+  - It waits for the e-mail of 7 days before to be accepted by the provider, up to day 120. That limit does not run while the sending fails for everyone. The date is also shown on the departure page and on entering Imobflix.
+  - The key only turns on together with the one that erases the original (criterion 74), or the documents would stay hidden in the agency.
+  - Turning it on erases nothing at once. The backups keep the documents until they expire.
+
+From the security review:
+
+- **After the departure, a customer the broker had removed is exported only for a registered request of the person concerned,** with the reason, the current password and the written request attached, because nobody is left to contest it. It counts in the limits, is audited, and the broker is told at once. [confirmar] the document (art. 18, § 3). Anonymizing it is direct, within the 5 years of closed deals. With the broker active nothing changes.
+- **Erasing the original depends only on the checked package,** never on the arrival: the date would show who has no account.
+- **During a hold the protections of criterion 36 stay,** although the membership has ended. A new request to change who brought the customer is refused, because nobody in the account can answer it.
+
+- **The customers the broker had removed get the clock of criterion 74,** built turned off, with a configuration key of its own. Nothing is erased by a term without Luan's OK, and he has not been asked about this case yet. Until then they stay in the agency.
+
+**Open for Luan:** holding a deal for up to 90 days, with the commission; the term of the customers the broker had removed; and whether the name, the contacts and the history of who never creates an account are erased on day 180, as the security review recommends. These and the legal review block turning agencies on, not building.
+
+## 2026-12-23 — Protection of the broker's customer (T5)
+
+**Assumed by the Maestro; Luan may revisit:**
+
+- **The list of `activities.kind` becomes wider** for the requests of T5b: the new list contains the whole old one, no row changes, and the migration gives up quickly if the table is busy.
+- **T5 is merged only after Luan publishes `main` and after T4b.** Until he does, `main` stays at `9bbec37`.
+- **The agency offers a customer only to who already attends them.** Offering to anyone else would show the customer to someone who does not see them.
+- **When a broker passes the customer to the agency and was in charge of them, they stay in charge.**
+- **Without another owner or admin to answer, a request is refused** with "Precisa de outro administrador para responder".
+- **Erasing data at the request of the person is immediate when who asks is who brought the customer,** as today. For a broker's customer, owner and admin open a request with a term.
+- **What a colleague does to the customer also tells the broker,** not only what owner and admin do.
+
+Taken by the developer of the task (T5a); reversible:
+
+- **Closing a deal does not end what holds it.** Reopening it into an open stage does, as taking it out of Documentação.
+- **The proposal that completes a follow-up also holds the deal,** because the person recorded it.
+- **A merge that would make a deal follow a customer of another owner is refused,** like the same change made by hand.
+- **The 30 days are not applied yet.** The rows keep when and by whom each fact ended; T6 reads them on the day of the departure. It must also look at the deal itself: a proposal recorded in a deal already lost creates a live fact, and only a deal in progress is held.
+
+Notices to who brought the customer (T5b, criterion 36), **taken by the developer; the Maestro and Luan may revisit:**
+
+- **What tells:** editing, merging, exporting or changing the person in charge of the customer; editing, moving, closing, losing or reopening a deal of which they are the main customer; and each step of a request. Creating a deal with the customer, reordering inside a column, files, follow-ups, labels and comments do not tell. An export tells and is not in the history.
+- **A deal the broker does not see** is told without its link, title or fields, only with what happened and who did it.
+- **Known limit:** so who brought the customer learns that a deal of theirs exists, and whether it moved, closed or was lost, also when a colleague created it without them. Criterion 36 prevails over 22 and 24, only for their own customer. Accepted by the security review.
+- **A request cancelled because it lost its sense names nobody** in the notice, as in the history: the name would tell the cause.
+- **Known limit:** the line of an edited deal only exists when its main customer was brought by somebody else, so who is only in the deal may deduce that from the history.
+- **The old name, WhatsApp and e-mail** stay in the notice, encrypted, until the customer goes to the agency or is anonymized. Nothing erases them by time yet. **Condition to turn agencies on:** a limit, which depends on the legal review and on Luan, because nothing is erased by time without his yes. Suggested by the security review: 180 days for seen notices, and at most the same for the old value `[confirmar]`.
+- **The history** of the customer says who edited and which fields, never the values nor who became the person in charge.
+- **The e-mail** goes out from 8 a.m., at most one per day, person and account, and names no customer.
+- **A colleague may take the broker out of a deal of the broker's customer,** and the broker is told (36). Found by the security review of the whole version (M5) and **accepted by the Maestro as it is; Luan may revisit.**
+- **In an agency, the CPF or CNPJ of a customer that a broker brought** is only filled in or changed by that broker, the owner or an admin (27). Required before agencies are turned on.
+
+Requests to erase a customer (T5c), **taken by the developer; the Maestro and Luan may revisit:**
+
+- **5 days to contest and 10 to attach are provisional,** two constants in one file, until the legal review and Luan confirm **[confirmar]**.
+- **Nothing is erased before the days to contest end,** even with the written request already attached or the request already contested. Otherwise contesting early would hurry the erasure.
+- **The request keeps the broker of the moment it was made.** If the origin changes, the terms stay with that person.
+- **A "Não" about a closed deal does not undo a closing that an owner or admin already confirmed,** because an erasure has no way back; only reopening the deal ends it (36).
+- **The 5 years of a closed deal also hold one item or one file,** as they hold the whole customer. Decided by the Maestro, until the legal review answers **[confirmar]**.
+- **A request that was contested and then cancelled counts as one that fell:** the next one about that customer needs the written request.
+- **A cancelled request drops its document.** Only an open or applied one keeps it. For how long to keep the one of an applied request depends on the legal review **[confirmar]**.
+- **Attaching after the days to contest takes the current password,** because it erases within the hour. Decided by the Maestro.
+- **Contesting says whether the page showed the document,** and is refused when that changed. Decided by the Maestro.
+- **An open request also stops the broker from removing the customer,** or the record would leave the list while someone waits for the answer. An owner or admin who brought the customer can still erase at once, and the open request ends with it.
+- **The audit of an erasure applied by the routine names who asked,** through the channel `system`.
+- **Who asked is warned 2 days before the term of the written request ends.** Applied or fallen, both sides are told.
+- **Known limit:** the routine erases on the server and tells no open tab. A record that was already open keeps the data on the screen until it is reloaded, as when somebody anonymizes on another computer.
+- **With an unreadable database, the open requests are cancelled** by the system, and have to be made again with a whole new term.
+- **A removed customer is still named to who already saw them,** in the requests to erase and in the notices, while the data is stored: the broker could not contest without knowing for whom. It changes the rule approved before, which hid the name on removal; **accepted by the security review and by the Maestro, 2026-12-23.** Erasing, merging or losing the customer still hides it.
+
+Requests to change who brought a customer (T5b), proposed by the developer and **assumed by the Maestro; Luan may revisit:**
+
+- **The export of a customer brings the requests about them:** destination, state, reason and date, without who asked. The reason may name someone else, so it goes to the legal review **[confirmar]**.
+- **When the main customer of a deal is being changed by someone else at that moment, the change answers 409** instead of waiting, which could deadlock with a merge.
+- **A customer that goes to a broker by request is not marked for review again,** because both sides agreed.
+- **Every owner and admin reads the reason of a request,** not only who asked.
+- **Known limit:** a request made by the agency that is cancelled with nobody named, while the customer is still there, lets the broker deduce that the document is repeated in a customer they do not see. Any refusal without an author would say the same. Accepted by the security review: the broker cannot provoke it, and learns only that another record has a CPF they already have.
+- **For T6:** the departure of a broker cancels the open requests in which they are one of the sides, and accepting checks again that the broker is still active. The screen needs a state for a member who is no longer in the list: today the question before accepting keeps loading forever. `owner_notices` enters the departure: decide whether the old value goes with the broker, and leave none readable in the account after the 30 days of its copy.
+
+## 2026-12-23 — Referral and reviews
+
+Assumed by Maestro, Luan may revisit. The spec is `docs/product/referral-and-reviews.md`.
+
+- **Two small starts:** "Indicado por" on the customer and on the property, and a private review by the customer after a closed deal. No amount, no payment and nothing public.
+- **Who referred is a customer record,** so that protecting, exporting and erasing work as they already do.
+- **A review taken by link is never published,** because the link does not prove who answered.
+
+## 2026-12-23 — A switch for new sign-ups
+
+Asked by the Maestro; Luan may revisit:
+
+- **`SIGN_UP_OPEN`** closes new sign-ups with `false`. Without it, they are open. Closed, a sign-up needs an invitation opened in the same browser.
+
+Taken by the developer of the task; reversible:
+
+- **The sign-up uses the e-mail that received the invitation,** or one link would open the sign-up to anyone. Another e-mail is 422 on `email`.
+- **The refusal comes before any look at the logins,** so it is the same for an e-mail with a login and one without.
+- **Only the creation of a login is closed.** Whoever signs up by invitation may still create an account of their own instead of accepting it.
+
+## 2026-12-23 — Review of every screen
+
+Assumed by Maestro, Luan may revisit. The texts are in the files of `docs/product/screens`.
+
+- **The first use leads somewhere.** After creating the account the person goes to Início, which leads to the first customer (#148), and not to the profile. The profile stays in Configurações. #114 still has the old way and follows this one when it is merged. With no customer, Início shows only the first step, with book and profile as smaller invitations. "Cadastrar novo cliente" is always there in the search of a new deal.
+- **What cannot be undone says so,** before the confirmation, and so does what would be refused. The verbs stay: "Excluir" in Financeiro, "Remover" in customers.
+- **On the phone, a page that is not ready never takes a direct place.** Financeiro is the fourth button until Imóveis is turned on.
+- **Agenda is in the menu:** after Negócios in the side bar, inside "Mais" on the phone. It is used every day and had no marked item.
+- **"Avisos" of Financeiro becomes "Cobranças"** in the menu, the title and the links. The address stays `/financeiro/avisos`, because e-mails already sent point to it.
+- **A failure of the server is not blamed on the connection.** The text about the connection is only for a request without an answer.
+- **One text for trying again: "Tentar novamente"** on every button. Sentences may still say "tente de novo".
+- **Removing people from an agency** waits for T6, and agencies stay off until then.
+
+## 2026-12-23 — New acceptance of the terms, on the server (L2)
+
+Spec: `docs/product/legal-and-own-account.md`. Asked by the Maestro; Luan may revisit:
+
+- **A new version holds only when configured** (`TERMS_VERSIONS`). Without it, nothing changes for anybody.
+- **Every signed-in route is closed to whoever did not accept, except an exact list,** checked by a test over every route.
+- **With a new version pending, each person still lists, reads and erases their own conversations with the chat.** Asking and accepting the text of the chat wait for the terms. It is the rule of criterion 6 of `assistant-chat.md`. Maestro, 2026-12-24.
+- **Accepting carries the version shown;** another is 409. The API only reads and inserts in the table.
+
+Taken by the developer of the task; reversible:
+
+- **A version starts at midnight in São Paulo.** It can be accepted from the announcement, and accepting the last one covers the earlier ones.
+- **Withdrawing the marketing consent stays open; granting it does not.**
+- **A version that only tells is marked in the configuration** (`1.1@2027-06-01:notice`). Its notice shows from its date until the person dismisses it, on any device, and only while there is nothing to accept. Dismissing accepts nothing and is kept apart from the acceptances. It has no e-mail.
+- **The e-mail goes only for a version that asks for acceptance and has not started,** once to each person with a confirmed e-mail and phone who did not accept it or a later one. One a second, and a refused one is tried again every hour until the date. A version configured on or after its date sends none.
+- **Going back to a backup keeps the acceptances.** `restore-keep.sql` copies `auth.terms_acceptances`, `auth.terms_notices` and `auth.terms_emails` when the restored version has the tables. `backup.md`, which does not run it, saves the acceptances in a file.
+
 ## 2026-12-23 — Notice in the site form (L1)
 
 Spec: `docs/product/legal-and-own-account.md`, L1. Found in the review:
@@ -19,20 +200,55 @@ Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:*
 - **P1 is only for individual accounts,** and is built in three parts. P1a, without owner and deal, starts now, off by configuration until P1b.
 - **The registry number is protected like a CPF:** with it anyone can get the owner's data at the registry office.
 - **Anonymizing the only owner erases almost everything about the property;** with another owner, the property stays as it is without that person. [confirmar]
+- **Photos have limits of space:** 10 GB per account and a total for the server, because they share the disk with the database. The numbers are configuration.
+- **An authorization has an end date or "Prazo indeterminado",** with the end of the exclusivity apart, and there is one in force per purpose. Only one with an end date gives a notice.
+- **The captor's percentage is of the total fee of the deal,** and the screen says so. How much is with Luan.
+
+## 2026-12-23 — Limits and invitations of who left
+
+Asked by the Maestro; the values were chosen by the developer of the task, and are reversible:
+
+- **Invitations.** Whoever is removed, or gets a role that cannot invite, has the pending invitations they sent in that account cancelled at once. Who stays may invite the person again.
+- **Files a day:** 200 per person and 1.000 per account. Customer files, profile photo and CRECI card count together. The limit of the account must be the larger, so that one colleague does not stop the other.
+- **Every route that takes a file has these limits,** and a test compares `FILE_ROUTES` with the OpenAPI document. The statement import is out, because it has a limit of its own. When T5 is merged, its two routes, `POST /contacts/{id}/erasure-requests` and `POST /erasure-requests/{id}/attachment`, both with `customer:manage`, enter `FILE_ROUTES`.
+- **Files at the same time:** 10 in the whole API, 3 per account and 2 per person, chosen by the Maestro for a small server. Each may take 20 MB of memory, so 200 MB of files at most. The count lives in the process: with two copies of the API, each has its own.
+- **Time to send one file:** 2 minutes, enough for 20 MB at about 1.4 Mbps, a slow mobile connection. After that the place goes to the next one.
+- **Known limit:** the daily limits count files, not space: 200 files of 20 MB are 4 GB a day per person. A limit by space is left for later.
+- **Wrong codes of the second step:** 20 a day, besides 5 in 15 minutes. After that the second step waits until midnight, and the notice by e-mail tells the person to change the password.
+- **Sign-up in progress:** a new password ends it, and signing in opens it again. Cookies from before the deploy end too.
+- **Account name:** only what is a site address is refused: `://`, `www.`, a known ending like `.com` or `.com.br`, or a dot in a word followed by a slash. "S/A", "J.Silva" and "Dr.Ana" are valid.
+
+## 2026-12-23 — Properties, first part (P1a)
+
+Taken by the developer of the task; reversible:
+
+- **`PROPERTIES_ENABLED` is off for any value other than `true`,** and never stops the API from starting. Off, or in an agency, every route answers 404.
+- **`POST /properties` takes an `action_id`:** a double click answers the first property and takes no code. If that property was removed meanwhile, the answer is 404.
+- **A price sent when registering is also a line of the price history,** so who set each price is always known.
+- **A text equal to the automatic title is not a manual title.** It keeps following the fields.
+- **Restoring checks neither the version nor a possible duplicate.** The property comes back with the status it had.
+- **A property without block or unit matches every other at the same postal code, number and complement.** The warning never blocks.
 
 ## 2026-12-23 — Rule of the agency (T4)
 
 **Assumed by the Maestro; Luan may revisit:**
 
 - **T4 goes out in two deliveries.** T4a (the rule, the deadline, the acceptances and the new index) keeps `members_user_key`. T4b drops it, and is merged only after Luan says that `main` was published and which commit is in production.
+- **Both conditions of Luan are met** (2026-12-23, relayed by the Maestro): he published `9bbec372`, whose backend is the one of `158c66e7`, the version of the live switch tests; and he said yes to a person taking part in more than one account, already with agencies turned off.
 - **The new index is `(user_id, workspace_id)`,** not the reverse: the rule is the same, and every request looks up the memberships of a person.
 - **Each acceptance is a row of `auth.rule_acceptances`,** never changed or erased. Accepting a new deadline keeps the proof of the one before.
 - **A new deadline also holds for invitations already sent** and not yet accepted. If it changed after the person opened the page, the acceptance is refused and the page shows the new number.
+- **A person sends at most 40 invitation e-mails a day, across all their accounts,** besides the 20 of each account. With several accounts, the limit per account alone would let one person send hundreds from our domain.
 
 **For whoever writes the legal texts, before agencies are turned on:** the whole text of version 1, whether ticking the box is enough, and what to keep as proof. [confirmar]
 
 Taken by the developer of the task; reversible:
 
+- **The 10 accounts of criterion 78 count agencies only,** closed ones included. The individual account is limited to one by itself.
+- **One 500 without a known cause, accepted by the Maestro.** On 2026-12-23, running the suites of the previous version (`90dc4de`) on the database without `members_user_key`, the test `what_the_broker_brought_is_not_merged_emptied_or_left_by_others` got a 500 once, when registering a customer. The reason was not recorded.
+  - Discarded: a defect that repeats (10 runs alone and 4 whole runs of `auth` and `app` without it); a dependence on the index (no query names it or uses it in `ON CONFLICT`); a pause of the tests under load (a run frozen for 70 seconds passed).
+  - Not proved: a connection cut by the test environment, seen once in another test.
+  - What decides is the live swap with the real image: any 500 in the log of the API stops T4b. Since then a failing test prints the reason of its internal errors.
 - **An agency without a deadline takes nobody in** until the owner sets one. The API never assumes 90.
 - **Any member of an agency reads its rule;** only the owner changes the deadline.
 
@@ -48,13 +264,26 @@ Spec: `docs/product/accounts-and-team.md`.
 - **The customer follows the origin,** marked at registration: whoever the broker brought leaves with the broker; whoever the agency delivered stays. Changing the origin needs both sides to accept.
 - **The broker takes the CPF, RG, address and files** of their own customers when leaving, besides contact and history. Without them the procedure is delayed, which can harm the customer.
 - **The agency's copy is erased after 30 days,** keeping only what a closed deal requires. The erasure starts turned off and is only turned on after T6 passes its review.
+- **A person may take part in more than one account** already with agencies turned off, from T4 on.
+- **The colleague who starts attending a customer sees the whole record,** with CPF and files.
+- **What holds a deal at a departure** is a proposal recorded or the stage Documentação.
+- **5 days to contest an erasure and 10 to attach the written request: provisional.** He does not know and lets them stand; to confirm with the legal review and with him (question 11, still open).
+- **The customers of a broker without an individual account wait 90 days,** with notices by e-mail (question 8, closed). The erasure at the end starts turned off, until the legal review.
+- **Only what the broker recorded goes with them;** birth date, marital status and profession follow the CPF; the contract stays in the agency; if the agency changed one of these data in the 30 days before the departure, the broker's value goes, with a warning (question 9, closed).
+- **Still open with him:** the hold of up to 90 days with a commission that the broker accepts or contests (2 and 7); erasing, 30 days after the departure, the customers the broker had already removed (13); and what happens to name, contact and history after the 90 days of waiting (14).
 
 **Assumed by the Maestro; Luan may revisit** (numbers of the questions at the end of the spec):
 
-- **Deals held at a departure** (1, 2): only those in which the broker recorded a proposal or reached Documentação, for 90 days, a number the owner can set from 1 to 180.
-- **Customers waiting for a broker without an individual account** (8): 90 days, with notices by e-mail. T6 is not turned on before he answers.
-- **What goes with the broker** (9): only what the broker recorded; birth date, marital status and profession follow the same rule; the contract always stays; if the agency changed one of these data in the 30 days before the departure, the broker's value goes, with a warning.
-- **Requests for erasure that involve the broker** (11): 5 days to contest, 10 to attach the written request, 10 for a broker who already left. [confirmar]
+- **Deals held at a departure** (2): for 90 days, a number the owner can set from 1 to 180. What the broker undoes in the 30 days before leaving still counts.
+- **Taking the card out of Documentação ends only the fact of Documentação;** a proposal in the same deal goes on holding it. Perdido, removal and release end all of them (criterion 42).
+- **After the departure, a held deal only stops being held** when it closes, is marked Perdido, is released or reaches the deadline. Moving it between stages ends nothing, and removing it is refused (42, 45, 46).
+- **Closing, losing or releasing a held deal asks for an explicit confirmation** when the customer leaves the agency because of it (45).
+- **The broker's commission is recorded after the departure,** and never delays the cut of access (43).
+- **A deal closed after a request for erasure** only holds it with the confirmation of an owner or admin who is not the broker of the request; closed by one of them, it is born confirmed. Without an answer the request waits, with reminders, and nothing is erased. A "Não" holds for the whole request, and reopening ends the hold (36). [confirmar] The silence of the broker, before or after leaving, does not stop an erasure.
+- **Whoever answers "Não" reads when another deal holds the data anyway,** and until what day: one already confirmed, or one closed before the request, also if it was reopened, from its last closing (36).
+- **A request for erasure still open when the broker leaves** goes on, and the broker answers it on the departure page (72).
+
+- **Requests for erasure that involve the broker** (11): 10 days for a broker who already left, and the same 5 and 10 for a single item. [confirmar]
 - **The sign-ins of an assistant leave the audit of the broker** they work for (12) and go to a record that only the assistant sees.
 - **A broker of an agency sees only their own customers and deals;** owner and admin see all.
 - **"Cadastro repetido" compares only the CPF or CNPJ.** The same WhatsApp counts only in the review of who brought each customer, because families share it.
@@ -316,7 +545,7 @@ All reversible. frontend-dev.
 Taken by the developer of the task; all reversible.
 
 - **Any text that looks like a whole or partly typed CPF or CNPJ stays out of the address,** not only a complete one: nine digits already give the rest away. A mobile number that is also a valid CPF stays out too. The API is not asked about unfinished numbers either, since the text goes in its address; the page asks for the whole number, or for the area code in parentheses when it is a phone.
-- **Known limits of that rule:** eleven digits with a 9 in the third place count as a mobile number even when they are a mistyped CPF, and a name stuck to a number ("Construtora7") counts as an unfinished CNPJ and is not searched.
+- **Known limits of that rule:** eleven digits with a 9 in the third place count as a mobile number even when they are a mistyped CPF, and a name stuck to a number ("Construtora7") counts as an unfinished CNPJ and is not searched. After a name, a CPF is held from the digit after its first point on ("Bia 529.9"): the first three digits, and one typed without points up to eight digits, look like any other number. So does the start of a CNPJ ("Bia 12.345"). "Lote 250.000" is held too, because it is the same as the start of a CPF; "Casa 1.500.000" is not.
 - **The same rule holds in the shared customer search** used by the follow-up form. Asked by the Maestro after a finding of the review.
 - **If the labels of a new customer fail to save,** the customer stays registered and the record opens with a warning. Nothing is sent twice.
 - **A search by document ignores the filters,** because the API takes none there, and the page says so.
@@ -324,6 +553,12 @@ Taken by the developer of the task; all reversible.
 - **A document already in use shows who has it,** with a link that opens in a new tab, so that what was typed is not lost. Only for who can see documents.
 - **"Remover cliente" is in "Dados e privacidade",** the last section, where the actions of W7 will be.
 - **A revealed number is hidden again after any change to the documents.**
+
+## 2026-12-23 — Daily check of advisories, and limits on the logs
+
+- **`cargo deny check advisories` and `pnpm audit --prod` run every day on `main`,** because an advisory can come out in a week without pull requests. Maestro, from the security review. GitHub e-mails the failure to who last changed the schedule. It checks `main`, not the version on the air, and GitHub turns the schedule off after 60 days without activity in the repository.
+- **Each production container keeps at most 100 MB of log.** What has to last is in the audit, not in the logs.
+- **No memory limit yet:** a wrong one takes the database down. It waits for numbers measured on the server.
 
 ## 2026-12-23 — E2E on the real stack in CI
 
@@ -432,6 +667,10 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
   - When the days of a card change, the open invoice runs until the next closing by the new days. It never closes on a date already past.
   - An entry moves at most one invoice away from the one of its date, and can go back. Changing its date or card later forgets the move for good. Changing the days of the card may forget it too, but only while that invoice is still open; the person can move the entry again.
   - The payment date cannot be in the future. A payment already made before the closing can be recorded with its real date, after the closing.
+  - A purchase in installments takes one invoice per part, without skipping any, counted from that of the first part. The dates stay as F8 says. Before, a purchase after the closing day could put two parts in the February invoice and none in the next.
+  - Purchases saved before this are not touched, by migration or by code. Who has two parts in the same invoice moves the later ones, one by one, to the next invoice in the entry. In a paid invoice, the payment has to be undone first.
+  - Known limit: changing the closing day of the card, or the date or card of one part, does not place the parts again, so two may meet in one invoice. They are moved by hand.
+  - Known limit: when the closing day changed after the purchase, a part may fall in an invoice that closes before its date. Closing on the 1st until 14/02 and on the 16th after it, bought on 01/01: the part of 01/03 is in the invoice of 16/02, because the change makes a short invoice and none is skipped.
   - An invoice that closed with nothing in it has no state.
   - Two payments of the same invoice are undone one at a time.
   - The payment settles an entry paired with another book even for who does not open that book: only the side of the card changes.
@@ -527,6 +766,7 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - A loan with installments recorded here is removed only after undoing them: its expenses are changed only at their origin (criterion 24).
 - The number of paid installments may be corrected by hand, but not below the last one recorded here.
 - The day of the first due date stays through shorter months: 31/01, 28/02, 31/03.
+  - A loan registered on the last day of a short month says its day in `due_day`; it is never guessed, because day 28 is as valid as 31. Loans already saved stay as they are: who sees the wrong day edits the loan and chooses it, or types the date again in a long month.
 - In a plan, a debt whose balance passes the largest amount accepted counts as one that never ends, but the others still get their term. The totals are then empty. While it is within that amount it still takes the extra when it comes first.
 - A removed card stays, with its name, in the debt that already used it.
 - Each list has at most 500 active records per book and is not paginated: the plan needs every debt.
@@ -543,6 +783,9 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - A card invoice, more than one bank account in the same file and a file cut in the middle are refused whole.
 - "Já importada" looks at what the bank sent, so it holds after the person edits the entry. After the entry is removed, the line comes back as Nova. When the bank repeats identifier, date and amount, each imported entry explains one line.
 - "Parece repetida" takes the nearest entry first. An entry Aguardando counts, a cancelled one does not.
+- Known limit: taking the nearest first may leave without a pair a line that another arrangement would explain. Lines of the same amount on the 10th and 13th, with entries on the 8th and 11th: the 10th takes the 11th and the 13th comes as Nova. Explaining the most lines and still preferring the nearest needs a matching algorithm; the screen already warns that repeated amounts may be marked wrong.
+- The day of an OFX line is the one written in the file, whatever its time zone. Converting would change the day of files that write midnight GMT only to say the day.
+- `TRNTYPE` of an OFX file is ignored: the sign of `TRNAMT` gives the direction, and the preview shows it. Known limit: a `DEBIT` with a positive amount enters as money received.
 - The entries have the form of payment "Outro", because the statement does not say it in a safe way, and no external reference. Without a description, the line says "Sem descrição"; a long one is cut at 200 characters.
 - Confirming deletes the preview at once. The lines left out need the file again.
 - Each person has at most 30 previews open in a workspace (429 after that), so that they do not fill the database.
@@ -807,3 +1050,8 @@ Accepted recommendations worth naming: no birth date in the broker profile; spec
 - A removed card stays selectable in the debt that already uses it, because the API accepts it.
 - The table of card debts starts at 1280 px, and the two columns of Patrimônio too: with the menu open, neither fits at 1024 px.
 - The balance of a debt cannot be zero, so its help says "Quitou? Exclua a dívida."
+
+### Several accounts screens (T4b). Assumed by Maestro; Luan may revisit
+
+- After creating an account or accepting an invitation, the buttons are "Abrir a conta" and "Ficar na conta atual", not "Ir para {conta}": a name may have 80 characters. The names of both accounts are right above, and describe the buttons to screen readers.
+- "Criar imobiliária" and "Criar conta individual" are only in the list of accounts, not in "Escolha uma conta".

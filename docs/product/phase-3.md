@@ -184,7 +184,7 @@ The book and the period live in the URL (`?livro=`, `?ano=`, `?mes=`).
 
 ### Início
 
-86. The block "Cobranças a vencer" shows up to 5 charges in Avisar or Atrasado, the oldest first, with a link to all. It is absent for who has no `finance:access`, and loads and fails on its own. If Início of Phase 2 is not merged, the block is the only content of the page.
+86. The block "Cobranças a vencer" shows up to 5 charges in Avisar or Atrasado, the oldest first, with a link to the charges of each book. It is absent for who has no `finance:access`, and loads and fails on its own. If Início of Phase 2 is not merged, the block is the only content of the page.
 
 ### Future import (Phase 5)
 

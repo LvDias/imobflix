@@ -121,7 +121,7 @@ impl Client {
         for _ in 0..500 {
             self.notices.handle().await.unwrap();
             notices = self.emails.sent();
-            notices.retain(|message| message.subject == "Sua senha foi alterada");
+            notices.retain(|message| message.subject == "Sua senha do Imobflix foi alterada");
             if notices.len() >= expected {
                 break;
             }

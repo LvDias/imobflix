@@ -70,11 +70,14 @@ Access layout. Opening the link accepts nothing.
 | Not signed in | `h1` "Convite para {conta}". "O convite é para o papel de {papel}. Entre ou faça seu cadastro com o e-mail que recebeu o convite." Buttons "Entrar" and "Fazer cadastro"; both lead back here |
 | Signed in, right e-mail | `h1` "Convite para {conta}", "Você terá o papel de {papel}.", the role's description. For an individual account, also: "Quem tem acesso a clientes nesta conta vê todos eles, inclusive os que você cadastrar. Se você sair, todos continuam na conta." For an agency, the rule to accept: `agency-rule.md`. Buttons "Aceitar convite" and "Agora não" |
 | Signed in, other e-mail | "Este convite foi enviado para outro e-mail. Saia e entre com o e-mail que recebeu o convite." Button "Sair". It does not show which e-mail |
-| Already has a workspace, **only when accepting** | "Você já participa de uma conta. Por enquanto, cada pessoa pode participar de uma só." The inviter is not told |
-| Expired, used, cancelled or invalid | "Este convite não vale mais", "Peça um novo a quem convidou você." One text for all |
+| Already in this account, **only when accepting** | "Você já participa desta conta. Ela aparece na sua lista de contas.", and "Ir para o Início" in place of the buttons. The inviter is not told |
+| Opening the link of an invitation this person has already accepted, while still in the account | `h1` "Você já aceitou este convite", "Você já participa da conta, e ela aparece na sua lista.", button "Ir para o Início" |
+| Another invitation was opened in this browser since the page was read (409 `invitation_changed`) | The page becomes that invitation, with the rule unticked, and nothing is done by itself. Alert under the description of the role, focused: "Nada foi aceito. Você abriu outro convite neste navegador, e esta página agora mostra o da conta {conta}. Para aceitar o anterior, abra o link dele de novo." "Agora não" reads the kept invitation first: when it is another one, "Nada foi recusado." and "Para recusar o anterior", and it is not forgotten |
+| The same, but the other invitation was already accepted, no longer works or is for another e-mail | It is not answered here, and the page speaks of the first: `h1` "Nada foi aceito", "Você abriu outro convite neste navegador. Para aceitar o da conta {conta}, abra o link dele de novo.", "Ir para o Início". After "Agora não": "Nada foi recusado" and "recusar" |
+| Expired, cancelled, used by someone else or invalid | "Este convite não vale mais", "Peça um novo a quem convidou você." One text for all |
 | Loading / error | skeleton / shared error state |
 
-After accepting: a Corretor goes to the profile (as in `workspace-creation.md`); the other roles go to `/`, toast "Agora você participa da conta {conta}."
+After accepting: a Corretor goes to the profile (`/configuracoes/perfil?etapa=identificacao`); the other roles go to `/`, toast "Agora você participa da conta {conta}." Who already had an account keeps it active and gets the result of "Another account" in `workspace-creation.md`, with "Convite aceito", "Você já participa da conta, e ela aparece na sua lista." and "Conta do convite".
 
 ## Keyboard and screen readers
 

@@ -33,6 +33,7 @@ pub struct RegisterInvitationUseCase {
     pub secrets: Arc<dyn Secrets>,
     pub rate_limiter: Arc<RateLimiter>,
     pub emails_per_workspace: RateLimit,
+    pub emails_per_user: RateLimit,
     pub web_url: String,
 }
 
@@ -93,7 +94,10 @@ impl RegisterInvitationUseCase {
         let reservation = self
             .rate_limiter
             .reserve(
-                &[(self.emails_per_workspace, &workspace_id.to_string())],
+                &[
+                    (self.emails_per_workspace, &workspace_id.to_string()),
+                    (self.emails_per_user, &actor.user_id().to_string()),
+                ],
                 now,
             )
             .await?;
@@ -133,6 +137,7 @@ mod tests {
     use shared_kernel::Channel;
 
     use super::*;
+    use crate::application::usecases::invitation::resend::ResendInvitationRequest;
     use crate::test_support::InvitationFixture;
 
     fn request(email: &str, role: &str) -> RegisterInvitationRequest {
@@ -140,6 +145,37 @@ mod tests {
             email: email.into(),
             role: role.into(),
         }
+    }
+
+    #[tokio::test]
+    async fn a_person_sends_forty_invitations_a_day_across_all_accounts() {
+        let fixture = InvitationFixture::new();
+        let owner = fixture.members[0].actor(Channel::Web);
+        let [second, third] = ["11222333000181", "11444777000161"].map(|document| {
+            fixture
+                .add_workspace_of(owner.user_id(), document)
+                .actor(Channel::Web)
+        });
+        let send = async |actor: &Actor, number: usize| {
+            let request = request(&format!("pessoa{number}@example.com"), "broker");
+            fixture.register().handle(actor, request).await
+        };
+        let of_third = send(&third, 0).await.unwrap().data;
+        for number in 1..=20 {
+            send(&owner, number).await.unwrap();
+        }
+        for number in 1..=19 {
+            send(&second, number).await.unwrap();
+        }
+
+        let refused = send(&third, 1).await.unwrap_err();
+        let request = ResendInvitationRequest { id: of_third.id() };
+        let not_resent = fixture.resend().handle(&third, request).await.unwrap_err();
+
+        for error in [refused, not_resent] {
+            assert!(matches!(error, UseCaseError::DailyLimitReached { .. }));
+        }
+        assert_eq!(fixture.email_gateway.sent().len(), 40);
     }
 
     #[tokio::test]

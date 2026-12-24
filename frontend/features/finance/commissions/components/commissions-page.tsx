@@ -129,7 +129,7 @@ function Commissions({ books }: { books: Book[] }) {
                 <EmptyState
                   icon={BadgeDollarSign}
                   title={empty}
-                  description="Quando um negócio for fechado, a comissão aparece aqui."
+                  description="Quando um negócio com honorários for fechado, a comissão aparece aqui em alguns segundos."
                 />
               ) : (
                 <p className="text-sm">{empty}</p>

@@ -312,6 +312,9 @@ describe("the lists", () => {
     lists.to_review = [];
     const client = open();
     expect(await screen.findByText("Nenhuma comissão para revisar")).toBeInTheDocument();
+    expect(
+      screen.getByText("Quando um negócio com honorários for fechado, a comissão aparece aqui em alguns segundos."),
+    ).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Mostrar" }), "Confirmadas");
     expect(await screen.findByText("Nenhuma comissão confirmada.")).toBeInTheDocument();
     server.use(http.get("*/api/finance/commissions", () => refuse(422, "validation")));

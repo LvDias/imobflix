@@ -214,7 +214,9 @@ async fn the_old_email_works_until_the_code_and_receives_the_notice(pool: PgPool
     assert_eq!(client.contacts(&cookies).await.0, "Nova@Example.com");
     assert_eq!(client.sign_in("ana@example.com").await.status, 401);
     assert_eq!(client.sign_in("nova@example.com").await.status, 200);
-    let notice = client.notice("Seu e-mail foi alterado").await;
+    let notice = client
+        .notice("O e-mail do seu acesso ao Imobflix mudou")
+        .await;
     assert_eq!(notice.to, "ana@example.com");
     assert!(!notice.text.to_lowercase().contains("nova@example.com"));
 
@@ -240,7 +242,9 @@ async fn a_phone_change_notifies_the_current_email(pool: PgPool) {
         .await;
     assert_eq!(confirmed.body["data"]["phone"], "+5562900000009");
     assert_eq!(client.contacts(&cookies).await.1, "+5562900000009");
-    let notice = client.notice("Seu celular foi alterado").await;
+    let notice = client
+        .notice("O celular do seu acesso ao Imobflix mudou")
+        .await;
     assert_eq!(notice.to, "ana@example.com");
 }
 
@@ -257,6 +261,7 @@ async fn an_email_with_another_login_behaves_like_a_free_one(pool: PgPool) {
         assert_eq!(message.to, address);
         let has_code = message.text.contains("Seu código");
         assert_eq!(has_code, address == "livre@example.com");
+        assert_eq!(message.text.contains("/entrar\n"), !has_code);
         replies.push(client.resend(&cookies, "email").await);
         let typed = if has_code {
             wrong(&client.email_code())
@@ -414,7 +419,9 @@ async fn simultaneous_requests_neither_reuse_a_code_nor_pass_the_limits(pool: Pg
     let confirmed = confirmations.join_all().await;
     let successes = confirmed.iter().filter(|status| **status == 200).count();
     assert_eq!(successes, 1, "{confirmed:?}");
-    client.notice("Seu e-mail foi alterado").await;
+    client
+        .notice("O e-mail do seu acesso ao Imobflix mudou")
+        .await;
 
     for _ in 0..20 {
         let (client, cookies) = (client.clone(), cookies.clone());
@@ -497,7 +504,9 @@ async fn a_client_that_disconnects_cannot_suppress_the_notice(pool: PgPool) {
     assert!(request.await.unwrap_err().is_cancelled());
     lock.rollback().await.unwrap();
 
-    let notice = client.notice("Seu e-mail foi alterado").await;
+    let notice = client
+        .notice("O e-mail do seu acesso ao Imobflix mudou")
+        .await;
     assert_eq!(notice.to, "ana@example.com");
     assert_eq!(client.contacts(&cookies).await.0, "nova@example.com");
 }

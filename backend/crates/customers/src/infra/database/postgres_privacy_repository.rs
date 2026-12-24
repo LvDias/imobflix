@@ -5,27 +5,29 @@ use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
 use super::contacts::STILL_STORED;
+use super::erasure::{Closings, ONLY_PERSON, erase, last_closing, lock_deals, refuse_open_erasure};
+use super::owner_notices::{self, Notice};
+use super::ownership_requests::{Cancelled, add_history};
 use super::postgres_contact_document_repository::ContactDocumentRow;
 use super::postgres_contact_repository::phone_digits;
 use super::postgres_site_lead_repository::consents;
 use super::scope::{sees_contact, sees_deal, sees_deal_of};
 use super::targets::LIVE;
-use super::{contacts, data_facts, deals, leads};
+use super::{
+    contacts, data_facts, deals, leads, ownership_requests, postgres_erasure_request_repository,
+};
 use crate::application::repositories::traits::{
-    AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, Exported, ExportedActivity,
+    AnonymizeResult, ContactExport, ContactMerge, ErasureAudit, Exported, ExportedActivity,
     ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, PrivacyRepository, RemovedContact,
     SharedDeal,
 };
 use crate::application::scope::Scope;
-use crate::enterprise::entities::{Contact, ContactDocument};
+use crate::enterprise::entities::{Contact, ContactDocument, HistoryChange, OwnerNoticeKind};
 use crate::enterprise::value_objects::retention;
 
-const ONLY_PERSON: &str = "NOT EXISTS (SELECT 1 FROM customers.deal_parties o \
-     JOIN customers.contacts c ON c.workspace_id = o.workspace_id AND c.id = o.contact_id \
-     WHERE o.workspace_id = d.workspace_id AND o.deal_id = d.id AND o.contact_id <> $2 \
-     AND c.anonymized_at IS NULL)";
-
 const HIDDEN_DEAL: &str = "Não dá para unir estes cadastros. Fale com quem administra a conta.";
+
+const NEEDS_A_REQUEST: &str = "Este cliente foi trazido por outra pessoa. Para apagar, abra um pedido: ela tem alguns dias para contestar.";
 
 pub struct PostgresPrivacyRepository {
     pool: PgPool,
@@ -89,23 +91,6 @@ async fn lock_unchanged(
     }
 }
 
-async fn lock_deals(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    contact_id: Uuid,
-) -> Result<Vec<Uuid>, UseCaseError> {
-    Ok(sqlx::query_scalar(
-        "SELECT d.id FROM customers.deals d WHERE d.workspace_id = $1 \
-         AND EXISTS (SELECT 1 FROM customers.deal_parties p \
-         WHERE p.workspace_id = d.workspace_id AND p.deal_id = d.id AND p.contact_id = $2) \
-         ORDER BY d.id FOR UPDATE",
-    )
-    .bind(workspace_id)
-    .bind(contact_id)
-    .fetch_all(conn)
-    .await?)
-}
-
 async fn move_to(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -129,6 +114,12 @@ async fn move_to(
          WHERE workspace_id = $1 AND contact_id = $3",
         "UPDATE customers.contact_documents SET contact_id = $2, updated_at = now() \
          WHERE workspace_id = $1 AND contact_id = $3",
+        "UPDATE customers.ownership_requests SET contact_id = $2 \
+         WHERE workspace_id = $1 AND contact_id = $3",
+        "UPDATE customers.owner_notices SET contact_id = $2 \
+         WHERE workspace_id = $1 AND contact_id = $3",
+        "UPDATE customers.erasure_requests SET contact_id = $2 \
+         WHERE workspace_id = $1 AND contact_id = $3",
         "UPDATE customers.contacts SET merged_into_id = $2 \
          WHERE workspace_id = $1 AND merged_into_id = $3",
     ] {
@@ -136,81 +127,6 @@ async fn move_to(
             .bind(workspace_id)
             .bind(kept)
             .bind(removed)
-            .execute(&mut *conn)
-            .await?;
-    }
-    Ok(())
-}
-
-async fn erase_contact(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    id: Uuid,
-    now: OffsetDateTime,
-) -> Result<(), UseCaseError> {
-    for sql in [
-        "UPDATE customers.contacts SET name = 'Pessoa removida', whatsapp = '', email = NULL, \
-         document_type = NULL, document = NULL, rg = NULL, rg_issuer = NULL, birth_date = NULL, \
-         marital_status = NULL, profession = NULL, zip_code = NULL, street = NULL, \
-         street_number = NULL, complement = NULL, district = NULL, city = NULL, state = NULL, \
-         profiles = '{}', notes = NULL, external_reference = NULL, anonymized_at = $3, \
-         deleted_at = coalesce(deleted_at, $3), updated_at = $3, version = version + 1 \
-         WHERE workspace_id = $1 AND (id = $2 OR merged_into_id = $2)",
-        "UPDATE customers.leads SET campaign = NULL, utm_source = NULL, utm_medium = NULL, \
-         utm_campaign = NULL, utm_term = NULL, utm_content = NULL, property_of_interest = NULL, \
-         down_payment_cents = NULL, desired_installment_cents = NULL, message = NULL, \
-         external_reference = NULL, version = version + 1, updated_at = $3 \
-         WHERE workspace_id = $1 AND contact_id = $2",
-        "UPDATE customers.activities SET body = NULL, version = version + 1, updated_at = $3 \
-         WHERE workspace_id = $1 AND contact_id = $2",
-        "UPDATE customers.follow_ups SET action = '', updated_at = $3, \
-         deleted_at = CASE WHEN completed_at IS NULL THEN coalesce(deleted_at, $3) ELSE deleted_at END \
-         WHERE workspace_id = $1 AND contact_id = $2",
-    ] {
-        sqlx::query(sql)
-            .bind(workspace_id)
-            .bind(id)
-            .bind(now)
-            .execute(&mut *conn)
-            .await?;
-    }
-    for sql in [
-        "UPDATE customers.lead_submissions s SET page_url = NULL FROM customers.leads l \
-         WHERE s.workspace_id = $1 AND l.workspace_id = $1 AND l.id = s.lead_id AND l.contact_id = $2",
-        "DELETE FROM customers.contact_labels WHERE workspace_id = $1 AND contact_id = $2",
-        "DELETE FROM customers.contact_data_facts f USING customers.contacts c \
-         WHERE f.workspace_id = $1 AND c.workspace_id = $1 AND c.id = f.contact_id \
-         AND (c.id = $2 OR c.merged_into_id = $2)",
-    ] {
-        sqlx::query(sql)
-            .bind(workspace_id)
-            .bind(id)
-            .execute(&mut *conn)
-            .await?;
-    }
-    Ok(())
-}
-
-async fn erase_deals(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    ids: &[Uuid],
-    now: OffsetDateTime,
-) -> Result<(), UseCaseError> {
-    for sql in [
-        "UPDATE customers.deals SET description = NULL, contract_url = NULL, \
-         external_reference = NULL, version = version + 1, updated_at = $3 \
-         WHERE workspace_id = $1 AND id = ANY ($2)",
-        "UPDATE customers.deal_checklist_items SET text = '', version = version + 1, \
-         deleted_at = coalesce(deleted_at, $3), updated_at = $3 \
-         WHERE workspace_id = $1 AND deal_id = ANY ($2)",
-        "UPDATE customers.activities SET body = NULL, version = version + 1, updated_at = $3 \
-         WHERE workspace_id = $1 AND deal_id = ANY ($2)",
-    ] {
-        sqlx::query(sql)
-            .bind(workspace_id)
-            .bind(ids)
-            .bind(now)
             .execute(&mut *conn)
             .await?;
     }
@@ -244,6 +160,8 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         let now = clock::now();
         let mut tx = self.pool.begin().await?;
         lock_unchanged(&mut tx, workspace_id, [before, removed]).await?;
+        ownership_requests::refuse_open(&mut tx, workspace_id, [kept_id, removed_id]).await?;
+        refuse_open_erasure(&mut tx, workspace_id, &[kept_id, removed_id], true).await?;
         data_facts::merge(&mut tx, &self.encryption, scope, [before, after, removed]).await?;
         for deal_id in lock_deals(&mut tx, workspace_id, removed_id).await? {
             let Some(deal) =
@@ -260,7 +178,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                     property_title: deal.data().property.title.clone(),
                 });
             };
-            deals::save_merged_parties(
+            let saved = deals::save_merged_parties(
                 &mut tx,
                 &deal,
                 &merged,
@@ -268,7 +186,13 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                 author_id,
                 now,
             )
-            .await?;
+            .await;
+            if matches!(saved, Err(UseCaseError::Refused(_)))
+                && deals::find(&mut tx, scope, deal_id).await?.is_none()
+            {
+                return Err(UseCaseError::Refused(HIDDEN_DEAL.into()));
+            }
+            saved?;
             outbox::publish(&mut tx, &deal_audit(&deal, &merged)?).await?;
         }
         sqlx::query(
@@ -296,6 +220,20 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .await
         .map_err(contacts::document_taken)?;
         move_to(&mut tx, workspace_id, kept_id, removed_id).await?;
+        let notice = Notice {
+            previous: Some((
+                &self.encryption,
+                owner_notices::lost([before, removed], after),
+            )),
+            ..Notice::default()
+        };
+        let kind = OwnerNoticeKind::ContactMerged;
+        if owner_notices::tell_owner(&mut tx, scope, kept_id, kind, notice, now).await? {
+            let change = HistoryChange::ContactMerged {
+                contact_id: kept_id,
+            };
+            add_history(&mut tx, workspace_id, Some(author_id), change).await?;
+        }
         for event in audit(new_assignee)? {
             outbox::publish(&mut tx, &event).await?;
         }
@@ -423,6 +361,20 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .await?;
 
         let export = ContactExport {
+            ownership_requests: ownership_requests::list_of(&mut tx, workspace_id, id).await?,
+            erasure_requests: postgres_erasure_request_repository::list_of(
+                &mut tx,
+                workspace_id,
+                id,
+            )
+            .await?,
+            previous_contacts: owner_notices::list_previous(
+                &mut tx,
+                &self.encryption,
+                workspace_id,
+                id,
+            )
+            .await?,
             kept_values: data_facts::list_kept(&mut tx, &self.encryption, workspace_id, id).await?,
             contact,
             merged_contacts,
@@ -473,6 +425,9 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                 })
                 .collect::<Result<_, UseCaseError>>()?,
         };
+        let kind = OwnerNoticeKind::ContactExported;
+        owner_notices::tell_owner(&mut tx, scope, id, kind, Notice::default(), clock::now())
+            .await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(export)
@@ -501,9 +456,13 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                 .bind(scope.only_member())
                 .fetch_one(&mut *conn)
                 .await?;
-        let removed: Vec<(Uuid, String, Option<String>, OffsetDateTime)> =
+        let removed: Vec<(Uuid, String, Option<String>, OffsetDateTime, bool, bool)> =
             sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "SELECT id, name, nullif(right(whatsapp, 4), ''), deleted_at {filtered} \
+                "SELECT id, name, nullif(right(whatsapp, 4), ''), deleted_at, \
+                 owner_member_id IS NOT NULL AND owner_member_id IS DISTINCT FROM $7, \
+                 EXISTS (SELECT FROM customers.erasure_requests r \
+                 WHERE r.workspace_id = contacts.workspace_id AND r.contact_id = contacts.id \
+                 AND r.target = 'contact' AND r.status = 'open') {filtered} \
                  ORDER BY deleted_at DESC, id DESC LIMIT $5 OFFSET $6"
             )))
             .bind(scope.workspace_id())
@@ -512,20 +471,35 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             .bind(scope.only_member())
             .bind(page.limit())
             .bind(page.offset())
+            .bind(scope.agency_member_id())
             .fetch_all(&mut *conn)
             .await?;
         let removed = removed
             .into_iter()
             .map(
-                |(id, name, whatsapp_last_digits, removed_at)| RemovedContact {
+                |(
                     id,
                     name,
                     whatsapp_last_digits,
                     removed_at,
+                    takes_a_request,
+                    has_open_request,
+                )| RemovedContact {
+                    id,
+                    name,
+                    whatsapp_last_digits,
+                    removed_at,
+                    takes_a_request,
+                    has_open_request,
                 },
             )
             .collect();
         Ok((removed, total.unsigned_abs()))
+    }
+
+    async fn is_brought_by_another(&self, scope: Scope, id: Uuid) -> Result<bool, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        contacts::is_brought_by_another(&mut conn, scope, id).await
     }
 
     async fn list_shared_deals(
@@ -581,25 +555,11 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .await?
         .ok_or(UseCaseError::NotFound("contact"))?;
 
+        if contacts::is_brought_by_another(&mut tx, scope, id).await? {
+            return Err(UseCaseError::Refused(NEEDS_A_REQUEST.into()));
+        }
         let deal_ids = lock_deals(&mut tx, workspace_id, id).await?;
-        let closed_on: Option<Date> = sqlx::query_scalar(
-            "SELECT max(day) FROM ( \
-             SELECT coalesce(d.closed_on, (SELECT max(a.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date \
-             FROM customers.activities a WHERE a.workspace_id = d.workspace_id AND a.deal_id = d.id \
-             AND a.kind = 'deal_closed')) AS day \
-             FROM customers.deals d WHERE d.workspace_id = $1 AND d.id = ANY ($2) \
-             UNION ALL \
-             SELECT (closed.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date FROM customers.activities gone \
-             JOIN customers.activities closed ON closed.workspace_id = gone.workspace_id \
-             AND closed.deal_id = gone.deal_id AND closed.kind = 'deal_closed' \
-             AND closed.occurred_at <= gone.occurred_at \
-             WHERE gone.workspace_id = $1 AND gone.contact_id = $3 AND gone.kind = 'party_removed') AS closings",
-        )
-        .bind(workspace_id)
-        .bind(&deal_ids)
-        .bind(id)
-        .fetch_one(&mut *tx)
-        .await?;
+        let closed_on = last_closing(&mut tx, workspace_id, id, &deal_ids, Closings::Every).await?;
         if let Some(closed_on) = closed_on
             && clock::business_date(now) < retention::may_erase_from(closed_on)
         {
@@ -608,39 +568,12 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         if !same_name {
             return Ok(AnonymizeResult::OtherName);
         }
-
-        let erased_deals: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT d.id FROM customers.deals d \
-             WHERE d.workspace_id = $1 AND d.id = ANY ($3) AND (d.deleted_at IS NOT NULL OR {ONLY_PERSON}) \
-             ORDER BY d.id"
-        )))
-        .bind(workspace_id)
-        .bind(id)
-        .bind(&deal_ids)
-        .fetch_all(&mut *tx)
-        .await?;
-        erase_contact(&mut tx, workspace_id, id, now).await?;
-        erase_deals(&mut tx, workspace_id, &erased_deals, now).await?;
-        let (contact_document_ids, storage_keys) = sqlx::query_as::<_, (Uuid, String)>(
-            "UPDATE customers.contact_documents SET file_name = '', deleted_at = $4, updated_at = $4 \
-             WHERE workspace_id = $1 AND deleted_at IS NULL \
-             AND (contact_id = $2 OR (contact_id IS NULL AND deal_id = ANY ($3))) \
-             RETURNING id, storage_key",
-        )
-        .bind(workspace_id)
-        .bind(id)
-        .bind(&erased_deals)
-        .bind(now)
-        .fetch_all(&mut *tx)
-        .await?
-        .into_iter()
-        .unzip();
-        let erased = Erased {
-            deal_ids: erased_deals,
-            contact_document_ids,
-            storage_keys,
-        };
-        outbox::publish(&mut tx, &audit(&erased)?).await?;
+        let who: Vec<Uuid> = scope.agency_member().iter().map(|who| who.id).collect();
+        let erased = erase(&mut tx, workspace_id, id, &deal_ids, &who, now).await?;
+        let audit = audit(&erased)?;
+        let audit =
+            ownership_requests::cancel_open(&mut tx, scope, id, Cancelled::Any, audit).await?;
+        outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(AnonymizeResult::Anonymized(erased))
     }

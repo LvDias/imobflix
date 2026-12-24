@@ -61,6 +61,8 @@ async fn scene(pool: PgPool) -> Scene {
     let bia = member("Bia Inventada", true);
     let member_id = bia.id;
     let app = crate::infra::http::router(&CustomersContext {
+        managers: Arc::new(crate::infra::database::TheseManagers::default()),
+        passwords: Arc::new(crate::application::ports::fakes::FakePasswordCheck),
         site_form_limits: Default::default(),
         pool: pool.clone(),
         encryption: encryption(),
@@ -94,6 +96,13 @@ async fn scene(pool: PgPool) -> Scene {
         deal,
         pool,
     }
+}
+
+/// As a value of its own in a row or in a JSON: an id or a time may have the same digits inside.
+fn has_number(stored: &str, number: &str) -> bool {
+    ["\"", " ", ","]
+        .iter()
+        .any(|before| stored.contains(&format!("{before}{number}")))
 }
 
 fn agreed(version: i64) -> Value {
@@ -249,8 +258,8 @@ async fn a_deal_closes_locks_reopens_and_closes_again_with_a_new_closing(pool: P
     .fetch_one(&scene.pool)
     .await
     .unwrap();
-    let percentage = ["\"2.6", ": 2.6"].iter().any(|form| stored.contains(form));
-    assert!(!stored.contains("910000") && !percentage, "{stored}");
+    assert!(!has_number(&stored, "910000"), "{stored}");
+    assert!(!has_number(&stored, "2.6"), "{stored}");
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -366,7 +375,8 @@ async fn who_cannot_close_never_learns_the_fee_nor_the_contract(pool: PgPool) {
     .fetch_one(&scene.pool)
     .await
     .unwrap();
-    assert!(!stored.contains("654321") && !stored.contains("contrato-secreto"));
+    assert!(!has_number(&stored, "654321"), "{stored}");
+    assert!(!stored.contains("contrato-secreto"), "{stored}");
 }
 
 #[sqlx::test(migrations = "./migrations")]

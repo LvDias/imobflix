@@ -2,7 +2,8 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { replaceDocument } from "@/lib/session";
+import type { components } from "@/lib/api/schema";
+import { replaceDocument, switchAccount } from "@/lib/session";
 import { server } from "@/test/server";
 import { CreateWorkspacePage } from "./create-workspace-page";
 import { fail, renderPage, signedIn, signedOut } from "./test-support";
@@ -14,6 +15,7 @@ vi.mock("@/lib/api/send", async (original) => ({
 vi.mock("@/lib/session", async (original) => ({
   ...(await original<typeof import("@/lib/session")>()),
   replaceDocument: vi.fn(),
+  switchAccount: vi.fn(),
 }));
 
 const create = (respond: (body: unknown) => Response) =>
@@ -29,7 +31,7 @@ beforeEach(() => server.use(signedIn()));
 afterEach(() => vi.mocked(replaceDocument).mockReset());
 
 describe("CreateWorkspacePage", () => {
-  it("starts with the person's name and CPF, creates the workspace and goes to the profile", async () => {
+  it("starts with the person's name and CPF, creates the workspace and goes to Início", async () => {
     let sent: unknown;
     server.use(create((body) => {
       sent = body;
@@ -42,10 +44,7 @@ describe("CreateWorkspacePage", () => {
     expect(screen.getByLabelText("CPF")).toHaveAccessibleDescription(/^Usamos o documento para identificar o titular/);
     await userEvent.type(screen.getByLabelText("CPF"), "52998224725{Enter}");
     await waitFor(() =>
-      expect(replaceDocument).toHaveBeenCalledWith(
-        "/configuracoes/perfil?etapa=identificacao",
-        "Conta criada. Agora complete seu perfil.",
-      ),
+      expect(replaceDocument).toHaveBeenCalledWith("/", "Conta criada."),
     );
     expect(sent).toEqual({ name: "Ana Exemplo", document_type: "cpf", document: "529.982.247-25" });
     expect(screen.getByRole("button", { name: "Criando…" })).toHaveAttribute("aria-disabled", "true");
@@ -102,7 +101,7 @@ describe("CreateWorkspacePage", () => {
   });
 
   it.each([
-    [fail(500), "Não foi possível concluir. Verifique sua conexão e tente de novo."],
+    [fail(500), "Não foi possível concluir. O problema é nosso, não da sua conexão. Tente de novo em alguns minutos."],
     [
       fail(429, null, "Você atingiu o limite de hoje. Tente de novo amanhã.", "daily_limit_reached", 3600),
       "Você atingiu o limite de hoje. Tente de novo amanhã.",
@@ -116,12 +115,14 @@ describe("CreateWorkspacePage", () => {
     expect(replaceDocument).not.toHaveBeenCalled();
   });
 
-  it("goes to the workspace when the person already takes part in one", async () => {
+  it("goes to the start page when another tab has just created the account", async () => {
     server.use(create(() => fail(409)));
     await openForm();
     await userEvent.type(screen.getByLabelText("CPF"), "52998224725{Enter}");
     await waitFor(() =>
-      expect(replaceDocument).toHaveBeenCalledWith("/", { warning: "Você já participa de uma conta." }),
+      expect(replaceDocument).toHaveBeenCalledWith("/", {
+        warning: "Você já é titular de uma conta individual. Cada pessoa pode ter só uma.",
+      }),
     );
   });
 
@@ -272,4 +273,133 @@ it("asks nothing about the kind with agencies off", async () => {
   await openForm();
   expect(screen.queryByText("Tipo da conta")).not.toBeInTheDocument();
   expect(screen.queryByText("Imobiliária")).not.toBeInTheDocument();
+});
+
+describe("another account", () => {
+  type User = components["schemas"]["CurrentUserDto"];
+  const own = { id: "conta-a", name: "Conta A", kind: "individual", role: "owner" } as const;
+  const agency = { id: "conta-b", name: "Imobiliária B", kind: "agency", role: "owner" } as const;
+  let me: User;
+  let reads: number;
+
+  beforeEach(() => {
+    vi.mocked(switchAccount).mockReset();
+    reads = 0;
+    me = {
+      id: "ana",
+      name: "Ana Exemplo",
+      email: "ana@exemplo.com",
+      phone: "+5511912345678",
+      agency_creation_enabled: true,
+      properties_enabled: false,
+      workspace: { id: own.id, role: "owner", permissions: [] },
+      workspaces: [own],
+    };
+    server.use(
+      http.get("*/api/me", () => {
+        reads += 1;
+        return HttpResponse.json({ data: me });
+      }),
+    );
+  });
+
+  async function createAgency() {
+    renderPage(<CreateWorkspacePage kind="agency" />);
+    await waitFor(() => expect(screen.getByLabelText("Nome da conta")).toBeEnabled());
+    await userEvent.type(screen.getByLabelText("Nome da conta"), agency.name);
+    await userEvent.type(screen.getByLabelText("CNPJ"), "11222333000181{Enter}");
+  }
+
+  it("creates it without asking for the kind, and offers to open it or to stay", async () => {
+    let sent: unknown;
+    server.use(create((body) => {
+      sent = body;
+      me = { ...me, workspaces: [own, agency] };
+      return HttpResponse.json({ data: { id: agency.id, name: agency.name } }, { status: 201 });
+    }));
+    await createAgency();
+    expect(await screen.findByRole("heading", { level: 1, name: "A conta está pronta" })).toHaveFocus();
+    expect(sent).toEqual({
+      name: agency.name,
+      document_type: "cnpj",
+      document: "11.222.333/0001-81",
+      kind: "agency",
+    });
+    await waitFor(() => expect(reads).toBe(2));
+    expect(screen.getByRole("button", { name: "Ficar na conta atual" })).toHaveAccessibleDescription(
+      "Conta A Conta individual · Titular",
+    );
+    const open = screen.getByRole("button", { name: "Abrir a conta" });
+    expect(open).toHaveAccessibleDescription("Imobiliária B Imobiliária · Titular");
+    expect(replaceDocument).not.toHaveBeenCalled();
+    expect(switchAccount).not.toHaveBeenCalled();
+    vi.mocked(switchAccount).mockRejectedValueOnce(new Error("offline"));
+    await userEvent.click(open);
+    expect((await screen.findByText("Não foi possível trocar de conta. Tente de novo.")).closest("[tabindex]")).toHaveFocus();
+    await userEvent.click(open);
+    await waitFor(() => expect(switchAccount).toHaveBeenLastCalledWith(agency.id, undefined));
+    expect(switchAccount).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the form when the person is read again and may no longer create it", async () => {
+    const { unmount } = renderPage(<CreateWorkspacePage kind="agency" />);
+    await waitFor(() => expect(screen.getByLabelText("CNPJ")).toBeEnabled());
+    me = { ...me, agency_creation_enabled: false };
+    server.use(create(() => fail(403, null, "Erro", "agency_unavailable")));
+    await userEvent.type(screen.getByLabelText("Nome da conta"), agency.name);
+    await userEvent.type(screen.getByLabelText("CNPJ"), "11222333000181{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ainda não é possível criar conta de imobiliária.");
+    await waitFor(() => expect(reads).toBeGreaterThan(1));
+    expect(screen.getByLabelText("CNPJ")).toHaveValue("11.222.333/0001-81");
+    expect(replaceDocument).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it("says so when the document is that of the open account", async () => {
+    me = { ...me, workspace: { id: agency.id, role: "owner", permissions: [] }, workspaces: [agency] };
+    server.use(create(() => HttpResponse.json({ data: { id: agency.id, name: agency.name } }, { status: 201 })));
+    await createAgency();
+    expect(await screen.findByRole("heading", { level: 1, name: "Esta conta já é sua" })).toHaveFocus();
+    expect(screen.getByText("Você já está em Imobiliária B.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Abrir a conta" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ir para o Início" }));
+    expect(replaceDocument).toHaveBeenCalledWith("/");
+  });
+
+  it.each([
+    [fail(409, null, "Erro", "conflict"), "Você já é titular de uma conta individual. Cada pessoa pode ter só uma."],
+    [
+      fail(409, null, "Você chegou ao limite de imobiliárias. Fale com o suporte.", "refused"),
+      "Você chegou ao limite de imobiliárias. Fale com o suporte.",
+    ],
+  ])("keeps what was typed when refused (%#)", async (response, message) => {
+    vi.stubEnv("NEXT_PUBLIC_SUPPORT_EMAIL", "suporte@exemplo.com");
+    server.use(create(() => response));
+    await createAgency();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(message);
+    expect(screen.queryAllByRole("link", { name: "suporte" })).toHaveLength(message.endsWith("suporte.") ? 1 : 0);
+    expect(screen.getByLabelText("CNPJ")).toHaveValue("11.222.333/0001-81");
+    expect(replaceDocument).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ["no kind", undefined, {}],
+    ["an individual account for who owns one", "individual", {}],
+    ["an agency while they are off", "agency", { agency_creation_enabled: false }],
+    ["no active account", "agency", { workspace: null }],
+  ] as const)("goes to the start page with %s", async (_, kind, changes) => {
+    me = { ...me, ...changes };
+    renderPage(<CreateWorkspacePage kind={kind} />);
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/"));
+  });
+
+  it("ignores the kind in the address for who has no account", async () => {
+    me = { ...me, workspace: null, workspaces: [], agency_creation_enabled: false };
+    renderPage(<CreateWorkspacePage kind="agency" />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Criar sua conta" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText("CPF")).toBeEnabled());
+    expect(replaceDocument).not.toHaveBeenCalled();
+  });
 });

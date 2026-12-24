@@ -62,13 +62,21 @@ async fn another_workspace_neither_assigns_reviews_restores_nor_lists(pool: PgPo
     let reviewed = repository.review(scope, id, true, audit).await;
     assert_eq!(reviewed.unwrap_err().status(), 404);
     let page = PageRequest::default();
-    assert_eq!(repository.list_reviews(scope, page).await.unwrap().1, 0);
+    assert_eq!(
+        repository.list_reviews(scope, None, page).await.unwrap().1,
+        0
+    );
 
     let (reviews, total) = repository
-        .list_reviews(Scope::from(&own), page)
+        .list_reviews(Scope::from(&own), None, page)
         .await
         .unwrap();
     assert_eq!((reviews[0].contact_id, total), (id, 1));
+    for (owner, expected) in [(reviews[0].owner_member_id, 1), (Uuid::now_v7(), 0)] {
+        let of_owner = repository.list_reviews(Scope::from(&own), Some(owner), page);
+        let (reviews, total) = of_owner.await.unwrap();
+        assert_eq!((reviews.len(), total), (expected, expected as u64));
+    }
     let events: i64 = sqlx::query_scalar("SELECT count(*) FROM kernel.outbox")
         .fetch_one(&pool)
         .await
@@ -92,7 +100,7 @@ async fn only_an_older_customer_of_the_agency_marks_and_the_mark_follows_every_c
     };
     let marks = async || {
         let (reviews, _) = repository
-            .list_reviews(scope, PageRequest::default())
+            .list_reviews(scope, None, PageRequest::default())
             .await
             .unwrap();
         reviews
@@ -164,7 +172,7 @@ async fn the_list_goes_page_by_page_from_the_newest_without_repeating(pool: PgPo
     for (page, length) in [(1, 2), (2, 2), (3, 1)] {
         let page = PageRequest::new(Some(page), Some(2)).unwrap();
         let scope = Scope::everything_in(workspace_id);
-        let (reviews, total) = repository.list_reviews(scope, page).await.unwrap();
+        let (reviews, total) = repository.list_reviews(scope, None, page).await.unwrap();
         assert_eq!((reviews.len(), total), (length, 5));
         listed.extend(reviews.into_iter().map(|review| review.contact_id));
     }

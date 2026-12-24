@@ -29,6 +29,7 @@ const user: components["schemas"]["CurrentUserDto"] = {
   email: "ana@exemplo.com",
   phone: "+5511912345678",
   agency_creation_enabled: false,
+  properties_enabled: false,
   workspace: { id: "0193e0a0-0000-7000-8000-000000000002", role: "owner", permissions: [] },
 };
 const fail = (status: number) => HttpResponse.json({ error: { code: "error", message: "Erro" } }, { status });
@@ -103,6 +104,7 @@ describe("SessionGuard", () => {
   it.each([
     [200, "/convite"],
     [404, "/criar-conta"],
+    [409, "/"],
   ])("without a workspace, GET /opened-invitation %i leads to %s", async (status, path) => {
     server.use(
       me(() => HttpResponse.json({ data: { ...user, workspace: null } })),

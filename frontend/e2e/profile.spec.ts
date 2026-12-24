@@ -61,7 +61,7 @@ for (const width of [360, 1280]) {
       await mockProfile(page, newProfile);
       await page.goto("/configuracoes/perfil");
       await expect(page).toHaveTitle(`Perfil · ${brandName}`);
-      await expect(page.getByText("Faltam 4 itens para publicar imóveis")).toBeVisible();
+      await expect(page.getByText("Faltam 4 itens no seu perfil")).toBeVisible();
       if (width === 360) await page.getByRole("button", { name: "Ver etapas" }).click();
       await expect(page.getByRole("navigation", { name: "Etapas do perfil" })).toBeVisible();
       await expectAccessible(page, width);
@@ -91,7 +91,7 @@ for (const width of [360, 1280]) {
 test("Configurações says what is missing and leads to the profile, step by step, by keyboard", async ({ page }) => {
   const api = await mockProfile(page, newProfile);
   await page.goto("/configuracoes");
-  await page.getByRole("link", { name: /Faltam 4 itens para publicar imóveis\./ }).focus();
+  await page.getByRole("link", { name: /Faltam 4 itens no seu perfil\./ }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Perfil" })).toBeFocused();
   await expect(page).toHaveURL("/configuracoes/perfil?etapa=identificacao");
@@ -171,15 +171,15 @@ test("on the phone, the menu closes and the page is left only after the answer",
   await page.goto("/configuracoes/perfil?etapa=creci");
   await page.getByRole("textbox", { name: "Cargo" }).fill("Gerente");
   await page.getByRole("button", { name: "Mais" }).click();
-  await page.getByRole("link", { name: "Financeiro" }).click();
+  await page.getByRole("link", { name: "Agenda" }).click();
   await expect(page.getByRole("alertdialog", { name: "Sair sem salvar?" })).toBeVisible();
   await page.getByRole("button", { name: "Continuar editando" }).click();
   await expect(page.getByRole("dialog", { name: "Mais opções" })).toBeHidden();
   await expect(stepHeading(page, "Etapa 2 de 6: CRECI")).toBeFocused();
   await page.getByRole("button", { name: "Mais" }).click();
-  await page.getByRole("link", { name: "Financeiro" }).click();
+  await page.getByRole("link", { name: "Agenda" }).click();
   await page.getByRole("button", { name: "Sair sem salvar" }).click();
-  await expect(page).toHaveURL(/\/financeiro(\?|$)/);
+  await expect(page).toHaveURL(/\/agenda(\?|$)/);
   await expect(page.getByRole("dialog")).toBeHidden();
 });
 

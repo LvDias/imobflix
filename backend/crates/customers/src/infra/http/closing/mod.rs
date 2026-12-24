@@ -45,7 +45,12 @@ pub fn router(context: &CustomersContext) -> Router {
         .route("/deals/{id}/lose", post(lose_deal))
         .route("/deals/{id}/reopen", post(reopen_deal))
         .with_state(ClosingState {
-            close: Arc::new(CloseDealUseCase::new(stages.clone(), deals.clone(), query)),
+            close: Arc::new(CloseDealUseCase::new(
+                stages.clone(),
+                deals.clone(),
+                query,
+                context.members.clone(),
+            )),
             lose: Arc::new(LoseDealUseCase::new(stages.clone(), deals.clone())),
             reopen: Arc::new(ReopenDealUseCase::new(stages, deals)),
         })

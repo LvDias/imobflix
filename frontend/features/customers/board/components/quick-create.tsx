@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import type { z } from "zod";
 import { FormField } from "@/components/shared/form-field";
+import { LeaveDialog } from "@/components/shared/leave-dialog";
 import { InternationalPhoneField } from "@/components/shared/international-phone-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -75,13 +76,15 @@ function QuickForm({
 }) {
   const [round, setRound] = useState(0);
   const [failure, setFailure] = useState<Error>();
+  const [asking, setAsking] = useState(false);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
   const form = useForm<z.input<typeof personSchema>>({
     resolver: zodResolver(personSchema),
     defaultValues: { name: "", whatsapp: "", ownership: useOwnershipStart() },
   });
   const { control, formState, register, reset, setFocus } = form;
-  const { errors, isSubmitting } = formState;
+  const { errors, isDirty, isSubmitting } = formState;
 
   useEffect(() => {
     if (round > 0) setFocus("name");
@@ -104,62 +107,78 @@ function QuickForm({
       }
     });
 
+  function cancel() {
+    if (isDirty) setAsking(true);
+    else onClose();
+  }
+
   return (
-    <form
-      noValidate
-      aria-label={`Adicionar negócio em ${stage.name}`}
-      className="space-y-3 rounded-lg border bg-background p-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!isSubmitting) void save()();
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
-        event.preventDefault();
-        onClose();
-      }}
-    >
-      {failure && <SaveFailure error={failure} />}
-      <FormField label="Nome" error={errors.name?.message}>
-        {(field) => (
-          <Input
-            {...field}
-            {...register("name", { onChange: clear })}
-            autoComplete="off"
-            autoFocus
-          />
-        )}
-      </FormField>
-      <Controller
-        control={control}
-        name="whatsapp"
-        render={({ field: { onChange, ...field } }) => (
-          <InternationalPhoneField
-            key={round}
-            {...field}
-            error={errors.whatsapp?.message}
-            onChange={(phone) => {
-              clear();
-              onChange(phone);
-            }}
-          />
-        )}
+    <>
+      <form
+        noValidate
+        aria-label={`Adicionar negócio em ${stage.name}`}
+        className="space-y-3 rounded-lg border bg-background p-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!isSubmitting) void save()();
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          cancel();
+        }}
+      >
+        {failure && <SaveFailure error={failure} />}
+        <FormField label="Nome" error={errors.name?.message}>
+          {(field) => (
+            <Input
+              {...field}
+              {...register("name", { onChange: clear })}
+              autoComplete="off"
+              autoFocus
+            />
+          )}
+        </FormField>
+        <Controller
+          control={control}
+          name="whatsapp"
+          render={({ field: { onChange, ...field } }) => (
+            <InternationalPhoneField
+              key={round}
+              {...field}
+              error={errors.whatsapp?.message}
+              onChange={(phone) => {
+                clear();
+                onChange(phone);
+              }}
+            />
+          )}
+        />
+        <OwnershipField control={control} />
+        <PossibleMatches
+          matches={matches}
+          pending={isSubmitting}
+          onUse={(match) => void save(match)()}
+          onCreateAnyway={() => void save("new")()}
+        />
+        <div className="flex flex-wrap gap-2 *:flex-1">
+          <Button type="submit" className="h-11 aria-disabled:opacity-50 md:h-9" aria-disabled={isSubmitting}>
+            {isSubmitting ? "Adicionando…" : "Adicionar"}
+          </Button>
+          <Button ref={cancelRef} variant="outline" type="button" className="h-11 md:h-9" onClick={cancel}>
+            Cancelar
+          </Button>
+        </div>
+      </form>
+      <LeaveDialog
+        open={asking}
+        onStay={() => setAsking(false)}
+        onLeave={onClose}
+        fallbackFocus={cancelRef}
+        title="Descartar o que você digitou?"
+        description="O que você digitou será perdido."
+        leaveLabel="Descartar"
       />
-      <OwnershipField control={control} />
-      <PossibleMatches
-        matches={matches}
-        pending={isSubmitting}
-        onUse={(match) => void save(match)()}
-        onCreateAnyway={() => void save("new")()}
-      />
-      <div className="flex flex-wrap gap-2 *:flex-1">
-        <Button type="submit" className="h-11 aria-disabled:opacity-50 md:h-9" aria-disabled={isSubmitting}>
-          {isSubmitting ? "Adicionando…" : "Adicionar"}
-        </Button>
-        <Button variant="outline" type="button" className="h-11 md:h-9" onClick={onClose}>
-          Cancelar
-        </Button>
-      </div>
-    </form>
+    </>
   );
 }
