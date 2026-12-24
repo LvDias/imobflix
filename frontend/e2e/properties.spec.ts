@@ -382,6 +382,8 @@ test("photos are sent, and the keyboard changes their order without losing the p
     return route.fulfill({ status: 201, json: { data: added } });
   });
   await open(page, `/imoveis/${id(1)}`, 360);
+  // Until the photos load, there is no telling how many fit, and the button is off.
+  await expect(page.getByRole("img", { name: "Sala" })).toBeAttached();
   const file = (name: string) => ({ name, mimeType: "image/jpeg", buffer: Buffer.from("foto") });
   await page.locator('input[type="file"][multiple]').setInputFiles([file("1.jpg"), file("2.jpg")]);
   await expect(page.getByText("Envio terminado.")).toBeVisible();
