@@ -109,7 +109,7 @@ pub(super) async fn stored(pool: &PgPool) -> String {
         "SELECT string_agg(table_name || md5(query_to_xml(format( \
          'SELECT t::text FROM %I.%I t ORDER BY 1', table_schema, table_name), true, false, '')::text), ',' \
          ORDER BY table_schema, table_name) FROM information_schema.tables \
-         WHERE table_schema IN ('kernel', 'audit', 'auth', 'billing', 'customers', 'finance', 'assistant') \
+         WHERE table_schema IN ('kernel', 'audit', 'auth', 'billing', 'customers', 'finance', 'assistant', 'properties') \
          AND table_type = 'BASE TABLE' AND table_name <> '_sqlx_migrations'",
     )
     .fetch_one(pool)
@@ -280,7 +280,7 @@ async fn an_open_route_is_open_only_for_its_method() {
 #[sqlx::test(migrations = false)]
 async fn without_the_route_lock_no_write_outside_finance_accepts_the_chat(pool: PgPool) {
     let scene = Scene::new(&pool).await;
-    refuses_every_write_outside_finance(&pool, &scene.ana).await;
+    refuses_every_write_outside_finance(&pool, &scene.ana, false).await;
 }
 
 // An individual account is refused in the routes of an agency before anybody looks at the channel.
@@ -296,11 +296,11 @@ async fn without_the_route_lock_no_write_accepts_the_chat_in_an_agency(pool: PgP
         .unwrap();
     for person in [ana, bia] {
         person.sign_in(&web).await;
-        refuses_every_write_outside_finance(&pool, &person).await;
+        refuses_every_write_outside_finance(&pool, &person, true).await;
     }
 }
 
-async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person) {
+async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_agency: bool) {
     let with_a_session = without_the_route_lock_as(pool, person).await;
     let id = Uuid::now_v7();
     let bodies = [
@@ -352,6 +352,11 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person) {
         ("agency-rule", json!({ "hold_days": 90 })),
         ("labels", json!({ "color": "red", "name": "Vip" })),
         (
+            "properties",
+            json!({ "action_id": id, "purpose": "sale", "category": "apartment", "state": "GO",
+                "city": "Goiânia", "district": "Centro", "status": "sold", "version": 1 }),
+        ),
+        (
             "contacts",
             json!({ "name": "Cliente Inventado", "whatsapp": "62900000009", "version": 1 }),
         ),
@@ -386,6 +391,8 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person) {
         let before = stored(pool).await;
         let (chat, expected) = match ONLY_THE_ROUTE_LOCK.contains(&route.as_str()) {
             true => (&without_a_session, 401),
+            // An agency has no properties, whatever the channel.
+            false if is_agency && path.starts_with("/api/properties") => (&with_a_session, 404),
             false => (&with_a_session, 403),
         };
         let (status, answer) = call(chat, "", &method, &with_ids(&path), body).await;

@@ -1,7 +1,7 @@
-REVOKE ALL ON ALL TABLES IN SCHEMA kernel, audit, auth, billing, customers, finance, assistant FROM imobflix_app;
-REVOKE ALL ON SCHEMA kernel, audit, auth, billing, customers, finance, assistant FROM imobflix_app;
+REVOKE ALL ON ALL TABLES IN SCHEMA kernel, audit, auth, billing, customers, finance, assistant, properties FROM imobflix_app;
+REVOKE ALL ON SCHEMA kernel, audit, auth, billing, customers, finance, assistant, properties FROM imobflix_app;
 
-GRANT USAGE ON SCHEMA kernel, audit, auth, billing, customers, finance, assistant TO imobflix_app;
+GRANT USAGE ON SCHEMA kernel, audit, auth, billing, customers, finance, assistant, properties TO imobflix_app;
 
 GRANT SELECT, INSERT, UPDATE (processed_at, attempts, next_attempt_at, last_error, failed_at)
     ON kernel.outbox TO imobflix_app;
@@ -110,3 +110,11 @@ GRANT UPDATE (read_at) ON assistant.conversation_records TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (last_message_at), DELETE ON assistant.conversations TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (charged_micros, input_tokens, cache_write_tokens, cache_read_tokens,
     output_tokens, settled_at, user_id) ON assistant.model_calls TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE ON
+    properties.code_counters,
+    properties.properties
+    TO imobflix_app;
+GRANT SELECT, INSERT ON
+    properties.price_changes,
+    properties.history
+    TO imobflix_app;

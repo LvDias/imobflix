@@ -1,0 +1,474 @@
+mod dto;
+#[cfg(test)]
+mod tests;
+
+use std::sync::Arc;
+
+use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::routing::{get, post, put};
+use axum::{Json, Router};
+use shared_kernel::{Actor, ErrorBody, PageRequest, UseCaseError};
+use utoipa::OpenApi;
+use uuid::Uuid;
+
+use self::dto::{
+    ListPropertiesQuery, PropertyHistoryListResponse, PropertyListResponse,
+    PropertyMatchListResponse, PropertyMatchesBody, PropertyPageQuery, PropertyPlacesResponse,
+    PropertyPriceChangeListResponse, PropertyResponse, RegisterPropertyBody, RemovePropertyQuery,
+    RemovedPropertyListResponse, SetPropertyStatusBody, UpdatePropertyBody,
+};
+use crate::application::usecases::property::PropertyDesk;
+use crate::application::usecases::property::get::{GetPropertyRequest, GetPropertyUseCase};
+use crate::application::usecases::property::list::{ListPropertiesRequest, ListPropertiesUseCase};
+use crate::application::usecases::property::list_history::{
+    ListPropertyHistoryRequest, ListPropertyHistoryUseCase,
+};
+use crate::application::usecases::property::list_matches::ListPropertyMatchesUseCase;
+use crate::application::usecases::property::list_places::ListPlacesUseCase;
+use crate::application::usecases::property::list_price_changes::{
+    ListPriceChangesRequest, ListPriceChangesUseCase,
+};
+use crate::application::usecases::property::list_removed::{
+    ListRemovedPropertiesRequest, ListRemovedPropertiesUseCase,
+};
+use crate::application::usecases::property::register::RegisterPropertyUseCase;
+use crate::application::usecases::property::remove::{
+    RemovePropertyRequest, RemovePropertyUseCase,
+};
+use crate::application::usecases::property::restore::{
+    RestorePropertyRequest, RestorePropertyUseCase,
+};
+use crate::application::usecases::property::set_status::{
+    SetPropertyStatusRequest, SetPropertyStatusUseCase,
+};
+use crate::application::usecases::property::update::{
+    UpdatePropertyRequest, UpdatePropertyUseCase,
+};
+use crate::context::PropertiesContext;
+use crate::infra::database::PostgresPropertyRepository;
+
+#[derive(OpenApi)]
+#[openapi(paths(
+    list_properties,
+    register_property,
+    list_property_places,
+    list_property_matches,
+    list_removed_properties,
+    get_property,
+    update_property,
+    remove_property,
+    set_property_status,
+    list_property_price_changes,
+    list_property_history,
+    restore_property
+))]
+pub struct ApiDoc;
+
+#[derive(Clone)]
+struct PropertyState {
+    list: Arc<ListPropertiesUseCase>,
+    register: Arc<RegisterPropertyUseCase>,
+    list_places: Arc<ListPlacesUseCase>,
+    list_matches: Arc<ListPropertyMatchesUseCase>,
+    list_removed: Arc<ListRemovedPropertiesUseCase>,
+    get: Arc<GetPropertyUseCase>,
+    update: Arc<UpdatePropertyUseCase>,
+    remove: Arc<RemovePropertyUseCase>,
+    set_status: Arc<SetPropertyStatusUseCase>,
+    list_price_changes: Arc<ListPriceChangesUseCase>,
+    list_history: Arc<ListPropertyHistoryUseCase>,
+    restore: Arc<RestorePropertyUseCase>,
+}
+
+pub fn router(context: &PropertiesContext) -> Router {
+    let desk = PropertyDesk::new(
+        Arc::new(PostgresPropertyRepository::new(context.pool.clone())),
+        context.members.clone(),
+    );
+    let state = PropertyState {
+        list: Arc::new(ListPropertiesUseCase::new(desk.clone())),
+        register: Arc::new(RegisterPropertyUseCase::new(desk.clone())),
+        list_places: Arc::new(ListPlacesUseCase::new(desk.clone())),
+        list_matches: Arc::new(ListPropertyMatchesUseCase::new(desk.clone())),
+        list_removed: Arc::new(ListRemovedPropertiesUseCase::new(desk.clone())),
+        get: Arc::new(GetPropertyUseCase::new(desk.clone())),
+        update: Arc::new(UpdatePropertyUseCase::new(desk.clone())),
+        remove: Arc::new(RemovePropertyUseCase::new(desk.clone())),
+        set_status: Arc::new(SetPropertyStatusUseCase::new(desk.clone())),
+        list_price_changes: Arc::new(ListPriceChangesUseCase::new(desk.clone())),
+        list_history: Arc::new(ListPropertyHistoryUseCase::new(desk.clone())),
+        restore: Arc::new(RestorePropertyUseCase::new(desk)),
+    };
+    Router::new()
+        .route("/properties", get(list_properties).post(register_property))
+        .route("/properties/places", get(list_property_places))
+        .route("/properties/matches", post(list_property_matches))
+        .route("/properties/removed", get(list_removed_properties))
+        .route(
+            "/properties/{id}",
+            get(get_property)
+                .patch(update_property)
+                .delete(remove_property),
+        )
+        .route("/properties/{id}/status", put(set_property_status))
+        .route(
+            "/properties/{id}/price-changes",
+            get(list_property_price_changes),
+        )
+        .route("/properties/{id}/history", get(list_property_history))
+        .route("/properties/{id}/restoration", post(restore_property))
+        .with_state(state)
+}
+
+fn property_id(id: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, UseCaseError> {
+    id.map(|Path(id)| id)
+        .map_err(|_| UseCaseError::NotFound("property"))
+}
+
+fn page(
+    query: Result<Query<PropertyPageQuery>, QueryRejection>,
+) -> Result<PageRequest, UseCaseError> {
+    let Query(query) = query?;
+    PageRequest::new(query.page, query.per_page)
+}
+
+#[utoipa::path(
+    get,
+    path = "/properties",
+    tag = "property",
+    operation_id = "listProperties",
+    params(ListPropertiesQuery),
+    responses(
+        (status = 200, description = "By the last change unless sort says otherwise; without price or area, last. Without status: available and reserved. Prices and their order need purpose, city needs state and district needs city", body = PropertyListResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "Properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 422, description = "Invalid query", body = ErrorBody),
+    )
+)]
+async fn list_properties(
+    State(state): State<PropertyState>,
+    actor: Actor,
+    query: Result<Query<ListPropertiesQuery>, QueryRejection>,
+) -> Result<Json<PropertyListResponse>, UseCaseError> {
+    let Query(query) = query?;
+    let request = ListPropertiesRequest {
+        page: PageRequest::new(query.page, query.per_page)?,
+        filter: query.filter(),
+    };
+    let response = state.list.handle(&actor, request).await?;
+    Ok(Json(PropertyListResponse::new(
+        response.data,
+        response.meta,
+    )))
+}
+
+#[utoipa::path(
+    post,
+    path = "/properties",
+    tag = "property",
+    operation_id = "registerProperty",
+    request_body = RegisterPropertyBody,
+    responses(
+        (status = 201, description = "Registered", body = PropertyResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "Properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 422, description = "Invalid field, or one that the category or the purpose does not have", body = ErrorBody),
+    )
+)]
+async fn register_property(
+    State(state): State<PropertyState>,
+    actor: Actor,
+    body: Result<Json<RegisterPropertyBody>, JsonRejection>,
+) -> Result<(StatusCode, Json<PropertyResponse>), UseCaseError> {
+    let Json(body) = body?;
+    let request = body.request()?;
+    let response = state.register.handle(&actor, request).await?;
+    Ok((StatusCode::CREATED, Json(response.data.into())))
+}
+
+#[utoipa::path(
+    get,
+    path = "/properties/places",
+    tag = "property",
+    operation_id = "listPropertyPlaces",
+    responses(
+        (status = 200, description = "States, cities and districts of the properties, in alphabetical order", body = PropertyPlacesResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "Properties are turned off, or the account is an agency", body = ErrorBody),
+    )
+)]
+async fn list_property_places(
+    State(state): State<PropertyState>,
+    actor: Actor,
+) -> Result<Json<PropertyPlacesResponse>, UseCaseError> {
+    let response = state.list_places.handle(&actor).await?;
+    Ok(Json(response.data.into()))
+}
+
+#[utoipa::path(
+    post,
+    path = "/properties/matches",
+    tag = "property",
+    operation_id = "listPropertyMatches",
+    request_body = PropertyMatchesBody,
+    responses(
+        (status = 200, description = "At most 5 properties with the same address; ask before saving the location. Saving is never refused by it", body = PropertyMatchListResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "Properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 422, description = "Invalid field", body = ErrorBody),
+    )
+)]
+async fn list_property_matches(
+    State(state): State<PropertyState>,
+    actor: Actor,
+    body: Result<Json<PropertyMatchesBody>, JsonRejection>,
+) -> Result<Json<PropertyMatchListResponse>, UseCaseError> {
+    let Json(body) = body?;
+    let request = body.into();
+    let response = state.list_matches.handle(&actor, request).await?;
+    Ok(Json(response.data.into()))
+}
+
+#[utoipa::path(
+    get,
+    path = "/properties/removed",
+    tag = "property",
+    operation_id = "listRemovedProperties",
+    params(PropertyPageQuery),
+    responses(
+        (status = 200, description = "The removed ones the person may restore, the latest first", body = RemovedPropertyListResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "Properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 422, description = "Invalid query", body = ErrorBody),
+    )
+)]
+async fn list_removed_properties(
+    State(state): State<PropertyState>,
+    actor: Actor,
+    query: Result<Query<PropertyPageQuery>, QueryRejection>,
+) -> Result<Json<RemovedPropertyListResponse>, UseCaseError> {
+    let request = ListRemovedPropertiesRequest { page: page(query)? };
+    let response = state.list_removed.handle(&actor, request).await?;
+    Ok(Json(RemovedPropertyListResponse::new(
+        response.data,
+        response.meta,
+    )))
+}
+
+#[utoipa::path(
+    get,
+    path = "/properties/{id}",
+    tag = "property",
+    operation_id = "getProperty",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "OK", body = PropertyResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace", body = ErrorBody),
+    )
+)]
+async fn get_property(
+    State(state): State<PropertyState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<Json<PropertyResponse>, UseCaseError> {
+    let id = property_id(id)?;
+    let request = GetPropertyRequest { id };
+    let response = state.get.handle(&actor, request).await?;
+    Ok(Json(response.data.into()))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/properties/{id}",
+    tag = "property",
+    operation_id = "updateProperty",
+    params(("id" = Uuid, Path)),
+    request_body = UpdatePropertyBody,
+    responses(
+        (status = 200, description = "Saved", body = PropertyResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace", body = ErrorBody),
+        (status = 409, description = "Someone else saved it first", body = ErrorBody),
+        (status = 422, description = "Invalid field; on accepts_loss, the change drops data; on purpose, the status has to change first", body = ErrorBody),
+    )
+)]
+async fn update_property(
+    State(state): State<PropertyState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+    body: Result<Json<UpdatePropertyBody>, JsonRejection>,
+) -> Result<Json<PropertyResponse>, UseCaseError> {
+    let id = property_id(id)?;
+    let Json(body) = body?;
+    let request = UpdatePropertyRequest {
+        id,
+        version: body.version,
+        accepts_loss: body.accepts_loss,
+        changes: body.changes()?,
+    };
+    let response = state.update.handle(&actor, request).await?;
+    Ok(Json(response.data.into()))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/properties/{id}",
+    tag = "property",
+    operation_id = "removeProperty",
+    params(("id" = Uuid, Path), RemovePropertyQuery),
+    responses(
+        (status = 204, description = "Removed"),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No permission, or registered by someone else", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace", body = ErrorBody),
+        (status = 409, description = "Someone else saved it first", body = ErrorBody),
+        (status = 422, description = "Without version", body = ErrorBody),
+    )
+)]
+async fn remove_property(
+    State(state): State<PropertyState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+    query: Result<Query<RemovePropertyQuery>, QueryRejection>,
+) -> Result<StatusCode, UseCaseError> {
+    let id = property_id(id)?;
+    let Query(query) = query?;
+    let request = RemovePropertyRequest {
+        id,
+        version: query.version,
+    };
+    state.remove.handle(&actor, request).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    put,
+    path = "/properties/{id}/status",
+    tag = "property",
+    operation_id = "setPropertyStatus",
+    params(("id" = Uuid, Path)),
+    request_body = SetPropertyStatusBody,
+    responses(
+        (status = 200, description = "Saved", body = PropertyResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace", body = ErrorBody),
+        (status = 409, description = "Someone else saved it first", body = ErrorBody),
+        (status = 422, description = "The status does not fit the purpose", body = ErrorBody),
+    )
+)]
+async fn set_property_status(
+    State(state): State<PropertyState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+    body: Result<Json<SetPropertyStatusBody>, JsonRejection>,
+) -> Result<Json<PropertyResponse>, UseCaseError> {
+    let id = property_id(id)?;
+    let Json(body) = body?;
+    let request = SetPropertyStatusRequest {
+        id,
+        version: body.version,
+        status: body.status.into(),
+    };
+    let response = state.set_status.handle(&actor, request).await?;
+    Ok(Json(response.data.into()))
+}
+
+#[utoipa::path(
+    get,
+    path = "/properties/{id}/price-changes",
+    tag = "property",
+    operation_id = "listPropertyPriceChanges",
+    params(("id" = Uuid, Path), PropertyPageQuery),
+    responses(
+        (status = 200, description = "The latest first", body = PropertyPriceChangeListResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace", body = ErrorBody),
+        (status = 422, description = "Invalid query", body = ErrorBody),
+    )
+)]
+async fn list_property_price_changes(
+    State(state): State<PropertyState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+    query: Result<Query<PropertyPageQuery>, QueryRejection>,
+) -> Result<Json<PropertyPriceChangeListResponse>, UseCaseError> {
+    let id = property_id(id)?;
+    let request = ListPriceChangesRequest {
+        id,
+        page: page(query)?,
+    };
+    let response = state.list_price_changes.handle(&actor, request).await?;
+    Ok(Json(PropertyPriceChangeListResponse::new(
+        response.data,
+        response.meta,
+    )))
+}
+
+#[utoipa::path(
+    get,
+    path = "/properties/{id}/history",
+    tag = "property",
+    operation_id = "listPropertyHistory",
+    params(("id" = Uuid, Path), PropertyPageQuery),
+    responses(
+        (status = 200, description = "The latest first", body = PropertyHistoryListResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace", body = ErrorBody),
+        (status = 422, description = "Invalid query", body = ErrorBody),
+    )
+)]
+async fn list_property_history(
+    State(state): State<PropertyState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+    query: Result<Query<PropertyPageQuery>, QueryRejection>,
+) -> Result<Json<PropertyHistoryListResponse>, UseCaseError> {
+    let id = property_id(id)?;
+    let request = ListPropertyHistoryRequest {
+        id,
+        page: page(query)?,
+    };
+    let response = state.list_history.handle(&actor, request).await?;
+    Ok(Json(PropertyHistoryListResponse::new(
+        response.data,
+        response.meta,
+    )))
+}
+
+#[utoipa::path(
+    post,
+    path = "/properties/{id}/restoration",
+    tag = "property",
+    operation_id = "restoreProperty",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "Restored with the status it had", body = PropertyResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace", body = ErrorBody),
+        (status = 409, description = "Someone else restored it first", body = ErrorBody),
+    )
+)]
+async fn restore_property(
+    State(state): State<PropertyState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<Json<PropertyResponse>, UseCaseError> {
+    let id = property_id(id)?;
+    let request = RestorePropertyRequest { id };
+    let response = state.restore.handle(&actor, request).await?;
+    Ok(Json(response.data.into()))
+}

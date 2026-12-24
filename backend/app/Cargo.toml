@@ -16,6 +16,7 @@ auth.workspace = true
 billing.workspace = true
 customers.workspace = true
 finance.workspace = true
+properties.workspace = true
 async-trait.workspace = true
 axum.workspace = true
 serde.workspace = true
