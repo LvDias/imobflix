@@ -70,12 +70,6 @@ options! {
         Contract = "contract",
         Other = "other",
     }
-    FileType {
-        Pdf = "application/pdf",
-        Jpg = "image/jpeg",
-        Png = "image/png",
-        Webp = "image/webp",
-    }
     RecordKind {
         Call = "call",
         Message = "message",
@@ -122,17 +116,6 @@ impl LeadSource {
             ));
         }
         Ok(source)
-    }
-}
-
-impl FileType {
-    pub fn extension(self) -> &'static str {
-        match self {
-            Self::Pdf => "pdf",
-            Self::Jpg => "jpg",
-            Self::Png => "png",
-            Self::Webp => "webp",
-        }
     }
 }
 
