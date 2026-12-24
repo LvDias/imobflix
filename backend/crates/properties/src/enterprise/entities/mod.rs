@@ -1,8 +1,13 @@
+mod authorization;
 mod document;
 mod owners;
 mod photo;
 mod property;
 
+pub use authorization::{
+    Authorization, AuthorizationRecord, Fee, SignedFile, Situation, Standing, Terms, is_replaced,
+    situations, standing,
+};
 pub use document::{Document, DocumentRecord, sent_at};
 pub use owners::OwnersChange;
 pub use photo::{Photo, PhotoPlace, PhotoRecord, placed};

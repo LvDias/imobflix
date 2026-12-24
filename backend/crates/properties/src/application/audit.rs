@@ -1,7 +1,7 @@
 use serde_json::json;
 use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, OutboxEvent, UseCaseError};
 
-use crate::enterprise::entities::{Document, Photo, Property, PropertyData};
+use crate::enterprise::entities::{Authorization, Document, Photo, Property, PropertyData};
 
 pub fn property_event(
     actor: &Actor,
@@ -35,6 +35,22 @@ pub fn document_event(
         .value("kind", record.kind.as_str())
         .value("property_id", json!(record.property_id));
     AuditEntry::new(actor, action, "property_document", record.id, changes)
+        .into_event(actor.workspace_id())
+}
+
+/// Who gave it and what it says stay out: `changed` has only names of fields.
+pub fn authorization_event(
+    actor: &Actor,
+    action: AuditAction,
+    authorization: &Authorization,
+    changed: &[&str],
+) -> Result<OutboxEvent, UseCaseError> {
+    let record = authorization.record();
+    let mut changes = AuditChanges::new().value("property_id", json!(record.property_id));
+    for field in changed {
+        changes = changes.changed(field);
+    }
+    AuditEntry::new(actor, action, "property_authorization", record.id, changes)
         .into_event(actor.workspace_id())
 }
 

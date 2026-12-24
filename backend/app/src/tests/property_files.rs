@@ -4,7 +4,7 @@ use super::property_owners::{AnonymizesMeanwhile, contact, property, set_owners,
 use super::uploads::upload;
 use super::*;
 
-const PDF: &[u8] = b"%PDF-1.7 inventado";
+pub(super) const PDF: &[u8] = b"%PDF-1.7 inventado";
 
 async fn sent(router: &Router, session: &str, property_id: &str) -> String {
     let uri = format!("/api/properties/{property_id}/documents?kind=registry_record");

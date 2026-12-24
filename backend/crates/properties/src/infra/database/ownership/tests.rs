@@ -308,7 +308,8 @@ async fn every_column_was_looked_at_by_the_export_of_an_owner(pool: PgPool) {
 }
 
 /// They have ids, dates, prices, status and names of sections, never a text of a person. The
-/// photos, with their captions, are erased with the property.
+/// photos, with their captions, and the files are erased with the property, and an authorization with
+/// the last person who gave it.
 #[sqlx::test(migrations = false)]
 async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool) {
     migrated(&pool).await;
@@ -324,6 +325,9 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
     assert_eq!(
         tables,
         [
+            "authorization_events: authorization_id fields id kind member_id occurred_at workspace_id",
+            "authorization_signers: authorization_id contact_id workspace_id",
+            "authorizations: action_id anonymized_signers content_type created_at ended_on ends_on exclusive_until fee_cents fee_percentage file_name given_to id is_exclusive property_id purpose registered_by_member_id sent_at size_bytes starts_on storage_key version workspace_id",
             "code_counters: last_number workspace_id",
             "documents: content_type created_at file_name id kind property_id sent_by_member_id size_bytes storage_key workspace_id",
             "history: changed_at changed_by_member_id from_status id kind property_id sections to_status workspace_id",

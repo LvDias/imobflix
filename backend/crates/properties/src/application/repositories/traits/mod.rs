@@ -1,9 +1,13 @@
+mod authorization_repository;
 mod document_repository;
 mod owner_repository;
 mod photo_repository;
 mod property_repository;
 mod registry_number_repository;
 
+pub use authorization_repository::{
+    AuthorizationChange, AuthorizationEvent, AuthorizationRepository, AuthorizationUpdate,
+};
 pub use document_repository::{DocumentRepository, MAX_DOCUMENTS};
 pub use owner_repository::{OwnerRepository, OwnersUpdate};
 pub use photo_repository::{PhotoAlbum, PhotoOrder, PhotoRepository, Recorded, Registered};

@@ -91,7 +91,7 @@ impl PropertyDesk {
             .ok_or(UseCaseError::Forbidden)
     }
 
-    async fn names(&self, workspace_id: Uuid) -> Result<HashMap<Uuid, String>, UseCaseError> {
+    pub async fn names(&self, workspace_id: Uuid) -> Result<HashMap<Uuid, String>, UseCaseError> {
         let members = self.member_directory.list_active(workspace_id).await?;
         let names = members.into_iter().map(|member| (member.id, member.name));
         Ok(names.collect())

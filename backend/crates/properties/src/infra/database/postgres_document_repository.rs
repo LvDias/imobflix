@@ -72,7 +72,7 @@ pub async fn hold_property(
     match is_closed {
         None => Err(UseCaseError::NotFound("property")),
         Some(true) => Err(UseCaseError::Refused(
-            "Este imóvel foi removido ou ficou sem os dados do proprietário e não recebe mais arquivos."
+            "Este imóvel foi removido ou ficou sem os dados do proprietário e não recebe mais arquivos nem autorização."
                 .into(),
         )),
         Some(false) => Ok(()),
@@ -200,7 +200,9 @@ impl DocumentRepository for PostgresDocumentRepository {
 
     async fn keys_in_use(&self, workspace_id: Uuid) -> Result<HashSet<String>, UseCaseError> {
         let keys: Vec<String> = sqlx::query_scalar(
-            "SELECT storage_key FROM properties.documents WHERE workspace_id = $1",
+            "SELECT storage_key FROM properties.documents WHERE workspace_id = $1 UNION ALL \
+             SELECT storage_key FROM properties.authorizations \
+             WHERE workspace_id = $1 AND storage_key IS NOT NULL",
         )
         .bind(workspace_id)
         .fetch_all(&self.pool)

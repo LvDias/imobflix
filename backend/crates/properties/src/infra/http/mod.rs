@@ -1,3 +1,4 @@
+mod authorization;
 mod document;
 mod options;
 mod owner;
@@ -26,6 +27,7 @@ impl OpenApi for ApiDoc {
         let mut doc = property::ApiDoc::openapi();
         doc.merge(photo::ApiDoc::openapi());
         doc.merge(document::ApiDoc::openapi());
+        doc.merge(authorization::ApiDoc::openapi());
         doc.merge(owner::ApiDoc::openapi());
         doc.merge(registry_number::ApiDoc::openapi());
         doc
@@ -45,6 +47,7 @@ pub fn router(context: &PropertiesContext) -> Router {
     let routes = property::router(context, covers.clone())
         .merge(photo::router(photos))
         .merge(document::router(context))
+        .merge(authorization::router(context))
         .merge(owner::router(context, covers))
         .merge(registry_number::router(context));
     routes.layer(middleware::from_fn(hide_from_agencies))

@@ -296,8 +296,17 @@ CALL pg_temp.replace_rows('assistant.conversation_records', 'w.conversation_id I
 -- Every call, also of an account that was lost: the general ceiling adds them all.
 CALL pg_temp.replace_rows('assistant.model_calls');
 
--- Properties: the removed and the anonymized ones as they are now, with their history, what was emptied, and who owns each one. The photos and files of all of them as they are now, because they are not in the backup of the database. A code is never given twice.
+-- Properties: the removed and the anonymized ones as they are now, with their history, what was emptied, and who owns each one. The photos, files and authorizations of all of them as they are now, because the files are not in the backup of the database. A code is never given twice.
 CREATE TEMP TABLE ownerless_properties (id uuid) ON COMMIT DROP;
+CREATE TEMP TABLE signerless_authorizations (id uuid) ON COMMIT DROP;
+-- A merge made after the backup is undone, so what it moved goes back to who had it in the backup.
+CREATE TEMP TABLE undone_merges ON COMMIT DROP AS
+WITH RECURSIVE undone AS (
+    SELECT w.id AS merged_id, w.merged_into_id AS kept_id FROM was_customers.contacts w JOIN customers.contacts t ON t.id = w.id
+     WHERE w.merged_into_id IS NOT NULL AND t.merged_into_id IS NULL
+    UNION
+    SELECT u.merged_id, w.merged_into_id FROM undone u JOIN was_customers.contacts w ON w.id = u.kept_id WHERE w.merged_into_id IS NOT NULL)
+SELECT * FROM undone;
 DO $$ BEGIN
     IF to_regclass('properties.properties') IS NOT NULL AND to_regclass('was_properties.properties') IS NOT NULL THEN
         CALL pg_temp.copy_rows('properties.properties', '{workspace_id,action_id,code_number}', 'w.deleted_at IS NOT NULL OR w.anonymized_at IS NOT NULL');
@@ -321,14 +330,8 @@ DO $$ BEGIN
             CREATE TEMP TABLE backup_owners ON COMMIT DROP AS SELECT * FROM properties.owners;
             CALL pg_temp.replace_rows('properties.owners', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)
                 AND EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.contact_id)');
-            -- A merge made after the backup is undone, so what it moved goes back to who owned it in the backup.
             CREATE TEMP TABLE moved_owners ON COMMIT DROP AS
-            WITH RECURSIVE undone AS (
-                SELECT w.id AS merged_id, w.merged_into_id AS kept_id FROM was_customers.contacts w JOIN customers.contacts t ON t.id = w.id
-                 WHERE w.merged_into_id IS NOT NULL AND t.merged_into_id IS NULL
-                UNION
-                SELECT u.merged_id, w.merged_into_id FROM undone u JOIN was_customers.contacts w ON w.id = u.kept_id WHERE w.merged_into_id IS NOT NULL)
-            SELECT b.*, u.kept_id FROM backup_owners b JOIN undone u ON u.merged_id = b.contact_id
+            SELECT b.*, u.kept_id FROM backup_owners b JOIN undone_merges u ON u.merged_id = b.contact_id
               JOIN was_properties.owners w ON w.property_id = b.property_id AND w.contact_id = u.kept_id;
             DELETE FROM properties.owners t USING moved_owners m
              WHERE t.property_id = m.property_id AND t.contact_id = m.kept_id AND NOT EXISTS (
@@ -339,6 +342,26 @@ DO $$ BEGIN
             SELECT p.id FROM properties.properties p
              WHERE p.anonymized_at IS NULL AND EXISTS (SELECT 1 FROM was_properties.owners w WHERE w.property_id = p.id)
                AND NOT EXISTS (SELECT 1 FROM properties.owners o WHERE o.property_id = p.id);
+        END IF;
+        IF to_regclass('properties.authorizations') IS NOT NULL AND to_regclass('was_properties.authorizations') IS NOT NULL THEN
+            CREATE TEMP TABLE backup_signers ON COMMIT DROP AS SELECT * FROM properties.authorization_signers;
+            DELETE FROM properties.authorization_signers;
+            DELETE FROM properties.authorization_events;
+            CALL pg_temp.replace_rows('properties.authorizations', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)');
+            CALL pg_temp.replace_rows('properties.authorization_events', 'EXISTS (SELECT 1 FROM properties.authorizations a WHERE a.id = w.authorization_id)');
+            CALL pg_temp.replace_rows('properties.authorization_signers', 'EXISTS (SELECT 1 FROM properties.authorizations a WHERE a.id = w.authorization_id)
+                AND EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.contact_id)');
+            CREATE TEMP TABLE moved_signers ON COMMIT DROP AS
+            SELECT b.*, u.kept_id FROM backup_signers b JOIN undone_merges u ON u.merged_id = b.contact_id
+              JOIN was_properties.authorization_signers w ON w.authorization_id = b.authorization_id AND w.contact_id = u.kept_id;
+            DELETE FROM properties.authorization_signers t USING moved_signers m
+             WHERE t.authorization_id = m.authorization_id AND t.contact_id = m.kept_id AND NOT EXISTS (
+                SELECT 1 FROM backup_signers b WHERE b.authorization_id = t.authorization_id AND b.contact_id = t.contact_id);
+            INSERT INTO properties.authorization_signers (workspace_id, authorization_id, contact_id)
+            SELECT workspace_id, authorization_id, contact_id FROM moved_signers ON CONFLICT DO NOTHING;
+            INSERT INTO signerless_authorizations
+            SELECT a.id FROM properties.authorizations a
+             WHERE NOT EXISTS (SELECT 1 FROM properties.authorization_signers s WHERE s.authorization_id = a.id);
         END IF;
         INSERT INTO properties.code_counters AS t (workspace_id, last_number)
         SELECT w.workspace_id, w.last_number FROM was_properties.code_counters w JOIN auth.workspaces a ON a.id = w.workspace_id
@@ -400,7 +423,9 @@ UNION ALL
 SELECT 'deal left without anyone', d.id FROM customers.deals d
  WHERE d.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM customers.deal_parties p WHERE p.deal_id = d.id)
 UNION ALL
-SELECT 'property left without an owner', id FROM ownerless_properties;
+SELECT 'property left without an owner', id FROM ownerless_properties
+UNION ALL
+SELECT 'authorization left without who gave it', id FROM signerless_authorizations;
 
 -- The requests of a customer, with what it takes to ask again: every one to erase, and the lost ones to change
 -- who brought the customer. No name, document or reason: this list is read on the screen of the server.

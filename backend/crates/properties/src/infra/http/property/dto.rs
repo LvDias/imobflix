@@ -622,8 +622,8 @@ page_response!(PropertyHistoryListResponse {
 });
 
 #[derive(Serialize, ToSchema)]
-struct PropertyAuthorDto {
-    name: String,
+pub struct PropertyAuthorDto {
+    pub name: String,
 }
 
 #[derive(Serialize, ToSchema)]

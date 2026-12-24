@@ -164,7 +164,12 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
     .unwrap();
     assert_eq!(closed, (0, false));
 
-    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+    let lists = run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+    let signerless = lists.iter().filter(|row| {
+        row.try_get::<String, _>("lost")
+            .is_ok_and(|lost| lost == "authorization left without who gave it")
+    });
+    assert_eq!(signerless.count(), 1);
 
     // Conversation 4 is of a membership that was lost.
     let chat = async |database: &PgPool| -> Vec<String> {
@@ -230,6 +235,19 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
             .await
             .unwrap();
     assert_eq!(documents, ["property-documents/2", "property-documents/3"]);
+    let authorizations: Vec<String> = sqlx::query_scalar(
+        "SELECT concat_ws(' ', given_to, version, coalesce(storage_key, '-'), \
+         (SELECT count(*) FROM properties.authorization_signers s WHERE s.authorization_id = a.id), \
+         (SELECT count(*) FROM properties.authorization_events e WHERE e.authorization_id = a.id)) \
+         FROM properties.authorizations a ORDER BY starts_on",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    assert_eq!(
+        authorizations,
+        ["new 2 property-authorizations/2 1 2", "new 1 - 0 1"]
+    );
     let version: i64 = sqlx::query_scalar(
         "SELECT photos_version FROM properties.properties WHERE id = id('i', 2)",
     )

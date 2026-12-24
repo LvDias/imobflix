@@ -32,13 +32,14 @@ use crate::enterprise::entities::Photo;
 use crate::infra::database::{PostgresPhotoRepository, PostgresPropertyRepository};
 use crate::infra::images::WebpPreparer;
 use crate::infra::images::tests::{CAMERA, LATITUDE, holds, jpg, with_place};
-use crate::test_support::{NoCustomers, actor, ample_space, migrated, photo_space};
+use crate::test_support::{CustomersOf, actor, ample_space, migrated, photo_space};
 
 pub(crate) struct Api {
     pub pool: PgPool,
     pub router: Router,
     members: Arc<InMemoryMemberDirectory>,
     pub storage: Arc<InMemoryStorage>,
+    pub owners: Arc<InMemoryOwnerDirectory>,
     pub ana: Actor,
     pub property: String,
 }
@@ -56,11 +57,12 @@ impl Api {
         migrated(pool).await;
         let members = Arc::new(InMemoryMemberDirectory::default());
         let storage = Arc::new(InMemoryStorage::default());
+        let owners = Arc::new(InMemoryOwnerDirectory::default());
         let context = PropertiesContext {
             pool: pool.clone(),
             members: members.clone(),
-            owners: Arc::new(InMemoryOwnerDirectory::default()),
-            owner_lock: Arc::new(NoCustomers),
+            owners: owners.clone(),
+            owner_lock: Arc::new(CustomersOf(owners.clone())),
             reveal_limit: Arc::new(InMemoryRevealLimit::default()),
             encryption: Encryption::from_hex(&"02".repeat(32)).unwrap(),
             storage: storage.clone(),
@@ -71,6 +73,7 @@ impl Api {
             router: crate::router(&context),
             members,
             storage,
+            owners,
             ana: actor(Uuid::now_v7(), &[]),
             property: String::new(),
         };
@@ -301,6 +304,7 @@ async fn repeating_the_key_gives_one_photo_only_to_the_same_person_and_property(
         router: api.router.clone(),
         members: api.members.clone(),
         storage: api.storage.clone(),
+        owners: api.owners.clone(),
     };
     let (status, elsewhere) = other.send_as(&api.ana, keys, jpg(10, 10)).await;
     assert_eq!(status, 201, "{elsewhere}");

@@ -1,6 +1,6 @@
 mod closing_questions;
 mod departures;
-mod erasure_requests;
+pub(super) mod erasure_requests;
 mod owner_notices;
 mod ownership_requests;
 

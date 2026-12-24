@@ -31,3 +31,9 @@ INSERT INTO properties.documents
 SELECT id('id', n), id('a', 1), id('i', 2), 'other', 'old', 'property-documents/' || n, 'application/pdf', 10, id('m', 3), '2026-01-01T12:00Z' FROM generate_series(1, 2) n;
 INSERT INTO properties.history
 SELECT id('ih', n), id('a', 1), id('i', n), 'registered', NULL, NULL, '{}', id('m', 3), '2026-01-01T12:00Z' FROM generate_series(1, 3) n;
+-- Both were given by customer 5. 1 is erased later, and 2 gets a file.
+INSERT INTO properties.authorizations (id, workspace_id, property_id, action_id, purpose, given_to, is_exclusive, starts_on, registered_by_member_id, version, created_at)
+SELECT id('iz', n), id('a', 1), id('i', 2), id('iy', n), 'sale', 'old', false, '2026-01-01', id('m', 3), 1, '2026-01-01T12:00Z' FROM generate_series(1, 2) n;
+INSERT INTO properties.authorization_signers SELECT id('a', 1), id('iz', n), id('c', 5) FROM generate_series(1, 2) n;
+INSERT INTO properties.authorization_events
+SELECT id('ix', n), id('a', 1), id('iz', n), 'registered', '{}', id('m', 3), '2026-01-01T12:00Z' FROM generate_series(1, 2) n;

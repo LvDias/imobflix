@@ -91,7 +91,7 @@ fn document_ids(
         .map_err(|_| UseCaseError::NotFound("property document"))
 }
 
-fn unreadable_file(rejection: BytesRejection) -> UseCaseError {
+pub fn unreadable_file(rejection: BytesRejection) -> UseCaseError {
     if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
         UploadedFile::too_large()
     } else {
