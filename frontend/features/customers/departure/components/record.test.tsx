@@ -601,7 +601,7 @@ describe("the search of a customer who left", () => {
     await press(/^Registrar pedido/);
     expect(sent.at(-1)).toEqual({ path: "search", body: { number: "(11) 91234-5678", name: "Bia Inventada" } });
     const sheet = within(await screen.findByRole("dialog", { name: "Registrar pedido" }));
-    const warning = "Mais de uma pessoa pode usar este número. Antes de apagar, confirme com quem pediu o nome completo e o corretor que atendia, ou procure pelo CPF ou CNPJ: apagar a pessoa errada não tem volta.";
+    const warning = "Mais de uma pessoa pode usar este número. Procure antes pelo CPF ou CNPJ. Se não aparecer, confirme com quem pediu o nome completo e o corretor que atendia: apagar a pessoa errada não tem volta.";
     await userEvent.click(sheet.getByRole("radio", { name: "Corrigir dados" }));
     expect(sheet.queryByText(warning)).not.toBeInTheDocument();
     await userEvent.click(sheet.getByRole("radio", { name: "Apagar dados" }));

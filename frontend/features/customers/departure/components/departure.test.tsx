@@ -196,7 +196,7 @@ describe("leaving", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Ver o que vai e o que fica de Bia Inventada" }));
     const staying = within(await screen.findByRole("region", { name: "Fica na imobiliária" }));
     const term =
-      "Fica na imobiliária, sem aparecer nas telas, e é apagado depois de 30 dias da saída, menos o que um negócio fechado exige e os textos e arquivos de negócios com outra pessoa.";
+      "Fica na imobiliária, sem aparecer nas telas, e é apagado depois de 30 dias da saída do cliente, menos o que um negócio fechado exige e os textos e arquivos de negócios com outra pessoa.";
     expect(staying.queryAllByText(term)).toHaveLength(times);
     expect(staying.queryAllByText(/apagado/)).toHaveLength(times);
   });
