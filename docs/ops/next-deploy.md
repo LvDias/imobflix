@@ -54,7 +54,17 @@ Compared with `07fa991c`. From an older version there is more: read the PRs in b
    ```
 
    The second column must start with `imobflix-` on every line. If one does not, it is from before #42: stop the service in EasyPanel and repeat the command until the list is empty, with `docker stop <name>` for what is left. Two Postgres on the same volume can corrupt the database.
-6. Press **Deploy**. The site is down for about 30 seconds after the images are built. `imobflix-migrate` and `imobflix-rustfs-key` stop with exit code 0: that is normal.
+6. **Right before Deploy, one question to the database.** Copy and paste, with only the name of the container changed:
+
+   ```
+   docker exec <postgres container> psql -U imobflix -d imobflix -At -c "SELECT CASE WHEN to_regclass('customers.departure_deals') IS NULL THEN '0' ELSE (xpath('//n/text()', query_to_xml('SELECT count(*) AS n FROM customers.departure_deals WHERE status = ''held'' AND held_until IS NULL', false, false, '')))[1]::text END"
+   ```
+
+   **It must answer `0`.** It counts the deals held after a broker left that have no term: one of the new migrations refuses them. It also answers `0` when the version on the air does not have that table yet. **With any other number, or an `ERROR`, do not press Deploy: stop and ask for help.** The site goes on working as it is.
+
+   **Two more conditions.** The backup of step 2 has **finished**: never deploy while the database is being copied. And nobody is using the site. In both cases a migration may find a table busy and stop.
+
+   Then press **Deploy**. The site is down for about 30 seconds after the images are built. `imobflix-migrate` and `imobflix-rustfs-key` stop with exit code 0: that is normal.
 7. Check, in this order:
    0. Postgres came back whole. The first command answers `docker-init`, and the second shows nothing:
 
@@ -80,7 +90,14 @@ Compared with `07fa991c`. From an older version there is more: read the PRs in b
    docker exec -i <evolution container> sh -c 'wget -q -O - --header "apikey: $AUTHENTICATION_API_KEY" --header "Content-Type: application/json" --post-data "$(cat)" http://localhost:8080/webhook/set/<instance>' < webhook.json
    ```
 
-**If it fails:** read the log of the service that stopped. The previous version refuses the updated database (`VersionMissing`), so going back needs the copy of step 2 and the commit of step 1:
+**If `imobflix-migrate` fails, the site stays down until a new deploy works.** The old API was already stopped, and the new one never starts. **Do not go back to the previous code:** it refuses the database (`VersionMissing`), because the migrations before the one that failed stay applied. The one that failed changes nothing, and no data is lost. Read its log, `docker logs <migrate container>`:
+
+- **`lock timeout`:** a table was busy. Press **Deploy** again, on the same version.
+- **Any other error:** do not try again. Save the log and ask for help.
+
+Rehearsed on 2026-12-24 with `docker compose` and invented data. How EasyPanel does it inside was not tested.
+
+**If the new version started and does not work:** read the log of the service that has the error. The previous version refuses the updated database (`VersionMissing`), so going back needs the copy of step 2 and the commit of step 1:
 
 - **Someone already used the new version:** follow `restore-after-changes.md`, which keeps what must not go back.
 - **Nobody did:** "Restore", in `backup.md`. In its step 7, before pressing **Deploy**, choose the commit of step 1 as the Git ref.
@@ -111,4 +128,4 @@ From then on, every update starts with a backup.
 
 - **Never as the first update of an environment that has real data from before the active account.** The version on the air must already have the active account, the screen that switches it and the rule of an agency: `imobflix-migrate` applied `20261223200000_agency_rule`, whose index takes over from the one that goes away.
 - Back up right before, and check the date of the file.
-- If `imobflix-migrate` stops with `lock timeout`, the table was busy: that migration changed nothing, but the ones before it stay applied. Deploy the same version again. If it brought more than one migration, the previous version may already refuse the database.
+- If `imobflix-migrate` stops with `lock timeout`, the table was busy: that migration changed nothing, but the ones before it stay applied. **The site stays down until a deploy works:** press **Deploy** again, on the same version. Do not go back to the previous code, which may refuse the database. With any other error, do not try again: save the log and ask for help.
