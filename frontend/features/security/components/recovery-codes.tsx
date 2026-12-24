@@ -6,6 +6,7 @@ import { focusOnMount } from "@/components/shared/failure-text";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { brandName } from "@/lib/brand";
+import { showsRecoveryCodes } from "@/components/shared/shows-recovery-codes";
 import { CopyButton } from "@/components/shared/copy-button";
 import { buttonClass } from "./inline-form";
 
@@ -22,7 +23,9 @@ function useUnloadWarning() {
     };
     window.addEventListener("beforeunload", warn);
     window.addEventListener("click", leaveByDocument, true);
+    document.documentElement.setAttribute(showsRecoveryCodes, "");
     return () => {
+      document.documentElement.removeAttribute(showsRecoveryCodes);
       window.removeEventListener("beforeunload", warn);
       window.removeEventListener("click", leaveByDocument, true);
     };

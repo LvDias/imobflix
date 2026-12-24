@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { components } from "@/lib/api/schema";
+import { showsRecoveryCodes } from "@/components/shared/shows-recovery-codes";
 import { replaceDocument, type ArrivalNotice } from "@/lib/session";
 
 const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("customer-erasure");
@@ -36,11 +37,14 @@ export function replaceWithoutAsking(path: string, notice: ErasureNotice | undef
   replaceDocument(path, lostText ? sayingTextIsLost(notice) : notice);
 }
 
+// It stays until it is closed, whatever the notice was.
 function sayingTextIsLost(notice: ErasureNotice | undefined): ErasureNotice {
-  const lost = "O que você estava digitando não foi salvo.";
-  if (!notice) return { warning: lost };
-  if (typeof notice === "string") return `${notice} ${lost}`;
-  return "warning" in notice ? { warning: `${notice.warning} ${lost}` } : { ...notice, text: `${notice.text} ${lost}` };
+  const done = typeof notice === "string" ? notice : notice && ("warning" in notice ? notice.warning : notice.text);
+  const codes = document.documentElement.hasAttribute(showsRecoveryCodes)
+    ? "Os códigos de recuperação saíram da tela. Se você não os guardou, desative e ative de novo para gerar outros."
+    : undefined;
+  const lost = "O que você estava digitando ou enviando pode não ter sido salvo. Confira antes de repetir.";
+  return { warning: [done, lost, codes].filter(Boolean).join(" ") };
 }
 
 // The broker who left took customers of a held deal: no page may keep what it read of them. The deal goes along, because

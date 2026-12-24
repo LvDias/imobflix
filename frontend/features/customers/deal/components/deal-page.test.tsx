@@ -458,7 +458,10 @@ describe("releasing a held deal", () => {
     await waitFor(() =>
       expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(
         "/negocios",
-        "Negócio liberado. O cliente foi entregue ao corretor. O que você estava digitando não foi salvo.",
+        {
+          warning:
+            "Negócio liberado. O cliente foi entregue ao corretor. O que você estava digitando ou enviando pode não ter sido salvo. Confira antes de repetir.",
+        },
       ),
     );
     expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
