@@ -15,6 +15,7 @@ import {
   newPhone,
   postAgency,
   send,
+  shownAccount,
   signIn,
   signUpAgency,
   signUpOwner,
@@ -229,8 +230,10 @@ test("who has an account joins an agency and stays where they were, and the agen
   await button(page, "Ficar na conta atual").click();
   await expect(switcher(page)).toHaveAccessibleName(new RegExp(`^Conta ativa: ${bruno.account},`));
   // Pressed again, as after an answer that was lost.
+  const again = lateTab.waitForResponse("**/api/opened-invitation/accept");
   await button(lateTab, "Aceitar convite").click();
-  await expect(button(lateTab, "Aceitar convite")).toHaveCount(0);
+  expect((await again).ok()).toBe(false);
+  expect(await activeId(own)).toBe(individual);
   expect(await accountNames(own)).toEqual([ana.account, bruno.account].toSorted());
 
   // Working in an agency says nothing more about its document than any other one in use does.
@@ -272,7 +275,23 @@ test("who loses the account in use chooses the next one, even when only one is l
   expect(await me(own)).toMatchObject({ workspace: { role: "owner" }, workspaces: [{ name: "Conta Inventada" }] });
 });
 
-type Account = { id: string; name: string; mark: string; guest: string; ids: Record<string, string>; book: string };
+type Account = {
+  id: string;
+  kind: Schemas["WorkspaceKindDto"];
+  name: string;
+  mark: string;
+  guest: string;
+  ids: Record<string, string>;
+  book: string;
+  personal: string;
+  categories: { expense: string; sent: string; received: string };
+};
+
+const sendFile = async (context: BrowserContext, owner: { contact_id: string } | { deal_id: string }, name: string) =>
+  context.request.post(`${webUrl}/api/contact-documents?${new URLSearchParams({ kind: "contract", ...owner })}`, {
+    headers: { Origin: webUrl, "X-File-Name": name, "Content-Type": "application/octet-stream", ...(await shownAccount(context)) },
+    data: Buffer.from("%PDF-1.7"),
+  });
 
 /** One record of each kind in the active account, with its mark in every text. */
 async function fillAccount(context: BrowserContext, mark: string): Promise<Account> {
@@ -306,6 +325,8 @@ async function fillAccount(context: BrowserContext, mark: string): Promise<Accou
   };
   await send(context, "POST", `/deals/${deal}/checklist`, { text: `Item ${mark}` });
   const book = await createBook(context, `Livro ${mark}`, "business");
+  const personal = await createBook(context, `Pessoal ${mark}`, "personal");
+  expect((await sendFile(context, { contact_id: contact }, `contrato-${mark}.pdf`)).status()).toBe(201);
   const entry = await createEntry(context, book, { category: "Marketing", date: today, amount: 100, description: `Gasto ${mark}` });
   const charge = await create(`/finance/books/${book.id}/charges`, {
     action_id: randomUUID(), name: `Cobrança ${mark}`, payment_method: "pix", amount: 100, frequency: "monthly", due_day: 10, notice_day: 5,
@@ -313,33 +334,118 @@ async function fillAccount(context: BrowserContext, mark: string): Promise<Accou
   });
   await expect.poll(async () => (await auditRecords(context)).map(({ entity_id }) => entity_id), { timeout: 30_000 }).toContain(charge);
   const [record] = await auditRecords(context);
-  return { id, name, mark, guest, book: book.id, ids: { ...ids, entries: entry.id, charges: charge, "audit-records": record.id } };
+  return {
+    id,
+    kind,
+    name,
+    mark,
+    guest,
+    book: book.id,
+    personal: personal.id,
+    categories: {
+      expense: book.category("Marketing"),
+      sent: book.category("Retiradas dos sócios"),
+      received: personal.category("Outras receitas"),
+    },
+    ids: { ...ids, entries: entry.id, charges: charge, "audit-records": record.id },
+  };
 }
 
 const ofThePerson = /^\/api\/(health|me|marketing-consent|opened-invitation|profile|sessions|sign-ups|two-factor)(\/|$)/;
 
 /** Every reading of an account in the contract, with the records of the given one in the address. */
-function readings({ ids, book }: Account) {
+function readings({ ids, book, personal }: Account) {
   const [year, month] = today.split("-").map(Number);
-  const query = `year=${year}&month=${month}&view=to_review&kind=business&per_page=100&company_book=${book}&personal_book=${book}`;
+  const query = `year=${year}&month=${month}&view=to_review&kind=business&per_page=100&company_book=${book}&personal_book=${personal}`;
   const missing: string[] = [];
   const found = Object.entries(openapi.paths).flatMap(([template, methods]) => {
     if (!("get" in methods) || ofThePerson.test(template)) return [];
-    const known = Object.entries(ids).find(([kind]) => template.includes(`/${kind}/{id}`));
-    const path = template.replace("/api", "").replace("{book_id}", book).replace("{id}", known?.[1] ?? "{id}");
+    // The entry of the account was not paid with a card, so it has no invoice.
+    const known = !template.endsWith("/invoice") && Object.entries(ids).find(([kind]) => template.includes(`/${kind}/{id}`));
+    const path = template.replace("/api", "").replace("{book_id}", book).replace("{id}", known ? known[1] : "{id}");
     if (path.includes("{")) {
       missing.push(template);
       return [];
     }
-    return [{ template, path: `${path}?${query}`, byAddress: template.includes("{") }];
+    const owner = template.endsWith("/contact-documents") ? `&contact_id=${ids.contacts}` : "";
+    return [{ template, path: `${path}?${query}${owner}`, byAddress: template.includes("{") }];
   });
   return { found, missing };
 }
 
+const ofAnAgency = ["/api/agency-rule", "/api/contacts/ownership-reviews"];
+
 async function readAll(context: BrowserContext, account: Account) {
   const { found } = readings(account);
   const answers = await Promise.all(found.map(({ path }) => call(context, "GET", path)));
+  expect(found.map(({ template }, index) => [template, answers[index].status])).toEqual(
+    found.map(({ template }) => [template, account.kind === "individual" && ofAnAgency.includes(template) ? 403 : 200]),
+  );
   return Object.fromEntries(found.map(({ template }, index) => [template, answers[index]]));
+}
+
+/** Readings of the active account that name records of the other one in the query. */
+const queriesWith = ({ ids, book, personal, categories }: Account, active: Account): [string, number][] => [
+  [`/contact-documents?contact_id=${ids.contacts}`, 200],
+  [`/contact-documents?deal_id=${ids.deals}`, 200],
+  [`/contacts?label_id=${ids.labels}`, 200],
+  [`/deals?label_id=${ids.labels}`, 200],
+  [`/deals?contact_id=${ids.contacts}`, 200],
+  [`/deals?stage_id=${ids.stages}`, 200],
+  [`/deals/board?label_id=${ids.labels}`, 200],
+  [`/follow-ups?contact_id=${ids.contacts}`, 200],
+  [`/follow-ups?deal_id=${ids.deals}`, 200],
+  [`/audit-records?entity_id=${ids.contacts}`, 200],
+  [`/finance/books?member_id=${ids.members}`, 200],
+  [`/finance/books/${active.book}/entries?category=${categories.expense}`, 200],
+  [`/finance/reconciliation?year=2026&company_book=${book}&personal_book=${personal}`, 404],
+  [`/finance/reconciliation?year=2026&company_book=${active.book}&personal_book=${personal}`, 404],
+  [`/finance/reconciliation?year=2026&company_book=${book}&personal_book=${active.personal}`, 404],
+];
+
+const transfer = (sender: Account, receiver: Account) => ({
+  action_id: randomUUID(),
+  date: today,
+  amount: 100,
+  status: "settled",
+  description: "Cruzado",
+  sender: { book: sender.book, category: sender.categories.sent },
+  receiver: { book: receiver.personal, category: receiver.categories.received },
+});
+
+/** Writes in the active account whose body names records of the other one of the same person, and the field refused. */
+function writesWith(other: Account, active: Account): [string, string, object, number, string | null][] {
+  const deal = { intent: "buy", property_title: "Cruzado", value_cents: 1_000 };
+  const followUp = { action: "Cruzado", due_on: today };
+  const activity = { kind: "note", occurred_at: "2026-01-02T12:00:00Z", text: "Cruzado" };
+  const own = active.ids;
+  const theirs = other.ids;
+  const entry = { action_id: randomUUID(), date: today, amount: 100, description: "Cruzado", payment_method: "pix", status: "settled", frequency: "once" };
+  const charge = {
+    action_id: randomUUID(), name: "Cruzado", payment_method: "pix", amount: 100, frequency: "monthly", due_day: 10, notice_day: 5,
+    category: active.categories.expense, responsible: own.members, notify: true, paid_until: "2026-09-10",
+  };
+  const books = `/finance/books/${active.book}`;
+  return [
+    ["POST", "/deals", { ...deal, contact_id: theirs.contacts }, 422, "contact_id"],
+    ["PATCH", `/deals/${own.deals}`, { version: 1, assignee_ids: [theirs.members] }, 422, "assignee_ids"],
+    ["POST", `/deals/${own.deals}/place`, { version: 1, stage_id: theirs.stages, place: "last" }, 422, "stage_id"],
+    ["PATCH", `/deals/${own.deals}/labels`, { add: [theirs.labels], remove: [] }, 422, "add"],
+    ["PATCH", `/contacts/${own.contacts}/labels`, { add: [theirs.labels], remove: [] }, 422, "add"],
+    ["PUT", `/contacts/${own.contacts}/assignee`, { version: 1, assignee_id: theirs.members }, ...(active.kind === "agency" ? ([422, "assignee_id"] as const) : ([403, null] as const))],
+    ["POST", `/contacts/${own.contacts}/merge`, { version: 1, other_id: theirs.contacts, other_version: 1 }, 404, null],
+    ["POST", "/follow-ups", { ...followUp, assignee_id: own.members, contact_id: theirs.contacts }, 422, "contact_id"],
+    ["POST", "/follow-ups", { ...followUp, assignee_id: own.members, contact_id: own.contacts, deal_id: theirs.deals }, 422, "deal_id"],
+    ["POST", "/follow-ups", { ...followUp, assignee_id: theirs.members, contact_id: own.contacts }, 422, "assignee_id"],
+    ["POST", "/activities", { ...activity, contact_id: theirs.contacts }, 422, "contact_id"],
+    ["POST", "/activities", { ...activity, deal_id: theirs.deals }, 422, "deal_id"],
+    ["POST", "/finance/transfers", transfer(active, other), 404, null],
+    ["POST", "/finance/transfers", transfer(other, active), 404, null],
+    ["POST", "/finance/transfers", transfer(other, other), 404, null],
+    ["POST", `${books}/entries`, { ...entry, category: other.categories.expense }, 422, "category"],
+    ["POST", `${books}/charges`, { ...charge, responsible: theirs.members }, 422, "responsible"],
+    ["POST", `${books}/charges`, { ...charge, category: other.categories.expense }, 422, "category"],
+  ];
 }
 
 test("nothing of one account shows or changes in another of the same person", async ({ page, context }) => {
@@ -351,6 +457,7 @@ test("nothing of one account shows or changes in another of the same person", as
   const agency = await fillAccount(context, "Boreal");
   expect(readings(own).missing).toEqual([
     "/api/finance/books/{book_id}/cards/{id}/invoices/{closing_on}",
+    "/api/finance/books/{book_id}/entries/{id}/invoice",
     "/api/finance/books/{book_id}/loans/{id}/payments",
     "/api/finance/books/{book_id}/statement-imports/{id}",
     "/api/finance/transfers/{id}",
@@ -362,10 +469,10 @@ test("nothing of one account shows or changes in another of the same person", as
     const answers = await readAll(context, active);
     before[active.id] = answers;
     const seen = JSON.stringify(answers);
-    const strangers = [other.mark, other.mark.toLowerCase(), other.name, other.id, other.book, ...Object.values(other.ids)];
+    const strangers = [other.mark, other.mark.toLowerCase(), other.name, other.id, other.book, other.personal, ...Object.values(other.ids)];
     for (const text of strangers) expect(seen.includes(text), `${text} in ${active.mark}`).toBe(false);
     // What was looked for is there when the account is the right one.
-    for (const text of [active.mark, active.mark.toLowerCase(), active.book, ...Object.values(active.ids)]) {
+    for (const text of [active.mark, active.mark.toLowerCase(), active.book, active.personal, ...Object.values(active.ids)]) {
       expect(seen.includes(text), `${text} of ${active.mark}`).toBe(true);
     }
 
@@ -390,6 +497,25 @@ test("nothing of one account shows or changes in another of the same person", as
     for (const [method, path, data] of writes) answered.push([method, path, (await call(context, method, path, data)).status]);
     expect(answered).toEqual(writes.map(([method, path]) => [method, path, 404]));
 
+    const queried = [];
+    for (const [path] of queriesWith(other, active)) {
+      const { status, body } = await call(context, "GET", path);
+      const shown = JSON.stringify(body);
+      for (const text of strangers) expect(shown.includes(text), `${text} in ${path}`).toBe(false);
+      queried.push([path, status]);
+    }
+    expect(queried).toEqual(queriesWith(other, active));
+    const crossed = writesWith(other, active);
+    const refused = [];
+    for (const [method, path, data] of crossed) {
+      const { status, body } = await call<Failure>(context, method, path, data);
+      refused.push([method, path, data, status, body.error.field]);
+      for (const text of [other.mark, other.name]) expect(JSON.stringify(body)).not.toContain(text);
+    }
+    expect(refused).toEqual(crossed);
+    expect((await sendFile(context, { contact_id: other.ids.contacts }, "cruzado.pdf")).status()).toBe(404);
+    expect((await sendFile(context, { deal_id: other.ids.deals }, "cruzado.pdf")).status()).toBe(404);
+
     // A page of the other account, which missed the switch.
     const late = { Origin: webUrl, "X-Workspace-Id": other.id };
     for (const { path } of readings(other).found) {
@@ -397,11 +523,13 @@ test("nothing of one account shows or changes in another of the same person", as
       expect([response.status(), ((await response.json()) as Failure).error.code], path).toEqual([409, "workspace_changed"]);
     }
     const saved = await context.request.post(`${webUrl}/api/contacts`, { headers: late, data: { name: "Perdido", whatsapp: newPhone() } });
-    expect(saved.status()).toBe(409);
+    expect([saved.status(), ((await saved.json()) as Failure).error.code]).toEqual([409, "workspace_changed"]);
   }
   for (const account of [own, agency]) {
     await open(context, account.id);
     expect(await readAll(context, account), account.mark).toEqual(before[account.id]);
+    // The transfer refused above only for its books is a good one.
+    await send(context, "POST", "/finance/transfers", transfer(account, account));
   }
 
   for (const [account, other] of [[own, agency], [agency, own]]) {
@@ -433,10 +561,13 @@ test("nothing of one account shows or changes in another of the same person", as
     await expect(button(page, /^Ver alterações/).first()).toBeVisible();
     await expect(page.getByText(new RegExp(other.mark, "i"))).toHaveCount(0);
     // The address of a record or of a book of the other account opens nothing of it.
-    for (const path of [`/clientes/${other.ids.contacts}`, `/negocios/${other.ids.deals}`, `/financeiro/lancamentos?livro=${other.book}`]) {
+    for (const [path, title] of [
+      [`/clientes/${other.ids.contacts}`, "Não encontramos este cliente"],
+      [`/negocios/${other.ids.deals}`, "Não encontramos este negócio"],
+      [`/financeiro/lancamentos?livro=${other.book}`, "Livro não encontrado"],
+    ]) {
       await page.goto(path);
-      await expect(page.getByRole("main")).toContainText(/\S/);
-      await page.waitForLoadState("networkidle");
+      await expect(page.getByText(title), path).toBeVisible();
       await expect(page.getByText(other.mark), path).toHaveCount(0);
     }
   }
