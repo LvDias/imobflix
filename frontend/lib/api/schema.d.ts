@@ -84,6 +84,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAssistant"];
+        put: operations["chooseAssistant"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/acceptances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acceptAssistantText"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAssistantConversations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/conversations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAssistantConversation"];
+        put?: never;
+        post?: never;
+        delete: operations["eraseAssistantConversation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/personal-books": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["chooseAssistantPersonalBooks"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-records": {
         parameters: {
             query?: never;
@@ -2508,6 +2588,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AcceptAssistantTextBody: {
+            /** Format: int32 */
+            text_version: number;
+        };
         AcceptInvitationBody: {
             /** Format: uuid */
             invitation_id?: string | null;
@@ -2642,6 +2726,27 @@ export interface components {
             id: string;
             name: string;
         };
+        AssistantDto: {
+            accepted: boolean;
+            can_manage: boolean;
+            /** Format: date-time */
+            enabled_at: string | null;
+            enabled_by_name: string | null;
+            has_conversations: boolean;
+            personal_books: components["schemas"]["AssistantPersonalBooksDto"] | null;
+            status: components["schemas"]["AssistantStatusDto"];
+            /** Format: int32 */
+            text_version: number;
+        };
+        AssistantPersonalBooksDto: {
+            enabled: boolean;
+            exists: boolean;
+        };
+        AssistantResponse: {
+            data: components["schemas"]["AssistantDto"];
+        };
+        /** @enum {string} */
+        AssistantStatusDto: "off" | "new_text" | "on";
         AuditRecordDto: {
             action: string;
             /** Format: uuid */
@@ -3054,6 +3159,14 @@ export interface components {
         ChecklistResponse: {
             data: components["schemas"]["ChecklistItemDto"][];
         };
+        ChooseAssistantBody: {
+            enabled: boolean;
+            /** Format: int32 */
+            text_version: number;
+        };
+        ChooseAssistantPersonalBooksBody: {
+            enabled: boolean;
+        };
         /** @description situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out */
         ChosenLineBody: {
             /** Format: uuid */
@@ -3377,6 +3490,36 @@ export interface components {
         ContactsResponse: {
             data: components["schemas"]["ContactsDto"];
         };
+        ConversationDetailDto: components["schemas"]["ConversationDto"] & {
+            messages: components["schemas"]["ConversationMessageDto"][];
+        };
+        ConversationDto: {
+            /** Format: date-time */
+            created_at: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            last_message_at: string | null;
+            read_only_reason: components["schemas"]["ReadOnlyReasonDto"] | null;
+            status: components["schemas"]["ConversationStatusDto"];
+        };
+        ConversationListResponse: {
+            data: components["schemas"]["ConversationDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        ConversationMessageDto: {
+            author: components["schemas"]["MessageAuthorDto"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            text: string;
+        };
+        ConversationResponse: {
+            data: components["schemas"]["ConversationDetailDto"];
+        };
+        /** @enum {string} */
+        ConversationStatusDto: "open" | "read_only" | "unavailable";
         /** @description Either contact_id, for someone already registered, or name and whatsapp, which register a new contact */
         CreateDealBody: {
             /** Format: uuid */
@@ -4258,6 +4401,8 @@ export interface components {
             data: components["schemas"]["MergedContactDto"];
         };
         /** @enum {string} */
+        MessageAuthorDto: "person" | "assistant";
+        /** @enum {string} */
         MissingDealFieldDto: "property_title" | "value_cents" | "fee" | "closed_on" | "buyer";
         MissingPartyDto: {
             /** Format: uuid */
@@ -4557,6 +4702,8 @@ export interface components {
             professional_name?: string | null;
             specialties: string[];
         };
+        /** @enum {string} */
+        ReadOnlyReasonDto: "anonymized" | "personal_book";
         ReceivedDto: {
             received: boolean;
         };
@@ -6009,6 +6156,413 @@ export interface operations {
                 };
             };
             /** @description Not accepted (accepted), or the rule changed since it was shown (text_version, hold_days) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getAssistant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The chat in this account. status is new_text while the owner has not accepted the current text: nobody sends messages. accepted is about the person asking and the current text_version. can_manage only for the owner, and so are enabled_at and enabled_by_name, while it is on, and personal_books: null for everybody else. enabled_by_name is null when that person left the account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    chooseAssistant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseAssistantBody"];
+            };
+        };
+        responses: {
+            /** @description The owner turned the chat on or off, or accepted a new text by turning it on again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not the owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description text_version is not the current text: reload */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    acceptAssistantText: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptAssistantTextBody"];
+            };
+        };
+        responses: {
+            /** @description The person accepted the current text. Repeating changes nothing */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The chat is not on, or text_version is not the current text */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listAssistantConversations: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conversations of the person asking in this account, the last used first, also while the chat is off. read_only cannot be continued; unavailable can only be erased, and comes without dates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getAssistantConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A conversation of the person asking. An unavailable one comes without dates nor messages */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, of somebody else, or the server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    eraseAssistantConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The texts and the links were erased for good */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, of somebody else, or the server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    chooseAssistantPersonalBooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseAssistantPersonalBooksBody"];
+            };
+        };
+        responses: {
+            /** @description The owner let the chat read their personal books, or stopped it, only in their own conversations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not the owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Turning it on while the chat is not on */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid body */
             422: {
                 headers: {
                     [name: string]: unknown;

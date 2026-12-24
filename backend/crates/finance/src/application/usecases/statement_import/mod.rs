@@ -83,8 +83,7 @@ impl StatementImportDesk {
         let hidden = if transfer_ids.is_empty() {
             Vec::new()
         } else {
-            let books = self.book_access.list(actor).await?;
-            let visible_books: Vec<Uuid> = books.iter().map(|book| book.id()).collect();
+            let visible_books = self.book_access.transfer_sides(actor, book_id).await?;
             self.entry_list_repository
                 .transfers_with_hidden_side(workspace_id, &visible_books, &transfer_ids)
                 .await?

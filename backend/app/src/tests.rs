@@ -31,8 +31,10 @@ use crate::members::AuthMemberDirectory;
 use crate::uploads::UploadLimits;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
+mod assistant_conversations;
 mod assistant_locks;
 mod assistant_reading;
+mod assistant_settings;
 mod commissions;
 mod customer_labels;
 mod customer_ownership;
@@ -203,7 +205,13 @@ fn limited_router(
         storage: Arc::new(InMemoryStorage::default()),
         site_form_limits: SiteFormLimits::default(),
     };
-    http::router(pool, auth, customers, upload_limits)
+    http::router(pool, auth, customers, assistant_on(), upload_limits)
+}
+
+fn assistant_on() -> Option<assistant::AssistantConfig> {
+    Some(assistant::AssistantConfig {
+        workspaces: assistant::Workspaces::All,
+    })
 }
 
 fn auth_context(
@@ -1405,6 +1413,14 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "UPDATE finance.book_access SET member_id = book_id",
         "UPDATE kernel.outbox SET payload = '{}'",
         "UPDATE billing.plans SET monthly_price_cents = 0",
+        "UPDATE assistant.account_choices SET enabled = true",
+        "DELETE FROM assistant.person_acceptances",
+        "UPDATE assistant.personal_book_choices SET enabled = true",
+        "DELETE FROM assistant.personal_book_choices",
+        "UPDATE assistant.messages SET body = 'x'",
+        "UPDATE assistant.conversations SET member_id = id",
+        "UPDATE assistant.conversation_records SET record_id = conversation_id",
+        "DELETE FROM assistant.conversation_records",
         "SELECT * FROM auth._sqlx_migrations",
         "ALTER TABLE audit.records ADD COLUMN x INT",
         "ALTER TABLE audit.records DISABLE TRIGGER ALL",

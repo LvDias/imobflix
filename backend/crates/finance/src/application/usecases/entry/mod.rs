@@ -81,11 +81,6 @@ impl EntryDesk {
         Ok(entry)
     }
 
-    async fn visible_books(&self, actor: &Actor) -> Result<Vec<Uuid>, UseCaseError> {
-        let books = self.book_access.list(actor).await?;
-        Ok(books.iter().map(|book| book.id()).collect())
-    }
-
     async fn hidden_transfers(
         &self,
         actor: &Actor,
@@ -95,10 +90,11 @@ impl EntryDesk {
             .iter()
             .filter_map(|entry| entry.data().transfer_id)
             .collect();
-        if transfer_ids.is_empty() {
+        let Some(entry) = entries.first().filter(|_| !transfer_ids.is_empty()) else {
             return Ok(HashSet::new());
-        }
-        let visible_books = self.visible_books(actor).await?;
+        };
+        let visible_books = self.book_access.transfer_sides(actor, entry.book_id());
+        let visible_books = visible_books.await?;
         let hidden = self
             .entry_list_repository
             .transfers_with_hidden_side(actor.workspace_id(), &visible_books, &transfer_ids)

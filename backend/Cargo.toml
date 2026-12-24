@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["app", "crates/shared_kernel", "crates/assistant_tools", "crates/audit", "crates/auth", "crates/billing", "crates/customers", "crates/finance"]
+members = ["app", "crates/shared_kernel", "crates/assistant", "crates/assistant_tools", "crates/audit", "crates/auth", "crates/billing", "crates/customers", "crates/finance"]
 
 [workspace.package]
 edition = "2024"
@@ -17,6 +17,7 @@ disallowed_methods = "deny"
 
 [workspace.dependencies]
 shared_kernel = { path = "crates/shared_kernel" }
+assistant = { path = "crates/assistant" }
 assistant_tools = { path = "crates/assistant_tools" }
 audit = { path = "crates/audit" }
 auth = { path = "crates/auth" }

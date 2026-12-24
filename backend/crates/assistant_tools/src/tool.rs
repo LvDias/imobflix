@@ -5,7 +5,7 @@ use shared_kernel::UseCaseError;
 use uuid::Uuid;
 
 use crate::answer::without_numbers;
-use crate::hide_numbers;
+use crate::{RecordIds, hide_numbers};
 
 pub const PER_PAGE: &str = "20";
 const TEXT_LIMIT: usize = 200;
@@ -184,6 +184,23 @@ impl Tool {
             }
         }
         Ok(ToolRequest { path, query })
+    }
+
+    pub fn is_finance(&self) -> bool {
+        self.path.starts_with("/api/finance/")
+    }
+
+    /// The records asked for and the ones in the answer, which is `Value::Null` when it failed.
+    pub fn record_ids(&self, input: &Value, answer: &Value) -> RecordIds {
+        let mut ids = RecordIds::default();
+        let of_the_path = match self.path.split('/').nth(2) {
+            Some("contacts") => "contact",
+            Some("deals") => "deal",
+            _ => "",
+        };
+        ids.collect(of_the_path, input);
+        ids.collect("", answer);
+        ids
     }
 
     pub fn answer(&self, input: &Value, body: &Value) -> Value {
