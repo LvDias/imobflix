@@ -3,6 +3,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
+import { freezePage } from "@/components/shared/freeze-page";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { server } from "@/test/server";
@@ -517,7 +518,7 @@ describe("the search of a customer who left", () => {
     expect(await sheet.findByText("Diga o que corrigir.")).toBeInTheDocument();
     await userEvent.type(sheet.getByLabelText("O que corrigir"), "O endereço.");
     await userEvent.click(sheet.getByRole("button", { name: "Registrar pedido" }));
-    const done = "Pedido registrado. Caio Teste foi avisado.";
+    const done = "Pedido registrado. O corretor responde na página da saída dele.";
     await waitFor(() => expect(screen.getByText(done)).toHaveFocus());
     expect(await field()).toHaveValue("");
     expect(screen.queryByText(/^Os dados foram para/)).not.toBeInTheDocument();
@@ -527,6 +528,10 @@ describe("the search of a customer who left", () => {
     await press(/^Registrar pedido/);
     const erase = within(await screen.findByRole("dialog", { name: "Registrar pedido" }));
     await userEvent.click(erase.getByRole("radio", { name: "Apagar dados" }));
+    await userEvent.type(erase.getByLabelText("Senha atual"), "antiga");
+    await userEvent.click(erase.getByRole("radio", { name: "Corrigir dados" }));
+    await userEvent.click(erase.getByRole("radio", { name: "Apagar dados" }));
+    expect(erase.getByLabelText("Senha atual")).toHaveValue("");
     await userEvent.type(erase.getByLabelText("Senha atual"), "certa");
     await userEvent.click(erase.getByRole("button", { name: "Registrar pedido" }));
     await waitFor(() => expect(screen.getByText(done)).toHaveFocus());
@@ -551,6 +556,34 @@ describe("the search of a customer who left", () => {
     await press("Procurar");
     expect(await screen.findByText("Digite o número inteiro.")).toBeInTheDocument();
     expect(await field()).toHaveFocus();
+  });
+
+  it.each([
+    ["Corrigir dados", "O que corrigir", "Pode enviar de novo com as mesmas palavras: o pedido não se repete."],
+    ["Apagar dados", "Senha atual", "Procure o número de novo: se o cliente não aparecer, o pedido foi registrado."],
+  ])("says how to go on when the answer is lost (%s)", async (kind, label, advice) => {
+    openSearch();
+    await search();
+    await press(/^Registrar pedido/);
+    const sheet = within(await screen.findByRole("dialog", { name: "Registrar pedido" }));
+    await userEvent.click(sheet.getByRole("radio", { name: kind }));
+    expect(sheet.queryAllByText(/O corretor também recebe o pedido, sobre a cópia dele\./)).toHaveLength(kind === "Apagar dados" ? 1 : 0);
+    await userEvent.type(sheet.getByLabelText(label), "x");
+    refuse = () => HttpResponse.error() as Response;
+    await userEvent.click(sheet.getByRole("button", { name: "Registrar pedido" }));
+    expect(await sheet.findByText(`Não deu para confirmar se o pedido foi registrado. ${advice}`)).toBeInTheDocument();
+  });
+
+  it("does not leave the number in the still copy of the page", async () => {
+    openSearch();
+    await userEvent.type(await field(), number);
+    const { copies } = freezePage();
+    expect(copies.some((copy) => copy.querySelector("[data-not-kept]"))).toBe(true);
+    for (const copy of copies) {
+      expect(copy.outerHTML).not.toContain("529");
+      for (const input of copy.querySelectorAll("input")) expect(input.value).toBe("");
+    }
+    expect(await field()).toHaveValue(number);
   });
 
   it("does not wait with the number in a page that Next keeps hidden", async () => {

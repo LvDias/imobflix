@@ -135,6 +135,19 @@ it("keeps the data with a yes, for the closings shown, and lands on the request"
   await waitFor(() => expect(screen.getByRole("heading", { level: 2 })).toHaveFocus());
 });
 
+it.each<[string, Partial<ErasureRequest>]>([
+  ["the term still ran", {}],
+  ["the broker had contested", { contested_at: "2027-01-01T15:00:00Z", attach_until: "2027-01-13" }],
+])("says that a no erases the copy of the agency at once, although %s when the customer left", async (_, change) => {
+  rows = [{ ...waiting, is_only_agency_copy: true, ...change }];
+  open();
+  const form = await sheet();
+  await userEvent.click(await form.findByRole("radio", { name: /^Não, seguir com o pedido/ }));
+  expect(within(form.getByRole("status")).getByText("A cópia que ficou na imobiliária é apagada em seguida. Não dá para desfazer.")).toBeInTheDocument();
+  expect(form.queryByText(/Nada é apagado antes|nada é apagado\./)).not.toBeInTheDocument();
+  expect(form.getByRole("button", { name: "Responder e apagar" })).toBeInTheDocument();
+});
+
 it.each<[string, Partial<ErasureRequest>, RegExp]>([
   ["the term still runs", {}, /Nada é apagado antes de 03\/01\/2027/],
   ["another deal already keeps the data", { ...over, kept_anyway_until: "2031-12-30", closings: [closing("a"), closing("b", { is_confirmed: true })] }, /continuam guardados até 30\/12\/2031, por causa do negócio já confirmado: Casa b\./],

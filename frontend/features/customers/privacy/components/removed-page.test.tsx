@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { freezePage } from "@/components/shared/freeze-page";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
@@ -77,6 +78,9 @@ it("never puts what is searched in the address, and goes back to the first page"
   expect(await screen.findByText("Nenhum cliente removido com esta busca")).toBeInTheDocument();
   expect(asked.at(-1)).toBe("?text=bia%20inventada&page=1&per_page=20");
   for (const [{ queryString }] of onUrlUpdate.mock.calls) expect(queryString).not.toMatch(/bia/i);
+  const [copied] = freezePage().copies.flatMap((copy) => [...copy.querySelectorAll<HTMLInputElement>("input[type=search]")]);
+  expect(copied).toHaveValue("");
+  expect(copied).not.toHaveAttribute("value");
   await press("Limpar busca");
   expect(screen.getByRole("searchbox")).toHaveFocus();
   expect(screen.getByRole("searchbox")).toHaveValue("");

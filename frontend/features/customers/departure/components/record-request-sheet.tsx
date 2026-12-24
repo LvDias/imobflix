@@ -17,7 +17,12 @@ import { text } from "@/features/customers/shared/schemas/text";
 import { recordCustomerRequest, type FoundCustomer } from "../api/use-record";
 import { UnsureFailure } from "./unsure-failure";
 
-const unsure = "Não deu para confirmar se o pedido foi registrado. Procure o número de novo antes de repetir.";
+const unsureOf = (kind: string) =>
+  `Não deu para confirmar se o pedido foi registrado. ${
+    kind === "erasure"
+      ? "Procure o número de novo: se o cliente não aparecer, o pedido foi registrado."
+      : "Pode enviar de novo com as mesmas palavras: o pedido não se repete."
+  }`;
 
 type Props = { customer: FoundCustomer; intro: string; onDone: () => void };
 
@@ -40,14 +45,15 @@ export function RecordRequestSheet({ sheet, ...props }: Props & { sheet: SheetCo
 
 function RecordRequestForm({ customer, intro, onDone }: Props) {
   const id = useId();
-  const isLate = useLateFailure(unsure);
-  const [failure, setFailure] = useState<Error>();
+  // The words are of what was sent, also after another choice.
+  const [failure, setFailure] = useState<{ error: Error; unsure: string }>();
   const form = useForm<z.input<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: { kind: "", note: "", current_password: "" },
   });
   const { errors, isDirty, isSubmitting } = form.formState;
   const [kind, password] = useWatch({ control: form.control, name: ["kind", "current_password"] });
+  const isLate = useLateFailure(unsureOf(kind));
   const broker = customer.broker_name ?? "o corretor";
   const erases = kind === "erasure";
 
@@ -59,7 +65,7 @@ function RecordRequestForm({ customer, intro, onDone }: Props) {
     } catch (error) {
       if (isLate(error)) return;
       form.setValue("current_password", "");
-      if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+      if (!showFieldFailure(form, error) && error instanceof Error) setFailure({ error, unsure: unsureOf(kind) });
       return;
     }
     // Closed meanwhile: the page may show another search, so only the notice says it.
@@ -69,7 +75,7 @@ function RecordRequestForm({ customer, intro, onDone }: Props) {
 
   return (
     <form id={id} noValidate className="space-y-6" onSubmit={submit}>
-      {failure && <UnsureFailure error={failure} unsure={unsure} />}
+      {failure && <UnsureFailure {...failure} />}
       <p className="text-sm wrap-anywhere">{intro}</p>
       <Controller
         control={form.control}
@@ -82,7 +88,10 @@ function RecordRequestForm({ customer, intro, onDone }: Props) {
               { value: "correction", label: "Corrigir dados" },
               { value: "erasure", label: "Apagar dados" },
             ]}
-            onValueChange={onChange}
+            onValueChange={(next) => {
+              form.setValue("current_password", "");
+              onChange(next);
+            }}
             disabled={isSubmitting}
             error={errors.kind?.message}
           />
@@ -101,7 +110,8 @@ function RecordRequestForm({ customer, intro, onDone }: Props) {
         <>
           <p id={`${id}-effect`} className="text-sm">
             A cópia que ficou na imobiliária é apagada, menos o que um negócio fechado exige.{" "}
-            <strong className="font-semibold">Não dá para desfazer.</strong>
+            <strong className="font-semibold">Não dá para desfazer.</strong> O corretor também recebe o pedido, sobre a
+            cópia dele.
           </p>
           <FormField label="Senha atual" error={errors.current_password?.message}>
             {(control) => (

@@ -126,6 +126,7 @@ export function RemovedPage({ children }: { children?: React.ReactNode }) {
         <>
           <div className="space-y-2 md:max-w-md">
             <SearchField
+              isPrivate
               ref={searchRef}
               label="Buscar por nome ou WhatsApp"
               search={search}

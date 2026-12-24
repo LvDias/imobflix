@@ -200,8 +200,10 @@ function Answer({
   const holder = confirmed.find(({ keeps_until }) => keeps_until === keptUntil);
   const latest = asked.map(({ keeps_until }) => keeps_until).sort().at(-1) ?? "";
   const isContested = Boolean(request.contested_at) && !request.attached_at;
-  // The term to contest is over, and nothing else stops the erasure.
-  const erasesNow = !keptUntil && !isContested && request.attach_needs_password;
+  // The term to contest is over, and nothing else stops the erasure. A copy left by who went with the broker has no term.
+  const erasesNow =
+    !keptUntil && (request.is_only_agency_copy || (!isContested && request.attach_needs_password));
+  const erasure = `${request.is_only_agency_copy ? "A cópia que ficou na imobiliária é apagada" : "Os dados são apagados"} em seguida. Não dá para desfazer.`;
   const many = asked.length > 1;
   const yesHelp = "O pedido espera até essa data. Depois do Sim, só reabrir o negócio volta atrás.";
 
@@ -213,11 +215,11 @@ function Answer({
         : `de ${earlierDeal}`;
       return `Mesmo com o Não, os dados continuam guardados até ${formatDay(keptUntil)}, por causa ${cause}.`;
     }
+    if (erasesNow) return erasure;
     if (isContested) {
       const until = request.attach_until ? ` até ${formatDay(request.attach_until)}` : "";
       return `${memberName(request.broker_id) ?? "Quem trouxe o cliente"} contestou. Sem o pedido escrito da pessoa${until}, o pedido termina e nada é apagado.`;
     }
-    if (erasesNow) return "Os dados são apagados em seguida. Não dá para desfazer.";
     return `Nada é apagado antes de ${formatDay(request.contest_until)}. Depois dessa data, o pedido segue.`;
   }
 
@@ -339,7 +341,7 @@ function Answer({
               <Alert role="presentation">
                 <TriangleAlert className="text-warning!" aria-hidden />
                 <AlertDescription className="text-foreground">
-                  <strong className="font-semibold">Os dados são apagados em seguida. Não dá para desfazer.</strong>
+                  <strong className="font-semibold">{erasure}</strong>
                 </AlertDescription>
               </Alert>
             )}

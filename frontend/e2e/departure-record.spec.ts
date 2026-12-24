@@ -119,7 +119,7 @@ for (const width of [320, 360, 1280]) {
         await page.getByLabel("Senha atual", { exact: true }).fill("senha inventada");
         await expectAccessible(page, width);
         await page.getByRole("dialog").getByRole("button", { name: "Registrar pedido" }).click();
-        await expect(page.getByText(/^Pedido registrado\. .* foi avisado\.$/)).toBeFocused();
+        await expect(page.getByText("Pedido registrado. O corretor responde na página da saída dele.")).toBeFocused();
         await expect(page.getByLabel("CPF, CNPJ ou WhatsApp inteiro")).toHaveValue("");
       });
 

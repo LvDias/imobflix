@@ -78,6 +78,7 @@ export function DepartedCustomerSearch() {
                 onChange: () => setFound(undefined),
               })}
               autoComplete="off"
+              data-not-kept
               readOnly={isSubmitting}
               className="h-11"
             />
@@ -130,7 +131,7 @@ export function DepartedCustomerSearch() {
           onDone={() => {
             reset();
             setFound(undefined);
-            setRecorded(`Pedido registrado. ${chosen.broker_name ?? "O corretor"} foi avisado.`);
+            setRecorded("Pedido registrado. O corretor responde na página da saída dele.");
             landOn(() => recordedRef.current);
             sheet.onOpenChange(false);
           }}
