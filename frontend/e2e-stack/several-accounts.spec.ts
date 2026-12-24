@@ -364,6 +364,26 @@ const sendFile = async (context: BrowserContext, owner: { contact_id: string } |
     data: Buffer.from("%PDF-1.7"),
   });
 
+async function authorize(context: BrowserContext, property: string, signer: string, given_to: string) {
+  const terms = { purpose: "sale", signer_ids: [signer], given_to, is_exclusive: false, starts_on: today, has_no_end: true };
+  const response = await context.request.post(`${webUrl}/api/properties/${property}/authorizations?action_id=${randomUUID()}`, {
+    headers: { Origin: webUrl, ...(await shownAccount(context)) },
+    multipart: { terms: JSON.stringify(terms), file: { name: "autorizacao.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") } },
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  return ((await response.json()) as Schemas["PropertyAuthorizationResponse"]).data.id;
+}
+
+const authorizationWrites = (path: string): [string, string, object?][] => [
+  ["POST", `${path}/ending`, { version: 1, last_day: today }],
+  ["POST", `${path}/file/reveals`],
+];
+const sendAuthorizationFile = async (context: BrowserContext, path: string) =>
+  context.request.post(`${webUrl}/api${path}/file?version=1&replaces_file=true`, {
+    headers: { Origin: webUrl, "X-File-Name": "cruzado.pdf", "Content-Type": "application/octet-stream", ...(await shownAccount(context)) },
+    data: Buffer.from("%PDF-1.7"),
+  });
+
 /** One record of each kind in the active account, with its mark in every text. */
 async function fillAccount(context: BrowserContext, mark: string): Promise<Account> {
   const { workspace, workspaces } = await me(context);
@@ -378,7 +398,7 @@ async function fillAccount(context: BrowserContext, mark: string): Promise<Accou
   });
   const deal = await create("/deals", { contact_id: contact, intent: "buy", property_title: `Casa ${mark}`, value_cents: 30_000_000 });
   const guest = `${mark.toLowerCase()}.${newPerson("X").email}`;
-  const ids = {
+  const ids: Record<string, string> = {
     contacts: contact,
     deals: deal,
     "follow-ups": await create("/follow-ups", { action: `Ligar ${mark}`, due_on: today, assignee_id: member.id, contact_id: contact }),
@@ -402,6 +422,7 @@ async function fillAccount(context: BrowserContext, mark: string): Promise<Accou
   };
   if (ids.properties) {
     await send(context, "PUT", `/properties/${ids.properties}/owners`, { version: 1, contact_ids: [contact] });
+    ids.authorizations = await authorize(context, ids.properties, contact, `Corretora ${mark}`);
   }
   await send(context, "POST", `/deals/${deal}/checklist`, { text: `Item ${mark}` });
   const book = await createBook(context, `Livro ${mark}`, "business");
@@ -442,7 +463,8 @@ function readings({ ids, book, personal }: Account) {
     if (!("get" in methods) || ofThePerson.test(template)) return [];
     // The entry of the account was not paid with a card, so it has no invoice.
     const known = !template.endsWith("/invoice") && Object.entries(ids).find(([kind]) => template.includes(`/${kind}/{id}`));
-    const path = template.replace("/api", "").replace("{book_id}", book).replace("{contact_id}", ids.contacts).replace("{id}", known ? known[1] : "{id}");
+    const path = template.replace("/api", "").replace("{book_id}", book).replace("{contact_id}", ids.contacts)
+      .replace("{authorization_id}", ids.authorizations ?? "{authorization_id}").replace("{id}", known ? known[1] : "{id}");
     if (path.includes("{")) {
       missing.push(template);
       return [];
@@ -601,7 +623,9 @@ test("nothing of one account shows or changes in another of the same person", as
         ["PUT", `${property}/status`, { version: 1, status: "reserved" }],
         ["DELETE", `${property}?version=1`],
         ["POST", `${property}/restoration`],
+        ...authorizationWrites(`${property}/authorizations/${other.ids.authorizations}`),
       );
+      expect((await sendAuthorizationFile(context, `${property}/authorizations/${other.ids.authorizations}`)).status()).toBe(404);
     }
     const answered = [];
     for (const [method, path, data] of writes) answered.push([method, path, (await call(context, method, path, data)).status]);
@@ -681,6 +705,33 @@ test("nothing of one account shows or changes in another of the same person", as
       await expect(page.getByText(other.mark), path).toHaveCount(0);
     }
   }
+});
+
+// An agency has no properties, so only two individual accounts can tell whose authorization it is.
+test("nobody ends, replaces or opens the authorization of the property of another account", async ({ context, newContext }) => {
+  await signUpOwner(context, "Ana");
+  const elsewhere = await newContext();
+  await signUpOwner(elsewhere, "Bruno");
+  const own = await fillAccount(context, "Aurora");
+  const other = await fillAccount(elsewhere, "Boreal");
+  const listed = `/properties/${other.ids.properties}/authorizations`;
+  const before = await get<Schemas["PropertyAuthorizationDto"][]>(elsewhere, listed);
+  expect(before).toMatchObject([{ id: other.ids.authorizations, version: 1, file: { file_name: "autorizacao.pdf" } }]);
+
+  const path = `${listed}/${other.ids.authorizations}`;
+  for (const crossed of [path, `/properties/${own.ids.properties}/authorizations/${other.ids.authorizations}`]) {
+    for (const [method, address, data] of authorizationWrites(crossed)) {
+      expect((await call(context, method, address, data)).status, address).toBe(404);
+    }
+    expect((await sendAuthorizationFile(context, crossed)).status(), crossed).toBe(404);
+  }
+  expect(await get(elsewhere, listed)).toEqual(before);
+
+  // The same requests are good ones for who has the authorization.
+  const { url } = await send<{ url: string }>(elsewhere, "POST", `${path}/file/reveals`);
+  expect((await elsewhere.request.get(url)).status()).toBe(200);
+  expect((await sendAuthorizationFile(elsewhere, path)).ok()).toBe(true);
+  await send(elsewhere, "POST", `${path}/ending`, { version: 2, last_day: today });
 });
 
 test("the link of the charge e-mail opens its account only after asking", async ({ page, context, newContext }) => {
