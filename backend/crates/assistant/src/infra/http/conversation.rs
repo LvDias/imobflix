@@ -147,6 +147,9 @@ pub(super) struct ConversationMessageDto {
     has_outside_contact: bool,
     /// The person stopped the answer
     is_interrupted: bool,
+    /// The question of this answer. Two asked at the same time may come before either answer
+    #[schema(required = true)]
+    answer_to: Option<Uuid>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -175,6 +178,7 @@ impl From<Message> for ConversationMessageDto {
                 .collect(),
             has_outside_contact: message.has_outside_contact,
             is_interrupted: message.is_interrupted,
+            answer_to: message.answer_to,
         }
     }
 }

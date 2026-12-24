@@ -2,7 +2,8 @@ use std::mem;
 
 use serde_json::{Value, json};
 
-use crate::application::ports::{ModelReply, OnText, ReplyEnd, ToolUse};
+use crate::application::ports::{ModelReply, OnTold, ReplyEnd, Told, ToolUse};
+use crate::enterprise::entities::Usage;
 
 /// Puts a reply together from the events of the stream, whatever the size of each piece.
 #[derive(Default)]
@@ -11,11 +12,12 @@ pub struct Reading {
     blocks: Vec<Value>,
     input: String,
     stop_reason: String,
+    usage: Option<Usage>,
     is_over: bool,
 }
 
 impl Reading {
-    pub fn feed(&mut self, bytes: &[u8], on_text: &mut OnText<'_>) -> Result<(), String> {
+    pub fn feed(&mut self, bytes: &[u8], on_told: &mut OnTold<'_>) -> Result<(), String> {
         for byte in bytes {
             if *byte != b'\n' {
                 self.line.push(*byte);
@@ -25,19 +27,31 @@ impl Reading {
             if let Some(data) = line.strip_prefix(b"data:") {
                 let event = serde_json::from_slice(data)
                     .map_err(|_| "Anthropic: unreadable event".to_string())?;
-                self.apply(&event, on_text)?;
+                self.apply(&event, on_told)?;
             }
         }
         Ok(())
     }
 
-    fn apply(&mut self, event: &Value, on_text: &mut OnText<'_>) -> Result<(), String> {
+    fn apply(&mut self, event: &Value, on_told: &mut OnTold<'_>) -> Result<(), String> {
         match event["type"].as_str().unwrap_or_default() {
+            "message_start" => {
+                let told = &event["message"]["usage"];
+                self.usage = tokens(&told["input_tokens"]).map(|input| Usage {
+                    input,
+                    cache_write: tokens(&told["cache_creation_input_tokens"]).unwrap_or(0),
+                    cache_read: tokens(&told["cache_read_input_tokens"]).unwrap_or(0),
+                    output: None,
+                });
+                if let Some(usage) = self.usage {
+                    on_told(Told::Usage(usage));
+                }
+            }
             "content_block_start" => {
                 self.blocks.push(event["content_block"].clone());
                 self.input.clear();
             }
-            "content_block_delta" => self.append(&event["delta"], on_text),
+            "content_block_delta" => self.append(&event["delta"], on_told),
             "content_block_stop" if !self.input.is_empty() => {
                 if let Some(block) = self.blocks.last_mut() {
                     block["input"] = serde_json::from_str(&self.input).unwrap_or_default();
@@ -47,15 +61,30 @@ impl Reading {
                 if let Some(reason) = event["delta"]["stop_reason"].as_str() {
                     self.stop_reason = reason.into();
                 }
+                // These counts are cumulative, and only the output always comes.
+                let told = &event["usage"];
+                if let Some(usage) = &mut self.usage {
+                    let read = |name: &str, before| tokens(&told[name]).unwrap_or(before);
+                    usage.input = read("input_tokens", usage.input);
+                    usage.cache_write = read("cache_creation_input_tokens", usage.cache_write);
+                    usage.cache_read = read("cache_read_input_tokens", usage.cache_read);
+                    usage.output = tokens(&told["output_tokens"]).or(usage.output);
+                }
             }
-            "message_stop" => self.is_over = true,
+            // Before the end the output may still grow, so it is not told.
+            "message_stop" => {
+                self.is_over = true;
+                if let Some(usage) = self.usage {
+                    on_told(Told::Usage(usage));
+                }
+            }
             "error" => return Err(format!("stream, {}", kind_of(event))),
             _ => {}
         }
         Ok(())
     }
 
-    fn append(&mut self, delta: &Value, on_text: &mut OnText<'_>) {
+    fn append(&mut self, delta: &Value, on_told: &mut OnTold<'_>) {
         let field = match delta["type"].as_str() {
             Some("text_delta") => "text",
             Some("thinking_delta") => "thinking",
@@ -73,7 +102,7 @@ impl Reading {
         {
             text.push_str(more);
             if field == "text" {
-                on_text(more);
+                on_told(Told::Text(more));
             }
         }
     }
@@ -109,6 +138,11 @@ impl Reading {
             end,
         })
     }
+}
+
+fn tokens(value: &Value) -> Option<i64> {
+    let value = value.as_u64().and_then(|value| u32::try_from(value).ok());
+    value.map(i64::from)
 }
 
 fn tool_use(block: &Value) -> Option<ToolUse> {

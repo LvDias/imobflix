@@ -13,6 +13,7 @@ use crate::application::repositories::fakes::{
     InMemoryConversationRepository, InMemorySettingsRepository,
 };
 use crate::context::{AssistantConfig, Workspaces};
+use crate::enterprise::entities::Ceilings;
 
 pub struct Scene {
     pub config: Option<AssistantConfig>,
@@ -37,6 +38,7 @@ impl Scene {
         Self {
             config: Some(AssistantConfig {
                 workspaces: Workspaces::Only(vec![workspace_id]),
+                ceilings: Ceilings::ROOMY,
             }),
             owner: actor(members[0].user_id, Channel::Web),
             broker: actor(members[1].user_id, Channel::Web),

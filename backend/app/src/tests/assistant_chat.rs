@@ -1,6 +1,6 @@
 use assistant::{
-    Answer, AskRequest, AssistantContext, Model, ModelReply, OnText, ReplyEnd, ToolUse, Turn,
-    answer_lines,
+    Answer, AskRequest, AssistantContext, Model, ModelError, ModelReply, OnTold, ReplyEnd, Told,
+    ToolUse, Turn, Usage, answer_lines,
 };
 use async_trait::async_trait;
 use tokio::sync::mpsc;
@@ -26,8 +26,8 @@ impl Model for OneTool {
         &self,
         turns: &[Turn],
         _: bool,
-        _: &mut OnText<'_>,
-    ) -> Result<ModelReply, UseCaseError> {
+        _: &mut OnTold<'_>,
+    ) -> Result<ModelReply, ModelError> {
         let reply = |text: &str, tool_uses, end| ModelReply {
             blocks: vec![],
             text: text.into(),
@@ -49,9 +49,22 @@ impl Model for OneTool {
         )
         .bind(&self.name)
         .fetch_one(&self.pool)
-        .await?;
+        .await
+        .unwrap();
         *self.found.lock().unwrap() = Some((results[0].is_error, audited, linked));
         Ok(reply("Pronto", vec![], ReplyEnd::Complete))
+    }
+
+    fn most(&self, _: &[Turn], _: bool) -> Result<i64, UseCaseError> {
+        Ok(10)
+    }
+
+    fn price(&self, usage: Usage) -> i64 {
+        usage.input
+    }
+
+    fn name(&self) -> &'static str {
+        "invented-model"
     }
 }
 
@@ -67,10 +80,14 @@ impl Model for TwoLines {
         &self,
         _: &[Turn],
         _: bool,
-        on_text: &mut OnText<'_>,
-    ) -> Result<ModelReply, UseCaseError> {
+        on_told: &mut OnTold<'_>,
+    ) -> Result<ModelReply, ModelError> {
         let text = "Primeira linha.\nLigue 62 98888-0002";
-        on_text(text);
+        on_told(Told::Usage(Usage {
+            input: 7,
+            ..Default::default()
+        }));
+        on_told(Told::Text(text));
         *self.has_said.lock().unwrap() = true;
         if self.hangs {
             std::future::pending::<()>().await;
@@ -81,6 +98,18 @@ impl Model for TwoLines {
             tool_uses: vec![],
             end: ReplyEnd::Complete,
         })
+    }
+
+    fn most(&self, _: &[Turn], _: bool) -> Result<i64, UseCaseError> {
+        Ok(10)
+    }
+
+    fn price(&self, usage: Usage) -> i64 {
+        usage.input
+    }
+
+    fn name(&self) -> &'static str {
+        "invented-model"
     }
 }
 
@@ -160,6 +189,10 @@ async fn an_answer_comes_by_lines_and_closing_it_keeps_what_was_shown(pool: PgPo
     assert_eq!(messages[0]["text"], "Pergunta inventada");
     assert_eq!(messages[1]["text"], events[2]["answer"]["text"]);
     assert_eq!(messages[1]["has_outside_contact"], true);
+    assert_eq!(messages[0]["answer_to"], Value::Null);
+    for answer in [&messages[1], &events[2]["answer"]] {
+        assert_eq!(answer["answer_to"], messages[0]["id"]);
+    }
 
     let hanging = model(true);
     let response = ask(hanging.clone(), "Pergunta parada").await.unwrap();
@@ -181,6 +214,21 @@ async fn an_answer_comes_by_lines_and_closing_it_keeps_what_was_shown(pool: PgPo
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
     assert_eq!(kept.as_deref(), Some("Primeira linha.\n"));
+    let charged: Vec<Option<i64>> =
+        sqlx::query_scalar("SELECT charged_micros FROM assistant.model_calls")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(charged, [Some(7), Some(7)]);
+    let paired: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM assistant.messages answer JOIN assistant.messages question \
+         ON question.id = answer.answer_to AND question.author = 'person' \
+         AND question.conversation_id = answer.conversation_id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(paired, 2);
 }
 
 #[sqlx::test(migrations = false)]

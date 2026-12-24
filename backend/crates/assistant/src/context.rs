@@ -9,7 +9,10 @@ use crate::application::ports::{ChatTools, Model};
 use crate::application::records::AssistantRecords;
 use crate::application::repositories::traits::{ConversationRepository, SettingsRepository};
 use crate::application::usecases::ask::AskUseCase;
-use crate::infra::database::{PostgresConversationRepository, PostgresSettingsRepository};
+use crate::enterprise::entities::Ceilings;
+use crate::infra::database::{
+    PostgresConversationRepository, PostgresSettingsRepository, PostgresSpendRepository,
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Workspaces {
@@ -20,6 +23,7 @@ pub enum Workspaces {
 #[derive(Debug, Clone, PartialEq)]
 pub struct AssistantConfig {
     pub workspaces: Workspaces,
+    pub ceilings: Ceilings,
 }
 
 #[derive(Clone)]
@@ -38,6 +42,7 @@ impl AssistantContext {
             records: self.records.clone(),
             settings_repository: Arc::new(PostgresSettingsRepository::new(self.pool.clone())),
             conversation_repository: self.conversation_repository(),
+            spend_repository: Arc::new(PostgresSpendRepository::new(self.pool.clone())),
             tools,
             model,
         }

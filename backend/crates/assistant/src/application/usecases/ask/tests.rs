@@ -8,14 +8,22 @@ use tokio::sync::mpsc::{self, UnboundedReceiver};
 
 use super::*;
 use crate::application::members::{AssistantMember, FixedMembers};
-use crate::application::ports::{ModelReply, OnText, ToolAnswer};
+use crate::application::ports::{ModelError, ModelReply, OnTold, ToolAnswer};
 use crate::application::records::FixedRecords;
 use crate::application::repositories::fakes::{
-    InMemoryConversationRepository, InMemorySettingsRepository,
+    InMemoryConversationRepository, InMemorySettingsRepository, InMemorySpendRepository,
 };
 use crate::context::Workspaces;
 use crate::enterprise::entities::{
-    Acceptance, AccountChoice, Conversation, RecordKind, ScreenLink,
+    Acceptance, AccountChoice, Ceilings, Conversation, RecordKind, ScreenLink, Usage,
+};
+
+const MOST: i64 = 10;
+const USAGE: Usage = Usage {
+    input: 1,
+    cache_write: 0,
+    cache_read: 0,
+    output: Some(2),
 };
 
 /// Gives the actor a number of times, and then the session is over.
@@ -39,6 +47,11 @@ struct Script {
     hangs_after: Option<&'static str>,
     /// Told before the connection is lost.
     breaks_after: Option<&'static str>,
+    /// What each request is said to use: the output only when the reply ends.
+    usage: Option<Usage>,
+    is_free: bool,
+    /// Each request must find its own reserve here, not settled yet.
+    spend: Option<Arc<InMemorySpendRepository>>,
     replies: Mutex<VecDeque<ModelReply>>,
     asked: Mutex<Vec<(Vec<Turn>, bool)>>,
 }
@@ -49,22 +62,48 @@ impl Model for Script {
         &self,
         turns: &[Turn],
         may_use_tools: bool,
-        on_text: &mut OnText<'_>,
-    ) -> Result<ModelReply, UseCaseError> {
+        on_told: &mut OnTold<'_>,
+    ) -> Result<ModelReply, ModelError> {
         let asked = (turns.to_vec(), may_use_tools);
         self.asked.lock().unwrap().push(asked);
+        if let Some(spend) = &self.spend {
+            assert_eq!(spend.charged().last(), Some(&None));
+        }
+        let failed = |reason: &str| ModelError {
+            reason: reason.into(),
+            is_free: self.is_free,
+        };
+        if let Some(usage) = self.usage {
+            let output = None;
+            on_told(Told::Usage(Usage { output, ..usage }));
+        }
         if let Some(text) = self.hangs_after {
-            on_text(text);
+            on_told(Told::Text(text));
             std::future::pending::<()>().await;
         }
         if let Some(text) = self.breaks_after {
-            on_text(text);
-            return Err(UseCaseError::ExternalService("the connection fell".into()));
+            on_told(Told::Text(text));
+            return Err(failed("the connection fell"));
         }
         let next = self.replies.lock().unwrap().pop_front();
-        let next = next.ok_or(UseCaseError::ExternalService("the model is down".into()))?;
-        on_text(&next.text);
+        let next = next.ok_or_else(|| failed("the model is down"))?;
+        on_told(Told::Text(&next.text));
+        if let Some(usage) = self.usage {
+            on_told(Told::Usage(usage));
+        }
         Ok(next)
+    }
+
+    fn most(&self, _: &[Turn], _: bool) -> Result<i64, UseCaseError> {
+        Ok(MOST)
+    }
+
+    fn price(&self, usage: Usage) -> i64 {
+        usage.input + usage.output.unwrap_or(5)
+    }
+
+    fn name(&self) -> &'static str {
+        "invented-model"
     }
 }
 
@@ -107,6 +146,7 @@ impl ChatTools for Tools {
 struct Scene {
     settings: Arc<InMemorySettingsRepository>,
     conversations: Arc<InMemoryConversationRepository>,
+    spend: Arc<InMemorySpendRepository>,
     model: Arc<Script>,
     tools: Arc<Tools>,
     ask: AskUseCase,
@@ -139,7 +179,9 @@ fn scene(tools: Tools, statuses: &[(Uuid, ConversationStatus)], replies: Vec<Mod
         is_owner: true,
     };
     let conversations = Arc::new(InMemoryConversationRepository::default());
+    let spend = Arc::new(InMemorySpendRepository::default());
     let model = Arc::new(Script {
+        spend: Some(spend.clone()),
         replies: Mutex::new(replies.into()),
         ..Default::default()
     });
@@ -148,17 +190,20 @@ fn scene(tools: Tools, statuses: &[(Uuid, ConversationStatus)], replies: Vec<Mod
     let ask = AskUseCase {
         config: Some(AssistantConfig {
             workspaces: Workspaces::Only(vec![workspace_id]),
+            ceilings: Ceilings::ROOMY,
         }),
         members: Arc::new(FixedMembers(vec![member])),
         records: Arc::new(FixedRecords(statuses)),
         settings_repository: settings.clone(),
         conversation_repository: conversations.clone(),
+        spend_repository: spend.clone(),
         tools: tools.clone(),
         model: model.clone(),
     };
     Scene {
         settings,
         conversations,
+        spend,
         model,
         tools,
         ask,
@@ -273,7 +318,11 @@ async fn it_reads_answers_and_stores_only_the_texts_without_documents() {
     assert!(linked[0].read_at <= scene.tools.called_at.lock().unwrap()[0]);
 
     let (turns, _) = scene.model.asked.lock().unwrap()[1].clone();
-    assert_eq!(turns[2], Turn::Reply(uses(&[]).blocks));
+    let reply = Turn::Reply {
+        blocks: uses(&[]).blocks,
+        output_tokens: None,
+    };
+    assert_eq!(turns[2], reply);
     let Turn::Results(results) = &turns[3] else {
         panic!("{turns:?}");
     };
@@ -482,6 +531,40 @@ async fn a_question_without_an_answer_is_not_sent_again() {
 }
 
 #[tokio::test]
+async fn questions_asked_together_keep_their_own_answers() {
+    let person = |body: &str| Message::new(Author::Person, body, clock::now());
+    let answer_to = |question: &Message, body: &str| Message {
+        answer_to: Some(question.id),
+        ..Message::new(Author::Assistant, body, clock::now())
+    };
+    for is_second_answered in [false, true] {
+        let scene = scene(Tools::default(), &[], vec![says("Sim")]);
+        let (first, second) = (person("Primeira"), person("Segunda"));
+        let id = scene.conversations.start(scene.writer, &first).await;
+        let id = id.unwrap();
+        let mut stored = vec![second.clone()];
+        let mut expected = vec![
+            Turn::Person("Primeira".into()),
+            Turn::Assistant("Resposta 1".into()),
+        ];
+        if is_second_answered {
+            stored.push(answer_to(&second, "Resposta 2"));
+            expected.push(Turn::Person("Segunda".into()));
+            expected.push(Turn::Assistant("Resposta 2".into()));
+        }
+        stored.push(answer_to(&first, "Resposta 1"));
+        for message in &stored {
+            let added = scene.conversations.add(scene.writer, id, message).await;
+            assert_eq!(added.unwrap(), Stored::Yes);
+        }
+        scene.ask(Some(id), "Terceira").await.unwrap();
+        expected.push(Turn::Today(clock::business_date(clock::now())));
+        expected.push(Turn::Person("Terceira".into()));
+        assert_eq!(scene.model.asked.lock().unwrap()[0].0, expected);
+    }
+}
+
+#[tokio::test]
 async fn an_answer_about_somebody_anonymized_meanwhile_is_shown_and_not_stored() {
     let scene = scene(Tools::default(), &[], vec![says("Pronto")]);
     *scene.conversations.is_anonymized.lock().unwrap() = true;
@@ -594,5 +677,167 @@ async fn nothing_more_is_read_nor_sent_after_the_person_stopped() {
     };
     let asked = scene.ask.handle(&scene.session, request, &events).await;
     assert_eq!(asked.unwrap().answer, Answer::Stopped);
+    assert_eq!(scene.sent(), 0);
+    assert_eq!(scene.spend.charged(), [Some(0)]);
+}
+
+fn with_model(replies: Vec<ModelReply>, change: impl FnOnce(&mut Script)) -> Scene {
+    let mut scene = scene(Tools::default(), &[], replies);
+    let mut script = Script {
+        spend: Some(scene.spend.clone()),
+        replies: Mutex::new(std::mem::take(&mut *scene.model.replies.lock().unwrap())),
+        ..Default::default()
+    };
+    change(&mut script);
+    scene.model = Arc::new(script);
+    scene.ask.model = scene.model.clone();
+    scene
+}
+
+#[tokio::test]
+async fn each_send_is_charged_by_what_is_known_of_it() {
+    let two_steps = || vec![uses(&["read_contact"]), says("Pronto")];
+    let whole = with_model(two_steps(), |model| model.usage = Some(USAGE));
+    whole.ask(None, "Quem é?").await.unwrap();
+    assert_eq!(whole.spend.charged(), [Some(3), Some(3)]);
+    let (turns, _) = whole.model.asked.lock().unwrap()[1].clone();
+    assert!(matches!(
+        turns[2],
+        Turn::Reply {
+            output_tokens: Some(2),
+            ..
+        }
+    ));
+
+    let refused = ModelReply {
+        end: ReplyEnd::Refused,
+        ..says("Pela metade")
+    };
+    let refused = with_model(vec![refused], |model| model.usage = Some(USAGE));
+    refused.ask(None, "Quem é?").await.unwrap();
+    assert_eq!(refused.spend.charged(), [Some(3)]);
+
+    // Failures: known to be free, nothing known, and only the input known.
+    for (usage, is_free, charged) in [
+        (None, true, Some(0)),
+        (None, false, None),
+        (Some(USAGE), false, Some(6)),
+    ] {
+        let scene = with_model(vec![], |model| {
+            (model.usage, model.is_free) = (usage, is_free);
+        });
+        assert!(scene.ask(None, "Quem é?").await.is_err());
+        assert_eq!(scene.spend.charged(), [charged]);
+    }
+
+    for (usage, charged) in [(Some(USAGE), Some(6)), (None, None)] {
+        let scene = with_model(vec![], |model| {
+            (model.usage, model.hangs_after) = (usage, Some("Uma linha.\n"));
+        });
+        let (events, mut receiver) = mpsc::unbounded_channel();
+        let request = AskRequest {
+            conversation_id: None,
+            question: "Quem é?".into(),
+        };
+        let stop = async {
+            receiver.recv().await.unwrap();
+            receiver.recv().await.unwrap();
+            drop(receiver);
+        };
+        let ask = scene.ask.handle(&scene.session, request, &events);
+        let (asked, ()) = tokio::join!(ask, stop);
+        assert!(written(&asked.unwrap()).is_interrupted);
+        assert_eq!(scene.spend.charged(), [charged]);
+    }
+}
+
+fn code_of(asked: Result<AskResponse, UseCaseError>) -> &'static str {
+    match asked {
+        Err(UseCaseError::LimitReached { code, .. }) => code,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn allow(scene: &mut Scene, account: i64) {
+    let config = scene.ask.config.as_mut().unwrap();
+    config.ceilings.account = account;
+}
+
+#[tokio::test]
+async fn a_question_that_does_not_fit_a_ceiling_is_neither_stored_nor_sent() {
+    let mut scene = scene(Tools::default(), &[], vec![]);
+    allow(&mut scene, MOST - 1);
+    let (asked, mut events) = scene.ask_and_watch(None, "Quem é?").await;
+    assert_eq!(code_of(asked), "monthly_limit_reached");
+    assert!(events.try_recv().is_err());
+    let page = shared_kernel::PageRequest::new(None, None).unwrap();
+    let (_, total) = scene.conversations.list(scene.writer, page).await.unwrap();
+    assert_eq!((total, scene.sent()), (0, 0));
+    assert!(scene.spend.charged().is_empty());
+}
+
+#[tokio::test]
+async fn a_ceiling_reached_halfway_stops_before_the_next_send() {
+    let replies = vec![uses(&["read_contact"]), says("Não pode sair")];
+    let mut scene = scene(Tools::default(), &[], replies);
+    allow(&mut scene, 2 * MOST - 1);
+    let asked = scene.ask(None, "Quem é?").await;
+    assert_eq!(code_of(asked), "monthly_limit_reached");
+    assert_eq!(scene.sent(), 1);
+    let id = scene.only_conversation().await.id;
+    assert_eq!(scene.texts(id).await, ["Quem é?"]);
+}
+
+#[tokio::test]
+async fn the_31st_question_of_the_day_waits_for_tomorrow() {
+    let replies = (0..31).map(|_| says("Sim")).collect();
+    let scene = scene(Tools::default(), &[], replies);
+    for _ in 0..30 {
+        scene.ask(None, "Quem é?").await.unwrap();
+    }
+    let asked = scene.ask(None, "Quem é?").await;
+    assert_eq!(code_of(asked), "daily_limit_reached");
+    assert_eq!(scene.sent(), 30);
+}
+
+#[tokio::test]
+async fn a_long_conversation_takes_no_more_questions() {
+    let scene = scene(Tools::default(), &[], vec![says("Sim")]);
+    let first = Message::new(
+        Author::Person,
+        "a".repeat(CONVERSATION_MAX - 5),
+        clock::now(),
+    );
+    let id = scene.conversations.start(scene.writer, &first).await;
+    let id = Some(id.unwrap());
+    let asked = scene.ask(id, "Seis ?").await;
+    assert_eq!(code_of(asked), "conversation_too_long");
+    assert!(scene.spend.charged().is_empty());
+    assert_eq!(written(&scene.ask(id, "Cinco").await.unwrap()).body, "Sim");
+}
+
+#[tokio::test]
+async fn failing_to_settle_never_loses_the_answer() {
+    let scene = with_model(vec![says("Pronto")], |model| model.usage = Some(USAGE));
+    *scene.spend.fails_to_settle.lock().unwrap() = true;
+    let asked = scene.ask(None, "Quem é?").await.unwrap();
+    assert_eq!(written(&asked).body, "Pronto");
+    assert_eq!(scene.spend.charged(), [None]);
+}
+
+#[tokio::test]
+async fn a_reserve_that_was_not_sent_is_given_back() {
+    let scene = scene(Tools::default(), &[], vec![]);
+    *scene.session.left.lock().unwrap() = 1;
+    assert!(scene.ask(None, "Quem é?").await.is_err());
+    assert_eq!(scene.spend.charged(), [Some(0)]);
+
+    let first = Message::new(Author::Person, "Olá", clock::now());
+    let id = scene.conversations.start(scene.writer, &first).await;
+    *scene.session.left.lock().unwrap() = 1;
+    *scene.conversations.is_anonymized.lock().unwrap() = true;
+    let asked = scene.ask(Some(id.unwrap()), "E agora?").await;
+    assert!(matches!(asked, Err(UseCaseError::Conflict(_))));
+    assert_eq!(scene.spend.charged(), [Some(0), Some(0)]);
     assert_eq!(scene.sent(), 0);
 }

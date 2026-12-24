@@ -46,6 +46,8 @@ pub struct Message {
     pub has_outside_contact: bool,
     /// The person stopped the answer, and `body` is what had been shown.
     pub is_interrupted: bool,
+    /// The question of an answer. Two asked at the same time may be stored before either answer.
+    pub answer_to: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -72,6 +74,7 @@ impl Message {
             links: Vec::new(),
             has_outside_contact: false,
             is_interrupted: false,
+            answer_to: None,
         }
     }
 }
