@@ -71,7 +71,7 @@ beforeEach(async () => {
 
 it("lists the files that stay, and the button reads what to do about them", async () => {
   kept = {
-    erased_property_authorizations: [{ property_id: "imovel", code: "IM-0002", is_removed: false, count: 1, signed_files: 0 }],
+    erased_property_authorizations: [{ ids: ["a"], property_id: "imovel", code: "IM-0002", is_removed: false, count: 1, signed_files: 0 }],
     kept_property_authorizations: [],
     kept_property_files: [
       { id: "a", property_id: "imovel", code: "IM-0002", is_removed: false, kind: "authorization", file_name: "assinada.pdf" },

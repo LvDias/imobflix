@@ -81,10 +81,18 @@ export function useRemovedContacts(text: string, page: number, enabled: boolean)
   });
 }
 
-export async function anonymizeContact(id: string, name: string): Promise<{ retention?: Retention }> {
+// `shown` is the preview on the screen: the API refuses to erase what was not in it.
+export async function anonymizeContact(
+  id: string,
+  name: string,
+  shown: AnonymizationPreview,
+): Promise<{ retention?: Retention }> {
   const { error, response } = await api.POST("/api/contacts/{id}/anonymize", {
     params: { path: { id } },
-    body: { name },
+    body: {
+      name,
+      erased_authorization_ids: shown.erased_property_authorizations.flatMap(({ ids }) => ids),
+    },
   });
   if (response.ok) return {};
   const detail = error?.error;

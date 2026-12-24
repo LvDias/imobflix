@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { ErrorState } from "@/components/shared/error-state";
 import { focusOnMount } from "@/components/shared/failure-text";
+import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheet, FormSheetFooter } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
@@ -25,6 +26,9 @@ import { WhatHappensToProperties } from "./what-happens-to-properties";
 import { WhatIsErased } from "./what-is-erased";
 
 const schema = z.object({ name: z.string().trim().min(1, "O nome não confere.") });
+const changed = "O que será apagado mudou, e nada foi apagado ainda. Confira a lista e digite o nome de novo.";
+const unread =
+  "O que será apagado mudou, e nada foi apagado ainda. Não foi possível carregar a lista nova: digite o nome e tente de novo.";
 const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404;
 
 function retentionText({ closed_on, allowed_on }: Retention) {
@@ -91,6 +95,10 @@ function Anonymization({ contact, list = customers, onExport, onAsk, busyRef }: 
       onExport={onExport}
       onAsk={onAsk}
       onRetained={setRetention}
+      onReread={async () => {
+        const { data, isSuccess } = await query.refetch();
+        return isSuccess ? data : undefined;
+      }}
       busyRef={busyRef}
     />
   );
@@ -99,19 +107,24 @@ function Anonymization({ contact, list = customers, onExport, onAsk, busyRef }: 
 function AnonymizeForm({
   contact,
   list,
-  preview,
+  preview: opened,
   onExport,
   onAsk,
   onRetained,
+  onReread,
   busyRef,
 }: Props & {
   list: CustomerList;
   preview: AnonymizationPreview;
   onRetained: (retention: Retention) => void;
+  onReread: () => Promise<AnonymizationPreview | undefined>;
   busyRef: React.RefObject<boolean>;
 }) {
   const id = useId();
   const { pending, run } = useFinalWrite("Anonimizar", busyRef, list);
+  // What the person read. A later read only takes its place together with the notice that it changed.
+  const [preview, setPreview] = useState(opened);
+  const [change, setChange] = useState<string>();
   const [failure, setFailure] = useState<Error>();
   const form = useForm({ resolver: zodResolver(schema), defaultValues: { name: "" } });
   const { errors, isDirty } = form.formState;
@@ -127,14 +140,22 @@ function AnonymizeForm({
 
   const submit = form.handleSubmit(({ name }) => {
     setFailure(undefined);
+    setChange(undefined);
     return run(
       { id: contact.id, reason: "anonymized" },
       async () => {
-        const { retention } = await anonymizeContact(contact.id, name);
+        const { retention } = await anonymizeContact(contact.id, name, preview);
         if (retention) return { text: retentionText(retention), show: () => onRetained(retention) };
         return { path: list.path, notice: "Dados apagados." };
       },
-      (error) => {
+      async (error) => {
+        if (error instanceof ApiError && error.status === 409 && error.detail?.code === "conflict") {
+          const fresh = await onReread();
+          if (fresh) setPreview(fresh);
+          form.reset();
+          setChange(fresh ? changed : unread);
+          return;
+        }
         if (!showFieldFailure(form, error)) setFailure(error);
       },
     );
@@ -142,6 +163,11 @@ function AnonymizeForm({
 
   return (
     <form noValidate className="space-y-6" onSubmit={submit}>
+      {change && (
+        <div ref={focusOnMount} tabIndex={-1}>
+          <FormAlert>{change}</FormAlert>
+        </div>
+      )}
       {failure && (
         <SaveFailure error={failure}>
           {onAsk && failure instanceof ApiError && failure.detail?.code === "refused" && (

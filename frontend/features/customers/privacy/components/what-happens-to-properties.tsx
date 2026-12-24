@@ -4,7 +4,7 @@ import { propertyFileKinds } from "@/features/customers/shared/components/proper
 import type { components } from "@/lib/api/schema";
 
 type Preview = components["schemas"]["AnonymizationPreviewDto"];
-type AuthorizationCount = Preview["erased_property_authorizations"][number];
+type AuthorizationCount = Preview["kept_property_authorizations"][number];
 type OwnedProperty = Preview["properties"][number];
 
 const kindNames: Record<string, string | undefined> = { ...propertyFileKinds, authorization: "Autorização assinada" };
