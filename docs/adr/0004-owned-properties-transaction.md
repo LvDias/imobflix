@@ -24,7 +24,7 @@ These writes, and the two of a deal below, use both schemas in one Postgres tran
 - Neither module knows the other. Each declares a port that receives the open connection, and `app` connects them. Each module still writes only in its own schema.
 - **`customers::OwnedProperties`** (`app/src/owned_properties.rs`): `owns_any`, `list`, `export`, `move_owner`, `erase_owner`. The transaction of `customers` calls it. It is always connected, also with `PROPERTIES_ENABLED` off, because what was stored before is still erased.
 - **`properties::OwnerLock`** (`app/src/property_owners.rs`): the transaction of `properties` calls it before adding an owner. It holds the customer (`FOR SHARE`) and refuses one who was removed, merged or anonymized.
-- **Order of the locks, for every write (it completes ADR 0003):** memberships, customers by id, stages, deals by id, properties by id and, last, the rows of `auth.members`. A write takes only the ones it needs, never one that comes before another it already holds.
+- **Order of the locks, for every write (it completes ADR 0003):** memberships, customers by id, stages, deals by id, properties by id and, last, the rows of `auth.members`. A write takes only the ones it needs, never one that comes before another it already holds. The departure of a broker skips the stages, and ADR 0003 says why it may.
 - **Every one of these writes moves the version of the property,** so a form opened before cannot write the address back.
 - An anonymized property has `anonymized_at` and takes no change but the removal (409).
 

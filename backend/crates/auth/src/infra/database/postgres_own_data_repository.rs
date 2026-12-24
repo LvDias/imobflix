@@ -397,7 +397,7 @@ mod tests {
         Decided {
             table: "notices",
             goes: "",
-            stays: "attempts id kind next_attempt_at occurred_at recipient user_id",
+            stays: "attempts departure_id ended_by_member_id id kind left_member_id next_attempt_at occurred_at recipient user_id",
         },
         Decided {
             table: "password_recoveries",

@@ -169,7 +169,7 @@ pub async fn files_of(
 async fn hold_people(conn: &mut PgConnection, departed: Departed) -> Result<(), UseCaseError> {
     let people = people_of("mine.deal_id");
     sqlx::query(sqlx::AssertSqlSafe(format!(
-        "SELECT FROM customers.contacts WHERE workspace_id = $1 AND (id = $2 OR id IN ( \
+        "SELECT FROM customers.contacts WHERE workspace_id = $1 AND id = ANY (ARRAY(SELECT $2 UNION ALL \
          SELECT person.contact_id FROM customers.deal_parties mine CROSS JOIN LATERAL ({people}) AS person \
          WHERE mine.workspace_id = $1 AND mine.contact_id = $2)) ORDER BY id FOR NO KEY UPDATE"
     )))
@@ -350,6 +350,7 @@ pub async fn insert(
     .bind(contact_id)
     .fetch_all(&mut *conn)
     .await?;
+    let (mut names, mut days, mut values) = (Vec::new(), Vec::new(), Vec::new());
     for (block, changed_on, kept_value) in blocks {
         let block = stored("departure_fields.block", DataBlock::parse(&block))?;
         let value = match kept_value {
@@ -363,18 +364,21 @@ pub async fn insert(
             "customers.departure_package:{package_id}:{}",
             block.as_str()
         );
-        sqlx::query(
-            "INSERT INTO customers.departure_package_fields (workspace_id, package_id, block, changed_on, value) \
-             VALUES ($1, $2, $3, $4, $5)",
-        )
-        .bind(workspace_id)
-        .bind(package_id)
-        .bind(block.as_str())
-        .bind(changed_on)
-        .bind(sealed(encryption, &context, &value)?)
-        .execute(&mut *conn)
-        .await?;
+        names.push(block.as_str());
+        days.push(changed_on);
+        values.push(sealed(encryption, &context, &value)?);
     }
+    sqlx::query(
+        "INSERT INTO customers.departure_package_fields (workspace_id, package_id, block, changed_on, value) \
+         SELECT $1, $2, * FROM unnest($3::text[], $4::date[], $5::bytea[])",
+    )
+    .bind(workspace_id)
+    .bind(package_id)
+    .bind(names)
+    .bind(days)
+    .bind(values)
+    .execute(&mut *conn)
+    .await?;
 
     for file in files_of(conn, departed).await? {
         let copy = copies
