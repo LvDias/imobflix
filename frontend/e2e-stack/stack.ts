@@ -49,8 +49,16 @@ export const endAttachTermToday = (requestId: string) =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-qc",
     `UPDATE customers.erasure_requests SET attach_until = (now() AT TIME ZONE 'America/Sao_Paulo')::date WHERE id = '${requestId}'`);
 
-/** The routines of the API run when it starts, and then every hour. This one serves nobody, so it may start again. */
-export const startRoutines = () => docker("restart", "-t", "5", `${project}-api-routines-1`);
+/**
+ * The routines of the API run when it starts, and then every hour. This one serves nobody, so it may start again.
+ * Not `restart`, which fails when another test has just stopped it: here both succeed, whoever starts it.
+ */
+export function startRoutines() {
+  stopRoutines();
+  docker("start", `${project}-api-routines-1`);
+}
+
+export const stopRoutines = () => docker("stop", "-t", "5", `${project}-api-routines-1`);
 
 export const databaseDump = () =>
   docker("exec", `${project}-postgres-1`, "pg_dump", "-U", "imobflix", "--data-only", "--inserts", "imobflix");

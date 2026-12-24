@@ -12,7 +12,7 @@ import {
   tryToAsk,
   writtenRequest,
 } from "./erasure";
-import { databaseDump, moveTerm, moveTerms, newCpf, takeMail, webUrl } from "./stack";
+import { databaseDump, moveTerm, moveTerms, newCpf, stopRoutines, takeMail, webUrl } from "./stack";
 import {
   address,
   auditRecords,
@@ -31,7 +31,8 @@ import {
   type Schemas,
 } from "./test";
 
-test.describe.configure({ timeout: 300_000 });
+// One after the other: they share the routine, which lists the requests once and then goes on with that list.
+test.describe.configure({ mode: "default", timeout: 300_000 });
 
 const nobody = "00000000-0000-7000-8000-000000000000";
 const formatDay = (day: string) => day.split("-").reverse().join("/");
@@ -449,6 +450,8 @@ for (const [when, itemTerm] of [
     const item = await ask(ana, bia.id, { block: "rg" });
     expect((await contest(bruno, item)).status).toBe(204);
     const whole = await ask(davi, bia.id);
+    // One that had already listed the item without the customer would let it fall: only this clock can do that.
+    stopRoutines();
     moveTerms([item, "attach_until", itemTerm], [whole, "contest_until", "yesterday"]);
     await runRoutines(people);
 
