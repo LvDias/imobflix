@@ -5834,7 +5834,7 @@ export interface components {
         };
         /** @enum {string} */
         PropertyGuaranteeDto: "deposit" | "guarantor" | "rent_insurance" | "capitalization_bond" | "investment_fund_shares";
-        /** @description price comes only with price_changed, from_status and to_status with status_changed, sections with updated. changed_by is null when the person left the account */
+        /** @description price comes only with price_changed, from_status and to_status with status_changed, sections with updated. changed_by is null when the person left the account, or when the property changed because its owner was anonymized */
         PropertyHistoryDto: {
             /** Format: date-time */
             changed_at: string;

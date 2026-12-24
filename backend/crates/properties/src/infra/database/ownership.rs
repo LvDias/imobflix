@@ -6,10 +6,12 @@ use sqlx::{AssertSqlSafe, PgConnection};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::postgres_property_repository::insert_event;
 use super::postgres_registry_number_repository::context;
 use super::property_row::{DATA_COLUMNS, PropertyRow, bind_data, columns, placeholders};
 use crate::application::repositories::traits::StoredProperty;
 use crate::enterprise::entities::property_code;
+use crate::enterprise::value_objects::{HistoryKind, Status};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwnedProperty {
@@ -245,7 +247,8 @@ pub async fn erase_owner(
     );
     let mut erased = Vec::new();
     for row in rows {
-        let property = StoredProperty::try_from(row)?.property.anonymized(now);
+        let before = StoredProperty::try_from(row)?.property;
+        let property = before.anonymized(now);
         let record = property.record();
         let query = sqlx::query(AssertSqlSafe(sql.clone()))
             .bind(workspace_id)
@@ -254,6 +257,19 @@ pub async fn erase_owner(
             .bind(record.status.as_str())
             .bind(now);
         bind_data!(query, record.data).execute(&mut *conn).await?;
+        let from = before.record().status;
+        if from != Status::OffMarket {
+            let statuses = Some([from, record.status]);
+            insert_event(
+                conn,
+                HistoryKind::StatusChanged,
+                statuses,
+                &[],
+                record,
+                None,
+            )
+            .await?;
+        }
         erased.push(record.id);
     }
     Ok(erased)

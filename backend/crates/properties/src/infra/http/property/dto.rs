@@ -699,7 +699,7 @@ enum PropertyHistoryKindDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "price comes only with price_changed, from_status and to_status with status_changed, sections with updated. changed_by is null when the person left the account"
+    description = "price comes only with price_changed, from_status and to_status with status_changed, sections with updated. changed_by is null when the person left the account, or when the property changed because its owner was anonymized"
 )]
 pub struct PropertyHistoryDto {
     kind: PropertyHistoryKindDto,

@@ -1,3 +1,5 @@
+SET LOCAL lock_timeout = '3s';
+
 CREATE TABLE properties.owners (
     workspace_id UUID NOT NULL,
     property_id UUID NOT NULL,

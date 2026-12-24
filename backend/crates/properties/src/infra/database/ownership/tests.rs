@@ -66,6 +66,74 @@ const ERASED: [&str; 32] = [
     "zip_code",
 ];
 
+const EXPORTED: [&str; 25] = [
+    "block",
+    "category",
+    "city",
+    "code_number",
+    "complement",
+    "condominium_fee_cents",
+    "condominium_name",
+    "deleted_at",
+    "description",
+    "district",
+    "private_notes",
+    "property_tax_cents",
+    "property_tax_period",
+    "purpose",
+    "reference_points",
+    "registry_number",
+    "rent_cents",
+    "sale_price_cents",
+    "state",
+    "status",
+    "street",
+    "street_number",
+    "title",
+    "unit",
+    "zip_code",
+];
+const FEATURE: &str = "a feature of the building, which criterion 19 does not list";
+const TERMS: &str = "a term of the offer, which criterion 19 does not list";
+const INTERNAL: &str = "of the system, and says nothing about the owner";
+const TEAM: &str = "who works in the account, not the owner";
+const NOT_EXPORTED: [(&str, &str); 28] = [
+    ("accepts_exchange", TERMS),
+    ("accepts_financing", TERMS),
+    ("action_id", INTERNAL),
+    (
+        "anonymized_at",
+        "an anonymized property has no owner to export",
+    ),
+    ("available_from", TERMS),
+    ("bathrooms", FEATURE),
+    ("bedrooms", FEATURE),
+    ("built_in", FEATURE),
+    ("created_at", INTERNAL),
+    ("floor", FEATURE),
+    ("floors", FEATURE),
+    ("furnished", FEATURE),
+    ("guarantees", TERMS),
+    ("id", INTERNAL),
+    ("parking_spaces", FEATURE),
+    ("private_area", FEATURE),
+    ("private_bathroom", FEATURE),
+    ("registered_by_member_id", TEAM),
+    (
+        "registry_number_hash",
+        "only for the search, the number itself is exported",
+    ),
+    ("removed_by_member_id", TEAM),
+    ("rooms", FEATURE),
+    ("search_text", "made of the title and the condominium"),
+    ("suites", FEATURE),
+    ("title_is_manual", INTERNAL),
+    ("total_area", FEATURE),
+    ("updated_at", INTERNAL),
+    ("version", INTERNAL),
+    ("workspace_id", INTERNAL),
+];
+
 async fn insert(conn: &mut PgConnection, account: Uuid, code: i32) -> Uuid {
     let id = Uuid::now_v7();
     sqlx::query(
@@ -168,6 +236,16 @@ async fn every_column_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool) {
     assert_eq!(after["version"], 5);
     assert!(!is_empty(&after["anonymized_at"]));
 
+    let history: Vec<(Uuid, String, String, String, Option<Uuid>)> = sqlx::query_as(
+        "SELECT property_id, kind, from_status, to_status, changed_by_member_id \
+         FROM properties.history",
+    )
+    .fetch_all(&mut *conn)
+    .await
+    .unwrap();
+    let [kind, from, to] = ["status_changed", "reserved", "off_market"].map(String::from);
+    assert_eq!(history, [(alone, kind, from, to, None)]);
+
     let mut kept = row(conn, shared).await;
     assert_eq!(kept["version"], 5);
     kept.insert("version".into(), before[1]["version"].clone());
@@ -179,6 +257,49 @@ async fn every_column_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(links, [bia, bia]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn every_column_was_looked_at_by_the_export_of_an_owner(pool: PgPool) {
+    migrated(&pool).await;
+    let mut conn = pool.acquire().await.unwrap();
+    let conn = &mut *conn;
+    let (account, ana) = (Uuid::now_v7(), Uuid::now_v7());
+    let id = insert(conn, account, 1).await;
+    link(conn, account, id, ana).await;
+    let encryption = Encryption::from_hex(&"02".repeat(32)).unwrap();
+    let number = encryption.encrypt(&context(id), "12345").unwrap();
+    sqlx::query("UPDATE properties.properties SET registry_number = $2 WHERE id = $1")
+        .bind(id)
+        .bind(number)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    let columns = row(conn, id).await;
+    let mut columns: Vec<&str> = columns.keys().map(String::as_str).collect();
+    columns.sort_unstable();
+    let kept_out = NOT_EXPORTED.map(|(column, _)| column);
+    let mut decided = [&EXPORTED[..], &kept_out].concat();
+    decided.sort_unstable();
+    assert_eq!(columns, decided, "decide whether the export has it");
+
+    let exported = export_owned(conn, &encryption, account, ana).await.unwrap();
+    assert_eq!(exported[0].registry_number.as_deref(), Some("12345"));
+    let exported = format!("{:?}", exported[0]);
+    let has = |column: &str| {
+        let field = match column {
+            "code_number" => "code",
+            "deleted_at" => "is_removed",
+            other => other,
+        };
+        exported.contains(&format!(" {field}: "))
+    };
+    for column in EXPORTED {
+        assert!(has(column), "{column}");
+    }
+    for (column, reason) in NOT_EXPORTED {
+        assert!(!has(column), "{column}: {reason}");
+    }
 }
 
 /// They have ids, dates, prices, status and names of sections, never a text of a person.

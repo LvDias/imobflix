@@ -1,3 +1,5 @@
+SET LOCAL lock_timeout = '3s';
+
 ALTER TABLE properties.properties
     ADD COLUMN registry_number BYTEA,
     ADD COLUMN registry_number_hash BYTEA,
