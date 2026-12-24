@@ -202,12 +202,25 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - Closed in time, the deal stays, also when it is reopened later. Lost, released or expired, it leaves if it followed the broker at the departure (`follows_the_broker`), and stays if it is of the agency.
 - A customer leaves when no other deal of the same departure holds them, in the same transaction. `left_at` is the time of that moment.
 - **Locks:** customers, then the stage, the deal and `departure_deals`, as in every write of a deal. That is what gives a closing and the end of the term at the same instant one result.
-- **Confirmation:** closing, losing or releasing a held deal that takes a customer or the deal itself out of the agency needs `confirms_customer_leaves`, `confirms_deal_leaves`, or both; without one that applies, 422 on that field and nothing changes. They are two because a colleague may end the other hold after the page was read, and then the customer leaves too. The deal says so before, in `hold.customer_leaves` (who, in `leaving_contact_ids`) and `hold.deal_leaves`. With two held deals of the same customer, losing one takes only that deal. Closing never takes the deal. When everything stays, nothing is asked.
+- **Confirmation:** closing, losing or releasing a held deal that takes a customer or the deal itself out of the agency needs `confirms_customer_leaves`, `confirms_deal_leaves`, or both; without one that applies, 422 on that field and nothing changes. They are two because a colleague may end the other hold after the page was read, and then the customer leaves too. The deal says so before, in `hold.customer_leaves` (who is in the deal, in `leaving_contact_ids`; `leaves_outside_deal` when someone already taken out of it leaves too, without saying who) and `hold.deal_leaves`. With two held deals of the same customer, losing one takes only that deal. Closing never takes the deal. When everything stays, nothing is asked. Known limit: `confirms_customer_leaves` does not say who. With two customers of the broker in one deal, the second may leave too if a colleague ended their other hold after the page was read.
 - **Shown:** `held_until` in the board and in the list; `hold` in the deal and in the customer, with the last day and the name of who left. Everybody who opens the deal or the customer sees it.
 - **Another deal** (409): a held customer enters no other deal, neither a new one nor one that exists. The exception is what the person sends by the form of the site: it never finds the customer of a broker, so it registers a new one, of the agency, with a deal of their own.
 - **During the hold** (409): removing the customer, the deal or a file of the broker, emptying a block, merging, anonymizing without a request, and a request to change who brought them.
 - **Known limits:** `hold.customer_leaves` false may tell that the customer has another held deal, which the reader does not see. And a departure recorded between `hold_customers` and the lock of the deal may make Postgres refuse one of the two: the person repeats it.
 - What each deal became is in `status` (`left`, `closed`, `stayed`), and why in `ended_as`.
+
+## The record of a departure
+
+`usecases/departure/record.rs`. What is still between the agency and who left: `/departures` for the person, by the session and in any account or none, and `/member-departures` for owner and admin.
+
+- For anyone else a departure does not exist (404), and a broker of the agency gets 403. Every query filters the account and the departure, because the foreign keys do not check the account.
+- **What the person reads:** the name of the agency is the one in the rule they accepted last, not the current one. A deal they could not open on the day they left has no property. A customer is the first name and the last initial, and only one they brought: the agency may put someone else in a held deal. A hold is in progress, closed, returned or ended, never why nor by whom.
+- **What the agency reads** of a deal that left: the property, the commission, and the contest of a deal ended before. The name of a customer who left follows `scope::names_who_left`.
+- **Commission:** only of a deal in progress or held at the departure. Each one takes the place of the one before, and the person answers only the newest. After one is accepted, no other is recorded. It moves no money.
+- **Contest:** once per deal, of a hold still in progress or, with the commission asked, of a deal someone else ended in the 30 days before. It changes no term. The agency answers `kept` to a hold, or releases the deal by its own route, and `accepted` or `refused` to a commission.
+- The reason is not kept when someone who is or was in the deal was already anonymized, and is erased with them later.
+- **Locks:** the customers of the deal (only to contest), the departure, then `departure_deals`. The audit has ids and the step, without the amount or the reason.
+- Known limit: the name of the customer is the current one, not the one of the day of the departure. A departure shows at most 500 deals.
 
 ## A customer who left, in the deals that stay
 

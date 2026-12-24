@@ -44,7 +44,7 @@ pub async fn record(
          closed_by_member_id, recorded_at, confirmed_at, confirmed_by_member_id) \
          SELECT r.workspace_id, r.id, $2::uuid, $3::uuid, $4::uuid, coalesce((SELECT max(a.occurred_at) \
          FROM customers.activities a WHERE a.workspace_id = r.workspace_id AND a.deal_id = $2 \
-         AND a.kind = 'deal_closed'), $5::timestamptz), \
+         AND a.kind = 'deal_closed' AND a.deleted_at IS NULL), $5::timestamptz), \
          CASE WHEN born.confirmed THEN $5::timestamptz END, CASE WHEN born.confirmed THEN $4::uuid END \
          FROM customers.erasure_requests r CROSS JOIN LATERAL (SELECT $6::boolean AND r.id = ANY ($7) AND r.broker_member_id <> $4::uuid \
          AND r.closing_refused_at IS NULL AS confirmed) AS born \

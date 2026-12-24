@@ -39,10 +39,11 @@ pub async fn hold_customers(
     sqlx::query(
         "WITH holding AS (SELECT departure_id FROM customers.departure_deals \
          WHERE workspace_id = $1 AND deal_id = $2 AND status = 'held') \
-         SELECT FROM customers.contacts WHERE workspace_id = $1 AND (id IN ( \
+         SELECT FROM customers.contacts WHERE workspace_id = $1 AND id IN ( \
          SELECT l.contact_id FROM customers.departure_contacts l JOIN holding USING (departure_id) \
-         WHERE l.left_at IS NULL) OR id IN (SELECT p.contact_id FROM customers.deal_parties p, holding \
-         WHERE p.workspace_id = $1 AND p.deal_id = $2)) ORDER BY id FOR NO KEY UPDATE",
+         WHERE l.left_at IS NULL \
+         UNION ALL SELECT p.contact_id FROM customers.deal_parties p, holding \
+         WHERE p.workspace_id = $1 AND p.deal_id = $2) ORDER BY id FOR NO KEY UPDATE",
     )
     .bind(workspace_id)
     .bind(deal_id)
@@ -127,6 +128,7 @@ pub async fn of_deal(
         user_id,
         deal_leaves,
         customer_leaves: !leaving.is_empty(),
+        leaves_outside_deal: leaving.iter().any(|(_, is_in_the_deal)| !is_in_the_deal),
         leaving_contact_ids: leaving
             .into_iter()
             .filter_map(|(id, is_in_the_deal)| is_in_the_deal.then_some(id))

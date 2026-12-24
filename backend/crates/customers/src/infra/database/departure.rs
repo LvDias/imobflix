@@ -436,8 +436,8 @@ async fn insert_settlements(
         let at_departure = &deal.at_departure;
         let is_in_progress = at_departure.stage.is_open() && !at_departure.is_removed;
         let takes_commission = is_held || (deal.is_attended && is_in_progress);
-        let contest = Some(deal)
-            .filter(|_| !is_held)
+        let contest = (!is_held)
+            .then_some(deal)
             .and_then(|deal| contestable(deal, today));
         if !takes_commission && contest.is_none() {
             continue;

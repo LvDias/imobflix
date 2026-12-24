@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use async_trait::async_trait;
 use auth::{ManagerGuard, Role, WorkspaceKind};
 use customers::{AccountManagers, Member, MemberDirectory, needs_answer_of};
@@ -45,6 +47,23 @@ impl MemberDirectory for AuthMemberDirectory {
     async fn individual_account_of(&self, user_id: Uuid) -> Result<Option<Uuid>, UseCaseError> {
         let mut conn = self.pool.acquire().await?;
         individual_account_of(&mut conn, user_id).await
+    }
+
+    async fn accepted_names(
+        &self,
+        memberships: &[(Uuid, Uuid)],
+    ) -> Result<HashMap<Uuid, String>, UseCaseError> {
+        let (accounts, members): (Vec<Uuid>, Vec<Uuid>) = memberships.iter().copied().unzip();
+        let names: Vec<(Uuid, String)> = sqlx::query_as(
+            "SELECT DISTINCT ON (member_id) member_id, workspace_name FROM auth.rule_acceptances \
+             WHERE (workspace_id, member_id) IN (SELECT * FROM unnest($1::uuid[], $2::uuid[])) \
+             ORDER BY member_id, accepted_at DESC, id DESC",
+        )
+        .bind(accounts)
+        .bind(members)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(names.into_iter().collect())
     }
 }
 
