@@ -169,7 +169,7 @@ When a broker accepts and the agency already has a customer with that document, 
 | Empty, "Em aberto" | icon `ArrowLeftRight`, "Nenhum pedido em aberto", "Quando alguém pedir para mudar quem trouxe um cliente, o pedido aparece aqui.", button "Ver todos os pedidos" |
 | Empty, another situation | "Nenhum pedido nesta situação", button "Ver todos os pedidos" |
 | Empty, "Todos" | "Nenhum pedido ainda", "Para pedir, abra a ficha do cliente e use “Pedir mudança”, em Atendimento.", "Ver clientes" |
-| Error | "Não foi possível carregar os pedidos." + "Tentar de novo" |
+| Error | "Não foi possível carregar os pedidos." + "Tentar novamente" |
 | Page past the end | goes to the last page that exists |
 | 403, or individual account | shared "Acesso não permitido" |
 
