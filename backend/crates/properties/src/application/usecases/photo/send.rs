@@ -87,9 +87,22 @@ impl SendPhotoUseCase {
                 Ok(id)
             }
             Err(error) => {
-                erase_files(storage, photo).await;
+                if is_refusal(&error) {
+                    erase_files(storage, photo).await;
+                }
                 Err(error)
             }
         }
     }
+}
+
+/// After any other error the photo may have been recorded, and the cleanup takes the file of one that was not.
+fn is_refusal(error: &UseCaseError) -> bool {
+    matches!(
+        error,
+        UseCaseError::NotFound(_)
+            | UseCaseError::Refused(_)
+            | UseCaseError::Validation { .. }
+            | UseCaseError::LimitReached { .. }
+    )
 }

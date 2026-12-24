@@ -46,8 +46,8 @@ impl CleanUpPhotosUseCase {
                 .filter(|file_id| !in_use.contains(file_id))
                 .and_then(sent_at)
                 .is_some_and(|at| at < sent_before);
-            if left_behind {
-                self.storage.delete(workspace_id, &key).await?;
+            if left_behind && let Err(error) = self.storage.delete(workspace_id, &key).await {
+                tracing::error!(%workspace_id, %error, "a photo file was not erased, will run again");
             }
         }
         Ok(())

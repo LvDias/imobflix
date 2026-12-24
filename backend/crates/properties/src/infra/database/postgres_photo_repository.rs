@@ -125,8 +125,8 @@ async fn hold_space(
     if account + needed > space.account_bytes {
         return Err(no_space(
             "photo_space_full",
-            "O espaço de fotos desta conta acabou. Nenhuma foto foi apagada. \
-             Remova as que não usa para enviar outras.",
+            "O espaço de fotos desta conta acabou, contando as dos imóveis removidos. \
+             Nenhuma foto foi apagada. Remova as que não usa para enviar outras.",
         ));
     }
     if total + needed > space.total_bytes
@@ -465,6 +465,19 @@ impl PhotoRepository for PostgresPhotoRepository {
             0 => Recorded::Ignored,
             _ => Recorded::Saved,
         })
+    }
+
+    async fn postpone(&self, photo: &Photo) -> Result<(), UseCaseError> {
+        sqlx::query(
+            "UPDATE properties.photos SET attempts = greatest(attempts - 1, 0), \
+             next_attempt_at = now() + least(greatest(now() - updated_at, interval '1 minute'), interval '1 hour') \
+             WHERE workspace_id = $1 AND id = $2 AND status = 'preparing'",
+        )
+        .bind(photo.record().workspace_id)
+        .bind(photo.record().id)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 
     async fn record_failure(&self, photo: &Photo) -> Result<(), UseCaseError> {

@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::io::Cursor;
 
 use image::codecs::jpeg::JpegDecoder;
@@ -17,6 +18,10 @@ const QUALITY: f32 = 80.0;
 const MAX_SIDE: u32 = 16_383;
 const MAX_PIXELS: u64 = 50_000_000;
 const MAX_DECODED_BYTES: u64 = 200 * 1024 * 1024;
+/// Of what comes before the pixels. The whole file has at most 20 MB.
+const MAX_HEADER_BYTES: u64 = 32 * 1024 * 1024;
+/// Of the copy that the good filter makes, of 16 bytes for each pixel.
+const MAX_FILTER_BYTES: u64 = 200 * 1024 * 1024;
 
 pub struct WebpPreparer;
 
@@ -27,10 +32,18 @@ impl PhotoPreparer for WebpPreparer {
         let source = Cursor::new(file.into_bytes());
         match photo_type {
             PhotoType::Jpg => prepare(JpegDecoder::new(source)),
-            PhotoType::Png => prepare(PngDecoder::new(source)),
+            PhotoType::Png => prepare(PngDecoder::with_limits(source, limits(MAX_HEADER_BYTES))),
             PhotoType::Webp => prepare(WebPDecoder::new(source)),
         }
     }
+}
+
+fn limits(max_bytes: u64) -> Limits {
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_SIDE);
+    limits.max_image_height = Some(MAX_SIDE);
+    limits.max_alloc = Some(max_bytes);
+    limits
 }
 
 fn prepare(
@@ -42,11 +55,9 @@ fn prepare(
     if pixels == 0 || pixels > MAX_PIXELS || decoder.total_bytes() > MAX_DECODED_BYTES {
         return Err(UnreadablePhoto);
     }
-    let mut limits = Limits::default();
-    limits.max_image_width = Some(MAX_SIDE);
-    limits.max_image_height = Some(MAX_SIDE);
-    limits.max_alloc = Some(MAX_DECODED_BYTES);
-    decoder.set_limits(limits).map_err(unreadable)?;
+    decoder
+        .set_limits(limits(MAX_DECODED_BYTES))
+        .map_err(unreadable)?;
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let profile = decoder.icc_profile().ok().flatten();
     let photo = DynamicImage::from_decoder(decoder).map_err(unreadable)?;
@@ -67,7 +78,7 @@ fn prepare(
         true => (largest.height, largest.width),
         false => (largest.width, largest.height),
     };
-    let mut photo = eight_bits(reduced(photo, across, down));
+    let mut photo = eight_bits(reduced(Cow::Owned(photo), across, down));
     photo.apply_orientation(orientation);
     let photo = in_srgb(photo, profile.as_deref());
     versions
@@ -75,7 +86,11 @@ fn prepare(
         .map(|version| {
             let webp = match version == largest {
                 true => encoded(&photo)?,
-                false => encoded(&resized(&photo, version.width, version.height))?,
+                false => encoded(&reduced(
+                    Cow::Borrowed(&photo),
+                    version.width,
+                    version.height,
+                ))?,
             };
             Ok(PreparedVersion { version, webp })
         })
@@ -86,20 +101,31 @@ fn unreadable(_: image::ImageError) -> UnreadablePhoto {
     UnreadablePhoto
 }
 
-fn resized(photo: &DynamicImage, width: u32, height: u32) -> DynamicImage {
-    photo.resize_exact(width, height, FilterType::Lanczos3)
+/// The good filter takes much more memory than the photo, so a large one is first reduced with the simple one.
+fn reduced(photo: Cow<'_, DynamicImage>, width: u32, height: u32) -> DynamicImage {
+    let first = first_step((photo.width(), photo.height()), (width, height));
+    let smaller = first.map(|(width, height)| photo.thumbnail_exact(width, height));
+    let photo = smaller.map_or(photo, Cow::Owned);
+    match (photo.width(), photo.height()) == (width, height) {
+        true => photo.into_owned(),
+        false => photo.resize_exact(width, height, FilterType::Lanczos3),
+    }
 }
 
-/// The good filter takes much more memory than the photo, so a large one is first reduced to twice the size.
-fn reduced(photo: DynamicImage, width: u32, height: u32) -> DynamicImage {
-    if (photo.width(), photo.height()) == (width, height) {
-        return photo;
+/// The size to reduce to before the good filter, whose copy is as wide as what it gets and as tall as what it gives.
+fn first_step(from: (u32, u32), to: (u32, u32)) -> Option<(u32, u32)> {
+    let widest = MAX_FILTER_BYTES / (16 * u64::from(to.1).max(1));
+    let widest = u32::try_from(widest).unwrap_or(u32::MAX);
+    let is_large = from.0 / 2 > to.0 && from.1 / 2 > to.1;
+    if from == to || (!is_large && from.0 <= widest) {
+        return None;
     }
-    let halfway = match photo.width() / 2 > width && photo.height() / 2 > height {
-        true => photo.thumbnail_exact(width * 2, height * 2),
-        false => photo,
-    };
-    resized(&halfway, width, height)
+    let step = |from: u32, to: u32| from.min(to.saturating_mul(2));
+    let width = step(from.0, to.0).min(widest);
+    match width > to.0 {
+        true => Some((width, step(from.1, to.1))),
+        false => Some(to),
+    }
 }
 
 fn eight_bits(photo: DynamicImage) -> DynamicImage {
@@ -151,7 +177,11 @@ fn encoded(photo: &DynamicImage) -> Result<Vec<u8>, UnreadablePhoto> {
 #[cfg(test)]
 pub mod tests {
     use image::codecs::jpeg::JpegEncoder;
-    use image::{GenericImageView, ImageEncoder, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage};
+    use image::codecs::png::PngEncoder;
+    use image::{
+        ExtendedColorType, GenericImageView, ImageEncoder, ImageFormat, Rgb, RgbImage, Rgba,
+        RgbaImage,
+    };
 
     use super::*;
 
@@ -335,6 +365,48 @@ pub mod tests {
             assert_eq!(WebpPreparer.prepare(enormous), Err(UnreadablePhoto));
             assert!(started.elapsed().as_secs() < 2);
         }
+    }
+
+    #[test]
+    fn limits_are_set_before_opening() {
+        let mut sent = Vec::new();
+        let mut encoder = PngEncoder::new(&mut sent);
+        let profile = vec![0; usize::try_from(2 * MAX_HEADER_BYTES).unwrap()];
+        encoder.set_icc_profile(profile).unwrap();
+        encoder
+            .write_image(&[200, 100, 50], 1, 1, ExtendedColorType::Rgb8)
+            .unwrap();
+        assert!(sent.len() < 1024 * 1024);
+
+        let opened = PngDecoder::with_limits(Cursor::new(&sent), limits(MAX_HEADER_BYTES));
+        if let Ok(mut decoder) = opened {
+            assert_eq!(decoder.icc_profile().unwrap(), None);
+        }
+        if let Ok(versions) = WebpPreparer.prepare(sent) {
+            assert_eq!(sizes(&versions), [(1, 1)]);
+        }
+    }
+
+    #[test]
+    fn the_copy_of_the_good_filter_never_passes_its_limit() {
+        for (from, to) in [
+            ((8_000, 6_000), (1_920, 1_440)),
+            ((6_000, 8_000), (1_920, 2_560)),
+            ((3_050, 16_383), (1_920, 10_313)),
+            ((1_920, 10_313), (1_024, 5_500)),
+            ((1_920, 16_383), (1_024, 8_738)),
+            ((4_032, 3_024), (1_920, 1_440)),
+            ((1_920, 1_440), (320, 240)),
+            ((16_383, 1), (1_920, 1)),
+        ] {
+            let (width, height) = first_step(from, to).unwrap_or(from);
+            assert!((to.0..=from.0).contains(&width) && (to.1..=from.1).contains(&height));
+            let is_filtered = (width, height) != to;
+            let copy = u64::from(width) * u64::from(to.1) * 16;
+            assert!(!is_filtered || copy <= MAX_FILTER_BYTES, "{from:?} {copy}");
+        }
+        // The usual photo of a phone goes straight to the good filter.
+        assert_eq!(first_step((3_024, 4_032), (1_920, 2_560)), None);
     }
 
     fn crc32(bytes: &[u8]) -> u32 {

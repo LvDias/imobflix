@@ -159,12 +159,14 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    docker run --rm -i --network none -v <project>_rustfs-data:/data postgres:18.7 sh -c 'find /data -mindepth 1 -delete && tar x -C /data' < rustfs.tar
    ```
 
+   **Decide now, before the Deploy, whether the restored database stays.** Less than an hour after it, the API erases for good the files of the photos of properties sent after the copy, because no photo of the restored database points to them. Going back to `imobflix_before` later would show those photos without their images.
+
 7. Press **Deploy**. It starts everything again, runs the missing migrations, and creates the API's bucket key again, removing old ones that came back with the files. Then do the checks of `deploy.md`, section 4.
 8. The same day:
    - the owner or an administrator of each account shown in step 4 opens **Clientes removidos**, where they are the first ones, and anonymizes them again. It also empties their properties, which came back hidden: a property of theirs shared with another owner stays;
    - ask each account to look for customers who were only removed after the copy, because they are visible again, and for removed properties too if step 4 had no line for them, to check its team and who sees each finance book, to invite again who was waiting, and tell everybody that an old password may be back;
    - tell each account that has properties that the codes given after the copy will be given again, to other properties: an old message or ad with one of them may now point to the wrong one;
-   - tell the same accounts that the photos sent after the copy are lost, and that one erased after it may come back without its image: remove it. **Less than an hour after step 7 the API erases the files that no photo of the restored database points to,** so going back to `imobflix_before` later would show the newer photos without their images;
+   - tell the same accounts that the photos sent after the copy are lost, and that one erased after it may come back, with its image if step 6 was done: remove it;
    - tell each agency that every request to erase a customer that was open is now cancelled, and that the ones made after the copy are lost: whoever asked asks again, the same day, and the broker gets the whole term again;
    - delete the open copy, which has who was erased: `rm -r /opt/imobflix-backup/restored`.
 9. **Write down now the day to delete what was put aside,** at most 30 days ahead: it holds personal data. On that day, with everything checked, list the databases as in step 3, and repeat this for each `imobflix_failed_…` on the list, which can go sooner. **Never while a restore is unfinished: `imobflix_before` would be the only copy of the real data.**

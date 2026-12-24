@@ -44,7 +44,7 @@ impl Storage for PublicUrlStorage {
             .await
     }
 
-    async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Vec<u8>, UseCaseError> {
+    async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Option<Vec<u8>>, UseCaseError> {
         self.internal.read(workspace_id, key).await
     }
 

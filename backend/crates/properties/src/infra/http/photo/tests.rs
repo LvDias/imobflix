@@ -1,11 +1,13 @@
 use std::collections::BTreeSet;
+use std::collections::HashSet;
 use std::sync::Mutex;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use axum::Extension;
 use axum::body::{Body, to_bytes};
 use serde_json::{Value, json};
-use shared_kernel::{Encryption, InMemoryStorage, Storage, clock};
+use shared_kernel::{Encryption, InMemoryStorage, OutboxEvent, Storage, clock};
 use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::{NoContext, Timestamp};
@@ -18,11 +20,16 @@ use crate::application::ports::fakes::{
 use crate::application::ports::{
     Member, PhotoPreparer, PhotoSpace, PreparedVersion, SpaceAlert, SpaceWarning, UnreadablePhoto,
 };
+use crate::application::repositories::traits::{
+    PhotoAlbum, PhotoOrder, PhotoRepository, Recorded, Registered,
+};
 use crate::application::usecases::photo::clean_up::CleanUpPhotosUseCase;
 use crate::application::usecases::photo::prepare::PreparePhotoUseCase;
 use crate::application::usecases::photo::watch_space::WatchPhotoSpaceUseCase;
+use crate::application::usecases::property::PropertyDesk;
 use crate::application::usecases::property::{MANAGE, READ};
-use crate::infra::database::PostgresPhotoRepository;
+use crate::enterprise::entities::Photo;
+use crate::infra::database::{PostgresPhotoRepository, PostgresPropertyRepository};
 use crate::infra::images::WebpPreparer;
 use crate::infra::images::tests::{CAMERA, LATITUDE, holds, jpg, with_place};
 use crate::test_support::{NoCustomers, actor, ample_space, migrated, photo_space};
@@ -193,9 +200,9 @@ impl Api {
     }
 }
 
-struct Failing;
+struct Breaking;
 
-impl PhotoPreparer for Failing {
+impl PhotoPreparer for Breaking {
     fn prepare(&self, _: Vec<u8>) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
         panic!("a decoder that breaks");
     }
@@ -367,11 +374,10 @@ async fn what_is_refused_leaves_no_photo_and_no_file(pool: PgPool) {
 async fn a_decoder_that_breaks_fails_one_photo_and_an_interrupted_one_is_taken_again(pool: PgPool) {
     let api = Api::new(&pool).await;
     let first = api.sent(jpg(10, 10)).await;
-    assert!(api.prepare_with(Failing).await);
+    assert!(api.prepare_with(Breaking).await);
     let second = api.sent(jpg(20, 10)).await;
     // Taken, and the API stopped before the end.
     let photos = PostgresPhotoRepository::new(pool.clone(), ample_space());
-    use crate::application::repositories::traits::PhotoRepository;
     assert!(photos.take_next().await.unwrap().is_some());
     assert!(!api.prepare_with(WebpPreparer).await);
     api.run("UPDATE properties.photos SET next_attempt_at = now()")
@@ -394,7 +400,7 @@ async fn a_decoder_that_breaks_fails_one_photo_and_an_interrupted_one_is_taken_a
         api.run("UPDATE properties.photos SET next_attempt_at = now()")
             .await;
     }
-    assert!(api.prepare_with(Failing).await);
+    assert!(api.prepare_with(Breaking).await);
     let album = api.album().await;
     assert_eq!(id_of(&album["data"][2]), third);
     assert_eq!(album["data"][2]["status"], "failed");
@@ -448,7 +454,7 @@ async fn the_order_is_one_and_the_first_ready_photo_is_the_cover(pool: PgPool) {
     let second = api.sent(jpg(20, 10)).await;
     api.prepare_all().await;
     let failed = api.sent(jpg(30, 10)).await;
-    api.prepare_with(Failing).await;
+    api.prepare_with(Breaking).await;
     let covers = async || {
         let (status, list) = api.call(&api.ana, "GET", "/properties", vec![]).await;
         assert_eq!(status, 200, "{list}");
@@ -510,7 +516,7 @@ async fn a_photo_is_captioned_prepared_again_and_erased_with_every_version(pool:
     let api = Api::new(&pool).await;
     let first = api.sent(jpg(700, 10)).await;
     let second = api.sent(jpg(20, 10)).await;
-    api.prepare_with(Failing).await;
+    api.prepare_with(Breaking).await;
     api.prepare_all().await;
     let uri = format!("{}/{first}", api.photos());
 
@@ -780,4 +786,270 @@ async fn each_route_is_closed_to_another_account_an_agency_and_who_has_no_permis
     assert_eq!((api.album().await.to_string(), api.files().await), before);
     let of_bia = api.storage.list(bia.workspace_id(), "property-photos");
     assert!(of_bia.await.unwrap().is_empty());
+}
+
+/// Records the photo and answers with an error, as when the connection falls at the end.
+struct LosesTheAnswer(PostgresPhotoRepository);
+
+#[async_trait]
+impl PhotoRepository for LosesTheAnswer {
+    async fn album(&self, account: Uuid, property: Uuid) -> Result<PhotoAlbum, UseCaseError> {
+        self.0.album(account, property).await
+    }
+    async fn check_room(&self, photo: &Photo) -> Result<Registered, UseCaseError> {
+        self.0.check_room(photo).await
+    }
+    async fn register(
+        &self,
+        photo: &Photo,
+        audit: OutboxEvent,
+    ) -> Result<Registered, UseCaseError> {
+        self.0.register(photo, audit).await?;
+        Err(UseCaseError::Internal("the connection fell".into()))
+    }
+    async fn covers(&self, _: Uuid, _: &[Uuid]) -> Result<Vec<Photo>, UseCaseError> {
+        unimplemented!()
+    }
+    async fn reorder(
+        &self,
+        _: Uuid,
+        _: Uuid,
+        _: PhotoOrder,
+        _: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
+        unimplemented!()
+    }
+    async fn set_caption(
+        &self,
+        _: &Photo,
+        _: Option<String>,
+        _: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
+        unimplemented!()
+    }
+    async fn prepare_again(&self, _: &Photo, _: OutboxEvent) -> Result<(), UseCaseError> {
+        unimplemented!()
+    }
+    async fn remove(&self, _: &Photo, _: OutboxEvent) -> Result<(), UseCaseError> {
+        unimplemented!()
+    }
+    async fn take_next(&self) -> Result<Option<(Photo, i16)>, UseCaseError> {
+        unimplemented!()
+    }
+    async fn record_versions(
+        &self,
+        _: &Photo,
+        _: &[PreparedVersion],
+    ) -> Result<Recorded, UseCaseError> {
+        unimplemented!()
+    }
+    async fn postpone(&self, _: &Photo) -> Result<(), UseCaseError> {
+        unimplemented!()
+    }
+    async fn record_failure(&self, _: &Photo) -> Result<(), UseCaseError> {
+        unimplemented!()
+    }
+    async fn used_bytes(&self) -> Result<i64, UseCaseError> {
+        unimplemented!()
+    }
+    async fn workspace_ids(&self) -> Result<Vec<Uuid>, UseCaseError> {
+        unimplemented!()
+    }
+    async fn file_ids(&self, _: Uuid) -> Result<HashSet<Uuid>, UseCaseError> {
+        unimplemented!()
+    }
+}
+
+/// Refuses every key that has this text, until it is empty.
+struct FailingStorage(Arc<InMemoryStorage>, Mutex<&'static str>);
+
+impl FailingStorage {
+    fn check(&self, key: &str) -> Result<(), UseCaseError> {
+        let part = *self.1.lock().unwrap();
+        match !part.is_empty() && key.contains(part) {
+            true => Err(UseCaseError::ExternalService("storage".into())),
+            false => Ok(()),
+        }
+    }
+}
+
+#[async_trait]
+impl Storage for FailingStorage {
+    async fn put(
+        &self,
+        account: Uuid,
+        key: &str,
+        bytes: Vec<u8>,
+        kind: &str,
+    ) -> Result<(), UseCaseError> {
+        self.check(key)?;
+        self.0.put(account, key, bytes, kind).await
+    }
+    async fn read(&self, account: Uuid, key: &str) -> Result<Option<Vec<u8>>, UseCaseError> {
+        self.check(key)?;
+        self.0.read(account, key).await
+    }
+    async fn presigned_get(
+        &self,
+        account: Uuid,
+        key: &str,
+        lasts: Duration,
+    ) -> Result<String, UseCaseError> {
+        self.0.presigned_get(account, key, lasts).await
+    }
+    async fn delete(&self, account: Uuid, key: &str) -> Result<(), UseCaseError> {
+        self.check(key)?;
+        self.0.delete(account, key).await
+    }
+    async fn list(&self, account: Uuid, folder: &str) -> Result<Vec<String>, UseCaseError> {
+        self.0.list(account, folder).await
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_photo_recorded_whose_answer_was_lost_keeps_its_file(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    let photos = PostgresPhotoRepository::new(pool.clone(), ample_space());
+    let desk = PhotoDesk {
+        property_desk: PropertyDesk::new(
+            Arc::new(PostgresPropertyRepository::new(pool.clone())),
+            api.members.clone(),
+        ),
+        photo_repository: Arc::new(LosesTheAnswer(photos)),
+        storage: api.storage.clone(),
+    };
+    let router = router(desk).layer(Extension(api.ana.clone()));
+    let key = Uuid::now_v7();
+    let uri = format!("{}?action_id={key}&batch_id={key}&place=1", api.photos());
+    let request = Request::post(uri).body(Body::from(jpg(10, 10))).unwrap();
+    assert_eq!(router.oneshot(request).await.unwrap().status(), 500);
+    assert_eq!(api.files().await.len(), 1);
+
+    let (status, again) = api.send_as(&api.ana, (key, key, 1), jpg(10, 10)).await;
+    assert_eq!(status, 201, "{again}");
+    api.prepare_all().await;
+    let album = api.album().await;
+    assert_eq!(album["data"].as_array().unwrap().len(), 1);
+    assert_eq!(album["data"][0]["status"], "ready");
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_same_key_twice_at_the_same_time_gives_one_photo_and_one_file(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    let keys = (Uuid::now_v7(), Uuid::now_v7(), 1);
+    let send = || api.send_as(&api.ana, keys, jpg(10, 10));
+    let (first, second) = tokio::join!(send(), send());
+    assert_eq!((first.0, second.0), (201, 201));
+    assert_eq!(id_of(&first.1["data"]), id_of(&second.1["data"]));
+    assert_eq!((api.order().await.len(), api.files().await.len()), (1, 1));
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_photos_at_the_same_time_never_pass_40(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    for width in 1..40 {
+        api.sent(jpg(10 + width, 10)).await;
+    }
+    let (first, second) = tokio::join!(api.send(jpg(80, 10)), api.send(jpg(90, 10)));
+    let mut answers = [first, second];
+    answers.sort_by_key(|(status, _)| *status);
+    let [(saved, _), (refused, reason)] = &answers;
+    assert_eq!((*saved, *refused), (201, 422), "{reason}");
+    assert_eq!(reason["error"]["field"], "file");
+    assert_eq!((api.order().await.len(), api.files().await.len()), (40, 40));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_storage_that_fails_is_waited_for_and_never_fails_the_photo(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    api.sent(jpg(700, 10)).await;
+    let storage = Arc::new(FailingStorage(api.storage.clone(), Mutex::new("640.webp")));
+    let photos = Arc::new(PostgresPhotoRepository::new(pool.clone(), ample_space()));
+    let prepare = PreparePhotoUseCase::new(photos, storage.clone(), Arc::new(WebpPreparer));
+    let waits = async || -> f64 {
+        let seconds =
+            "SELECT extract(epoch FROM next_attempt_at - now())::float8 FROM properties.photos";
+        sqlx::query_scalar(seconds).fetch_one(&pool).await.unwrap()
+    };
+    let now = "UPDATE properties.photos SET next_attempt_at = now()";
+    for (part, age, expected) in [
+        (
+            "640.webp",
+            "UPDATE properties.photos SET updated_at = now()",
+            60.0,
+        ),
+        (
+            "original",
+            "UPDATE properties.photos SET updated_at = now() - interval '10 minutes'",
+            600.0,
+        ),
+        (
+            "original",
+            "UPDATE properties.photos SET updated_at = now() - interval '9 hours'",
+            3600.0,
+        ),
+        (
+            "640.webp",
+            "UPDATE properties.photos SET updated_at = now()",
+            60.0,
+        ),
+        (
+            "640.webp",
+            "UPDATE properties.photos SET updated_at = now()",
+            60.0,
+        ),
+    ] {
+        *storage.1.lock().unwrap() = part;
+        api.run(age).await;
+        api.run(now).await;
+        assert!(prepare.handle().await.unwrap());
+        let waited = waits().await;
+        assert!(
+            (expected - 20.0..=expected + 20.0).contains(&waited),
+            "{waited}"
+        );
+        assert!(!prepare.handle().await.unwrap());
+    }
+    assert_eq!(api.album().await["data"][0]["status"], "preparing");
+
+    *storage.1.lock().unwrap() = "";
+    api.run(now).await;
+    assert!(prepare.handle().await.unwrap());
+    assert_eq!(api.album().await["data"][0]["status"], "ready");
+    assert_eq!(api.files().await.len(), 4);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_photo_without_its_original_fails_at_once(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    api.sent(jpg(10, 10)).await;
+    for key in api.files().await {
+        let erased = api.storage.delete(api.ana.workspace_id(), &key);
+        erased.await.unwrap();
+    }
+    assert!(api.prepare_with(WebpPreparer).await);
+    assert_eq!(api.album().await["data"][0]["status"], "failed");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_file_that_does_not_leave_never_stops_the_cleanup_of_the_others(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    let at = (clock::now() - time::Duration::hours(2)).unix_timestamp();
+    let old = Timestamp::from_unix(NoContext, at.unsigned_abs(), 0);
+    let folder = format!("property-photos/{}", Uuid::new_v7(old));
+    for name in ["320.webp", "640.webp", "original"] {
+        let key = format!("{folder}/{name}");
+        let stored = api
+            .storage
+            .put(api.ana.workspace_id(), &key, vec![1], "image/webp");
+        stored.await.unwrap();
+    }
+    let storage = FailingStorage(api.storage.clone(), Mutex::new("640.webp"));
+    let photos = PostgresPhotoRepository::new(pool.clone(), ample_space());
+    let clean_up = CleanUpPhotosUseCase::new(Arc::new(photos), Arc::new(storage));
+    clean_up.handle().await.unwrap();
+    assert_eq!(
+        api.files().await,
+        BTreeSet::from([format!("{folder}/640.webp")])
+    );
 }
