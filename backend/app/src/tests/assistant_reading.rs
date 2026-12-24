@@ -461,7 +461,7 @@ async fn a_personal_book_is_nowhere_in_the_chat_until_its_owner_turns_it_on_for_
 async fn bia_as_admin_with(pool: &PgPool, ana: &Person, book: &str) -> Actor {
     let bia = Person::bia(pool, "admin").await;
     let member: Uuid = sqlx::query_scalar(
-        "UPDATE auth.members SET workspace_id = $1 WHERE user_id = $2 RETURNING id",
+        "UPDATE auth.members SET workspace_id = $1, finance_granted = true WHERE user_id = $2 RETURNING id",
     )
     .bind(ana.workspace_id)
     .bind(bia.user_id)
