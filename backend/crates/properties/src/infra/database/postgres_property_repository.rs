@@ -62,7 +62,7 @@ struct HistoryRow {
     price_kind: Option<String>,
     from_cents: Option<i64>,
     to_cents: Option<i64>,
-    changed_by_member_id: Uuid,
+    changed_by_member_id: Option<Uuid>,
     changed_at: OffsetDateTime,
 }
 
@@ -142,7 +142,15 @@ async fn record_event(
     }
     let statuses = (kind == HistoryKind::StatusChanged)
         .then(|| [before, after].map(|property| property.record().status));
-    insert_event(conn, kind, statuses, &sections, after.record(), member_id).await
+    insert_event(
+        conn,
+        kind,
+        statuses,
+        &sections,
+        after.record(),
+        Some(member_id),
+    )
+    .await
 }
 
 /// Locks the property and takes the next version, or refuses when someone else took it.
@@ -173,7 +181,7 @@ pub(super) async fn insert_event(
     statuses: Option<[Status; 2]>,
     sections: &[Section],
     property: &PropertyRecord,
-    member_id: Uuid,
+    member_id: Option<Uuid>,
 ) -> Result<(), UseCaseError> {
     sqlx::query(
         "INSERT INTO properties.history (id, workspace_id, property_id, kind, from_status, \
@@ -504,9 +512,10 @@ impl PropertyRepository for PostgresPropertyRepository {
             .history_rows(workspace_id, id, "WHERE price_kind IS NOT NULL", page)
             .await?;
         let lines = rows.iter().map(|row| {
+            let member_id = row.changed_by_member_id;
             Ok(PricedLine {
                 price: row.price()?,
-                changed_by_member_id: row.changed_by_member_id,
+                changed_by_member_id: stored("price_changes.changed_by_member_id", member_id)?,
                 changed_at: row.changed_at,
             })
         });

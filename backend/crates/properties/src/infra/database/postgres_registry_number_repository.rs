@@ -72,7 +72,8 @@ impl RegistryNumberRepository for PostgresRegistryNumberRepository {
         .execute(&mut *tx)
         .await?;
         let (kind, sections) = (HistoryKind::Updated, [Section::RegistryNumber]);
-        insert_event(&mut tx, kind, None, &sections, record, update.member_id).await?;
+        let author = Some(update.member_id);
+        insert_event(&mut tx, kind, None, &sections, record, author).await?;
         outbox::publish(&mut tx, &update.audit).await?;
         tx.commit().await?;
         Ok(())
