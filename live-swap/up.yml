@@ -1,0 +1,17 @@
+services:
+  imobflix-evolution: {profiles: ["off"]}
+  imobflix-evolution-postgres: {profiles: ["off"]}
+  imobflix-migrate: {image: "imobflix-api:up-${V}"}
+  imobflix-api:
+    image: "imobflix-api:up-${V}"
+    environment: {APP_ENV: development, EMAIL_GATEWAY: mailpit, WHATSAPP_GATEWAY: mailpit, MAILPIT_URL: "http://mailpit:8025", TRUSTED_PROXIES: 10.231.79.10/32}
+  imobflix-web: {image: "${WEB_IMAGE}"}
+  imobflix-caddy:
+    ports: ["127.0.0.1:4100:80"]
+    networks: {default: {ipv4_address: 10.231.79.10}}
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports: ["127.0.0.1:4105:8025"]
+networks:
+  default:
+    ipam: !override {config: [{subnet: 10.231.79.0/24, ip_range: 10.231.79.128/25}]}

@@ -1,80 +1,79 @@
+# Rehearsal only, on the branch test/live-swap. Never merge: it takes the place of the real workflow of this name.
 name: E2E on the real stack
 
 on:
-  push:
-    branches: [main]
-  schedule:
-    - cron: "17 5 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: e2e-stack-${{ github.ref }}
+  group: live-swap
   cancel-in-progress: true
 
 jobs:
-  e2e-stack:
+  live-swap:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 9bbec372 to ef352c6b, and back
+            script: swap.sh
+            one: "1"
+            old: "9bbec372"
+            new: "ef352c6b"
+          - name: ef352c6b to b1abbb13 (databases created again), and back
+            script: swap.sh
+            one: "1"
+            old: "ef352c6b"
+            new: "b1abbb13"
+          - name: b1abbb13 to the T4b
+            script: swap.sh
+            one: "0"
+            old: "b1abbb13"
+            new: T4B
+          - name: the ways back of the T4b
+            script: back.sh
+            one: "1"
+            old: "b1abbb13"
+            new: T4B
+            back: "77f58398"
     env:
-      DOCKER_BUILD_RECORD_UPLOAD: "false"
-      DOCKER_BUILD_SUMMARY: "false"
+      SCRIPT: ${{ matrix.script }}
+      ONE: ${{ matrix.one }}
+      OLD: ${{ matrix.old }}
+      NEW: ${{ matrix.new }}
+      BACK: ${{ matrix.back }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: frontend/package.json
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24.21.0
-          cache: pnpm
-          cache-dependency-path: frontend/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-        working-directory: frontend
-      - name: Read the Playwright version
-        id: playwright
-        working-directory: frontend
-        run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      - run: pnpm exec playwright install --with-deps chromium
-        working-directory: frontend
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        with:
-          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
-      - name: Load the development values for the image build
-        run: cp .env.example .env
+          fetch-depth: 0
       - name: Build the images
-        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
-        with:
-          source: .
-          files: |
-            deploy/compose.dev.yml
-            deploy/compose.e2e.yml
-          targets: api,web
-          load: true
-          set: |
-            api.context=backend
-            api.cache-from=type=gha,scope=e2e-api
-            api.cache-to=type=gha,scope=e2e-api,mode=max,ignore-error=true
-            web.context=frontend
-            web.cache-from=type=gha,scope=e2e-web
-            web.cache-to=type=gha,scope=e2e-web,mode=max,ignore-error=true
-      - run: make e2e-stack-up E2E_BUILD=
-      - run: make e2e-stack-run E2E_STACK_ARGS='--workers 2 --global-timeout 1200000'
-      - name: Service logs
-        if: failure()
-        run: docker compose -p imobflix-e2e logs --no-color --tail 300
+        timeout-minutes: 25
+        run: |
+          # The T4b as it will be published: merged with what is on the air.
+          if [ "$NEW" = T4B ]; then NEW=$(git merge-tree --write-tree b1abbb13 ec7c0146); fi
+          bash live-swap/prep.sh "$OLD" "$NEW" ${BACK:+"$BACK"}
+      - name: Rehearse
+        run: |
+          cd ~/.cache/imobflix-up
+          timeout 20m bash "$SCRIPT" > out.log 2>&1
+      - name: Result, without secrets
+        if: always()
+        run: |
+          python3 live-swap/redact.py ~/.cache/imobflix-up
+          if [ -f ~/.cache/imobflix-up/safe/out.log ]; then cat ~/.cache/imobflix-up/safe/out.log; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: always()
         with:
-          name: e2e-stack-traces
-          path: frontend/test-results/**/trace.zip
+          name: live-swap-${{ strategy.job-index }}
+          path: ~/.cache/imobflix-up/safe
           if-no-files-found: ignore
           retention-days: 7
