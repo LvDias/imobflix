@@ -98,9 +98,10 @@ for (const width of [320, 360, 1280]) {
         await open(page, `/negocios/${deal.id}`, width, colorScheme);
         const notice = page.getByRole("note").filter({ hasText: "Retido até o fim do dia" });
         const whoLeft = name ? `${name}, que trouxe este cliente,` : "O corretor que trouxe este cliente";
-        await expect(notice).toHaveText(
+        await expect(notice).toContainText(
           `Retido até o fim do dia 10/01/2027. ${whoLeft} saiu da imobiliária. Se o negócio não fechar até lá, o cliente e o negócio são entregues ao corretor. Use os dados do cliente só para este negócio.`,
         );
+        await expect(notice.getByRole("button", { name: `Liberar negócio de ${customer.name}` })).toBeVisible();
         await expectWholeBadge(page);
         await expectAccessible(page, width);
 
@@ -164,8 +165,24 @@ for (const width of [320, 360, 1280]) {
       const dialog = page.getByRole("alertdialog");
       await expect(dialog).toContainText("O cliente e o negócio saem da imobiliária agora");
       await expectAccessible(page, width);
+      const otherTab = await page.context().newPage();
+      await serve(otherTab);
+      let hasLeft = false;
+      for (const tab of [page, otherTab]) {
+        await tab.route("**/api/deals/board**", (route) =>
+          hasLeft ? route.fulfill({ json: { data: [{ stage, deals: [], total: 0 }] } }) : route.fallback(),
+        );
+        await tab.route(/\/api\/deals(\?|$)/, (route) =>
+          hasLeft ? route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 } } }) : route.fallback(),
+        );
+      }
+      await otherTab.goto("/negocios");
+      await expect(otherTab.getByText(customer.name).filter({ visible: true }).first()).toBeVisible();
+      hasLeft = true;
       await dialog.getByRole("button", { name: "Liberar" }).click();
       await expect(page).toHaveURL(/\/negocios$/);
+      await expect(page.getByText("Negócio liberado. O cliente foi entregue ao corretor.")).toBeVisible();
+      await expect(otherTab.getByText(customer.name)).toHaveCount(0);
       expect(released).toEqual([{ version: 1, confirms_customer_leaves: true, confirms_deal_leaves: true }]);
     });
   }

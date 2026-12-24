@@ -10,6 +10,7 @@ import { Toaster } from "@/components/ui/sonner";
 import type { Ending } from "@/features/customers/shared/components/stage-rules";
 import { drawFramesEarly, member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
+import { ErasureWatch } from "@/features/customers/privacy/components/erasure-watch";
 import { server } from "@/test/server";
 import { EndingSheet } from "./ending-sheet";
 import { useEnding } from "./use-ending";
@@ -17,7 +18,7 @@ import { useEnding } from "./use-ending";
 type Schemas = components["schemas"];
 
 const push = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => window.location.pathname }));
 const replaceDocument = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/session", async (original) => ({ ...(await original<object>()), replaceDocument }));
 
@@ -814,12 +815,13 @@ describe("a held deal", () => {
   });
 
   it.each([
-    ["replaces the page of the deal", `/negocios/${card.id}`, "/negocios"],
-    ["leaves the person alone where nothing of the customer was shown", "/agenda", undefined],
+    ["replaces the page of the deal", "/negocios/0193e0a0-0000-7000-8000-0000000000d1", "/negocios"],
+    ["reloads the page where the person is now, because this tab read the deal", "/agenda", "/agenda"],
   ])("%s when a customer left after the sheet was closed", async (_, path, goes) => {
     window.history.replaceState(null, "", path);
     onTestFinished(() => window.history.replaceState(null, "", "/"));
-    deal = { ...ready, hold };
+    const id = "0193e0a0-0000-7000-8000-0000000000d1";
+    deal = { ...ready, id, hold };
     let release = () => {};
     const waiting = new Promise<void>((resolve) => (release = resolve));
     const heard = vi.fn();
@@ -827,7 +829,17 @@ describe("a held deal", () => {
     onTestFinished(() => otherTab.close());
     otherTab.onmessage = heard;
     server.use(http.post("*/api/deals/:id/lose", () => waiting.then(() => HttpResponse.json({ data: { id: deal.id, version: 9, stage_id: "x" } }))));
-    openHeld("lose");
+    renderSignedIn(
+      <ErasureWatch>
+        <EndingSheet
+          ending="lose"
+          deal={{ ...card, id, held_until: hold.until }}
+          stage={stages.find(({ kind }) => kind === "lost")!}
+          onClose={onClose}
+        />
+      </ErasureWatch>,
+      everything,
+    );
     await screen.findByRole("note");
     await userEvent.click(screen.getByRole("radio", { name: "Preço" }));
     await lose();
@@ -836,7 +848,40 @@ describe("a held deal", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     release();
     await waitFor(() => expect(heard).toHaveBeenCalledTimes(2));
-    expect(replaceDocument.mock.calls.map(([to]) => to)).toEqual(goes ? [goes] : []);
+    await waitFor(() => expect(replaceDocument).toHaveBeenLastCalledWith(goes, expect.stringContaining("Negócio marcado como perdido.")));
+  });
+
+  it.each(["lose", "close"] as const)("takes a deal that is gone as done, when it said that a customer leaves (%s)", async (ending) => {
+    window.history.replaceState(null, "", `/negocios/${card.id}`);
+    onTestFinished(() => window.history.replaceState(null, "", "/"));
+    deal = { ...ready, fee: { typed: "amount_cents", amount_cents: 910_000 }, missing: { deal: [], contacts: [] }, hold };
+    server.use(http.post(`*/api/deals/:id/${ending}`, () => HttpResponse.json({ error: { code: "not_found", message: "x" } }, { status: 404 })));
+    openHeld(ending);
+    await screen.findByRole("note");
+    if (ending === "lose") {
+      await userEvent.click(screen.getByRole("radio", { name: "Preço" }));
+      await lose();
+    } else await press("Fechar negócio");
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/negocios", {
+        warning: "Não encontramos este negócio. Ele pode já ter saído da imobiliária.",
+      }),
+    );
+    expect(screen.queryByText("Este negócio foi removido.")).not.toBeInTheDocument();
+  });
+
+  it("keeps the way to the commissions in the notice of the new page", async () => {
+    deal = { ...ready, hold };
+    open("close", "fechado", [...everything, "finance:manage"], { ...card, held_until: hold.until });
+    await screen.findByRole("note");
+    await fill("Honorários em %", "2,6");
+    await confirm();
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", {
+        text: expect.stringContaining("A comissão vai para o Financeiro"),
+        link: { label: "Ver comissões", href: "/financeiro/comissoes" },
+      }),
+    );
   });
 
   it("says who leaves when it closes, and never confirms the deal, which stays", async () => {
@@ -908,6 +953,28 @@ describe("losing a deal without a hold, with its page reading behind", () => {
     expect(await screen.findByText("Versão 5")).toBeInTheDocument();
     await press("Marcar como perdido");
     await waitFor(() => expect(sent).toEqual(sentOld));
+  });
+
+  it("shows the conflict in the open sheet, and loses it only after reloading", async () => {
+    const readAgain = await openOverPage();
+    server.use(
+      http.post("*/api/deals/:id/lose", async ({ request }) => {
+        const { version } = (await request.json()) as Schemas["LoseDealBody"];
+        if (version !== deal.version) return refuse(409, "conflict");
+        return HttpResponse.json({ data: { id: deal.id, version: 6, stage_id: "perdido" } });
+      }),
+    );
+    deal = { ...ready, version: 5 };
+    await act(readAgain);
+    expect(await screen.findByText("Versão 5")).toBeInTheDocument();
+    await press("Marcar como perdido");
+    const conflict = await screen.findByText("Este negócio foi alterado por outra pessoa.");
+    expect(onClose).not.toHaveBeenCalled();
+    await press("Recarregar");
+    await waitFor(() => expect(conflict).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole("radio", { name: "Preço" }));
+    await press("Marcar como perdido");
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
 
   it("sends also when that read failed", async () => {

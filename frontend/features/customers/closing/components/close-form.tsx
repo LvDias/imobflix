@@ -78,7 +78,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const { changes, say } = useLeavingChanges(loaded && leavingKey(held?.hold));
   const { changeParties, close, keepMissing, missing, refresh } = useClosingWrites(deal.id);
   const rootRef = useRef<HTMLDivElement>(null);
-  const { failure, isDelivered, attempt, finish } = useEnding({
+  const { failure, attempt, finish } = useEnding({
     dealId: deal.id,
     forbidden: closingForbidden,
     undone: "O negócio não foi fechado",
@@ -137,6 +137,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
     if (fee === 0 || !user?.workspace?.permissions.includes("finance:manage")) return finish(closed, { hold: held?.hold });
     return finish(`${closed} A comissão vai para o Financeiro, em Comissões, para você revisar.`, {
       hold: held?.hold,
+      link: { label: "Ver comissões", href: "/financeiro/comissoes" },
       duration: 10_000,
       action: {
         label: "Ver comissões",
@@ -179,6 +180,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
           const names = { sale_value_cents: "value", value_cents: "value", fee: `fee_${values.fee_typed}` };
           return isRefused || showFieldFailure(form, error, names);
         },
+        held?.hold,
       );
       if (isRefused) {
         const { isSuccess } = await query.refetch();
@@ -308,7 +310,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
       <FormSheetFooter
         form={formId}
         describedBy={leaving ? `${formId}-leaving ${formId}-erasure` : `${formId}-erasure`}
-        dirty={!isDelivered && (isDirty || typingPeople)}
+        dirty={isDirty || typingPeople}
         pending={isSubmitting || checking}
         pendingLabel={checking ? "Verificando…" : "Fechando…"}
       >

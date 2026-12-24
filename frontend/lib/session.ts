@@ -56,7 +56,7 @@ export async function signOut() {
   } catch {}
 }
 
-export type ArrivalNotice = string | { warning: string };
+export type ArrivalNotice = string | { warning: string } | { text: string; link: { label: string; href: string } };
 
 const arrivalNoticeKey = "arrival-notice";
 const lostAccountKey = "lost-account";

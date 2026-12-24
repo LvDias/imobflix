@@ -334,6 +334,14 @@ describe("releasing a held deal", () => {
     answers = [];
     deal = { ...openDeal, hold };
     replaceDocument.mockClear();
+    // The window is the same in every test: what one of them listens to must not reach the next.
+    const listen = vi.spyOn(window, "addEventListener");
+    onTestFinished(() => {
+      for (const [type, listener, options] of listen.mock.calls) {
+        if (type === "beforeunload") window.removeEventListener(type, listener, options);
+      }
+      listen.mockRestore();
+    });
     window.history.replaceState(null, "", `/negocios/${openDeal.id}`);
     onTestFinished(() => window.history.replaceState(null, "", "/"));
     server.use(
@@ -401,6 +409,66 @@ describe("releasing a held deal", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(alert.closest("[tabindex='-1']")).toHaveFocus();
     expect(bodies).toEqual([]);
+  });
+
+  it("asks about the description that was typed before it sends anything", async () => {
+    open();
+    const section = await screen.findByRole("region", { name: "Descrição" });
+    await userEvent.click(within(section).getByRole("button", { name: /Adicionar|Editar/ }));
+    const text = within(section).getByRole("textbox");
+    await userEvent.type(text, "Prefere andar alto");
+    await userEvent.click(await button());
+    expect(await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" })).toHaveAccessibleDescription(/volte e salve antes/);
+    await userEvent.click(screen.getByRole("button", { name: "Continuar editando" }));
+    await waitFor(() => expect(text).toHaveFocus());
+    expect(text).toHaveValue("Prefere andar alto");
+    await userEvent.click(await button());
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    expect(bodies).toEqual([]);
+    expect(await screen.findByRole("alertdialog", { name: `Liberar o negócio de ${bia.name}?` })).toBeInTheDocument();
+    await confirm();
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledOnce());
+    expect(bodies).toHaveLength(1);
+  });
+
+  it("asks about the description before the sheet that closes the deal opens", async () => {
+    open([...owner, "deal:close"], () => <p>Folha aberta</p>);
+    const section = await screen.findByRole("region", { name: "Descrição" });
+    await userEvent.click(within(section).getByRole("button", { name: /Adicionar|Editar/ }));
+    await userEvent.type(within(section).getByRole("textbox"), "x");
+    await userEvent.click(await screen.findByRole("button", { name: "Fechar negócio" }));
+    const discard = await screen.findByRole("button", { name: "Descartar" });
+    expect(screen.queryByText("Folha aberta")).not.toBeInTheDocument();
+    await userEvent.click(discard);
+    expect(await screen.findByText("Folha aberta")).toBeInTheDocument();
+  });
+
+  it("is not held by a description typed while it was sent", async () => {
+    let release = () => {};
+    const waiting = new Promise<void>((resolve) => (release = resolve));
+    server.use(http.post("*/api/deals/:id/release", () => waiting.then(() => new HttpResponse(null, { status: 204 }))));
+    open();
+    await userEvent.click(await button());
+    await confirm();
+    const section = await screen.findByRole("region", { name: "Descrição" });
+    await userEvent.click(within(section).getByRole("button", { name: /Adicionar|Editar/ }));
+    await userEvent.type(within(section).getByRole("textbox"), "x");
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+    release();
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledOnce());
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
+  });
+
+  it("takes a deal that is gone as released, without saying that it was removed", async () => {
+    answers.push(() => refuse(404, "not_found", null, "x"));
+    open();
+    await userEvent.click(await button());
+    await confirm();
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/negocios", {
+        warning: "Não encontramos este negócio. Ele pode já ter saído da imobiliária.",
+      }),
+    );
   });
 
   it("is only for who manages the account", async () => {

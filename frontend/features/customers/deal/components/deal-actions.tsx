@@ -10,6 +10,7 @@ import { isOpenStage, passage, type Ending, type Passage } from "@/features/cust
 import { ApiError } from "@/lib/api/client";
 import { useDealWrites, type Deal } from "../api/use-deal";
 import { dealsPath, useBackToDeals } from "./back-to-deals";
+import type { AskFirst } from "./description-section";
 import { useFailureReport } from "./failure-report";
 import { useCanClose } from "./property-section";
 
@@ -22,12 +23,14 @@ export function DealActions({
   stage,
   stages,
   EndingSheet,
+  askFirst,
 }: {
   deal: Deal;
   customer: string;
   stage: Stage;
   stages: Stage[];
   EndingSheet: EndingSheetType | undefined;
+  askFirst: AskFirst;
 }) {
   const canClose = useCanClose();
   const { place } = useDealWrites(deal.id);
@@ -48,8 +51,13 @@ export function DealActions({
   }
 
   function start(ending: Ending, to: Stage, button: HTMLElement | null) {
-    opener.current = button;
-    setEnding({ ending, deal, stage: to });
+    const open = () => {
+      opener.current = button;
+      setEnding({ ending, deal, stage: to });
+    };
+    const leaves = deal.hold?.customer_leaves || (ending === "lose" && deal.hold?.deal_leaves);
+    if (leaves && askFirst.current) askFirst.current(open);
+    else open();
   }
 
   async function move(from: { deal: Deal; stage: Stage }, { stage: to, place: position }: MoveChoice) {
