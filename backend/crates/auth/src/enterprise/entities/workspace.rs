@@ -6,6 +6,10 @@ use uuid::Uuid;
 use crate::enterprise::value_objects::{Document, HoldDays, WorkspaceKind};
 
 const MAX_NAME_LENGTH: usize = 80;
+const SITE_ENDINGS: [&str; 15] = [
+    "com", "br", "net", "org", "app", "io", "dev", "site", "online", "shop", "store", "info",
+    "link", "xyz", "club",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Workspace {
@@ -38,8 +42,10 @@ impl Workspace {
         }
         let lower = name.to_lowercase();
         let has_link = ["://", "www.", "@"].iter().any(|part| lower.contains(part));
-        if has_link || has_domain(&lower) {
-            return refuse("O nome não pode ter links nem e-mails.");
+        if has_link || has_site_address(&lower) {
+            return refuse(
+                "O nome não pode ter endereço de site nem e-mail. Tire partes como www, .com ou @.",
+            );
         }
         Ok(Self {
             id: Uuid::now_v7(),
@@ -94,13 +100,17 @@ impl Workspace {
     }
 }
 
-fn has_domain(name: &str) -> bool {
-    let characters: Vec<char> = name.chars().collect();
-    characters.windows(4).any(|part| {
-        part[0].is_alphanumeric()
-            && matches!(part[1], '.' | '。' | '．' | '｡')
-            && part[2].is_alphabetic()
-            && part[3].is_alphabetic()
+fn has_site_address(name: &str) -> bool {
+    let name = name.replace(['。', '．', '｡'], ".").replace('／', "/");
+    name.match_indices('.').any(|(dot, _)| {
+        let after = &name[dot + 1..];
+        let end = after
+            .find(|character: char| !character.is_alphanumeric())
+            .unwrap_or(after.len());
+        let (ending, rest) = after.split_at(end);
+        let is_address =
+            SITE_ENDINGS.contains(&ending) || ending.chars().count() > 1 && rest.starts_with('/');
+        is_address && name[..dot].ends_with(char::is_alphanumeric)
     })
 }
 
@@ -134,6 +144,9 @@ mod tests {
             "J.R. Imóveis",
             "Imóveis Ana S.A.",
             "Dra. Ana",
+            "Dr.Ana",
+            "J.Silva Imóveis",
+            "Ana.Compra e Venda",
             "Ana 2.0",
         ] {
             assert_eq!(new(name).unwrap().name(), name);
@@ -149,9 +162,10 @@ mod tests {
             "Atualize em HTTPS://golpe.example",
             "Acesse WWW.golpe.example",
             "ana@example.com",
-            "golpe.example",
+            "golpe.com",
+            "Prêmio em Golpe.COM.BR!",
             "Prêmio: golpe.example/x",
-            "Prêmio golpe。example",
+            "Prêmio golpe。com",
         ] {
             let error = new(name).unwrap_err().body().error;
             assert_eq!(error.field.as_deref(), Some("name"), "{name:?}");

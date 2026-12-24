@@ -1,4 +1,8 @@
+use std::io::{Read, Write};
+use std::net::TcpStream;
+
 use axum::Extension;
+use axum::body::Bytes;
 use axum::routing::put;
 use tokio::sync::{Notify, Semaphore};
 
@@ -38,7 +42,9 @@ fn every_route_that_takes_a_file_has_the_limits() {
     let mut taking_files = Vec::new();
     for (path, operations) in doc["paths"].as_object().unwrap() {
         for (method, operation) in operations.as_object().unwrap() {
-            if !operation["requestBody"]["content"]["application/octet-stream"].is_null() {
+            let content = &operation["requestBody"]["content"];
+            let takes = |kind: &str| !content[kind].is_null();
+            if takes("application/octet-stream") || takes("multipart/form-data") {
                 taking_files.push((method.to_uppercase(), path.clone()));
             }
         }
@@ -114,7 +120,8 @@ async fn files_sent_at_the_same_time_are_limited_until_each_one_ends(pool: PgPoo
     )
     .rate_limiter();
     let limits = UploadLimits {
-        at_once: 2,
+        at_once: 3,
+        at_once_per_account: 2,
         at_once_per_person: 1,
         ..UploadLimits::default()
     };
@@ -128,18 +135,20 @@ async fn files_sent_at_the_same_time_are_limited_until_each_one_ends(pool: PgPoo
         }
     };
     let app = uploads::limit(Router::new().route(PHOTO, put(handler)), limits, limiter);
-    let send = |user_id: Uuid| {
-        let actor = Actor::new(user_id, Uuid::now_v7(), Vec::new(), Channel::Web);
+    let send = |(user_id, workspace_id): (Uuid, Uuid)| {
+        let actor = Actor::new(user_id, workspace_id, Vec::new(), Channel::Web);
         let app = app.clone().layer(Extension(actor));
         let request = Request::put(PHOTO).body(Body::empty()).unwrap();
         async move { app.oneshot(request).await.unwrap() }
     };
-    let assert_busy = async |user_id| {
-        let refused = send(user_id).await;
+    let assert_busy = async |sender| {
+        let refused = send(sender).await;
         assert_eq!(refused.status(), StatusCode::TOO_MANY_REQUESTS);
         assert_eq!(refused.headers()[header::RETRY_AFTER], "30");
     };
-    let [ana, bia, caio] = [(); 3].map(|()| Uuid::now_v7());
+    let [office, second, third] = [(); 3].map(|()| Uuid::now_v7());
+    let [ana, bia, caio, davi, eva] =
+        [office, office, office, second, third].map(|workspace_id| (Uuid::now_v7(), workspace_id));
 
     let from_ana = tokio::spawn(send(ana));
     entered.notified().await;
@@ -147,6 +156,9 @@ async fn files_sent_at_the_same_time_are_limited_until_each_one_ends(pool: PgPoo
     let from_bia = tokio::spawn(send(bia));
     entered.notified().await;
     assert_busy(caio).await;
+    let from_davi = tokio::spawn(send(davi));
+    entered.notified().await;
+    assert_busy(eva).await;
 
     from_ana.abort();
     assert!(from_ana.await.unwrap_err().is_cancelled());
@@ -156,5 +168,48 @@ async fn files_sent_at_the_same_time_are_limited_until_each_one_ends(pool: PgPoo
     finish.add_permits(1);
     assert_eq!(from_bia.await.unwrap().status(), StatusCode::OK);
     assert_eq!(from_caio.await.unwrap().status(), StatusCode::OK);
+    assert_eq!(from_davi.await.unwrap().status(), StatusCode::OK);
     assert_eq!(send(ana).await.status(), StatusCode::OK);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_file_that_never_ends_gives_its_place_back_at_the_deadline(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let limiter = auth_context(
+        pool,
+        Arc::new(InMemoryEmailGateway::default()),
+        Arc::new(InMemoryWhatsAppGateway::default()),
+    )
+    .rate_limiter();
+    let limits = UploadLimits {
+        at_once_per_person: 1,
+        seconds: 1,
+        ..UploadLimits::default()
+    };
+    let api = Router::new().route(PHOTO, put(async |_: Bytes| {}));
+    let actor = Actor::new(Uuid::now_v7(), Uuid::now_v7(), Vec::new(), Channel::Web);
+    let app = uploads::limit(api, limits, limiter).layer(Extension(actor));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let service = app.clone();
+    let server = tokio::spawn(async { axum::serve(listener, service).await.unwrap() });
+
+    let answer = tokio::task::spawn_blocking(move || {
+        let mut stream = TcpStream::connect(address).unwrap();
+        let patience = Some(Duration::from_secs(20));
+        stream.set_read_timeout(patience).unwrap();
+        let head =
+            format!("PUT {PHOTO} HTTP/1.1\r\nHost: localhost\r\nContent-Length: 9\r\n\r\nabc");
+        stream.write_all(head.as_bytes()).unwrap();
+        let mut status = [0; 12];
+        stream.read_exact(&mut status).unwrap();
+        (stream, status)
+    });
+    let (_still_open, status) = answer.await.unwrap();
+    assert_eq!(&status, b"HTTP/1.1 422");
+
+    let whole = Request::put(PHOTO).body(Body::from("abc")).unwrap();
+    let saved = app.oneshot(whole).await.unwrap();
+    assert_eq!(saved.status(), StatusCode::OK);
+    server.abort();
 }

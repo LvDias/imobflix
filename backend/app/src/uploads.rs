@@ -21,7 +21,9 @@ pub struct UploadLimits {
     pub per_person_per_day: usize,
     pub per_account_per_day: usize,
     pub at_once: usize,
+    pub at_once_per_account: usize,
     pub at_once_per_person: usize,
+    pub seconds: usize,
 }
 
 impl Default for UploadLimits {
@@ -29,8 +31,10 @@ impl Default for UploadLimits {
         Self {
             per_person_per_day: 200,
             per_account_per_day: 1_000,
-            at_once: 8,
+            at_once: 20,
+            at_once_per_account: 5,
             at_once_per_person: 3,
+            seconds: 120,
         }
     }
 }
@@ -38,31 +42,43 @@ impl Default for UploadLimits {
 struct Uploads {
     limits: UploadLimits,
     limiter: Arc<RateLimiter>,
-    in_progress: Mutex<Vec<Uuid>>,
+    in_progress: Mutex<Vec<Sender>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Sender {
+    user_id: Uuid,
+    workspace_id: Uuid,
 }
 
 struct Slot {
     uploads: Arc<Uploads>,
-    user_id: Uuid,
+    sender: Sender,
 }
 
 impl Slot {
-    fn take(uploads: &Arc<Uploads>, user_id: Uuid) -> Result<Self, UseCaseError> {
+    fn take(uploads: &Arc<Uploads>, sender: Sender) -> Result<Self, UseCaseError> {
         let limits = uploads.limits;
         let mut in_progress = uploads
             .in_progress
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        let own = in_progress.iter().filter(|id| **id == user_id).count();
-        if in_progress.len() >= limits.at_once || own >= limits.at_once_per_person {
+        let count = |same: fn(&Sender, &Sender) -> bool| {
+            let sending = in_progress.iter().filter(|other| same(other, &sender));
+            sending.count()
+        };
+        if in_progress.len() >= limits.at_once
+            || count(|a, b| a.workspace_id == b.workspace_id) >= limits.at_once_per_account
+            || count(|a, b| a.user_id == b.user_id) >= limits.at_once_per_person
+        {
             return Err(UseCaseError::RateLimited {
                 retry_after: RETRY_WHEN_BUSY,
             });
         }
-        in_progress.push(user_id);
+        in_progress.push(sender);
         Ok(Self {
             uploads: uploads.clone(),
-            user_id,
+            sender,
         })
     }
 }
@@ -74,7 +90,7 @@ impl Drop for Slot {
             .in_progress
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        if let Some(position) = in_progress.iter().position(|id| *id == self.user_id) {
+        if let Some(position) = in_progress.iter().position(|other| *other == self.sender) {
             in_progress.swap_remove(position);
         }
     }
@@ -101,7 +117,11 @@ async fn before_the_body(
     if let Some(permission) = permission {
         actor.require(permission)?;
     }
-    let _slot = Slot::take(&uploads, actor.user_id())?;
+    let sender = Sender {
+        user_id: actor.user_id(),
+        workspace_id: actor.workspace_id(),
+    };
+    let _slot = Slot::take(&uploads, sender)?;
     let per_person = RateLimit::daily(
         "app.file_uploads_per_user",
         uploads.limits.per_person_per_day,
@@ -120,7 +140,15 @@ async fn before_the_body(
             clock::now(),
         )
         .await?;
-    Ok(next.run(request).await)
+    let deadline = std::time::Duration::from_secs(uploads.limits.seconds as u64);
+    tokio::time::timeout(deadline, next.run(request))
+        .await
+        .map_err(|_| {
+            UseCaseError::validation(
+                "file",
+                "O envio demorou demais. Tente de novo com uma internet melhor ou um arquivo menor.",
+            )
+        })
 }
 
 fn file_route(request: &Request) -> Option<Option<&'static str>> {

@@ -281,16 +281,22 @@ fn upload_limits(read: impl Fn(&str) -> Option<String>) -> Result<UploadLimits, 
             default.per_account_per_day,
         )?,
         at_once: number("FILE_UPLOADS_AT_ONCE", default.at_once)?,
+        at_once_per_account: number(
+            "FILE_UPLOADS_AT_ONCE_PER_ACCOUNT",
+            default.at_once_per_account,
+        )?,
         at_once_per_person: number(
             "FILE_UPLOADS_AT_ONCE_PER_PERSON",
             default.at_once_per_person,
         )?,
+        seconds: number("FILE_UPLOAD_SECONDS", default.seconds)?,
     };
     if limits.per_account_per_day <= limits.per_person_per_day
-        || limits.at_once <= limits.at_once_per_person
+        || limits.at_once_per_account <= limits.at_once_per_person
+        || limits.at_once <= limits.at_once_per_account
     {
         return Err(
-            "the FILE_UPLOADS_* limits of one person must be below the ones of everybody".into(),
+            "the FILE_UPLOADS_* limits of a person must be below those of an account, and those below the total".into(),
         );
     }
     Ok(limits)
@@ -430,7 +436,9 @@ mod tests {
             [(person, "0"), (account, "")],
             [(person, "muitos"), (account, "")],
             [(person, "1000"), (account, "1000")],
-            [("FILE_UPLOADS_AT_ONCE", "3"), (account, "")],
+            [("FILE_UPLOADS_AT_ONCE", "5"), (account, "")],
+            [("FILE_UPLOADS_AT_ONCE_PER_ACCOUNT", "3"), (account, "")],
+            [("FILE_UPLOAD_SECONDS", "0"), (account, "")],
         ] {
             assert!(limits(&set).is_err(), "{set:?}");
         }
