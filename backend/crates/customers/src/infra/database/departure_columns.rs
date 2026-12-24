@@ -135,7 +135,6 @@ const DECIDED: &[Decided] = &[
         goes_on_a_condition: "",
         stays: "departure_id follow_up_id workspace_id",
     },
-    // The copy itself, on the way.
     // Only for the operation: ids, and who decided.
     Decided {
         table: "departure_losses",
@@ -143,6 +142,7 @@ const DECIDED: &[Decided] = &[
         goes_on_a_condition: "",
         stays: "contact_id decided_at decided_by departure_id document_id ended_at files id reason workspace_id",
     },
+    // The copy itself, on the way.
     Decided {
         table: "departure_package_deals",
         goes: "",

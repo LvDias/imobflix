@@ -90,7 +90,7 @@ impl EraseOriginalsUseCase {
                 "the storage does not answer: nothing else was erased by the term, will run again"
             );
         } else {
-            self.erase_shared_files(now).await?;
+            must_tell |= self.erase_shared_files(now).await?;
         }
         self.originals.forget_answered_contests().await?;
         if must_tell {
@@ -109,9 +109,35 @@ impl EraseOriginalsUseCase {
         }
     }
 
-    async fn erase_shared_files(&self, now: OffsetDateTime) -> Result<(), UseCaseError> {
+    /// Whether one of them was kept for being the last copy.
+    async fn erase_shared_files(&self, now: OffsetDateTime) -> Result<bool, UseCaseError> {
+        let (mut was_kept, mut unread) = (false, 0);
         for of in self.originals.shared_files().await? {
-            match self.originals.erase_shared_files(of, now).await {
+            let lost = match self.originals.lost_shared_files(of, now).await {
+                Ok(lost) => lost,
+                Err(error) => {
+                    let deal_id = of.deal_id;
+                    tracing::error!(%deal_id, %error, "the files of who left were not erased, will run again");
+                    was_kept = true;
+                    continue;
+                }
+            };
+            let mut gone = Vec::new();
+            for file in lost {
+                let found = self.storage.read(of.workspace_id, &file.storage_key).await;
+                unread = if found.is_err() { unread + 1 } else { 0 };
+                if matches!(found, Ok(None)) {
+                    gone.push(file.document_id);
+                    continue;
+                }
+                was_kept = true;
+                let document_id = file.document_id;
+                tracing::error!(%document_id, "a file of who left was kept: it was decided as lost, and the agency may have it");
+                if unread == MAX_UNREAD_IN_A_ROW {
+                    return Ok(was_kept);
+                }
+            }
+            match self.originals.erase_shared_files(of, &gone, now).await {
                 Ok(keys) => self.delete(of.workspace_id, &keys).await,
                 Err(error) => {
                     let deal_id = of.deal_id;
@@ -119,12 +145,12 @@ impl EraseOriginalsUseCase {
                 }
             }
         }
-        Ok(())
+        Ok(was_kept)
     }
 
     async fn erase(&self, departed: Departed, now: OffsetDateTime) -> Result<Fate, UseCaseError> {
         let outside = self.originals.copy_outside(departed, now).await?;
-        let is_whole = match self.is_whole(departed.departure_id, &outside).await {
+        let is_whole = match self.is_whole(departed, &outside).await {
             Ok(is_whole) => is_whole,
             Err(error) => {
                 tracing::error!(%error, "a file outside the agency could not be read");
@@ -148,10 +174,16 @@ impl EraseOriginalsUseCase {
     }
 
     /// The row says that there was a file, and only the folder says that it is still the same.
-    async fn is_whole(&self, folder: Uuid, outside: &CopyOutside) -> Result<bool, UseCaseError> {
+    async fn is_whole(
+        &self,
+        departed: Departed,
+        outside: &CopyOutside,
+    ) -> Result<bool, UseCaseError> {
+        let folder = departed.departure_id;
         if outside.arrived_without_a_file {
             return Ok(false);
         }
+        let mut lost: Vec<&String> = outside.lost_originals.iter().collect();
         for file in &outside.files {
             // Also one given up: a storage that does not answer never erases.
             let is_there = match &file.stored {
@@ -163,7 +195,18 @@ impl EraseOriginalsUseCase {
                     })
                 }
             };
-            if !is_there && !file.is_given_up {
+            if is_there {
+                continue;
+            }
+            if !file.is_given_up {
+                return Ok(false);
+            }
+            lost.extend(&file.lost_original);
+        }
+        // The decision was about the day it was made, and the original may be back since.
+        for key in lost {
+            let found = self.storage.read(departed.workspace_id, key).await?;
+            if found.is_some() {
                 return Ok(false);
             }
         }
@@ -186,7 +229,9 @@ mod tests {
 
     use super::*;
     use crate::application::ports::{LossEmail, RequestEmail, WaitingEmail};
-    use crate::application::repositories::traits::{FileOutside, SharedFiles, StoredFile};
+    use crate::application::repositories::traits::{
+        FileOutside, LostSharedFile, SharedFiles, StoredFile,
+    };
 
     /// Each customer has one file, whose key says what the folder answers.
     #[derive(Default)]
@@ -217,8 +262,10 @@ mod tests {
                         sha256: digest(&SHA256, b"rg").as_ref().to_vec(),
                     }),
                     is_given_up: key.starts_with("given up"),
+                    lost_original: None,
                 }],
                 arrived_without_a_file: false,
+                lost_originals: Vec::new(),
             })
         }
 
@@ -237,9 +284,18 @@ mod tests {
             Ok(Vec::new())
         }
 
+        async fn lost_shared_files(
+            &self,
+            _: SharedFiles,
+            _: OffsetDateTime,
+        ) -> Result<Vec<LostSharedFile>, UseCaseError> {
+            unreachable!()
+        }
+
         async fn erase_shared_files(
             &self,
             _: SharedFiles,
+            _: &[Uuid],
             _: OffsetDateTime,
         ) -> Result<Vec<String>, UseCaseError> {
             unreachable!()

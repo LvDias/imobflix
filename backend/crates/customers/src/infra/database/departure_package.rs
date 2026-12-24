@@ -845,7 +845,7 @@ mod tests {
             PostgresOriginalTermRepository::new(pool.clone(), encryption(), no_properties());
         let mut keys = 0;
         for of in originals.shared_files().await.unwrap() {
-            let gone = originals.erase_shared_files(of, clock::now()).await;
+            let gone = originals.erase_shared_files(of, &[], clock::now()).await;
             keys += gone.unwrap().len();
         }
         keys

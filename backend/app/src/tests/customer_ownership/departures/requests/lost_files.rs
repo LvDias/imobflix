@@ -14,10 +14,21 @@ struct Package {
     agency: Uuid,
 }
 
+#[derive(sqlx::FromRow)]
+struct PackedRow {
+    departure_id: Uuid,
+    contact_id: Uuid,
+    workspace_id: Uuid,
+    document_id: Uuid,
+    outside: String,
+    original: String,
+}
+
 impl Asked {
     async fn package(&self) -> Package {
-        let rows: Vec<(Uuid, Uuid, Uuid, Uuid, String, String)> = sqlx::query_as(
-            "SELECT p.departure_id, p.contact_id, p.workspace_id, f.document_id, f.storage_key, d.storage_key \
+        let rows: Vec<PackedRow> = sqlx::query_as(
+            "SELECT p.departure_id, p.contact_id, p.workspace_id, f.document_id, f.storage_key AS outside, \
+             d.storage_key AS original \
              FROM customers.departure_package_files f JOIN customers.departure_packages p ON p.id = f.package_id \
              JOIN customers.contact_documents d ON d.id = f.document_id \
              WHERE p.contact_id = (SELECT min(contact_id::text)::uuid FROM customers.departure_packages) \
@@ -26,8 +37,11 @@ impl Asked {
         .fetch_all(&self.pool)
         .await
         .unwrap();
-        let (departure, contact, agency, ..) = rows[0];
-        let files = rows.into_iter().map(|row| (row.3, row.4, row.5));
+        let (departure, contact) = (rows[0].departure_id, rows[0].contact_id);
+        let agency = rows[0].workspace_id;
+        let files = rows
+            .into_iter()
+            .map(|row| (row.document_id, row.outside, row.original));
         Package {
             departure,
             contact,
@@ -362,4 +376,156 @@ async fn a_decision_behind_an_arrival_reads_it_again(pool: PgPool) {
     .await;
     assert!(refusal(accepted).contains("changed meanwhile"));
     assert_eq!(asked.live_losses().await, "0 of 0");
+}
+
+const DOCUMENTS: &str = "SELECT count(*)::text FROM customers.contact_documents WHERE deleted_at IS NULL \
+     AND workspace_id = (SELECT workspace_id FROM customers.departures)";
+
+impl Asked {
+    /// The routine finds the only original back, then cannot read it. Only without it does the copy go.
+    async fn is_kept_until_the_original_is_gone(&mut self, of: &Package, now: OffsetDateTime) {
+        let original = &of.files[0].2;
+        self.put(of.agency, original, b"rg").await;
+        self.originals_at(now).await;
+        assert_eq!(text(&self.pool, DOCUMENTS).await, "1", "it opens");
+        assert_eq!(self.files_of_the_agency().await, 1);
+
+        self.delete(of.agency, original).await;
+        let storage = self.context.storage.clone();
+        self.context.storage = Arc::new(originals::UnreadableStorage(storage.clone()));
+        self.originals_at(now).await;
+        assert_eq!(text(&self.pool, DOCUMENTS).await, "1", "nobody knows");
+        self.context.storage = storage;
+
+        self.originals_at(now).await;
+        assert_eq!(text(&self.pool, DOCUMENTS).await, "0");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_original_that_is_back_after_the_decision_is_kept(pool: PgPool) {
+    let mut asked = Asked::begin(pool, 1).await;
+    asked.give_files().await;
+    asked.copy().await;
+    let of = asked.package().await;
+    // Without a file outside, only the original is read.
+    asked
+        .run("UPDATE customers.departure_package_files SET storage_key = NULL, sha256 = NULL")
+        .await;
+    asked.delete(of.agency, &of.files[0].2).await;
+    let now = clock::now() + time::Duration::days(31);
+    let lost = format!("--reason lost --file {}", of.files[0].0);
+    asked.accept(&of, &lost, now).await.unwrap();
+    let later = now + time::Duration::DAY;
+    asked.is_kept_until_the_original_is_gone(&of, later).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_original_that_is_back_after_the_arrival_is_kept(pool: PgPool) {
+    let mut asked = Asked::begin(pool, 1).await;
+    asked.give_files().await;
+    asked.copy().await;
+    let of = asked.package().await;
+    asked.open_account(&asked.people[1]).await;
+    asked.arrive().await;
+    asked
+        .run("UPDATE customers.arrivals SET missing_files = '{rg.pdf}'")
+        .await;
+    asked.delete(of.agency, &of.files[0].2).await;
+    let now = clock::now() + time::Duration::days(31);
+    let lost = "--reason lost --arrived 1";
+    asked.accept(&of, lost, now).await.unwrap();
+    let later = now + time::Duration::DAY;
+    asked.is_kept_until_the_original_is_gone(&of, later).await;
+}
+
+/// The copy of the customer is gone, and the file that names nobody is still in the deal.
+async fn with_a_file_of_nobody(pool: PgPool) -> (Asked, Package) {
+    let asked = Asked::begin(pool, 1).await;
+    asked.give_files().await;
+    asked.copy().await;
+    let mut of = asked.package().await;
+    asked.open_account(&asked.people[1]).await;
+    asked.arrive().await;
+    asked
+        .originals_at(clock::now() + time::Duration::days(31))
+        .await;
+    assert_eq!(asked.copies().await, "agency false, waits 0");
+    asked.give_files().await;
+    for sql in [
+        "UPDATE customers.contact_documents SET contact_id = NULL, deal_id = (SELECT id FROM customers.deals) \
+         WHERE deleted_at IS NULL AND workspace_id = (SELECT workspace_id FROM customers.departures)",
+        "UPDATE customers.arrivals SET missing_files = '{rg.pdf}'",
+    ] {
+        asked.run(sql).await;
+    }
+    let file = "SELECT storage_key FROM customers.contact_documents WHERE deleted_at IS NULL \
+                AND contact_id IS NULL";
+    of.files[0].2 = text(&asked.pool, file).await;
+    (asked, of)
+}
+
+const DECIDE: &str = "INSERT INTO customers.departure_losses (id, workspace_id, departure_id, contact_id, files, \
+     reason, decided_by, decided_at, document_id) \
+     SELECT gen_random_uuid(), workspace_id, departure_id, contact_id, 1, $1, 'Luan', $2, $3 \
+     FROM customers.departure_contacts";
+
+impl Asked {
+    async fn decide(&self, reason: &str, at: OffsetDateTime, document_id: Option<Uuid>) {
+        let decided = sqlx::query(DECIDE).bind(reason).bind(at).bind(document_id);
+        decided.execute(&self.pool).await.unwrap();
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_file_of_nobody_goes_24_hours_after_the_decision(pool: PgPool) {
+    let (asked, _) = with_a_file_of_nobody(pool).await;
+    let now = clock::now() + time::Duration::days(40);
+    let later = now + time::Duration::DAY;
+    asked.originals_at(now).await;
+    assert_eq!(text(&asked.pool, DOCUMENTS).await, "1", "nobody decided");
+    asked.decide("by_hand", now, None).await;
+    asked.originals_at(later - time::Duration::MINUTE).await;
+    assert_eq!(text(&asked.pool, DOCUMENTS).await, "1");
+    asked
+        .run("UPDATE customers.departure_losses SET ended_at = now()")
+        .await;
+    asked.originals_at(later).await;
+    assert_eq!(text(&asked.pool, DOCUMENTS).await, "1", "undone");
+
+    asked.decide("by_hand", now, None).await;
+    asked.originals_at(later).await;
+    assert_eq!(
+        text(&asked.pool, DOCUMENTS).await,
+        "0",
+        "by hand, the original opens"
+    );
+    assert_eq!(asked.files_of_the_agency().await, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_file_of_nobody_that_is_back_is_kept(pool: PgPool) {
+    let (mut asked, of) = with_a_file_of_nobody(pool).await;
+    let now = clock::now() + time::Duration::days(40);
+    asked.decide("lost", now, None).await;
+    let later = now + time::Duration::DAY;
+    asked.is_kept_until_the_original_is_gone(&of, later).await;
+}
+
+/// Decided while they waited, so by the id, which stays after the arrival.
+#[sqlx::test(migrations = false)]
+async fn a_file_of_nobody_decided_by_its_id_is_kept_too(pool: PgPool) {
+    let (mut asked, of) = with_a_file_of_nobody(pool).await;
+    // Another name, so that only the id finds it.
+    asked
+        .run(
+            "UPDATE customers.contact_documents SET file_name = 'cpf.pdf' WHERE contact_id IS NULL",
+        )
+        .await;
+    let file = "SELECT id::text FROM customers.contact_documents WHERE contact_id IS NULL AND deleted_at IS NULL";
+    let file = text(&asked.pool, file).await.parse().unwrap();
+    let now = clock::now() + time::Duration::days(40);
+    asked.decide("lost", now, Some(file)).await;
+    let later = now + time::Duration::DAY;
+    asked.is_kept_until_the_original_is_gone(&of, later).await;
 }

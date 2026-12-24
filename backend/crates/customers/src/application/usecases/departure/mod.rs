@@ -28,11 +28,12 @@ use crate::application::repositories::traits::{
     DepartureContact, DepartureDeal, DepartureSnapshot, Leaver,
 };
 use crate::application::scope::READ_ALL_PERMISSION;
+use crate::application::usecases::contact_document::delete_file;
 use crate::enterprise::entities::DealFate;
 
 const PACKAGE_FOLDER: &str = "departure-packages";
 
-/// Reads the copy back. The answer is the SHA-256, or nothing when there is no file to copy.
+/// Reads the copy back, and deletes one that is not the same: `new_key` is of this run alone. The answer is the SHA-256, or nothing when there is no file to copy.
 async fn copy_checked(
     storage: &dyn Storage,
     (from, key): (Uuid, &str),
@@ -46,6 +47,7 @@ async fn copy_checked(
     storage.put(to, new_key, bytes, content_type).await?;
     let written = storage.read(to, new_key).await?;
     if written.is_none_or(|bytes| digest(&SHA256, &bytes).as_ref() != sha256.as_ref()) {
+        delete_file(storage, to, new_key).await;
         return Err(UseCaseError::ExternalService(
             "the copy of a file is not the same".into(),
         ));
