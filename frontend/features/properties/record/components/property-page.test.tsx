@@ -364,7 +364,7 @@ describe("prices", () => {
     const dialog = await screen.findByRole("dialog", { name: "Histórico de preços" });
     const rows = await within(dialog).findAllByRole("listitem");
     expect(rows[0]).toHaveTextContent("de R$ 650.000,00 → para R$ 630.000,00VendaAna Exemplo, 23/12/2026 14:05");
-    expect(rows[1]).toHaveTextContent("Preço retiradoVendaPessoa que saiu da conta");
+    expect(rows[1]).toHaveTextContent("Preço retiradoVendaAutor não disponível");
     await userEvent.click(within(dialog).getByRole("button", { name: "Carregar mais" }));
     expect(await within(dialog).findByText(/Preço informado:/)).toBeInTheDocument();
     expect(within(dialog).getAllByRole("listitem")).toHaveLength(3);
@@ -398,8 +398,9 @@ describe("features, location and texts", () => {
         return HttpResponse.json({ data: [match] });
       }),
     );
-    open();
+    open({ unit: "30" });
     const dialog = await edit("Localização");
+    await userEvent.type(within(dialog).getByLabelText("Unidade"), "2");
     await save(dialog);
     const question = await within(dialog).findByRole("group", { name: "Este imóvel já está cadastrado?" });
     expect(question).toHaveFocus();
@@ -419,6 +420,47 @@ describe("features, location and texts", () => {
     await save(dialog, "Salvar mesmo assim");
     await waitFor(() => expect(sent).toHaveLength(3));
     expect(sent[2]).toMatchObject({ method: "PATCH", body: { unit: "3021", reference_points: ["A 200 m do parque"], zip_code: "74000-000" } });
+  });
+
+  it("does not ask again about an address that did not change", async () => {
+    open();
+    const dialog = await edit("Localização");
+    await retype(within(dialog).getByLabelText("Rua"), "Rua Corrigida");
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ method: "PATCH", body: { street: "Rua Corrigida" } });
+  });
+
+  it.each([
+    ["was discarded", true],
+    ["asks whether to discard", false],
+  ])("saves nothing when the sheet %s during the check of the address", async (_, discards) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const answered = vi.fn();
+    server.use(
+      http.post("*/api/properties/matches", async () => {
+        await held;
+        answered();
+        return HttpResponse.json({ data: [] });
+      }),
+    );
+    open();
+    const dialog = await edit("Localização");
+    await retype(within(dialog).getByLabelText("Número"), "11");
+    await save(dialog);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    const question = await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" });
+    if (discards) await userEvent.click(within(question).getByRole("button", { name: "Descartar" }));
+    release();
+    await waitFor(() => expect(answered).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(sent).toEqual([]);
+    if (discards) return;
+    await userEvent.click(within(question).getByRole("button", { name: "Continuar editando" }));
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ method: "PATCH", body: { number: "11" } });
   });
 
   it("does not ask without a number, and has no condominium for a house", async () => {
@@ -462,6 +504,36 @@ describe("features, location and texts", () => {
   });
 });
 
+describe("removed by somebody else while a sheet is open", () => {
+  beforeEach(() => {
+    const gone = () => refuse(404, "Não encontrado", null, "not_found");
+    server.use(http.patch(at, gone), http.put(`${at}/status`, gone));
+  });
+  const landsOnTitle = async () => {
+    const title = await screen.findByRole("heading", { level: 1, name: "Não encontramos este imóvel" });
+    await waitFor(() => expect(title).toHaveFocus());
+  };
+
+  it("goes to the title from a section", async () => {
+    open();
+    const dialog = await edit("Preços");
+    await retype(within(dialog).getByLabelText("Preço de venda"), "1");
+    server.use(http.get(at, () => refuse(404)));
+    await save(dialog);
+    await landsOnTitle();
+  });
+
+  it("goes to the title from the situation", async () => {
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Mudar situação" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Reservado" }));
+    server.use(http.get(at, () => refuse(404)));
+    await save(dialog);
+    await landsOnTitle();
+  });
+});
+
 describe("history", () => {
   it("tells what changed, without the address", async () => {
     const by = { changed_by: { name: "Ana Exemplo" } };
@@ -483,7 +555,7 @@ describe("history", () => {
       "Localização alterada. Anotações internas alteradas",
       "Imóvel cadastrado",
     ]);
-    expect(rows[2]).toHaveTextContent("Pessoa que saiu da conta, 21/12/2026 14:05");
+    expect(rows[2]).toHaveTextContent("Autor não disponível, 21/12/2026 14:05");
   });
 
   it("fails alone", async () => {

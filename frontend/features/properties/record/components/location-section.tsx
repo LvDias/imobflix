@@ -73,6 +73,7 @@ function LocationForm(props: PropertyFormProps) {
     control,
     name: ["zip_code", "number", "complement", "block", "unit"],
   });
+  const saved = JSON.stringify(toAddress(toLocation(property)));
   const current = JSON.stringify(toAddress({ zip_code, number, complement, block, unit }));
   // Changing the address takes the question away, and the next save asks again.
   const matches = asked?.address === current ? asked.matches : [];
@@ -80,7 +81,7 @@ function LocationForm(props: PropertyFormProps) {
   async function isReady(values: LocationValues) {
     const address = toAddress(values);
     const key = JSON.stringify(address);
-    if (asked?.address === key || !address.zip_code || !address.number) return true;
+    if (asked?.address === key || key === saved || !address.zip_code || !address.number) return true;
     const found = await findMatches(address, property.id);
     setAsked({ address: key, matches: found });
     return found.length === 0;

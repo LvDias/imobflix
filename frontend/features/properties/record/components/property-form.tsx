@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { FormProvider, type FieldValues, type Path, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
-import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, useLateFailure, useLeavingSheet } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { ApiError } from "@/lib/api/client";
 import { usePropertyWrites, type Property } from "../../shared/api/use-properties";
@@ -94,17 +94,28 @@ export function PropertyForm<Values extends FieldValues>({
   const { reload } = usePropertyWrites();
   const [failure, setFailure] = useState<Error>();
   const saidLate = useLateFailure();
+  const isLeaving = useLeavingSheet();
+  const leaving = useRef(false);
   const { isDirty, isSubmitting } = form.formState;
   const { setFocus } = form;
+
+  useLayoutEffect(() => {
+    leaving.current = isLeaving;
+    return () => {
+      leaving.current = true;
+    };
+  }, [isLeaving]);
 
   useEffect(() => {
     if (field) setFocus(field as Path<Values>);
   }, [field, setFocus]);
 
-  const submit = form.handleSubmit(async (values) => {
+  async function submit(values: Values) {
     setFailure(undefined);
     try {
       if (isReady && !(await isReady(values))) return;
+      // Discarded, or being asked whether to discard, while `isReady` waited: nothing was sent yet, and nothing is.
+      if (leaving.current) return;
       await save(values);
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) void reload(property.id).catch(() => {});
@@ -114,7 +125,7 @@ export function PropertyForm<Values extends FieldValues>({
     }
     toast.success(typeof done === "string" ? done : done(values));
     onSaved();
-  });
+  }
 
   return (
     <FormProvider {...form}>
@@ -123,7 +134,7 @@ export function PropertyForm<Values extends FieldValues>({
         className="space-y-6"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!isSubmitting) void submit();
+          if (!isSubmitting) void form.handleSubmit(submit)();
         }}
       >
         {failure && <SaveFailure error={failure} onReload={onReload} />}

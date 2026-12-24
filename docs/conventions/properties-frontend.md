@@ -9,6 +9,7 @@
 | `shared/format.ts` | areas, main features and the automatic title, with the rule of the crate |
 | `list/` | `/imoveis`: list, filters in the address, registration |
 | `record/` | `/imoveis/{id}` |
+| `removed/` | `/imoveis/removidos` |
 
 ## Sections of the record
 
@@ -32,4 +33,5 @@ One component per section, in `record/components`. `property-page.tsx` lists the
 ## Rules
 
 - The address is never in a URL, a tab title, a notice nor the history: the history says "Localização alterada" and nothing else.
+- The pages left behind stay in the document, hidden, with the same ids: to find a title or a section by the document use `shownTitle` and `shownElement` (`components/shared/shown-element.ts`).
 - `staysOutOfAddress` decides what the search may put in the address, as in customers.
