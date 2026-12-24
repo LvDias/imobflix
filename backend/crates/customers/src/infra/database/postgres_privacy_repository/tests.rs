@@ -69,6 +69,26 @@ const TREATED: &[(&str, &str)] = &[
         "closed_on closing_id contract_url created_at deleted_at description development due_on external_reference fee_cents fee_percentage floor_plan id loss_reason position possible_duplicate property_title property_type property_use stage_id transferred_at updated_at value_cents version workspace_id",
     ),
     (
+        "departure_contacts",
+        "contact_id departure_id left_at workspace_id",
+    ),
+    (
+        "departure_deals",
+        "deal_id departure_id held_by_documentation held_by_proposal held_until status was_seen workspace_id",
+    ),
+    (
+        "departure_fields",
+        "block changed_on contact_id departure_id value workspace_id",
+    ),
+    (
+        "departure_files",
+        "contact_id departure_id document_id workspace_id",
+    ),
+    (
+        "departures",
+        "ended_by_member_id hold_days id left_at member_id user_id workspace_id",
+    ),
+    (
         "erasure_request_emails",
         "attempts contact_id day id member_id next_attempt_at sent_at workspace_id",
     ),
@@ -1083,6 +1103,41 @@ async fn a_removed_deal_is_erased_even_with_another_person_and_the_preview_says_
         "SELECT count(*) FROM customers.deals WHERE id = $1 AND description IS NOT NULL";
     assert_eq!(count(&pool, described, gone.id()).await, 0);
     assert_eq!(count(&pool, described, shared.id()).await, 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_erased_file_leaves_the_list_of_every_customer_who_left(pool: PgPool) {
+    let repository = repository(&pool).await;
+    let workspace_id = Uuid::now_v7();
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let bia = insert_contact(&pool, workspace_id, "Bia Inventada").await;
+    let gone = insert_deal(&pool, &[&ana, &bia]).await;
+    let ids = [workspace_id, ana.id(), gone.id()];
+    for sql in [
+        "INSERT INTO customers.contact_documents (id, workspace_id, deal_id, kind, file_name, storage_key, \
+         content_type, size_bytes, created_at, updated_at) \
+         SELECT gen_random_uuid(), $1, $3, 'other', 'a.pdf', 'a', 'application/pdf', 1, now(), now() \
+         WHERE $2::uuid IS NOT NULL",
+        "UPDATE customers.deals SET deleted_at = now() WHERE workspace_id = $1 AND id = $3 AND $2::uuid IS NOT NULL",
+        "INSERT INTO customers.departures (id, workspace_id, member_id, user_id, ended_by_member_id, left_at) \
+         SELECT $3, $1, $2, $2, $2, now()",
+        "INSERT INTO customers.departure_contacts (workspace_id, departure_id, contact_id) \
+         SELECT $1, $3, contact_id FROM customers.deal_parties WHERE deal_id = $3 AND $2::uuid IS NOT NULL",
+        "INSERT INTO customers.departure_files (workspace_id, departure_id, contact_id, document_id) \
+         SELECT $1, $3, c.contact_id, f.id FROM customers.departure_contacts c, customers.contact_documents f \
+         WHERE $2::uuid IS NOT NULL",
+    ] {
+        run(&pool, sql, ids).await;
+    }
+    let listed = "SELECT count(*) FROM customers.departure_files WHERE workspace_id = $1";
+    assert_eq!(count(&pool, listed, workspace_id).await, 2);
+
+    let AnonymizeResult::Anonymized(_) = anonymize(&repository, &ana, NOW).await.unwrap() else {
+        panic!("refused");
+    };
+    assert_eq!(count(&pool, listed, workspace_id).await, 0);
+    let customers = "SELECT count(*) FROM customers.departure_contacts WHERE workspace_id = $1";
+    assert_eq!(count(&pool, customers, workspace_id).await, 2);
 }
 
 #[sqlx::test(migrations = "./migrations")]

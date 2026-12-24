@@ -808,6 +808,163 @@ async fn who_leaves_has_the_same_days_to_answer_about_a_removed_customer(pool: P
     assert_eq!(days, [10, 10]);
 }
 
+/// Three customers of Bia with a proposal in progress, one who goes, and Bia out of the agency.
+/// With the session of the owner.
+async fn held_customers(pool: &PgPool, router: &Router, app: &PgPool) -> ([Uuid; 3], Uuid, String) {
+    let (workspace_id, [ana, bia, _]) = agency(pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(router).await, bia.sign_in(router).await];
+    let mut held = Vec::new();
+    for name in ["Retido Um", "Retido Dois", "Retido Três"] {
+        let contact = json!({
+            "name": name, "whatsapp": "62987654321", "ownership": "me", "profession": "Inventada",
+        });
+        let contact = create(router, &of_bia, "/api/contacts", contact).await;
+        let deal = json!({ "contact_id": contact, "property_title": "Casa retida" });
+        let deal = create(router, &of_bia, "/api/deals", deal).await;
+        let proposal = json!({
+            "deal_id": deal, "kind": "proposal", "occurred_at": "2026-12-20T12:00:00Z", "text": "x",
+        });
+        create(router, &of_bia, "/api/activities", proposal).await;
+        held.push(contact);
+    }
+    let bia_id = member_of(pool, &bia).await;
+    sqlx::query(
+        "INSERT INTO customers.contact_documents (id, workspace_id, contact_id, sender_member_id, kind, \
+         file_name, storage_key, content_type, size_bytes, created_at, updated_at) \
+         SELECT gen_random_uuid(), workspace_id, id, $1, 'cpf', 'cpf.pdf', 'contact-documents/' || id, \
+         'application/pdf', 1, now(), now() FROM customers.contacts WHERE id = ANY ($2)",
+    )
+    .bind(bia_id)
+    .bind(&held)
+    .execute(pool)
+    .await
+    .unwrap();
+    let goes = register(router, &of_bia, "Cliente que vai", Some("me")).await;
+    let password: (&str, &[u8]) = ("current_password", PASSWORD.as_bytes());
+    let reason: (&str, &[u8]) = ("reason", b"A pessoa pediu");
+    let block: (&str, &[u8]) = ("block", b"profession");
+    for (contact, fields) in [
+        (held[0], vec![reason, password]),
+        (held[1], vec![reason, password, block]),
+    ] {
+        let (status, answer) =
+            erasure_requests::ask_to_erase(router, &of_ana, contact, &fields).await;
+        assert_eq!(status, 201, "{answer}");
+    }
+    let mine = preview(router, &of_bia, "").await;
+    leave(app, workspace_id, &bia, bia_id, version(&mine))
+        .await
+        .unwrap();
+    (held.try_into().unwrap(), goes, of_ana)
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_to_erase_a_held_customer_also_erases_what_would_go(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let ([whole, block, _], _, _) = held_customers(&pool, &router, &app).await;
+    let listed = async |contact: Uuid| -> (String, i64) {
+        sqlx::query_as(
+            "SELECT coalesce((SELECT string_agg(block, ' ' ORDER BY block) FROM customers.departure_fields \
+             WHERE contact_id = $1), ''), (SELECT count(*) FROM customers.departure_files WHERE contact_id = $1)",
+        )
+        .bind(contact)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let all = ("name profession whatsapp".to_owned(), 1);
+    assert_eq!(
+        [listed(whole).await, listed(block).await],
+        [all.clone(), all]
+    );
+    let lists = "SELECT concat_ws(' ', (SELECT count(*) FROM customers.departure_contacts), \
+        (SELECT count(*) FROM customers.departure_deals))";
+    let before = text(&pool, lists).await;
+
+    erasure_requests::days_later(&app, 11).await;
+    assert_eq!(listed(whole).await, (String::new(), 0));
+    assert_eq!(listed(block).await, ("name whatsapp".into(), 1));
+    assert_eq!(text(&pool, lists).await, before);
+    let names = "SELECT string_agg(name, ', ' ORDER BY name) FROM customers.contacts WHERE transferred_at IS NULL";
+    let names = text(&pool, names).await;
+    assert_eq!(names, "Pessoa removida, Retido Dois, Retido Três");
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_export_of_a_held_customer_has_the_old_value_once_and_not_the_departure(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let ([_, _, held], goes, of_ana) = held_customers(&pool, &router, &app).await;
+    let uri = format!("/api/contacts/{held}");
+    let exported = async || {
+        let exports = format!("{uri}/exports");
+        let (status, export) = call(&router, &of_ana, "POST", &exports, Value::Null).await;
+        assert_eq!(status, 200, "{export}");
+        assert!(!export.to_string().contains("departure"), "{export}");
+        export["data"]["kept_values"].as_array().unwrap().clone()
+    };
+    assert!(exported().await.is_empty());
+
+    let change = with_version(&router, &of_ana, &uri, json!({ "profession": "Outra" })).await;
+    let (status, answer) = call(&router, &of_ana, "PATCH", &uri, change).await;
+    assert_eq!(status, 200, "{answer}");
+    let once = async || {
+        let kept = exported().await;
+        assert_eq!(kept.len(), 1, "{kept:?}");
+        assert_eq!(kept[0]["block"], "profession");
+        assert!(kept[0]["value"].to_string().contains("Inventada"));
+    };
+    once().await;
+    // What the routine does 30 days after the change.
+    sqlx::query("UPDATE customers.contact_data_facts SET kept_value = NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    once().await;
+
+    let exports = format!("/api/contacts/{goes}/exports");
+    let (status, _) = call(&router, &of_ana, "POST", &exports, Value::Null).await;
+    assert_eq!(status, 404);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_held_customer_is_never_merged_and_who_left_is_as_nobody(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let ([_, _, held], goes, of_ana) = held_customers(&pool, &router, &app).await;
+    let other = register(&router, &of_ana, "Outro cadastro", Some("agency")).await;
+    let merge = async |kept: Uuid, removed: Uuid| {
+        let mut versions = [1, 1];
+        for (version, id) in versions.iter_mut().zip([kept, removed]) {
+            let (_, read) = get_as(&router, &of_ana, &format!("/api/contacts/{id}")).await;
+            *version = read["data"]["version"].as_i64().unwrap_or(1);
+        }
+        let body =
+            json!({ "version": versions[0], "other_id": removed, "other_version": versions[1] });
+        let uri = format!("/api/contacts/{kept}/merge");
+        call(&router, &of_ana, "POST", &uri, body).await
+    };
+    let before = snapshot(&pool).await;
+    for (kept, removed) in [(held, other), (other, held)] {
+        let (status, answer) = merge(kept, removed).await;
+        let message = "Este cliente está em um negócio retido e não pode ser unido.";
+        assert_eq!(
+            (
+                status,
+                &answer["error"]["code"],
+                &answer["error"]["message"]
+            ),
+            (409, &json!("refused"), &json!(message))
+        );
+    }
+    let nobody = merge(other, Uuid::now_v7()).await;
+    assert_eq!(nobody.0, 404);
+    assert_eq!(merge(other, goes).await, nobody);
+    assert_eq!(merge(goes, other).await, nobody);
+    assert_eq!(snapshot(&pool).await, before);
+}
+
 /// Both need the stage and the deal: the one who moves the card is first in line for the stage.
 #[sqlx::test(migrations = false)]
 async fn a_departure_and_a_card_moved_at_the_same_time_never_stop_each_other(pool: PgPool) {

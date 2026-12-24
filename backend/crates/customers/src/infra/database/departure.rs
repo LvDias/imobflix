@@ -498,6 +498,32 @@ async fn cancel_ownership_requests(
 }
 
 /// The old values of the notices are erased: what goes comes from the lists of the departure.
+/// The lists of a departure are what the broker confirmed: a merge would change them. One who left
+/// is answered as a customer that does not exist, before this.
+pub async fn refuse_held(
+    conn: &mut PgConnection,
+    scope: Scope,
+    contact_ids: &[Uuid],
+) -> Result<(), UseCaseError> {
+    let is_held: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM customers.departure_contacts \
+         WHERE workspace_id = $1 AND contact_id = ANY ($2) AND left_at IS NULL)",
+    )
+    .bind(scope.workspace_id())
+    .bind(contact_ids)
+    .fetch_one(conn)
+    .await?;
+    if !is_held {
+        return Ok(());
+    }
+    let message = if scope.only_member().is_none() {
+        "Este cliente está em um negócio retido e não pode ser unido."
+    } else {
+        "Este cliente não pode ser unido agora."
+    };
+    Err(UseCaseError::Refused(message.into()))
+}
+
 async fn end_notices(
     conn: &mut PgConnection,
     workspace_id: Uuid,

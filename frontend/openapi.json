@@ -2704,7 +2704,7 @@
             }
           },
           "409": {
-            "description": "One of them changed meanwhile: compare again; or refused, in an agency: different origins, or it would drop what who brought the customer filled",
+            "description": "One of them changed meanwhile: compare again; or refused, in an agency: different origins, or it would drop what who brought the customer filled, or one of them is in a held deal",
             "content": {
               "application/json": {
                 "schema": {
@@ -24394,15 +24394,17 @@
         "description": "A value that another person of the agency changed and is still kept",
         "required": [
           "block",
-          "value",
-          "changed_at"
+          "value"
         ],
         "properties": {
           "block": {
             "$ref": "#/components/schemas/DataBlockDto"
           },
           "changed_at": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           },
           "value": {}

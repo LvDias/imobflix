@@ -90,7 +90,7 @@ pub struct ExportedFollowUp {
 pub struct KeptValue {
     pub block: DataBlock,
     pub value: Value,
-    pub replaced_at: OffsetDateTime,
+    pub replaced_at: Option<OffsetDateTime>,
 }
 
 pub struct ExportedOwnershipRequest {

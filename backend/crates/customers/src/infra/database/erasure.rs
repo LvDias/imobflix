@@ -84,7 +84,10 @@ pub async fn erase(
     let erasure_request_ids = cancel_requests(conn, workspace_id, id, knows_already, now).await?;
     erase_contact(conn, workspace_id, id, now).await?;
     erase_deals(conn, workspace_id, &erased_deals, now).await?;
-    let (contact_document_ids, storage_keys) = sqlx::query_as::<_, (Uuid, String)>(
+    let (contact_document_ids, storage_keys): (Vec<Uuid>, Vec<String>) = sqlx::query_as::<
+        _,
+        (Uuid, String),
+    >(
         "UPDATE customers.contact_documents SET file_name = '', deleted_at = $4, updated_at = $4 \
              WHERE workspace_id = $1 AND deleted_at IS NULL \
              AND (contact_id = $2 OR (contact_id IS NULL AND deal_id = ANY ($3))) \
@@ -98,6 +101,14 @@ pub async fn erase(
     .await?
     .into_iter()
     .unzip();
+    // A file without a name in a removed deal may be listed for another customer too.
+    sqlx::query(
+        "DELETE FROM customers.departure_files WHERE workspace_id = $1 AND document_id = ANY ($2)",
+    )
+    .bind(workspace_id)
+    .bind(&contact_document_ids)
+    .execute(conn)
+    .await?;
     Ok(Erased {
         erasure_request_ids,
         deal_ids: erased_deals,

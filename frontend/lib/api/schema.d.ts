@@ -4515,7 +4515,7 @@ export interface components {
         KeptValueDto: {
             block: components["schemas"]["DataBlockDto"];
             /** Format: date-time */
-            changed_at: string;
+            changed_at?: string | null;
             value: unknown;
         };
         /** @enum {string} */
@@ -8349,7 +8349,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description One of them changed meanwhile: compare again; or refused, in an agency: different origins, or it would drop what who brought the customer filled */
+            /** @description One of them changed meanwhile: compare again; or refused, in an agency: different origins, or it would drop what who brought the customer filled, or one of them is in a held deal */
             409: {
                 headers: {
                     [name: string]: unknown;

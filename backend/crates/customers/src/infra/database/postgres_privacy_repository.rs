@@ -5,6 +5,7 @@ use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
 use super::contacts::STILL_STORED;
+use super::departure::refuse_held;
 use super::erasure::{ONLY_PERSON, erase, last_closing, lock_deals, refuse_open_erasure};
 use super::membership;
 use super::owner_notices::{self, Notice};
@@ -168,6 +169,9 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         let (workspace_id, kept_id, removed_id) =
             (before.workspace_id(), before.id(), removed.id());
         let now = clock::now();
+        let mut conn = self.pool.acquire().await?;
+        refuse_held(&mut conn, scope, &[kept_id, removed_id]).await?;
+        drop(conn);
         // Read again under the locks: a change of either raises the version, checked below.
         let receivers: Vec<Uuid> = sqlx::query_scalar(
             "SELECT member_id FROM customers.contacts, \
@@ -181,6 +185,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .await?;
         let mut tx = membership::begin(&self.pool, scope, &receivers).await?;
         lock_unchanged(&mut tx, workspace_id, [before, removed]).await?;
+        refuse_held(&mut tx, scope, &[kept_id, removed_id]).await?;
         ownership_requests::refuse_open(&mut tx, workspace_id, [kept_id, removed_id]).await?;
         refuse_open_erasure(&mut tx, workspace_id, &[kept_id, removed_id], true).await?;
         data_facts::merge(&mut tx, &self.encryption, scope, [before, after, removed]).await?;
@@ -405,7 +410,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                 id,
             )
             .await?,
-            kept_values: data_facts::list_kept(&mut tx, &self.encryption, workspace_id, id).await?,
+            kept_values: data_facts::list_kept(&mut tx, &self.encryption, &contact).await?,
             contact,
             merged_contacts,
             labels: labels
