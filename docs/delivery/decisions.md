@@ -15,6 +15,16 @@ Assumed by Maestro, Luan may revisit. The texts are in the files of `docs/produc
 - **One text for trying again: "Tentar novamente"** on every button. Sentences may still say "tente de novo".
 - **Removing people from an agency** waits for T6, and agencies stay off until then.
 
+## 2026-12-23 — Properties and the captor
+
+Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:**
+
+- **Properties of an agency (P3) are a condition to turn agencies on,** besides T6, the legal review and his GO.
+- **The owner of a property is a customer record,** not a second registry, so CPF, RG, export and anonymization follow the rules that exist.
+- **P1 is only for individual accounts,** and is built in three parts. P1a, without owner and deal, starts now, off by configuration until P1b.
+- **The registry number is protected like a CPF:** with it anyone can get the owner's data at the registry office.
+- **Anonymizing the only owner erases almost everything about the property;** with another owner, the property stays as it is without that person. [confirmar]
+
 ## 2026-12-23 — Rule of the agency (T4)
 
 **Assumed by the Maestro; Luan may revisit:**
