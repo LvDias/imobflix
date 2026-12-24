@@ -85,7 +85,7 @@ pub(super) fn contexts(pool: &PgPool) -> (AuthContext, CustomersContext) {
 
 fn without_the_route_lock(pool: &PgPool, actor: Actor) -> Router {
     let (auth, customers) = contexts(pool);
-    let api = http::routes_without_the_lock(pool.clone(), &auth, customers);
+    let api = http::routes_without_the_lock(pool.clone(), &auth, customers, assistant_on());
     Router::new().nest("/api", api).layer(Extension(actor))
 }
 
@@ -115,12 +115,26 @@ pub(super) async fn stored(pool: &PgPool) -> String {
         "SELECT string_agg(table_name || md5(query_to_xml(format( \
          'SELECT t::text FROM %I.%I t ORDER BY 1', table_schema, table_name), true, false, '')::text), ',' \
          ORDER BY table_schema, table_name) FROM information_schema.tables \
-         WHERE table_schema IN ('kernel', 'audit', 'auth', 'billing', 'customers', 'finance') \
+         WHERE table_schema IN ('kernel', 'audit', 'auth', 'billing', 'customers', 'finance', 'assistant') \
          AND table_type = 'BASE TABLE' AND table_name <> '_sqlx_migrations'",
     )
     .fetch_one(pool)
     .await
     .unwrap()
+}
+
+pub(super) async fn turn_personal_books(pool: &PgPool, user_id: Uuid, enabled: bool) {
+    let turned = sqlx::query(
+        "INSERT INTO assistant.personal_book_choices (id, workspace_id, member_id, enabled, chosen_at) \
+         SELECT $1, workspace_id, id, $3, clock_timestamp() FROM auth.members WHERE user_id = $2",
+    )
+    .bind(Uuid::now_v7())
+    .bind(user_id)
+    .bind(enabled)
+    .execute(pool)
+    .await
+    .unwrap();
+    assert_eq!(turned.rows_affected(), 1);
 }
 
 struct Scene {
@@ -151,16 +165,19 @@ impl Scene {
     }
 
     async fn refused(&self, method: &str, uri: &str, body: &Value) {
-        let before = stored(&self.pool).await;
-        let (status, answer) = call(&self.chat, "", method, uri, body.clone()).await;
         let request = format!("{uri} {body}");
         let names_the_personal_book = self
             .personal_book
             .as_ref()
             .is_some_and(|book| request.contains(book));
-        let expected = if names_the_personal_book { 404 } else { 403 };
-        assert_eq!(status, expected, "the chat: {method} {uri} {answer}");
-        assert_eq!(before, stored(&self.pool).await, "{method} {uri}");
+        let turns = [(false, 404), (true, 403)];
+        for (personal_is_on, expected) in &turns[usize::from(!names_the_personal_book)..] {
+            turn_personal_books(&self.pool, self.ana.user_id, *personal_is_on).await;
+            let before = stored(&self.pool).await;
+            let (status, answer) = call(&self.chat, "", method, uri, body.clone()).await;
+            assert_eq!(status, *expected, "the chat: {method} {uri} {answer}");
+            assert_eq!(before, stored(&self.pool).await, "{method} {uri}");
+        }
     }
 
     async fn only_the_owner(&mut self, route: &str, uri: &str, body: Value) -> Value {
@@ -313,6 +330,9 @@ async fn without_the_route_lock_no_write_outside_finance_accepts_the_chat(pool: 
     let user = session_of(&pool, scene.ana.user_id).await;
     let actor = auth.assistant_actor(&user, scene.ana.workspace_id).await;
     let without_a_session = without_the_route_lock(&pool, actor.unwrap());
+    let choice = json!({ "enabled": true, "text_version": 1 });
+    let acceptance = json!({ "text_version": 1 });
+    let personal_books = json!({ "enabled": true });
     let mut refused = 0;
     let mut wrong = Vec::new();
     for (method, path) in operations() {
@@ -326,8 +346,13 @@ async fn without_the_route_lock_no_write_outside_finance_accepts_the_chat(pool: 
             continue;
         }
         let of_path = |(name, _): &&(&str, Value)| path.split('/').any(|part| part == *name);
-        let body = bodies.iter().find(of_path);
-        let body = body.map_or(json!({ "version": 1 }), |(_, body)| body.clone());
+        let body = match path.as_str() {
+            "/api/assistant" => Some(&choice),
+            "/api/assistant/acceptances" => Some(&acceptance),
+            "/api/assistant/personal-books" => Some(&personal_books),
+            _ => bodies.iter().find(of_path).map(|(_, body)| body),
+        };
+        let body = body.map_or(json!({ "version": 1 }), Value::clone);
         let before = stored(&pool).await;
         let (chat, expected) = match ONLY_THE_ROUTE_LOCK.contains(&route.as_str()) {
             true => (&without_a_session, 401),

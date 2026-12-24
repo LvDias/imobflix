@@ -14,7 +14,7 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 
 | Subject | What to do |
 |---|---|
-| Variables | None to add, none renamed. Leave `AGENCY_CREATION_ENABLED` out, so that agencies stay off, `PERSON_EVENT_RETENTION_DAYS` too, so that nothing is erased, and the six `FILE_UPLOAD*`, which have defaults (`deploy.md`, section 2) |
+| Variables | None to add, none renamed. Leave `AGENCY_CREATION_ENABLED` out, so that agencies stay off, `PERSON_EVENT_RETENTION_DAYS` too, so that nothing is erased, `ANTHROPIC_API_KEY` and the four `ASSISTANT_…`, so that the chat stays off, and the six `FILE_UPLOAD*`, which have defaults (`deploy.md`, section 2) |
 | Service names | Already `imobflix-<name>` in the branch of #42 |
 | Migrations | Customers, finance, the active account in the sessions, the kind of each account (the existing ones become individual), the record of each person and the rule of an agency, with its deadline and who accepted it. They only add. `imobflix-migrate` applies them alone |
 | Volumes | The same four |
@@ -23,7 +23,7 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 | Site forms | `POST /api/public/lead-forms/<key>/leads` is public, on the same domain. CORS is answered by the API, only to the sites listed in each form: do not add CORS in EasyPanel |
 | Upload | Caddy now accepts 21 MB, for files of up to 20 MB. If another proxy in front has a limit, it must be at least that |
 
-**Never go back to before the version that knows the channel `assistant`** once the chat has written to the audit: the older API does not know that channel, and the Auditoria screen of the account stops opening. So the version that adds the channel is published first, by itself, and the first one that writes with it only in a later deploy.
+**Never go back to before the version that knows the channel `assistant`** once the chat has written to the audit: the older API does not know that channel, and the Auditoria screen of the account stops opening. **Turn the chat on (`ANTHROPIC_API_KEY` and the four `ASSISTANT_…`) only in a deploy after the one of the new version**, once that one is on the air and checked. `9bbec372`, one of the versions that may be on the air today, does not know the channel: going back to it with a record of the chat, also through `restore-after-changes.md`, which keeps the audit, breaks the Auditoria page with an error 500. `3c6f6deb` reads it.
 
 ## 1. Update the test environment
 

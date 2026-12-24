@@ -3,7 +3,7 @@ use std::sync::Arc;
 use shared_kernel::{Actor, Channel, UseCaseError};
 use uuid::Uuid;
 
-use super::ports::{FinanceMember, FinanceMembers};
+use super::ports::{FinanceMember, FinanceMembers, PersonalBooksInChat};
 use super::repositories::traits::{BookRepository, BookViewer};
 use crate::enterprise::entities::Book;
 use crate::enterprise::value_objects::BookKind;
@@ -15,6 +15,7 @@ pub const MANAGE_PERMISSION: &str = "finance:manage";
 pub struct BookAccess {
     book_repository: Arc<dyn BookRepository>,
     members: Arc<dyn FinanceMembers>,
+    personal_in_chat: Option<Arc<dyn PersonalBooksInChat>>,
 }
 
 impl BookAccess {
@@ -22,16 +23,28 @@ impl BookAccess {
         Self {
             book_repository,
             members,
+            personal_in_chat: None,
+        }
+    }
+
+    pub fn with_personal_in_chat(self, choice: Option<Arc<dyn PersonalBooksInChat>>) -> Self {
+        Self {
+            personal_in_chat: choice,
+            ..self
         }
     }
 
     pub async fn open(&self, actor: &Actor, book_id: Uuid) -> Result<Book, UseCaseError> {
         let viewer = self.viewer(actor).await?;
-        self.book_repository
+        let book = self
+            .book_repository
             .find(actor.workspace_id(), viewer, book_id)
             .await?
-            .filter(|book| is_open_in_the_channel(actor, book))
-            .ok_or(UseCaseError::NotFound("book"))
+            .ok_or(UseCaseError::NotFound("book"))?;
+        if book.kind() == BookKind::Personal && !self.shows_personal(actor).await? {
+            return Err(UseCaseError::NotFound("book"));
+        }
+        Ok(book)
     }
 
     pub async fn list(&self, actor: &Actor) -> Result<Vec<Book>, UseCaseError> {
@@ -40,8 +53,37 @@ impl BookAccess {
             .book_repository
             .list(actor.workspace_id(), viewer)
             .await?;
-        books.retain(|book| is_open_in_the_channel(actor, book));
+        if !self.shows_personal(actor).await? {
+            books.retain(|book| book.kind() != BookKind::Personal);
+        }
         Ok(books)
+    }
+
+    /// Whether the chat may read the personal books in the conversations of this person.
+    pub(crate) async fn is_personal_on_in_chat(&self, actor: &Actor) -> Result<bool, UseCaseError> {
+        match &self.personal_in_chat {
+            Some(choice) => choice.is_on(actor.workspace_id(), actor.user_id()).await,
+            None => Ok(false),
+        }
+    }
+
+    async fn shows_personal(&self, actor: &Actor) -> Result<bool, UseCaseError> {
+        Ok(actor.channel() != Channel::Assistant || self.is_personal_on_in_chat(actor).await?)
+    }
+
+    /// The books whose side of a transfer may tell about the other side, read from `book_id`.
+    /// The chat keeps what it read after the access to the other book ends, so there it is only
+    /// the book that was asked for.
+    pub async fn transfer_sides(
+        &self,
+        actor: &Actor,
+        book_id: Uuid,
+    ) -> Result<Vec<Uuid>, UseCaseError> {
+        if actor.channel() == Channel::Assistant {
+            return Ok(vec![book_id]);
+        }
+        let books = self.list(actor).await?;
+        Ok(books.iter().map(|book| book.id()).collect())
     }
 
     pub async fn list_for_member(
@@ -54,7 +96,7 @@ impl BookAccess {
             .await
     }
 
-    async fn viewer(&self, actor: &Actor) -> Result<BookViewer, UseCaseError> {
+    pub(crate) async fn viewer(&self, actor: &Actor) -> Result<BookViewer, UseCaseError> {
         actor.require(ACCESS_PERMISSION)?;
         if actor.require(MANAGE_PERMISSION).is_ok() {
             return Ok(BookViewer::Owner);
@@ -67,10 +109,6 @@ impl BookAccess {
             .map(viewer_of)
             .ok_or(UseCaseError::Forbidden)
     }
-}
-
-fn is_open_in_the_channel(actor: &Actor, book: &Book) -> bool {
-    actor.channel() != Channel::Assistant || book.kind() != BookKind::Personal
 }
 
 fn viewer_of(member: &FinanceMember) -> BookViewer {
@@ -192,6 +230,37 @@ mod tests {
             assert!(matches!(refused, Err(UseCaseError::NotFound("book"))));
             let web = through(Channel::Web);
             assert_eq!(scene.access.list(&web).await.unwrap().len(), 2);
+        }
+    }
+
+    struct OnFor(Uuid);
+
+    #[async_trait::async_trait]
+    impl PersonalBooksInChat for OnFor {
+        async fn is_on(&self, _: Uuid, user_id: Uuid) -> Result<bool, UseCaseError> {
+            Ok(user_id == self.0)
+        }
+    }
+
+    #[tokio::test]
+    async fn turned_on_the_personal_book_enters_only_the_chat_of_who_turned_it_on() {
+        let scene = scene();
+        let mut owner = member(Uuid::now_v7());
+        owner.is_owner = true;
+        let granted = member(Uuid::now_v7());
+        scene.books.grant(scene.personal.id(), granted.id);
+        let access = scene.access.clone();
+        let access = access.with_personal_in_chat(Some(Arc::new(OnFor(owner.user_id))));
+        let people = [(owner.user_id, 2, true), (granted.user_id, 0, false)];
+        scene.members.set(scene.workspace_id, vec![owner, granted]);
+        for (user_id, listed, opens) in people {
+            let permissions = vec![ACCESS_PERMISSION.into()];
+            let chat = Actor::new(user_id, scene.workspace_id, permissions, Channel::Assistant);
+            assert_eq!(access.list(&chat).await.unwrap().len(), listed);
+            assert_eq!(access.open(&chat, scene.personal.id()).await.is_ok(), opens);
+            let company = scene.company.id();
+            let sides = access.transfer_sides(&chat, company).await.unwrap();
+            assert_eq!(sides, [company]);
         }
     }
 
