@@ -34,7 +34,7 @@ Yes: continue. No: go to "When the current database cannot be read".
 
 ## 4. Copy the current database
 
-Work from one empty folder on the server until the end of step 6. Copy into it `docs/ops/restore-keep.sql` **of the new version**, the one being left: the previous version may not have the file.
+Work from one empty folder on the server until the end of step 6, and write down its path: steps 5 and 7 ask for it. Copy into it `docs/ops/restore-keep.sql` **of the new version**, the one being left: the previous version may not have the file.
 
 Do not use the command of `backup.md`: it writes `imobflix.dump`, which may be the very backup you are about to restore. Write today's date in the name:
 
@@ -169,11 +169,11 @@ Then a list of requests: every one to erase data of a customer, and the ones to 
 | `lost`, `status` applied | nothing more to ask: what was erased stays erased. Check it in the customer |
 | `lost`, any other `status` | it had ended: tell the account only if it asks |
 
-**Not brought back and not on the list:** customers, deals, properties, files and finance entries created after the backup, finance entries edited or removed, new profile photos and CRECI cards. A deal, comment, follow-up, checklist item or lead that was edited goes back to the old text and stage, and a property to the old data, price and status. Merges made after the backup are undone: do the merge again before anonymizing either of the two customers, because the notices with an old WhatsApp or e-mail stayed with the one that was kept.
+**Not brought back and not on the list:** customers, deals, comments, recorded contacts, follow-ups, properties, files and finance entries created after the backup, finance entries edited or removed, new profile photos and CRECI cards. A deal, comment, follow-up, checklist item or lead that was edited goes back to the old text and stage, and a property to the old data, price and status. Merges made after the backup are undone: do the merge again before anonymizing either of the two customers, because the notices with an old WhatsApp or e-mail stayed with the one that was kept.
 
 ## 7. Open again
 
-1. If the chat with Claude is on, keep it off first: "The chat with Claude after a restore", in `backup.md`. Its key only goes back after the Anthropic Console was read. Then, in EasyPanel, choose as the Git ref the commit that was on the air before the deploy (`next-deploy.md` has you write it down) and press **Deploy**. It starts the site.
+1. If the chat with Claude is on, keep it off first: "The chat with Claude after a restore", in `backup.md`. Its key only goes back after the Anthropic Console was read. Then, in EasyPanel, choose as the Git ref the commit that was on the air before the deploy (`next-deploy.md` has you write it down) and press **Deploy**. It starts the site. **If `SIGN_UP_OPEN=false` closed the sign-ups, a version that does not know the variable, such as `07fa991c`, opens them again,** and nothing closes them until a newer version is on the air.
 2. Do the checks of `deploy.md`, section 4.
 3. Work through the list, and tell the people affected what was lost.
 4. On the day written down, and never before the site was checked, Luan deletes by hand the folder of step 4, with every dump in it, the open copy (`rm -r /opt/imobflix-backup/restored`), which also has the files, and every database put aside. List the databases: the site uses `imobflix`, which stays. For each of the others (`imobflix_before`, `imobflix_failed_…`, `imobflix_broken`), `docker exec <postgres> psql -U imobflix -d postgres -c 'DROP DATABASE <name>'`.

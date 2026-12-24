@@ -22,7 +22,14 @@ You choose the storage. The suggestion is **Backblaze B2**: it takes a key that 
    Do not use the "Read and Write" key of the panel: it can delete. The first key is for the server, the second for the restore test. The key of the account never goes to the server.
 
    Cloudflare R2 also works, but its documentation has no key that writes without deleting.
-2. On the server, `mkdir -m 700 /opt/imobflix-backup` and put `deploy/backup.sh` there, with `chmod 700`.
+2. On the server, put `deploy/backup.sh` in a folder of its own. `<commit>` is the whole hash of a commit that has the file: in a deploy, the one being deployed. `07fa991c` does not have it:
+
+   ```
+   mkdir -p -m 700 /opt/imobflix-backup
+   cd /opt/imobflix-backup
+   curl -fsSL -o backup.sh https://raw.githubusercontent.com/LvDias/imobflix/<commit>/deploy/backup.sh
+   chmod 700 backup.sh
+   ```
 3. Create `/opt/imobflix-backup/backup.env` in a text editor, without quotes, then `chmod 600`:
 
    ```
