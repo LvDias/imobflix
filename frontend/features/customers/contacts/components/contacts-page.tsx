@@ -94,9 +94,9 @@ export function ContactsPage() {
   });
   const chosen = [perfil, label, origem, chegada].filter(Boolean).length;
   const filtered = search !== "" || chosen > 0;
-  const total = query.data?.meta.total;
-  // The empty list of the other filters says nothing about these.
-  const awaited = query.isPlaceholderData && total === 0;
+  // The empty answer of the earlier filters says nothing about these.
+  const awaited = query.isPlaceholderData && query.data?.meta.total === 0;
+  const total = awaited ? undefined : query.data?.meta.total;
   const onlyArrived = chegada !== null && chosen === 1 && !search;
   const allChecked = "Você já avisou e conferiu todos.";
   const totalPages = Math.max(1, Math.ceil((total ?? 0) / contactsPerPage));
@@ -302,7 +302,7 @@ export function ContactsPage() {
             </LoadFailure>
           )}
           {(query.isPending || awaited) && <LoadingRows rows={10} />}
-          {query.data && total === 0 && !awaited && !filtered && (
+          {query.data && total === 0 && !filtered && (
             <EmptyState
               icon={Users}
               title="Nenhum cliente ainda"
@@ -314,8 +314,8 @@ export function ContactsPage() {
               }
             />
           )}
-          {query.data && total === 0 && !awaited && onlyArrived && <EmptyState icon={PackageOpen} title={allChecked} />}
-          {query.data && total === 0 && !awaited && filtered && !onlyArrived && (
+          {query.data && total === 0 && onlyArrived && <EmptyState icon={PackageOpen} title={allChecked} />}
+          {query.data && total === 0 && filtered && !onlyArrived && (
             <EmptyState
               icon={SearchX}
               title="Nada encontrado com estes filtros"
@@ -327,7 +327,7 @@ export function ContactsPage() {
               }
             />
           )}
-          {query.data && query.data.data.length === 0 && total !== 0 && (
+          {query.data && query.data.data.length === 0 && total !== undefined && total > 0 && (
             <EmptyState
               icon={Users}
               title="Esta página não existe"

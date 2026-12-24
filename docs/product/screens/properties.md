@@ -1,0 +1,259 @@
+# Properties, P1: register, find, record, link to a deal
+
+Source: `docs/product/properties.md`, criteria 1 to 35, closed on 2026-12-23. Uses `phase-2-shared.md` (reading first, editing by section, `FormSheet`, 409, common states) and changes `app-shell.md`, `phase-2-contacts.md`, `phase-2-deal.md`, `phase-2-board.md`, `phase-2-closing.md` and `phase-2-privacy.md`. **(†)** is in "Gaps". The contract of P1a is `frontend/openapi.json`: it closes gaps 1 to 3, and wins where this file differs. **[research]** and **[confirmar]** as in the spec.
+
+| Part | What of this file |
+|---|---|
+| **P1a**, may be built | sections 1, 2 and 4, and the record without owners, registry number, deals, "Criar negócio" and the alert of the closed deal |
+| **P1b**, after T5 | "Proprietários", "Matrícula", sections 6 and 7 |
+| **P1c**, after T5 | "Negócios", "Criar negócio", the alert of the closed deal, section 5 |
+
+What belongs to a later part is not rendered, not even as "em breve". With `PROPERTIES_ENABLED` off, there is no menu entry and the address gives "not found".
+
+**Only in an individual account.** In an agency, until P3: no "Imóveis" in the menu nor in the phone bar, the address gives the shared "not found", and nothing of sections 5 to 7 is rendered or requested. The same for the role Financeiro, with the shared 403. Everything follows `property:read`, `property:write` and `property:manage`.
+
+## Vocabulary
+
+| Concept | Say | Never |
+|---|---|---|
+| Property | "imóvel" | "unidade", "produto" |
+| Owner of the property | "proprietário" | "dono"; "titular" is the owner of the account |
+| Purpose | "finalidade" | "tipo", which in a deal is the category |
+| Status | "situação" | "status" |
+| Registry number | "matrícula" | |
+| Code | "IM-0042", always whole | |
+
+The tab title is "Imóvel · {brand}", never the address or the owner. The address of the page has only the id.
+
+## Formats
+
+- Sale: "R$ 650.000,00". Rent: "R$ 2.500,00 por mês". Both: two lines, "Venda" and "Locação". None: "Preço não informado", muted.
+- Rent with what comes along: under it, "R$ 3.080,00 por mês com condomínio e IPTU". A yearly IPTU is divided by 12. Only one filled: "com condomínio" or "com IPTU". In the list, whose answer has only the total: "R$ 3.080,00 por mês com encargos". Equal to the rent: not shown.
+- Sale with those two: under the price, "Condomínio R$ 480,00 por mês · IPTU R$ 1.200,00 por ano". Never added to the price.
+- Area: "82 m²", "82,5 m²"; farms "12,5 hectares".
+- Main features, in lists: up to three, by category: "82 m² · 3 quartos · 2 vagas"; land "450 m²"; commercial "60 m² · 2 salas · 1 vaga"; farm "12,5 hectares". Missing ones are left out. Singular: "1 quarto".
+
+| Situação | Icon | Tone |
+|---|---|---|
+| Disponível | `CircleCheck` | success |
+| Reservado | `Clock` | muted |
+| Vendido | `Handshake` | muted |
+| Alugado | `KeyRound` | muted |
+| Fora do mercado | `CircleOff` | muted |
+
+`StatusBadge`, always icon and word. Reservado is not a warning: nothing is wrong.
+
+## 1. List (`/imoveis`)
+
+**Purpose:** find a property while talking to a customer. In place of "Em breve".
+
+- Header: `h1` "Imóveis", "Cadastrar imóvel" (default, `Plus`).
+- Toolbar, in this order: search, "Filtros", "Ordenar". From lg, also "Finalidade" and "Situação" outside the sheet: they are the ones used most.
+
+| Label | URL | Control |
+|---|---|---|
+| "Buscar por título, código ou condomínio" | `busca` | search, 300 ms |
+| "Finalidade" | `finalidade` | "Todas", "Venda", "Locação". A property of both appears in either |
+| "Situação" | `situacao` | "No mercado" (default: Disponível and Reservado), then the five, "Todas" |
+| "Categoria" | `categoria` | the 17, in `optgroup`: "Residencial", "Comercial", "Terreno", "Rural" |
+| "Cidade", "Bairro" | `cidade`, `bairro` | selects with what the account has (†). "Bairro" waits for the city: "Escolha a cidade antes." |
+| "Preço de", "até" | `de`, `ate` | `MoneyField`. With "Venda", the sale price; with "Locação", the rent without the other charges. With "Todas", off: "Escolha Venda ou Locação para filtrar por preço." |
+| "Quartos" | `quartos` | "Qualquer", "1 ou mais" … "5 ou mais" |
+
+- **The search never puts a CPF or CNPJ, whole or in part, in the address:** the rule of the customers' list, also in `PropertySearch`. Refused: "Aqui não dá para buscar por CPF ou CNPJ. Para buscar pelo código, digite IM-0042." A search with only digits, as "0042", is refused too: it may be a part of a CPF.
+- "Ordenar" (`ordem`): "Alterados por último" (default), "Menor preço", "Maior preço", "Maior área", "Menor área". The two of price only with a purpose chosen, for the same reason.
+- "Filtros (3)" opens the `Sheet` of the board, "Ver resultados" / "Limpar filtros". "Até" below "De": "O valor final não pode ser menor que o inicial."
+- Changing the purpose clears the price range: a sale price makes no sense as a rent.
+- After a change, polite: "12 imóveis encontrados."
+
+| Width | Layout |
+|---|---|
+| **< lg** | `<ul>` of cards, whole card a target, one link: situation and code on the first line, title (`font-semibold`, 2 lines), "{bairro}, {cidade}", price, features. No room is kept for a photo before P2 |
+| **≥ lg** | `Table`: "Imóvel" (title as link, code under it), "Bairro" (city under it), "Preço" (right), "Características", "Situação" |
+
+20 per page, shared pagination. Below the list, also in the empty states: "Imóveis removidos" (section 4), for who can restore something.
+
+| State | Content |
+|---|---|
+| Loading | 10 rows |
+| Empty | icon `Building2`, "Nenhum imóvel ainda", "Cadastre os imóveis que você vende ou aluga. Depois, encontre por filtro e ligue aos seus negócios.", "Cadastrar imóvel" |
+| Only the default filter hides them | "Nenhum imóvel no mercado", "Os vendidos, alugados e fora do mercado continuam guardados.", "Ver todos" |
+| Filters | "Nada encontrado com estes filtros", "Limpar filtros" |
+| Error | "Não foi possível carregar seus imóveis." + "Tentar novamente" |
+
+## 2. Registering (`FormSheet`, `?novo=1`)
+
+Short on purpose: enough to create it during a call. The rest is filled in the record.
+
+1. "Finalidade": radios "Venda", "Locação", "Venda e locação". Nothing selected: "Escolha a finalidade."
+2. "Categoria": `NativeSelect` with the groups of the filter, starting at "Escolha". "Escolha a categoria."
+3. "Estado (UF)", "Cidade", "Bairro". "Informe a cidade." / "Informe o bairro." City and neighborhood are inputs with a native `<datalist>` of what the account already used (†), so that "Setor Bueno" is written one way.
+4. "Preço de venda (opcional)" and, or, "Aluguel por mês (opcional)", by the purpose.
+5. "Mais dados" (`aria-expanded`, closed): the areas, bedrooms, suites, bathrooms and parking spaces of that category. Not shown before a category.
+
+Under the button, `text-sm`: "Só finalidade, categoria, estado, cidade e bairro são obrigatórios."
+
+- "Salvar" / "Salvando…". Success: the new record, focus on the `h1`, toast "Imóvel cadastrado: IM-0042."
+- Changing the purpose or category hides the fields that no longer apply and does not send them; what was typed comes back if the person goes back.
+
+### Fields by category
+
+| | Apartamento, studio, flat, loft, cobertura | Casa, sobrado, casa em condomínio | Sala, loja, laje, ponto comercial | Lote, terreno | Chácara, sítio, fazenda |
+|---|---|---|---|---|---|
+| "Área privativa" / "Área construída" | m² | m², "Área construída" | m² | no | m², "Área construída" |
+| "Área total" / "Área do terreno" | m² | m², "Área do terreno" | m² | m², "Área do terreno" | **hectares**, "Área do terreno" |
+| "Quartos", "Suítes" | yes | yes | no | no | yes |
+| "Banheiros" | yes | yes | yes | no | yes |
+| "Banheiro privativo" | no | no | yes | no | no |
+| "Salas", "Andares" | no | no | yes | no | no |
+| "Vagas" | yes | yes | yes | no | no |
+| "Andar" (0: "Térreo") | yes | no | yes | no | no |
+| "Ano de construção" | yes | yes | yes | no | yes |
+| "Mobiliado" | yes | yes | yes | no | yes |
+| "Condomínio" (name) | yes | only casa em condomínio | yes | yes | yes |
+| "Aceita financiamento", "Aceita permuta" | for sale, every category | | | | |
+
+- Numbers: `inputmode="numeric"`, 0 allowed, "Use um número inteiro." Areas above zero, m² up to 2 decimals and hectares up to 4, "Informe a área, como 82,5." Suites above bedrooms: "As suítes não podem passar do número de quartos." Year: "Informe o ano com 4 números."
+- "Mobiliado", "Aceita…", "Banheiro privativo": `NativeSelect` with "Não informado", "Sim", "Não". A checkbox would turn "I do not know" into "no".
+
+## 3. Record (`/imoveis/{id}`)
+
+**Layout.** 360 px: one column, in the order below, "Ir para" (`native-select`) under the header. ≥ lg: main (`1fr`) with missing, prices, features, location, description, notes and history; side (320 px) with owners and deals. DOM order: header, missing, side, main.
+
+### Header
+
+- "← Imóveis" (back to the list as it was); `h1` title; "IM-0042" with `CopyButton` ("Copiar código IM-0042"); `StatusBadge`; purpose, category and "{bairro}, {cidade}" in one line; the price, `text-xl`.
+- "Criar negócio" (default) and "Mudar situação" (`outline`).
+- **Only for rent:** in place of "Criar negócio", "Negócios de locação ainda não estão disponíveis." No disabled button.
+- **With a closed deal** and situation not Vendido: `Alert`, "Este imóvel tem um negócio fechado." + "Marcar como vendido". It saves at once, toast "Situação alterada para Vendido."; focus on the `h1`. The alert leaves if the deal is reopened; the situation does not change by itself.
+
+**"Mudar situação":** `FormSheet`, radios with the current one marked "(situação atual)". "Vendido" is absent when it is only for rent, "Alugado" when it is only for sale. "Salvar", toast "Situação alterada para {situação}." With open deals and one of the last three chosen: "{N} negócios em andamento usam este imóvel. Eles não mudam."
+
+### "Falta preencher"
+
+As "Falta para fechar": collapsed, "Faltam 4 dados" (`ListTodo`, `aria-expanded`), then buttons that open the section at the field. Order: preço, área, quartos (when the category has them), CEP e número, proprietário, descrição. "Nada disso impede usar o imóvel." Complete: not rendered. **[research]** may change the list.
+
+### Sections, each with "Editar"
+
+| Section | Fields and texts |
+|---|---|
+| **"Finalidade e título"** | purpose, category, title. "Título": help "Escrito pelo sistema a partir dos dados. Você pode mudar." Also "Não escreva nome, telefone nem o número do imóvel." Changed by hand: "Você escreveu este título. Ele não muda com os dados." and "Voltar ao título automático" |
+| **"Preços"** | "Preço de venda"; "Aluguel por mês"; for both purposes, "Condomínio por mês" and "IPTU" with radios "Por mês" / "Por ano"; for rent, "Garantias aceitas" (checkboxes: "Caução", "Fiador", "Seguro-fiança", "Cessão de quotas de fundo de investimento", "Título de capitalização" **[confirmar]**), "Disponível a partir de". Below, "Ver histórico de preços" when it changed at least once |
+| **"Características"** | the table of section 2 |
+| **"Localização"** | CEP, rua, número, complemento, "Bloco", "Unidade", bairro, cidade, UF, condomínio, "Pontos de referência" (three inputs, "Exemplo: a 200 m do parque"). Under the title: "O endereço exato só aparece para quem tem acesso aos imóveis desta conta." |
+| **"Matrícula"** (P1b, only with `customer:document`) | `SensitiveField`, as the CPF: masked, "Mostrar", "Alterar", "Cada consulta fica registrada na auditoria." Without the permission the section is not rendered, and "Falta preencher" does not mention it |
+| **"Descrição"** | plain text with line breaks, up to 5.000. Help: "Não escreva nome, telefone nem o número do imóvel." With "R$" followed by a number: "A descrição cita um preço. Se o preço mudar, ela fica desatualizada." In `text-sm` with `TriangleAlert`, polite, never blocks |
+| **"Anotações internas"** | "Não escreva senhas nem códigos de alarme aqui." "Só quem pode editar os imóveis desta conta lê." Up to 2.000 |
+
+- **Changing the category** loses fields: before saving, in the sheet, neutral `Alert`: "Ao salvar, estes dados saem: quartos, suítes e vagas." Only those that are filled. Same for the purpose: leaving rent, "o aluguel, as garantias e a data de disponibilidade"; leaving sale, "o preço de venda, o financiamento e a permuta". Condominium fee and IPTU stay, and so does the price history. "Salvar" then sends `accepts_loss: true`. If the API still refuses in `accepts_loss`, its message takes the place of the alert and the button becomes "Salvar mesmo assim".
+- **From a category in m² to one in hectares, or back,** "Área do terreno" also leaves: "450 m²" must never become "450 hectares". The field shows empty with the new unit, to be typed again.
+- The title that follows the fields shows a preview in the sheets of purpose and features: "Título: Apartamento de 3 quartos, Setor Bueno".
+
+**Price history:** `Sheet`, `<ol>` newest first: "R$ 650.000,00 → R$ 630.000,00", "Venda", author, "23/12/2026 14:05". First value: "Preço informado: R$ 650.000,00". Emptied: "Preço retirado". 20 per page, "Carregar mais".
+
+**"Histórico"** (last section): situation, prices, owners added and taken out, creation, removal and restoration, with author and date; "Carregar mais". Not the address nor the registry number: only "Localização alterada".
+
+### Possible duplicate
+
+On saving "Localização" with the same CEP, number and complement, or "Matrícula" with the same number (P1b), as another property of the account (†): nothing is saved at the first press. `Alert` between the fields and the buttons, focus on it: "**Este imóvel já está cadastrado?**", each as a link in a new tab: "IM-0031, Apartamento de 3 quartos, Setor Bueno. Mesmo endereço." or "Mesma matrícula." The button becomes "Salvar mesmo assim". Changing one of those fields starts again. The same way as `PossibleMatches`.
+
+### "Proprietários"
+
+- `<ul>`: name (link to the record), WhatsApp, "Tirar deste imóvel" (accessible name with the person's name). Empty: "Nenhum proprietário informado." + "Adicionar proprietário".
+- **"Adicionar proprietário":** `FormSheet`, `ContactSearch` or a new customer with name and WhatsApp, `PossibleMatches` included. "O proprietário entra em Clientes. Isso não cria um negócio." A new one has the fields of any quick registration, with the source "Captação" already chosen. Already there: "Já é proprietário", cannot be picked. Toast "Proprietário adicionado."
+- 10: "Este imóvel já tem o máximo de proprietários.", without the button.
+- "Tirar": `ConfirmDialog` "Tirar {nome} deste imóvel?", "O cadastro do cliente continua.", "Tirar". Focus on the next row or the heading.
+- No CPF and no document here: they are in the customer's record, with its rules.
+
+### "Negócios"
+
+Rows: main customer (link to the deal), stage, people in charge, value. Open ones first. "Ver todos ({N})" after 5. Empty: "Nenhum negócio com este imóvel." + "Criar negócio".
+
+### Removing
+
+Last, with `can_manage` (titular, admin or who registered it): "Remover imóvel" (`text-destructive`). `ConfirmDialog`: "Remover {código}?", "Ele sai da lista e da busca. Você pode restaurar depois em Imóveis removidos." With deals: "Os {N} negócios ligados continuam, com o texto que já têm." Then the list, toast "Imóvel removido."
+
+**States of the record:** skeleton of header and four blocks. 404: "Não encontramos este imóvel", "Ele pode ter sido removido.", "Ver imóveis". Error: "Não foi possível carregar este imóvel." Owners, deals and history fail alone. 409: the shared pattern, only in that section. Without `property:write` no "Editar" is rendered.
+
+## 4. "Imóveis removidos" (`/imoveis/removidos`)
+
+"← Imóveis"; "Eles saíram da lista, mas continuam guardados." Rows: title (plain), code, neighborhood, "Removido em {data} por {nome}", "Restaurar" (`outline`, name with the code). No dialog: nothing is lost. The row leaves, focus on the next, toast "Imóvel restaurado." with "Abrir". The titular and admins see all; the others, the ones they registered. Empty: "Nenhum imóvel removido", "Se você remover um imóvel, ele aparece aqui."
+
+## 5. In the deal
+
+### "Imóvel e valores"
+
+- **Not linked:** first in the section, "Ligar a um imóvel" (`outline`). The typed fields stay as today.
+- **Linked:** "Imóvel cadastrado": title of today as link, code, `StatusBadge`; "Trocar" and "Desligar". Below, the fields of the deal, with: "Estes dados são do negócio. Mudar o imóvel depois não muda aqui."
+- Property removed: no link, "O imóvel ligado foi removido.", "Trocar" and "Desligar".
+- Closed deal: the link stays, both buttons leave.
+
+### Sheet "Ligar a um imóvel"
+
+1. **`PropertySearch`** (new, copies `ContactSearch`): "Buscar imóvel por título, código ou condomínio", from 2 characters, 5 results as buttons: title, code, neighborhood, price, situation. All situations, those on the market first. Only for rent: listed, cannot be picked, "Só para locação. Ainda não dá para ligar." Last item: "Cadastrar imóvel", in a new tab. "3 imóveis encontrados." / "Nenhum imóvel encontrado."
+2. **Chosen:** the property and "Escolher outro"; then **"O que muda no negócio"**, only what changes, old and new: "Título: “Ap Bueno 3q” → “Apartamento de 3 quartos, Setor Bueno”", "Uso", "Tipo". The value: empty in the deal, "Valor: R$ 650.000,00"; filled and different, "O valor do negócio continua R$ 630.000,00. O imóvel está por R$ 650.000,00."
+3. **Owners**, when there are: checkboxes, unticked, "Incluir como vendedor no negócio": each name. Already in the deal: "{nome} já participa", without a checkbox.
+4. "Ligar imóvel" / "Ligando…". Toast "Imóvel ligado ao negócio." If the property was linked and an owner was not: the sheet closes, and a toast that stays: "O imóvel foi ligado, mas {nome} não entrou como vendedor. Adicione em Participantes."
+
+Refusals: 422 of a rent-only property, the sentence of item 1; 404, "Este imóvel não existe mais.", back to the search; 409, shared; deal closed meanwhile, the text of today.
+
+**"Desligar":** `ConfirmDialog` "Desligar este imóvel?", "O título e os valores continuam no negócio.", "Desligar". Toast "Imóvel desligado."
+
+### "Criar negócio" on the property
+
+The `FormSheet` "Novo negócio" of the board, with the property fixed at the top (title and code, no field) and "Valor" filled with the sale price, which can be changed. "O cliente quer" starts at "Comprar". The owners are not offered here: they are offered when opening the deal, where the button "Incluir proprietário" stays in "Participantes" while no seller is there. Success: the new deal. An owner chosen as the buyer: field warning, does not block: "{nome} é proprietário deste imóvel."
+
+### Elsewhere
+
+- **Closing** (`phase-2-closing.md`): "Título do imóvel" is already filled. When the linked property has owners and none is in the deal, a neutral `Alert` above "Fechar negócio", which does not block: "**O proprietário do imóvel não está neste negócio.** Se a venda é dele, inclua antes de fechar: depois, os participantes ficam bloqueados." + "Incluir proprietário". Property without an owner: "O imóvel não tem proprietário informado." With a linked property, the toast gains the link "Ver imóvel", which has the alert of section 3.
+- **Board and list:** the card shows the text of the deal, as today, and the filter "Imóvel" goes on searching that text.
+
+## 6. "Imóveis" in the customer's record
+
+After "Negócios", only for who has `property:read` and only when the person owns at least one: rows with title (link), code, situation and price; "Ver todos ({N})" after 5. It fails alone: "Não foi possível carregar os imóveis deste cliente." Nothing when there are none: most customers own none here.
+
+## 7. Privacy
+
+**"Anonimizar",** customer who owns properties, also removed ones. After the deals, `h3` "Imóveis desta pessoa", two lists, each only if it has items:
+
+- **Nobody else owns it:** "Nestes imóveis não há outro proprietário. Quase tudo é apagado:" and the list (code, title). Under it: "Sai: endereço, bairro, matrícula, título, descrição, áreas, características e anotações. Fica: código, finalidade, categoria, cidade, preços e negócios. O imóvel vai para Fora do mercado e não pode mais ser editado."
+- **Another owner stays:** "Estes imóveis têm outro proprietário e continuam como estão. Confira se os textos citam quem pediu:" with links to each.
+- **[confirmar]** The 5 years after a closed deal follow the form of today, "Ainda não é possível anonimizar", with "Esta pessoa era proprietária de um imóvel vendido em {data}." when that is the reason (†).
+
+**The property after it.** `h1` is the automatic title, "Apartamento, Goiânia"; `Alert`, neutral: "Os dados deste imóvel foram apagados a pedido do proprietário. Ele não pode mais ser editado." Only prices, deals and history show. No "Editar", "Mudar situação", "Criar negócio", photo or file; "Falta preencher" is not rendered. "Remover imóvel" stays. In the search of a deal it does not appear.
+
+**"Exportar dados":** the list of what goes gains "imóveis de que é proprietário, inclusive os removidos, com endereço, matrícula, preços, descrição e anotações".
+
+**"Unir":** what comes together gains "imóveis". **"Remover cliente"** who owns a property is refused (409): the message of the API, and "Imóveis" of the record right above it, with "Tire a pessoa destes imóveis antes de remover."
+
+## Keyboard and screen readers
+
+- Sheets, focus and `aria-live` as in `phase-2-shared.md`. After saving a section, focus on its "Editar". "Ir para" moves the focus to the heading.
+- `PropertySearch` is a list of buttons, not a combobox, as `ContactSearch`. Choosing puts the focus on "O que muda no negócio".
+- Table with hidden `<caption>` "Imóveis". The arrow of a changed value is read: "de … para …".
+- `<datalist>` is only a help: the field takes any text.
+- 320x256: sheets scroll whole. Titles of 200 characters wrap in the record and are cut after 2 lines in the list, with the whole text for screen readers.
+
+**New components:** only `PropertySearch`. The rest exists: `StatusBadge`, `RecordSection`, `Values`, `MoneyField`, `AddressFields`, `FormSheet`, `ConfirmDialog`, `CopyButton`, `ContactSearch`, `PossibleMatches`, `Pagination`.
+
+## Gaps
+
+Closed by Prumo in the spec: condominium fee and IPTU in both purposes, fields by category, required state, block and unit, price filter only with a purpose, no search by owner, "Uso" empty for land and rural, limits, and the address that stays with another owner (Cadeado agrees).
+
+| # | Gap | Recommendation | Who |
+|---|---|---|---|
+| 1 | Duplicates before saving | The API answers with code, title and reason, and a flag to save anyway, as the matches of customers. By registry number, the reason does not show the number | Forja |
+| 2 | Cities and neighborhoods used by the account | One small route, for the filters and the `datalist` | Forja |
+| 3 | What the record needs in one answer | `missing`, `can_manage`, `title_is_manual`, `monthly_total_cents`, `has_closed_deal`, `is_erased`: the screen does not redo the rules | Forja |
+| 4 | Which reason holds an anonymization for 5 years | Say if it was as a party of the deal or as an owner of the property | Forja |
+
+## Checks
+
+- 360, 768, 1024 and 1280 px, light and dark, axe: list (full, empty, filtered, only sold ones), registering with each group of categories, record full and almost empty, each sheet, duplicate, removed ones, deal linked and not, customer who owns 1 and 6, anonymizing an only owner and one of two, the property after it.
+- R$ 999.999.999,99 in the list, the record and the search, with the font of Linux. Title of 200, neighborhood and condominium of 120 characters.
+- R$ 2.500,00 + R$ 480,00 + IPTU of R$ 1.200,00 a year: "R$ 3.080,00 por mês com condomínio e IPTU". Farm: "12,5 hectares". Price changed twice: two changes in the history.
+- Category changed from apartamento to lote with bedrooms filled: warned, and they leave.
+- Titular, admin, broker, assistant and finance; agency: no menu, no block in deal and customer, no request.
+- Linking over a typed title shows old and new; a filled value stays.
+- Two tabs edit the same section: 409, nothing overwritten.
+- Address, registry number and owner's name in no URL, tab title, toast or history.
