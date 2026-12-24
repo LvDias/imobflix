@@ -97,6 +97,16 @@ Requests to change who brought a customer (T5b), proposed by the developer and *
 - **Known limit:** a request made by the agency that is cancelled with nobody named, while the customer is still there, lets the broker deduce that the document is repeated in a customer they do not see. Any refusal without an author would say the same. Accepted by the security review: the broker cannot provoke it, and learns only that another record has a CPF they already have.
 - **For T6:** the departure of a broker cancels the open requests in which they are one of the sides, and accepting checks again that the broker is still active. The screen needs a state for a member who is no longer in the list: today the question before accepting keeps loading forever. `owner_notices` enters the departure: decide whether the old value goes with the broker, and leave none readable in the account after the 30 days of its copy.
 
+## 2026-12-23 — Properties and the captor
+
+Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:**
+
+- **Properties of an agency (P3) are a condition to turn agencies on,** besides T6, the legal review and his GO.
+- **The owner of a property is a customer record,** not a second registry, so CPF, RG, export and anonymization follow the rules that exist.
+- **P1 is only for individual accounts,** and is built in three parts. P1a, without owner and deal, starts now, off by configuration until P1b.
+- **The registry number is protected like a CPF:** with it anyone can get the owner's data at the registry office.
+- **Anonymizing the only owner erases almost everything about the property;** with another owner, the property stays as it is without that person. [confirmar]
+
 ## 2026-12-23 — Rule of the agency (T4)
 
 **Assumed by the Maestro; Luan may revisit:**
@@ -421,6 +431,12 @@ Taken by the developer of the task; all reversible.
 ## 2026-12-23 — E2E on the real stack in CI
 
 - **`make e2e-stack` runs on GitHub on push to `main`, nightly and on demand, never on PRs.** Maestro. It adds to "CI on GitHub Actions, pull requests only" (2026-12-21). It is not a required check. It uses no secret, only the public development values of `.env.example`.
+
+## 2026-12-23 — Backend job in parallel parts in CI
+
+- **`backend` is now the result of `backend-checks` (format, clippy, cargo-deny) and three `backend-tests` parts:** `app`, `customers` with `finance`, and every other crate. Maestro. The single job took 7 to 10 minutes. A new crate falls into the last part by itself.
+- **The CI also runs on push to `main` when the backend changes,** which replaces "pull requests only" (2026-12-21): the repository is public, so the minutes are free. Only `main` saves the Rust cache. Before, each pull request saved its own 520 MB, which no other could read, and its first run compiled everything.
+- **The Postgres of the CI does not wait for the disk** (`fsync=off`), because its data is thrown away. Never copy this to another environment.
 
 ## 2026-12-23 — Simulated E2E in three parts in CI
 
