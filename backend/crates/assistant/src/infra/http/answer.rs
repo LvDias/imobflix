@@ -145,3 +145,59 @@ fn line(event: &AnswerEventDto) -> Result<String, Infallible> {
     let event = serde_json::to_string(event).unwrap_or_default();
     Ok(format!("{event}\n"))
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+    use time::Duration;
+
+    use super::*;
+
+    const INTERNAL: &str = "invented internal text";
+
+    fn last_line(asked: Asked) -> Value {
+        let line = line(&asked.into()).unwrap();
+        assert!(line.ends_with('\n') && !line.contains(INTERNAL), "{line}");
+        serde_json::from_str(&line).unwrap()
+    }
+
+    #[tokio::test]
+    async fn what_ends_an_answer_is_told_by_its_code_and_never_by_the_internal_text() {
+        let ended = |answer| {
+            Ok(Ok(AskResponse {
+                conversation_id: Uuid::now_v7(),
+                answer,
+            }))
+        };
+        let crashed = tokio::spawn(async { panic!("{INTERNAL}") }).await;
+        let limit = "O limite de uso da IA deste mês acabou. Ele volta em 01/01/2027.";
+        for (asked, code, message) in [
+            (ended(Answer::Refused), "answer_refused", REFUSED),
+            (ended(Answer::Cut), "answer_cut", CUT),
+            (ended(Answer::Stopped), "answer_cut", CUT),
+            (
+                Ok(Err(UseCaseError::ExternalService(INTERNAL.into()))),
+                "no_answer",
+                NO_ANSWER,
+            ),
+            (
+                Ok(Err(UseCaseError::Internal(INTERNAL.into()))),
+                "no_answer",
+                NO_ANSWER,
+            ),
+            (crashed, "no_answer", NO_ANSWER),
+            (
+                Ok(Err(UseCaseError::LimitReached {
+                    code: "monthly_limit_reached",
+                    message: limit.into(),
+                    retry_after: Some(Duration::DAY),
+                })),
+                "monthly_limit_reached",
+                limit,
+            ),
+        ] {
+            let expected = json!({ "type": "error", "code": code, "message": message });
+            assert_eq!(last_line(asked), expected);
+        }
+    }
+}
