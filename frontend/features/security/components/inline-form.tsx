@@ -1,10 +1,9 @@
+import { useCallback, useRef } from "react";
 import { FormAlert } from "@/components/shared/form-alert";
 import { Button } from "@/components/ui/button";
 import { focusOnPage } from "./use-form-focus";
 
 export const buttonClass = "h-11 w-full md:h-9 md:w-auto";
-
-const focusFirstInput = (form: HTMLFormElement | null) => focusOnPage(form?.querySelector("input"));
 
 export function InlineForm({
   alert,
@@ -34,9 +33,21 @@ export function InlineForm({
   onCancel: () => void;
   children: React.ReactNode;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const open = useCallback(
+    (form: HTMLFormElement | null) => {
+      formRef.current = form;
+      if (focusOnOpen) focusOnPage(form?.querySelector("input"));
+    },
+    [focusOnOpen],
+  );
+  // A form that opens with a notice keeps the focus it gives on opening.
+  const focusRefusal = useCallback((notice: HTMLDivElement | null) => {
+    if (formRef.current) focusOnPage(notice);
+  }, []);
   return (
     <form
-      ref={focusOnOpen ? focusFirstInput : undefined}
+      ref={open}
       noValidate
       method="post"
       aria-label={label}
@@ -47,7 +58,11 @@ export function InlineForm({
       }}
       className="space-y-4"
     >
-      {alert && <FormAlert>{alert}</FormAlert>}
+      {alert && !pending && (
+        <div ref={focusRefusal} tabIndex={-1}>
+          <FormAlert>{alert}</FormAlert>
+        </div>
+      )}
       {children}
       <div className="flex flex-col gap-2 md:flex-row">
         <Button
