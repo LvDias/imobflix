@@ -1077,7 +1077,7 @@ Accepted recommendations worth naming: no birth date in the broker profile; spec
 
 Chosen by the developer of P1b; the Maestro may revisit:
 
-- **The customer and the properties they own are written in one transaction** (`docs/adr/0004-owned-properties-transaction.md`, proposed).
+- **The customer and the properties they own are written in one transaction** (`docs/adr/0004-owned-properties-transaction.md`, accepted by the Maestro and `security-qa`).
 - **An anonymized property also keeps the state (UF),** which is part of the city. Its title is category and city.
 - **An anonymized property that is removed does not come back:** it is not in "Imóveis removidos" and cannot be restored.
 - **Revealing a registry number counts with revealing CPF and RG:** 30 an hour per person.
