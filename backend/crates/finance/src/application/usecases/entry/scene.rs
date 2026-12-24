@@ -8,7 +8,9 @@ use super::{EntryDesk, EntryDetails, EntryFields};
 use crate::application::book_access::{ACCESS_PERMISSION, BookAccess};
 use crate::application::entry_batch::EntryBatch;
 use crate::application::ports::InMemoryFinanceMembers;
-use crate::application::repositories::fakes::{InMemoryBookRepository, InMemoryEntryRepository};
+use crate::application::repositories::fakes::{
+    InMemoryBookRepository, InMemoryEntryRepository, InMemoryInvoiceRepository,
+};
 use crate::application::repositories::traits::EntryRepository;
 use crate::enterprise::entities::{Book, Entry, EntryData};
 use crate::enterprise::value_objects::{BookKind, EntryGroup, EntryOrigin, EntryStatus};
@@ -51,6 +53,7 @@ impl Scene {
                 BookAccess::new(books, members),
                 entries.clone(),
                 entries.clone(),
+                Arc::new(InMemoryInvoiceRepository::over(entries.clone())),
             ),
             entries,
             company,

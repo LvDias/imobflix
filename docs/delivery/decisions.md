@@ -414,6 +414,9 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
   - When the days of a card change, the open invoice runs until the next closing by the new days. It never closes on a date already past.
   - An entry moves at most one invoice away from the one of its date, and can go back. Changing its date or card later forgets the move for good. Changing the days of the card may forget it too, but only while that invoice is still open; the person can move the entry again.
   - The payment date cannot be in the future. A payment already made before the closing can be recorded with its real date, after the closing.
+  - A purchase in installments takes one invoice per part, without skipping any, counted from that of the first part. The dates stay as F8 says. Before, a purchase after the closing day could put two parts in the February invoice and none in the next.
+  - Purchases saved before this are not touched, by migration or by code. Who has two parts in the same invoice moves the later ones, one by one, to the next invoice in the entry. In a paid invoice, the payment has to be undone first.
+  - Known limit: changing the closing day of the card, or the date or card of one part, does not place the parts again, so two may meet in one invoice. They are moved by hand.
   - An invoice that closed with nothing in it has no state.
   - Two payments of the same invoice are undone one at a time.
   - The payment settles an entry paired with another book even for who does not open that book: only the side of the card changes.
@@ -525,6 +528,9 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - A card invoice, more than one bank account in the same file and a file cut in the middle are refused whole.
 - "Já importada" looks at what the bank sent, so it holds after the person edits the entry. After the entry is removed, the line comes back as Nova. When the bank repeats identifier, date and amount, each imported entry explains one line.
 - "Parece repetida" takes the nearest entry first. An entry Aguardando counts, a cancelled one does not.
+- Known limit: taking the nearest first may leave without a pair a line that another arrangement would explain. Lines of the same amount on the 10th and 13th, with entries on the 8th and 11th: the 10th takes the 11th and the 13th comes as Nova. Explaining the most lines and still preferring the nearest needs a matching algorithm; the screen already warns that repeated amounts may be marked wrong.
+- The day of an OFX line is the one written in the file, whatever its time zone. Converting would change the day of files that write midnight GMT only to say the day.
+- `TRNTYPE` of an OFX file is ignored: the sign of `TRNAMT` gives the direction, and the preview shows it. Known limit: a `DEBIT` with a positive amount enters as money received.
 - The entries have the form of payment "Outro", because the statement does not say it in a safe way, and no external reference. Without a description, the line says "Sem descrição"; a long one is cut at 200 characters.
 - Confirming deletes the preview at once. The lines left out need the file again.
 - Each person has at most 30 previews open in a workspace (429 after that), so that they do not fill the database.

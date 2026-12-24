@@ -25,7 +25,7 @@ use crate::application::usecases::entry::remove::{RemoveEntryRequest, RemoveEntr
 use crate::application::usecases::entry::settle::SettleEntryUseCase;
 use crate::application::usecases::entry::update::UpdateEntryUseCase;
 use crate::context::FinanceContext;
-use crate::infra::database::PostgresEntryListRepository;
+use crate::infra::database::{PostgresEntryListRepository, PostgresInvoiceRepository};
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -53,6 +53,7 @@ pub fn router(context: &FinanceContext) -> Router {
         context.book_access(),
         context.entry_repository(),
         Arc::new(PostgresEntryListRepository::new(context.pool.clone())),
+        Arc::new(PostgresInvoiceRepository::new(context.pool.clone())),
     );
     let state = EntryState {
         get: Arc::new(GetEntryUseCase::new(desk.clone())),
