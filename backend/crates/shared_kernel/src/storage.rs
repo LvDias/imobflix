@@ -22,6 +22,7 @@ pub trait Storage: Send + Sync {
         bytes: Vec<u8>,
         content_type: &str,
     ) -> Result<(), UseCaseError>;
+    async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Vec<u8>, UseCaseError>;
     async fn presigned_get(
         &self,
         workspace_id: Uuid,
@@ -111,6 +112,19 @@ impl Storage for S3Storage {
             .await
             .map_err(external)?;
         Ok(())
+    }
+
+    async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Vec<u8>, UseCaseError> {
+        let object = self
+            .client
+            .get_object()
+            .bucket(&self.bucket)
+            .key(scoped_key(workspace_id, key)?)
+            .send()
+            .await
+            .map_err(external)?;
+        let bytes = object.body.collect().await.map_err(external)?;
+        Ok(bytes.to_vec())
     }
 
     async fn presigned_get(
@@ -212,6 +226,13 @@ impl Storage for InMemoryStorage {
         Ok(())
     }
 
+    async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Vec<u8>, UseCaseError> {
+        let key = scoped_key(workspace_id, key)?;
+        let objects = self.objects()?;
+        let object = objects.get(&key).ok_or(UseCaseError::NotFound("file"))?;
+        Ok(object.bytes.clone())
+    }
+
     async fn presigned_get(
         &self,
         workspace_id: Uuid,
@@ -279,6 +300,11 @@ mod tests {
             .unwrap();
 
         assert_eq!(storage.get(other, "a.pdf"), None);
+        assert_eq!(storage.read(owner, "a.pdf").await.unwrap(), b"pdf");
+        assert!(matches!(
+            storage.read(other, "a.pdf").await,
+            Err(UseCaseError::NotFound(_))
+        ));
         assert_eq!(
             storage.content_type(owner, "a.pdf").as_deref(),
             Some("application/pdf")
@@ -421,6 +447,7 @@ mod tests {
                     storage.presigned_get(workspace_id, key, MINUTE).await,
                     "key",
                 );
+                assert_invalid(storage.read(workspace_id, key).await, "key");
                 assert_invalid(storage.delete(workspace_id, key).await, "key");
                 assert_invalid(storage.list(workspace_id, key).await, "key");
             }

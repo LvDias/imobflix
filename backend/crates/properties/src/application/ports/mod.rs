@@ -1,9 +1,12 @@
 #[cfg(test)]
 pub mod fakes;
+mod photo_preparer;
 
 use async_trait::async_trait;
 use shared_kernel::UseCaseError;
 use uuid::Uuid;
+
+pub use photo_preparer::{PhotoPreparer, PreparedVersion, UnreadablePhoto};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {

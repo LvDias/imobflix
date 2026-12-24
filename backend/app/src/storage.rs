@@ -44,6 +44,10 @@ impl Storage for PublicUrlStorage {
             .await
     }
 
+    async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Vec<u8>, UseCaseError> {
+        self.internal.read(workspace_id, key).await
+    }
+
     async fn presigned_get(
         &self,
         workspace_id: Uuid,

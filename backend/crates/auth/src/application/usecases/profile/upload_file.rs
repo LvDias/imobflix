@@ -95,6 +95,10 @@ mod tests {
             Ok(())
         }
 
+        async fn read(&self, _: Uuid, _: &str) -> Result<Vec<u8>, UseCaseError> {
+            Err(UseCaseError::NotFound("file"))
+        }
+
         async fn presigned_get(
             &self,
             _: Uuid,
