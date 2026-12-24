@@ -183,7 +183,7 @@ async fn the_code_is_spent_only_with_the_departure(pool: PgPool) {
         refusal(409, "conflict", None)
     );
     let used = "SELECT count(*)::text FROM auth.recovery_codes WHERE used_at IS NOT NULL";
-    let told = "SELECT count(*)::text FROM auth.person_events WHERE kind = 'recovery_code_used'";
+    let told = "SELECT count(*)::text FROM auth.person_events WHERE event = 'recovery_code_used'";
     assert_eq!(
         (text(&pool, used).await, text(&pool, told).await),
         ("0".into(), "0".into())
@@ -611,13 +611,8 @@ async fn the_same_departure_sent_twice_at_once_happens_once(pool: PgPool) {
     );
     let mut statuses = [one.0, other.0];
     statuses.sort_unstable();
-    assert_eq!(statuses[0], 201, "{} {}", one.1, other.1);
-    assert!(
-        [403, 404, 409].contains(&statuses[1]),
-        "{} {}",
-        one.1,
-        other.1
-    );
+    // The second one waited, and who asked is no longer in the agency.
+    assert_eq!(statuses, [201, 403], "{} {}", one.1, other.1);
     assert_eq!(departures(&pool).await.len(), 1);
     let used = "SELECT count(*)::text FROM auth.recovery_codes WHERE used_at IS NOT NULL";
     assert_eq!(text(&pool, used).await, "1");
@@ -658,13 +653,8 @@ async fn of_two_admins_who_remove_each_other_only_one_leaves(pool: PgPool) {
     );
     let mut statuses = [one.0, other.0];
     statuses.sort_unstable();
-    assert_eq!(statuses[0], 201, "{} {}", one.1, other.1);
-    assert!(
-        [403, 404, 409].contains(&statuses[1]),
-        "{} {}",
-        one.1,
-        other.1
-    );
+    // The second one waited, and who asked is no longer in the agency.
+    assert_eq!(statuses, [201, 403], "{} {}", one.1, other.1);
     assert_eq!(departures(&pool).await.len(), 1);
     assert_ne!(
         is_active(&pool, bia_id).await,
