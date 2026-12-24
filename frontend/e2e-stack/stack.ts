@@ -6,6 +6,7 @@ const port = Number(process.env.WEB_PORT ?? 3400);
 export const webUrl = `http://localhost:${port}`;
 export const bucketUrl = `http://localhost:${process.env.RUSTFS_PORT ?? port + 3}`;
 export const agencyApiUrl = `http://localhost:${process.env.AGENCY_API_PORT ?? port + 6}/api`;
+export const listedApiUrl = `http://localhost:${process.env.LISTED_API_PORT ?? port + 7}/api`;
 const project = process.env.E2E_PROJECT ?? "imobflix-e2e";
 const mailUrl = `http://localhost:${process.env.MAILPIT_UI_PORT ?? port + 5}/api/v1`;
 
@@ -15,6 +16,23 @@ const docker = (...args: string[]) =>
 /** Every test signs people up from the same IP, so the daily limits start over before each one. */
 export const resetLimits = () =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-qc", "TRUNCATE auth.rate_limits");
+
+/** Starts `api-listed` again with the chat open only to these accounts: a server reads the variable only when it starts. */
+export function openChatTo(...workspaceIds: string[]) {
+  const files = ["compose.dev.yml", "compose.e2e.yml", "compose.e2e-agency.yml"].flatMap((file) => ["-f", `../deploy/${file}`]);
+  execFileSync(
+    "docker",
+    ["compose", "-p", project, "--env-file", "../.env.example", ...files, "up", "-d", "--no-deps", "--no-build", "--wait", "api-listed"],
+    { env: { ...process.env, CHAT_WORKSPACES: workspaceIds.join(",") }, stdio: ["ignore", "pipe", "pipe"] },
+  );
+}
+
+/** What was accepted in this account becomes of another text, as when a new one is published. */
+export const publishChatText = (workspaceId: string) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    ["account_choices", "person_acceptances"]
+      .map((table) => `UPDATE assistant.${table} SET text_version = text_version + 1 WHERE workspace_id = '${workspaceId}'`)
+      .join("; "));
 
 export const databaseDump = () =>
   docker("exec", `${project}-postgres-1`, "pg_dump", "-U", "imobflix", "--data-only", "--inserts", "imobflix");
