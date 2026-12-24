@@ -319,6 +319,52 @@ impl OwnDataRepository for PostgresOwnDataRepository {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::application::repositories::traits::UserRepository;
+    use crate::enterprise::entities::{PersonEvent, PersonEventKind};
+    use crate::infra::database::PostgresUserRepository;
+    use crate::test_support::insert_user;
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_password_changed_after_the_check_records_nothing(pool: PgPool) {
+        let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
+        let users = PostgresUserRepository::new(pool.clone());
+        let user = users.find_by_id(ana).await.unwrap().unwrap();
+        let now = shared_kernel::clock::now();
+        let repository = PostgresOwnDataRepository::new(pool.clone());
+        let copy = || DataCopy {
+            user: &user,
+            second_factor: None,
+            events: vec![PersonEvent::new(
+                PersonEventKind::DataDownloaded,
+                ana,
+                None,
+                now,
+            )],
+            at: now,
+        };
+        let recorded = async || -> (i64, i64) {
+            sqlx::query_as(
+                "SELECT (SELECT count(*) FROM auth.person_events), (SELECT count(*) FROM auth.notices)",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        };
+        sqlx::query("UPDATE auth.users SET password_hash = 'another'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(!repository.record(copy()).await.unwrap());
+        assert_eq!(recorded().await, (0, 0));
+
+        sqlx::query("UPDATE auth.users SET password_hash = $1")
+            .bind(user.password_hash())
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(repository.record(copy()).await.unwrap());
+        assert_eq!(recorded().await, (1, 1));
+    }
 
     struct Decided {
         table: &'static str,

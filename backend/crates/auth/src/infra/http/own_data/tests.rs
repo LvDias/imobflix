@@ -349,14 +349,17 @@ async fn the_notice_also_goes_to_the_address_changed_in_the_last_seven_days(pool
     sent.sort_by(|one, other| one.to.cmp(&other.to));
     let recipients: Vec<&str> = sent.iter().map(|message| message.to.as_str()).collect();
     assert_eq!(recipients, [EMAIL, "recente@example.com"]);
-    for message in &sent {
+    let new_password = "Se não foi você, troque a senha agora: ";
+    let only_support = "Se não foi você, fale agora com o suporte do Imobflix";
+    for (message, advice, other) in [
+        (&sent[0], new_password, only_support),
+        (&sent[1], only_support, new_password),
+    ] {
         assert_eq!(message.subject, "Uma cópia dos seus dados foi baixada");
-        assert!(
-            message
-                .text
-                .contains("Se não foi você, troque a senha agora: ")
-        );
+        assert!(message.text.contains(advice), "{}", message.text);
+        assert!(!message.text.contains(other), "{}", message.text);
     }
+    assert!(!sent[1].text.contains("/recuperar-senha"));
 }
 
 #[derive(Default)]
@@ -434,7 +437,7 @@ async fn the_images_go_inside_and_a_copy_that_fails_neither_counts_nor_spends_th
         "image/png",
     );
     put.await.unwrap();
-    let mut browser = with_storage(&pool, &browser, storage);
+    let mut browser = with_storage(&pool, &browser, storage.clone());
     let reply = copy(&mut browser, PASSWORD, &code).await;
 
     let files = opened(&reply);
@@ -446,4 +449,28 @@ async fn the_images_go_inside_and_a_copy_that_fails_neither_counts_nor_spends_th
     assert_eq!(json["profile"]["creci_card"], Value::Null);
     let page = String::from_utf8(files[0].1.clone()).unwrap();
     assert!(page.contains("<dt>Carteira do CRECI</dt><dd>Não encontrada</dd>"));
+
+    let put = storage.put(
+        workspace,
+        "profiles/b.jpg",
+        b"a card".to_vec(),
+        "image/jpeg",
+    );
+    put.await.unwrap();
+    let reply = copy(&mut browser, PASSWORD, &two_steps.recovery_codes[0]).await;
+    let files = opened(&reply);
+    let images: Vec<(&str, &[u8])> = files[2..]
+        .iter()
+        .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
+        .collect();
+    assert_eq!(
+        images,
+        [
+            ("foto.png", b"a photo".as_slice()),
+            ("carteira-creci.jpg", b"a card".as_slice())
+        ]
+    );
+    let json: Value = serde_json::from_slice(&files[1].1).unwrap();
+    assert_eq!(json["profile"]["photo"], "foto.png");
+    assert_eq!(json["profile"]["creci_card"], "carteira-creci.jpg");
 }

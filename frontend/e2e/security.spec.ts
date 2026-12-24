@@ -281,6 +281,48 @@ test("buttons are 44px tall and full width at 360px", async ({ page, context }) 
   expect(await button(page, "Cancelar").boundingBox()).toMatchObject({ height: 44, width: 294 });
 });
 
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`the copy of the own data fits in 320px ${colorScheme}, and leads to the conversations`, async ({ page, context }) => {
+    const api = await mockSecurity(context);
+    api.twoFactor = { enabled: true, recovery_codes_left: 2 };
+    const assistant: Schemas["AssistantDto"] = {
+      status: "on",
+      text_version: 1,
+      accepted: true,
+      can_manage: true,
+      has_conversations: true,
+      enabled_at: null,
+      enabled_by_name: null,
+      personal_books: null,
+    };
+    await context.route("**/api/assistant", (route) => route.fulfill({ json: { data: assistant } }));
+    await context.route("**/api/me/data-copy", (route) =>
+      route.request().method() === "GET" ? route.fallback() : route.abort("connectionreset"),
+    );
+    await openPage(page, 320, colorScheme);
+    await button(page, "Baixar meus dados").click();
+    await page.getByLabel("Senha atual").fill("senha");
+    await page.getByLabel("Código do aplicativo").fill("123456");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText(/^O arquivo não chegou\. Tente de novo\./)).toBeVisible();
+    await expectAccessible(page, 320);
+    await shot(page, `own-data-320-${colorScheme}`);
+
+    await button(page, "Leia lá").click();
+    await expect(heading(page, "Suas conversas")).toBeFocused();
+    await expectAccessible(page, 320);
+    await page.keyboard.press("Escape");
+    await expect(button(page, "Leia lá")).toBeFocused();
+    await expect(page.getByLabel("Senha atual")).toHaveValue("senha");
+    await button(page, "Cancelar").click();
+
+    api.dataCopyAt = "2026-12-25T17:05:00Z";
+    await button(page, "Baixar meus dados").click();
+    await expect(page.getByText("Disponível a partir de 25/12/2026 14:05.")).toBeVisible();
+    await expectAccessible(page, 320);
+  });
+}
+
 test("the copy of the own data is saved as a file, and nothing of it stays in the address", async ({ page, context }) => {
   await mockSecurity(context);
   await openPage(page);

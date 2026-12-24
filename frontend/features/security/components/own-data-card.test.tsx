@@ -12,6 +12,8 @@ vi.mock("@/lib/api/send", async (original) => ({
 
 const uri = "*/api/me/data-copy";
 const notReady = "Não foi possível preparar o arquivo. Tente de novo.";
+const didNotArrive =
+  "O arquivo não chegou. Tente de novo. Esta tentativa pode contar no limite de 3 por dia.";
 const zip = () => new HttpResponse("PK", { headers: { "Content-Type": "application/zip" } });
 
 let state: ReturnType<typeof mockSecurity>["state"];
@@ -104,13 +106,24 @@ it("with two steps on also asks for the code, of the application or of recovery"
   expect(saved).toEqual([]);
 });
 
+const cutInTheMiddle = () =>
+  new HttpResponse(
+    new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("PK"));
+        controller.error(new TypeError("network error"));
+      },
+    }),
+    { headers: { "Content-Type": "application/zip" } },
+  );
 const limit = "Você já baixou os seus dados hoje o número máximo de vezes. Tente de novo amanhã.";
 it.each([
   ["a wrong password", wrongPassword, "Senha incorreta."],
   ["the fourth of the day", () => fail(429, "data_copy_limit", null, limit, 3600), limit],
   ["a server failure", () => fail(500), notReady],
   ["storage out of reach", () => fail(502, "external_service_error"), notReady],
-  ["no connection", () => HttpResponse.error(), notReady],
+  ["no connection", () => HttpResponse.error(), didNotArrive],
+  ["a download cut in the middle", cutInTheMiddle, didNotArrive],
 ])("says what happened after %s and keeps the form", async (_, answer, text) => {
   server.use(http.post(uri, answer));
   await open();
@@ -118,6 +131,13 @@ it.each([
   expect(await screen.findByText(text)).toBeInTheDocument();
   expect(screen.getByLabelText("Senha atual")).toHaveValue("senha");
   expect(saved).toEqual([]);
+});
+
+it("says what the file has and leaves out to who enters the form with a screen reader", async () => {
+  await open();
+  expect(screen.getByRole("form", { name: "Baixar meus dados" })).toHaveAccessibleDescription(
+    /^Não inclui clientes, negócios e finanças\..* O arquivo tem CPF, dados bancários e Pix\. Guarde em um lugar seguro\.$/,
+  );
 });
 
 it("in the day of wait shows when it ends in place of the form", async () => {
@@ -165,7 +185,7 @@ it("tells the owner about the whole account, and who has conversations that they
   );
   await open();
   expect(paragraph(wholeAccount)).toBeInTheDocument();
-  expect(await screen.findByText(conversations)).toBeInTheDocument();
+  await waitFor(() => expect(paragraph(conversations)).toBeInTheDocument());
 });
 
 it.each(["admin", "broker", "finance", "assistant"])("leaves both lines out for %s without the chat", async (role) => {
@@ -176,5 +196,5 @@ it.each(["admin", "broker", "finance", "assistant"])("leaves both lines out for 
   await waitFor(() => expect(asked).toHaveBeenCalled());
   expect(paragraph(/^Não inclui clientes, negócios e finanças\./)).toBeInTheDocument();
   expect(paragraph(wholeAccount)).not.toBeInTheDocument();
-  expect(screen.queryByText(conversations)).not.toBeInTheDocument();
+  expect(paragraph(/^As conversas/)).not.toBeInTheDocument();
 });

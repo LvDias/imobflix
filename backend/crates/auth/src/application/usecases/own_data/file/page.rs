@@ -20,6 +20,7 @@ dd { flex: 1 1 14rem; margin: 0; overflow-wrap: anywhere; white-space: pre-line;
 </style>
 </head>
 <body>
+<main>
 <h1>Meus dados no Imobflix</h1>
 "#;
 
@@ -44,7 +45,7 @@ pub fn render(sections: &[Section], now: OffsetDateTime) -> String {
             }
         }
     }
-    page.push_str("</body>\n</html>\n");
+    page.push_str("</main>\n</body>\n</html>\n");
     page
 }
 

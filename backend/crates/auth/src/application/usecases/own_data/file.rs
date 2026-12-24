@@ -28,6 +28,9 @@ pub struct Images {
     pub creci_card: StoredImage,
 }
 
+/// Above the headers the format writes for each file, so that the buffer never grows and is copied.
+const ENTRY_OVERHEAD: usize = 256;
+
 struct Field {
     key: &'static str,
     label: &'static str,
@@ -74,7 +77,10 @@ pub fn build(
 }
 
 fn archive(files: Vec<(String, Vec<u8>)>) -> zip::result::ZipResult<Vec<u8>> {
-    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+    let size = files
+        .iter()
+        .map(|(name, bytes)| bytes.len() + 2 * name.len() + ENTRY_OVERHEAD);
+    let mut writer = ZipWriter::new(Cursor::new(Vec::with_capacity(size.sum())));
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     for (name, bytes) in files {
         writer.start_file(name, options)?;

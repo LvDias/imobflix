@@ -29,7 +29,10 @@ import { BackButton, ConversationList, ConversationView } from "./conversations"
 
 const name = "Ajuda com IA";
 
-type Opener = { openFrom: (button: HTMLElement) => void; barRef: React.RefObject<HTMLButtonElement | null> };
+type Opener = {
+  openFrom: (button: HTMLElement, at?: "conversations") => void;
+  barRef: React.RefObject<HTMLButtonElement | null>;
+};
 export const OpenerContext = createContext<Opener | null>(null);
 
 export function AssistantProvider({ children }: { children: React.ReactNode }) {
@@ -69,10 +72,10 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
   const onSamePage = () => {
     if (pathname === settingsPath) setOpen(false);
   };
-  const openFrom = (button: HTMLElement) => {
+  const openFrom: Opener["openFrom"] = (button, at) => {
     opener.current = button;
     setStopped("");
-    setConversation(isOn ? null : "");
+    setConversation(isOn && !at ? null : "");
     setOpen(true);
   };
   return (
@@ -239,6 +242,23 @@ export function AssistantEntry({ place }: { place: keyof typeof places }) {
     <li data-help className="mt-auto">
       {entry}
     </li>
+  );
+}
+
+/** Opens the conversations of the person from a text, or is only the text for who has none to read. */
+export function ConversationsLink({ children }: { children: React.ReactNode }) {
+  const { data: assistant } = useAssistant();
+  const opener = useContext(OpenerContext);
+  if (!opener || !assistant?.has_conversations) return children;
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      className="text-primary underline"
+      onClick={(event) => opener.openFrom(event.currentTarget, "conversations")}
+    >
+      {children}
+    </button>
   );
 }
 

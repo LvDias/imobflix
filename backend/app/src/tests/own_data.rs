@@ -321,9 +321,13 @@ async fn every_role_and_who_has_no_account_download_only_their_own(pool: PgPool)
 }
 
 /// Columns outside `auth` that name a person. None goes in the file: they are data of an account,
-/// or, in `assistant`, of the chat, which the screen says is not in it.
-const NAMES_A_PERSON: [&str; 9] = [
+/// or, in `assistant`, of the chat: neither the conversations nor the acceptance of its text go.
+const NAMES_A_PERSON: [&str; 13] = [
+    "assistant.account_choices.member_id",
+    "assistant.conversations.member_id",
     "assistant.model_calls.user_id",
+    "assistant.person_acceptances.member_id",
+    "assistant.personal_book_choices.member_id",
     "audit.records.actor_id",
     "customers.deal_assignees.user_id",
     "customers.departures.user_id",
@@ -341,7 +345,8 @@ async fn a_new_column_that_names_a_person_is_decided_for_the_file(pool: PgPool) 
         "SELECT concat_ws('.', table_schema, table_name, column_name) COLLATE \"C\" AS name \
          FROM information_schema.columns \
          WHERE table_schema NOT IN ('auth', 'information_schema', 'pg_catalog') \
-         AND (column_name LIKE '%user_id%' OR column_name = 'actor_id') ORDER BY name",
+         AND (column_name LIKE '%user_id%' OR column_name = 'actor_id' \
+         OR table_schema = 'assistant' AND column_name = 'member_id') ORDER BY name",
     )
     .fetch_all(&pool)
     .await

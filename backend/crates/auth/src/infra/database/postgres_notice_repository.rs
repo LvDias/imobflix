@@ -25,6 +25,7 @@ struct NoticeRow {
     recipient: String,
     occurred_at: OffsetDateTime,
     attempts: i32,
+    signs_in: bool,
 }
 
 pub(super) async fn insert_notice(
@@ -58,7 +59,9 @@ impl NoticeRepository for PostgresNoticeRepository {
             "UPDATE auth.notices SET attempts = attempts + 1 WHERE id = \
              (SELECT id FROM auth.notices WHERE next_attempt_at <= $1 \
              ORDER BY next_attempt_at, id LIMIT 1 FOR UPDATE SKIP LOCKED) \
-             RETURNING id, user_id, kind, recipient, occurred_at, attempts",
+             RETURNING id, user_id, kind, recipient, occurred_at, attempts, \
+             EXISTS (SELECT 1 FROM auth.users u \
+                 WHERE u.id = user_id AND lower(u.email) = lower(recipient)) AS signs_in",
         )
         .bind(now)
         .fetch_optional(&mut *tx)
@@ -74,6 +77,7 @@ impl NoticeRepository for PostgresNoticeRepository {
         tx.commit().await?;
         Ok(Some(ClaimedNotice {
             attempts: row.attempts,
+            signs_in: row.signs_in,
             notice: Notice {
                 id: row.id,
                 user_id: row.user_id,

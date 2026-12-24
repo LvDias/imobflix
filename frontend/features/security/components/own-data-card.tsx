@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -38,11 +38,14 @@ function save(file: Blob) {
 }
 
 function downloadFailure(error: Error) {
-  const answered = error instanceof ApiError && error.status < 500;
-  return answered ? failureText(error) : "Não foi possível preparar o arquivo. Tente de novo.";
+  // The API counts the copy before the file arrives, so without an answer nobody knows.
+  if (!(error instanceof ApiError)) {
+    return "O arquivo não chegou. Tente de novo. Esta tentativa pode contar no limite de 3 por dia.";
+  }
+  return error.status < 500 ? failureText(error) : "Não foi possível preparar o arquivo. Tente de novo.";
 }
 
-export function OwnDataCard({ forms }: { forms: Forms }) {
+export function OwnDataCard({ forms, conversationsLink }: { forms: Forms; conversationsLink: React.ReactNode }) {
   const { triggerRef, headingRef, close } = useFormFocus(forms);
   return (
     <Card className="gap-4 p-4">
@@ -54,7 +57,7 @@ export function OwnDataCard({ forms }: { forms: Forms }) {
         aceites, sessões e atividade de segurança. É um arquivo .zip, com uma página para ler.
       </p>
       {forms.open === "own-data" ? (
-        <OwnData onClose={close} />
+        <OwnData conversationsLink={conversationsLink} onClose={close} />
       ) : (
         <div>
           <Button
@@ -72,7 +75,9 @@ export function OwnDataCard({ forms }: { forms: Forms }) {
   );
 }
 
-function OwnData({ onClose }: { onClose: () => void }) {
+type FormProps = { conversationsLink: React.ReactNode; onClose: () => void };
+
+function OwnData({ conversationsLink, onClose }: FormProps) {
   const copy = useDataCopy();
   const twoFactor = useTwoFactor();
   if (copy.data?.available_at) {
@@ -88,7 +93,11 @@ function OwnData({ onClose }: { onClose: () => void }) {
       </div>
     );
   }
-  if (copy.data && twoFactor.data) return <OwnDataForm asksForCode={twoFactor.data.enabled} onClose={onClose} />;
+  if (copy.data && twoFactor.data) {
+    return (
+      <OwnDataForm asksForCode={twoFactor.data.enabled} conversationsLink={conversationsLink} onClose={onClose} />
+    );
+  }
   if (copy.isFetching || twoFactor.isFetching) {
     return (
       <div ref={focusOnMount} tabIndex={-1} aria-busy="true" className="space-y-3">
@@ -110,7 +119,8 @@ function OwnData({ onClose }: { onClose: () => void }) {
   );
 }
 
-function OwnDataForm({ asksForCode, onClose }: { asksForCode: boolean; onClose: () => void }) {
+function OwnDataForm({ asksForCode, conversationsLink, onClose }: FormProps & { asksForCode: boolean }) {
+  const descriptionId = useId();
   const [kind, setKind] = useState<CodeKind>("app");
   const { mutateAsync, error, isPending } = useDownloadOwnData();
   const { clearErrors, control, formState, handleSubmit, register, setError, setValue } = useForm({
@@ -138,10 +148,12 @@ function OwnDataForm({ asksForCode, onClose }: { asksForCode: boolean; onClose: 
       pending={isPending}
       submitLabel="Baixar arquivo"
       pendingLabel="Preparando…"
+      label="Baixar meus dados"
+      describedBy={descriptionId}
       onSubmit={submit}
       onCancel={onClose}
     >
-      <WhatIsLeftOut />
+      <WhatIsLeftOut id={descriptionId} conversationsLink={conversationsLink} />
       <FormField label="Senha atual" error={formState.errors.current_password?.message}>
         {(field) => (
           <PasswordField
@@ -168,11 +180,11 @@ function OwnDataForm({ asksForCode, onClose }: { asksForCode: boolean; onClose: 
   );
 }
 
-function WhatIsLeftOut() {
+function WhatIsLeftOut({ id, conversationsLink }: { id: string; conversationsLink: React.ReactNode }) {
   const isOwner = useCurrentUser().data?.workspace?.role === "owner";
   const hasConversations = useHasConversations();
   return (
-    <div className="space-y-2 text-sm">
+    <div id={id} className="space-y-2 text-sm">
       <p>
         <strong>Não inclui</strong> clientes, negócios e finanças. Para os dados de um cliente, use Exportar dados na
         ficha dele.
@@ -183,7 +195,7 @@ function WhatIsLeftOut() {
         </p>
       )}
       {hasConversations && (
-        <p>As conversas da Ajuda com IA não vão, porque têm dados de clientes. Leia lá.</p>
+        <p>As conversas da Ajuda com IA não vão, porque têm dados de clientes. {conversationsLink}.</p>
       )}
       <p>O arquivo tem CPF, dados bancários e Pix. Guarde em um lugar seguro.</p>
     </div>

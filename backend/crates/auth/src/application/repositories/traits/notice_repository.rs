@@ -8,6 +8,8 @@ use crate::enterprise::entities::Notice;
 pub struct ClaimedNotice {
     pub notice: Notice,
     pub attempts: i32,
+    /// `false` for an address that is no longer the e-mail of the person.
+    pub signs_in: bool,
 }
 
 #[async_trait]

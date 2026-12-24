@@ -18,7 +18,13 @@ type FormName = "email" | "phone" | "password" | "two-factor" | "own-data";
 
 export type Forms = { open: FormName | null; locked: boolean; show: (name: FormName | null) => void };
 
-export function SecurityPage({ children }: { children?: React.ReactNode }) {
+type Slots = {
+  children?: React.ReactNode;
+  /** "Leia lá", which opens the conversations of the chat for whoever can. */
+  conversationsLink?: React.ReactNode;
+};
+
+export function SecurityPage({ children, conversationsLink = "Leia lá" }: Slots) {
   const [codes, setCodes] = useState<string[] | null>(null);
   const [visit, setVisit] = useState(0);
   useLayoutEffect(() => () => setVisit((current) => current + 1), []);
@@ -26,7 +32,7 @@ export function SecurityPage({ children }: { children?: React.ReactNode }) {
   return (
     <div className="max-w-2xl space-y-6">
       <PageHeader title="Segurança" before={<SettingsBackLink />} />
-      <Cards key={visit} codes={codes} onCodes={setCodes}>
+      <Cards key={visit} codes={codes} onCodes={setCodes} conversationsLink={conversationsLink}>
         {children}
       </Cards>
     </div>
@@ -37,10 +43,10 @@ function Cards({
   codes,
   onCodes,
   children,
-}: {
+  conversationsLink,
+}: Slots & {
   codes: string[] | null;
   onCodes: (codes: string[] | null) => void;
-  children: React.ReactNode;
 }) {
   const [open, show] = useState<FormName | null>(null);
   const sending = useIsMutating({ mutationKey: securityFormKey }) > 0;
@@ -65,7 +71,7 @@ function Cards({
         </Link>
       </Card>
       {children}
-      <OwnDataCard forms={forms} />
+      <OwnDataCard forms={forms} conversationsLink={conversationsLink} />
     </>
   );
 }
