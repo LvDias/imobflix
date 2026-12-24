@@ -150,7 +150,7 @@ pub async fn find(
          AND deal_id IN (SELECT d.id FROM customers.deals d \
          WHERE d.workspace_id = $1 AND d.deleted_at IS NULL AND {sees}) \
          AND contact_id NOT IN (SELECT c.id FROM customers.contacts c \
-         WHERE c.workspace_id = $1 AND c.anonymized_at IS NOT NULL)"
+         WHERE c.workspace_id = $1 AND (c.anonymized_at IS NOT NULL OR c.transferred_at IS NOT NULL))"
     );
     sqlx::query_as::<_, LeadRow>(sqlx::AssertSqlSafe(sql))
         .bind(scope.workspace_id())
