@@ -30,7 +30,7 @@ Marks: **[L]** Luan said it. **[B]** already in the brief. **[R]** our recommend
 | **P1** | Register, list, link to a deal. Individual accounts | the broker stops retyping the property in each deal and finds it by filter | nothing |
 | **P2** | Photos, files and the authorization | a property can be shown and its authorization does not expire unnoticed | P1a for the photos, P1b for the rest |
 | **P3** | Agency: who captured, who sees what, the captor follows the stage, departure | the team works on one stock without exposing the owner | P1, P2, T3, T6 (after its copy, T6c) |
-| **P4** | Rent: funnel, parties and contract record | the same account works with rent | P1 |
+| **P4** | Rent: P4a contract, dates, adjustment and ending; P4b funnel; P4c the month | an adjustment or an end of contract is not forgotten | P1b for P4a; P1c for P4b; Luan for P4c. Files after P2b |
 | **P5** | Captor's own sign-up, and sharing with other accounts | the captor offers a property outside their account | P2, CRECI reading |
 | **P6** | The captor follows the stage in another account | Luan's item 4, across accounts | P5, simplified stages of `referrals` |
 | **P7** | Developments and floor plans (launches) | launches stop being typed text | P2 |
@@ -241,11 +241,34 @@ Both stay behind `PROPERTIES_ENABLED`. Whichever of P1b and P2a comes second mak
 
 ## P4. Rent (proposal, for Luan to correct)
 
-62. A second funnel, editable as the first: Novo, Em contato, Visita, Proposta, Análise cadastral, Contrato, Alugado, Perdido. The current one becomes "Venda", with no change in its stages, cards or order. [R]
-63. The parties are tenant, guarantor and landlord. A deal is of one funnel and does not move to the other.
-64. Dropping on Alugado records the contract: landlord, tenant, start, term, due day, rent, adjustment index, guarantee and management fee. One guarantee per contract: a second one is refused, because the law of tenancy makes it void (Law 8.245/1991, art. 37, sole paragraph). [R, Q5]
+Three parts, in this order [M]. **P4a, the contract and its dates,** is useful alone and moves no money. **P4b, the funnel,** comes after it. **P4c, the month,** waits for Luan (question 11). Before P3, only in individual accounts.
+
+62. **(P4b)** A second funnel, editable as the first: Novo, Em contato, Visita, Proposta, Análise cadastral, Contrato, Alugado, Perdido. The current one becomes "Venda", with no change in its stages, cards or order. [R]
+63. The parties are landlord, tenant and guarantor, all customer records, with their rules. The landlord is an owner of the property. **(P4b)** A deal is of one funnel and does not move to the other.
+64. **The contract** is recorded from the property ("Registrar locação") and, in P4b, also by dropping the card on Alugado. The property becomes Alugado. One contract in force per property. [R, Q5]
+    - **Required:** kind (residencial, comercial or temporada), landlord, tenant, start, rent, due day, and either an end date or "Sem prazo". A temporada has at most 90 days (Law 8.245/1991, art. 48).
+    - **Guarantee:** "Sem garantia" or **one** of those of criterion 7, with an end date of its own, optional. A second one is refused, because the law makes it void (art. 37, sole paragraph).
+    - **Adjustment, optional:** index, only as a name, and **the date of the next adjustment,** a field of its own, since a new agreement may restart the year.
+    - **"Você administra este aluguel?"** is optional and starts at no. With yes: the monthly fee, as an amount or a percentage, with its base (rent only, or rent plus condominium and IPTU), and the day of the transfer. The brokerage of the rental is **another field.** Neither has a suggested number.
+    - Files: contract and inspection report ("vistoria"), read only by whoever has `customer:document`, because they have CPF and RG in them.
+    - Whoever has only `property:read` reads that the property is Alugado and until when: no names of landlord, tenant or guarantor, no fee, no due day and no amount to the owner. The notices of 83 follow the same rule.
 65. The document asks nothing about credit score or income in this delivery: the analysis is a stage and a file, not a new kind of data. [R]
-66. Out: monthly charge, transfer to the landlord, inspection, automatic adjustment and issuing the contract. The system does not move money. [R]
+66. Out of P4a: boleto, receiving and transferring the rent, receipts, tax invoice, fetching the index, automatic adjustment, reminders to the tenant, a form for the inspection and issuing the contract. The system does not move money. [M]
+83. **Notices on Início** [M]: next adjustment and end of the guarantee, from 30 days before; end of the contract, from 60; and, for comercial, one year before the end, that the period in which the tenant may ask for the renewal in court begins and until when it goes (six months before the end; art. 51, § 5), saying that it depends on the conditions of the law **[confirmar]**. No e-mail. A contract that was ended gives none.
+84. **"Reajustar"** [M]: the person types the percentage or the agreed rent, sees before and after, and confirms. Nothing changes alone.
+    - The percentage may be negative, and then the screen asks for one more confirmation. The result is rounded to the cent, half up.
+    - A percentage before one year from the start or from the last adjustment shows a warning, and saving asks for a confirmation **[confirmar]**. An agreed rent is accepted at any time (art. 18).
+    - The next date is proposed one year ahead, and can be changed. The history keeps old and new rent, percentage, date and author. The rent advertised in the property does not change.
+85. **The end date** ends nothing alone. When it passes, the screen asks: "Renovar" (a new end), "Segue sem prazo" or "Encerrar". Until the answer, the contract is in force and the notice stays.
+86. **"Encerrar"** asks for the date and an optional reason. Before the end of a contract with a term, it shows the penalty in proportion to the time left (art. 4), from the penalty agreed, which the person types: penalty × time left ÷ total time, in months of the contract, a part of a month counted in days over 30. It is **a calculation, not a charge,** and the screen says so. The property goes to "Fora do mercado", and the screen offers "Disponível". Ending can be undone by hand only while no other contract was recorded.
+87. **The money of the owner stays out of Financeiro** until it has a place of its own [M]. The contract shows, only to read, the rent, the fee and what goes to the owner. P4a creates no entry and no commission: whoever wants the fee in Financeiro records only the fee.
+88. **Erasing** a party of a contract in force is refused. After it ends, the contract counts for them as a closed deal does: 5 years from the end **[confirmar]**, counted from the last ending when one was undone. It also holds for the guarantor.
+    - When somebody asks for erasure and the end date has passed, the screen asks first for the answer of 85. A contract in force refuses with the reason and the property, never with the name of the other parties.
+    - The 5 years keep only what proves the contract: names, documents, dates, amounts and the signed files. The rest of the record of tenant and guarantor (notes, e-mail, address of today, labels) can be erased at the request of the person **[confirmar]**, above all for the guarantor.
+
+**P4c, not detailed:** for each contract and month, "Recebido" and "Repassado", late rents, receipt and statement, and only the fee going to Financeiro through a review. It shows who owes and what each owner receives, so it needs a security review of its own.
+
+**Tests with numbers:** rent of R$ 2.500,00 with a fee of 10%: R$ 250,00 and R$ 2.250,00 to the owner; with R$ 480,00 of condominium in the base: R$ 298,00; adjustment of 4,82%: R$ 2.620,50; adjustment of -1%: R$ 2.475,00, with one more confirmation; penalty of R$ 7.500,00 in 30 months, leaving after 12: R$ 4.500,00. Also: a start on 29 February and on 31 January; a contract without a term, with no penalty; a second contract in force refused, also at the same instant; a temporada of 91 days refused; the contract and its notices read field by field with only `property:read`; an erasure asked with the end date passed and without an answer; one refused without the name of the other parties; a contract ended, undone and ended again, with the 5 years from the last ending.
 
 ## P5. The captor's own account, and sharing
 
@@ -291,7 +314,7 @@ It is built with the phase of the portals of the brief, never before. It starts 
 
 ## For the legal review [confirmar]
 
-What stays after anonymizing an owner (20); the 5 years for an owner who is not a party of the deal (20); the authorizations given by an anonymized owner and the export of signed files (20, 42); what the agency keeps (59); **keeping the brokerage contract:** the council of brokers has it kept on file for one year after its term (COFECI Resolution 146/82, art. 15, § 2), and erasing the authorization at the request of the owner (20) or after the departure (59) may come before that: which one prevails, and from when the year counts when the authorization has no end. **Until the answer, erasing prevails,** and the confirmation says to keep the signed contract outside Imobflix if the council requires it; releasing the owner's contact (70); the customer followed by a third party (74); whether capturing requires a CRECI (71); título de capitalização as a guarantee (7).
+What stays after anonymizing an owner (20); the 5 years for an owner who is not a party of the deal (20); the authorizations given by an anonymized owner and the export of signed files (20, 42); what the agency keeps (59); **keeping the brokerage contract:** the council of brokers has it kept on file for one year after its term (COFECI Resolution 146/82, art. 15, § 2), and erasing the authorization at the request of the owner (20) or after the departure (59) may come before that: which one prevails, and from when the year counts when the authorization has no end. **Until the answer, erasing prevails,** and the confirmation says to keep the signed contract outside Imobflix if the council requires it; releasing the owner's contact (70); the customer followed by a third party (74); whether capturing requires a CRECI (71); título de capitalização as a guarantee (7); for rent, how long to keep the contract, the inspection and the data of the guarantor (88), adjusting before one year (84), the notice of the commercial renewal (83), and whether a broker who is a person needs anything besides the CRECI to manage rentals. For the accountant: the tax invoice of the management fee, and the yearly Dimob.
 
 ## Out of scope
 
@@ -303,9 +326,11 @@ Publishing itself, on portals and on the site (P8 only says what it needs from t
 2. **In an agency, a property that the broker captured for themselves: do colleagues see it?** *Recommendation:* only if the broker turns it on. The titular always sees it.
 3. **Do colleagues see the owner and the house number of the agency's properties?** *Recommendation:* no; they ask the captor. It protects the owner and avoids going around the captor.
 4. **The broker brought the owner, but the authorization is the agency's, and the broker leaves.** *Recommendation:* the property stays with the agency, which keeps only the owner's name, contact and authorization, and the broker also takes the customer.
-5. **Rent: is recording the contract enough at first,** without the monthly charge and the transfer? *Recommendation:* yes.
+5. **Rent: is recording the contract, with its dates, the adjustment and the ending, enough at first,** without the monthly charge and the transfer? *Recommendation:* yes. **[confirmar]**
 6. **Can someone without a CRECI be a captor?** *Recommendation:* they register and manage, but only share with others after the CRECI is active, until the council answers.
 7. **How much does the captor earn?** *Recommendation:* no standard; each property says the amount or the percentage of the fee.
 8. **A broker without an individual account leaves, and 90 days pass: what happens to the properties that waited?** *Recommendation:* the same as the documents of the customers: photos, files and authorization may be erased, with the same notices, and the erasure starts turned off. **[confirmar]**
 9. **Do you work with a category that is not in the list,** such as galpão or kitnet? *Recommendation:* add only those two, if you do.
 10. **Where do you advertise today, and which portal brings the most contacts?** *Recommendation:* start with ZAP, Viva Real and OLX, which read the same file.
+11. **Rent, the two that decide:** do you manage the rental after it starts, or only find the tenant? And does the rent go through your account, or does the tenant pay the owner directly? *Recommendation:* build P4a now, and P4c only if you manage and the money goes through you. **[confirmar]**
+12. **Rent, details, all [confirmar]:** what you already forgot and lost money with (adjustment, end, guarantee, transfer); how you charge and over which base; which index you use and what you do when it is negative; which guarantees you accept and who keeps the deposit; whether you work as a person or a company; whether you rent commercial or holiday properties. *Recommendation:* no answer holds P4a; they decide the first notice and what P4c needs.
