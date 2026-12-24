@@ -1423,6 +1423,8 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         let code = error.as_database_error().and_then(|error| error.code());
         assert_eq!(code.as_deref(), Some("42501"), "{statement}: {error}");
     }
+    let forget = "UPDATE assistant.model_calls SET user_id = NULL WHERE user_id IS NOT NULL";
+    sqlx::raw_sql(forget).execute(&app).await.unwrap();
     app.close().await;
 }
 

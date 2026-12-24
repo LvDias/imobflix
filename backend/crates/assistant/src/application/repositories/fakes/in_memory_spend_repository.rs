@@ -3,7 +3,7 @@ use std::sync::Mutex;
 
 use async_trait::async_trait;
 use shared_kernel::{UseCaseError, clock};
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 
 use crate::application::repositories::traits::SpendRepository;
 use crate::enterprise::entities::{Ceilings, ModelCall, Reached, Spent, Usage};
@@ -12,6 +12,7 @@ use crate::enterprise::entities::{Ceilings, ModelCall, Reached, Spent, Usage};
 pub struct InMemorySpendRepository {
     pub calls: Mutex<Vec<(ModelCall, Option<i64>)>>,
     pub fails_to_settle: Mutex<bool>,
+    pub logins_kept_from: Mutex<Option<Date>>,
 }
 
 impl InMemorySpendRepository {
@@ -72,6 +73,11 @@ impl SpendRepository for InMemorySpendRepository {
         if let Some((_, settled)) = calls.find(|(other, _)| other.id == call.id) {
             settled.get_or_insert(charged);
         }
+        Ok(())
+    }
+
+    async fn forget_logins(&self, first_kept: Date) -> Result<(), UseCaseError> {
+        *self.logins_kept_from.lock().unwrap() = Some(first_kept);
         Ok(())
     }
 }

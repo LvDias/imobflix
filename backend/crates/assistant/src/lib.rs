@@ -19,6 +19,7 @@ pub use enterprise::entities::{
 };
 pub use infra::anthropic::{Anthropic, MODEL};
 pub use infra::http::{ApiDoc, answer_lines, router};
+pub use infra::jobs::clean_up;
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     let mut migrator = sqlx::migrate!("./migrations");

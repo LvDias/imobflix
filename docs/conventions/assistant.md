@@ -54,7 +54,7 @@ Every send reserves its highest cost in `assistant.model_calls` before it goes o
 - 60,000 stored characters close a conversation to new questions (`conversation_too_long`, 409, because waiting does not help). Two questions at the same time may pass it by a little.
 - What is charged: the real cost when the reply ends; the real input plus the longest answer when it stops halfway and Anthropic had told the input; zero for a 4xx, except 408, and for what never left: a reserve that was not sent, or no connection to Anthropic; the whole reserve otherwise, also when the server dies before settling. Known limit: 5xx and 529 stay charged, so an outage at Anthropic spends the ceilings. **To confirm in the Console with the first real refusal:** that every 4xx is free, which the documentation does not say.
 - `settle` counts once, in the day and month of the reserve. Failing to settle leaves the reserve charged and never loses the answer. A cost above the reserve is an error in the log: the count above is wrong.
-- The row has the login of the person, to add their spend across accounts, and no text. Erasing a conversation keeps it. For how long the login stays is not decided.
+- The row has the login of the person, to add their spend across accounts, and no text. Erasing a conversation keeps it. `assistant::clean_up` takes the login out 12 months after the month closed (`LOGIN_KEPT_MONTHS`), at startup and every 6 hours, also while the server has no chat; the amounts stay. **Whoever builds the deletion of an account must take the login out too, but only after the month turns,** or the ceiling of that person would start again.
 
 ### The answer by lines
 

@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use shared_kernel::UseCaseError;
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 
 use crate::enterprise::entities::{Ceilings, ModelCall, Reached, Usage};
 
@@ -23,4 +23,7 @@ pub trait SpendRepository: Send + Sync {
         usage: Option<Usage>,
         settled_at: OffsetDateTime,
     ) -> Result<(), UseCaseError>;
+
+    /// Takes the login out of the calls of every account before `first_kept`. The amounts stay.
+    async fn forget_logins(&self, first_kept: Date) -> Result<(), UseCaseError>;
 }

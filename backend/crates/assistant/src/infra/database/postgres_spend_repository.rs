@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use shared_kernel::{UseCaseError, clock};
 use sqlx::PgPool;
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 
 use crate::application::repositories::traits::SpendRepository;
 use crate::enterprise::entities::{Ceilings, ModelCall, Reached, Spent, Usage};
@@ -101,13 +101,24 @@ impl SpendRepository for PostgresSpendRepository {
         .await?;
         Ok(())
     }
+
+    async fn forget_logins(&self, first_kept: Date) -> Result<(), UseCaseError> {
+        sqlx::query(
+            "UPDATE assistant.model_calls SET user_id = NULL \
+             WHERE business_day < $1 AND user_id IS NOT NULL",
+        )
+        .bind(first_kept)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
 
-    use time::macros::datetime;
+    use time::macros::{date, datetime};
     use uuid::Uuid;
 
     use super::*;
@@ -277,6 +288,37 @@ mod tests {
         assert_eq!(repository.reserve(&second, &ceilings).await.unwrap(), None);
         let turned = call(account, person, january);
         assert_eq!(repository.reserve(&turned, &ceilings).await.unwrap(), None);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn forgetting_the_logins_of_old_months_keeps_the_amounts(pool: PgPool) {
+        let repository = repository(&pool).await;
+        let person = Uuid::now_v7();
+        let old = call(Uuid::now_v7(), person, datetime!(2027-01-01 02:59 UTC));
+        let kept = call(Uuid::now_v7(), person, datetime!(2027-01-01 03:00 UTC));
+        for call in [&old, &kept] {
+            let reached = repository.reserve(call, &Ceilings::ROOMY).await.unwrap();
+            assert_eq!(reached, None);
+            repository.settle(call, 7, None, NOON).await.unwrap();
+        }
+        for _ in 0..2 {
+            repository
+                .forget_logins(date!(2027 - 01 - 01))
+                .await
+                .unwrap();
+        }
+        let rows: Vec<(Uuid, Option<Uuid>, i64, i64)> = sqlx::query_as(
+            "SELECT workspace_id, user_id, reserved_micros, charged_micros \
+             FROM assistant.model_calls ORDER BY business_day",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let expected = [
+            (old.workspace_id, None, 10, 7),
+            (kept.workspace_id, Some(person), 10, 7),
+        ];
+        assert_eq!(rows, expected);
     }
 
     #[sqlx::test(migrations = false)]

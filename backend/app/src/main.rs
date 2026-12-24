@@ -113,6 +113,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         finance,
         Arc::new(charge_mailer),
     ));
+    tokio::spawn(assistant::clean_up(pool.clone()));
     let router = http::router(pool, auth, customers, assistant);
     axum::serve(
         listener,

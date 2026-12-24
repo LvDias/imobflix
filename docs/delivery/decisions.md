@@ -2,6 +2,13 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-23 — Chat with Claude: how long the spend keeps the login
+
+**Decided by Luan; the legal reading still confirms the period:**
+
+- **The login of the person leaves the record of spend 12 months after the month closes; the amounts stay.** Why: the login is only there for the ceiling of each person across accounts.
+- **It also leaves when the person deletes their account, never before the month turns.** Why: their ceiling would start again. Deleting an account does not exist yet, so this part is not built.
+
 ## 2026-12-23 — Chat with Claude: stored conversations while the server has no chat
 
 **Decided by the Maestro; Luan may revisit:**
