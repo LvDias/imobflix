@@ -12,9 +12,12 @@ use crate::application::usecases::lead_form::update::LeadFormChanges;
 use crate::enterprise::entities::{LeadForm, SITE_FORM_NOTICE, Utm};
 use crate::infra::http::options::{LeadIntentDto, sent};
 
+const UNKNOWN_TEXT: &str =
+    "A pessoa marcou a autorização, mas não sabemos qual texto o site mostrou.";
+
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "consent_text, notice and policy_url are what consent_version showed: a change in any of them makes a new number, always with the notice of today. notice null: the code of that number shows none. is_notice_current is false for it, and for a notice of another day"
+    description = "consent_text, notice, policy_url and policy_name are what consent_version showed: a change in any of the first three makes a new number, always with the notice of today. notice null: the code of that number shows none. is_notice_current is false for it, and for a notice of another day. policy_name is the public name for the link of the policy, null without one; name is internal and never goes to the site"
 )]
 pub struct LeadFormDto {
     id: Uuid,
@@ -29,6 +32,7 @@ pub struct LeadFormDto {
     notice: Option<String>,
     is_notice_current: bool,
     policy_url: Option<String>,
+    policy_name: Option<String>,
     consent_version: i32,
 }
 
@@ -51,6 +55,7 @@ impl From<LeadForm> for LeadFormDto {
             notice: data.notice.clone(),
             is_notice_current: data.notice.as_deref() == Some(SITE_FORM_NOTICE),
             policy_url: data.policy_url.clone(),
+            policy_name: data.policy_name.clone(),
             consent_version: form.consent_version(),
         }
     }
@@ -126,7 +131,7 @@ impl From<CreateLeadFormBody> for RegisterLeadFormRequest {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "Every field but version: omit to keep the saved value. policy_url: null clears it. update_notice: true makes a new consent_version with the notice of today and changes nothing else"
+    description = "Every field but version: omit to keep the saved value. policy_url: null clears it. update_notice: true makes a new consent_version when the notice or the public name is not the one of today, and changes nothing else"
 )]
 pub struct UpdateLeadFormBody {
     pub version: i64,
@@ -245,16 +250,19 @@ impl SiteLeadResponse {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "What the number sent by the site showed. Without text there is no proof: the site sent an unknown number"
+    description = "What the number sent by the site showed. Without consent_version there is no proof: the site sent an unknown number, and note says it in words"
 )]
 pub struct ContactConsentDto {
     #[serde(with = "time::serde::rfc3339")]
     accepted_at: OffsetDateTime,
     page_url: Option<String>,
     form_name: String,
+    consent_version: Option<i32>,
+    note: Option<&'static str>,
     text: Option<String>,
     notice: Option<String>,
     policy_url: Option<String>,
+    policy_name: Option<String>,
 }
 
 impl From<ContactConsent> for ContactConsentDto {
@@ -263,9 +271,12 @@ impl From<ContactConsent> for ContactConsentDto {
             accepted_at: consent.accepted_at,
             page_url: consent.page_url,
             form_name: consent.form_name,
+            consent_version: consent.consent_version,
+            note: consent.consent_version.is_none().then_some(UNKNOWN_TEXT),
             text: consent.text,
             notice: consent.notice,
             policy_url: consent.policy_url,
+            policy_name: consent.policy_name,
         }
     }
 }

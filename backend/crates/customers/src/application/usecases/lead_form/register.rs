@@ -4,6 +4,7 @@ use shared_kernel::{Actor, AuditAction, UseCaseError};
 
 use super::site_addresses;
 use crate::application::audit::lead_form_event;
+use crate::application::ports::MemberDirectory;
 use crate::application::repositories::traits::LeadFormRepository;
 use crate::enterprise::entities::{LeadForm, LeadFormData};
 use crate::enterprise::value_objects::LeadIntent;
@@ -22,12 +23,17 @@ pub struct RegisterLeadFormResponse {
 
 pub struct RegisterLeadFormUseCase {
     lead_form_repository: Arc<dyn LeadFormRepository>,
+    members: Arc<dyn MemberDirectory>,
 }
 
 impl RegisterLeadFormUseCase {
-    pub fn new(lead_form_repository: Arc<dyn LeadFormRepository>) -> Self {
+    pub fn new(
+        lead_form_repository: Arc<dyn LeadFormRepository>,
+        members: Arc<dyn MemberDirectory>,
+    ) -> Self {
         Self {
             lead_form_repository,
+            members,
         }
     }
 
@@ -45,6 +51,7 @@ impl RegisterLeadFormUseCase {
             consent_text: request.consent_text,
             notice: None,
             policy_url: request.policy_url,
+            policy_name: self.members.public_name(actor.workspace_id()).await?,
             is_active: true,
         };
         let form = LeadForm::new(actor.workspace_id(), data)?;
@@ -61,6 +68,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
+    use crate::application::ports::fakes::InMemoryMemberDirectory;
     use crate::application::repositories::fakes::InMemoryLeadFormRepository;
     use crate::enterprise::entities::SITE_FORM_NOTICE;
     use crate::test_support::actor;
@@ -71,14 +79,17 @@ mod tests {
             intent: LeadIntent::Sell,
             sites: vec![site.into()],
             consent_text: "Autorizo o contato.".into(),
-            policy_url: None,
+            policy_url: Some("https://exemplo.com/privacidade".into()),
         }
     }
 
     #[tokio::test]
     async fn an_owner_creates_an_active_form_and_a_broker_does_not() {
         let repository = Arc::new(InMemoryLeadFormRepository::default());
-        let use_case = RegisterLeadFormUseCase::new(repository.clone());
+        let use_case = RegisterLeadFormUseCase::new(
+            repository.clone(),
+            Arc::new(InMemoryMemberDirectory::known_as(Some("Ana Imóveis"))),
+        );
         let workspace_id = Uuid::now_v7();
         let owner = actor(workspace_id, &["workspace:write"]);
 
@@ -90,6 +101,7 @@ mod tests {
 
         assert!(form.data().is_active);
         assert_eq!(form.data().notice.as_deref(), Some(SITE_FORM_NOTICE));
+        assert_eq!(form.data().policy_name.as_deref(), Some("Ana Imóveis"));
         assert_eq!(form.data().sites[0].origin(), "https://exemplo.com");
         let stored = repository.find_by_key(form.key()).await.unwrap();
         assert_eq!(stored, Some(form.clone()));

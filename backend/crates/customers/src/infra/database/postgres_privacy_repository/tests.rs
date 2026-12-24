@@ -76,7 +76,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "lead_form_consents",
-        "created_at form_id notice policy_url text version workspace_id",
+        "created_at form_id notice policy_name policy_url text version workspace_id",
     ),
     (
         "lead_forms",

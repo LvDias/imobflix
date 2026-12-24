@@ -72,6 +72,9 @@ impl ReceiveSiteLeadUseCase {
             ));
         }
         let page_url = site.page(&fields.page_url)?;
+        let consent_version = fields
+            .consent_version
+            .filter(|version| form.had_consent(*version));
         let workspace_id = form.workspace_id();
         let now = clock::now();
         let whatsapp = WhatsApp::parse(&fields.whatsapp)?;
@@ -82,7 +85,10 @@ impl ReceiveSiteLeadUseCase {
                     .map(|email| Email::parse(&email))
                     .transpose()?,
                 source: Some(LeadSource::Site),
-                legal_basis: LegalBasis::Consent,
+                legal_basis: match consent_version {
+                    Some(_) => LegalBasis::Consent,
+                    None => LegalBasis::PreContract,
+                },
                 ..ContactData::named(fields.name, whatsapp.clone(), now)
             },
             now,
@@ -141,9 +147,7 @@ impl ReceiveSiteLeadUseCase {
                     id: submission_id,
                     form_id: form.id(),
                     form_name: form.data().name.clone(),
-                    consent_version: fields
-                        .consent_version
-                        .filter(|version| form.had_consent(*version)),
+                    consent_version,
                     page_url,
                 },
             })
@@ -305,6 +309,36 @@ mod tests {
             );
             assert_eq!((lead.intent, lead.source), (intent, Some(LeadSource::Site)));
             assert_eq!(lead.campaign.as_ref().unwrap().chars().count(), SHORT);
+        }
+    }
+
+    #[tokio::test]
+    async fn without_a_known_text_the_legal_basis_is_not_consent() {
+        for (consent_version, legal_basis) in [
+            (Some(1), LegalBasis::Consent),
+            (Some(2), LegalBasis::PreContract),
+            (Some(0), LegalBasis::PreContract),
+            (None, LegalBasis::PreContract),
+        ] {
+            let setup = setup(LeadIntent::Buy, InMemorySiteLeadRepository::default());
+            let sent = SiteLeadFields {
+                consent_version,
+                ..fields()
+            };
+            setup.send("192.0.2.1", sent.clone()).await.unwrap();
+            let Arrival::NewCard { card, .. } = setup.repository.take_arrivals().remove(0) else {
+                panic!("expected a new card");
+            };
+            let contact = card.contact.unwrap();
+            assert_eq!(contact.data().legal_basis, legal_basis);
+
+            let unticked = SiteLeadFields {
+                submission_id: Uuid::now_v7(),
+                consent: false,
+                ..sent
+            };
+            let refused = setup.send("192.0.2.1", unticked).await.unwrap_err();
+            assert_eq!(refused.body().error.field.as_deref(), Some("consent"));
         }
     }
 

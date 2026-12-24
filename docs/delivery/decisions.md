@@ -7,6 +7,8 @@ Newest first. Each entry: date, decision, who decided, why. Overrides `docs/prod
 Spec: `docs/product/legal-and-own-account.md`, L1. Found in the review:
 
 - **The API and the screen of L1 are published together.** The older screen writes the code of the site without the notice. With only the new API published, each new or reworded form would record that the visitor read a notice that was not on the page, and that proof is never changed.
+- **An unknown text gives the legal basis Procedimentos para contrato,** not Consentimento, because we do not know what the person read. `security-qa` decided. [confirmar] A person who was already a customer keeps the basis they had.
+- **An agency has no public name yet,** so its link says only "Política de privacidade".
 
 ## 2026-12-23 — Properties and the captor
 

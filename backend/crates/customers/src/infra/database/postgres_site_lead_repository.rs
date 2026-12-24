@@ -93,9 +93,11 @@ struct ConsentRow {
     accepted_at: OffsetDateTime,
     page_url: Option<String>,
     form_name: String,
+    consent_version: Option<i32>,
     text: Option<String>,
     notice: Option<String>,
     policy_url: Option<String>,
+    policy_name: Option<String>,
 }
 
 pub(super) async fn consents(
@@ -105,7 +107,8 @@ pub(super) async fn consents(
     page: Option<PageRequest>,
 ) -> Result<Vec<ContactConsent>, UseCaseError> {
     let rows: Vec<ConsentRow> = sqlx::query_as(
-        "SELECT s.accepted_at, s.page_url, f.name AS form_name, t.text, t.notice, t.policy_url \
+        "SELECT s.accepted_at, s.page_url, f.name AS form_name, s.consent_version, t.text, t.notice, \
+         t.policy_url, t.policy_name \
          FROM customers.lead_submissions s \
          JOIN customers.leads l ON l.workspace_id = s.workspace_id AND l.id = s.lead_id \
          JOIN customers.lead_forms f ON f.workspace_id = s.workspace_id AND f.id = s.form_id \
@@ -126,9 +129,11 @@ pub(super) async fn consents(
             accepted_at: row.accepted_at,
             page_url: row.page_url,
             form_name: row.form_name,
+            consent_version: row.consent_version,
             text: row.text,
             notice: row.notice,
             policy_url: row.policy_url,
+            policy_name: row.policy_name,
         })
         .collect())
 }

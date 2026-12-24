@@ -38,12 +38,20 @@ impl Limits for InMemoryLimits {
 #[derive(Default)]
 pub struct InMemoryMemberDirectory {
     members: Vec<(Uuid, Member)>,
+    public_name: Option<String>,
 }
 
 impl InMemoryMemberDirectory {
     pub fn with(mut self, workspace_id: Uuid, member: Member) -> Self {
         self.members.push((workspace_id, member));
         self
+    }
+
+    pub fn known_as(name: Option<&str>) -> Self {
+        Self {
+            public_name: name.map(String::from),
+            ..Self::default()
+        }
     }
 }
 
@@ -56,6 +64,10 @@ impl MemberDirectory for InMemoryMemberDirectory {
             .filter(|(workspace, _)| *workspace == workspace_id)
             .map(|(_, member)| member.clone())
             .collect())
+    }
+
+    async fn public_name(&self, _workspace_id: Uuid) -> Result<Option<String>, UseCaseError> {
+        Ok(self.public_name.clone())
     }
 }
 

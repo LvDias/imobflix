@@ -16,4 +16,6 @@ pub struct Member {
 #[async_trait]
 pub trait MemberDirectory: Send + Sync {
     async fn list(&self, workspace_id: Uuid) -> Result<Vec<Member>, UseCaseError>;
+
+    async fn public_name(&self, workspace_id: Uuid) -> Result<Option<String>, UseCaseError>;
 }

@@ -157,7 +157,7 @@ Sources: `docs/delivery/decisions.md`, which wins over the brief; brief sections
 
 ### Privacy
 
-69. Each contact stores where it came from and its legal basis: Consentimento, for a form; Procedimentos para contrato, by default for a person registered by the user; or Interesse legítimo (A16).
+69. Each contact stores where it came from and its legal basis: Consentimento, for a form whose text is known; Procedimentos para contrato, by default for a person registered by the user, and for a form with an unknown text **[confirmar]**; or Interesse legítimo (A16).
 70. Owner and admin export all the data of one contact as JSON, with a list of its files, each opened as in criterion 57. The export writes an audit record.
 71. Owner and admin anonymize a contact after typing the name to confirm. Name becomes "Pessoa removida"; every other personal field, its lead data, its files and the text of its activities and follow-ups are erased. Deals keep value, dates and stage, but their description, checklist and comments are erased when no other contact is in the deal. It cannot be undone.
 72. A contact in a closed deal cannot be anonymized before 5 years from the close date: 409 returns the close date and the date from which it is allowed (A17). **[confirmar]** the period against Lei 9.613/98 and the COFECI rules before the deploy.

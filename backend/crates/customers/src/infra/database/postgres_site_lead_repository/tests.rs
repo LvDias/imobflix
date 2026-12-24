@@ -220,6 +220,32 @@ async fn only_an_open_deal_of_the_same_intent_is_joined_and_the_person_never_cha
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn a_known_person_keeps_the_legal_basis_they_had(pool: PgPool) {
+    let workspace_id = Uuid::now_v7();
+    let site = Site::new(&pool, workspace_id).await;
+    insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    for legal_basis in ["consent", "pre_contract", "legitimate_interest"] {
+        sqlx::query("UPDATE customers.contacts SET legal_basis = $1")
+            .bind(legal_basis)
+            .execute(&pool)
+            .await
+            .unwrap();
+        for consent_version in [Some(1), None] {
+            let mut lead = site.lead(KNOWN, LeadIntent::Buy);
+            lead.submission.consent_version = consent_version;
+            site.repository.receive(&lead).await.unwrap();
+            let kept: Vec<String> =
+                sqlx::query_scalar("SELECT legal_basis FROM customers.contacts")
+                    .fetch_all(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(kept, [legal_basis]);
+        }
+    }
+    assert_eq!(site.count("lead_submissions").await, 6);
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn several_people_with_the_whatsapp_give_a_marked_card_that_can_be_dismissed_once(
     pool: PgPool,
 ) {

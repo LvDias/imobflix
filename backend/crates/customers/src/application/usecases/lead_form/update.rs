@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use super::site_addresses;
 use crate::application::audit::lead_form_event;
+use crate::application::ports::MemberDirectory;
 use crate::application::repositories::traits::LeadFormRepository;
 use crate::enterprise::entities::{LeadForm, LeadFormData, SITE_FORM_NOTICE};
 use crate::enterprise::value_objects::LeadIntent;
@@ -32,12 +33,17 @@ pub struct UpdateLeadFormResponse {
 
 pub struct UpdateLeadFormUseCase {
     lead_form_repository: Arc<dyn LeadFormRepository>,
+    members: Arc<dyn MemberDirectory>,
 }
 
 impl UpdateLeadFormUseCase {
-    pub fn new(lead_form_repository: Arc<dyn LeadFormRepository>) -> Self {
+    pub fn new(
+        lead_form_repository: Arc<dyn LeadFormRepository>,
+        members: Arc<dyn MemberDirectory>,
+    ) -> Self {
         Self {
             lead_form_repository,
+            members,
         }
     }
 
@@ -58,7 +64,8 @@ impl UpdateLeadFormUseCase {
         }
         let old = before.data().clone();
         let changes = request.changes;
-        let after = before.updated(LeadFormData {
+        let public_name = self.members.public_name(actor.workspace_id()).await?;
+        let data = LeadFormData {
             name: changes.name.unwrap_or(old.name),
             intent: changes.intent.unwrap_or(old.intent),
             sites: match changes.sites {
@@ -71,8 +78,13 @@ impl UpdateLeadFormUseCase {
                 false => old.notice,
             },
             policy_url: changes.policy_url.unwrap_or(old.policy_url),
+            policy_name: match changes.update_notice {
+                true => public_name.clone(),
+                false => old.policy_name,
+            },
             is_active: changes.is_active.unwrap_or(old.is_active),
-        })?;
+        };
+        let after = before.updated(data, public_name)?;
         if before.data() == after.data() {
             return Ok(UpdateLeadFormResponse { data: before });
         }
@@ -90,6 +102,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::application::ports::fakes::InMemoryMemberDirectory;
     use crate::application::repositories::fakes::InMemoryLeadFormRepository;
     use crate::test_support::{actor, lead_form_data};
 
@@ -103,9 +116,12 @@ mod tests {
         let id = Uuid::now_v7();
         let form = LeadForm::restore(id, workspace_id, 1, Uuid::now_v7(), 1, old);
         let owner = actor(workspace_id, &["workspace:write"]);
-        let update = async |form: &LeadForm, changes| {
+        let update = async |form: &LeadForm, name, changes| {
             let repository = InMemoryLeadFormRepository::default().with(form.clone());
-            let use_case = UpdateLeadFormUseCase::new(Arc::new(repository));
+            let use_case = UpdateLeadFormUseCase::new(
+                Arc::new(repository),
+                Arc::new(InMemoryMemberDirectory::known_as(name)),
+            );
             let request = UpdateLeadFormRequest {
                 id,
                 version: form.version(),
@@ -125,23 +141,35 @@ mod tests {
 
         let shown = |form: &LeadForm| {
             let data = form.data().clone();
-            (form.consent_version(), data.notice, data.policy_url)
+            let policy = data.policy_url.map(|url| (url, data.policy_name));
+            (form.consent_version(), data.notice, policy)
         };
         let current = Some(SITE_FORM_NOTICE.to_string());
 
-        let off = LeadFormChanges {
+        let off = || LeadFormChanges {
             is_active: Some(false),
             ..LeadFormChanges::default()
         };
-        assert_eq!(shown(&update(&form, off).await), (1, None, None));
-        let noticed = update(&form, notice()).await;
+        let ana = Some("Ana Imóveis");
+        let with = |name: &str| Some((link.to_string(), Some(name.to_string())));
+
+        assert_eq!(shown(&update(&form, ana, off()).await), (1, None, None));
+        let noticed = update(&form, ana, notice()).await;
         assert_eq!(shown(&noticed), (2, current.clone(), None));
-        assert_eq!(update(&noticed, notice()).await, noticed);
-        let linked = update(&form, policy(Some(link))).await;
-        assert_eq!(shown(&linked), (2, current.clone(), Some(link.into())));
-        let kept = update(&linked, notice()).await;
-        assert_eq!(kept, linked);
-        let unlinked = update(&linked, policy(None)).await;
+        assert_eq!(update(&noticed, ana, notice()).await, noticed);
+        let unnamed = update(&form, None, policy(Some(link))).await;
+        let without_name = Some((link.to_string(), None));
+        assert_eq!(shown(&unnamed), (2, current.clone(), without_name));
+        let linked = update(&form, ana, policy(Some(link))).await;
+        assert_eq!(shown(&linked), (2, current.clone(), with("Ana Imóveis")));
+        assert_eq!(update(&linked, ana, notice()).await, linked);
+
+        let bia = Some("Bia Imóveis");
+        let paused = update(&linked, bia, off()).await;
+        assert_eq!(shown(&paused), shown(&linked));
+        let renamed = update(&linked, bia, notice()).await;
+        assert_eq!(shown(&renamed), (3, current.clone(), with("Bia Imóveis")));
+        let unlinked = update(&linked, ana, policy(None)).await;
         assert_eq!(shown(&unlinked), (3, current, None));
     }
 
@@ -150,7 +178,10 @@ mod tests {
         let workspace_id = Uuid::now_v7();
         let form = LeadForm::new(workspace_id, lead_form_data()).unwrap();
         let repository = Arc::new(InMemoryLeadFormRepository::default().with(form.clone()));
-        let use_case = UpdateLeadFormUseCase::new(repository.clone());
+        let use_case = UpdateLeadFormUseCase::new(
+            repository.clone(),
+            Arc::new(InMemoryMemberDirectory::default()),
+        );
         let update = async |workspace_id, permission, version, changes| {
             let request = UpdateLeadFormRequest {
                 id: form.id(),

@@ -110,6 +110,7 @@ pub fn lead_form_data() -> LeadFormData {
         consent_text: "Autorizo o contato.".into(),
         notice: Some(SITE_FORM_NOTICE.into()),
         policy_url: None,
+        policy_name: None,
         is_active: true,
     }
 }

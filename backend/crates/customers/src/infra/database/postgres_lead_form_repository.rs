@@ -9,7 +9,7 @@ use crate::enterprise::entities::{LeadForm, LeadFormData};
 use crate::enterprise::value_objects::{LeadIntent, SiteAddress};
 
 const SELECT: &str = "SELECT f.id, f.created_at, f.workspace_id, f.version, f.public_key, f.consent_version, f.name, \
-     f.intent, f.sites, f.is_active, c.text AS consent_text, c.notice, c.policy_url \
+     f.intent, f.sites, f.is_active, c.text AS consent_text, c.notice, c.policy_url, c.policy_name \
      FROM customers.lead_forms f \
      JOIN customers.lead_form_consents c ON c.workspace_id = f.workspace_id AND c.form_id = f.id \
      AND c.version = f.consent_version";
@@ -38,6 +38,7 @@ struct LeadFormRow {
     consent_text: String,
     notice: Option<String>,
     policy_url: Option<String>,
+    policy_name: Option<String>,
     #[sqlx(default)]
     has_old_code: bool,
 }
@@ -53,6 +54,7 @@ impl TryFrom<LeadFormRow> for LeadForm {
             consent_text: row.consent_text,
             notice: row.notice,
             policy_url: row.policy_url,
+            policy_name: row.policy_name,
             is_active: row.is_active,
         };
         Ok(LeadForm::restore(
@@ -83,8 +85,8 @@ fn origins(form: &LeadForm) -> Vec<&str> {
 
 async fn insert_consent(conn: &mut PgConnection, form: &LeadForm) -> Result<(), UseCaseError> {
     sqlx::query(
-        "INSERT INTO customers.lead_form_consents (workspace_id, form_id, version, text, notice, policy_url, created_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, now())",
+        "INSERT INTO customers.lead_form_consents (workspace_id, form_id, version, text, notice, policy_url, \
+         policy_name, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, now())",
     )
     .bind(form.workspace_id())
     .bind(form.id())
@@ -92,6 +94,7 @@ async fn insert_consent(conn: &mut PgConnection, form: &LeadForm) -> Result<(), 
     .bind(&form.data().consent_text)
     .bind(&form.data().notice)
     .bind(&form.data().policy_url)
+    .bind(&form.data().policy_name)
     .execute(conn)
     .await?;
     Ok(())
@@ -241,7 +244,7 @@ mod tests {
             is_active: false,
             ..lead_form_data()
         };
-        let after = form.updated(reworded).unwrap();
+        let after = form.updated(reworded, Some("Ana Imóveis".into())).unwrap();
         repository
             .update(&form, &after, &event(&form))
             .await
@@ -265,8 +268,9 @@ mod tests {
         let (own, total) = repository.list(ana, page).await.unwrap();
         assert_eq!((&own[0].form, total), (&rekeyed, 1));
         assert!(!own[0].has_old_code);
-        let shown: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
-            "SELECT text, notice, policy_url FROM customers.lead_form_consents ORDER BY version",
+        type Shown = (String, Option<String>, Option<String>, Option<String>);
+        let shown: Vec<Shown> = sqlx::query_as(
+            "SELECT text, notice, policy_url, policy_name FROM customers.lead_form_consents ORDER BY version",
         )
         .fetch_all(&pool)
         .await
@@ -275,8 +279,13 @@ mod tests {
         assert_eq!(
             shown,
             [
-                ("Autorizo o contato.".into(), new.notice.clone(), None),
-                (new.consent_text, new.notice, new.policy_url)
+                ("Autorizo o contato.".into(), new.notice.clone(), None, None),
+                (
+                    new.consent_text,
+                    new.notice,
+                    new.policy_url,
+                    Some("Ana Imóveis".into())
+                )
             ]
         );
 

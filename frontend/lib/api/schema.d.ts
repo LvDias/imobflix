@@ -3212,13 +3212,17 @@ export interface components {
             website?: string | null;
             zip_code?: string | null;
         };
-        /** @description What the number sent by the site showed. Without text there is no proof: the site sent an unknown number */
+        /** @description What the number sent by the site showed. Without consent_version there is no proof: the site sent an unknown number, and note says it in words */
         ContactConsentDto: {
             /** Format: date-time */
             accepted_at: string;
+            /** Format: int32 */
+            consent_version?: number | null;
             form_name: string;
+            note?: string | null;
             notice?: string | null;
             page_url?: string | null;
+            policy_name?: string | null;
             policy_url?: string | null;
             text?: string | null;
         };
@@ -4068,7 +4072,7 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        /** @description consent_text, notice and policy_url are what consent_version showed: a change in any of them makes a new number, always with the notice of today. notice null: the code of that number shows none. is_notice_current is false for it, and for a notice of another day */
+        /** @description consent_text, notice, policy_url and policy_name are what consent_version showed: a change in any of the first three makes a new number, always with the notice of today. notice null: the code of that number shows none. is_notice_current is false for it, and for a notice of another day. policy_name is the public name for the link of the policy, null without one; name is internal and never goes to the site */
         LeadFormDto: {
             consent_text: string;
             /** Format: int32 */
@@ -4082,6 +4086,7 @@ export interface components {
             key: string;
             name: string;
             notice?: string | null;
+            policy_name?: string | null;
             policy_url?: string | null;
             /**
              * @example [
@@ -5560,7 +5565,7 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        /** @description Every field but version: omit to keep the saved value. policy_url: null clears it. update_notice: true makes a new consent_version with the notice of today and changes nothing else */
+        /** @description Every field but version: omit to keep the saved value. policy_url: null clears it. update_notice: true makes a new consent_version when the notice or the public name is not the one of today, and changes nothing else */
         UpdateLeadFormBody: {
             consent_text?: string | null;
             intent?: components["schemas"]["LeadIntentDto"] | null;

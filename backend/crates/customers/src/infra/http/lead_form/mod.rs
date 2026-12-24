@@ -63,8 +63,14 @@ pub fn router(context: &CustomersContext) -> Router {
     ));
     let state = LeadFormState {
         list: Arc::new(ListLeadFormsUseCase::new(forms.clone())),
-        register: Arc::new(RegisterLeadFormUseCase::new(forms.clone())),
-        update: Arc::new(UpdateLeadFormUseCase::new(forms.clone())),
+        register: Arc::new(RegisterLeadFormUseCase::new(
+            forms.clone(),
+            context.members.clone(),
+        )),
+        update: Arc::new(UpdateLeadFormUseCase::new(
+            forms.clone(),
+            context.members.clone(),
+        )),
         replace_key: Arc::new(ReplaceLeadFormKeyUseCase::new(forms)),
         dismiss_duplicate: Arc::new(DismissDuplicateUseCase::new(leads.clone())),
         list_consents: Arc::new(ListConsentsUseCase::new(leads)),
