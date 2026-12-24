@@ -30,6 +30,16 @@ The chat acts as the signed-in person, in the channel `assistant`. Three locks, 
 - Only records that the person sees are linked, and only from calls that worked. A customer named inside a deal that this person cannot open is covered by the deal.
 - A result goes as data, with its origin, never as something the person said. At most 8 calls for each question; then the model is told to answer with what it has.
 - Question and answer pass through `hide_numbers` before being sent or stored. Results and reasoning live only during one answer.
+- A book lost between the reading and the check ends the answer, and the result does not reach the model.
+
+`Anthropic` is the only client of the model, over `reqwest` and against a server of the test: no test calls the real one.
+
+- It sends each request once. Repeating is a decision of who reserves the spend.
+- The key lives in a header marked as sensitive. The kind of an error goes to the log, never its message, which may repeat what was sent.
+- Instructions and tools never change during an answer, because the model refuses its own reasoning when they do. The date goes as a message.
+- A tool runs only when the stop reason is `tool_use`. A reply without its last event is a failure, not an answer.
+- `MODEL` has no fallback: another model would answer under terms that the accepted text does not describe.
+- `app/src/assistant_chat.rs` joins the loop to the real session and tools. It is compiled only for tests until the route exists.
 
 ## Turning it on
 

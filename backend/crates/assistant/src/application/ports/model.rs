@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use serde_json::Value;
 use shared_kernel::UseCaseError;
+use time::Date;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ToolUse {
@@ -18,6 +19,7 @@ pub struct ToolResult {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Turn {
+    Today(Date),
     Person(String),
     Assistant(String),
     /// The blocks of a reply of this same answer, sent back exactly as they came.

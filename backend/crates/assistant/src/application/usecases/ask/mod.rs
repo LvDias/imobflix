@@ -18,7 +18,7 @@ use crate::application::repositories::traits::{
 };
 use crate::context::AssistantConfig;
 use crate::enterprise::entities::{
-    AssistantStatus, Author, ConversationStatus, LinkedRecord, Message, TEXT_VERSION,
+    AssistantStatus, Author, ConversationStatus, LinkedRecord, Message, RecordKind, TEXT_VERSION,
 };
 
 const CALLS: usize = 8;
@@ -87,6 +87,7 @@ impl AskUseCase {
                 (id, Vec::new())
             }
         };
+        turns.push(Turn::Today(clock::business_date(question.created_at)));
         turns.push(Turn::Person(question.body));
         let answer = self.answer(session, id, turns).await?;
         Ok(AskResponse {
@@ -237,17 +238,23 @@ impl AskUseCase {
             records: &read,
         }
         .into_event(&actor)?;
-        let linked = if answer.has_failed {
+        let seen = if answer.has_failed {
             Vec::new()
         } else {
             self.seen(&actor, &read).await?
         };
+        let is_book = |record: &&LinkedRecord| record.kind == RecordKind::Book;
+        let lost_a_book = !answer.has_failed
+            && read.iter().filter(is_book).count() > seen.iter().filter(is_book).count();
         let linked = self
             .conversation_repository
-            .link(writer, id, &linked, &consulted)
+            .link(writer, id, &seen, &consulted)
             .await?;
         if linked == Stored::Erased {
             return Err(UseCaseError::NotFound("conversation"));
+        }
+        if lost_a_book {
+            return Err(closed());
         }
         let mut content = json!({ "origin": ORIGIN, "data": answer.content });
         if is_last {
@@ -261,7 +268,8 @@ impl AskUseCase {
     }
 
     /// A deal names people whose record this person may not open. The deal answers for them:
-    /// linking them would close the conversation at once.
+    /// linking them would close the conversation at once. A book has nobody to answer for it, so
+    /// losing one ends the answer.
     async fn seen(
         &self,
         actor: &Actor,

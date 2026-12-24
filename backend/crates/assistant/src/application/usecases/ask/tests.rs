@@ -221,8 +221,8 @@ async fn it_reads_answers_and_stores_only_the_texts_without_documents() {
     assert!(linked[0].read_at <= scene.tools.called_at.lock().unwrap()[0]);
 
     let (turns, _) = scene.model.asked.lock().unwrap()[1].clone();
-    assert_eq!(turns[1], Turn::Reply(uses(&[]).blocks));
-    let Turn::Results(results) = &turns[2] else {
+    assert_eq!(turns[2], Turn::Reply(uses(&[]).blocks));
+    let Turn::Results(results) = &turns[3] else {
         panic!("{turns:?}");
     };
     let content: Value = serde_json::from_str(&results[0].content).unwrap();
@@ -238,6 +238,7 @@ async fn it_reads_answers_and_stores_only_the_texts_without_documents() {
     let expected = [
         Turn::Person(texts[0].into()),
         Turn::Assistant(texts[1].into()),
+        Turn::Today(clock::business_date(clock::now())),
         Turn::Person("E agora?".into()),
     ];
     assert_eq!(turns, expected);
@@ -281,12 +282,29 @@ async fn a_failed_call_or_a_customer_that_is_not_seen_is_audited_and_not_linked(
         let ids = &consulted[0].payload["changes"]["contacts"];
         assert_eq!(ids, &json!([hidden]));
         let (turns, _) = scene.model.asked.lock().unwrap()[1].clone();
-        let Turn::Results(results) = &turns[2] else {
+        let Turn::Results(results) = &turns[3] else {
             panic!("{turns:?}");
         };
         let errors: Vec<_> = results.iter().map(|result| result.is_error).collect();
         assert_eq!(errors, [has_failed, true]);
     }
+}
+
+#[tokio::test]
+async fn a_book_lost_while_it_was_read_ends_the_answer() {
+    let (book, contact) = (Uuid::now_v7(), Uuid::now_v7());
+    let tools = Tools {
+        records: vec![(RecordKind::Book, book), (RecordKind::Contact, contact)],
+        ..Default::default()
+    };
+    let replies = vec![uses(&["read_contact"]), says("Não pode sair")];
+    let scene = scene(tools, &[(contact, ConversationStatus::Open)], replies);
+    let ended = scene.ask(None, "Quanto entrou?").await;
+    assert!(matches!(ended, Err(UseCaseError::Conflict(_))));
+    assert_eq!(scene.sent(), 1);
+    assert_eq!(scene.conversations.consulted.lock().unwrap().len(), 1);
+    let linked = scene.only_conversation().await.records;
+    assert_eq!((linked.len(), linked[0].id), (1, contact));
 }
 
 #[tokio::test]

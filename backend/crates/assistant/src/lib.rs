@@ -15,6 +15,7 @@ pub use context::{AssistantConfig, AssistantContext, Workspaces, are_personal_bo
 pub use enterprise::entities::{
     Author, Conversation, ConversationStatus, LinkedRecord, Message, RecordKind,
 };
+pub use infra::anthropic::{Anthropic, MODEL};
 pub use infra::http::{ApiDoc, router};
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
