@@ -179,6 +179,9 @@ test("codes are never given twice, not even at the same moment or after a remova
   expect(await search(context)).toHaveLength(6);
   const number = ({ code }: Item) => Number(code.replace("IM-", ""));
   expect([number(first), number(await register(context))]).toEqual([number(next) + 1, number(next) + 2]);
+
+  expect(await remove(context, first.id)).toBe(204);
+  expect((await call(context, "POST", "/properties", twice)).status).toBe(404);
 });
 
 const living = ["private_area", "total_area", "bedrooms", "suites", "bathrooms", "built_in", "furnished"];
@@ -308,11 +311,11 @@ test("the list finds by each filter, in the order asked, and never mixes price a
   const goiania = { state: "GO", city: "Goiânia" };
   const saoPaulo = { state: "SP", city: "São Paulo" };
   const made: [name: string, data: object][] = [
-    ["flat", { sale_price_cents: 50_000_000, private_area: "80", bedrooms: 3, condominium_name: "Residencial Água Clara", street: "Rua Escondida", private_notes: "Chave na portaria" }],
+    ["flat", { sale_price_cents: 50_000_000, private_area: "80", total_area: "400", bedrooms: 3, condominium_name: "Residencial Água Clara", street: "Rua Escondida", private_notes: "Chave na portaria" }],
     ["house", { ...goiania, district: "Jardim América", category: "house", purpose: "sale_and_rent", sale_price_cents: 30_000_000, rent_cents: 200_000, private_area: "120", bedrooms: 2 }],
     ["farm", { state: "GO", city: "Anápolis", district: "Zona Rural", category: "farm", sale_price_cents: 100_000_000, total_area: "2" }],
     ["lot", { category: "lot", total_area: "300" }],
-    ["office", { ...saoPaulo, district: "Centro", category: "office", purpose: "rent", rent_cents: 190_000, condominium_fee_cents: 90_000, private_area: "40", rooms: 2 }],
+    ["office", { state: "SP", city: "Goiânia", district: "Centro", category: "office", purpose: "rent", rent_cents: 190_000, condominium_fee_cents: 90_000, private_area: "40", rooms: 2 }],
     ["studio", { ...saoPaulo, category: "studio", sale_price_cents: 20_000_000 }],
   ];
   const names = new Map<string, string>();
@@ -382,7 +385,8 @@ test("the list finds by each filter, in the order asked, and never mixes price a
   expect(await get(context, "/properties/places")).toEqual([
     { state: "GO", city: "Anápolis", districts: ["Zona Rural"] },
     { ...goiania, districts: ["Jardim América", "Setor Bueno"] },
-    { ...saoPaulo, districts: ["Centro", "Setor Bueno"] },
+    { state: "SP", city: "Goiânia", districts: ["Centro"] },
+    { ...saoPaulo, districts: ["Setor Bueno"] },
   ]);
 });
 
@@ -401,6 +405,7 @@ test("a repeated address is told with block and unit, never blocks saving, and s
     // Compared only when both have them.
     [{ block: undefined, unit: undefined }, true],
     [{ complement: "Torre Norte" }, false],
+    [{ complement: undefined }, false],
     [{ number: "11" }, false],
     [{ zip_code: "74000001" }, false],
     [{ zip_code: undefined }, false],
@@ -410,6 +415,10 @@ test("a repeated address is told with block and unit, never blocks saving, and s
   for (const [change, repeated] of cases) {
     expect(await told({ ...address, ...change }), JSON.stringify(change)).toEqual(repeated ? [known.id] : []);
   }
+
+  const { id: plain } = await register(context, { zip_code: "74000000", number: "20" });
+  expect(await told({ zip_code: "74000000", number: "20" })).toEqual([plain]);
+  expect(await told({ zip_code: "74000000", number: "20", complement: "Torre Sul" })).toEqual([]);
 
   const second = await register(context, address);
   expect((await told(address)).toSorted()).toEqual([known.id, second.id].toSorted());
@@ -454,8 +463,10 @@ test("each role does what it may, and another account finds nothing", async ({ c
   await expectAll(fabio, routes(ofAna.id), 403, "forbidden");
   await expectAll(await newContext(), routes(ofAna.id), 401, "unauthorized");
 
+  const owned = new Map<BrowserContext, string>();
   for (const member of [bruno, bia]) {
     const own = await register(member);
+    owned.set(member, own.id);
     await edit(member, ofAna.id, { bedrooms: 2 });
     expect([(await read(member, ofAna.id)).can_manage, (await read(member, own.id)).can_manage]).toEqual([false, true]);
     expect(await remove(member, ofAna.id)).toBe(403);
@@ -466,13 +477,17 @@ test("each role does what it may, and another account finds nothing", async ({ c
   }
   expect(await remove(davi, ofAna.id)).toBe(204);
   expect(await get(davi, "/properties/removed")).toHaveLength(3);
-  for (const member of [bruno, bia]) {
-    expect((await get<Item[]>(member, "/properties/removed")).map(({ id }) => id)).not.toContain(ofAna.id);
+  for (const [member, own] of owned) {
+    expect((await get<Item[]>(member, "/properties/removed")).map(({ id }) => id)).toEqual([own]);
     expect((await call(member, "POST", `/properties/${ofAna.id}/restoration`)).status).toBe(404);
   }
+  // While it is removed: restoring one that is not gives 404 to anybody.
+  await signUpOwner(other, "Olga");
+  expect((await call(other, "POST", `/properties/${ofAna.id}/restoration`)).status).toBe(404);
+  expect(await get(other, "/properties/removed")).toEqual([]);
+  expect((await get<Item[]>(context, "/properties/removed")).map(({ id }) => id)).toContain(ofAna.id);
   expect((await call(davi, "POST", `/properties/${ofAna.id}/restoration`)).status).toBe(200);
 
-  await signUpOwner(other, "Olga");
   const before = await read(context, ofAna.id);
   await expectAll(other, ofOne(ofAna.id), 404, "not_found");
   for (const path of ["/properties?status=all", "/properties/places", "/properties/removed"]) expect(await get(other, path), path).toEqual([]);
