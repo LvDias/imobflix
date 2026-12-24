@@ -351,9 +351,10 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
     }
 }
 
-const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 15] = [
+const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 16] = [
     "/api/terms",
     "/api/me/terms-acceptances",
+    "/api/me/terms-notices",
     "/api/health",
     "/api/me/security-events",
     "/api/me/rule-acceptances",
@@ -1388,6 +1389,8 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "DELETE FROM auth.rule_acceptances",
         "UPDATE auth.terms_acceptances SET accepted_at = now()",
         "DELETE FROM auth.terms_acceptances",
+        "DELETE FROM auth.terms_notices",
+        "UPDATE auth.terms_emails SET version = 'x'",
         "TRUNCATE audit.records",
         "DELETE FROM kernel.outbox",
         "DELETE FROM finance.entries",

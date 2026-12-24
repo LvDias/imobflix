@@ -1,4 +1,6 @@
 pub mod accept;
+pub mod announce;
+pub mod dismiss_notice;
 pub mod list_accepted;
 
 use std::sync::Arc;
@@ -7,7 +9,7 @@ use shared_kernel::{UseCaseError, clock};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::TermsRepository;
-use crate::enterprise::entities::{PendingTerms, TermsSchedule};
+use crate::enterprise::entities::{PendingTerms, TermsNotice, TermsSchedule};
 
 #[derive(Clone)]
 pub struct TermsCheck {
@@ -23,6 +25,16 @@ impl TermsCheck {
         let accepted = self.terms_repository.accepted_versions(user_id).await?;
         let today = clock::business_date(clock::now());
         Ok(self.schedule.pending(&accepted, today))
+    }
+
+    pub async fn unseen_notice(&self, user_id: Uuid) -> Result<Option<TermsNotice>, UseCaseError> {
+        let today = clock::business_date(clock::now());
+        if self.schedule.notices(today).next().is_none() {
+            return Ok(None);
+        }
+        let mut known = self.terms_repository.accepted_versions(user_id).await?;
+        known.extend(self.terms_repository.seen_notices(user_id).await?);
+        Ok(self.schedule.unseen_notice(&known, today))
     }
 
     pub async fn is_outdated(&self, user_id: Uuid) -> Result<bool, UseCaseError> {

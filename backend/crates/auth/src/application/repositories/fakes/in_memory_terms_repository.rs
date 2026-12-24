@@ -11,6 +11,7 @@ use crate::enterprise::entities::TermsAcceptance;
 #[derive(Default)]
 pub struct InMemoryTermsRepository {
     accepted: Mutex<Vec<(Uuid, TermsAcceptance)>>,
+    seen: Mutex<Vec<(Uuid, String)>>,
 }
 
 impl InMemoryTermsRepository {
@@ -45,6 +46,23 @@ impl TermsRepository for InMemoryTermsRepository {
         let mut accepted = self.accepted.lock().unwrap();
         accepted.push((user_id, acceptance.clone()));
         Ok(acceptance)
+    }
+
+    async fn seen_notices(&self, user_id: Uuid) -> Result<Vec<String>, UseCaseError> {
+        let seen = self.seen.lock().unwrap();
+        let own = seen.iter().filter(|(owner, _)| *owner == user_id);
+        Ok(own.map(|(_, version)| version.clone()).collect())
+    }
+
+    async fn record_seen_notice(
+        &self,
+        user_id: Uuid,
+        version: &str,
+        _now: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        let mut seen = self.seen.lock().unwrap();
+        seen.push((user_id, version.to_string()));
+        Ok(())
     }
 
     async fn list(

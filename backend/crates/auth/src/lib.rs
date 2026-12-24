@@ -19,7 +19,7 @@ pub use infra::gateways::{
 };
 pub use infra::http::client_ip::resolve_client_ip;
 pub use infra::http::{ApiDoc, TermsOutdated, protect, router};
-pub use infra::jobs::{clean_up, send_notices};
+pub use infra::jobs::{announce_terms, clean_up, send_notices};
 pub use ipnet::IpNet;
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {

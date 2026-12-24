@@ -13282,7 +13282,7 @@
         "operationId": "getCurrentUser",
         "responses": {
           "200": {
-            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out",
+            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
             "content": {
               "application/json": {
                 "schema": {
@@ -13547,6 +13547,59 @@
           },
           "422": {
             "description": "Not accepted (accepted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/terms-notices": {
+      "post": {
+        "tags": [
+          "terms"
+        ],
+        "operationId": "dismissTermsNotice",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissTermsNoticeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The caller saw the notice of that version, which accepts nothing. Repeating it changes nothing"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the same origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not a version in force that only tells (refused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -20072,6 +20125,16 @@
           "phone": {
             "type": "string"
           },
+          "terms_notice": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TermsNoticeDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "workspace": {
             "oneOf": [
               {
@@ -20571,6 +20634,14 @@
             "type": "string"
           },
           "current_password": {
+            "type": "string"
+          }
+        }
+      },
+      "DismissTermsNoticeBody": {
+        "type": "object",
+        "properties": {
+          "version": {
             "type": "string"
           }
         }
@@ -26785,6 +26856,23 @@
           "version": {
             "type": "string",
             "example": "0.1"
+          }
+        }
+      },
+      "TermsNoticeDto": {
+        "type": "object",
+        "description": "A version of the terms in force since effective_on that asks for nothing: shown until the person dismisses it",
+        "required": [
+          "version",
+          "effective_on"
+        ],
+        "properties": {
+          "effective_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "version": {
+            "type": "string"
           }
         }
       },

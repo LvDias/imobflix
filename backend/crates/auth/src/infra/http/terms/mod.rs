@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{Query, State};
-use axum::routing::get;
+use axum::http::StatusCode;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use shared_kernel::{ErrorBody, PageMeta, PageRequest, SignedInUser, UseCaseError, clock};
@@ -10,6 +11,9 @@ use time::OffsetDateTime;
 use utoipa::{IntoParams, OpenApi, ToSchema};
 
 use crate::application::usecases::terms::accept::{AcceptTermsRequest, AcceptTermsUseCase};
+use crate::application::usecases::terms::dismiss_notice::{
+    DismissTermsNoticeRequest, DismissTermsNoticeUseCase,
+};
 use crate::application::usecases::terms::list_accepted::{
     ListAcceptedTermsRequest, ListAcceptedTermsUseCase,
 };
@@ -17,7 +21,7 @@ use crate::context::AuthContext;
 use crate::enterprise::entities::{TermsAcceptance, TermsSchedule};
 
 #[derive(OpenApi)]
-#[openapi(paths(get_terms, accept_terms, list_accepted_terms))]
+#[openapi(paths(get_terms, accept_terms, list_accepted_terms, dismiss_terms_notice))]
 pub struct ApiDoc;
 
 #[derive(Clone)]
@@ -25,6 +29,7 @@ struct TermsState {
     schedule: TermsSchedule,
     accept: Arc<AcceptTermsUseCase>,
     list_accepted: Arc<ListAcceptedTermsUseCase>,
+    dismiss_notice: Arc<DismissTermsNoticeUseCase>,
 }
 
 pub fn router(context: &AuthContext) -> Router {
@@ -32,6 +37,10 @@ pub fn router(context: &AuthContext) -> Router {
     let state = TermsState {
         schedule: check.schedule.clone(),
         accept: Arc::new(AcceptTermsUseCase {
+            schedule: check.schedule.clone(),
+            terms_repository: check.terms_repository.clone(),
+        }),
+        dismiss_notice: Arc::new(DismissTermsNoticeUseCase {
             schedule: check.schedule,
             terms_repository: check.terms_repository.clone(),
         }),
@@ -45,6 +54,7 @@ pub fn router(context: &AuthContext) -> Router {
             "/me/terms-acceptances",
             get(list_accepted_terms).post(accept_terms),
         )
+        .route("/me/terms-notices", post(dismiss_terms_notice))
         .with_state(state)
 }
 
@@ -65,6 +75,12 @@ struct AcceptTermsBody {
     version: String,
     #[serde(default)]
     accepted: bool,
+}
+
+#[derive(Deserialize, ToSchema)]
+struct DismissTermsNoticeBody {
+    #[serde(default)]
+    version: String,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -176,4 +192,30 @@ async fn list_accepted_terms(
         data: response.data.into_iter().map(Into::into).collect(),
         meta: response.meta,
     }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/me/terms-notices",
+    tag = "terms",
+    operation_id = "dismissTermsNotice",
+    request_body = DismissTermsNoticeBody,
+    responses(
+        (status = 204, description = "The caller saw the notice of that version, which accepts nothing. Repeating it changes nothing"),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Not from the same origin", body = ErrorBody),
+        (status = 409, description = "Not a version in force that only tells (refused)", body = ErrorBody),
+    )
+)]
+async fn dismiss_terms_notice(
+    State(state): State<TermsState>,
+    user: SignedInUser,
+    body: Result<Json<DismissTermsNoticeBody>, JsonRejection>,
+) -> Result<StatusCode, UseCaseError> {
+    let Json(body) = body?;
+    let request = DismissTermsNoticeRequest {
+        version: body.version,
+    };
+    state.dismiss_notice.handle(user, request).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

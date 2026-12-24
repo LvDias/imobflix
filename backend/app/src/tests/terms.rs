@@ -3,6 +3,7 @@ use super::*;
 use crate::terms_routes;
 
 const ACCEPTANCES: &str = "/api/me/terms-acceptances";
+const NOTICES: &str = "/api/me/terms-notices";
 const IN_FORCE: &str = "1.0@2026-01-01";
 const ANNOUNCED: &str = "1.0@2999-01-01";
 
@@ -164,6 +165,38 @@ async fn an_announced_version_can_be_accepted_early_and_stops_nobody(pool: PgPoo
     );
     let (_, me) = get_as(&router, &session, "/api/me").await;
     assert!(me["data"].get("pending_terms").is_none());
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_version_that_only_tells_stops_nobody_and_shows_until_dismissed(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router_asking_for(&app, "1.0@2026-01-01:notice");
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "assistant").await;
+    let ana_session = ana.sign_in(&router).await;
+    let bia_session = bia.sign_in(&router).await;
+    let shown = json!({ "version": "1.0", "effective_on": "2026-01-01" });
+
+    let (_, me) = get_as(&router, &ana_session, "/api/me").await;
+    assert_eq!(me["data"]["terms_notice"], shown);
+    assert!(me["data"].get("pending_terms").is_none());
+    assert_eq!(get_as(&router, &ana_session, "/api/contacts").await.0, 200);
+
+    let dismiss = async |version: &str| {
+        let body = json!({ "version": version });
+        call(&router, &ana_session, "POST", NOTICES, body).await.0
+    };
+    assert_eq!(dismiss("0.1").await, 409);
+    for _ in 0..2 {
+        assert_eq!(dismiss("1.0").await, 204);
+    }
+    let (_, me) = get_as(&router, &ana_session, "/api/me").await;
+    assert!(me["data"].get("terms_notice").is_none());
+    let (_, accepted) = get_as(&router, &ana_session, ACCEPTANCES).await;
+    assert_eq!(accepted["meta"]["total"], 0);
+    let (_, me) = get_as(&router, &bia_session, "/api/me").await;
+    assert_eq!(me["data"]["terms_notice"], shown);
+    app.close().await;
 }
 
 #[sqlx::test(migrations = false)]

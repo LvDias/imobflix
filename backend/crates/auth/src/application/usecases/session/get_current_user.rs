@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{Membership, MembershipRepository, UserRepository};
 use crate::application::usecases::terms::TermsCheck;
-use crate::enterprise::entities::{Member, PendingTerms, User};
+use crate::enterprise::entities::{Member, PendingTerms, TermsNotice, User};
 
 pub struct GetCurrentUserRequest {
     pub active_workspace_id: Option<Uuid>,
@@ -16,6 +16,7 @@ pub struct GetCurrentUserResponse {
     pub active: Option<Member>,
     pub memberships: Vec<Membership>,
     pub pending_terms: Option<PendingTerms>,
+    pub terms_notice: Option<TermsNotice>,
 }
 
 pub struct GetCurrentUserUseCase {
@@ -57,8 +58,13 @@ impl GetCurrentUserUseCase {
                 active: None,
                 memberships: Vec::new(),
                 pending_terms,
+                terms_notice: None,
             });
         }
+        let terms_notice = match &pending_terms {
+            Some(_) => None,
+            None => self.terms.unseen_notice(user.user_id).await?,
+        };
         let memberships = self.membership_repository.list(user.user_id).await?;
         let active = memberships
             .iter()
@@ -70,6 +76,7 @@ impl GetCurrentUserUseCase {
             active,
             memberships,
             pending_terms,
+            terms_notice,
         })
     }
 }

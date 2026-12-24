@@ -1927,6 +1927,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/terms-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["dismissTermsNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members": {
         parameters: {
             query?: never;
@@ -3491,6 +3507,7 @@ export interface components {
             name: string;
             pending_terms?: components["schemas"]["PendingTermsDto"] | null;
             phone: string;
+            terms_notice?: components["schemas"]["TermsNoticeDto"] | null;
             workspace?: components["schemas"]["CurrentUserWorkspaceDto"] | null;
             workspaces?: components["schemas"]["OwnWorkspaceDto"][];
         };
@@ -3614,6 +3631,9 @@ export interface components {
         DisableTwoFactorBody: {
             code?: string;
             current_password?: string;
+        };
+        DismissTermsNoticeBody: {
+            version?: string;
         };
         /** @enum {string} */
         DocumentKindDto: "identity" | "cpf" | "proof_of_address" | "proof_of_income" | "marital_status" | "contract" | "other";
@@ -5278,6 +5298,12 @@ export interface components {
         };
         TermsDto: {
             /** @example 0.1 */
+            version: string;
+        };
+        /** @description A version of the terms in force since effective_on that asks for nothing: shown until the person dismisses it */
+        TermsNoticeDto: {
+            /** Format: date */
+            effective_on: string;
             version: string;
         };
         TermsResponse: {
@@ -15572,7 +15598,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -15766,6 +15792,55 @@ export interface operations {
             };
             /** @description Not accepted (accepted) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    dismissTermsNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissTermsNoticeBody"];
+            };
+        };
+        responses: {
+            /** @description The caller saw the notice of that version, which accepts nothing. Repeating it changes nothing */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not from the same origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a version in force that only tells (refused) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

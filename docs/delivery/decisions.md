@@ -14,7 +14,8 @@ Taken by the developer of the task; reversible:
 
 - **A version starts at midnight in São Paulo.** It can be accepted from the announcement, and accepting the last one covers the earlier ones.
 - **Withdrawing the marketing consent stays open; granting it does not.**
-- **Not built yet:** the e-mail that announces a version, and the kind of version that only tells. Until then, `TERMS_VERSIONS` holds only versions that ask for acceptance.
+- **A version that only tells is marked in the configuration** (`1.1@2027-06-01:notice`). Its notice shows from its date until the person dismisses it, on any device, and only while there is nothing to accept. Dismissing accepts nothing and is kept apart from the acceptances. It has no e-mail.
+- **The e-mail goes only for a version that asks for acceptance and has not started,** once to each person with a confirmed e-mail and phone who did not accept it or a later one. One a second, and a refused one is tried again every hour until the date. A version configured on or after its date sends none.
 
 ## 2026-12-23 — Properties and the captor
 

@@ -69,6 +69,33 @@ impl TermsRepository for PostgresTermsRepository {
         Ok(row.into())
     }
 
+    async fn seen_notices(&self, user_id: Uuid) -> Result<Vec<String>, UseCaseError> {
+        Ok(
+            sqlx::query_scalar("SELECT version FROM auth.terms_notices WHERE user_id = $1")
+                .bind(user_id)
+                .fetch_all(&self.pool)
+                .await?,
+        )
+    }
+
+    async fn record_seen_notice(
+        &self,
+        user_id: Uuid,
+        version: &str,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        sqlx::query(
+            "INSERT INTO auth.terms_notices (user_id, version, seen_at) VALUES ($1, $2, $3) \
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(user_id)
+        .bind(version)
+        .bind(now)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     async fn list(
         &self,
         user_id: Uuid,
@@ -123,5 +150,19 @@ mod tests {
         assert_eq!(repository.accepted_versions(ana).await.unwrap().len(), 2);
         assert!(repository.accepted_versions(bia).await.unwrap().is_empty());
         assert_eq!(repository.list(bia, page).await.unwrap().1, 0);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_notice_is_seen_once_and_only_by_that_person(pool: PgPool) {
+        let repository = PostgresTermsRepository::new(pool.clone());
+        let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
+        let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
+        for _ in 0..2 {
+            let seen = repository.record_seen_notice(ana, "1.0", clock::now());
+            seen.await.unwrap();
+        }
+        assert_eq!(repository.seen_notices(ana).await.unwrap(), ["1.0"]);
+        assert!(repository.seen_notices(bia).await.unwrap().is_empty());
+        assert!(repository.accepted_versions(ana).await.unwrap().is_empty());
     }
 }

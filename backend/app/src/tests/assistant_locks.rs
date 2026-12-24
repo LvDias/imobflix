@@ -9,7 +9,7 @@ use crate::channel_routes;
 
 const READS_SENT_AS_WRITES: [&str; 2] =
     ["POST /api/contacts/matches", "POST /api/contacts/searches"];
-const ONLY_THE_ROUTE_LOCK: [&str; 15] = [
+const ONLY_THE_ROUTE_LOCK: [&str; 16] = [
     "PUT /api/active-workspace",
     "PUT /api/contact-changes/email",
     "PUT /api/contact-changes/phone",
@@ -17,6 +17,7 @@ const ONLY_THE_ROUTE_LOCK: [&str; 15] = [
     "POST /api/contact-changes/{channel}/confirm",
     "PUT /api/marketing-consent",
     "POST /api/me/terms-acceptances",
+    "POST /api/me/terms-notices",
     "POST /api/opened-invitation/accept",
     "PUT /api/password",
     "DELETE /api/sessions",

@@ -30,7 +30,7 @@ use crate::application::usecases::session::switch_workspace::{
     SwitchWorkspaceRequest, SwitchWorkspaceUseCase,
 };
 use crate::context::AuthContext;
-use crate::enterprise::entities::{Member, PendingTerms, Session};
+use crate::enterprise::entities::{Member, PendingTerms, Session, TermsNotice};
 use crate::infra::crypto::AccessTokenKeys;
 use crate::infra::database::{
     PostgresMembershipRepository, PostgresSessionRepository, PostgresTwoFactorRepository,
@@ -191,6 +191,25 @@ impl From<PendingTerms> for PendingTermsDto {
 }
 
 #[derive(Serialize, ToSchema)]
+#[schema(
+    description = "A version of the terms in force since effective_on that asks for nothing: shown until the person dismisses it"
+)]
+struct TermsNoticeDto {
+    version: String,
+    #[schema(format = Date)]
+    effective_on: String,
+}
+
+impl From<TermsNotice> for TermsNoticeDto {
+    fn from(notice: TermsNotice) -> Self {
+        Self {
+            version: notice.version,
+            effective_on: notice.effective_on.to_string(),
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
 struct CurrentUserDto {
     id: Uuid,
     name: String,
@@ -202,6 +221,8 @@ struct CurrentUserDto {
     workspaces: Vec<OwnWorkspaceDto>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pending_terms: Option<PendingTermsDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    terms_notice: Option<TermsNoticeDto>,
 }
 
 impl CurrentUserDto {
@@ -225,6 +246,7 @@ impl CurrentUserDto {
                 })
                 .collect(),
             pending_terms: response.pending_terms.map(Into::into),
+            terms_notice: response.terms_notice.map(Into::into),
         }
     }
 }
@@ -417,7 +439,7 @@ async fn sign_out(
     tag = "session",
     operation_id = "getCurrentUser",
     responses(
-        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out", body = CurrentUserResponseBody),
+        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms", body = CurrentUserResponseBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
     )
 )]
