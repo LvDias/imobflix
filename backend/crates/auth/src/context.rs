@@ -152,6 +152,7 @@ impl AuthContext {
             whatsapp_gateway: self.whatsapp_gateway.clone(),
             limits: self.config.limits.clone(),
             budget: self.config.phone_code_budget.clone(),
+            web_url: self.config.web_url.clone(),
         }
     }
 

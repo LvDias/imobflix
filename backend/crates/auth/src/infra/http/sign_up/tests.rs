@@ -255,6 +255,9 @@ async fn an_email_with_a_login_behaves_exactly_like_a_new_one(pool: PgPool) {
         let cookie = cookie_of(&replies[0]);
         let message = api.email.sent().pop().unwrap();
         assert_eq!(message.text.contains("já tem cadastro"), has_login);
+        for link in ["/entrar\n", "/recuperar-senha\n"] {
+            assert_eq!(message.text.contains(link), has_login);
+        }
         assert_eq!(message.to, email);
 
         let typed = if has_login {

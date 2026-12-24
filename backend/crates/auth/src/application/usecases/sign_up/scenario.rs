@@ -97,6 +97,7 @@ impl Scenario {
             whatsapp_gateway: whatsapp.clone(),
             limits: AuthLimits::default(),
             budget: PhoneCodeBudget::default(),
+            web_url: "https://imobflix.example".into(),
         };
         adjust(&mut delivery);
         Self {

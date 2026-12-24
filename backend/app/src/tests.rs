@@ -521,7 +521,7 @@ async fn the_charge_email_of_each_account_names_and_links_only_that_account(pool
         for (other, (name, id)) in accounts.iter().enumerate() {
             let link = format!("/financeiro/avisos?conta={id}\n");
             assert_eq!(
-                email.text.contains(&format!("da conta {name} ")),
+                email.text.contains(&format!("na conta {name}. ")),
                 index == other
             );
             assert_eq!(email.text.contains(&link), index == other);
@@ -2346,11 +2346,11 @@ async fn two_workers_send_one_charge_email_per_person_per_day_without_amounts(po
         u8::from(yesterday.month()),
         yesterday.year()
     );
-    let line = format!("- Aluguel da sala: venceu em {due_date} (Atrasado)\n");
+    let line = format!("- Aluguel da sala: venceu em {due_date} (atrasada)\n");
     assert!(text.contains(&line), "{text}");
     let link = "https://imobflix.example/financeiro/avisos?conta=";
     assert!(text.contains(&format!("{link}{}\n", ana.workspace_id)));
-    assert!(text.contains("da conta Imobiliária Inventada"));
+    assert!(text.contains("na conta Imobiliária Inventada. O Imobflix não está cobrando você"));
     assert!(!text.contains(&other.workspace_id.to_string()));
     assert!(!text.contains("Internet"));
     for amount in ["987654", "9.876", "9876", "R$"] {
