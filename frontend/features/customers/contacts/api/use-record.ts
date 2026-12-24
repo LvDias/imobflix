@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { joinPages, pages } from "@/features/customers/shared/api/pages";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import type { SaveActivity } from "@/features/customers/shared/components/activity-sheet";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -7,6 +8,8 @@ import type { components } from "@/lib/api/schema";
 type Schemas = components["schemas"];
 
 export type Deal = Schemas["DealCardDto"];
+
+export type ContactProperty = Schemas["PropertySummaryDto"];
 
 const dealsPerPage = 10;
 
@@ -21,6 +24,24 @@ export function useContactDeals(contactId: string) {
     queryFn: async ({ pageParam, signal }) => {
       const { data, error, response } = await api.GET("/api/deals", {
         params: { query: { contact_id: contactId, page: pageParam, per_page: dealsPerPage } },
+        signal,
+      });
+      if (!data) throw new ApiError(response, error);
+      return data;
+    },
+    ...pages,
+    select: joinPages,
+  });
+}
+
+export function useContactProperties(contactId: string) {
+  const { canRead } = usePropertyAccess();
+  return useInfiniteQuery({
+    queryKey: ["customers", "contact-properties", contactId],
+    enabled: canRead,
+    queryFn: async ({ pageParam, signal }) => {
+      const { data, error, response } = await api.GET("/api/properties/of-owner/{contact_id}", {
+        params: { path: { contact_id: contactId }, query: { page: pageParam } },
         signal,
       });
       if (!data) throw new ApiError(response, error);

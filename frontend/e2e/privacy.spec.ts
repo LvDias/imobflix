@@ -124,7 +124,7 @@ async function serve(context: BrowserContext, { retained = false, limited = fals
         { id: deal.id, property_title: deal.property_title, is_removed: false },
         { id: "removido", property_title: "Casa Exemplo Removida", is_removed: true },
       ];
-      return route.fulfill({ json: { data: { deals_with_other_people } } });
+      return route.fulfill({ json: { data: { deals_with_other_people, properties: [] } } });
     }
     if (action === "anonymize") {
       if (retained) return refuse(409, { code: "retention_period", closed_on: "2026-12-22", allowed_on: "2031-12-22" });

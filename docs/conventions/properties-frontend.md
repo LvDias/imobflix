@@ -1,0 +1,42 @@
+# Properties frontend
+
+`frontend/features/properties`, over the crate `properties`. Behavior: `product/screens/properties.md`. The menu item and every address under `/imoveis` need `properties_enabled` of `/api/me` and `property:read`: turned off, the page does not exist (`flag` in `components/shared/nav-items.ts`, `PagePermission`).
+
+| Path | What |
+|---|---|
+| `shared/api/use-properties.ts` | calls and types. Every key starts with `propertiesKey`; a write puts the answer in `propertyKey(id)` and refreshes the rest |
+| `shared/fields.ts`, `shared/details.ts` | which fields a category and a purpose have, and the form values of the features. The same table is in the crate (`value_objects/field.rs`): change both |
+| `shared/format.ts` | areas, main features and the automatic title, with the rule of the crate |
+| `list/` | `/imoveis`: list, filters in the address, registration |
+| `record/` | `/imoveis/{id}` |
+| `removed/` | `/imoveis/removidos` |
+
+## Sections of the record
+
+One component per section, in `record/components`. `property-page.tsx` lists them in order, with their ids and titles.
+
+- **Editing:** `EditableSection` with a form over `PropertyForm`. Each form sends only its own fields and the version read when its sheet opened. `isReady` stops the save to ask something first, `isHandled` takes a refusal that the form shows itself, and `field` is where the focus starts when the person came from "Falta preencher".
+- **A section of another feature** never enters `features/properties`: the route in `app/(app)/imoveis/[id]/page.tsx` gives it to `PropertyPage` in `extra`:
+
+  ```tsx
+  const extra: ExtraSection[] = [
+    { id: "proprietarios", title: "Proprietários", place: "side", permission: "customer:read", Content: OwnersSection },
+    { id: "matricula", title: "Matrícula", place: { after: "location" }, permission: "customer:document", Content: RegistryNumberSection },
+  ];
+  ```
+
+  `Content` is a client component. It gets `{ id, title, property, onMissing }`, where `property` is `components["schemas"]["PropertyDto"]`, and draws its own `RecordSection` with that `id`, which "Ir para" uses. With a section in `place: "side"` the page gets its second column from `lg` on. Without `permission` of the reader the section is neither drawn nor listed.
+
+  With `missing: { label, before }` it also has an item in "Falta preencher", which the API does not know: the section calls `onMissing(id, solve)` while something is missing, where `solve` leads to it, and `onMissing(id, null)` when it is not. It says nothing while it loads or after a failure.
+- **A section of properties itself** (photos, for example) enters `sections` and `main` in `property-page.tsx`.
+- **What changed the property outside a section** (owners, photos) invalidates `["properties", "record", id]`: the record, "Falta preencher" and the history come again.
+
+## A property whose owner was anonymized
+
+With `anonymized_at` the page shows a notice and only what is in `staysErased` (`property-page.tsx`), without editing and without any `extra`. A new section that has to stay enters that list. The API writes the change of its status without an author.
+
+## Rules
+
+- The address is never in a URL, a tab title, a notice nor the history: the history says "Localização alterada" and nothing else.
+- The pages left behind stay in the document, hidden, with the same ids: to find a title or a section by the document use `shownTitle` and `shownElement` (`components/shared/shown-element.ts`).
+- `staysOutOfAddress` decides what the search may put in the address, as in customers.

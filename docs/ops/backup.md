@@ -166,7 +166,7 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
 7. Press **Deploy**. It starts everything again, runs the missing migrations, and creates the API's bucket key again, removing old ones that came back with the files. Then do the checks of `deploy.md`, section 4.
 8. The same day:
-   - the owner or an administrator of each account shown in step 4 opens **Clientes removidos**, where they are the first ones, and anonymizes them again. It also empties their properties, which came back hidden: a property of theirs shared with another owner stays;
+   - the owner or an administrator of each account shown in step 4 opens **Clientes removidos**, where they are the first ones, and anonymizes them again. It also empties their properties, which came back hidden: a property of theirs shared with another owner stays. Do it before anything else: until then, a property shared with another owner still shows the name and WhatsApp of who was erased;
    - ask each account to look for customers who were only removed after the copy, because they are visible again, and for removed properties too if step 4 had no line for them, to check its team and who sees each finance book, to invite again who was waiting, and tell everybody that an old password may be back;
    - tell each account that has properties that the codes given after the copy will be given again, to other properties: an old message or ad with one of them may now point to the wrong one;
    - tell the same accounts that the photos sent after the copy are lost, and that one erased after it may come back, with its image if step 6 was done: remove it;

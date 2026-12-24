@@ -2,13 +2,15 @@
 
 `frontend/features/customers/shared`, built by W0b on mocks and used by W1–W7. Behavior: `product/screens/phase-2-shared.md`. All of them can be seen in `/componentes/clientes` (test build).
 
+The pieces that properties use too live in `components/shared` and `lib/api` (`answer.ts`, `pages.ts`); the old paths in `features/customers` only export them again.
+
 ## Data comes in by props
 
 The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions and queries, and the prop types are only what a piece shows. The area writes the call with `api` in its own `api/` folder and maps the answer. Throw `ApiError` when it is refused: the pieces read `status`, `detail` and `retryAfter`. Return the promise of `invalidateQueries` from a write, so that focus moves after the list is updated.
 
 | Piece | The area gives |
 |---|---|
-| `ContactSearch` | `search(query, signal)`. `query` is `{ text }` or, for a whole CPF or CNPJ, `{ document }`. A mobile number typed with digits only can also be a valid CPF (62999989970) and comes as `{ documentOrWhatsapp }`. Both go in the body of a POST, never in an address (A26). Without `customer:document` the piece never asks for `{ document }`, but still asks for `{ documentOrWhatsapp }`: the API must then look only at the WhatsApp (to agree with C1). Without `onCreate` there is no "Cadastrar novo cliente". `participantIds` shows "Já participa"; leave the current customer out inside `search` |
+| `ContactSearch` | `search(query, signal)`. `query` is `{ text }` or, for a whole CPF or CNPJ, `{ document }`. A mobile number typed with digits only can also be a valid CPF (62999989970) and comes as `{ documentOrWhatsapp }`. Both go in the body of a POST, never in an address (A26). Without `customer:document` the piece never asks for `{ document }`, but still asks for `{ documentOrWhatsapp }`: the API must then look only at the WhatsApp (to agree with C1). Without `onCreate` there is no "Cadastrar novo cliente". `participantIds` shows "Já participa", or `participantText`; leave the current customer out inside `search` |
 | `usePossibleMatches`, `PossibleMatches` | `find(person)`. See below |
 | `LabelPicker`, `LabelBadge` | the query of labels. `labelColors` has the class and the pt-BR name of the 8 colors |
 | `MemberPicker` | nothing: reads `GET /api/members`. `several` for a list. Ids are **member** ids, never the user id of `/api/me`; `useCurrentMember` gives the reader's |
@@ -90,13 +92,19 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 - **Ready HTML:** `leadFormHtml(form, origin)` in `components/lead-form-html.ts`. No blank lines and no `&&`, or some WordPress editors break it. Every value that comes from a person is escaped there.
 - **Consents (C7):** the code carries the version of the text, so a changed text only counts once the new code is pasted.
 
+## Properties (P1b)
+
+- **`features/customers/properties`:** `OwnersSection` and `RegistryNumberSection` take `property` (`id` and `version`). They use the search of customers, so they live here and `app/` passes them to the page of the property, which leaves them out of an anonymized one. Each one draws nothing without its permission (`customer:read`, `customer:document`).
+- **Version:** each section reads again when the `version` it receives changes, and after saving it invalidates `["properties"]`, so the page reads the property again.
+- **"Imóveis" in the record of the customer:** `PropertiesBlock`. `usePropertyAccess` says whether to ask for anything: nothing in an agency, nor with `PROPERTIES_ENABLED` off.
+
 ## Privacy (W7)
 
 `features/customers/privacy`: "Unir cadastros", "Exportar dados" and "Anonimizar". Behavior: `product/screens/phase-2-privacy.md`; the API and its limits: `customers-privacy.md`.
 
 - **Entry points:** `app/` passes `PrivacyActions` to `ContactPage` and `MergeSheet` to `DealPage` (types in `shared/components/privacy-slots.ts`). "Unir cadastros" also starts from a CPF or CNPJ of another record (`DocumentsForm`) and from "Pode ser repetido" of the open card (`DuplicateNotice`). All need `useCanManagePrivacy`.
 - **After a merge or an erasure the page is replaced** (`replaceDocument`), never routed: Next keeps hidden pages alive, with the old data in them. `announceErasure({ id, reason })` tells the other tabs of the browser. All drop the cache at once and open their next page as a new document (`ErasureWatch`), so no hidden page comes back. After an erasure, a tab that shows the person also reloads. After a merge, only the page of the discarded record reloads: the others refresh and keep what is being typed. Only the id and the reason go through the channel. `useFinalWrite` does all of it, keeps the sheet open while the request runs, and pulls nobody back who already left the page.
-- **A new query with data of a customer** must have its key under `["customers"]`, or `mustReload` and `dropPersonalData` will not find it. `dropPersonalData` also drops `["finance", "commissions"]`, which has the `buyer_name`; the key is written there by hand, because customers does not import finance. Another query of finance with a name must be added there.
+- **A new query with data of a customer** must have its key under `["customers"]`, or `mustReload` and `dropPersonalData` will not find it. `dropPersonalData` also drops `["properties"]`, which has the address of who was erased, and `["finance", "commissions"]`, which has the `buyer_name`; the key is written there by hand, because customers does not import finance. Another query of finance with a name must be added there.
 - **What a merge keeps** is computed in `merge-rows.tsx` with the rules of `filled_from` in `backend/crates/customers/src/enterprise/entities/contact.rs`. Change both together. The screen only has masked CPF, CNPJ and RG, so `merge-comparison` says which ones differ.
 - **The export** never goes through a query or a mutation, so the content stays in no cache. Closing the sheet cancels it.
 

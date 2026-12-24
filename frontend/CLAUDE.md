@@ -7,9 +7,10 @@ Next.js (App Router) + TypeScript strict + Tailwind v4 + shadcn/ui. Rules: `docs
 | `app/` | routes only, in groups: `(app)` with the shell, `(access)` for signed-out forms, `(legal)` |
 | `features/<module>/{api,components}` | feature code; never import another feature |
 | `features/finance/shared` | base of the finance area: page frame, navigation, book and period, chart (`docs/conventions/frontend.md`, "Finance area") |
+| `features/properties` | properties: list, record and how another feature adds a section to it (`docs/conventions/properties-frontend.md`) |
 | `features/home` | frame of Início. Its blocks are listed, in order and with their permission, in `app/(app)/page.tsx`: a module adds one entry there |
 | `components/ui` | shadcn components (only those listed in the design system) |
-| `components/shared` | app shell, nav items, page header, empty/error states, pagination, form fields, sheets and dialogs, `HomeBlock`, shared copy (`messages.ts`) |
+| `components/shared` | app shell, nav items, page header, empty/error states, pagination, form fields, sheets and dialogs, blocks of a record (`RecordSection`, `RecordBlock`, `Values`, `LoadMore`), `HomeBlock`, shared copy (`messages.ts`) |
 | `lib/brand.ts` | the only place with the brand name |
 | `lib/api/` | `openapi-fetch` client; `schema.d.ts` is generated, never edit. On a 401 it refreshes the session once across tabs and repeats the request. `ApiError(response, error)` has `status`, `retryAfter` (seconds) and `detail` (`code`, `field`, `message`) |
 | `lib/api/send.ts` | how requests go out: refresh, session lock, the account of the page in `X-Workspace-Id` (set once, never read again), and the check that a write still belongs to the person who opened the page. Another person, a lost account or a session that ended drops the page; another active account stops it (`components/shared/person-watch.tsx`), so no screen handles `workspace_changed`. `sendWithProgress` is the same path for an upload that shows progress |
@@ -18,7 +19,7 @@ Next.js (App Router) + TypeScript strict + Tailwind v4 + shadcn/ui. Rules: `docs
 | `e2e/` | Playwright + axe |
 | `e2e-stack/` | Playwright against the real Compose stack (`make e2e-stack`), no mocks |
 
-Navigation by permission: an item of `nav-items.ts` with `permission` is hidden without it, and `PagePermission` in the `(app)` layout shows the 403 page for its address and everything below it. `AppShell` takes `counters`, a number beside an item, drawn only for who can open it, and `help`, the entry of the chat in its three places.
+Navigation by permission: an item of `nav-items.ts` with `permission` is hidden without it, and `PagePermission` in the `(app)` layout shows the 403 page for its address and everything below it. An item with `flag` does not exist, nor does its address, while that field of `/api/me` is false. `AppShell` takes `counters`, a number beside an item, drawn only for who can open it, and `help`, the entry of the chat in its three places.
 
 Session: `features/session/components/session-guard.tsx` wraps every `(app)` page, so `useCurrentUser().data` is there and has a workspace. Whatever starts, ends or changes the session (sign-in, sign-out, creating or joining a workspace) navigates with `replaceDocument`, never the router: Next keeps hidden pages, typed passwords and cached data alive between routes.
 

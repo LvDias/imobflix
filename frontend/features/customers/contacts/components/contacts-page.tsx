@@ -92,7 +92,9 @@ export function ContactsPage() {
   });
   const chosen = [perfil, label, origem].filter(Boolean).length;
   const filtered = search !== "" || chosen > 0;
-  const total = query.data?.meta.total;
+  // The empty answer of the earlier filters says nothing about these.
+  const awaited = query.isPlaceholderData && query.data?.meta.total === 0;
+  const total = awaited ? undefined : query.data?.meta.total;
   const totalPages = Math.max(1, Math.ceil((total ?? 0) / contactsPerPage));
 
   function applySearch(text: string) {
@@ -277,7 +279,7 @@ export function ContactsPage() {
               Não foi possível atualizar seus clientes.
             </LoadFailure>
           )}
-          {query.isPending && <LoadingRows rows={10} />}
+          {(query.isPending || awaited) && <LoadingRows rows={10} />}
           {query.data && total === 0 && !filtered && (
             <EmptyState
               icon={Users}
@@ -302,7 +304,7 @@ export function ContactsPage() {
               }
             />
           )}
-          {query.data && query.data.data.length === 0 && total !== 0 && (
+          {query.data && query.data.data.length === 0 && total !== undefined && total > 0 && (
             <EmptyState
               icon={Users}
               title="Esta página não existe"
