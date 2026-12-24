@@ -14,7 +14,7 @@ export const fail = (status: number, field: string | null = null, message = "Err
     { status, headers: retryAfter ? { "Retry-After": String(retryAfter) } : {} },
   );
 
-export const signedIn = (workspace: User["workspace"] = null, workspaces?: User["workspaces"]) =>
+export const signedIn = (workspace: User["workspace"] = null, workspaces?: User["workspaces"], pending_terms?: User["pending_terms"]) =>
   http.get("*/api/me", () =>
     HttpResponse.json({
       data: {
@@ -26,15 +26,16 @@ export const signedIn = (workspace: User["workspace"] = null, workspaces?: User[
         properties_enabled: false,
         workspace,
         workspaces,
+        pending_terms,
       },
     }),
   );
 
 export const signedOut = () => http.get("*/api/me", () => fail(401));
 
-export function renderPage(page: React.ReactNode, searchParams = "") {
+export function renderPage(page: React.ReactNode, searchParams = "", client = createQueryClient()) {
   return render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <NuqsTestingAdapter searchParams={searchParams} hasMemory>
         {page}
       </NuqsTestingAdapter>

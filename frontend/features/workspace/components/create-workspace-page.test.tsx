@@ -1,9 +1,10 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createQueryClient } from "@/components/shared/providers";
 import type { components } from "@/lib/api/schema";
-import { replaceDocument, switchAccount } from "@/lib/session";
+import { currentUserKey, replaceDocument, switchAccount } from "@/lib/session";
 import { server } from "@/test/server";
 import { CreateWorkspacePage } from "./create-workspace-page";
 import { fail, renderPage, signedIn, signedOut } from "./test-support";
@@ -48,6 +49,34 @@ describe("CreateWorkspacePage", () => {
     );
     expect(sent).toEqual({ name: "Ana Exemplo", document_type: "cpf", document: "529.982.247-25" });
     expect(screen.getByRole("button", { name: "Criando…" })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("keeps the form when the terms become required, and says where to accept them", async () => {
+    let answer = () => fail(403, null, "Erro", "terms_outdated");
+    server.use(create(() => answer()));
+    const client = createQueryClient();
+    renderPage(<CreateWorkspacePage />, "", client);
+    await waitFor(() => expect(screen.getByLabelText("Nome da conta")).toBeEnabled());
+    await userEvent.type(screen.getByLabelText("CPF"), "52998224725");
+    const pending_terms = { version: "1.0", effective_on: "2027-01-15", outdated: true, owns_an_account: false };
+    server.use(signedIn(null, undefined, pending_terms));
+    await act(() => client.refetchQueries({ queryKey: currentUserKey }));
+    await userEvent.click(button());
+    expect((await screen.findByText("Nada foi salvo.")).closest("[data-terms-refusal]")).toHaveFocus();
+    expect(screen.getByRole("link", { name: /Ver e aceitar/ })).toHaveAttribute("target", "_blank");
+    expect(screen.getByLabelText("CPF")).toHaveValue("529.982.247-25");
+    expect(replaceDocument).not.toHaveBeenCalled();
+    answer = () => HttpResponse.json({ data: { id: "conta", name: "Ana Exemplo" } }, { status: 201 });
+    await userEvent.click(button());
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", "Conta criada."));
+  });
+
+  it("goes to the new terms when they were already required", async () => {
+    const pending_terms = { version: "1.0", effective_on: "2027-01-15", outdated: true, owns_an_account: false };
+    server.use(signedIn(null, undefined, pending_terms));
+    window.history.replaceState(null, "", "/criar-conta");
+    renderPage(<CreateWorkspacePage />);
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/novos-termos?voltar=%2Fcriar-conta"));
   });
 
   it("clears the document and its error when the type changes, and keeps focus on the radio", async () => {

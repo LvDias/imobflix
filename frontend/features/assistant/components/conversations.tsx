@@ -51,6 +51,8 @@ function Notice({ children }: { children: React.ReactNode }) {
 }
 
 type NoticeProps = { assistant: Assistant; onSamePage: () => void; onReadText: () => void };
+// Without it nothing says whether the chat is on: the page of the new terms cannot ask.
+type ReadingProps = { notice?: NoticeProps };
 
 function ReadOnlyNotice({ assistant: { status, accepted, can_manage }, onSamePage, onReadText }: NoticeProps) {
   if (status === "on") {
@@ -103,8 +105,8 @@ function Failure({ children, retrying, onRetry }: { children: string; retrying: 
   );
 }
 
-export function ConversationList({ onOpen, ...notice }: NoticeProps & { onOpen: (id: string) => void }) {
-  const { status, accepted } = notice.assistant;
+export function ConversationList({ onOpen, notice }: ReadingProps & { onOpen: (id: string) => void }) {
+  const canAsk = notice?.assistant.status === "on" && notice.assistant.accepted;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const afterRedraw = useAfterRedraw();
@@ -129,12 +131,12 @@ export function ConversationList({ onOpen, ...notice }: NoticeProps & { onOpen: 
           As conversas ficam guardadas até você apagar. Ninguém mais da conta lê as suas conversas.
         </p>
       </div>
-      <ReadOnlyNotice {...notice} />
+      {notice && <ReadOnlyNotice {...notice} />}
       {data ? (
         <>
           {data.length === 0 && (
             <p className="py-6 text-center text-sm">
-              {status === "on" && accepted ? "Nenhuma conversa ainda" : "Nenhuma conversa guardada"}
+              {canAsk ? "Nenhuma conversa ainda" : "Nenhuma conversa guardada"}
             </p>
           )}
           <ul ref={listRef} className="divide-y empty:hidden">
@@ -259,7 +261,7 @@ function Row({
   );
 }
 
-export function ConversationView({ id, ...notice }: NoticeProps & { id: string }) {
+export function ConversationView({ id, notice }: ReadingProps & { id: string }) {
   const { data: conversation, isError, isFetching, refetch } = useConversation(id);
   if (conversation === undefined) {
     if (!isError) return <Loading>Carregando a conversa…</Loading>;
@@ -303,7 +305,7 @@ export function ConversationView({ id, ...notice }: NoticeProps & { id: string }
       {read_only_reason ? (
         <Notice>{closedTexts[read_only_reason]}</Notice>
       ) : (
-        <ReadOnlyNotice {...notice} />
+        notice && <ReadOnlyNotice {...notice} />
       )}
       <p className="text-xs text-muted-foreground">A IA pode errar. Confira antes de usar.</p>
     </div>

@@ -1,6 +1,6 @@
 import { AppShell } from "@/components/shared/app-shell";
 import { PagePermission } from "@/components/shared/page-permission";
-import { TermsWatch } from "@/components/shared/terms-watch";
+import { TermsPageNotice, TermsWatch } from "@/components/shared/terms-watch";
 import { AssistantEntry, AssistantProvider } from "@/features/assistant/components/assistant-entry";
 import { ErasureWatch } from "@/features/customers/privacy/components/erasure-watch";
 import { FinanceMenuCount } from "@/features/finance/shared/components/finance-menu-count";
@@ -18,6 +18,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             more: <AssistantEntry place="more" />,
           }}
         >
+          <TermsPageNotice />
           <SessionGuard>
             <PagePermission>
               <ErasureWatch>{children}</ErasureWatch>

@@ -142,6 +142,19 @@ describe("SessionGuard", () => {
     expect(replaceDocument).not.toHaveBeenCalled();
   });
 
+  it("keeps what was typed in Segurança when another tab accepts the terms", async () => {
+    window.history.replaceState(null, "", "/configuracoes/seguranca");
+    const pending_terms = { version: "1.0", effective_on: "2027-01-15", outdated: true };
+    let current: object = { ...user, workspace: null, pending_terms };
+    server.use(me(() => HttpResponse.json({ data: current })));
+    const client = renderGuard(<input aria-label="Senha atual" />);
+    await userEvent.type(await screen.findByLabelText("Senha atual"), "digitada");
+    current = user;
+    await client.refetchQueries({ queryKey: currentUserKey });
+    await waitFor(() => expect(client.getQueryData(currentUserKey)).toEqual(user));
+    expect(screen.getByLabelText("Senha atual")).toHaveValue("digitada");
+  });
+
   const routes = readdirSync("app/(app)", { recursive: true, encoding: "utf8" })
     .filter((file) => /(^|\/)page\.tsx$/.test(file))
     .map((file) => `/${file.replace(/\/?page\.tsx$/, "")}`);

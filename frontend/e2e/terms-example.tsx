@@ -1,5 +1,6 @@
 "use client";
 
+import { OwnConversations } from "@/features/assistant/components/own-conversations";
 import { TermsPage } from "@/features/terms/components/terms-page";
 import { newTermsVersions } from "@/lib/legal";
 
@@ -12,5 +13,5 @@ newTermsVersions.splice(
 );
 
 export function TermsExample() {
-  return <TermsPage />;
+  return <TermsPage conversations={<OwnConversations />} />;
 }

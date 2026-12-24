@@ -5579,11 +5579,14 @@ export interface components {
         PendingContactChangeResponse: {
             data: components["schemas"]["PendingContactChangeDto"];
         };
-        /** @description version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated */
+        /** @description version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated. Only then active_workspace_id is the active account of this session, null when there is none or when one must be chosen, and owns_an_account says whether the person is the owner of any account they are in; before that day they are null and false */
         PendingTermsDto: {
+            /** Format: uuid */
+            active_workspace_id?: string | null;
             /** Format: date */
             effective_on: string;
             outdated: boolean;
+            owns_an_account: boolean;
             version: string;
         };
         PeriodDto: {

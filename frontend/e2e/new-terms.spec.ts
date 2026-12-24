@@ -5,14 +5,23 @@ import { expect, owner, test } from "./test";
 
 type User = components["schemas"]["CurrentUserDto"];
 
-const terms = { version: "1.1", effective_on: "2027-01-15" };
+const terms = { version: "1.1", effective_on: "2027-01-15", owns_an_account: false };
 const example = "/componentes/novos-termos";
 // As the API answers: without the accounts.
-const outdated: User = { ...owner, workspace: null, workspaces: undefined, pending_terms: { ...terms, outdated: true } };
+const outdated: User = { ...owner, workspace: null, workspaces: undefined, pending_terms: {
+    ...terms,
+    outdated: true,
+    active_workspace_id: owner.workspace?.id,
+    owns_an_account: true,
+  },
+};
 
 async function serve(page: Page, user: User) {
   const api = { user, accepted: owner, sent: [] as unknown[] };
   await page.route("**/api/me", (route) => route.fulfill({ json: { data: api.user } }));
+  await page.route("**/api/assistant/conversations?*", (route) =>
+    route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 } } }),
+  );
   await page.route("**/api/me/terms-acceptances**", (route) => {
     if (route.request().method() === "GET") {
       const data = [{ version: "0.1", accepted_at: "2026-12-21T15:00:00Z" }];
@@ -113,6 +122,37 @@ test("who does not want to accept opens Segurança", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Segurança" })).toBeVisible();
 });
 
+for (const width of [360, 1280]) {
+  test(`who does not accept still reads and erases their own conversations at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await serve(page, outdated);
+    const at = "2026-12-23T17:05:00Z";
+    let data = [{ id: "guardada", status: "open", read_only_reason: null, created_at: at, last_message_at: at }];
+    const accounts: (string | undefined)[] = [];
+    await page.route("**/api/assistant/conversations?*", (route) =>
+      route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length } } }),
+    );
+    await page.route("**/api/assistant/conversations/guardada", (route) => {
+      accounts.push(route.request().headers()["x-workspace-id"]);
+      data = [];
+      return route.fulfill({ status: 204 });
+    });
+    await page.goto(example);
+    await expect(page.getByText("Quem participa das suas contas continua usando.")).toBeVisible();
+    await page.getByRole("button", { name: "Suas conversas" }).click();
+    await expect(page.getByRole("heading", { name: "Suas conversas" })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Conversa de 23/12/2026 14:05", exact: true })).toBeVisible();
+    await expectAccessible(page, width);
+    await page.getByRole("button", { name: "Apagar conversa de 23/12/2026 14:05" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Apagar conversa" }).click();
+    await expect(page.getByText("Nenhuma conversa guardada")).toBeVisible();
+    expect(accounts).toEqual([owner.workspace?.id]);
+    await page.getByRole("button", { name: "Fechar" }).click();
+    await expect(page.getByRole("button", { name: "Suas conversas" })).toBeFocused();
+  });
+}
+
 test("before the date, the page has a way back and nothing about refusing", async ({ page }) => {
   await serve(page, { ...owner, pending_terms: { ...terms, outdated: false } });
   await page.goto(`${example}?voltar=${encodeURIComponent("/clientes?pagina=2")}`);
@@ -136,6 +176,7 @@ test("a form open when the terms become required keeps what was typed", async ({
   await expect(page.getByText("Nada foi salvo.")).toBeVisible();
   await expect(page.locator("[data-terms-refusal]")).toBeFocused();
   await expect(name).toHaveValue("Bruno Exemplo");
+  await expect(page.getByRole("link", { name: /^Ver e aceitar/ })).toHaveCount(1);
   await expectAccessible(page, 1280);
   api.user = owner;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));

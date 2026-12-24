@@ -38,15 +38,15 @@ export function SessionGuard({ children }: { children: React.ReactNode }) {
     if (entryPath) replaceDocument(entryPath);
   }, [entryPath]);
 
-  if (user?.workspace && !signedOut) {
+  // One place for both: accepting the terms in another tab brings the account, and what was typed here has to stay.
+  if (user && !signedOut && (user.workspace || (open && !termsFirst))) {
     return (
       <>
         {children}
-        <AccountLink accounts={accounts} activeId={user.workspace.id} />
+        {user.workspace && <AccountLink accounts={accounts} activeId={user.workspace.id} />}
       </>
     );
   }
-  if (user && open && !termsFirst && !signedOut) return children;
   if (user && choosing && !signedOut) return <AccountChoice personId={user.id} accounts={accounts} />;
   if (!signedOut && (user ? entry.error : error)) {
     return (
