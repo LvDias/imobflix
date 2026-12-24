@@ -18,6 +18,7 @@ Asked by the Maestro; the values were chosen by the developer of the task, and a
 
 - **Invitations.** Whoever is removed, or gets a role that cannot invite, has the pending invitations they sent in that account cancelled at once. Who stays may invite the person again.
 - **Files a day:** 200 per person and 1.000 per account. Customer files, profile photo and CRECI card count together. The limit of the account must be the larger, so that one colleague does not stop the other.
+- **Every route that takes a file has these limits,** and a test compares `FILE_ROUTES` with the OpenAPI document. The statement import is out, because it has a limit of its own. When T5 is merged, its two routes, the erasure request and its attachment, enter `FILE_ROUTES`.
 - **Files at the same time:** 8 in the whole API and 3 per person, because each may take 20 MB of memory. The count lives in the process: with two copies of the API, each has its own.
 - **Wrong codes of the second step:** 20 a day, besides 5 in 15 minutes. After that the second step waits until midnight, and the notice by e-mail tells the person to change the password.
 - **Sign-up in progress:** a new password ends it, and signing in opens it again. Cookies from before the deploy end too.
