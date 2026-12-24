@@ -453,8 +453,9 @@ async fn with_a_file_of_nobody(pool: PgPool) -> (Asked, Package) {
     assert_eq!(asked.copies().await, "agency false, waits 0");
     asked.give_files().await;
     for sql in [
-        "UPDATE customers.contact_documents SET contact_id = NULL, deal_id = (SELECT id FROM customers.deals) \
-         WHERE deleted_at IS NULL AND workspace_id = (SELECT workspace_id FROM customers.departures)",
+        "UPDATE customers.contact_documents t SET contact_id = NULL, \
+         deal_id = (SELECT d.id FROM customers.deals d WHERE d.workspace_id = t.workspace_id) \
+         WHERE t.deleted_at IS NULL AND t.workspace_id = (SELECT workspace_id FROM customers.departures)",
         "UPDATE customers.arrivals SET missing_files = '{rg.pdf}'",
     ] {
         asked.run(sql).await;

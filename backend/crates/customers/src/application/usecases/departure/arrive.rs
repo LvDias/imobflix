@@ -61,11 +61,11 @@ impl ArriveUseCase {
             let storage_key = format!("{}/{document_id}.{extension}", ContactDocument::FOLDER);
             let from = (folder, file.storage_key.as_str());
             let to = (workspace_id, storage_key.as_str());
-            let copied = copy_checked(self.storage.as_ref(), from, to, &file.content_type).await?;
+            let storage = self.storage.as_ref();
+            let expected = Some(file.sha256.as_slice());
+            let copied = copy_checked(storage, from, to, &file.content_type, expected).await?;
             // The package was checked: without the same file there, the customer waits whole.
-            if copied != Some(file.sha256) {
-                // What was changed may be of somebody else. The key is of this run alone.
-                delete_file(self.storage.as_ref(), workspace_id, &storage_key).await;
+            if copied.as_deref() != expected {
                 if file.is_given_up {
                     continue;
                 }
@@ -94,8 +94,9 @@ mod tests {
 
     use async_trait::async_trait;
     use aws_lc_rs::digest::{SHA256, digest};
-    use shared_kernel::{InMemoryStorage, clock};
+    use shared_kernel::clock;
 
+    use super::super::faulty_storage::FaultyStorage;
     use super::*;
     use crate::application::ports::fakes::InMemoryMemberDirectory;
     use crate::application::repositories::traits::{Departed, PackedFile};
@@ -148,7 +149,7 @@ mod tests {
         let members = InMemoryMemberDirectory::default()
             .with(account, owner.clone())
             .with(Uuid::now_v7(), guest.clone());
-        let storage = InMemoryStorage::default();
+        let storage = FaultyStorage::default();
         let mut waiting = Vec::new();
         for (user_id, checked, is_given_up) in [
             (owner.user_id, &b"rg"[..], false),
@@ -201,13 +202,14 @@ mod tests {
         assert_eq!((*package_id, *workspace_id), (whole.package_id, account));
         assert!(without_it.is_empty(), "a changed file never arrives");
         assert_eq!(there.unwrap().len(), 1);
+        assert_eq!(storage.puts_in(account), 1, "a changed file is not written");
         let key = &files[0].storage_key;
         assert_eq!(
             *key,
             format!("contact-documents/{}.pdf", files[0].document_id)
         );
-        assert_eq!(storage.get(account, key), Some(b"rg".to_vec()));
-        let left = |arriving: Arriving| storage.get(arriving.departed.departure_id, KEY);
+        assert_eq!(storage.files.get(account, key), Some(b"rg".to_vec()));
+        let left = |arriving: Arriving| storage.files.get(arriving.departed.departure_id, KEY);
         assert_eq!(left(whole), None);
         assert!(left(damaged).is_some() && left(without_account).is_some());
     }

@@ -359,6 +359,7 @@ pub async fn clean_up(context: CustomersContext) {
     )));
     let cleanup = CleanUpContactDocumentsUseCase::new(
         Arc::new(PostgresContactDocumentRepository::new(context.pool)),
+        context.members,
         context.storage,
     );
     loop {

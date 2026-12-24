@@ -42,6 +42,9 @@ pub trait ContactDocumentRepository: Send + Sync {
 
     async fn workspace_ids(&self) -> Result<Vec<Uuid>, UseCaseError>;
 
+    /// Who left an agency: an arrival that failed may leave a file in an account without any customer.
+    async fn departed_user_ids(&self) -> Result<Vec<Uuid>, UseCaseError>;
+
     async fn keys_in_use(
         &self,
         workspace_id: Uuid,
