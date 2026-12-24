@@ -97,6 +97,9 @@ pub struct AnonymizeContactBody {
     #[serde(default)]
     #[schema(required = true)]
     pub name: String,
+    /// The ids of the properties that the preview showed with has_other_owners false. Without it, a customer who is the only owner of any answers 409 conflict.
+    #[serde(default)]
+    pub erased_property_ids: Vec<Uuid>,
     /// The ids of every line of erased_property_authorizations, as the preview showed them. Without it, a customer with any authorization to erase answers 409 conflict.
     #[serde(default)]
     pub erased_authorization_ids: Vec<Uuid>,

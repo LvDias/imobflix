@@ -28,7 +28,7 @@ use super::{
 use crate::application::repositories::traits::{
     AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, ErasureAudit, Exported,
     ExportedActivity, ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, OwnedProperty,
-    PrivacyRepository, PropertiesPreview, RemovedContact, SamePerson, SharedDeal,
+    PrivacyRepository, PropertiesPreview, RemovedContact, SamePerson, SharedDeal, ShownToErase,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactDocument, HistoryChange, OwnerNoticeKind};
@@ -704,7 +704,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         scope: Scope,
         id: Uuid,
         typed_name: &str,
-        shown_authorization_ids: &[Uuid],
+        shown: &ShownToErase,
         now: OffsetDateTime,
         audit: ErasureAudit<'_>,
     ) -> Result<AnonymizeResult, UseCaseError> {
@@ -756,7 +756,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             now,
         )
         .await?;
-        erased.require_shown(shown_authorization_ids)?;
+        erased.require_shown(shown)?;
         let audit = audit(&erased)?;
         let audit =
             ownership_requests::cancel_open(&mut tx, scope, id, Cancelled::Any, audit).await?;

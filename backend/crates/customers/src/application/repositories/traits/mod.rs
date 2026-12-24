@@ -86,6 +86,7 @@ pub use privacy_repository::{
     ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto, KeptPropertyFile,
     KeptPropertyPhotos, KeptValue, MergeResult, OwnedProperty, PrivacyRepository,
     PropertiesPreview, PropertyAuthorizations, RemovedContact, SamePerson, SharedDeal,
+    ShownToErase,
 };
 pub use site_lead_repository::{
     Arrival, ContactConsent, SiteLead, SiteLeadRepository, SiteSubmission,

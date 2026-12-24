@@ -8,6 +8,7 @@ use uuid::Uuid;
 use crate::application::repositories::traits::{
     AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, Erased, ErasureAudit, MergeResult,
     OwnedProperty, PrivacyRepository, PropertiesPreview, RemovedContact, SamePerson, SharedDeal,
+    ShownToErase,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::Contact;
@@ -191,7 +192,7 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
         scope: Scope,
         id: Uuid,
         typed_name: &str,
-        shown_authorization_ids: &[Uuid],
+        shown: &ShownToErase,
         _now: OffsetDateTime,
         audit: ErasureAudit<'_>,
     ) -> Result<AnonymizeResult, UseCaseError> {
@@ -203,7 +204,7 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
         if contact.data().name.to_lowercase() != typed_name.to_lowercase() {
             return Ok(AnonymizeResult::OtherName);
         }
-        self.erased.require_shown(shown_authorization_ids)?;
+        self.erased.require_shown(shown)?;
         self.events.lock().unwrap().push(audit(&self.erased)?);
         self.contacts
             .lock()

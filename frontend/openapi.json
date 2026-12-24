@@ -2888,7 +2888,7 @@
             }
           },
           "409": {
-            "description": "retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed. conflict: it would erase an authorization that is not in erased_authorization_ids, and nothing changed; read the preview again",
+            "description": "retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed. conflict: it would erase a property that is not in erased_property_ids or an authorization that is not in erased_authorization_ids, and nothing changed; read the preview again",
             "content": {
               "application/json": {
                 "schema": {
@@ -23940,6 +23940,14 @@
               "format": "uuid"
             },
             "description": "The ids of every line of erased_property_authorizations, as the preview showed them. Without it, a customer with any authorization to erase answers 409 conflict."
+          },
+          "erased_property_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The ids of the properties that the preview showed with has_other_owners false. Without it, a customer who is the only owner of any answers 409 conflict."
           },
           "name": {
             "type": "string"
