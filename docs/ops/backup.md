@@ -198,7 +198,21 @@ END $$;
 SQL
 ```
 
-It must answer `DO`. With an `ERROR`, nothing was applied: do not open the site, ask for help. Then follow "The chat with Claude after a restore", also before step 7. Each owner turns the chat on again in Configurações.
+It must answer `DO`. With an `ERROR`, nothing was applied: do not open the site, ask for help.
+
+**The same day, write to every broker who left and has a request asked again,** even if they had already answered: the answer given after the backup is lost, and without a new one the data is erased. The command lists them, with the day. Before a version with `customers.departure_requests`, skip it.
+
+```
+docker exec -i <postgres container> psql -U imobflix -d imobflix <<'SQL'
+SELECT DISTINCT u.email, r.answer_until AS until FROM customers.departure_requests r
+  JOIN customers.departures d ON d.id = r.departure_id JOIN auth.users u ON u.id = d.user_id
+ WHERE r.kind = 'erasure' AND r.erasure_request_id IS NULL AND r.answer IS NULL ORDER BY u.email;
+SQL
+```
+
+> Voltamos o sistema para uma cópia. Se você já respondeu a um pedido, responda de novo até {data}; sem resposta, os dados são apagados.
+
+Then follow "The chat with Claude after a restore", also before step 7. Each owner turns the chat on again in Configurações.
 
 ## How long to keep the copies
 
