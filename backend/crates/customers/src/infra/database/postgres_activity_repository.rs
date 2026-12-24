@@ -4,6 +4,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::activities::{self, ActivityRow, COLUMNS};
+use super::hold_facts;
 use super::scope::{sees_contact, sees_deal};
 use super::targets::{self, visible};
 use crate::application::repositories::traits::{ActivityRepository, TimelineFilter, TimelineItem};
@@ -153,6 +154,8 @@ impl ActivityRepository for PostgresActivityRepository {
         let mut tx = self.pool.begin().await?;
         targets::hold(&mut tx, scope, contact_id, activity.deal_id()).await?;
         activities::insert(&mut tx, activity).await?;
+        hold_facts::activity_changed(&mut tx, scope.agency_member_id(), None, Some(activity))
+            .await?;
         outbox::publish(&mut tx, event).await?;
         tx.commit().await?;
         Ok(())
@@ -160,18 +163,25 @@ impl ActivityRepository for PostgresActivityRepository {
 
     async fn update(
         &self,
+        author_member_id: Option<Uuid>,
         before: &Activity,
         after: &Activity,
         event: &OutboxEvent,
     ) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
         activities::update(&mut tx, before, after).await?;
+        hold_facts::activity_changed(&mut tx, author_member_id, Some(before), Some(after)).await?;
         outbox::publish(&mut tx, event).await?;
         tx.commit().await?;
         Ok(())
     }
 
-    async fn remove(&self, activity: &Activity, event: &OutboxEvent) -> Result<(), UseCaseError> {
+    async fn remove(
+        &self,
+        author_member_id: Option<Uuid>,
+        activity: &Activity,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
         let removed = sqlx::query(
             "UPDATE customers.activities SET deleted_at = now(), updated_at = now() \
@@ -184,6 +194,7 @@ impl ActivityRepository for PostgresActivityRepository {
         if removed.rows_affected() == 0 {
             return Err(UseCaseError::NotFound("activity"));
         }
+        hold_facts::activity_changed(&mut tx, author_member_id, Some(activity), None).await?;
         outbox::publish(&mut tx, event).await?;
         tx.commit().await?;
         Ok(())

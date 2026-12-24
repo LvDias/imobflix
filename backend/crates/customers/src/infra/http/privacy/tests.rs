@@ -25,6 +25,7 @@ async fn app(pool: &PgPool, storage: Arc<InMemoryStorage>) -> Router {
         pool: pool.clone(),
         encryption: encryption(),
         members: Arc::new(InMemoryMemberDirectory::default()),
+        passwords: Arc::new(crate::application::ports::fakes::FakePasswordCheck),
         limits: Arc::new(InMemoryLimits::default()),
         deal_stopped_after_days: 7,
         storage,
@@ -232,7 +233,10 @@ async fn a_form_opened_before_the_erasure_cannot_write_the_text_back(pool: PgPoo
     let anonymize = format!("/contacts/{}/anonymize", ana.id());
     let (status, preview) = send(&app, &manager, "GET", &anonymize, json!({})).await;
     assert_eq!(status, 200);
-    assert_eq!(preview["data"], json!({ "deals_with_other_people": [] }));
+    assert_eq!(
+        preview["data"],
+        json!({ "deals_with_other_people": [], "contest_until": null })
+    );
     let name = json!({ "name": ana.data().name });
     assert_eq!(send(&app, &manager, "POST", &anonymize, name).await.0, 204);
 
@@ -325,7 +329,9 @@ async fn a_customer_removed_from_the_list_is_found_exported_and_erased(pool: PgP
     assert_eq!(shown["id"], json!(ana.id()));
     let last = &whatsapp[whatsapp.len() - 4..];
     assert_eq!(shown["whatsapp_last_digits"], last);
-    assert_eq!(shown.as_object().unwrap().len(), 4, "nothing else is shown");
+    assert_eq!(shown.as_object().unwrap().len(), 6, "nothing else is shown");
+    assert_eq!(shown["takes_a_request"], false);
+    assert_eq!(shown["has_open_request"], false);
     let ana_name = json!(ana.data().name);
     let only_ana = (vec![ana_name.clone()], json!(1));
     let whole = format!("?text={}", whatsapp.trim_start_matches('+'));

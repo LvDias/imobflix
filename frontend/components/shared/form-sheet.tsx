@@ -33,8 +33,12 @@ function lateText(error: Error) {
   return stale ? changeNotSaved : failureText(error);
 }
 
+// The request may have been done: the answer was lost.
+export const isUnconfirmed = (error: Error) => !(error instanceof ApiError) || error.status >= 500;
+
 // Says in a notice that a request failed when its sheet was discarded while sending. False while the form can still show it.
-export function useLateFailure() {
+// `unconfirmed` takes the place of the failure when repeating the request blindly would be wrong.
+export function useLateFailure(unconfirmed?: string) {
   const { open, title } = useContext(SheetState);
   const closed = useRef(false);
   useLayoutEffect(() => {
@@ -44,7 +48,8 @@ export function useLateFailure() {
     };
   }, [open]);
   return (error: unknown) => {
-    if (closed.current && error instanceof Error) {
+    if (closed.current && error instanceof Error && unconfirmed && isUnconfirmed(error)) toast.error(unconfirmed);
+    else if (closed.current && error instanceof Error) {
       toast.error(lateText(error), { description: `O envio de “${title}” falhou depois que você fechou.` });
     }
     return closed.current;
@@ -134,6 +139,7 @@ export function FormSheetFooter({
   pending,
   pendingLabel = "Salvando…",
   cancelLabel = "Cancelar",
+  describedBy,
   children = "Salvar",
 }: {
   form?: string;
@@ -142,6 +148,7 @@ export function FormSheetFooter({
   pending: boolean;
   pendingLabel?: string;
   cancelLabel?: string;
+  describedBy?: string;
   children?: React.ReactNode;
 }) {
   const dirtyRef = useContext(DirtyRef);
@@ -156,7 +163,7 @@ export function FormSheetFooter({
       data-dirty={dirty || undefined}
       className="sticky -bottom-6 in-data-account-changed:static -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4"
     >
-      <SubmitButton form={form} destructive={destructive} pending={pending} pendingLabel={pendingLabel}>
+      <SubmitButton form={form} destructive={destructive} pending={pending} pendingLabel={pendingLabel} describedBy={describedBy}>
         {children}
       </SubmitButton>
       <SheetClose asChild>

@@ -76,6 +76,8 @@ function EditableSection({
         onOpenChange={setOpen}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
+          // The sheet to ask for an erasure may have opened in its place.
+          if (document.activeElement?.closest("[role=dialog]")) return;
           if (opener instanceof HTMLButtonElement && opener.isConnected) opener.focus();
           else editRef.current?.focus();
         }}

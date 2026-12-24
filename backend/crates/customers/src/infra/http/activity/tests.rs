@@ -44,6 +44,7 @@ async fn app(pool: &PgPool, people: &[(&Actor, &str)]) -> Router {
         members = members.with(person.workspace_id(), member);
     }
     super::router(&CustomersContext {
+        passwords: Arc::new(crate::application::ports::fakes::FakePasswordCheck),
         site_form_limits: Default::default(),
         pool: pool.clone(),
         encryption: encryption(),

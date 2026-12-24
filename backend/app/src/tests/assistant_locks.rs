@@ -71,15 +71,7 @@ pub(super) fn contexts(pool: &PgPool) -> (AuthContext, CustomersContext) {
         Arc::new(InMemoryEmailGateway::default()),
         Arc::new(InMemoryWhatsAppGateway::default()),
     );
-    let customers = CustomersContext {
-        pool: pool.clone(),
-        encryption: Encryption::from_hex(&"01".repeat(32)).unwrap(),
-        members: Arc::new(AuthMemberDirectory::new(pool.clone())),
-        limits: Arc::new(AuthLimiter(auth.rate_limiter())),
-        deal_stopped_after_days: 7,
-        storage: Arc::new(InMemoryStorage::default()),
-        site_form_limits: SiteFormLimits::default(),
-    };
+    let customers = customers_context(pool, &auth);
     (auth, customers)
 }
 
@@ -286,6 +278,28 @@ async fn an_open_route_is_open_only_for_its_method() {
 #[sqlx::test(migrations = false)]
 async fn without_the_route_lock_no_write_outside_finance_accepts_the_chat(pool: PgPool) {
     let scene = Scene::new(&pool).await;
+    refuses_every_write_outside_finance(&pool, &scene.ana).await;
+}
+
+// An individual account is refused in the routes of an agency before anybody looks at the channel.
+#[sqlx::test(migrations = false)]
+async fn without_the_route_lock_no_write_accepts_the_chat_in_an_agency(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let web = router(pool.clone());
+    let (workspace_id, [ana, bia, _]) = customer_ownership::agency(&pool).await;
+    sqlx::query("UPDATE auth.workspaces SET hold_days = 90 WHERE id = $1")
+        .bind(workspace_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for person in [ana, bia] {
+        person.sign_in(&web).await;
+        refuses_every_write_outside_finance(&pool, &person).await;
+    }
+}
+
+async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person) {
+    let with_a_session = without_the_route_lock_as(pool, person).await;
     let id = Uuid::now_v7();
     let bodies = [
         (
@@ -320,16 +334,26 @@ async fn without_the_route_lock_no_write_outside_finance_accepts_the_chat(pool: 
             json!({ "consent_text": "Texto", "intent": "buy", "name": "Site", "sites": ["https://example.com"], "version": 1 }),
         ),
         ("order", json!({ "stage_ids": [id] })),
+        (
+            "contest",
+            json!({ "is_attached": false, "reason": "Motivo" }),
+        ),
+        ("seen", json!({ "ids": [id] })),
+        (
+            "acceptances",
+            json!({ "accepted": true, "hold_days": 90, "text_version": 1 }),
+        ),
+        ("agency-rule", json!({ "hold_days": 90 })),
         ("labels", json!({ "color": "red", "name": "Vip" })),
         (
             "contacts",
             json!({ "name": "Cliente Inventado", "whatsapp": "62900000009", "version": 1 }),
         ),
     ];
-    let (auth, _) = contexts(&pool);
-    let user = session_of(&pool, scene.ana.user_id).await;
-    let actor = auth.assistant_actor(&user, scene.ana.workspace_id).await;
-    let without_a_session = without_the_route_lock(&pool, actor.unwrap());
+    let (auth, _) = contexts(pool);
+    let user = session_of(pool, person.user_id).await;
+    let actor = auth.assistant_actor(&user, person.workspace_id).await;
+    let without_a_session = without_the_route_lock(pool, actor.unwrap());
     let choice = json!({ "enabled": true, "text_version": 1 });
     let acceptance = json!({ "text_version": 1 });
     let personal_books = json!({ "enabled": true });
@@ -353,13 +377,13 @@ async fn without_the_route_lock_no_write_outside_finance_accepts_the_chat(pool: 
             _ => bodies.iter().find(of_path).map(|(_, body)| body),
         };
         let body = body.map_or(json!({ "version": 1 }), Value::clone);
-        let before = stored(&pool).await;
+        let before = stored(pool).await;
         let (chat, expected) = match ONLY_THE_ROUTE_LOCK.contains(&route.as_str()) {
             true => (&without_a_session, 401),
-            false => (&scene.chat, 403),
+            false => (&with_a_session, 403),
         };
         let (status, answer) = call(chat, "", &method, &with_ids(&path), body).await;
-        if status != expected || before != stored(&pool).await {
+        if status != expected || before != stored(pool).await {
             wrong.push(format!("{route} {status} {answer}"));
         }
         refused += 1;
@@ -450,6 +474,13 @@ async fn without_the_route_lock_the_chat_does_not_run_an_agency(pool: PgPool) {
             "POST",
             &review,
             json!({ "is_repeated": false }),
+        ),
+        (
+            &bia,
+            &broker,
+            "POST",
+            "/api/owner-notices/seen",
+            json!({ "ids": [contact] }),
         ),
     ] {
         let chat = without_the_route_lock_as(&pool, person).await;

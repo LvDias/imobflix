@@ -83,7 +83,7 @@ Shown when a new person looks like someone registered (C5), inside the form, bet
 | Visit | `MapPin` | "Visita" |
 | Proposal | `FileText` | "Proposta" + amount, when there is one |
 | Note | `StickyNote` | "Comentário" on a deal, "Anotação" on a customer |
-| Automatic | `History` | the change: "Etapa: Visita → Proposta", "Responsável adicionado: Ana", "Valor: R$ 340.000,00 → R$ 350.000,00", "Negócio fechado", "Negócio perdido: Preço", "Negócio reaberto: {motivo}" |
+| Automatic | `History` | the change: "Etapa: Visita → Proposta", "Responsável adicionado: Ana", "Valor: R$ 340.000,00 → R$ 350.000,00", "Negócio fechado", "Negócio perdido: Preço", "Negócio reaberto: {motivo}", "Pedido para passar o cliente para a imobiliária", "Pedido para passar o cliente para o responsável: aceito" (or "recusado", "cancelado"; the reason never appears) |
 | Site form | `Globe` | "Novo interesse pelo site" + form name |
 
 - Someone who left keeps the name. A change with no person: "Sistema".

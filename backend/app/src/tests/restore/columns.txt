@@ -28,12 +28,18 @@ customers.deal_checklist_items: created_at deal_id deleted_at done id position t
 customers.deal_labels: deal_id label_id workspace_id
 customers.deal_parties: contact_id deal_id position role workspace_id
 customers.deals: closed_on closing_id contract_url created_at deleted_at description development due_on external_reference fee_cents fee_percentage floor_plan id loss_reason position possible_duplicate property_title property_type property_use stage_id transferred_at updated_at value_cents version workspace_id
+customers.erasure_request_emails: attempts contact_id day id member_id next_attempt_at sent_at workspace_id
+customers.erasure_requests: attach_until attached_at attached_by_member_id attachment_key attachment_sha256 block broker_member_id cancelled_by_member_id closed_at contact_id contest_reason contest_until contested_at contested_by_member_id created_at document_id id reason requested_by_member_id requested_by_user_id retained_until status target term_told_at workspace_id
 customers.follow_ups: action assignee_id completed_at contact_id created_at deal_id deleted_at due_on due_time id updated_at workspace_id
+customers.hold_facts: activity_id deal_id ended_at ended_by_member_id id member_id reason recorded_at workspace_id
 customers.labels: color created_at deleted_at id name name_key updated_at workspace_id
 customers.lead_form_consents: created_at form_id text version workspace_id
 customers.lead_forms: consent_version created_at id intent is_active name public_key sites updated_at version workspace_id
 customers.lead_submissions: accepted_at consent_version form_id lead_id page_url submission_id workspace_id
 customers.leads: campaign contact_id created_at deal_id deleted_at desired_installment_cents down_payment_cents external_reference id intent message property_of_interest received_at source updated_at utm_campaign utm_content utm_medium utm_source utm_term version workspace_id
+customers.owner_notice_emails: attempts day id member_id next_attempt_at sent_at workspace_id
+customers.owner_notices: actor_member_id contact_id deal_id emailed_on fields id kind member_id occurred_at previous_value removed_user_ids seen_at workspace_id
+customers.ownership_requests: answered_at answered_by_member_id contact_id created_at from_member_id id reason requested_by_member_id side status to_member_id workspace_id
 customers.stages: created_at deleted_at id kind name name_key position updated_at workspace_id
 finance.accounts: bank book_id created_at deleted_at id last_digits name updated_at version workspace_id
 finance.actions: created_at id operation record_ids user_id workspace_id

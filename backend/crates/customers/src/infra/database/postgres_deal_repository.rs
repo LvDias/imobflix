@@ -173,9 +173,14 @@ impl DealRepository for PostgresDealRepository {
         Ok(())
     }
 
-    async fn remove(&self, deal: &Deal, event: &OutboxEvent) -> Result<(), UseCaseError> {
+    async fn remove(
+        &self,
+        scope: Scope,
+        deal: &Deal,
+        event: &OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        deals::remove(&mut tx, deal, clock::now()).await?;
+        deals::remove(&mut tx, scope, deal, clock::now()).await?;
         outbox::publish(&mut tx, event).await?;
         tx.commit().await?;
         Ok(())

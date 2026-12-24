@@ -4,8 +4,9 @@ use shared_kernel::UseCaseError;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::RequestStatus;
 use crate::enterprise::value_objects::text::{self, LONG, MIN_YEAR};
-use crate::enterprise::value_objects::{LossReason, PartyRole, RecordKind};
+use crate::enterprise::value_objects::{LossReason, Ownership, PartyRole, RecordKind, StageKind};
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum HistoryChange {
@@ -13,6 +14,7 @@ pub enum HistoryChange {
     StageChanged {
         from: String,
         to: String,
+        kinds: Option<[StageKind; 2]>,
     },
     ValueChanged {
         from: Option<i64>,
@@ -52,6 +54,28 @@ pub enum HistoryChange {
         form_name: String,
         message: Option<String>,
     },
+    OwnershipRequested {
+        contact_id: Uuid,
+        to: Ownership,
+    },
+    OwnershipAnswered {
+        contact_id: Uuid,
+        to: Ownership,
+        status: RequestStatus,
+    },
+    ContactEdited {
+        contact_id: Uuid,
+        fields: Vec<String>,
+    },
+    ContactMerged {
+        contact_id: Uuid,
+    },
+    ContactAssigned {
+        contact_id: Uuid,
+    },
+    DealEdited {
+        fields: Vec<String>,
+    },
 }
 
 impl fmt::Debug for HistoryChange {
@@ -69,6 +93,12 @@ impl fmt::Debug for HistoryChange {
             Self::DealLost { .. } => "DealLost",
             Self::DealReopened { .. } => "DealReopened",
             Self::SiteForm { .. } => "SiteForm",
+            Self::OwnershipRequested { .. } => "OwnershipRequested",
+            Self::OwnershipAnswered { .. } => "OwnershipAnswered",
+            Self::ContactEdited { .. } => "ContactEdited",
+            Self::ContactMerged { .. } => "ContactMerged",
+            Self::ContactAssigned { .. } => "ContactAssigned",
+            Self::DealEdited { .. } => "DealEdited",
         })
     }
 }
@@ -88,7 +118,7 @@ pub enum ActivityContent {
         amount_cents: Option<i64>,
     },
     History {
-        deal_id: Uuid,
+        deal_id: Option<Uuid>,
         change: HistoryChange,
     },
 }
@@ -202,8 +232,8 @@ impl Activity {
             ActivityContent::Record {
                 target: ActivityTarget::Deal(deal_id),
                 ..
-            }
-            | ActivityContent::History { deal_id, .. } => Some(deal_id),
+            } => Some(deal_id),
+            ActivityContent::History { deal_id, .. } => deal_id,
             ActivityContent::Record { .. } => None,
         }
     }
