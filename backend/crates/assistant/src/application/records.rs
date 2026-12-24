@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use async_trait::async_trait;
 use shared_kernel::{Actor, UseCaseError};
 use sqlx::PgConnection;
@@ -19,7 +21,7 @@ pub trait AssistantRecords: Send + Sync {
         &self,
         actor: &Actor,
         records: &[LinkedRecord],
-    ) -> Result<Vec<(LinkedRecord, ConversationStatus)>, UseCaseError>;
+    ) -> Result<BTreeMap<LinkedRecord, ConversationStatus>, UseCaseError>;
 
     /// Keeps the people of these records from being anonymized until the transaction ends.
     async fn lock(
@@ -28,4 +30,29 @@ pub trait AssistantRecords: Send + Sync {
         workspace_id: Uuid,
         records: &[LinkedRecord],
     ) -> Result<RecordsLock, UseCaseError>;
+}
+
+#[cfg(test)]
+pub struct FixedRecords(pub BTreeMap<Uuid, ConversationStatus>);
+
+#[cfg(test)]
+#[async_trait]
+impl AssistantRecords for FixedRecords {
+    async fn status(
+        &self,
+        _: &Actor,
+        records: &[LinkedRecord],
+    ) -> Result<BTreeMap<LinkedRecord, ConversationStatus>, UseCaseError> {
+        let answer = |record: &LinkedRecord| Some((*record, *self.0.get(&record.id)?));
+        Ok(records.iter().filter_map(answer).collect())
+    }
+
+    async fn lock(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: &[LinkedRecord],
+    ) -> Result<RecordsLock, UseCaseError> {
+        Ok(RecordsLock::Held)
+    }
 }

@@ -708,7 +708,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The conversations of the person asking in this account, the last used first, also while the chat is off. read_only cannot be continued; unavailable can only be erased",
+            "description": "The conversations of the person asking in this account, the last used first, also while the chat is off. read_only cannot be continued; unavailable can only be erased, and comes without dates",
             "content": {
               "application/json": {
                 "schema": {
@@ -779,7 +779,7 @@
         ],
         "responses": {
           "200": {
-            "description": "A conversation of the person asking. An unavailable one comes without messages",
+            "description": "A conversation of the person asking. An unavailable one comes without dates nor messages",
             "content": {
               "application/json": {
                 "schema": {
@@ -20075,7 +20075,10 @@
         ],
         "properties": {
           "created_at": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           },
           "id": {
@@ -20083,7 +20086,10 @@
             "format": "uuid"
           },
           "last_message_at": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           },
           "status": {

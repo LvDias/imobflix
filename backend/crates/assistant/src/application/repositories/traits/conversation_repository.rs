@@ -32,6 +32,7 @@ pub trait ConversationRepository: Send + Sync {
 
     async fn start(&self, writer: Writer, question: &Message) -> Result<Uuid, UseCaseError>;
 
+    /// Linking again keeps the oldest reading: what was read first may still be in the texts.
     async fn link(
         &self,
         writer: Writer,
@@ -39,7 +40,7 @@ pub trait ConversationRepository: Send + Sync {
         records: &[LinkedRecord],
     ) -> Result<Stored, UseCaseError>;
 
-    /// Stores nothing when somebody linked was anonymized, not even a moment before.
+    /// Stores nothing when somebody linked was anonymized after being read, not even a moment before.
     async fn add(
         &self,
         writer: Writer,

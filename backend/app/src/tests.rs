@@ -1398,6 +1398,8 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "DELETE FROM assistant.person_acceptances",
         "UPDATE assistant.messages SET body = 'x'",
         "UPDATE assistant.conversations SET member_id = id",
+        "UPDATE assistant.conversation_records SET record_id = conversation_id",
+        "DELETE FROM assistant.conversation_records",
         "SELECT * FROM auth._sqlx_migrations",
         "ALTER TABLE audit.records ADD COLUMN x INT",
         "ALTER TABLE audit.records DISABLE TRIGGER ALL",

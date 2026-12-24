@@ -1,21 +1,19 @@
+use std::collections::HashMap;
+
 use shared_kernel::{Actor, UseCaseError};
 use sqlx::PgConnection;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::scope::{sees_contact, sees_deal};
 use crate::application::scope::Scope;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RecordAccess {
-    Hidden,
-    Anonymized,
-    Visible,
-}
+/// The last time that somebody of each record was anonymized. In a deal, any of its people.
+pub type LastAnonymized = HashMap<Uuid, Option<OffsetDateTime>>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecordLock {
-    Held,
-    Anonymized,
+    Held(LastAnonymized),
     Moved,
 }
 
@@ -25,39 +23,27 @@ pub struct RecordIds<'a> {
     pub deals: &'a [Uuid],
 }
 
-/// Removed records count as live. An unknown id is hidden, like the one of another account.
-pub async fn record_access(
+/// Only the ones that this person sees. A removed record counts as live, and a merged customer
+/// answers as the one that stayed.
+pub async fn records_seen(
     conn: &mut PgConnection,
     actor: &Actor,
     ids: RecordIds<'_>,
-) -> Result<Vec<(Uuid, RecordAccess)>, UseCaseError> {
+) -> Result<LastAnonymized, UseCaseError> {
+    if actor.require("customer:read").is_err() {
+        return Ok(LastAnonymized::new());
+    }
     let scope = Scope::from(actor);
-    let [sees_contact, sees_deal] = [sees_contact("kept", 5), sees_deal("d", 6)];
-    let seen: Vec<(Uuid, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT c.id, num_nonnulls(c.anonymized_at, kept.anonymized_at) > 0 FROM customers.contacts c \
-         JOIN customers.contacts kept ON kept.workspace_id = c.workspace_id \
-         AND kept.id = coalesce(c.merged_into_id, c.id) \
-         WHERE $4 AND c.workspace_id = $1 AND c.id = ANY ($2) AND {sees_contact} \
-         UNION ALL SELECT d.id, EXISTS (SELECT 1 FROM customers.deal_parties p \
-         JOIN customers.contacts c ON c.workspace_id = p.workspace_id AND c.id = p.contact_id \
-         WHERE p.workspace_id = d.workspace_id AND p.deal_id = d.id AND c.anonymized_at IS NOT NULL) \
-         FROM customers.deals d WHERE $4 AND d.workspace_id = $1 AND d.id = ANY ($3) AND {sees_deal}"
-    )))
-    .bind(scope.workspace_id())
-    .bind(ids.contacts)
-    .bind(ids.deals)
-    .bind(actor.require("customer:read").is_ok())
-    .bind(scope.only_member())
-    .bind(scope.only_user())
-    .fetch_all(conn)
-    .await?;
-    let access_of = |id: Uuid| match seen.iter().find(|(seen, _)| *seen == id) {
-        None => RecordAccess::Hidden,
-        Some((_, true)) => RecordAccess::Anonymized,
-        Some((_, false)) => RecordAccess::Visible,
-    };
-    let ids = ids.contacts.iter().chain(ids.deals);
-    Ok(ids.map(|id| (*id, access_of(*id))).collect())
+    let sql = last_anonymized(&sees_contact("kept", 4), &sees_deal("d", 5));
+    let seen: Vec<(Uuid, Option<OffsetDateTime>)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(scope.workspace_id())
+        .bind(ids.contacts)
+        .bind(ids.deals)
+        .bind(scope.only_member())
+        .bind(scope.only_user())
+        .fetch_all(conn)
+        .await?;
+    Ok(seen.into_iter().collect())
 }
 
 /// Until the transaction ends, none of these people can be anonymized nor merged.
@@ -67,8 +53,7 @@ pub async fn lock_records(
     workspace_id: Uuid,
     ids: RecordIds<'_>,
 ) -> Result<RecordLock, UseCaseError> {
-    let before = kept_people(conn, workspace_id, ids).await?;
-    let kept: Vec<Uuid> = before.iter().map(|(id, _)| *id).collect();
+    let kept = kept_people(conn, workspace_id, ids).await?;
     sqlx::query(
         "SELECT id FROM customers.contacts WHERE workspace_id = $1 AND id = ANY ($2) \
          ORDER BY id FOR SHARE",
@@ -77,29 +62,42 @@ pub async fn lock_records(
     .bind(&kept)
     .execute(&mut *conn)
     .await?;
-    let now = kept_people(conn, workspace_id, ids).await?;
-    Ok(if now.iter().any(|(_, is_anonymized)| *is_anonymized) {
-        RecordLock::Anonymized
-    } else if now.iter().map(|(id, _)| *id).ne(kept) {
-        RecordLock::Moved
-    } else {
-        RecordLock::Held
-    })
+    if kept_people(conn, workspace_id, ids).await? != kept {
+        return Ok(RecordLock::Moved);
+    }
+    let sql = last_anonymized("TRUE", "TRUE");
+    let locked: Vec<(Uuid, Option<OffsetDateTime>)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(workspace_id)
+        .bind(ids.contacts)
+        .bind(ids.deals)
+        .fetch_all(conn)
+        .await?;
+    Ok(RecordLock::Held(locked.into_iter().collect()))
+}
+
+fn last_anonymized(sees_contact: &str, sees_deal: &str) -> String {
+    format!(
+        "SELECT c.id, greatest(c.anonymized_at, kept.anonymized_at) FROM customers.contacts c \
+         JOIN customers.contacts kept ON kept.workspace_id = c.workspace_id \
+         AND kept.id = coalesce(c.merged_into_id, c.id) \
+         WHERE c.workspace_id = $1 AND c.id = ANY ($2) AND {sees_contact} \
+         UNION ALL SELECT d.id, (SELECT max(c.anonymized_at) FROM customers.deal_parties p \
+         JOIN customers.contacts c ON c.workspace_id = p.workspace_id AND c.id = p.contact_id \
+         WHERE p.workspace_id = d.workspace_id AND p.deal_id = d.id) \
+         FROM customers.deals d WHERE d.workspace_id = $1 AND d.id = ANY ($3) AND {sees_deal}"
+    )
 }
 
 async fn kept_people(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     ids: RecordIds<'_>,
-) -> Result<Vec<(Uuid, bool)>, UseCaseError> {
-    Ok(sqlx::query_as(
-        "SELECT kept.id, bool_or(num_nonnulls(c.anonymized_at, kept.anonymized_at) > 0) \
-         FROM customers.contacts c \
-         JOIN customers.contacts kept ON kept.workspace_id = c.workspace_id \
-         AND kept.id = coalesce(c.merged_into_id, c.id) \
+) -> Result<Vec<Uuid>, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT DISTINCT coalesce(c.merged_into_id, c.id) AS kept FROM customers.contacts c \
          WHERE c.workspace_id = $1 AND (c.id = ANY ($2) OR c.id IN (SELECT p.contact_id \
          FROM customers.deal_parties p WHERE p.workspace_id = $1 AND p.deal_id = ANY ($3))) \
-         GROUP BY kept.id ORDER BY kept.id",
+         ORDER BY kept",
     )
     .bind(workspace_id)
     .bind(ids.contacts)
@@ -115,9 +113,25 @@ mod tests {
     use sqlx::PgPool;
     use tokio::time::{sleep, timeout};
 
-    use super::RecordAccess::{Anonymized, Hidden, Visible};
     use super::*;
     use crate::test_support::{actor, broker, insert_contact, insert_deal};
+
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Found {
+        Hidden,
+        Anonymized,
+        Visible,
+        Moved,
+    }
+    use Found::{Anonymized, Hidden, Moved, Visible};
+
+    fn found(records: &LastAnonymized, id: Uuid) -> Found {
+        match records.get(&id) {
+            None => Hidden,
+            Some(Some(_)) => Anonymized,
+            Some(None) => Visible,
+        }
+    }
 
     async fn run(conn: &mut PgConnection, sql: &'static str, ids: [Uuid; 2]) {
         let query = sqlx::query(sql).bind(ids[0]).bind(ids[1]);
@@ -131,15 +145,14 @@ mod tests {
     const GIVE: &str = "UPDATE customers.contacts SET ownership = 'broker', owner_member_id = $2, \
          assignee_member_id = $2 WHERE id = $1";
 
-    async fn access(pool: &PgPool, actor: &Actor, contact: Uuid, deal: Uuid) -> [RecordAccess; 2] {
+    async fn access(pool: &PgPool, actor: &Actor, contact: Uuid, deal: Uuid) -> [Found; 2] {
         let mut conn = pool.acquire().await.unwrap();
         let ids = RecordIds {
             contacts: &[contact],
             deals: &[deal],
         };
-        let found = record_access(&mut conn, actor, ids).await.unwrap();
-        assert_eq!([found[0].0, found[1].0], [contact, deal]);
-        [found[0].1, found[1].1]
+        let seen = records_seen(&mut conn, actor, ids).await.unwrap();
+        [contact, deal].map(|id| found(&seen, id))
     }
 
     #[sqlx::test(migrations = "./migrations")]
@@ -230,12 +243,17 @@ mod tests {
                 contacts: &link.0,
                 deals: &link.1,
             };
-            lock_records(conn, workspace_id, ids).await.unwrap()
+            match lock_records(conn, workspace_id, ids).await.unwrap() {
+                RecordLock::Held(locked) => {
+                    found(&locked, *link.0.iter().chain(&link.1).next().unwrap())
+                }
+                RecordLock::Moved => Moved,
+            }
         };
 
         for link in &links {
             let mut chat = pool.begin().await.unwrap();
-            assert_eq!(lock(&mut chat, link).await, RecordLock::Held);
+            assert_eq!(lock(&mut chat, link).await, Visible);
             let mut erasure = pool.begin().await.unwrap();
             let waits = run(&mut erasure, ANONYMIZE, merged);
             assert!(timeout(Duration::from_millis(300), waits).await.is_err());
@@ -250,7 +268,7 @@ mod tests {
                 run(&mut erasure, ANONYMIZE, [gone.id(), gone.id()]).await;
                 erasure.commit().await.unwrap();
             });
-            assert_eq!(locked, RecordLock::Anonymized);
+            assert_eq!(locked, Anonymized);
             chat.rollback().await.unwrap();
             let undo = "UPDATE customers.contacts SET anonymized_at = NULL WHERE id IN ($1, $2)";
             run(&mut pool.acquire().await.unwrap(), undo, merged).await;
@@ -278,6 +296,6 @@ mod tests {
         chat.rollback().await.unwrap();
         let mut chat = pool.begin().await.unwrap();
         let again = lock_records(&mut chat, workspace_id, ids).await.unwrap();
-        assert_eq!(again, RecordLock::Held);
+        assert!(matches!(again, RecordLock::Held(_)));
     }
 }

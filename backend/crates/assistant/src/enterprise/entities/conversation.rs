@@ -1,5 +1,10 @@
-use time::OffsetDateTime;
+use std::collections::BTreeMap;
+
+use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
+
+/// `anonymized_at` is when the request came, and the data is gone only at the commit.
+const ANONYMIZATION_SLACK: Duration = Duration::minutes(5);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum RecordKind {
@@ -12,6 +17,8 @@ pub enum RecordKind {
 pub struct LinkedRecord {
     pub kind: RecordKind,
     pub id: Uuid,
+    /// When the call that read it began, not when it was linked.
+    pub read_at: OffsetDateTime,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -59,6 +66,13 @@ impl RecordKind {
     }
 }
 
+impl LinkedRecord {
+    /// Whether the conversation may hold data that an anonymization erased after it was read.
+    pub fn holds_erased_data(&self, last_anonymized: Option<OffsetDateTime>) -> bool {
+        last_anonymized.is_some_and(|at| at > self.read_at - ANONYMIZATION_SLACK)
+    }
+}
+
 impl Author {
     pub fn as_str(self) -> &'static str {
         match self {
@@ -76,11 +90,9 @@ impl Author {
 
 impl ConversationStatus {
     /// The most closed record decides. A record without an answer counts as lost.
-    pub fn of(records: &[LinkedRecord], answers: &[(LinkedRecord, Self)]) -> Self {
-        let status_of = |record: &LinkedRecord| {
-            let answer = answers.iter().find(|(answered, _)| answered == record);
-            answer.map_or(Self::Unavailable, |(_, status)| *status)
-        };
+    pub fn of(records: &[LinkedRecord], answers: &BTreeMap<LinkedRecord, Self>) -> Self {
+        let status_of =
+            |record: &LinkedRecord| answers.get(record).copied().unwrap_or(Self::Unavailable);
         records.iter().map(status_of).max().unwrap_or(Self::Open)
     }
 }
@@ -95,15 +107,32 @@ mod tests {
         let records = RecordKind::ALL.map(|kind| LinkedRecord {
             kind,
             id: Uuid::nil(),
+            read_at: OffsetDateTime::UNIX_EPOCH,
         });
         let of = |statuses: &[ConversationStatus]| {
-            let answers: Vec<_> = records.into_iter().zip(statuses.iter().copied()).collect();
+            let answers: BTreeMap<_, _> =
+                records.into_iter().zip(statuses.iter().copied()).collect();
             ConversationStatus::of(&records, &answers)
         };
-        assert_eq!(ConversationStatus::of(&[], &[]), Open);
+        assert_eq!(ConversationStatus::of(&[], &BTreeMap::new()), Open);
         assert_eq!(of(&[Open, Open, Open]), Open);
         assert_eq!(of(&[Open, ReadOnly, Open]), ReadOnly);
         assert_eq!(of(&[Unavailable, ReadOnly, Open]), Unavailable);
         assert_eq!(of(&[Open, Open]), Unavailable);
+    }
+
+    #[test]
+    fn only_what_was_read_before_an_anonymization_is_outdated() {
+        let read_at = OffsetDateTime::UNIX_EPOCH;
+        let record = LinkedRecord {
+            kind: RecordKind::Deal,
+            id: Uuid::nil(),
+            read_at,
+        };
+        assert!(!record.holds_erased_data(None));
+        for (minutes, outdated) in [(-60, false), (-5, false), (-4, true), (0, true), (60, true)] {
+            let at = read_at + Duration::minutes(minutes);
+            assert_eq!(record.holds_erased_data(Some(at)), outdated, "{minutes}");
+        }
     }
 }

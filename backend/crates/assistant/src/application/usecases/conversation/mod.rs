@@ -1,6 +1,8 @@
 pub mod erase;
 pub mod get;
 pub mod list;
+#[cfg(test)]
+mod tests;
 
 use shared_kernel::{Actor, UseCaseError};
 

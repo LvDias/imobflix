@@ -82,8 +82,8 @@ async fn links(
     workspace_id: Uuid,
     ids: &[Uuid],
 ) -> Result<BTreeMap<Uuid, Vec<LinkedRecord>>, UseCaseError> {
-    let rows: Vec<(Uuid, String, Uuid)> = sqlx::query_as(
-        "SELECT conversation_id, kind, record_id FROM assistant.conversation_records \
+    let rows: Vec<(Uuid, String, Uuid, OffsetDateTime)> = sqlx::query_as(
+        "SELECT conversation_id, kind, record_id, read_at FROM assistant.conversation_records \
          WHERE workspace_id = $1 AND conversation_id = ANY ($2) \
          ORDER BY conversation_id, kind, record_id",
     )
@@ -92,10 +92,10 @@ async fn links(
     .fetch_all(conn)
     .await?;
     let mut links = BTreeMap::<Uuid, Vec<LinkedRecord>>::new();
-    for (conversation_id, kind, id) in rows {
+    for (conversation_id, kind, id, read_at) in rows {
         let kind = stored("conversation_records.kind", RecordKind::parse(&kind))?;
         let records = links.entry(conversation_id).or_default();
-        records.push(LinkedRecord { kind, id });
+        records.push(LinkedRecord { kind, id, read_at });
     }
     Ok(links)
 }
@@ -242,19 +242,22 @@ impl ConversationRepository for PostgresConversationRepository {
         if !lock_conversation(&mut tx, writer, id).await? {
             return Ok(Stored::Erased);
         }
-        let (kinds, ids): (Vec<&str>, Vec<Uuid>) = records
-            .iter()
-            .map(|record| (record.kind.as_str(), record.id))
-            .unzip();
+        let kinds: Vec<&str> = records.iter().map(|record| record.kind.as_str()).collect();
+        let ids: Vec<Uuid> = records.iter().map(|record| record.id).collect();
+        let read_at: Vec<OffsetDateTime> = records.iter().map(|record| record.read_at).collect();
         sqlx::query(
-            "INSERT INTO assistant.conversation_records (workspace_id, conversation_id, kind, record_id) \
-             SELECT $1, $2, kind, id FROM unnest($3::text[], $4::uuid[]) linked (kind, id) \
-             ON CONFLICT DO NOTHING",
+            "INSERT INTO assistant.conversation_records AS linked \
+             (workspace_id, conversation_id, kind, record_id, read_at) \
+             SELECT $1, $2, kind, id, min(read_at) \
+             FROM unnest($3::text[], $4::uuid[], $5::timestamptz[]) read (kind, id, read_at) \
+             GROUP BY kind, id ON CONFLICT (workspace_id, conversation_id, kind, record_id) \
+             DO UPDATE SET read_at = excluded.read_at WHERE linked.read_at > excluded.read_at",
         )
         .bind(writer.workspace_id)
         .bind(id)
         .bind(kinds)
         .bind(ids)
+        .bind(read_at)
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;

@@ -93,19 +93,22 @@ impl From<ConversationStatus> for ConversationStatusDto {
 struct ConversationDto {
     id: Uuid,
     status: ConversationStatusDto,
-    #[serde(with = "time::serde::rfc3339")]
-    created_at: OffsetDateTime,
-    #[serde(with = "time::serde::rfc3339")]
-    last_message_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(required = true)]
+    created_at: Option<OffsetDateTime>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(required = true)]
+    last_message_at: Option<OffsetDateTime>,
 }
 
 impl From<(Conversation, ConversationStatus)> for ConversationDto {
     fn from((conversation, status): (Conversation, ConversationStatus)) -> Self {
+        let is_shown = status != ConversationStatus::Unavailable;
         Self {
             id: conversation.id,
             status: status.into(),
-            created_at: conversation.created_at,
-            last_message_at: conversation.last_message_at,
+            created_at: is_shown.then_some(conversation.created_at),
+            last_message_at: is_shown.then_some(conversation.last_message_at),
         }
     }
 }
@@ -172,7 +175,7 @@ pub(super) struct ListConversationsQuery {
     operation_id = "listAssistantConversations",
     params(ListConversationsQuery),
     responses(
-        (status = 200, description = "The conversations of the person asking in this account, the last used first, also while the chat is off. read_only cannot be continued; unavailable can only be erased", body = ConversationListResponse),
+        (status = 200, description = "The conversations of the person asking in this account, the last used first, also while the chat is off. read_only cannot be continued; unavailable can only be erased, and comes without dates", body = ConversationListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No workspace yet", body = ErrorBody),
         (status = 404, description = "The server has no chat for this account", body = ErrorBody),
@@ -202,7 +205,7 @@ pub(super) async fn list_assistant_conversations(
     operation_id = "getAssistantConversation",
     params(("id" = Uuid, Path)),
     responses(
-        (status = 200, description = "A conversation of the person asking. An unavailable one comes without messages", body = ConversationResponse),
+        (status = 200, description = "A conversation of the person asking. An unavailable one comes without dates nor messages", body = ConversationResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No workspace yet", body = ErrorBody),
         (status = 404, description = "Not found, of somebody else, or the server has no chat for this account", body = ErrorBody),

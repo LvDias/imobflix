@@ -91,4 +91,5 @@ GRANT SELECT, INSERT ON
 
 GRANT SELECT, INSERT ON assistant.account_choices, assistant.person_acceptances, assistant.messages,
     assistant.conversation_records TO imobflix_app;
+GRANT UPDATE (read_at) ON assistant.conversation_records TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (last_message_at), DELETE ON assistant.conversations TO imobflix_app;

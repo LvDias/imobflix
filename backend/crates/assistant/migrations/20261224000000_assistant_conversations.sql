@@ -29,6 +29,7 @@ CREATE TABLE assistant.conversation_records (
     conversation_id UUID NOT NULL,
     kind TEXT NOT NULL CHECK (kind IN ('contact', 'deal', 'book')),
     record_id UUID NOT NULL,
+    read_at TIMESTAMPTZ NOT NULL,
     PRIMARY KEY (workspace_id, conversation_id, kind, record_id),
     FOREIGN KEY (workspace_id, conversation_id)
         REFERENCES assistant.conversations (workspace_id, id) ON DELETE CASCADE

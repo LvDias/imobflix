@@ -3465,11 +3465,11 @@ export interface components {
         };
         ConversationDto: {
             /** Format: date-time */
-            created_at: string;
+            created_at: string | null;
             /** Format: uuid */
             id: string;
             /** Format: date-time */
-            last_message_at: string;
+            last_message_at: string | null;
             status: components["schemas"]["ConversationStatusDto"];
         };
         ConversationListResponse: {
@@ -6321,7 +6321,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The conversations of the person asking in this account, the last used first, also while the chat is off. read_only cannot be continued; unavailable can only be erased */
+            /** @description The conversations of the person asking in this account, the last used first, also while the chat is off. read_only cannot be continued; unavailable can only be erased, and comes without dates */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -6379,7 +6379,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description A conversation of the person asking. An unavailable one comes without messages */
+            /** @description A conversation of the person asking. An unavailable one comes without dates nor messages */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -1,6 +1,8 @@
+use std::collections::BTreeMap;
+
 use assistant::{AssistantRecords, ConversationStatus, LinkedRecord, RecordKind, RecordsLock};
 use async_trait::async_trait;
-use customers::{RecordAccess, RecordIds, RecordLock};
+use customers::{LastAnonymized, RecordIds, RecordLock};
 use finance::FinanceContext;
 use shared_kernel::{Actor, UseCaseError};
 use sqlx::{PgConnection, PgPool};
@@ -22,17 +24,17 @@ impl AssistantRecords for AccountRecords {
         &self,
         actor: &Actor,
         records: &[LinkedRecord],
-    ) -> Result<Vec<(LinkedRecord, ConversationStatus)>, UseCaseError> {
+    ) -> Result<BTreeMap<LinkedRecord, ConversationStatus>, UseCaseError> {
         let [contacts, deals, books] = RecordKind::ALL.map(|kind| ids(records, kind));
         let customers = if contacts.is_empty() && deals.is_empty() {
-            Vec::new()
+            LastAnonymized::new()
         } else {
             let mut conn = self.pool.acquire().await?;
             let ids = RecordIds {
                 contacts: &contacts,
                 deals: &deals,
             };
-            customers::record_access(&mut conn, actor, ids).await?
+            customers::records_seen(&mut conn, actor, ids).await?
         };
         let books = if books.is_empty() {
             Vec::new()
@@ -48,10 +50,10 @@ impl AssistantRecords for AccountRecords {
                     Some(_) => ConversationStatus::Open,
                 };
             }
-            match customers.iter().find(|(id, _)| *id == record.id) {
-                Some((_, RecordAccess::Visible)) => ConversationStatus::Open,
-                Some((_, RecordAccess::Anonymized)) => ConversationStatus::ReadOnly,
-                Some((_, RecordAccess::Hidden)) | None => ConversationStatus::Unavailable,
+            match customers.get(&record.id) {
+                None => ConversationStatus::Unavailable,
+                Some(at) if record.holds_erased_data(*at) => ConversationStatus::ReadOnly,
+                Some(_) => ConversationStatus::Open,
             }
         };
         Ok(records
@@ -72,12 +74,18 @@ impl AssistantRecords for AccountRecords {
             contacts: &contacts,
             deals: &deals,
         };
-        Ok(
-            match customers::lock_records(conn, workspace_id, ids).await? {
-                RecordLock::Held => RecordsLock::Held,
-                RecordLock::Anonymized => RecordsLock::Anonymized,
-                RecordLock::Moved => RecordsLock::Moved,
-            },
-        )
+        let last_anonymized = match customers::lock_records(conn, workspace_id, ids).await? {
+            RecordLock::Held(last_anonymized) => last_anonymized,
+            RecordLock::Moved => return Ok(RecordsLock::Moved),
+        };
+        let is_outdated = |record: &LinkedRecord| {
+            let at = last_anonymized.get(&record.id).copied().flatten();
+            record.holds_erased_data(at)
+        };
+        Ok(if records.iter().any(is_outdated) {
+            RecordsLock::Anonymized
+        } else {
+            RecordsLock::Held
+        })
     }
 }

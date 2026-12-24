@@ -55,6 +55,7 @@ impl Desk {
             .map(|(kind, id)| LinkedRecord {
                 kind: *kind,
                 id: *id,
+                read_at: clock::now(),
             })
             .collect();
         for _ in 0..2 {
@@ -93,6 +94,10 @@ async fn read(web: &Router, session: &str, id: Uuid) -> (Value, usize) {
     let (status, answer) = get_as(web, session, &format!("{URI}/{id}")).await;
     assert_eq!(status, 200, "{answer}");
     let messages = answer["data"]["messages"].as_array().unwrap().len();
+    for date in ["created_at", "last_message_at"] {
+        let is_hidden = answer["data"]["status"] == "unavailable";
+        assert_eq!(answer["data"][date].is_null(), is_hidden, "{answer}");
+    }
     let (_, listed) = get_as(web, session, URI).await;
     let mut listed = listed["data"].as_array().unwrap().iter();
     let listed = listed.find(|listed| listed["id"] == json!(id)).unwrap();
@@ -146,6 +151,7 @@ async fn a_conversation_opens_only_for_who_wrote_it_and_is_erased_for_good(pool:
     let again = LinkedRecord {
         kind: RecordKind::Contact,
         id: contact,
+        read_at: clock::now(),
     };
     let linked = desk.repository.link(mine, id, &[again]).await.unwrap();
     assert_eq!(linked, Stored::Erased);
@@ -327,4 +333,195 @@ async fn a_book_without_access_closes_and_a_personal_one_only_stops(pool: PgPool
     )
     .await;
     check(["open", "open", "read_only", "read_only"]).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn only_an_anonymization_after_the_reading_stops_it(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let web = router(app.clone());
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&web).await;
+    let desk = Desk::new(&app);
+    let mine = writer(&pool, &ana).await;
+    let gone = register(&web, &session, "Pessoa Inventada", None).await;
+    let stays = register(&web, &session, "Cliente Inventado", None).await;
+    let card = json!({ "contact_id": stays, "property_title": "Casa inventada" });
+    let (status, card) = call(&web, &session, "POST", "/api/deals", card).await;
+    assert_eq!(status, 201, "{card}");
+    let deal: Uuid = card["data"]["id"].as_str().unwrap().parse().unwrap();
+    change(
+        &pool,
+        "INSERT INTO customers.deal_parties (workspace_id, deal_id, contact_id, role, position) \
+         SELECT workspace_id, deal_id, $1[2], role, 9 FROM customers.deal_parties WHERE deal_id = $1[1]",
+        &[deal, gone],
+    )
+    .await;
+    let read_at = clock::now();
+    change(
+        &pool,
+        "UPDATE customers.contacts SET anonymized_at = now() - interval '1 hour', deleted_at = now() \
+         WHERE id = ANY ($1)",
+        &[gone],
+    )
+    .await;
+    for link in [(RecordKind::Deal, deal), (RecordKind::Contact, gone)] {
+        let before = desk.start(mine, &[link]).await;
+        assert_eq!(desk.answer(mine, before).await, Stored::Yes);
+        assert_eq!(read(&web, &session, before).await, (json!("open"), 2));
+    }
+
+    let open = desk.start(mine, &[(RecordKind::Deal, deal)]).await;
+    change(&pool, ANONYMIZE, &[stays]).await;
+    let late = desk.start(mine, &[]).await;
+    let relink = async |id, read_at| {
+        let kind = RecordKind::Deal;
+        let link = LinkedRecord {
+            kind,
+            id: deal,
+            read_at,
+        };
+        let linked = desk.repository.link(mine, id, &[link, link]).await;
+        assert_eq!(linked.unwrap(), Stored::Yes);
+    };
+    relink(late, read_at).await;
+    for id in [open, late] {
+        relink(id, clock::now() + time::Duration::hours(1)).await;
+        assert_eq!(desk.answer(mine, id).await, Stored::Anonymized);
+        assert_eq!(read(&web, &session, id).await, (json!("read_only"), 1));
+    }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_list_goes_by_the_last_message_and_never_leaves_the_account(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let web = router(pool.clone());
+    let [ana, bia] = [Person::ana(&pool).await, Person::bia(&pool, "owner").await];
+    let [session, other] = [ana.sign_in(&web).await, bia.sign_in(&web).await];
+    let desk = Desk::new(&pool);
+    let mine = writer(&pool, &ana).await;
+    let mut ids = Vec::new();
+    for _ in 0..3 {
+        ids.push(desk.start(mine, &[]).await);
+    }
+    assert_eq!(desk.answer(mine, ids[0]).await, Stored::Yes);
+    let mut listed = Vec::new();
+    for (page, size) in [(1, 2), (2, 1), (3, 0)] {
+        let uri = format!("{URI}?page={page}&per_page=2");
+        let (status, answer) = get_as(&web, &session, &uri).await;
+        assert_eq!(status, 200, "{answer}");
+        let meta = json!({ "page": page, "per_page": 2, "total": 3 });
+        assert_eq!(answer["meta"], meta);
+        let rows = answer["data"].as_array().unwrap();
+        assert_eq!(rows.len(), size);
+        listed.extend(rows.iter().map(|row| row["id"].clone()));
+    }
+    assert_eq!(listed, [ids[0], ids[2], ids[1]].map(|id| json!(id)));
+
+    let uri = format!("{URI}/{}", ids[0]);
+    for method in ["GET", "DELETE"] {
+        let (status, _) = call(&web, &other, method, &uri, json!({})).await;
+        assert_eq!(status, 404, "{method}");
+    }
+    let (_, answer) = get_as(&web, &other, URI).await;
+    assert_eq!(
+        (&answer["data"], &answer["meta"]["total"]),
+        (&json!([]), &json!(0))
+    );
+    let elsewhere = Writer {
+        workspace_id: bia.workspace_id,
+        ..mine
+    };
+    assert_eq!(desk.answer(elsewhere, ids[0]).await, Stored::Erased);
+    assert!(!desk.repository.erase(elsewhere, ids[0]).await.unwrap());
+    assert_eq!(desk.rows().await, [3, 4, 0]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_real_anonymization_and_merge_wait_for_an_answer_and_the_answer_for_them(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let web = router(app.clone());
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&web).await;
+    let desk = Desk::new(&app);
+    let mine = writer(&pool, &ana).await;
+    let hold = async |sql: &'static str| {
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::raw_sql(sql).execute(&mut *tx).await.unwrap();
+        tx
+    };
+    let pause = || sleep(Duration::from_millis(400));
+    const PUBLISHING: &str = "LOCK TABLE kernel.outbox IN SHARE MODE";
+    const STORING: &str = "LOCK TABLE assistant.messages IN SHARE MODE";
+
+    for (merges, change_is_first, stored, status) in [
+        (false, true, Stored::Anonymized, "read_only"),
+        (false, false, Stored::Yes, "read_only"),
+        (true, true, Stored::Yes, "open"),
+        (true, false, Stored::Yes, "open"),
+    ] {
+        let linked = register(&web, &session, "Cliente Inventado", None).await;
+        let kept = register(&web, &session, "Cliente Inventado", None).await;
+        let id = desk.start(mine, &[(RecordKind::Contact, linked)]).await;
+        let (uri, body, done) = if merges {
+            let body = json!({ "version": 1, "other_id": linked, "other_version": 1 });
+            (format!("/api/contacts/{kept}/merge"), body, 200)
+        } else {
+            let body = json!({ "name": "Cliente Inventado" });
+            (format!("/api/contacts/{linked}/anonymize"), body, 204)
+        };
+        let held = hold(if change_is_first { PUBLISHING } else { STORING }).await;
+        let changing = async {
+            if !change_is_first {
+                pause().await;
+            }
+            call(&web, &session, "POST", &uri, body).await
+        };
+        let answering = async {
+            if change_is_first {
+                pause().await;
+            }
+            desk.answer(mine, id).await
+        };
+        let ((code, changed), answer, ()) = tokio::join!(changing, answering, async {
+            sleep(Duration::from_millis(1000)).await;
+            held.rollback().await.unwrap();
+        });
+        let case = format!("merges {merges}, change first {change_is_first}: {changed}");
+        assert_eq!((code, answer), (done, stored), "{case}");
+        assert_eq!(read(&web, &session, id).await.0, json!(status), "{case}");
+    }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_customer_linked_while_the_answer_waits_counts_too(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let web = router(pool.clone());
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&web).await;
+    let desk = Desk::new(&pool);
+    let mine = writer(&pool, &ana).await;
+    let first = register(&web, &session, "Cliente Inventado", None).await;
+    let second = register(&web, &session, "Pessoa Inventada", None).await;
+    let id = desk.start(mine, &[(RecordKind::Contact, first)]).await;
+    let link = LinkedRecord {
+        kind: RecordKind::Contact,
+        id: second,
+        read_at: clock::now(),
+    };
+    change(&pool, ANONYMIZE, &[second]).await;
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM customers.contacts WHERE id = $1 FOR UPDATE")
+        .bind(first)
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let (answer, ()) = tokio::join!(desk.answer(mine, id), async {
+        sleep(Duration::from_millis(300)).await;
+        desk.repository.link(mine, id, &[link]).await.unwrap();
+        held.rollback().await.unwrap();
+    });
+    assert_eq!(answer, Stored::Anonymized);
+    assert_eq!(desk.rows().await, [1, 1, 2]);
 }
