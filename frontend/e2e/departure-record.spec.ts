@@ -160,7 +160,7 @@ for (const width of [320, 360, 1280]) {
       test("the reminder leads to the request whose copy the term erased", async ({ page }) => {
         await page.goto("/clientes/avisos");
         await page.getByRole("link", { name: "Ver pedidos de clientes" }).click();
-        const row = page.getByRole("region", { name: "Pedidos de clientes" }).getByRole("listitem").filter({ hasText: "Comprido" });
+        const row = page.getByRole("region", { name: "Pedidos de clientes" }).getByRole("listitem").filter({ hasText: "Comprido B." });
         await expect(row).toContainText("A cópia deste cliente já foi apagada pelo prazo.");
         await expect(row.getByRole("link")).toHaveCount(0);
         await expectAccessible(page, width);
