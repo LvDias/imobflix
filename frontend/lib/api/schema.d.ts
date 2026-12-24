@@ -3235,13 +3235,15 @@ export interface components {
         AnonymizeContactBody: {
             name: string;
         };
-        /** @description closed_on and allowed_on come only with the code retention_period; every other 409 has the usual shape */
+        /** @description closed_on, allowed_on and as_owner come only with the code retention_period; every other 409 has the usual shape */
         AnonymizeContactErrorBody: {
             error: components["schemas"]["AnonymizeContactErrorDetail"];
         };
         AnonymizeContactErrorDetail: {
             /** Format: date */
             allowed_on?: string;
+            /** @description The deal was of a property that was theirs, who may not have been in it. */
+            as_owner?: boolean;
             /** Format: date */
             closed_on?: string;
             /** @example retention_period */
@@ -4007,6 +4009,8 @@ export interface components {
         /** @description merged_contacts is what was left of the records of this person that were merged into this one. is_removed marks what was removed from the screens and is still stored; the name of a removed file is empty. files are opened with revealContactDocument */
         ContactExportDto: {
             activities: components["schemas"]["ExportedDto_ExportedActivityDto"][];
+            /** @description The closings of a deal about a property that was theirs at the time, which keep the data for 5 years. */
+            closings_as_owner?: components["schemas"]["ExportedOwnerClosingDto"][];
             consents: components["schemas"]["ContactConsentDto"][];
             contact: components["schemas"]["ExportedContactDto"];
             deals: components["schemas"]["ExportedDto_ExportedDealDto"][];
@@ -4870,6 +4874,10 @@ export interface components {
             status: components["schemas"]["ErasureStatusDto"];
             target: string;
         };
+        ExportedOwnerClosingDto: {
+            /** Format: date */
+            closed_on: string;
+        };
         /** @description A request to change who brought the contact, without who asked */
         ExportedOwnershipRequestDto: {
             /** Format: date-time */
@@ -5200,6 +5208,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             is_removed: boolean;
+            /** @description The property has owners and none of them is in the deal. Closing it like this is allowed, after a warning. */
+            lacks_owner_in_deal: boolean;
         };
         /** @description has_old_code: in the last 30 days a site sent a lead with another consent_version, or with an unknown one */
         ListedLeadFormDto: components["schemas"]["LeadFormDto"] & {

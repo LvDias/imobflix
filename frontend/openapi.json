@@ -20452,7 +20452,7 @@
       },
       "AnonymizeContactErrorBody": {
         "type": "object",
-        "description": "closed_on and allowed_on come only with the code retention_period; every other 409 has the usual shape",
+        "description": "closed_on, allowed_on and as_owner come only with the code retention_period; every other 409 has the usual shape",
         "required": [
           "error"
         ],
@@ -20472,6 +20472,10 @@
           "allowed_on": {
             "type": "string",
             "format": "date"
+          },
+          "as_owner": {
+            "type": "boolean",
+            "description": "The deal was of a property that was theirs, who may not have been in it."
           },
           "closed_on": {
             "type": "string",
@@ -23343,6 +23347,13 @@
             "items": {
               "$ref": "#/components/schemas/ExportedDto_ExportedActivityDto"
             }
+          },
+          "closings_as_owner": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedOwnerClosingDto"
+            },
+            "description": "The closings of a deal about a property that was theirs at the time, which keep the data for 5 years."
           },
           "consents": {
             "type": "array",
@@ -26810,6 +26821,18 @@
           }
         }
       },
+      "ExportedOwnerClosingDto": {
+        "type": "object",
+        "required": [
+          "closed_on"
+        ],
+        "properties": {
+          "closed_on": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
       "ExportedOwnershipRequestDto": {
         "type": "object",
         "description": "A request to change who brought the contact, without who asked",
@@ -28007,7 +28030,8 @@
         "required": [
           "id",
           "code",
-          "is_removed"
+          "is_removed",
+          "lacks_owner_in_deal"
         ],
         "properties": {
           "code": {
@@ -28020,6 +28044,10 @@
           },
           "is_removed": {
             "type": "boolean"
+          },
+          "lacks_owner_in_deal": {
+            "type": "boolean",
+            "description": "The property has owners and none of them is in the deal. Closing it like this is allowed, after a warning."
           }
         }
       },
