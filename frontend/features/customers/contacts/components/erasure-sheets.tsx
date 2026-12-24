@@ -184,6 +184,7 @@ function ContestForm({ request, onDone }: FormProps) {
       <FormSheetFooter
         dirty={isDirty}
         pending={isSubmitting || checking}
+        isChecking={checking}
         pendingLabel={checking ? "Conferindo…" : "Enviando…"}
         describedBy={effectId}
       >

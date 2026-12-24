@@ -16,7 +16,7 @@ import { shownTitle } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
 import { useBroughtBySomeoneElse, useCanMerge, useIsInAgency } from "@/features/customers/shared/api/use-ownership";
-import { refusalOf, useErasedRecord } from "@/features/customers/shared/api/use-refused-record";
+import { useErasedRecord, useRefusal } from "@/features/customers/shared/api/use-refused-record";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { ActivitySheet } from "@/features/customers/shared/components/activity-sheet";
 import { formatDay } from "@/features/customers/shared/components/dates";
@@ -44,7 +44,7 @@ import { RepeatedNotice } from "./repeated-notice";
 export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions?: PrivacyActionsType }) {
   const query = useContact(id);
   const inAgency = useIsInAgency();
-  const refusal = refusalOf(query.error);
+  const refusal = useRefusal(id, query);
   const anonymizedOn = (!refusal && query.data?.anonymized_on) || undefined;
   const contact = refusal || anonymizedOn ? undefined : query.data;
   useErasedRecord(contactKey(id), Boolean(contact), refusal ?? (anonymizedOn ? "anonymized" : undefined));
@@ -84,7 +84,7 @@ export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions
             }}
           />
         )}
-        {query.isPending && <LoadingRows rows={8} />}
+        {query.isPending && !refusal && <LoadingRows rows={8} />}
         {anonymizedOn && <DealsBlock id="negocios" title="Negócios" contactId={id} readOnly />}
         {contact && <Record contact={contact} PrivacyActions={PrivacyActions} />}
       </div>

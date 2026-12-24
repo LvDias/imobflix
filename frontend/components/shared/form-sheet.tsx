@@ -170,6 +170,7 @@ export function FormSheetFooter({
   destructive,
   dirty,
   pending,
+  isChecking = false,
   pendingLabel = "Salvando…",
   cancelLabel = "Cancelar",
   describedBy,
@@ -179,6 +180,8 @@ export function FormSheetFooter({
   destructive?: boolean;
   dirty: boolean;
   pending: boolean;
+  // The button waits for a reading: nothing was sent.
+  isChecking?: boolean;
   pendingLabel?: string;
   cancelLabel?: string;
   describedBy?: string;
@@ -199,6 +202,7 @@ export function FormSheetFooter({
         data-slot="form-sheet-footer"
         data-page={page}
         data-dirty={dirty || undefined}
+        data-pending={(pending && !isChecking) || undefined}
         className="sticky -bottom-6 in-data-account-changed:static -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4"
       >
         <SubmitButton form={form} destructive={destructive} pending={pending} pendingLabel={pendingLabel} describedBy={describedBy}>

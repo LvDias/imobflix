@@ -338,6 +338,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
         describedBy={leaving ? `${formId}-leaving ${formId}-erasure` : `${formId}-erasure`}
         dirty={isDirty || typingPeople}
         pending={isSubmitting || checking}
+        isChecking={checking}
         pendingLabel={checking ? "Verificando…" : "Fechando…"}
       >
         Fechar negócio

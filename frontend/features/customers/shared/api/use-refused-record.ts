@@ -1,5 +1,5 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
+import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { shownTitle } from "@/components/shared/shown-element";
@@ -13,6 +13,15 @@ export function refusalOf(error: unknown) {
   if (!(error instanceof ApiError)) return;
   if (error.status === 404 && error.detail?.code === "not_found") return "gone";
   if (error.status === 403 && error.detail?.code === "forbidden") return "forbidden";
+}
+
+// Reading again after a refusal starts from nothing. The page keeps the refusal, and nothing else, until the next answer.
+export function useRefusal(id: string, { error, isPending }: Pick<UseQueryResult, "error" | "isPending">) {
+  const [last, setLast] = useState<{ id: string; refusal: ReturnType<typeof refusalOf> }>({ id, refusal: undefined });
+  const isReading = isPending && last.id === id;
+  const refusal = refusalOf(error) ?? (isReading ? last.refusal : undefined);
+  if (last.id !== id || last.refusal !== refusal) setLast({ id, refusal });
+  return refusal;
 }
 
 // For the page of a record, which stops showing it when it is `erased`. The readings of the pages left behind go too, once,
@@ -33,7 +42,8 @@ export function useErasedRecord(
 
   const lookForText = useEffectEvent(() => {
     // Only of the sheets of this page: not the draft of the assistant, nor a sheet of the page that comes after it.
-    const sheet = `[data-slot=form-sheet-footer][data-page="${id}"][data-dirty]`;
+    // One that is sending has its own notice of what came of it.
+    const sheet = `[data-slot=form-sheet-footer][data-page="${id}"][data-dirty]:not([data-pending])`;
     losesText.current = document.querySelector(sheet) !== null || hasUnsavedText();
   });
 

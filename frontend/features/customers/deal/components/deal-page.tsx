@@ -14,7 +14,7 @@ import { shownTitle } from "@/components/shared/shown-element";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
-import { refusalOf, useErasedRecord } from "@/features/customers/shared/api/use-refused-record";
+import { useErasedRecord, useRefusal } from "@/features/customers/shared/api/use-refused-record";
 import { useStages, type Stage } from "@/features/customers/shared/api/use-stages";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { FollowUpsBlock } from "@/features/customers/shared/components/follow-ups-block";
@@ -62,7 +62,7 @@ export function DealPage({
   const query = useDeal(id);
   const stages = useStages();
   const askFirst: AskFirst = useRef(null);
-  const refusal = refusalOf(query.error);
+  const refusal = useRefusal(id, query);
   const deal = refusal ? undefined : query.data;
   useErasedRecord(dealKey(id), Boolean(deal), refusal);
   const refusedTitle = refusal === "gone" ? "Não encontramos este negócio" : pageForbidden.title;
@@ -131,7 +131,7 @@ export function DealPage({
             Não foi possível carregar as etapas.
           </LoadFailure>
         )}
-        {!deal && query.isPending && <LoadingRows rows={8} />}
+        {query.isPending && !refusal && <LoadingRows rows={8} />}
         {deal && (
           <OpenDeal deal={deal} stages={stages.data} MergeSheet={MergeSheet} property={property} askFirst={askFirst} />
         )}

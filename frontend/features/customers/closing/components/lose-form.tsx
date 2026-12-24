@@ -129,6 +129,7 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
         destructive={Boolean(leaving)}
         describedBy={leaving && warningId}
         pending={isSubmitting || checking}
+        isChecking={checking}
         pendingLabel={checking ? "Verificando…" : undefined}
       >
         Marcar como perdido

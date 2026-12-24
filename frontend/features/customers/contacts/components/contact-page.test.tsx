@@ -759,4 +759,68 @@ describe("a record the API does not give any more", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(screen.queryByText(unsaved)).not.toBeInTheDocument();
   });
+
+  it("stays as it is, with the focus where it was, while it reads again", async () => {
+    const client = await readAgain(403, "forbidden", false);
+    const link = await screen.findByRole("link", { name: "Ver clientes" });
+    await waitFor(() => expect(client.getQueryData(["customers", "contact", bia.id])).toBeUndefined());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    link.focus();
+    const { held, release } = heldRequest();
+    server.use(http.get("*/api/contacts/:id", () => held.then(() => refuse(403, "Recusado", null, "forbidden"))));
+    let reading = Promise.resolve();
+    await act(async () => {
+      reading = client.refetchQueries({ queryKey: ["customers", "contact", bia.id] });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(client.isFetching({ queryKey: ["customers", "contact", bia.id] })).toBe(1);
+    expect(screen.getByRole("heading", { level: 1, name: "Acesso não permitido" })).toBeInTheDocument();
+    expect(link).toHaveFocus();
+    release();
+    await act(() => reading);
+    expect(link).toHaveFocus();
+  });
+
+  it.each([
+    ["only typed", undefined, 1, 0],
+    ["saved meanwhile", () => HttpResponse.json({ data: bia }), 0, 0],
+    ["refused by a failure meanwhile", () => refuse(500), 0, 1],
+  ] as const)("says one thing of a sheet left behind that comes back without the record: %s", async (_, answer, losses, failures) => {
+    const { client } = open();
+    await edit("Contato");
+    await userEvent.type(within(screen.getByRole("dialog")).getByLabelText("Nome"), " de Tal");
+    await userEvent.tab();
+    const { held, release } = heldRequest();
+    if (answer) {
+      server.use(http.patch("*/api/contacts/:id", () => held.then(answer)));
+      await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Salvar" }));
+    }
+    await hidePage(true);
+    release();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    client.removeQueries({ queryKey: ["customers"], type: "inactive" });
+    await hidePage(false);
+    expect(await screen.findByRole("heading", { level: 1, name: bia.name })).toBeInTheDocument();
+    expect(screen.queryAllByText(unsaved)).toHaveLength(losses);
+    expect(screen.queryAllByText(/^Não foi possível concluir/)).toHaveLength(failures);
+  });
+
+  it("says only that nothing was saved when the click still waited for a list", async () => {
+    server.use(http.get("*/api/deals", () => new Promise<never>(() => {})));
+    const { client } = open();
+    await press("Novo follow-up");
+    await userEvent.type(await screen.findByLabelText("O que fazer?"), "Ligar para Bia");
+    await press("Amanhã");
+    await userEvent.tab();
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByRole("button", { name: "Salvando…" })).toBeInTheDocument();
+    window.history.pushState(null, "", "/clientes");
+    onTestFinished(() => window.history.replaceState(null, "", "/"));
+    await hidePage(true);
+    client.removeQueries({ queryKey: ["customers"], type: "inactive" });
+    await hidePage(false);
+    expect(await screen.findByText(/^Nada foi salvo/)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: bia.name })).toBeInTheDocument();
+    expect(screen.queryByText(unsaved)).not.toBeInTheDocument();
+  });
 });
