@@ -18,21 +18,57 @@ pub const ONLY_PERSON: &str = "NOT EXISTS (SELECT 1 FROM customers.deal_parties 
      WHERE o.workspace_id = d.workspace_id AND o.deal_id = d.id AND o.contact_id <> $2 \
      AND c.anonymized_at IS NULL)";
 
+const DEALS_OF_CONTACT: &str = "SELECT d.id FROM customers.deals d WHERE d.workspace_id = $1 \
+     AND EXISTS (SELECT 1 FROM customers.deal_parties p \
+     WHERE p.workspace_id = d.workspace_id AND p.deal_id = d.id AND p.contact_id = $2) \
+     ORDER BY d.id";
+
+/// Only to show: what decides to erase locks them.
+pub async fn deals_of(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<Vec<Uuid>, UseCaseError> {
+    Ok(sqlx::query_scalar(DEALS_OF_CONTACT)
+        .bind(workspace_id)
+        .bind(contact_id)
+        .fetch_all(conn)
+        .await?)
+}
+
 pub async fn lock_deals(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     contact_id: Uuid,
 ) -> Result<Vec<Uuid>, UseCaseError> {
-    Ok(sqlx::query_scalar(
-        "SELECT d.id FROM customers.deals d WHERE d.workspace_id = $1 \
-         AND EXISTS (SELECT 1 FROM customers.deal_parties p \
-         WHERE p.workspace_id = d.workspace_id AND p.deal_id = d.id AND p.contact_id = $2) \
-         ORDER BY d.id FOR UPDATE",
-    )
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "{DEALS_OF_CONTACT} FOR UPDATE"
+    )))
     .bind(workspace_id)
     .bind(contact_id)
     .fetch_all(conn)
     .await?)
+}
+
+pub enum Closings {
+    Every,
+    /// For a new request: not the ones recorded while another was open and that nobody confirmed.
+    BeforeANewRequest,
+    /// For a request already open. `erasure_closings` has the ones it asks about.
+    Before {
+        request_id: Uuid,
+        asked_at: OffsetDateTime,
+    },
+}
+
+/// Some closing without a confirmation says nothing. None at all is from before any request.
+fn counts(is_same: &str) -> String {
+    format!(
+        "($6 OR (SELECT NOT coalesce(bool_or(h.request_id = $4), false) \
+         AND coalesce(bool_or(h.confirmed_at IS NOT NULL), true) FROM customers.erasure_closings h \
+         JOIN customers.erasure_requests r ON r.id = h.request_id \
+         WHERE r.workspace_id = $1 AND r.contact_id = $3 AND {is_same}))"
+    )
 }
 
 /// The day the last deal of this person closed, also of deals they were taken out of afterwards.
@@ -41,23 +77,38 @@ pub async fn last_closing(
     workspace_id: Uuid,
     id: Uuid,
     deal_ids: &[Uuid],
+    which: Closings,
 ) -> Result<Option<Date>, UseCaseError> {
-    Ok(sqlx::query_scalar(
+    let (request_id, asked_at) = match which {
+        Closings::Before {
+            request_id,
+            asked_at,
+        } => (Some(request_id), Some(asked_at)),
+        Closings::Every | Closings::BeforeANewRequest => (None, None),
+    };
+    let of_deal = counts("h.closing_id = d.closing_id");
+    let of_record = counts("h.deal_id = a.deal_id AND h.recorded_at = a.occurred_at");
+    let of_past = counts("h.deal_id = closed.deal_id AND h.recorded_at = closed.occurred_at");
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT max(day) FROM ( \
-             SELECT coalesce(d.closed_on, (SELECT max(a.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date \
+             SELECT coalesce(CASE WHEN {of_deal} THEN d.closed_on END, (SELECT max(a.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date \
              FROM customers.activities a WHERE a.workspace_id = d.workspace_id AND a.deal_id = d.id \
-             AND a.kind = 'deal_closed')) AS day \
+             AND a.kind = 'deal_closed' AND ($5::timestamptz IS NULL OR a.occurred_at <= $5) AND {of_record})) AS day \
              FROM customers.deals d WHERE d.workspace_id = $1 AND d.id = ANY ($2) \
              UNION ALL \
              SELECT (closed.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date FROM customers.activities gone \
              JOIN customers.activities closed ON closed.workspace_id = gone.workspace_id \
              AND closed.deal_id = gone.deal_id AND closed.kind = 'deal_closed' \
              AND closed.occurred_at <= gone.occurred_at \
-             WHERE gone.workspace_id = $1 AND gone.contact_id = $3 AND gone.kind = 'party_removed') AS closings",
-        )
+             AND ($5 IS NULL OR closed.occurred_at <= $5) AND {of_past} \
+             WHERE gone.workspace_id = $1 AND gone.contact_id = $3 AND gone.kind = 'party_removed') AS closings"
+        )))
         .bind(workspace_id)
         .bind(deal_ids)
         .bind(id)
+        .bind(request_id)
+        .bind(asked_at)
+        .bind(matches!(which, Closings::Every))
         .fetch_one(conn)
         .await?)
 }
@@ -291,7 +342,7 @@ pub async fn refuse_open_erasure(
     let is_open: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT FROM customers.erasure_requests \
          WHERE workspace_id = $1 AND contact_id = ANY ($2) AND status = 'open' \
-         AND ($3 OR retained_until IS NULL))",
+         AND ($3 OR (retained_until IS NULL AND question_since IS NULL)))",
     )
     .bind(workspace_id)
     .bind(contact_ids)

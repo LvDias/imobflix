@@ -75,7 +75,7 @@ Requests to erase a customer (T5c), **taken by the developer; the Maestro and Lu
 - **5 days to contest and 10 to attach are provisional,** two constants in one file, until the legal review and Luan confirm **[confirmar]**.
 - **Nothing is erased before the days to contest end,** even with the written request already attached or the request already contested. Otherwise contesting early would hurry the erasure.
 - **The request keeps the broker of the moment it was made.** If the origin changes, the terms stay with that person.
-- **A deal closed meanwhile makes the request wait** for the 5 years, instead of falling.
+- **A "Não" about a closed deal does not undo a closing that an owner or admin already confirmed,** because an erasure has no way back; only reopening the deal ends it (36).
 - **The 5 years of a closed deal also hold one item or one file,** as they hold the whole customer. Decided by the Maestro, until the legal review answers **[confirmar]**.
 - **A request that was contested and then cancelled counts as one that fell:** the next one about that customer needs the written request.
 - **A cancelled request drops its document.** Only an open or applied one keeps it. For how long to keep the one of an applied request depends on the legal review **[confirmar]**.
@@ -168,6 +168,12 @@ Spec: `docs/product/accounts-and-team.md`.
 
 - **Deals held at a departure** (2): for 90 days, a number the owner can set from 1 to 180. What the broker undoes in the 30 days before leaving still counts.
 - **Taking the card out of Documentação ends only the fact of Documentação;** a proposal in the same deal goes on holding it. Perdido, removal and release end all of them (criterion 42).
+- **After the departure, a held deal only stops being held** when it closes, is marked Perdido, is released or reaches the deadline. Moving it between stages ends nothing, and removing it is refused (42, 45, 46).
+- **Closing, losing or releasing a held deal asks for an explicit confirmation** when the customer leaves the agency because of it (45).
+- **The broker's commission is recorded after the departure,** and never delays the cut of access (43).
+- **A deal closed after a request for erasure** only holds it with the confirmation of an owner or admin who is not the broker of the request; closed by one of them, it is born confirmed. Without an answer the request waits, with reminders, and nothing is erased. A "Não" holds for the whole request, and reopening ends the hold (36). [confirmar] The silence of the broker, before or after leaving, does not stop an erasure.
+- **Whoever answers "Não" reads when another deal holds the data anyway,** and until what day: one already confirmed, or one closed before the request, also if it was reopened, from its last closing (36).
+- **A request for erasure still open when the broker leaves** goes on, and the broker answers it on the departure page (72).
 - **Requests for erasure that involve the broker** (11): 10 days for a broker who already left, and the same 5 and 10 for a single item. [confirmar]
 - **The sign-ins of an assistant leave the audit of the broker** they work for (12) and go to a record that only the assistant sees.
 - **A broker of an agency sees only their own customers and deals;** owner and admin see all.

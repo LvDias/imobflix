@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useId, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
@@ -71,13 +72,15 @@ function ManageForm({
   const reload = useReloadPeople();
   const update = useUpdateMember(member.id);
   const remove = useRemoveMember(member.id);
-  const { control, formState, handleSubmit } = useForm({
+  const { control, formState, handleSubmit, reset } = useForm({
     defaultValues: { role: member.role, finance_granted: member.finance_granted },
   });
   const role = useWatch({ control, name: "role" });
   const canGrantFinance = isOwner && acceptsFinanceGrant(role);
   const busy = update.isPending || update.isSuccess || remove.isPending || remove.isSuccess;
   const error = update.error ?? remove.error;
+  // The last person who can answer a request to erase keeps the role.
+  const holdsRequests = kind === "agency" && update.error instanceof ApiError && update.error.detail?.code === "refused";
 
   // A late answer must not close a sheet opened after this one was discarded.
   const close = () => {
@@ -91,7 +94,10 @@ function ManageForm({
     } else if (failure instanceof ApiError && failure.status === 403) {
       toast.error(failureText(failure));
       close();
-    } else saidLate(failure);
+    } else {
+      if (failure instanceof ApiError && failure.detail?.code === "refused") reset();
+      saidLate(failure);
+    }
   };
 
   const save = (event: React.FormEvent) => handleSubmit(async (values) => {
@@ -131,7 +137,13 @@ function ManageForm({
             reload();
             onClose();
           }}
-        />
+        >
+          {holdsRequests && (
+            <Link href="/clientes/apagamentos" className="inline-flex min-h-11 items-center underline md:min-h-0">
+              Ver pedidos
+            </Link>
+          )}
+        </ActionFailure>
       )}
       <form ref={formRef} noValidate method="post" onSubmit={(event) => void save(event)} className="space-y-6">
         <Controller

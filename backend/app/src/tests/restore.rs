@@ -55,7 +55,8 @@ async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
     if !has_t5_tables {
         let tables = "DROP TABLE customers.hold_facts, customers.ownership_requests, \
                       customers.owner_notices, customers.owner_notice_emails, \
-                      customers.erasure_requests, customers.erasure_request_emails";
+                      customers.erasure_closings, customers.erasure_requests, \
+                      customers.erasure_request_emails";
         run(&restored, tables).await;
     }
     run(&restored, include_str!("restore/backup.sql")).await;
@@ -84,18 +85,28 @@ async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
                 .await
                 .unwrap();
         assert_eq!(requests, ["open", "refused"]);
-        let erasures: Vec<(String, bool, i64)> = sqlx::query_as(
-            "SELECT status, contest_reason IS NOT NULL, \
-             (SELECT count(*) FROM customers.erasure_request_emails) \
-             FROM customers.erasure_requests ORDER BY status",
+        let erasures: Vec<(String, bool, bool, bool, i64)> = sqlx::query_as(
+            "SELECT status, contest_reason IS NOT NULL, question_since IS NOT NULL, \
+             retained_until IS NOT NULL, (SELECT count(*) FROM customers.erasure_request_emails) \
+             FROM customers.erasure_requests ORDER BY status, contest_reason IS NOT NULL",
         )
         .fetch_all(&restored)
         .await
         .unwrap();
-        let [applied, open] = [("applied", false), ("open", true)];
+        let [applied, closed_again, open_again] = [
+            ("applied", false, false),
+            ("open", false, true),
+            ("open", true, false),
+        ];
         assert_eq!(
             erasures,
-            [applied, open].map(|erasure| (erasure.0.into(), erasure.1, 1))
+            [applied, closed_again, open_again].map(|erasure| (
+                erasure.0.into(),
+                erasure.1,
+                erasure.2,
+                false,
+                1
+            ))
         );
         let notices: Vec<(String, bool, bool, i64)> = sqlx::query_as(
             "SELECT kind, deal_id IS NOT NULL, previous_value IS NOT NULL, \
@@ -120,7 +131,7 @@ async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
                 .fetch_all(&restored)
                 .await
                 .unwrap();
-        assert_eq!(states, ["applied", "cancelled"]);
+        assert_eq!(states, ["applied", "cancelled", "cancelled"]);
     }
     restored.close().await;
     run(pool, &format!("DROP DATABASE {name}")).await;

@@ -162,9 +162,22 @@ END $$;
 -- Requests of a person to be erased, with their terms: an answer given after the backup stays given.
 DO $$ BEGIN
     IF to_regclass('customers.erasure_requests') IS NOT NULL THEN
+        DELETE FROM customers.erasure_closings;
         DELETE FROM customers.erasure_requests;
         INSERT INTO customers.erasure_requests
         SELECT w.* FROM was_customers.erasure_requests w JOIN customers.contacts c ON c.id = w.contact_id;
+        INSERT INTO customers.erasure_closings
+        SELECT w.* FROM was_customers.erasure_closings w JOIN customers.erasure_requests r ON r.id = w.request_id
+          JOIN customers.deals d ON d.id = w.deal_id;
+        -- The deals are the ones of the backup, so what waits for them is asked again.
+        UPDATE customers.erasure_requests r SET retained_until = NULL,
+               question_since = CASE WHEN waits THEN coalesce(question_since, now()) END,
+               question_told_on = CASE WHEN waits THEN coalesce(question_told_on, (now() AT TIME ZONE 'America/Sao_Paulo')::date) END
+          FROM (SELECT o.id, o.closing_refused_at IS NULL AND EXISTS (
+                    SELECT 1 FROM customers.erasure_closings h JOIN customers.deals d ON d.id = h.deal_id AND d.closing_id = h.closing_id
+                     WHERE h.request_id = o.id AND h.confirmed_at IS NULL) AS waits
+                  FROM customers.erasure_requests o WHERE o.status = 'open') AS open_ones
+         WHERE r.id = open_ones.id;
         DELETE FROM customers.erasure_request_emails;
         INSERT INTO customers.erasure_request_emails SELECT * FROM was_customers.erasure_request_emails;
     END IF;

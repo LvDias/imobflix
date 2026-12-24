@@ -36,6 +36,27 @@ const situations: Record<string, Partial<Erasure>> = {
   retained: { block: "document", retained_until: "2099-05-10" },
   ended: { block: "profession", ...over },
 };
+const closing = (id: string, title: string | null, more = {}): Schemas["ErasureClosingDto"] => ({
+  closing_id: id,
+  deal_id: `negocio-${id}`,
+  property_title: title,
+  closed_on: "2026-12-20",
+  closed_by_id: caio.id,
+  recorded_at: "2026-12-24T17:10:00Z",
+  is_confirmed: false,
+  keeps_until: "2099-12-20",
+  ...more,
+});
+const question: Partial<Erasure> = {
+  ...over,
+  attach_needs_password: true,
+  can_attach: false,
+  can_answer_closing: true,
+  waits_for_answer: true,
+  waiting_since: "2026-12-24T17:10:00Z",
+  is_late: true,
+  closings: [closing("1", "Apartamento Exemplo ".repeat(10).trim()), closing("2", null)],
+};
 
 function request(situation: string, isBroker: boolean): Erasure {
   const it = situations[situation];
@@ -56,15 +77,20 @@ function request(situation: string, isBroker: boolean): Erasure {
     can_attach: !isBroker && !it?.attached_at && !isLate,
     can_cancel: !isBroker,
     can_open_document: !isBroker && Boolean(it?.attached_at),
+    can_answer_closing: false,
+    closings: [],
+    is_late: false,
+    nobody_can_answer: false,
+    waits_for_answer: false,
     ...it,
   };
 }
 
-async function serve(page: Page, { reader = ana as typeof ana | typeof caio, open = [] as string[], kind = "agency" as "agency" | "individual", isRemoved = false } = {}) {
+async function serve(page: Page, { reader = ana as typeof ana | typeof caio, open = [] as string[], kind = "agency" as "agency" | "individual", isRemoved = false, asks = {} as Partial<Erasure> } = {}) {
   const isBroker = reader === caio;
   const sent: string[] = [];
   const asked: string[] = [];
-  let requests = open.map((situation) => request(situation, isBroker));
+  let requests = open.map((situation) => ({ ...request(situation, isBroker), ...asks }));
   const current = owner.workspace;
   if (!current) throw new Error("the account of the tests is missing");
   const permissions = isBroker ? ["customer:read", "customer:write", "customer:document"] : current.permissions;
@@ -85,7 +111,7 @@ async function serve(page: Page, { reader = ana as typeof ana | typeof caio, ope
     if (path === "members") return list([ana, caio].map((one) => ({ ...one, is_current_user: one === reader })));
     if (path === "erasure-requests") {
       if (url.searchParams.has("answerable")) {
-        const waiting = requests.filter((one) => one.can_contest || (one.can_attach && one.contested_at));
+        const waiting = requests.filter((one) => one.can_contest || (one.can_attach && one.contested_at) || one.waits_for_answer);
         return list(waiting.slice(0, 5), waiting.length && 12);
       }
       const status = url.searchParams.get("status");
@@ -116,6 +142,7 @@ async function serve(page: Page, { reader = ana as typeof ana | typeof caio, ope
     }
     if (path.endsWith("/contest")) requests = requests.map((one) => ({ ...one, ...contested, can_contest: false }));
     if (path.endsWith("/cancel")) requests = [];
+    if (path.endsWith("/closing-answer")) requests = requests.map((one) => ({ ...one, can_answer_closing: false, waits_for_answer: false, closings: [] }));
     return route.fulfill({ status: 204 });
   });
   return { sent, asked };
@@ -203,6 +230,29 @@ for (const width of [360, 1280]) {
           await shot(page, `ficha-${reader.role}-${at}`);
         });
       }
+
+      test("the owner answers about a deal closed after the request", async ({ page }) => {
+        const { sent } = await serve(page, { open: ["waiting"], asks: question });
+        await open(page, "/");
+        await expect(page.getByRole("link", { name: /^Responder ao pedido/ })).toBeVisible();
+        await expectAccessible(page, width);
+        await open(page, record);
+        await expect(page.getByRole("heading", { name: /^Este pedido espera a sua resposta ?, Atrasado$/ })).toBeVisible();
+        await expectAccessible(page, width);
+        await shot(page, `pergunta-${at}`);
+        await page.getByRole("button", { name: "Responder" }).click();
+        const sheet = page.getByRole("dialog", { name: "Responder sobre o negócio fechado" });
+        await sheet.getByRole("radio", { name: /^Não/ }).click();
+        await expect(sheet.getByRole("button", { name: "Responder e apagar" })).toBeVisible();
+        await expectAccessible(page, width);
+        await shot(page, `responder-nao-${at}`);
+        await sheet.getByRole("radio", { name: /^Sim/ }).click();
+        await expectAccessible(page, width);
+        await sheet.getByRole("button", { name: "Responder" }).click();
+        await expect(page.getByText("Resposta registrada. Os dados ficam guardados.")).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Pedido para apagar todos os dados do cliente" })).toBeFocused();
+        expect(sent).toEqual(['closing-answer {"keeps_data":true,"closing_ids":["1","2"]}']);
+      });
 
       test("Início leads the broker to the list, where they contest", async ({ page }) => {
         const { sent } = await serve(page, { reader: caio, open: all });

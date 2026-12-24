@@ -1,8 +1,8 @@
 use async_trait::async_trait;
-use auth::{Role, WorkspaceKind};
-use customers::{Member, MemberDirectory};
+use auth::{ManagerGuard, Role, WorkspaceKind};
+use customers::{AccountManagers, Member, MemberDirectory, needs_answer_of};
 use shared_kernel::UseCaseError;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 pub struct AuthMemberDirectory {
@@ -44,5 +44,42 @@ impl MemberDirectory for AuthMemberDirectory {
                 })
             })
             .collect()
+    }
+}
+
+pub struct ManagersOfAccount;
+
+#[async_trait]
+impl AccountManagers for ManagersOfAccount {
+    async fn hold(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+    ) -> Result<Vec<Uuid>, UseCaseError> {
+        Ok(sqlx::query_scalar(
+            "SELECT id FROM auth.members WHERE workspace_id = $1 AND role IN ('owner', 'admin') \
+             AND deleted_at IS NULL ORDER BY id FOR SHARE",
+        )
+        .bind(workspace_id)
+        .fetch_all(conn)
+        .await?)
+    }
+}
+
+#[async_trait]
+impl ManagerGuard for ManagersOfAccount {
+    async fn check(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        leaving: Uuid,
+        others: &[Uuid],
+    ) -> Result<(), UseCaseError> {
+        if needs_answer_of(conn, workspace_id, leaving, others).await? {
+            return Err(UseCaseError::Refused(
+                "Só esta pessoa pode responder a um pedido de apagamento. Convide outro administrador antes.".into(),
+            ));
+        }
+        Ok(())
     }
 }

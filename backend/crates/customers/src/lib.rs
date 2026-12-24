@@ -10,7 +10,8 @@ pub use application::ports::{
 pub use application::usecases::owner_notice::send_emails::SendOwnerNoticeEmailsUseCase;
 pub use context::CustomersContext;
 pub use infra::database::{
-    LastAnonymized, NamedDeal, RecordIds, RecordLock, deal_names, lock_records, records_seen,
+    AccountManagers, LastAnonymized, NamedDeal, RecordIds, RecordLock, deal_names, lock_records,
+    needs_answer_of, records_seen,
 };
 pub use infra::http::{ApiDoc, router};
 pub use infra::jobs::{

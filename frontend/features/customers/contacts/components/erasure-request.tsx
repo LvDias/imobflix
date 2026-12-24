@@ -21,7 +21,7 @@ const day = (instant: string) => formatDay(localDateTime(instant).date);
 const buttonClass = "h-11 w-full aria-disabled:opacity-50 md:h-9 md:w-auto";
 
 type Props = { request: ErasureRequest };
-export type ErasureAction = "contest" | "attach";
+export type ErasureAction = "contest" | "attach" | "answer";
 export type ActOnErasure = (action: ErasureAction, request: ErasureRequest, opener: HTMLElement) => void;
 
 export const erasureIcons = { open: CalendarClock, applied: CircleCheck, cancelled: CircleX, fallen: FileX };

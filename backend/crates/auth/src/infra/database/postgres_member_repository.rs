@@ -1,6 +1,8 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError, outbox};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{MemberProfile, MemberRepository};
@@ -9,14 +11,60 @@ use crate::enterprise::value_objects::{Email, Role};
 use crate::infra::database::postgres_invitation_repository::cancel_invitations_of;
 use crate::infra::database::workspace_kind;
 
+/// Another module may still need the last owner or admin of an account.
+#[async_trait]
+pub trait ManagerGuard: Send + Sync {
+    /// Runs in the transaction that takes the role away, with every manager held.
+    async fn check(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        leaving: Uuid,
+        others: &[Uuid],
+    ) -> Result<(), UseCaseError>;
+}
+
 pub struct PostgresMemberRepository {
     pool: PgPool,
+    guard: Option<Arc<dyn ManagerGuard>>,
 }
 
 impl PostgresMemberRepository {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self { pool, guard: None }
     }
+
+    pub fn guarded(pool: PgPool, guard: Option<Arc<dyn ManagerGuard>>) -> Self {
+        Self { pool, guard }
+    }
+
+    async fn check_leaving(
+        &self,
+        conn: &mut PgConnection,
+        member: &Member,
+    ) -> Result<(), UseCaseError> {
+        let Some(guard) = &self.guard else {
+            return Ok(());
+        };
+        if !is_manager(member) {
+            return Ok(());
+        }
+        let mut others: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM auth.members WHERE workspace_id = $1 AND role IN ('owner', 'admin') \
+             AND deleted_at IS NULL ORDER BY id FOR UPDATE",
+        )
+        .bind(member.workspace_id())
+        .fetch_all(&mut *conn)
+        .await?;
+        others.retain(|id| *id != member.id());
+        guard
+            .check(conn, member.workspace_id(), member.id(), &others)
+            .await
+    }
+}
+
+fn is_manager(member: &Member) -> bool {
+    matches!(member.role(), Role::Owner | Role::Admin)
 }
 
 #[derive(sqlx::FromRow)]
@@ -120,6 +168,9 @@ impl MemberRepository for PostgresMemberRepository {
         event: &OutboxEvent,
     ) -> Result<bool, UseCaseError> {
         let mut tx = self.pool.begin().await?;
+        if !is_manager(after) {
+            self.check_leaving(&mut tx, before).await?;
+        }
         let updated = sqlx::query(
             "UPDATE auth.members SET role = $5, finance_granted = $6, updated_at = now() \
              WHERE workspace_id = $1 AND id = $2 AND role = $3 AND finance_granted = $4 AND deleted_at IS NULL",
@@ -150,6 +201,7 @@ impl MemberRepository for PostgresMemberRepository {
         event: &OutboxEvent,
     ) -> Result<bool, UseCaseError> {
         let mut tx = self.pool.begin().await?;
+        self.check_leaving(&mut tx, member).await?;
         let removed = sqlx::query(
             "UPDATE auth.members SET deleted_at = now(), updated_at = now() \
              WHERE workspace_id = $1 AND id = $2 AND role = $3 AND deleted_at IS NULL",

@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::{MAX_REASON, authorize_manager, store};
 use crate::application::audit::erasure_request_event;
-use crate::application::ports::PasswordCheck;
+use crate::application::ports::{MemberDirectory, PasswordCheck};
 use crate::application::repositories::traits::{
     ErasureRequestRepository, NewErasureRequest, OpenErasure,
 };
@@ -36,6 +36,16 @@ pub struct RequestErasureUseCase {
     pub requests: Arc<dyn ErasureRequestRepository>,
     pub passwords: Arc<dyn PasswordCheck>,
     pub storage: Arc<dyn Storage>,
+    pub members: Arc<dyn MemberDirectory>,
+}
+
+fn retained(closed_on: Date) -> RequestErasureResponse {
+    RequestErasureResponse {
+        data: ErasureAttempt::Retained {
+            closed_on,
+            allowed_on: retention::may_erase_from(closed_on),
+        },
+    }
 }
 
 impl RequestErasureUseCase {
@@ -59,29 +69,37 @@ impl RequestErasureUseCase {
             )
             .await?;
         let attachment = match request.file {
-            Some(bytes) => Some(store(self.storage.as_ref(), actor.workspace_id(), bytes).await?),
+            Some(bytes) => {
+                let (contact_id, target) = (request.contact_id, request.target);
+                let checked =
+                    self.requests
+                        .check_opening(actor.into(), contact_id, target, clock::now());
+                if let Some(closed_on) = checked.await? {
+                    return Ok(retained(closed_on));
+                }
+                Some(store(self.storage.as_ref(), actor.workspace_id(), bytes).await?)
+            }
             None => None,
         };
         let audit = |change| erasure_request_event(actor, ErasureStatus::Open.as_str(), change);
+        let people = self.members.list(actor.workspace_id()).await?.into();
         let new = NewErasureRequest {
             author_id: actor.user_id(),
             contact_id: request.contact_id,
             target: request.target,
             reason: &reason,
             attachment,
+            people: &people,
         };
         let opened = self
             .requests
             .open(actor.into(), new, clock::now(), &audit)
             .await?;
-        let data = match opened {
-            OpenErasure::Opened(id) => ErasureAttempt::Opened(id),
-            OpenErasure::Retained { closed_on } => ErasureAttempt::Retained {
-                closed_on,
-                allowed_on: retention::may_erase_from(closed_on),
+        Ok(match opened {
+            OpenErasure::Opened(id) => RequestErasureResponse {
+                data: ErasureAttempt::Opened(id),
             },
-        };
-
-        Ok(RequestErasureResponse { data })
+            OpenErasure::Retained { closed_on } => retained(closed_on),
+        })
     }
 }
