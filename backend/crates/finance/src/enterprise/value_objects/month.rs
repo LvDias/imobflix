@@ -45,6 +45,10 @@ impl Month {
         }
     }
 
+    pub fn months_until(self, later: Self) -> i32 {
+        (later.year - self.year) * 12 + i32::from(later.number()) - i32::from(self.number())
+    }
+
     pub fn first_day(self) -> Date {
         self.clamped(1)
     }
