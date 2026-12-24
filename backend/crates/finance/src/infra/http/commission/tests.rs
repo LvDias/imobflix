@@ -248,6 +248,45 @@ async fn a_commission_is_reviewed_confirmed_and_read_back(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_review_after_the_deal_was_reopened_says_so_and_saves_nothing(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    for before in ["", "discard", "confirmation"] {
+        let (closed, uri) = scene.new_commission().await;
+        match before {
+            "" => {}
+            "discard" => {
+                let step = format!("{uri}/discard");
+                let (status, _) = scene.send(&scene.bia, "POST", &step, json!({})).await;
+                assert_eq!(status, 200);
+            }
+            _ => assert_eq!(scene.confirm(&scene.bia, &uri).await.0, 200),
+        }
+        scene.deliver(&scene.reopened(&closed)).await;
+        let entries = scene.entries().await;
+
+        let discard = format!("{uri}/discard");
+        let restore = format!("{uri}/restore");
+        let reopened = "O negócio foi reaberto, e esta comissão não pode mais ser revisada.";
+        for ((status, refused), message) in [
+            (scene.confirm(&scene.ana, &uri).await, reopened),
+            (
+                scene.send(&scene.ana, "POST", &discard, json!({})).await,
+                reopened,
+            ),
+            (
+                scene.send(&scene.ana, "POST", &restore, json!({})).await,
+                "Esta comissão já foi revisada.",
+            ),
+        ] {
+            assert_eq!(status, 409, "{before}");
+            assert_eq!(refused["error"]["code"], "refused");
+            assert_eq!(refused["error"]["message"], message, "{before}");
+        }
+        assert_eq!(scene.entries().await, entries);
+    }
+}
+
+#[sqlx::test(migrations = false)]
 async fn who_cannot_open_the_book_learns_nothing_of_a_confirmed_commission(pool: PgPool) {
     let scene = Scene::new(&pool).await;
     let (closed, uri) = scene.new_commission().await;
