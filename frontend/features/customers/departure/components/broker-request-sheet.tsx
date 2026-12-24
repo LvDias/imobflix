@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
 import { text } from "@/features/customers/shared/schemas/text";
 import { ApiError } from "@/lib/api/client";
+import { useCurrentUser } from "@/lib/session";
 import { useBrokerRequestWrites, type BrokerRequest } from "../api/use-record";
 import { copyErased } from "./departure-texts";
 import { UnsureFailure } from "./unsure-failure";
@@ -62,29 +63,41 @@ export function BrokerRequestSheet({ sheet, ...props }: Props & { sheet: SheetCo
 }
 
 function Effect({ action, request }: Pick<Props, "action" | "request">) {
+  const { data: user } = useCurrentUser();
   const broker = request.broker_name ?? "o corretor";
   const final = <strong className="font-semibold">Não dá para desfazer.</strong>;
   if (action === "solve") return <>O nome do cliente e o que corrigir saem desta lista. {final}</>;
-  if (action === "refuse") return <>Nada é apagado por este pedido. {final}</>;
-  if (request.is_copy_erased) {
+  if (action === "refuse") {
     return (
       <>
-        {copyErased} Os dados que foram com {broker} não mudam. {final}
+        Nada é apagado por este pedido{request.is_copy_erased && ", e a pessoa continua nos imóveis e nas autorizações"}.{" "}
+        {final}
       </>
     );
   }
+  if (request.is_copy_erased) {
+    return (
+      <>
+        {copyErased} O imóvel que é só dela perde os dados, as fotos e os arquivos, e a autorização que só ela deu é
+        apagada. Se um negócio fechado ainda exige os dados, isso acontece no fim do prazo dele. Os dados que foram com {broker} não mudam. {final}
+      </>
+    );
+  }
+  const properties =
+    user?.properties_enabled &&
+    "O cliente sai também dos imóveis e das autorizações. O imóvel que é só dele perde os dados, as fotos e os arquivos, e a autorização que só ele deu é apagada. ";
   if (request.place === "left") {
     return (
       <>
-        A cópia que ficou na imobiliária é apagada, menos o que um negócio fechado exige. Os dados que foram com {broker}{" "}
-        não mudam. {final}
+        A cópia que ficou na imobiliária é apagada, menos o que um negócio fechado exige. {properties}Os dados que foram com{" "}
+        {broker} não mudam. {final}
       </>
     );
   }
   return (
     <>
       Todos os dados do cliente são apagados, menos o que um negócio fechado exige, e não vão para {broker} no fim da
-      retenção. Não há prazo para contestar. Até o pedido ser aplicado, dá para cancelar em Pedidos para apagar dados.{" "}
+      retenção. {properties}Não há prazo para contestar. Até o pedido ser aplicado, dá para cancelar em Pedidos para apagar dados.{" "}
       <strong className="font-semibold">Depois, não dá para desfazer.</strong>
     </>
   );
