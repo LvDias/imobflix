@@ -330,7 +330,7 @@ docker exec <api> /usr/local/bin/app lost-files accept <departure_id> <contact_i
 docker exec <api> /usr/local/bin/app lost-files undo <decision_id>
 ```
 
-After that `undo` is refused, even if a file with no customer named is still in the deal. Taking a decision back sends no e-mail: write it in the diary.
+After that `undo` is refused, even if a file with no customer named is still in the deal. If its original comes back, the file stays past the term and the daily e-mail goes on, with no command to end it: ask for help the same day, and do not touch the database by hand. Taking a decision back sends no e-mail: write it in the diary.
 
 ## Rehearse
 
