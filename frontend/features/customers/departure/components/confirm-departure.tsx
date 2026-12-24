@@ -193,7 +193,8 @@ function ConfirmForm({
       else {
         tellOtherTabs(false);
         mayBeDone.current = true;
-        if (!here.current) forgetInThisTab();
+        // The next page is a new document, and only this notice goes along.
+        if (!here.current) return forgetInThisTab({ warning: texts.unsure });
       }
     }
     const isConflict = isRefusal(error, 409, "conflict");

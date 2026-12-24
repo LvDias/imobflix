@@ -16,12 +16,15 @@ import { LeavePage } from "./leave-page";
 import { LeaveSection } from "./leave-section";
 import { RemovePage } from "./remove-page";
 
-const { leavePage, tellAccountChange, notFound } = vi.hoisted(() => ({
+const { leavePage, tellAccountChange, notFound, replaceDocument, route } = vi.hoisted(() => ({
+  replaceDocument: vi.fn(),
+  route: { path: "/" },
   leavePage: vi.fn(),
   tellAccountChange: vi.fn(),
   notFound: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ notFound, usePathname: () => "/" }));
+vi.mock("next/navigation", () => ({ notFound, usePathname: () => route.path }));
+vi.mock("@/lib/session", async (original) => ({ ...(await original<object>()), replaceDocument }));
 vi.mock("@/lib/api/send", async (original) => ({ ...(await original<object>()), leavePage, tellAccountChange, confirmPerson: vi.fn() }));
 
 const broker = ["customer:read", "customer:write", "customer:document"];
@@ -57,6 +60,8 @@ beforeEach(() => {
   leavePage.mockReset();
   tellAccountChange.mockReset();
   notFound.mockReset();
+  replaceDocument.mockReset();
+  route.path = "/";
   preview = base;
   sent = [];
   reads = [];
@@ -454,6 +459,15 @@ describe("customers who left with somebody", () => {
     }
     await waitFor(() => expect(kept()).toBeUndefined());
     expect(screen.queryByText(/não faz mais parte/)).not.toBeInTheDocument();
+    if (!isAway) return;
+    expect(screen.getAllByText(/^Não deu para confirmar/)).toHaveLength(1);
+    route.path = "/clientes";
+    rerender(at("hidden"));
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", {
+        warning: "Não deu para confirmar se Caio Teste saiu da imobiliária. Confira em Quem saiu antes de tentar de novo.",
+      }),
+    );
   });
 
   it("are not said to have left when nothing was done", async () => {
