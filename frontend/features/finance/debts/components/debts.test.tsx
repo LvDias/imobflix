@@ -539,6 +539,7 @@ describe("loans", () => {
     openDebts();
     await press("Carro");
     await press("Excluir empréstimo");
+    expect(await screen.findByText(/é preciso desfazer cada uma antes, e os gastos delas também são excluídos/)).toBeInTheDocument();
     await confirm("Excluir empréstimo");
     expect(await screen.findByText(reason)).toBeInTheDocument();
   });
@@ -562,6 +563,7 @@ describe("net worth", () => {
       "/financeiro/dividas?livro=empresa",
       "/financeiro/dividas?livro=empresa",
     ]);
+    expect(statement).toHaveTextContent("O saldo das contas bancárias e as faturas de cartão em aberto também não.");
     expect(within(statement).queryByText(/^Suas dívidas são maiores/)).not.toBeInTheDocument();
   });
 

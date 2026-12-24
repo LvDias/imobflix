@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleCheck } from "lucide-react";
 import { useForm } from "react-hook-form";
@@ -17,6 +18,7 @@ import { FinanceBlock } from "../../shared/components/finance-block";
 import { RecordForm } from "../../shared/components/record-form";
 import { RecordSheet, type HeadingRef } from "../../shared/components/record-sheet";
 import { setReserveGoal, useReserve, type Reserve } from "../api/budgets";
+import { useFinanceAddress } from "../../shared/components/use-finance-address";
 import { reserveSchema } from "../schemas/budgets";
 import { averageMonthsText, coveredText, monthCount } from "./texts";
 
@@ -54,6 +56,7 @@ type Props = { book: Book; reserve: Reserve; headingRef: HeadingRef };
 
 function ReserveContent({ book, reserve, headingRef }: Props) {
   const { saved, months, target, missing_target } = reserve;
+  const { href } = useFinanceAddress();
   return (
     <div className="space-y-4 text-sm">
       <p>
@@ -61,7 +64,16 @@ function ReserveContent({ book, reserve, headingRef }: Props) {
         {saved > 0 && " guardados"}
       </p>
       {saved === 0 && (
-        <p>Nada guardado em investimentos de baixo risco hoje. Lance um para ele contar na reserva.</p>
+        <p>
+          Nada guardado em investimentos de baixo risco hoje.{" "}
+          <Link
+            href={href("/financeiro/lancamentos", { livro: book.id, novo: "1" })}
+            className="text-primary underline underline-offset-4"
+          >
+            Lance um
+          </Link>{" "}
+          para ele contar na reserva.
+        </p>
       )}
       {target ? (
         <div className="space-y-2">

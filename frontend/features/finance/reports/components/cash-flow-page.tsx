@@ -1,14 +1,18 @@
 "use client";
 
 import { useId } from "react";
+import Link from "next/link";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { formatMoney } from "@/components/shared/money";
 import { RadioField } from "@/components/shared/radio-field";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Book } from "@/features/finance/shared/api/use-books";
 import { FinanceBlock } from "@/features/finance/shared/components/finance-block";
 import { FinancePage } from "@/features/finance/shared/components/finance-page";
+import { ImportLink } from "@/features/finance/shared/components/import-link";
 import { MonthlyChart } from "@/features/finance/shared/components/monthly-chart";
+import { useFinanceAddress } from "@/features/finance/shared/components/use-finance-address";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useCashFlow, type CashFlow, type Totals } from "../api/use-reports";
 import { detailLines, totalAndSettled } from "../statement-lines";
@@ -55,6 +59,7 @@ const inWords = (cents: number) => `${cents < 0 ? "menos " : ""}R$ ${formatMoney
 
 function AccumulatedChart({ data, part }: { data: CashFlow; part: keyof Totals }) {
   const id = useId();
+  const { href } = useFinanceAddress();
   const { year, amount } = data.opening_balance;
   const title = `Saldo acumulado em ${year}`;
   const hasEntries = data.months.some(({ statement }) => detailLines.some(({ key }) => statement[key].counted !== 0));
@@ -76,6 +81,12 @@ function AccumulatedChart({ data, part }: { data: CashFlow; part: keyof Totals }
             {title}
           </h2>
           <p className="text-sm text-muted-foreground">Sem lançamentos em {year}.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline" className="h-11 md:h-9">
+              <Link href={href("/financeiro/lancamentos", { novo: "1" })}>Novo lançamento</Link>
+            </Button>
+            <ImportLink />
+          </div>
         </section>
       )}
       <p className="text-sm text-muted-foreground">
