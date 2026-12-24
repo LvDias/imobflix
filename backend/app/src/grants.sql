@@ -78,6 +78,8 @@ GRANT SELECT, INSERT ON customers.departure_settlements, customers.departure_com
     customers.departure_contests TO imobflix_app;
 GRANT UPDATE (answer, answered_at) ON customers.departure_commissions TO imobflix_app;
 GRANT UPDATE (reason, answer, answered_at, answered_by_member_id) ON customers.departure_contests TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (customer_name, note, answer, answered_at, contest_reason, copy_erased_at, told_at,
+    tell_attempts, next_tell_at) ON customers.departure_requests TO imobflix_app;
 GRANT DELETE ON customers.departure_fields, customers.departure_files TO imobflix_app;
 GRANT SELECT, INSERT ON customers.departure_follow_ups TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (content, arrived_at, erased_at, told_days, refused_since, warned_on,

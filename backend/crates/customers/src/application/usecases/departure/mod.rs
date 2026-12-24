@@ -8,6 +8,8 @@ pub mod expire;
 pub mod preview;
 pub mod record;
 pub mod release;
+pub mod request;
+pub mod settle_requests;
 pub mod tell;
 pub mod wait;
 

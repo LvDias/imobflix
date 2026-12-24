@@ -1,3 +1,5 @@
+mod requests;
+
 use customers::WaitingMailer;
 
 use super::*;

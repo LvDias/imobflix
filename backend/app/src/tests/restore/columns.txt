@@ -50,6 +50,7 @@ customers.departure_package_deals: arrived_as content deal_id departure_id works
 customers.departure_package_fields: block changed_on package_id value workspace_id
 customers.departure_package_files: details document_id id package_id sha256 storage_key workspace_id
 customers.departure_packages: arrived_at checked_at contact_id content departure_id documents_erased_on erased_at erased_blocks id refused_since told_days warned_on workspace_id
+customers.departure_requests: answer answer_until answered_at contact_id contest_reason copy_erased_at created_at customer_name departure_id id kind next_tell_at note recorded_by_member_id recorded_by_user_id tell_attempts told_at workspace_id
 customers.departure_settlements: contestable_as contestable_on deal_id departure_id property_title takes_commission was_seen workspace_id
 customers.departure_wait_emails: attempts day id next_attempt_at provider_worked sent_at user_id
 customers.departures: ended_by_member_id hold_days id left_at member_id next_tell_at tell_attempts told_at user_id workspace_id

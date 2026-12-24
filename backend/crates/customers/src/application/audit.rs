@@ -5,7 +5,9 @@ use shared_kernel::{
 use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
-use crate::application::repositories::traits::{ArrivalStep, Erased, LabelTarget, RequestStep};
+use crate::application::repositories::traits::{
+    ArrivalStep, CustomerRequestKind, Erased, LabelTarget, RequestStep,
+};
 use crate::application::repositories::traits::{ErasureChange, SettledErasure, SettlementKey};
 use crate::enterprise::entities::{
     Activity, ActivityContent, ActivityTarget, ChecklistItem, Contact, ContactData,
@@ -103,6 +105,38 @@ pub fn deal_settled(
         .value(about, step)
         .value("departure_id", json!(key.departure_id));
     AuditEntry::new(actor, AuditAction::Updated, "deal", key.deal_id, changes)
+        .into_event(actor.workspace_id())
+}
+
+/// The number typed is never recorded, only who was found.
+pub fn departed_customers_searched(
+    actor: &Actor,
+    found: &[Uuid],
+) -> Result<OutboxEvent, UseCaseError> {
+    let found: Vec<String> = found.iter().map(Uuid::to_string).collect();
+    let changes = AuditChanges::new().value("contact_ids", found);
+    let entity = "departed_customer_search";
+    AuditEntry::new(
+        actor,
+        AuditAction::Consulted,
+        entity,
+        Uuid::now_v7(),
+        changes,
+    )
+    .into_event(actor.workspace_id())
+}
+
+/// The same for a customer who arrived and for one who waits.
+pub fn customer_request_recorded(
+    actor: &Actor,
+    contact_id: Uuid,
+    request_id: Uuid,
+    kind: CustomerRequestKind,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new()
+        .value("customer_request", kind.as_str())
+        .value("customer_request_id", request_id.to_string());
+    AuditEntry::new(actor, AuditAction::Updated, "contact", contact_id, changes)
         .into_event(actor.workspace_id())
 }
 

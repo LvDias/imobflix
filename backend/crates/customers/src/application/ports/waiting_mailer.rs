@@ -12,6 +12,18 @@ pub struct WaitingEmail {
     pub last_day: Date,
 }
 
+/// Never the name of the customer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RequestEmail {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub departure_id: Uuid,
+    /// The name the person accepted.
+    pub agency_name: Option<String>,
+    /// None: the request has no term.
+    pub answer_until: Option<Date>,
+}
+
 #[async_trait]
 pub trait WaitingMailer: Send + Sync {
     /// On the day of the departure. It never speaks of a term.
@@ -21,6 +33,8 @@ pub trait WaitingMailer: Send + Sync {
         user_id: Uuid,
         customers: i64,
     ) -> Result<(), UseCaseError>;
+    /// A customer who left with them asked the agency for something.
+    async fn tell_of_request(&self, email: &RequestEmail) -> Result<(), UseCaseError>;
     /// The address is read now, not at the departure.
     async fn send(&self, email: &WaitingEmail) -> Result<(), UseCaseError>;
     /// Tells the operation how many people were not reached today.

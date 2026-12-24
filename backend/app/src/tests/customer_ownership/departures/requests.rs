@@ -1,0 +1,419 @@
+use super::*;
+
+const CPFS: [&str; 2] = ["52998224725", "11144477735"];
+
+/// Who left the agency, each with one customer found by the number at the same place of `CPFS`.
+struct Asked {
+    pool: PgPool,
+    app: PgPool,
+    router: Router,
+    context: CustomersContext,
+    emails: Arc<InMemoryEmailGateway>,
+    of_ana: String,
+    people: [Person; 3],
+}
+
+impl Asked {
+    async fn begin(pool: PgPool, how_many: usize) -> Self {
+        let app = app_role_pool(&pool).await;
+        let router = router(app.clone());
+        let (workspace_id, people) = agency(&pool).await;
+        let of_ana = people[0].sign_in(&router).await;
+        for (person, number) in people[1..].iter().zip(CPFS).take(how_many) {
+            let session = person.sign_in(&router).await;
+            let contact = register(&router, &session, "Cliente Inventada", Some("me")).await;
+            let uri = format!("/api/contacts/{contact}");
+            let change = json!({ "document": { "type": "cpf", "value": number } });
+            let change = with_version(&router, &session, &uri, change).await;
+            let (status, answer) = call(&router, &session, "PATCH", &uri, change).await;
+            assert_eq!(status, 200, "{answer}");
+            let sale = closing_questions::sale_of(&router, &session, contact).await;
+            // Closed more than 5 years ago, and reopened: it keeps nothing any more.
+            sqlx::query(
+                "INSERT INTO customers.activities (id, workspace_id, deal_id, kind, amount_cents, occurred_at, \
+                 created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 'deal_closed', 1, '2019-01-10', now(), now())",
+            )
+            .bind(workspace_id)
+            .bind(sale)
+            .execute(&pool)
+            .await
+            .unwrap();
+            let mine = preview(&router, &session, "").await;
+            let member_id = member_of(&pool, person).await;
+            leave(&app, workspace_id, person, member_id, version(&mine))
+                .await
+                .unwrap();
+        }
+        let emails = Arc::new(InMemoryEmailGateway::default());
+        let auth = auth_context(app.clone(), emails.clone(), Arc::default());
+        Self {
+            context: customers_context(&app, &auth),
+            pool,
+            app,
+            router,
+            emails,
+            of_ana,
+            people,
+        }
+    }
+
+    async fn search(&self, session: &str, number: &str) -> (u16, Value) {
+        let body = json!({ "number": number });
+        let uri = "/api/member-departures/search";
+        call(&self.router, session, "POST", uri, body).await
+    }
+
+    /// Where the request about the only customer with this number is recorded.
+    async fn found(&self, number: &str) -> String {
+        let (status, answer) = self.search(&self.of_ana, number).await;
+        assert_eq!(status, 200, "{answer}");
+        let [found] = &answer["data"].as_array().unwrap()[..] else {
+            panic!("{answer}");
+        };
+        let [departure, contact] =
+            ["departure_id", "contact_id"].map(|key| found[key].as_str().unwrap());
+        format!("/api/member-departures/{departure}/customers/{contact}/requests")
+    }
+
+    async fn ask_to_erase(&self, number: &str) {
+        let uri = self.found(number).await;
+        let body = json!({ "kind": "erasure", "current_password": PASSWORD });
+        let (status, answer) = call(&self.router, &self.of_ana, "POST", &uri, body).await;
+        assert_eq!((status, answer), (204, Value::Null));
+    }
+
+    async fn copy(&self) {
+        let copies = customers::departure_copies(&self.context);
+        copies.handle(clock::now()).await.unwrap();
+    }
+
+    async fn arrive(&self) {
+        let arrivals = customers::departure_arrivals(&self.context);
+        arrivals.handle(clock::now()).await.unwrap();
+    }
+
+    async fn settle(&self, days: i64) {
+        let mailer = EmailWaitingMailer {
+            pool: self.app.clone(),
+            email_gateway: self.emails.clone(),
+            web_url: "https://imobflix.example".into(),
+            alert_email: None,
+        };
+        let requests = customers::departure_requests(&self.context, Arc::new(mailer));
+        let now = clock::now() + time::Duration::days(days);
+        requests.handle(now).await.unwrap();
+    }
+
+    async fn open_account(&self, person: &Person) {
+        let own_id = Uuid::now_v7();
+        for sql in [
+            "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, created_at, updated_at) \
+             SELECT $1, 'Conta Inventada', 'individual', 'cpf', '39053344705', now(), now() WHERE $2::uuid IS NOT NULL",
+            "INSERT INTO auth.members (id, workspace_id, user_id, role, kind, created_at, updated_at) \
+             VALUES (gen_random_uuid(), $1, $2, 'owner', 'individual', now(), now())",
+        ] {
+            let run = sqlx::query(sql).bind(own_id).bind(person.user_id);
+            run.execute(&self.pool).await.unwrap();
+        }
+    }
+
+    async fn departure_of(&self, person: &Person) -> String {
+        let id: Uuid = sqlx::query_scalar("SELECT id FROM customers.departures WHERE user_id = $1")
+            .bind(person.user_id)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap();
+        format!("/api/departures/{id}/requests")
+    }
+
+    /// The only request the person reads.
+    async fn read(&self, person: &Person) -> Value {
+        let session = person.sign_in(&self.router).await;
+        let uri = self.departure_of(person).await;
+        let (status, answer) = get_as(&self.router, &session, &uri).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        assert_eq!(answer["data"].as_array().unwrap().len(), 1, "{answer}");
+        answer["data"][0].clone()
+    }
+
+    async fn answer(&self, person: &Person, body: Value) -> (u16, Value) {
+        let id = self.read(person).await["id"].as_str().unwrap().to_owned();
+        let session = person.sign_in(&self.router).await;
+        let uri = format!("{}/{id}/answer", self.departure_of(person).await);
+        call(&self.router, &session, "POST", &uri, body).await
+    }
+
+    /// Whether the agency lost its copy, and whether something still waits for the broker.
+    async fn copies(&self) -> String {
+        text(
+            &self.pool,
+            "SELECT format('agency %s, waits %s', \
+             (SELECT string_agg((anonymized_at IS NULL)::text, ' ' ORDER BY id) FROM customers.contacts \
+              WHERE id IN (SELECT contact_id FROM customers.departure_contacts)), \
+             (SELECT count(*) FROM customers.departure_packages WHERE content IS NOT NULL))",
+        )
+        .await
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_agency_reads_the_same_of_who_arrived_and_of_who_waits(pool: PgPool) {
+    let asked = Asked::begin(pool, 2).await;
+    let [_, bia, caio] = &asked.people;
+    asked.copy().await;
+    asked.open_account(bia).await;
+    asked.arrive().await;
+    assert_eq!(asked.copies().await, "agency true true, waits 1");
+
+    let mut told = Vec::new();
+    for number in CPFS {
+        sqlx::query("DELETE FROM kernel.outbox")
+            .execute(&asked.pool)
+            .await
+            .unwrap();
+        let (_, first) = asked.search(&asked.of_ana, number).await;
+        asked.ask_to_erase(number).await;
+        let (_, later) = asked.search(&asked.of_ana, number).await;
+        assert_eq!(later, json!({ "data": [] }));
+        let recorded: Vec<Value> =
+            sqlx::query_scalar("SELECT payload FROM kernel.outbox ORDER BY occurred_at, id")
+                .fetch_all(&asked.pool)
+                .await
+                .unwrap();
+        // Without the ids and the times, all the rest has to be equal.
+        let shape = |value: &Value| {
+            let text = value.to_string();
+            let words = text.split('"').map(|word| match Uuid::parse_str(word) {
+                Ok(_) => "id",
+                Err(_) if word.starts_with("20") => "time",
+                Err(_) => word,
+            });
+            words.collect::<Vec<_>>().join("\"")
+        };
+        let recorded: Vec<String> = recorded.iter().map(shape).collect();
+        assert_eq!(
+            recorded.len(),
+            5,
+            "three searches, the request and the copy"
+        );
+        assert!(!recorded.join(" ").contains(number), "{recorded:?}");
+        told.push((shape(&first), recorded));
+    }
+    assert_eq!(told[0], told[1]);
+    assert_eq!(asked.copies().await, "agency false false, waits 1");
+
+    let arrived = asked.read(bia).await;
+    assert_eq!(arrived["has_arrived"], true);
+    assert_eq!(arrived["answer_until"], Value::Null);
+    assert_eq!(arrived["customer_name"], "Cliente I.");
+    let there = format!(
+        "/api/contacts/{}",
+        arrived["arrived_contact_id"].as_str().unwrap()
+    );
+    let of_bia = bia.sign_in(&asked.router).await;
+    let (status, there) = get_as(&asked.router, &of_bia, &there).await;
+    assert_eq!(status, StatusCode::OK, "{there}");
+    let waits = asked.read(caio).await;
+    assert_eq!(waits["has_arrived"], false);
+    assert_ne!(waits["answer_until"], Value::Null);
+
+    let done = json!({ "answer": "done", "current_password": PASSWORD });
+    let (status, answer) = asked.answer(bia, done.clone()).await;
+    assert_eq!(status, 409, "{answer}");
+    asked.settle(11).await;
+    assert_eq!(asked.read(bia).await["answer"], Value::Null);
+    assert_eq!(asked.read(caio).await["answer"], "expired");
+    assert_eq!(asked.copies().await, "agency false false, waits 0");
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_erasure_waits_for_the_copy_and_applies_on_the_eleventh_day(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let bia = &asked.people[1];
+    let uri = asked.found(CPFS[0]).await;
+    asked.ask_to_erase(CPFS[0]).await;
+    let (_, found) = asked.search(&asked.of_ana, CPFS[0]).await;
+    assert_eq!(found, json!({ "data": [] }), "at once, before the copy");
+    let again = json!({ "kind": "erasure", "current_password": PASSWORD });
+    let (status, _) = call(&asked.router, &asked.of_ana, "POST", &uri, again).await;
+    assert_eq!(status, 404);
+    asked.settle(0).await;
+    assert_eq!(asked.copies().await, "agency true, waits 0");
+
+    asked.copy().await;
+    asked.settle(10).await;
+    assert_eq!(asked.copies().await, "agency false, waits 1");
+    assert_eq!(asked.read(bia).await["answer"], Value::Null);
+    let sent = asked.emails.sent();
+    assert_eq!(sent.len(), 1, "told once");
+    assert_eq!(sent[0].to, bia.email);
+    let told = &sent[0].text;
+    assert!(told.contains("Responda até o fim do dia"), "{told}");
+    assert!(!told.contains("Cliente"), "{told}");
+
+    asked.settle(11).await;
+    assert_eq!(asked.copies().await, "agency false, waits 0");
+    let read = asked.read(bia).await;
+    assert_eq!(read["answer"], "expired");
+    assert_eq!(read["customer_name"], Value::Null);
+    asked.open_account(bia).await;
+    asked.arrive().await;
+    let arrived = "SELECT count(*)::text FROM customers.arrivals";
+    assert_eq!(text(&asked.pool, arrived).await, "0");
+    let told = "SELECT count(*)::text FROM kernel.outbox WHERE payload::text LIKE '%expired%'";
+    assert_eq!(text(&asked.pool, told).await, "0", "the agency is not told");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_closed_deal_keeps_only_the_copy_of_the_agency(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    sqlx::query("UPDATE customers.activities SET occurred_at = now() WHERE kind = 'deal_closed'")
+        .execute(&asked.pool)
+        .await
+        .unwrap();
+    asked.copy().await;
+    asked.ask_to_erase(CPFS[0]).await;
+    let (_, found) = asked.search(&asked.of_ana, CPFS[0]).await;
+    assert_eq!(found, json!({ "data": [] }));
+    assert_eq!(asked.copies().await, "agency true, waits 1");
+    asked.settle(11).await;
+    assert_eq!(asked.copies().await, "agency true, waits 0");
+    asked.settle(366 * 6).await;
+    assert_eq!(asked.copies().await, "agency false, waits 0");
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_left_answers_once_and_a_contest_keeps_what_waits(pool: PgPool) {
+    let asked = Asked::begin(pool, 2).await;
+    let [_, bia, caio] = &asked.people;
+    asked.copy().await;
+    for number in CPFS {
+        asked.ask_to_erase(number).await;
+    }
+    for (body, field) in [
+        (json!({ "answer": "contested" }), "reason"),
+        (json!({ "answer": "contested", "reason": " " }), "reason"),
+        (
+            json!({ "answer": "done", "current_password": "errada" }),
+            "current_password",
+        ),
+    ] {
+        let (status, answer) = asked.answer(bia, body).await;
+        assert_eq!(status, 422, "{answer}");
+        assert!(answer.to_string().contains(field), "{answer}");
+    }
+    let contest = json!({ "answer": "contested", "reason": "Ainda atendo" });
+    let (status, answer) = asked.answer(bia, contest.clone()).await;
+    assert_eq!(status, 204, "{answer}");
+    let done = json!({ "answer": "done", "current_password": PASSWORD });
+    let (status, answer) = asked.answer(bia, done.clone()).await;
+    assert_eq!(status, 409, "{answer}");
+    assert_eq!(asked.read(bia).await["contest_reason"], "Ainda atendo");
+    asked.settle(11).await;
+    let kept = "SELECT string_agg(e.user_id::text, ' ') FROM customers.departure_packages p \
+                JOIN customers.departures e ON e.id = p.departure_id WHERE p.content IS NOT NULL";
+    assert_eq!(text(&asked.pool, kept).await, bia.user_id.to_string());
+
+    sqlx::query(
+        "UPDATE customers.departure_requests SET answer = NULL, answered_at = NULL, contest_reason = NULL, \
+         customer_name = other.customer_name, answer_until = current_date - 2 \
+         FROM (SELECT '\\x01'::bytea AS customer_name) other WHERE answer = 'contested'",
+    )
+    .execute(&asked.pool)
+    .await
+    .unwrap();
+    let request: String = text(
+        &asked.pool,
+        "SELECT id::text FROM customers.departure_requests WHERE answer IS NULL",
+    )
+    .await;
+    let uri = format!("{}/{request}/answer", asked.departure_of(bia).await);
+    let [of_bia, of_caio] = [
+        bia.sign_in(&asked.router).await,
+        caio.sign_in(&asked.router).await,
+    ];
+    let (status, answer) = call(&asked.router, &of_bia, "POST", &uri, contest).await;
+    assert_eq!(status, 409, "late: {answer}");
+    let (status, _) = call(&asked.router, &of_caio, "POST", &uri, done.clone()).await;
+    assert_eq!(status, 404, "of somebody else");
+    let (status, answer) = call(&asked.router, &of_bia, "POST", &uri, done).await;
+    assert_eq!(status, 204, "{answer}");
+    assert_eq!(asked.copies().await, "agency false false, waits 0");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_correction_is_told_without_a_term_and_changes_nothing(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let [ana, bia, caio] = &asked.people;
+    let of_caio = caio.sign_in(&asked.router).await;
+    assert_eq!(asked.search(&of_caio, CPFS[0]).await.0, 403);
+    assert_eq!(asked.search(&asked.of_ana, "4725").await.0, 422);
+    let uri = asked.found(CPFS[0]).await;
+    for (session, body, expected) in [
+        (&of_caio, json!({ "kind": "correction", "note": "x" }), 403),
+        (&asked.of_ana, json!({ "kind": "correction" }), 422),
+        (
+            &asked.of_ana,
+            json!({ "kind": "erasure", "current_password": "errada" }),
+            422,
+        ),
+        (
+            &asked.of_ana,
+            json!({ "kind": "erasure", "note": "x", "current_password": PASSWORD }),
+            422,
+        ),
+        (
+            &asked.of_ana,
+            json!({ "kind": "correction", "note": "O telefone" }),
+            204,
+        ),
+    ] {
+        let (status, answer) = call(&asked.router, session, "POST", &uri, body).await;
+        assert_eq!(status, expected, "{answer}");
+    }
+    assert_eq!(asked.found(CPFS[0]).await, uri, "still found");
+    let read = asked.read(bia).await;
+    assert_eq!(read["note"], "O telefone");
+    assert_eq!(read["answer_until"], Value::Null);
+    let theirs = asked.departure_of(bia).await;
+    let of_ana = ana.sign_in(&asked.router).await;
+    let (status, _) = get_as(&asked.router, &of_ana, &theirs).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    asked.copy().await;
+    asked.settle(11).await;
+    assert_eq!(asked.copies().await, "agency true, waits 1");
+    let sent = asked.emails.sent();
+    assert!(!sent[0].text.contains("Responda até"), "{}", sent[0].text);
+    let contest = json!({ "answer": "contested", "reason": "Não" });
+    assert_eq!(asked.answer(bia, contest).await.0, 422);
+    assert_eq!(asked.answer(bia, json!({ "answer": "done" })).await.0, 204);
+    let read = asked.read(bia).await;
+    assert_eq!(
+        (&read["answer"], &read["note"]),
+        (&json!("done"), &Value::Null)
+    );
+    assert_eq!(asked.copies().await, "agency true, waits 1");
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_arrival_and_the_end_of_a_request_wait_for_each_other(pool: PgPool) {
+    let asked = Asked::begin(pool, 2).await;
+    let [_, bia, caio] = &asked.people;
+    asked.copy().await;
+    for number in CPFS {
+        asked.ask_to_erase(number).await;
+    }
+    asked.open_account(bia).await;
+    one_behind_the_other(&asked.pool, asked.arrive(), asked.settle(11)).await;
+    let arrived = asked.read(bia).await;
+    assert_eq!(arrived["has_arrived"], true);
+    assert_eq!(
+        (&arrived["answer"], &arrived["answer_until"]),
+        (&Value::Null, &Value::Null)
+    );
+    let name =
+        "SELECT c.name FROM customers.arrivals a JOIN customers.contacts c ON c.id = a.contact_id";
+    assert_eq!(text(&asked.pool, name).await, "Cliente Inventada");
+    assert_eq!(asked.read(caio).await["answer"], "expired");
+}

@@ -114,7 +114,7 @@ fn columns(value: Fee) -> (Option<i64>, Option<Decimal>) {
 }
 
 /// The first name and the last initial.
-fn short_name(name: &str) -> String {
+pub fn short_name(name: &str) -> String {
     let mut words = name.split_whitespace();
     let first = words.next().unwrap_or_default();
     match words.next_back().and_then(|last| last.chars().next()) {

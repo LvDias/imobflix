@@ -222,6 +222,19 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - **Locks:** the customers of the deal (only to contest), the departure, then `departure_deals`. The audit has ids and the step, without the amount or the reason.
 - Known limit: the name of the customer is the current one, not the one of the day of the departure. A departure shows at most 500 deals.
 
+## A request of a customer who left
+
+`usecases/departure/request.rs`, criterion 72. The customer asks the agency, and who left answers.
+
+- **The agency** (owner and admin, on the web) finds them by a whole CPF, CNPJ or WhatsApp, 30 times an hour. The search is audited with who was found, never the number. It reads the broker and the day, and never whether the customer arrived anywhere or waits, nor what the broker answered.
+- **Two kinds.** A correction says what to correct, without the new value, has no term and changes nothing by itself. An erasure needs the current password.
+- **An erasure takes at once only the copy of the agency.** While a closed deal keeps it (5 years), or before the package was checked, the routine tries again. The answer and the search are the same in every case: who asked is not found again from that moment.
+- **What waits for the broker** goes when they say so, with the password, or on the day after `answer_until` (10 days [to confirm: LGPD, art. 18, § 6]) without an answer. A contest, with a reason, keeps it, and the agency is not told. Nothing depends on the e-mail having gone out.
+- **Who already arrived** is in another account: the request shows there without a term, and only the broker erases, in the record itself.
+- The other customers of the same deals lose the text and the files without a name that may be of who asked, when they are copied later. A package already copied keeps its own until what waits is erased.
+- **Locks:** the people of the deals, the package, the request; the same order of the copy and of the arrival.
+- The event of the erased copy is in the name of who recorded the request, now or later. The answer of the person leaves no event in the agency.
+
 ## A customer who left, in the deals that stay
 
 - **WhatsApp:** nobody sees it. **Name:** only in a closed deal, to who sees every customer; elsewhere a neutral text, and the search does not find it. The same goes for their files, their leads and what they wrote in the form of the site. The rule is `scope::names_who_left`.

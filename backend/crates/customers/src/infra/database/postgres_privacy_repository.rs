@@ -6,7 +6,9 @@ use uuid::Uuid;
 
 use super::contacts::{LEFT_BEHIND, STILL_STORED};
 use super::departure::refuse_held;
-use super::erasure::{Closings, ONLY_PERSON, erase, last_closing, lock_deals, refuse_open_erasure};
+use super::erasure::{
+    Closings, ONLY_PERSON, Reach, erase, last_closing, lock_deals, refuse_open_erasure,
+};
 use super::membership;
 use super::owner_notices::{self, Notice};
 use super::ownership_requests::{Cancelled, add_history};
@@ -616,7 +618,16 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             return Ok(AnonymizeResult::OtherName);
         }
         let who: Vec<Uuid> = scope.agency_member().iter().map(|who| who.id).collect();
-        let erased = erase(&mut tx, workspace_id, id, &deal_ids, &who, now).await?;
+        let erased = erase(
+            &mut tx,
+            workspace_id,
+            id,
+            &deal_ids,
+            &who,
+            Reach::Everything,
+            now,
+        )
+        .await?;
         let audit = audit(&erased)?;
         let audit =
             ownership_requests::cancel_open(&mut tx, scope, id, Cancelled::Any, audit).await?;
