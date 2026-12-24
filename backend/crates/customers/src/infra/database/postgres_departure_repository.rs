@@ -71,12 +71,14 @@ pub fn erased_on_request() -> String {
 /// Someone who is or was in the deal of `deal_id` and is not a customer of `member_id`, or was
 /// erased, also only from what waits for the broker, or asked the broker for it: the agency may still keep its
 /// copy. The preview, the departure and the package ask it, so it cannot look at who already left.
+/// It starts from the people: with `c.id IN`, Postgres reads every customer of the account.
 pub fn has_someone_left_out(deal_id: &str, member_id: &str) -> String {
     let people = people_of(deal_id);
     let is_erased = erased_on_request();
     format!(
-        "EXISTS (SELECT FROM customers.contacts c WHERE c.workspace_id = $1 AND c.id IN ({people}) \
-         AND (c.ownership = 'broker' AND c.owner_member_id = {member_id} AND NOT {is_erased} AND NOT {PASSED_ON} \
+        "EXISTS (SELECT FROM ({people}) AS person JOIN customers.contacts c \
+         ON c.workspace_id = $1 AND c.id = person.contact_id \
+         WHERE (c.ownership = 'broker' AND c.owner_member_id = {member_id} AND NOT {is_erased} AND NOT {PASSED_ON} \
          AND NOT EXISTS (SELECT FROM customers.departure_packages waits WHERE waits.workspace_id = $1 \
          AND waits.contact_id = coalesce(c.merged_into_id, c.id) AND waits.erased_at IS NOT NULL)) IS NOT TRUE)"
     )
