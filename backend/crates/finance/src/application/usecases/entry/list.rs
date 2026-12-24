@@ -49,7 +49,11 @@ impl ListEntriesUseCase {
         let search = match text {
             Some(text) => Some(EntrySearch {
                 text,
-                visible_books: self.desk.visible_books(actor).await?,
+                visible_books: self
+                    .desk
+                    .book_access
+                    .transfer_sides(actor, request.book_id)
+                    .await?,
             }),
             None => None,
         };

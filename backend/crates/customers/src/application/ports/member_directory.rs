@@ -17,6 +17,8 @@ pub struct Member {
 pub trait MemberDirectory: Send + Sync {
     async fn list(&self, workspace_id: Uuid) -> Result<Vec<Member>, UseCaseError>;
 
+    async fn public_name(&self, workspace_id: Uuid) -> Result<Option<String>, UseCaseError>;
+
     /// The days of the rule this person accepted last, not the ones the agency has now.
     async fn accepted_hold_days(
         &self,

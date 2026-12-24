@@ -1,0 +1,805 @@
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+use shared_kernel::{PageMeta, UseCaseError};
+use time::macros::format_description;
+use time::{Date, OffsetDateTime};
+use utoipa::{IntoParams, ToSchema};
+use uuid::Uuid;
+
+use crate::application::repositories::traits::{
+    AddressMatch, HistoryEvent, HistoryLine, PricedLine, PropertyFilter, PropertySort,
+    RemovedProperty, StatePlaces, StoredProperty,
+};
+use crate::application::usecases::property::PropertyDetails;
+use crate::application::usecases::property::changes::PropertyChanges;
+use crate::application::usecases::property::list_matches::ListPropertyMatchesRequest;
+use crate::application::usecases::property::register::RegisterPropertyRequest;
+use crate::enterprise::entities::PriceChange;
+use crate::enterprise::value_objects::{Guarantee, Status};
+use crate::infra::http::options::{
+    PropertyAreaUnitDto, PropertyCategoryDto, PropertyGuaranteeDto, PropertyMissingDto,
+    PropertyPriceKindDto, PropertyPurposeDto, PropertySectionDto, PropertySortDto,
+    PropertyStatusDto, PropertyStatusFilterDto, PropertyTaxPeriodDto, sent,
+};
+
+fn date(value: String) -> Result<Date, UseCaseError> {
+    Date::parse(&value, format_description!("[year]-[month]-[day]"))
+        .map_err(|_| UseCaseError::validation("available_from", "Informe uma data válida."))
+}
+
+fn area(field: &str, value: String) -> Result<Decimal, UseCaseError> {
+    let is_plain = value
+        .bytes()
+        .all(|byte| byte.is_ascii_digit() || byte == b'.');
+    value
+        .parse()
+        .ok()
+        .filter(|_| is_plain)
+        .ok_or_else(|| UseCaseError::validation(field, "Informe a área, como 82,5."))
+}
+
+fn small(field: &str, value: i64) -> Result<i16, UseCaseError> {
+    i16::try_from(value).map_err(|_| UseCaseError::validation(field, "Informe um número válido."))
+}
+
+fn parsed<A, B>(
+    value: Option<Option<A>>,
+    parse: impl Fn(A) -> Result<B, UseCaseError>,
+) -> Result<Option<Option<B>>, UseCaseError> {
+    value.map(|value| value.map(parse).transpose()).transpose()
+}
+
+fn list(value: Option<Option<Vec<PropertyGuaranteeDto>>>) -> Option<Vec<Guarantee>> {
+    value.map(|value| {
+        let guarantees = value.unwrap_or_default().into_iter();
+        guarantees.map(Into::into).collect()
+    })
+}
+
+fn chosen<A, B: From<A>>(field: &str, value: Option<Option<A>>) -> Result<Option<B>, UseCaseError> {
+    match value {
+        Some(None) => Err(UseCaseError::validation(field, "Escolha uma opção.")),
+        value => Ok(value.flatten().map(Into::into)),
+    }
+}
+
+fn required<A, B: From<A>>(field: &str, value: Option<A>) -> Result<B, UseCaseError> {
+    value
+        .map(Into::into)
+        .ok_or_else(|| UseCaseError::validation(field, "Escolha uma opção."))
+}
+
+macro_rules! property_body {
+    ($description:tt, $body:ident { $($first:tt)* }) => {
+        #[derive(Deserialize, ToSchema)]
+        #[schema(description = $description)]
+        pub struct $body {
+            $($first)*
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<String>)]
+            title: Option<Option<String>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<i64>)]
+            sale_price_cents: Option<Option<i64>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<bool>)]
+            accepts_financing: Option<Option<bool>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<bool>)]
+            accepts_exchange: Option<Option<bool>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<i64>)]
+            rent_cents: Option<Option<i64>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<Vec<PropertyGuaranteeDto>>)]
+            guarantees: Option<Option<Vec<PropertyGuaranteeDto>>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<String>, format = Date)]
+            available_from: Option<Option<String>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<i64>)]
+            condominium_fee_cents: Option<Option<i64>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<i64>)]
+            property_tax_cents: Option<Option<i64>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<PropertyTaxPeriodDto>)]
+            property_tax_period: Option<Option<PropertyTaxPeriodDto>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<String>, example = "82.5")]
+            private_area: Option<Option<String>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<String>, example = "82.5")]
+            total_area: Option<Option<String>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<i64>)]
+            bedrooms: Option<Option<i64>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<i64>)]
+            suites: Option<Option<i64>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<i64>)]
+            bathrooms: Option<Option<i64>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<i64>)]
+            parking_spaces: Option<Option<i64>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<i64>)]
+            rooms: Option<Option<i64>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<i64>)]
+            floors: Option<Option<i64>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<i64>)]
+            floor: Option<Option<i64>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<i64>)]
+            built_in: Option<Option<i64>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<bool>)]
+            furnished: Option<Option<bool>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<bool>)]
+            private_bathroom: Option<Option<bool>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<String>)]
+            condominium_name: Option<Option<String>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<String>)]
+            zip_code: Option<Option<String>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<String>)]
+            street: Option<Option<String>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<String>)]
+            number: Option<Option<String>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<String>)]
+            complement: Option<Option<String>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<String>)]
+            block: Option<Option<String>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<String>)]
+            unit: Option<Option<String>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<Vec<String>>)]
+            reference_points: Option<Option<Vec<String>>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<String>)]
+            description: Option<Option<String>>,
+            #[serde(default, deserialize_with = "sent")]
+            #[schema(value_type = Option<String>)]
+            private_notes: Option<Option<String>>,
+        }
+
+        impl $body {
+            fn details(self) -> Result<PropertyChanges, UseCaseError> {
+                Ok(PropertyChanges {
+                    purpose: None,
+                    category: None,
+                    state: None,
+                    city: None,
+                    district: None,
+                    manual_title: self.title,
+                    sale_price_cents: self.sale_price_cents,
+                    accepts_financing: self.accepts_financing,
+                    accepts_exchange: self.accepts_exchange,
+                    rent_cents: self.rent_cents,
+                    guarantees: list(self.guarantees),
+                    available_from: parsed(self.available_from, date)?,
+                    condominium_fee_cents: self.condominium_fee_cents,
+                    property_tax_cents: self.property_tax_cents,
+                    property_tax_period: self.property_tax_period.map(|value| value.map(Into::into)),
+                    private_area: parsed(self.private_area, |value| area("private_area", value))?,
+                    total_area: parsed(self.total_area, |value| area("total_area", value))?,
+                    bedrooms: parsed(self.bedrooms, |value| small("bedrooms", value))?,
+                    suites: parsed(self.suites, |value| small("suites", value))?,
+                    bathrooms: parsed(self.bathrooms, |value| small("bathrooms", value))?,
+                    parking_spaces: parsed(self.parking_spaces, |value| small("parking_spaces", value))?,
+                    rooms: parsed(self.rooms, |value| small("rooms", value))?,
+                    floors: parsed(self.floors, |value| small("floors", value))?,
+                    floor: parsed(self.floor, |value| small("floor", value))?,
+                    built_in: parsed(self.built_in, |value| small("built_in", value))?,
+                    furnished: self.furnished,
+                    private_bathroom: self.private_bathroom,
+                    condominium_name: self.condominium_name,
+                    zip_code: self.zip_code,
+                    street: self.street,
+                    number: self.number,
+                    complement: self.complement,
+                    block: self.block,
+                    unit: self.unit,
+                    reference_points: self.reference_points.map(Option::unwrap_or_default),
+                    description: self.description,
+                    private_notes: self.private_notes,
+                })
+            }
+        }
+    };
+}
+
+property_body!(
+    "Only action_id, purpose, category, state, city and district are required. action_id is made once per form: a repetition answers the first property. A field that the category or the purpose does not have is refused",
+    RegisterPropertyBody {
+        action_id: Uuid,
+        #[schema(value_type = PropertyPurposeDto, required = true)]
+        purpose: Option<PropertyPurposeDto>,
+        #[schema(value_type = PropertyCategoryDto, required = true)]
+        category: Option<PropertyCategoryDto>,
+        #[serde(default)]
+        #[schema(required = true)]
+        state: String,
+        #[serde(default)]
+        #[schema(required = true)]
+        city: String,
+        #[serde(default)]
+        #[schema(required = true)]
+        district: String,
+    }
+);
+
+impl RegisterPropertyBody {
+    pub fn request(mut self) -> Result<RegisterPropertyRequest, UseCaseError> {
+        Ok(RegisterPropertyRequest {
+            action_id: self.action_id,
+            purpose: required("purpose", self.purpose)?,
+            category: required("category", self.category)?,
+            place: [&mut self.state, &mut self.city, &mut self.district].map(std::mem::take),
+            changes: self.details()?,
+        })
+    }
+}
+
+property_body!(
+    "Omit a field to keep the saved value, send null to clear it. accepts_loss confirms that a change of category or purpose drops what no longer fits; without it the answer is 422 on accepts_loss, with the list in the message",
+    UpdatePropertyBody {
+        pub version: i64,
+        #[serde(default)]
+        pub accepts_loss: bool,
+        #[serde(default, deserialize_with = "sent")]
+        #[schema(value_type = Option<PropertyPurposeDto>)]
+        purpose: Option<Option<PropertyPurposeDto>>,
+        #[serde(default, deserialize_with = "sent")]
+        #[schema(value_type = Option<PropertyCategoryDto>)]
+        category: Option<Option<PropertyCategoryDto>>,
+        #[serde(default, deserialize_with = "sent")]
+        #[schema(value_type = Option<String>)]
+        state: Option<Option<String>>,
+        #[serde(default, deserialize_with = "sent")]
+        #[schema(value_type = Option<String>)]
+        city: Option<Option<String>>,
+        #[serde(default, deserialize_with = "sent")]
+        #[schema(value_type = Option<String>)]
+        district: Option<Option<String>>,
+    }
+);
+
+impl UpdatePropertyBody {
+    pub fn changes(mut self) -> Result<PropertyChanges, UseCaseError> {
+        Ok(PropertyChanges {
+            purpose: chosen("purpose", self.purpose)?,
+            category: chosen("category", self.category)?,
+            state: self.state.take().map(Option::unwrap_or_default),
+            city: self.city.take().map(Option::unwrap_or_default),
+            district: self.district.take().map(Option::unwrap_or_default),
+            ..self.details()?
+        })
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct SetPropertyStatusBody {
+    pub version: i64,
+    pub status: PropertyStatusDto,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[schema(
+    description = "Without zip_code or number nothing is found. except_id is the property being edited"
+)]
+pub struct PropertyMatchesBody {
+    zip_code: Option<String>,
+    number: Option<String>,
+    complement: Option<String>,
+    block: Option<String>,
+    unit: Option<String>,
+    except_id: Option<Uuid>,
+}
+
+impl From<PropertyMatchesBody> for ListPropertyMatchesRequest {
+    fn from(body: PropertyMatchesBody) -> Self {
+        Self {
+            zip_code: body.zip_code,
+            number: body.number,
+            complement: body.complement,
+            block: body.block,
+            unit: body.unit,
+            except_id: body.except_id,
+        }
+    }
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PropertyPageQuery {
+    pub page: Option<u32>,
+    pub per_page: Option<u32>,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct RemovePropertyQuery {
+    #[param(required = true)]
+    pub version: Option<i64>,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ListPropertiesQuery {
+    pub page: Option<u32>,
+    pub per_page: Option<u32>,
+    #[param(max_length = 200)]
+    text: Option<String>,
+    purpose: Option<PropertyPriceKindDto>,
+    #[param(inline)]
+    status: Option<PropertyStatusFilterDto>,
+    category: Option<PropertyCategoryDto>,
+    state: Option<String>,
+    city: Option<String>,
+    district: Option<String>,
+    price_from: Option<i64>,
+    price_to: Option<i64>,
+    #[param(minimum = 1, maximum = 5)]
+    bedrooms_from: Option<i16>,
+    #[param(inline)]
+    sort: Option<PropertySortDto>,
+}
+
+impl ListPropertiesQuery {
+    pub fn filter(self) -> PropertyFilter {
+        let default = || vec![Status::Available, Status::Reserved];
+        PropertyFilter {
+            text: self.text,
+            code_number: None,
+            purpose: self.purpose.map(Into::into),
+            statuses: self
+                .status
+                .map_or_else(default, PropertyStatusFilterDto::statuses),
+            category: self.category.map(Into::into),
+            state: self.state,
+            city: self.city,
+            district: self.district,
+            price_from: self.price_from,
+            price_to: self.price_to,
+            bedrooms_from: self.bedrooms_from,
+            sort: self.sort.map_or(PropertySort::Updated, Into::into),
+        }
+    }
+}
+
+fn shown_area(area: Option<Decimal>) -> Option<String> {
+    area.map(|area| area.normalize().to_string())
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "Areas are decimal text with a dot; total_area is in total_area_unit. automatic_title is what the title would be without title_is_manual. monthly_total_cents is the rent with the condominium fee and a month of the property tax. private_notes comes only to who may change the property. can_manage says whether the person may remove it. has_price_history says whether a price changed after it was informed"
+)]
+struct PropertyDto {
+    id: Uuid,
+    version: i64,
+    #[schema(example = "IM-0042")]
+    code: String,
+    status: PropertyStatusDto,
+    title_is_manual: bool,
+    automatic_title: String,
+    title: String,
+    purpose: PropertyPurposeDto,
+    category: PropertyCategoryDto,
+    sale_price_cents: Option<i64>,
+    accepts_financing: Option<bool>,
+    accepts_exchange: Option<bool>,
+    rent_cents: Option<i64>,
+    guarantees: Vec<PropertyGuaranteeDto>,
+    #[schema(format = Date)]
+    available_from: Option<String>,
+    condominium_fee_cents: Option<i64>,
+    property_tax_cents: Option<i64>,
+    property_tax_period: Option<PropertyTaxPeriodDto>,
+    private_area: Option<String>,
+    total_area: Option<String>,
+    total_area_unit: PropertyAreaUnitDto,
+    bedrooms: Option<i16>,
+    suites: Option<i16>,
+    bathrooms: Option<i16>,
+    parking_spaces: Option<i16>,
+    rooms: Option<i16>,
+    floors: Option<i16>,
+    floor: Option<i16>,
+    built_in: Option<i16>,
+    furnished: Option<bool>,
+    private_bathroom: Option<bool>,
+    condominium_name: Option<String>,
+    state: String,
+    city: String,
+    district: String,
+    zip_code: Option<String>,
+    street: Option<String>,
+    number: Option<String>,
+    complement: Option<String>,
+    block: Option<String>,
+    unit: Option<String>,
+    reference_points: Vec<String>,
+    description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<String>)]
+    private_notes: Option<Option<String>>,
+    monthly_total_cents: Option<i64>,
+    missing: Vec<PropertyMissingDto>,
+    can_manage: bool,
+    has_price_history: bool,
+    #[serde(with = "time::serde::rfc3339")]
+    created_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    updated_at: OffsetDateTime,
+}
+
+impl From<PropertyDetails> for PropertyDto {
+    fn from(details: PropertyDetails) -> Self {
+        let stored = details.stored;
+        let record = stored.property.record();
+        let data = record.data.clone();
+        Self {
+            id: record.id,
+            version: record.version,
+            code: stored.property.code(),
+            status: record.status.into(),
+            title_is_manual: data.manual_title.is_some(),
+            automatic_title: data.automatic_title(),
+            monthly_total_cents: data.monthly_total_cents(),
+            missing: data.missing().into_iter().map(Into::into).collect(),
+            can_manage: details.can_manage,
+            has_price_history: stored.has_price_history,
+            created_at: stored.created_at,
+            updated_at: stored.updated_at,
+            title: data.title(),
+            purpose: data.purpose.into(),
+            category: data.category.into(),
+            sale_price_cents: data.sale_price_cents,
+            accepts_financing: data.accepts_financing,
+            accepts_exchange: data.accepts_exchange,
+            rent_cents: data.rent_cents,
+            guarantees: data.guarantees.into_iter().map(Into::into).collect(),
+            available_from: data.available_from.map(|date| date.to_string()),
+            condominium_fee_cents: data.condominium_fee_cents,
+            property_tax_cents: data.property_tax_cents,
+            property_tax_period: data.property_tax_period.map(Into::into),
+            private_area: shown_area(data.private_area),
+            total_area: shown_area(data.total_area),
+            total_area_unit: data.category.total_area_unit().into(),
+            bedrooms: data.bedrooms,
+            suites: data.suites,
+            bathrooms: data.bathrooms,
+            parking_spaces: data.parking_spaces,
+            rooms: data.rooms,
+            floors: data.floors,
+            floor: data.floor,
+            built_in: data.built_in,
+            furnished: data.furnished,
+            private_bathroom: data.private_bathroom,
+            condominium_name: data.condominium_name,
+            state: data.state,
+            city: data.city,
+            district: data.district,
+            zip_code: data.zip_code,
+            street: data.street,
+            number: data.number,
+            complement: data.complement,
+            block: data.block,
+            unit: data.unit,
+            reference_points: data.reference_points,
+            description: data.description,
+            private_notes: details.shows_private_notes.then_some(data.private_notes),
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct PropertyResponse {
+    data: PropertyDto,
+}
+
+impl From<PropertyDetails> for PropertyResponse {
+    fn from(details: PropertyDetails) -> Self {
+        Self {
+            data: details.into(),
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+struct PropertySummaryDto {
+    id: Uuid,
+    #[schema(example = "IM-0042")]
+    code: String,
+    status: PropertyStatusDto,
+    title: String,
+    purpose: PropertyPurposeDto,
+    category: PropertyCategoryDto,
+    state: String,
+    city: String,
+    district: String,
+    sale_price_cents: Option<i64>,
+    rent_cents: Option<i64>,
+    private_area: Option<String>,
+    total_area: Option<String>,
+    total_area_unit: PropertyAreaUnitDto,
+    bedrooms: Option<i16>,
+    rooms: Option<i16>,
+    parking_spaces: Option<i16>,
+    monthly_total_cents: Option<i64>,
+    #[serde(with = "time::serde::rfc3339")]
+    updated_at: OffsetDateTime,
+}
+
+impl From<StoredProperty> for PropertySummaryDto {
+    fn from(stored: StoredProperty) -> Self {
+        let record = stored.property.record();
+        let data = record.data.clone();
+        Self {
+            id: record.id,
+            code: stored.property.code(),
+            status: record.status.into(),
+            monthly_total_cents: data.monthly_total_cents(),
+            updated_at: stored.updated_at,
+            title: data.title(),
+            purpose: data.purpose.into(),
+            category: data.category.into(),
+            state: data.state,
+            city: data.city,
+            district: data.district,
+            sale_price_cents: data.sale_price_cents,
+            rent_cents: data.rent_cents,
+            private_area: shown_area(data.private_area),
+            total_area: shown_area(data.total_area),
+            total_area_unit: data.category.total_area_unit().into(),
+            bedrooms: data.bedrooms,
+            rooms: data.rooms,
+            parking_spaces: data.parking_spaces,
+        }
+    }
+}
+
+macro_rules! page_response {
+    ($response:ident { $item:ident: $dto:ident }) => {
+        #[derive(Serialize, ToSchema)]
+        pub struct $response {
+            data: Vec<$dto>,
+            meta: PageMeta,
+        }
+
+        impl $response {
+            pub fn new(items: Vec<$item>, meta: PageMeta) -> Self {
+                Self {
+                    data: items.into_iter().map(Into::into).collect(),
+                    meta,
+                }
+            }
+        }
+    };
+}
+
+type Named<T> = (T, Option<String>);
+type NamedRemoved = Named<RemovedProperty>;
+type NamedPrice = Named<PricedLine>;
+type NamedHistory = Named<HistoryLine>;
+
+page_response!(PropertyListResponse {
+    StoredProperty: PropertySummaryDto
+});
+page_response!(RemovedPropertyListResponse {
+    NamedRemoved: RemovedPropertyDto
+});
+page_response!(PropertyPriceChangeListResponse {
+    NamedPrice: PropertyPriceChangeDto
+});
+page_response!(PropertyHistoryListResponse {
+    NamedHistory: PropertyHistoryDto
+});
+
+#[derive(Serialize, ToSchema)]
+struct PropertyAuthorDto {
+    name: String,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(description = "removed_by is null when the person left the account")]
+pub struct RemovedPropertyDto {
+    id: Uuid,
+    code: String,
+    title: String,
+    district: String,
+    city: String,
+    #[serde(with = "time::serde::rfc3339")]
+    removed_at: OffsetDateTime,
+    removed_by: Option<PropertyAuthorDto>,
+}
+
+impl From<NamedRemoved> for RemovedPropertyDto {
+    fn from((property, name): NamedRemoved) -> Self {
+        Self {
+            id: property.id,
+            code: property.code,
+            title: property.title,
+            district: property.district,
+            city: property.city,
+            removed_at: property.removed_at,
+            removed_by: name.map(|name| PropertyAuthorDto { name }),
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "Without from_cents the price was informed, without to_cents it was taken out"
+)]
+struct PropertyPriceDto {
+    kind: PropertyPriceKindDto,
+    from_cents: Option<i64>,
+    to_cents: Option<i64>,
+}
+
+impl From<PriceChange> for PropertyPriceDto {
+    fn from(price: PriceChange) -> Self {
+        Self {
+            kind: price.kind.into(),
+            from_cents: price.from_cents,
+            to_cents: price.to_cents,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(description = "changed_by is null when the person left the account")]
+pub struct PropertyPriceChangeDto {
+    #[serde(flatten)]
+    price: PropertyPriceDto,
+    changed_by: Option<PropertyAuthorDto>,
+    #[serde(with = "time::serde::rfc3339")]
+    changed_at: OffsetDateTime,
+}
+
+impl From<NamedPrice> for PropertyPriceChangeDto {
+    fn from((line, name): NamedPrice) -> Self {
+        Self {
+            price: line.price.into(),
+            changed_by: name.map(|name| PropertyAuthorDto { name }),
+            changed_at: line.changed_at,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum PropertyHistoryKindDto {
+    Registered,
+    Updated,
+    PriceChanged,
+    StatusChanged,
+    Removed,
+    Restored,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "price comes only with price_changed, from_status and to_status with status_changed, sections with updated. changed_by is null when the person left the account"
+)]
+pub struct PropertyHistoryDto {
+    kind: PropertyHistoryKindDto,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    price: Option<PropertyPriceDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    from_status: Option<PropertyStatusDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    to_status: Option<PropertyStatusDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sections: Option<Vec<PropertySectionDto>>,
+    changed_by: Option<PropertyAuthorDto>,
+    #[serde(with = "time::serde::rfc3339")]
+    changed_at: OffsetDateTime,
+}
+
+impl From<NamedHistory> for PropertyHistoryDto {
+    fn from((line, name): NamedHistory) -> Self {
+        let mut history = Self {
+            kind: PropertyHistoryKindDto::Registered,
+            price: None,
+            from_status: None,
+            to_status: None,
+            sections: None,
+            changed_by: name.map(|name| PropertyAuthorDto { name }),
+            changed_at: line.changed_at,
+        };
+        history.kind = match line.event {
+            HistoryEvent::Registered => PropertyHistoryKindDto::Registered,
+            HistoryEvent::Removed => PropertyHistoryKindDto::Removed,
+            HistoryEvent::Restored => PropertyHistoryKindDto::Restored,
+            HistoryEvent::PriceChanged(price) => {
+                history.price = Some(price.into());
+                PropertyHistoryKindDto::PriceChanged
+            }
+            HistoryEvent::StatusChanged { from, to } => {
+                history.from_status = Some(from.into());
+                history.to_status = Some(to.into());
+                PropertyHistoryKindDto::StatusChanged
+            }
+            HistoryEvent::Updated(sections) => {
+                history.sections = Some(sections.into_iter().map(Into::into).collect());
+                PropertyHistoryKindDto::Updated
+            }
+        };
+        history
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+struct PropertyPlaceDto {
+    #[schema(example = "GO")]
+    state: String,
+    city: String,
+    districts: Vec<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct PropertyPlacesResponse {
+    data: Vec<PropertyPlaceDto>,
+}
+
+impl From<Vec<StatePlaces>> for PropertyPlacesResponse {
+    fn from(places: Vec<StatePlaces>) -> Self {
+        let places = places.into_iter().map(|place| PropertyPlaceDto {
+            state: place.state,
+            city: place.city,
+            districts: place.districts,
+        });
+        Self {
+            data: places.collect(),
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum PropertyMatchReasonDto {
+    Address,
+}
+
+#[derive(Serialize, ToSchema)]
+struct PropertyMatchDto {
+    id: Uuid,
+    code: String,
+    title: String,
+    district: String,
+    reason: PropertyMatchReasonDto,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct PropertyMatchListResponse {
+    data: Vec<PropertyMatchDto>,
+}
+
+impl From<Vec<AddressMatch>> for PropertyMatchListResponse {
+    fn from(matches: Vec<AddressMatch>) -> Self {
+        let matches = matches.into_iter().map(|found| PropertyMatchDto {
+            id: found.id,
+            code: found.code,
+            title: found.title,
+            district: found.district,
+            reason: PropertyMatchReasonDto::Address,
+        });
+        Self {
+            data: matches.collect(),
+        }
+    }
+}

@@ -10,7 +10,10 @@ pub use application::ports::{
 pub use application::usecases::owner_notice::send_emails::SendOwnerNoticeEmailsUseCase;
 pub use context::CustomersContext;
 pub use infra::database::departure::{Leaving, depart, hold_for_departure};
-pub use infra::database::{AccountManagers, NamedDeal, deal_names, needs_answer_of};
+pub use infra::database::{
+    AccountManagers, LastAnonymized, NamedDeal, RecordIds, RecordLock, deal_names, lock_records,
+    needs_answer_of, records_seen,
+};
 pub use infra::http::{ApiDoc, router};
 pub use infra::jobs::{
     apply_erasures, clean_up, erasure_emails, erasures, owner_notice_emails, send_owner_notices,

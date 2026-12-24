@@ -31,6 +31,53 @@ it("asks for money only from who wants to buy", () => {
   expect(sell).not.toMatch(/\n\s*\n/);
 });
 
+const notice = "Com o envio, também ficam guardados os dados.";
+const policy_url = "https://exemplo.com.br/privacidade?a=1&b=2";
+
+it("shows the notice and the links after the label, and only what the number showed", () => {
+  const shown = (given: object) => {
+    const page = new DOMParser().parseFromString(leadFormHtml({ ...form, ...given }, origin), "text/html");
+    const box = page.querySelector("[name=consent]")!.closest("p")!;
+    const links = [...page.querySelectorAll("a")];
+    expect(links.every((link) => !link.closest("label"))).toBe(true);
+    expect(links.every((link) => link.target === "_blank" && link.rel === "noopener noreferrer")).toBe(true);
+    return { next: box.nextElementSibling?.textContent, links: links.map((link) => [link.textContent, link.getAttribute("href")]) };
+  };
+  const ours = ["Como o Imobflix trata os dados", `${origin}/privacidade`];
+  expect(shown({ policy_url })).toEqual({ next: "Enviar", links: [] });
+  expect(shown({ notice })).toEqual({ next: notice, links: [ours] });
+  expect(shown({ notice, policy_url }).links).toEqual([ours, ["Política de privacidade", policy_url]]);
+  expect(shown({ notice, policy_url, policy_name: "Ana Imóveis" }).links[1][0]).toBe("Política de privacidade de Ana Imóveis");
+});
+
+it("escapes the notice, the address and the public name, and never has the internal name", () => {
+  const typed = `"><script>alert('x')</script>&`;
+  const given = { ...form, name: "Nome interno", notice: typed, policy_url: `https://exemplo.com.br/${typed}`, policy_name: typed };
+  const html = leadFormHtml(given, origin);
+  expect(html.match(/<script>/g)).toHaveLength(1);
+  expect(html).not.toContain("Nome interno");
+  expect(html).not.toMatch(/\n\s*\n|&&/);
+});
+
+it.each([
+  ["", null],
+  [" https://exemplo.com.br/a?b=c ", "https://exemplo.com.br/a?b=c"],
+  ["http://exemplo.com.br", undefined],
+  ["javascript:alert(1)", undefined],
+  ["exemplo.com.br", undefined],
+  ["https://", undefined],
+  ["HTTPS://exemplo.com.br", undefined],
+])("reads the address of the policy: %s", (typed, kept) => {
+  const { data, error } = leadFormSchema.shape.policy_url.safeParse(typed);
+  expect(data).toBe(kept);
+  expect(error?.issues[0].message).toBe(kept === undefined ? "Use um endereço que comece com https://." : undefined);
+});
+
+it.each([`"`, "'", "<", ">"])("refuses %s in the address of the policy, as the server does", (character) => {
+  const { error } = leadFormSchema.shape.policy_url.safeParse(`https://exemplo.com.br/${character}x`);
+  expect(error?.issues[0].message).toBe("Use um link sem aspas nem os sinais < e >.");
+});
+
 it("escapes the consent text and keeps its lines", () => {
   const consent_text = `</label><script>alert("x")</script> & 'y' $& $1\n\nOutra linha`;
   const html = leadFormHtml({ ...form, consent_text }, origin);
@@ -52,7 +99,7 @@ it.each([
 });
 
 it("sends a site that was typed and not added, and refuses the eleventh", () => {
-  const values = { name: " Site ", intent: "buy", consent_text: "Autorizo." };
+  const values = { name: " Site ", intent: "buy", consent_text: "Autorizo.", policy_url: "" };
   const read = (sites: { items: string[]; draft: string }) => leadFormSchema.safeParse({ ...values, sites });
   expect(read({ items: [], draft: "https://a.com/x" }).data).toMatchObject({ name: "Site", sites: ["https://a.com"] });
   expect(read({ items: ["https://a.com"], draft: "https://a.com/x" }).data?.sites).toEqual(["https://a.com"]);

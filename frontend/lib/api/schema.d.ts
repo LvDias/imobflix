@@ -84,6 +84,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAssistant"];
+        put: operations["chooseAssistant"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/acceptances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acceptAssistantText"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAssistantConversations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/conversations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAssistantConversation"];
+        put?: never;
+        post?: never;
+        delete: operations["eraseAssistantConversation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/personal-books": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["chooseAssistantPersonalBooks"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-records": {
         parameters: {
             query?: never;
@@ -446,6 +526,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["mergeContacts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{id}/merge-comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["compareContacts"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2087,6 +2183,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/terms-acceptances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAcceptedTerms"];
+        put?: never;
+        post: operations["acceptTerms"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/terms-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["dismissTermsNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members": {
         parameters: {
             query?: never;
@@ -2455,6 +2583,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProperties"];
+        put?: never;
+        post: operations["registerProperty"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["listPropertyMatches"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyPlaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/removed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRemovedProperties"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getProperty"];
+        put?: never;
+        post?: never;
+        delete: operations["removeProperty"];
+        options?: never;
+        head?: never;
+        patch: operations["updateProperty"];
+        trace?: never;
+    };
+    "/api/properties/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/price-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyPriceChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/restoration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreProperty"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setPropertyStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/lead-forms/{key}/leads": {
         parameters: {
             query?: never;
@@ -2575,7 +2847,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["getSignUpAvailability"];
         put?: never;
         post: operations["createSignUp"];
         delete?: never;
@@ -2712,6 +2984,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTerms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/two-factor": {
         parameters: {
             query?: never;
@@ -2780,6 +3068,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AcceptAssistantTextBody: {
+            /** Format: int32 */
+            text_version: number;
+        };
         AcceptInvitationBody: {
             /** Format: uuid */
             invitation_id?: string | null;
@@ -2789,6 +3081,10 @@ export interface components {
         AcceptOwnershipBody: {
             /** Format: int64 */
             version: number;
+        };
+        AcceptTermsBody: {
+            accepted?: boolean;
+            version?: string;
         };
         /** @description workspace_name is the name of the agency when the rule was accepted, not the current one */
         AcceptedRuleDto: components["schemas"]["RuleAcceptanceDto"] & {
@@ -2932,6 +3228,27 @@ export interface components {
             id: string;
             name: string;
         };
+        AssistantDto: {
+            accepted: boolean;
+            can_manage: boolean;
+            /** Format: date-time */
+            enabled_at: string | null;
+            enabled_by_name: string | null;
+            has_conversations: boolean;
+            personal_books: components["schemas"]["AssistantPersonalBooksDto"] | null;
+            status: components["schemas"]["AssistantStatusDto"];
+            /** Format: int32 */
+            text_version: number;
+        };
+        AssistantPersonalBooksDto: {
+            enabled: boolean;
+            exists: boolean;
+        };
+        AssistantResponse: {
+            data: components["schemas"]["AssistantDto"];
+        };
+        /** @enum {string} */
+        AssistantStatusDto: "off" | "new_text" | "on";
         /** @description file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB. current_password only after contest_until (attach_needs_password) */
         AttachErasureBody: {
             current_password?: string | null;
@@ -3350,6 +3667,14 @@ export interface components {
         ChecklistResponse: {
             data: components["schemas"]["ChecklistItemDto"][];
         };
+        ChooseAssistantBody: {
+            enabled: boolean;
+            /** Format: int32 */
+            text_version: number;
+        };
+        ChooseAssistantPersonalBooksBody: {
+            enabled: boolean;
+        };
         /** @description situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out */
         ChosenLineBody: {
             /** Format: uuid */
@@ -3512,12 +3837,19 @@ export interface components {
             website?: string | null;
             zip_code?: string | null;
         };
+        /** @description What the number sent by the site showed. Without consent_version there is no proof: the site sent an unknown number, and note says it in words */
         ContactConsentDto: {
             /** Format: date-time */
             accepted_at: string;
+            /** Format: int32 */
+            consent_version?: number | null;
             form_name: string;
+            note?: string | null;
+            notice?: string | null;
             page_url?: string | null;
-            text: string;
+            policy_name?: string | null;
+            policy_url?: string | null;
+            text?: string | null;
         };
         ContactConsentListResponse: {
             data: components["schemas"]["ContactConsentDto"][];
@@ -3696,6 +4028,51 @@ export interface components {
             property_title?: string | null;
             reason: components["schemas"]["ContestReasonDto"];
         };
+        ConversationDetailDto: components["schemas"]["ConversationDto"] & {
+            messages: components["schemas"]["ConversationMessageDto"][];
+        };
+        ConversationDto: {
+            /** Format: date-time */
+            created_at: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            last_message_at: string | null;
+            read_only_reason: components["schemas"]["ReadOnlyReasonDto"] | null;
+            status: components["schemas"]["ConversationStatusDto"];
+        };
+        ConversationLinkDto: {
+            href: string;
+            label: string;
+        };
+        ConversationListResponse: {
+            data: components["schemas"]["ConversationDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        ConversationMessageDto: {
+            /**
+             * Format: uuid
+             * @description The question of this answer. Two asked at the same time may come before either answer
+             */
+            answer_to: string | null;
+            author: components["schemas"]["MessageAuthorDto"];
+            /** Format: date-time */
+            created_at: string;
+            /** @description The answer has a contact or an address that did not come from a field of a record */
+            has_outside_contact: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @description The person stopped the answer */
+            is_interrupted: boolean;
+            /** @description Screens and records of the answer, built by the server */
+            links: components["schemas"]["ConversationLinkDto"][];
+            text: string;
+        };
+        ConversationResponse: {
+            data: components["schemas"]["ConversationDetailDto"];
+        };
+        /** @enum {string} */
+        ConversationStatusDto: "open" | "read_only" | "unavailable";
         /** @description Either contact_id, for someone already registered, or name and whatsapp, which register a new contact */
         CreateDealBody: {
             /** Format: uuid */
@@ -3719,6 +4096,7 @@ export interface components {
             consent_text: string;
             intent: components["schemas"]["LeadIntentDto"];
             name: string;
+            policy_url?: string | null;
             sites: string[];
         };
         CreateSignUpBody: {
@@ -3781,7 +4159,10 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            pending_terms?: components["schemas"]["PendingTermsDto"] | null;
             phone: string;
+            properties_enabled: boolean;
+            terms_notice?: components["schemas"]["TermsNoticeDto"] | null;
             workspace?: components["schemas"]["CurrentUserWorkspaceDto"] | null;
             workspaces?: components["schemas"]["OwnWorkspaceDto"][];
         };
@@ -3986,6 +4367,9 @@ export interface components {
         DisableTwoFactorBody: {
             code?: string;
             current_password?: string;
+        };
+        DismissTermsNoticeBody: {
+            version?: string;
         };
         /** @enum {string} */
         DocumentKindDto: "identity" | "cpf" | "proof_of_address" | "proof_of_income" | "marital_status" | "contract" | "other";
@@ -4646,6 +5030,7 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        /** @description consent_text, notice, policy_url and policy_name are what consent_version showed: a change in any of the first three makes a new number, always with the notice of today. notice null: the code of that number shows none. is_notice_current is false for it, and for a notice of another day. policy_name is the public name for the link of the policy, null without one; name is internal and never goes to the site */
         LeadFormDto: {
             consent_text: string;
             /** Format: int32 */
@@ -4654,9 +5039,13 @@ export interface components {
             id: string;
             intent: components["schemas"]["LeadIntentDto"];
             is_active: boolean;
+            is_notice_current: boolean;
             /** Format: uuid */
             key: string;
             name: string;
+            notice?: string | null;
+            policy_name?: string | null;
+            policy_url?: string | null;
             /**
              * @example [
              *       "https://www.exemplo.com.br"
@@ -4667,7 +5056,7 @@ export interface components {
             version: number;
         };
         LeadFormListResponse: {
-            data: components["schemas"]["LeadFormDto"][];
+            data: components["schemas"]["ListedLeadFormDto"][];
             meta: components["schemas"]["PageMeta"];
         };
         LeadFormResponse: {
@@ -4684,8 +5073,14 @@ export interface components {
         LegalBasisDto: "consent" | "pre_contract" | "legitimate_interest";
         /** @enum {string} */
         LineSituationDto: "new" | "already_imported" | "similar" | "error";
-        /** @description Amounts in cents. outstanding is the present value of the remaining installments at monthly_rate (percentage points, as text), or their sum without a rate. next_due_on has no meaning once remaining_installments is 0 */
+        /** @description has_old_code: in the last 30 days a site sent a lead with another consent_version, or with an unknown one */
+        ListedLeadFormDto: components["schemas"]["LeadFormDto"] & {
+            has_old_code: boolean;
+        };
+        /** @description Amounts in cents. outstanding is the present value of the remaining installments at monthly_rate (percentage points, as text), or their sum without a rate. next_due_on has no meaning once remaining_installments is 0. due_day is the day of every month, which a shorter month brings forward to its last day */
         LoanDto: {
+            /** Format: int32 */
+            due_day: number;
             external_reference?: string | null;
             /** Format: uuid */
             id: string;
@@ -4707,7 +5102,10 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description due_day is the day of every month, asked when next_due_on is the last day of a month shorter than 31 days. Left out, it is the day of next_due_on, or the one already saved when that date does not change */
         LoanFields: {
+            /** Format: int64 */
+            due_day?: number | null;
             /** Format: int64 */
             installment: number;
             /** @example 1.2 */
@@ -4806,6 +5204,13 @@ export interface components {
         MemberResponse: {
             data: components["schemas"]["MemberDto"];
         };
+        /** @description different: what both have and is not equal, never the value nor its ending */
+        MergeComparisonDto: {
+            different: components["schemas"]["RevealableFieldDto"][];
+        };
+        MergeComparisonResponse: {
+            data: components["schemas"]["MergeComparisonDto"];
+        };
         /** @description The versions are the ones shown in the comparison */
         MergeContactsBody: {
             /** Format: uuid */
@@ -4835,6 +5240,8 @@ export interface components {
         MergedContactResponse: {
             data: components["schemas"]["MergedContactDto"];
         };
+        /** @enum {string} */
+        MessageAuthorDto: "person" | "assistant";
         /** @enum {string} */
         MissingDealFieldDto: "property_title" | "value_cents" | "fee" | "closed_on" | "buyer";
         MissingPartyDto: {
@@ -5118,6 +5525,13 @@ export interface components {
         PendingContactChangeResponse: {
             data: components["schemas"]["PendingContactChangeDto"];
         };
+        /** @description version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated */
+        PendingTermsDto: {
+            /** Format: date */
+            effective_on: string;
+            outdated: boolean;
+            version: string;
+        };
         PeriodDto: {
             categories: components["schemas"]["CategoryTotalDto"][];
             statement: components["schemas"]["StatementDto"];
@@ -5195,6 +5609,203 @@ export interface components {
             data: components["schemas"]["ProfileDto"];
         };
         /** @enum {string} */
+        PropertyAreaUnitDto: "square_meter" | "hectare";
+        PropertyAuthorDto: {
+            name: string;
+        };
+        /** @enum {string} */
+        PropertyCategoryDto: "apartment" | "studio" | "flat" | "loft" | "penthouse" | "house" | "townhouse" | "condominium_house" | "office" | "store" | "floor_slab" | "commercial_point" | "lot" | "land" | "smallholding" | "country_place" | "farm";
+        /** @description Areas are decimal text with a dot; total_area is in total_area_unit. automatic_title is what the title would be without title_is_manual. monthly_total_cents is the rent with the condominium fee and a month of the property tax. private_notes comes only to who may change the property. can_manage says whether the person may remove it. has_price_history says whether a price changed after it was informed */
+        PropertyDto: {
+            accepts_exchange?: boolean | null;
+            accepts_financing?: boolean | null;
+            automatic_title: string;
+            /** Format: date */
+            available_from?: string | null;
+            /** Format: int32 */
+            bathrooms?: number | null;
+            /** Format: int32 */
+            bedrooms?: number | null;
+            block?: string | null;
+            /** Format: int32 */
+            built_in?: number | null;
+            can_manage: boolean;
+            category: components["schemas"]["PropertyCategoryDto"];
+            city: string;
+            /** @example IM-0042 */
+            code: string;
+            complement?: string | null;
+            /** Format: int64 */
+            condominium_fee_cents?: number | null;
+            condominium_name?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            description?: string | null;
+            district: string;
+            /** Format: int32 */
+            floor?: number | null;
+            /** Format: int32 */
+            floors?: number | null;
+            furnished?: boolean | null;
+            guarantees: components["schemas"]["PropertyGuaranteeDto"][];
+            has_price_history: boolean;
+            /** Format: uuid */
+            id: string;
+            missing: components["schemas"]["PropertyMissingDto"][];
+            /** Format: int64 */
+            monthly_total_cents?: number | null;
+            number?: string | null;
+            /** Format: int32 */
+            parking_spaces?: number | null;
+            private_area?: string | null;
+            private_bathroom?: boolean | null;
+            private_notes?: string | null;
+            /** Format: int64 */
+            property_tax_cents?: number | null;
+            property_tax_period?: components["schemas"]["PropertyTaxPeriodDto"] | null;
+            purpose: components["schemas"]["PropertyPurposeDto"];
+            reference_points: string[];
+            /** Format: int64 */
+            rent_cents?: number | null;
+            /** Format: int32 */
+            rooms?: number | null;
+            /** Format: int64 */
+            sale_price_cents?: number | null;
+            state: string;
+            status: components["schemas"]["PropertyStatusDto"];
+            street?: string | null;
+            /** Format: int32 */
+            suites?: number | null;
+            title: string;
+            title_is_manual: boolean;
+            total_area?: string | null;
+            total_area_unit: components["schemas"]["PropertyAreaUnitDto"];
+            unit?: string | null;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int64 */
+            version: number;
+            zip_code?: string | null;
+        };
+        /** @enum {string} */
+        PropertyGuaranteeDto: "deposit" | "guarantor" | "rent_insurance" | "capitalization_bond" | "investment_fund_shares";
+        /** @description price comes only with price_changed, from_status and to_status with status_changed, sections with updated. changed_by is null when the person left the account */
+        PropertyHistoryDto: {
+            /** Format: date-time */
+            changed_at: string;
+            changed_by?: components["schemas"]["PropertyAuthorDto"] | null;
+            from_status?: components["schemas"]["PropertyStatusDto"] | null;
+            kind: components["schemas"]["PropertyHistoryKindDto"];
+            price?: components["schemas"]["PropertyPriceDto"] | null;
+            sections?: components["schemas"]["PropertySectionDto"][] | null;
+            to_status?: components["schemas"]["PropertyStatusDto"] | null;
+        };
+        /** @enum {string} */
+        PropertyHistoryKindDto: "registered" | "updated" | "price_changed" | "status_changed" | "removed" | "restored";
+        PropertyHistoryListResponse: {
+            data: components["schemas"]["PropertyHistoryDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        PropertyListResponse: {
+            data: components["schemas"]["PropertySummaryDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        PropertyMatchDto: {
+            code: string;
+            district: string;
+            /** Format: uuid */
+            id: string;
+            reason: components["schemas"]["PropertyMatchReasonDto"];
+            title: string;
+        };
+        PropertyMatchListResponse: {
+            data: components["schemas"]["PropertyMatchDto"][];
+        };
+        /** @enum {string} */
+        PropertyMatchReasonDto: "address";
+        /** @description Without zip_code or number nothing is found. except_id is the property being edited */
+        PropertyMatchesBody: {
+            block?: string | null;
+            complement?: string | null;
+            /** Format: uuid */
+            except_id?: string | null;
+            number?: string | null;
+            unit?: string | null;
+            zip_code?: string | null;
+        };
+        /** @enum {string} */
+        PropertyMissingDto: "price" | "area" | "bedrooms" | "address" | "description";
+        PropertyPlaceDto: {
+            city: string;
+            districts: string[];
+            /** @example GO */
+            state: string;
+        };
+        PropertyPlacesResponse: {
+            data: components["schemas"]["PropertyPlaceDto"][];
+        };
+        /** @description changed_by is null when the person left the account */
+        PropertyPriceChangeDto: components["schemas"]["PropertyPriceDto"] & {
+            /** Format: date-time */
+            changed_at: string;
+            changed_by?: components["schemas"]["PropertyAuthorDto"] | null;
+        };
+        PropertyPriceChangeListResponse: {
+            data: components["schemas"]["PropertyPriceChangeDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /** @description Without from_cents the price was informed, without to_cents it was taken out */
+        PropertyPriceDto: {
+            /** Format: int64 */
+            from_cents?: number | null;
+            kind: components["schemas"]["PropertyPriceKindDto"];
+            /** Format: int64 */
+            to_cents?: number | null;
+        };
+        /** @enum {string} */
+        PropertyPriceKindDto: "sale" | "rent";
+        /** @enum {string} */
+        PropertyPurposeDto: "sale" | "rent" | "sale_and_rent";
+        PropertyResponse: {
+            data: components["schemas"]["PropertyDto"];
+        };
+        /** @enum {string} */
+        PropertySectionDto: "purpose_and_title" | "prices" | "features" | "location" | "description" | "private_notes";
+        /** @enum {string} */
+        PropertyStatusDto: "available" | "reserved" | "sold" | "rented" | "off_market";
+        PropertySummaryDto: {
+            /** Format: int32 */
+            bedrooms?: number | null;
+            category: components["schemas"]["PropertyCategoryDto"];
+            city: string;
+            /** @example IM-0042 */
+            code: string;
+            district: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            monthly_total_cents?: number | null;
+            /** Format: int32 */
+            parking_spaces?: number | null;
+            private_area?: string | null;
+            purpose: components["schemas"]["PropertyPurposeDto"];
+            /** Format: int64 */
+            rent_cents?: number | null;
+            /** Format: int32 */
+            rooms?: number | null;
+            /** Format: int64 */
+            sale_price_cents?: number | null;
+            state: string;
+            status: components["schemas"]["PropertyStatusDto"];
+            title: string;
+            total_area?: string | null;
+            total_area_unit: components["schemas"]["PropertyAreaUnitDto"];
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @enum {string} */
+        PropertyTaxPeriodDto: "monthly" | "yearly";
+        /** @enum {string} */
         PropertyUseDto: "residential" | "commercial";
         PublicCreciDto: {
             number?: string | null;
@@ -5214,6 +5825,8 @@ export interface components {
             professional_name?: string | null;
             specialties: string[];
         };
+        /** @enum {string} */
+        ReadOnlyReasonDto: "anonymized" | "personal_book";
         ReceivedDto: {
             received: boolean;
         };
@@ -5446,6 +6059,63 @@ export interface components {
             sender?: components["schemas"]["NewTransferSideBody"] | null;
             status: components["schemas"]["EntryStatusDto"];
         };
+        /** @description Only action_id, purpose, category, state, city and district are required. action_id is made once per form: a repetition answers the first property. A field that the category or the purpose does not have is refused */
+        RegisterPropertyBody: {
+            accepts_exchange?: boolean | null;
+            accepts_financing?: boolean | null;
+            /** Format: uuid */
+            action_id: string;
+            /** Format: date */
+            available_from?: string | null;
+            /** Format: int64 */
+            bathrooms?: number | null;
+            /** Format: int64 */
+            bedrooms?: number | null;
+            block?: string | null;
+            /** Format: int64 */
+            built_in?: number | null;
+            category: components["schemas"]["PropertyCategoryDto"];
+            city: string;
+            complement?: string | null;
+            /** Format: int64 */
+            condominium_fee_cents?: number | null;
+            condominium_name?: string | null;
+            description?: string | null;
+            district: string;
+            /** Format: int64 */
+            floor?: number | null;
+            /** Format: int64 */
+            floors?: number | null;
+            furnished?: boolean | null;
+            guarantees?: components["schemas"]["PropertyGuaranteeDto"][] | null;
+            number?: string | null;
+            /** Format: int64 */
+            parking_spaces?: number | null;
+            /** @example 82.5 */
+            private_area?: string | null;
+            private_bathroom?: boolean | null;
+            private_notes?: string | null;
+            /** Format: int64 */
+            property_tax_cents?: number | null;
+            property_tax_period?: components["schemas"]["PropertyTaxPeriodDto"] | null;
+            purpose: components["schemas"]["PropertyPurposeDto"];
+            reference_points?: string[] | null;
+            /** Format: int64 */
+            rent_cents?: number | null;
+            /** Format: int64 */
+            rooms?: number | null;
+            /** Format: int64 */
+            sale_price_cents?: number | null;
+            state: string;
+            street?: string | null;
+            /** Format: int64 */
+            suites?: number | null;
+            title?: string | null;
+            /** @example 82.5 */
+            total_area?: string | null;
+            unit?: string | null;
+            zip_code?: string | null;
+        };
         RegisterSubcategoryBody: {
             /** Format: uuid */
             category?: string | null;
@@ -5487,6 +6157,22 @@ export interface components {
         };
         RemovedContactListResponse: {
             data: components["schemas"]["RemovedContactDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /** @description removed_by is null when the person left the account */
+        RemovedPropertyDto: {
+            city: string;
+            code: string;
+            district: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            removed_at: string;
+            removed_by?: components["schemas"]["PropertyAuthorDto"] | null;
+            title: string;
+        };
+        RemovedPropertyListResponse: {
+            data: components["schemas"]["RemovedPropertyDto"][];
             meta: components["schemas"]["PageMeta"];
         };
         ReopenDealBody: {
@@ -5702,6 +6388,11 @@ export interface components {
             /** Format: int32 */
             version?: number | null;
         };
+        SetPropertyStatusBody: {
+            status: components["schemas"]["PropertyStatusDto"];
+            /** Format: int64 */
+            version: number;
+        };
         SetReserveGoalBody: {
             /** Format: int32 */
             months: number;
@@ -5733,6 +6424,12 @@ export interface components {
         };
         /** @enum {string} */
         SignInStatusDto: "signed_in" | "verification_required" | "second_step_required";
+        SignUpAvailabilityDto: {
+            open: boolean;
+        };
+        SignUpAvailabilityResponse: {
+            data: components["schemas"]["SignUpAvailabilityDto"];
+        };
         SignUpDto: {
             completed: boolean;
             email: components["schemas"]["ChannelStatusDto"];
@@ -5750,7 +6447,7 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
-        /** @description submission_id is new for each filled form and the same when the site tries again. page_url is on the site that sends, and its query is dropped. website is the trap field: a person never sees it, so it must arrive empty */
+        /** @description submission_id is new for each filled form and the same when the site tries again. page_url is on the site that sends, and its query is dropped. website is the trap field: a person never sees it, so it must arrive empty. consent_version is the number in the code of the site: an unknown one is accepted, and the lead enters without proof of the text */
         SiteLeadBody: {
             campaign?: string | null;
             consent?: boolean | null;
@@ -5915,6 +6612,31 @@ export interface components {
         SwitchWorkspaceBody: {
             /** Format: uuid */
             workspace_id: string;
+        };
+        TermsAcceptanceDto: {
+            /** Format: date-time */
+            accepted_at: string;
+            version: string;
+        };
+        TermsAcceptanceListResponse: {
+            data: components["schemas"]["TermsAcceptanceDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        TermsAcceptanceResponse: {
+            data: components["schemas"]["TermsAcceptanceDto"];
+        };
+        TermsDto: {
+            /** @example 0.1 */
+            version: string;
+        };
+        /** @description A version of the terms in force since effective_on that asks for nothing: shown until the person dismisses it */
+        TermsNoticeDto: {
+            /** Format: date */
+            effective_on: string;
+            version: string;
+        };
+        TermsResponse: {
+            data: components["schemas"]["TermsDto"];
         };
         TimelineChangeDto: {
             /** @enum {string} */
@@ -6267,13 +6989,15 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        /** @description Every field but version: omit to keep the saved value */
+        /** @description Every field but version: omit to keep the saved value. policy_url: null clears it. update_notice: true makes a new consent_version when the notice or the public name is not the one of today, and changes nothing else */
         UpdateLeadFormBody: {
             consent_text?: string | null;
             intent?: components["schemas"]["LeadIntentDto"] | null;
             is_active?: boolean | null;
             name?: string | null;
+            policy_url?: string | null;
             sites?: string[] | null;
+            update_notice?: boolean;
             /** Format: int64 */
             version: number;
         };
@@ -6284,6 +7008,64 @@ export interface components {
         UpdateMemberBody: {
             finance_granted?: boolean | null;
             role?: components["schemas"]["RoleDto"];
+        };
+        /** @description Omit a field to keep the saved value, send null to clear it. accepts_loss confirms that a change of category or purpose drops what no longer fits; without it the answer is 422 on accepts_loss, with the list in the message */
+        UpdatePropertyBody: {
+            accepts_exchange?: boolean | null;
+            accepts_financing?: boolean | null;
+            accepts_loss?: boolean;
+            /** Format: date */
+            available_from?: string | null;
+            /** Format: int64 */
+            bathrooms?: number | null;
+            /** Format: int64 */
+            bedrooms?: number | null;
+            block?: string | null;
+            /** Format: int64 */
+            built_in?: number | null;
+            category?: components["schemas"]["PropertyCategoryDto"] | null;
+            city?: string | null;
+            complement?: string | null;
+            /** Format: int64 */
+            condominium_fee_cents?: number | null;
+            condominium_name?: string | null;
+            description?: string | null;
+            district?: string | null;
+            /** Format: int64 */
+            floor?: number | null;
+            /** Format: int64 */
+            floors?: number | null;
+            furnished?: boolean | null;
+            guarantees?: components["schemas"]["PropertyGuaranteeDto"][] | null;
+            number?: string | null;
+            /** Format: int64 */
+            parking_spaces?: number | null;
+            /** @example 82.5 */
+            private_area?: string | null;
+            private_bathroom?: boolean | null;
+            private_notes?: string | null;
+            /** Format: int64 */
+            property_tax_cents?: number | null;
+            property_tax_period?: components["schemas"]["PropertyTaxPeriodDto"] | null;
+            purpose?: components["schemas"]["PropertyPurposeDto"] | null;
+            reference_points?: string[] | null;
+            /** Format: int64 */
+            rent_cents?: number | null;
+            /** Format: int64 */
+            rooms?: number | null;
+            /** Format: int64 */
+            sale_price_cents?: number | null;
+            state?: string | null;
+            street?: string | null;
+            /** Format: int64 */
+            suites?: number | null;
+            title?: string | null;
+            /** @example 82.5 */
+            total_area?: string | null;
+            unit?: string | null;
+            /** Format: int64 */
+            version: number;
+            zip_code?: string | null;
         };
         UpdateSubcategoryBody: {
             /** Format: uuid */
@@ -6719,6 +7501,413 @@ export interface operations {
                 };
             };
             /** @description Not accepted (accepted), or the rule changed since it was shown (text_version, hold_days) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getAssistant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The chat in this account. status is new_text while the owner has not accepted the current text: nobody sends messages. accepted is about the person asking and the current text_version. can_manage only for the owner, and so are enabled_at and enabled_by_name, while it is on, and personal_books: null for everybody else. enabled_by_name is null when that person left the account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    chooseAssistant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseAssistantBody"];
+            };
+        };
+        responses: {
+            /** @description The owner turned the chat on or off, or accepted a new text by turning it on again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not the owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description text_version is not the current text: reload */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    acceptAssistantText: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptAssistantTextBody"];
+            };
+        };
+        responses: {
+            /** @description The person accepted the current text. Repeating changes nothing */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The chat is not on, or text_version is not the current text */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listAssistantConversations: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conversations of the person asking in this account, the last used first, also while the chat is off. read_only cannot be continued; unavailable can only be erased, and comes without dates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getAssistantConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A conversation of the person asking. An unavailable one comes without dates nor messages */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, of somebody else, or the server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    eraseAssistantConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The texts and the links were erased for good */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, of somebody else, or the server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    chooseAssistantPersonalBooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseAssistantPersonalBooksBody"];
+            };
+        };
+        responses: {
+            /** @description The owner let the chat read their personal books, or stopped it, only in their own conversations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not the owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Turning it on while the chat is not on */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid body */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7217,6 +8406,15 @@ export interface operations {
             };
             /** @description Field file: wrong type, too large or already 50 files. Field deal_id: the contact is not in the deal */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many files today or at the same time, with Retry-After */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8435,6 +9633,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MergeContactsErrorBody"];
+                };
+            };
+        };
+    };
+    compareContacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeContactsBody"];
+            };
+        };
+        responses: {
+            /** @description Which documents of the two are different, for the comparison before the merge. Changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeComparisonResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No customer:manage, no customer:document or no workspace yet; in an agency, a broker compares only what they brought */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description One of them is not in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description One of them changed meanwhile: read both again; or refused, in an agency, for the same origins that refuse the merge, or because one of them is in a held deal */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field other_id: it is the same record */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -12464,7 +13733,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Something chosen was removed meanwhile */
+            /** @description Something chosen was removed meanwhile, or the book already has 500 open charges (refused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13006,7 +14275,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Something chosen was removed meanwhile */
+            /** @description Something chosen was removed meanwhile, or the card changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -16667,7 +17936,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid field, or a site without https */
+            /** @description Invalid field, or a site or a policy without https */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -16693,7 +17962,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Saved. A new consent_text has a new consent_version, and the old ones keep working on the site */
+            /** @description Saved. A new consent_text, notice or policy_url has a new consent_version, and the old ones keep working on the site */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -16738,7 +18007,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid field, or a site without https */
+            /** @description Invalid field, or a site or a policy without https */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -16942,7 +18211,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not from the same origin */
+            /** @description Not from the same origin, or granting while a version of the terms has to be accepted (terms_outdated); withdrawing always works */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16971,7 +18240,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; properties_enabled whether the active account has properties, never in an agency; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -17064,6 +18333,156 @@ export interface operations {
             };
             /** @description Invalid query */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listAcceptedTerms: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every version the caller accepted, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TermsAcceptanceListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    acceptTerms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptTermsBody"];
+            };
+        };
+        responses: {
+            /** @description Accepted by the caller, also before its date. Repeating it records nothing new */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TermsAcceptanceResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not from the same origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not the last version announced: nothing is accepted (refused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not accepted (accepted) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    dismissTermsNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissTermsNoticeBody"];
+            };
+        };
+        responses: {
+            /** @description The caller saw the notice of that version, which accepts nothing. Repeating it changes nothing */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not from the same origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a version in force that only tells (refused) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18179,6 +19598,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description Too many files today or at the same time, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Storage unavailable */
             502: {
                 headers: {
@@ -18340,6 +19768,15 @@ export interface operations {
             };
             /** @description Wrong type or too large */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many files today or at the same time, with Retry-After */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18594,6 +20031,740 @@ export interface operations {
             };
         };
     };
+    listProperties: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+                text?: string;
+                purpose?: components["schemas"]["PropertyPriceKindDto"];
+                status?: "available" | "reserved" | "sold" | "rented" | "off_market" | "all";
+                category?: components["schemas"]["PropertyCategoryDto"];
+                state?: string;
+                city?: string;
+                district?: string;
+                price_from?: number;
+                price_to?: number;
+                bedrooms_from?: number;
+                sort?: "updated" | "price_asc" | "price_desc" | "area_asc" | "area_desc";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description By the last change unless sort says otherwise; without price or area, last. Without status: available and reserved. Prices and their order need purpose, city needs state and district needs city */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerProperty: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterPropertyBody"];
+            };
+        };
+        responses: {
+            /** @description Registered */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, or one that the category or the purpose does not have */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyMatches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PropertyMatchesBody"];
+            };
+        };
+        responses: {
+            /** @description At most 5 properties with the same address; ask before saving the location. Saving is never refused by it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyMatchListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyPlaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description States, cities and districts of the properties, in alphabetical order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyPlacesResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listRemovedProperties: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The removed ones the person may restore, the latest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemovedPropertyListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getProperty: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeProperty: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission, or registered by someone else */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else saved it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateProperty: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePropertyBody"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else saved it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field; on accepts_loss, the change drops data; on purpose, the status has to change first */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyHistory: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyHistoryListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyPriceChanges: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyPriceChangeListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    restoreProperty: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restored with the status it had */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else restored it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setPropertyStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPropertyStatusBody"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Someone else saved it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The status does not fit the purpose */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     receiveSiteLead: {
         parameters: {
             query?: never;
@@ -18636,7 +20807,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid field, no consent, or a consent version this form never had; nothing is stored */
+            /** @description Invalid field or no consent; nothing is stored */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -18965,6 +21136,26 @@ export interface operations {
             };
         };
     };
+    getSignUpAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether anyone may sign up; when false, only whoever opened an invitation in this browser */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignUpAvailabilityResponse"];
+                };
+            };
+        };
+    };
     createSignUp: {
         parameters: {
             query?: never;
@@ -18987,7 +21178,7 @@ export interface operations {
                     "application/json": components["schemas"]["SignUpResponse"];
                 };
             };
-            /** @description Not from the same origin */
+            /** @description Not from the same origin, or sign_up_closed: it needs an invitation opened in this browser */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19602,6 +21793,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getTerms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version of the terms and of the privacy policy in force today, which a sign-up accepts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TermsResponse"];
                 };
             };
         };

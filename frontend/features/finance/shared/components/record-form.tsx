@@ -9,7 +9,7 @@ import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormSheetFooter } from "@/components/shared/form-sheet";
 import { useLateSubmit } from "@/components/shared/late-submit";
-import { staleVersion, submitFailed } from "@/components/shared/messages";
+import { serverFailed, staleVersion } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
@@ -33,7 +33,7 @@ export const isStale = (error: Error) => isConflict(error) && error.detail?.code
 
 export function failureMessage(error: Error) {
   if (!isConflict(error)) return failureText(error);
-  return isStale(error) ? staleVersion : (error.detail?.message ?? submitFailed);
+  return isStale(error) ? staleVersion : (error.detail?.message ?? serverFailed);
 }
 
 export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
@@ -103,7 +103,11 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
       if (showFieldFailure(form, failure, fieldNames)) save.reset();
       return settleFailure(failure, nothingSaved);
     }
-    toast[doneTone?.(saved) ?? "success"](typeof done === "string" ? done : done(saved), { action: doneAction?.(saved) });
+    const action = doneAction?.(saved);
+    toast[doneTone?.(saved) ?? "success"](typeof done === "string" ? done : done(saved), {
+      action,
+      ...(action && { duration: 10_000 }),
+    });
     if (!isClosed()) onSaved(saved);
   };
 

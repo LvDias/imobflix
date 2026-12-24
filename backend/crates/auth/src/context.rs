@@ -18,14 +18,16 @@ use crate::application::repositories::traits::{
 use crate::application::session_starter::SessionStarter;
 use crate::application::two_factor_codes::TwoFactorCodes;
 use crate::application::usecases::sign_up::code_delivery::{CodeDelivery, CodeFlow};
-use crate::enterprise::entities::ActiveAccount;
+use crate::application::usecases::terms::TermsCheck;
+use crate::enterprise::entities::{ActiveAccount, TermsSchedule};
 use crate::enterprise::value_objects::{Email, Role};
 use crate::infra::crypto::{
     AccessTokenKeys, Argon2PasswordHasher, AuthKeys, AwsLcSecrets, AwsLcTotp,
 };
 use crate::infra::database::{
     ManagerGuard, PostgresMemberRepository, PostgresNoticeRepository, PostgresRateLimitRepository,
-    PostgresSessionRepository, PostgresSignUpRepository, PostgresUserRepository,
+    PostgresSessionRepository, PostgresSignUpRepository, PostgresTermsRepository,
+    PostgresUserRepository,
 };
 
 #[derive(Clone)]
@@ -33,12 +35,15 @@ pub struct AuthConfig {
     pub keys: AuthKeys,
     pub access_token_keys: AccessTokenKeys,
     pub limits: AuthLimits,
+    pub terms: TermsSchedule,
     pub trusted_proxies: Vec<IpNet>,
     pub evolution_webhook_key: Option<String>,
     pub phone_code_budget: PhoneCodeBudget,
     pub web_url: String,
     pub support_email: Option<Email>,
     pub agency_creation_enabled: bool,
+    pub sign_up_open: bool,
+    pub properties_enabled: bool,
     pub person_event_retention: Option<Duration>,
 }
 
@@ -96,6 +101,10 @@ impl AuthContext {
         self.rate_limiter.clone()
     }
 
+    pub fn properties_enabled(&self) -> bool {
+        self.config.properties_enabled
+    }
+
     pub async fn members_with(
         &self,
         workspace_id: Uuid,
@@ -132,6 +141,9 @@ impl AuthContext {
             .active_account(user, clock::now())
             .await?
             .ok_or(UseCaseError::Unauthorized)?;
+        if self.terms_check().is_outdated(user.user_id).await? {
+            return Err(UseCaseError::TermsOutdated);
+        }
         match account {
             ActiveAccount::Chosen(member) if member.workspace_id() == workspace_id => {
                 Ok(member.actor(Channel::Assistant))
@@ -158,6 +170,13 @@ impl AuthContext {
             .await
     }
 
+    pub(crate) fn terms_check(&self) -> TermsCheck {
+        TermsCheck {
+            schedule: self.config.terms.clone(),
+            terms_repository: Arc::new(PostgresTermsRepository::new(self.pool.clone())),
+        }
+    }
+
     pub(crate) fn current_password_check(&self) -> CurrentPasswordCheck {
         CurrentPasswordCheck::new(
             self.password_hasher.clone(),
@@ -177,6 +196,7 @@ impl AuthContext {
             whatsapp_gateway: self.whatsapp_gateway.clone(),
             limits: self.config.limits.clone(),
             budget: self.config.phone_code_budget.clone(),
+            web_url: self.config.web_url.clone(),
         }
     }
 

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, retryAdvice } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { PageHeader } from "@/components/shared/page-header";
 import { SignOutButton } from "@/components/shared/sign-out";
@@ -93,7 +93,7 @@ export function InvitationPage() {
       <div key="error" className="space-y-6">
         <PageHeader title="Convite" />
         <ErrorState
-          description="Verifique sua conexão e tente novamente."
+          description={retryAdvice(failed.error)}
           onRetry={() => void failed.refetch()}
           retrying={failed.isFetching}
         />

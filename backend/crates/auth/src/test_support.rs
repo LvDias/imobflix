@@ -29,8 +29,8 @@ use crate::application::usecases::invitation::register::{
 use crate::application::usecases::invitation::resend::ResendInvitationUseCase;
 use crate::context::{AuthConfig, AuthContext};
 use crate::enterprise::entities::{
-    Invitation, InvitationData, Member, MemberData, PersonEvent, PersonEventKind, User, UserData,
-    Workspace,
+    Invitation, InvitationData, Member, MemberData, PersonEvent, PersonEventKind, TermsSchedule,
+    User, UserData, Workspace,
 };
 use crate::enterprise::value_objects::{
     Document, DocumentType, Email, Password, Phone, Role, WorkspaceKind,
@@ -58,12 +58,15 @@ pub fn context(pool: PgPool) -> AuthContext {
         keys: keys(),
         access_token_keys: AccessTokenKeys::from_hex(&"03".repeat(32), None).unwrap(),
         limits: AuthLimits::default(),
+        terms: TermsSchedule::default(),
         trusted_proxies: Vec::new(),
         evolution_webhook_key: None,
         phone_code_budget: PhoneCodeBudget::default(),
         web_url: WEB_URL.into(),
         support_email: None,
         agency_creation_enabled: false,
+        sign_up_open: true,
+        properties_enabled: false,
         person_event_retention: None,
     };
     let mut context = AuthContext::new(

@@ -25,6 +25,7 @@ Under `/finance/books/{book_id}/charges`:
 - Nothing about being late is stored. `ChargeData` computes it from `paid_until`, or from `starts_on` (the day of registration) when nothing was paid. Emptying `paid_until` in the form starts again from the day it is emptied.
 - The next due date is the first one after `paid_until`. Moving the due day to later in a month already paid makes that month due again; the person corrects `paid_until` in the same form.
 - `totals.late` has the active charges, those with notices off included, and `totals.late_deactivated` the deactivated ones. Ended ones are in neither; each keeps its own `late_total`, frozen on `ended_on`.
+- A book has at most 500 open charges; ended ones do not count. One more is 409 `refused`.
 - `paid_until` cannot go behind the last recorded payment (422): undo the payment first.
 - `external_reference` is accepted only on creation and is kept on a change.
 - `responsible` is a member id from `responsibles`. It comes null when that person no longer opens the book, and the notices go to the owner.

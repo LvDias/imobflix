@@ -144,7 +144,7 @@ const DECIDED: &[Decided] = &[
         table: "lead_form_consents",
         goes: "",
         goes_on_a_condition: "",
-        stays: "created_at form_id text version workspace_id",
+        stays: "created_at form_id notice policy_name policy_url text version workspace_id",
     },
     Decided {
         table: "lead_forms",

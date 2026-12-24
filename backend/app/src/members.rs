@@ -21,6 +21,19 @@ impl MemberDirectory for AuthMemberDirectory {
         list(&mut *self.pool.acquire().await?, workspace_id).await
     }
 
+    async fn public_name(&self, workspace_id: Uuid) -> Result<Option<String>, UseCaseError> {
+        let name: Option<Option<String>> = sqlx::query_scalar(
+            "SELECT p.professional_name FROM auth.members m \
+             JOIN auth.broker_profiles p ON p.user_id = m.user_id \
+             WHERE m.workspace_id = $1 AND m.role = 'owner' AND m.kind = 'individual' \
+             AND m.deleted_at IS NULL",
+        )
+        .bind(workspace_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(name.flatten())
+    }
+
     async fn accepted_hold_days(
         &self,
         workspace_id: Uuid,

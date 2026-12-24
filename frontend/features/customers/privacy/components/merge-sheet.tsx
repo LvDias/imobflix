@@ -160,7 +160,7 @@ function ResultStep({
 }) {
   const queryClient = useQueryClient();
   const query = useComparison(contactId, otherId);
-  const [current, other] = query.data ?? [];
+  const [current, other] = query.data?.compared ?? [];
   const inAgency = Boolean(current?.contact.origin);
   const members = useAllMembers(inAgency);
   const { pending, run } = useFinalWrite("Unir cadastros", busyRef);
@@ -184,7 +184,7 @@ function ResultStep({
     </Button>
   );
 
-  if (isMissing(query.error) || query.data?.some(({ contact }) => contact.anonymized_on)) {
+  if (isMissing(query.error) || query.data?.compared.some(({ contact }) => contact.anonymized_on)) {
     return (
       <div className="space-y-6">
         <StepTitle>Não encontramos um dos cadastros</StepTitle>
@@ -294,7 +294,7 @@ function ResultStep({
             <p className="wrap-anywhere">
               <Verdict {...choice} /> será descartado.
             </p>
-            <Result rows={mergeRows(choice.kept.contact, choice.discarded.contact)} />
+            <Result rows={mergeRows(choice.kept.contact, choice.discarded.contact, query.data?.different)} />
             <p>Negócios, linha do tempo, follow-ups, arquivos e etiquetas dos dois ficam juntos.</p>
             {lost && (
               <p className="wrap-anywhere">

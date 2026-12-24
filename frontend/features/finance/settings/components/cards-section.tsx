@@ -103,6 +103,7 @@ function CardForm({
         removalOf({
           name: opened.name,
           used,
+          usedText: `Os lançamentos antigos continuam com ${opened.name}. Depois, não dá mais para ver as faturas dele nem corrigir valor ou data das compras já pagas.`,
           done: "Cartão excluído.",
           run: () => removeCard(book.id, opened.id),
         })

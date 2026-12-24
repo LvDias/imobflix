@@ -2,7 +2,7 @@
 
 import { ArrowLeft, CircleAlert, ListChecks } from "lucide-react";
 import Link from "next/link";
-import { parseAsInteger, useQueryState } from "nuqs";
+import { parseAsInteger, parseAsString, useQueryState } from "nuqs";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -34,10 +34,11 @@ const focusTitle = () => document.querySelector("h1")?.focus();
 
 export function ReviewsPage() {
   const [pagina, setPagina] = useQueryState("pagina", parseAsInteger.withDefault(1));
+  const [person] = useQueryState("pessoa", parseAsString);
   const inAgency = useIsInAgency();
   const allowed = useCanManagePrivacy() && inAgency;
   const page = Math.max(1, pagina);
-  const query = useOwnershipReviews(page, allowed);
+  const query = useOwnershipReviews(page, allowed, person ?? undefined);
   const wide = useMediaQuery("(min-width: 1024px)");
   const forbidden = !allowed || (query.error instanceof ApiError && query.error.status === 403);
   const total = query.data?.meta.total ?? 0;
@@ -71,6 +72,14 @@ export function ReviewsPage() {
         }
       />
       {forbidden && <ErrorState {...pageForbidden} />}
+      {!forbidden && person && (
+        <p className="text-sm wrap-anywhere">
+          Só os clientes que <MemberName id={person} /> marcou.{" "}
+          <Link href="/clientes/revisar" className="text-primary underline">
+            Ver todos
+          </Link>
+        </p>
+      )}
       {!forbidden && query.isPending && <LoadingRows rows={6} />}
       {!forbidden && query.isLoadingError && (
         <ErrorState description="Não foi possível carregar a lista." retrying={query.isFetching} onRetry={retry} />

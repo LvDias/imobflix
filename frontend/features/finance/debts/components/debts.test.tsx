@@ -42,6 +42,7 @@ const loan = (id: string, changes: Partial<Loan> = {}): Loan => ({
   paid_installments: 12,
   remaining_installments: 36,
   next_due_on: "2027-01-10",
+  due_day: 10,
   outstanding: 3_600_000,
   monthly_rate: "1.2",
   ...changes,
@@ -366,6 +367,49 @@ describe("loans", () => {
     });
   });
 
+  it("asks the day of every month only when the date leaves a doubt", async () => {
+    server.use(http.post(`${inBook}/loans`, accept(loan("Moto"))));
+    openDebts();
+    await press("Novo empréstimo");
+    await type("Nome", "Moto");
+    await type("Valor da parcela em reais", "500");
+    await type("Total de parcelas", "10");
+    const date = screen.getByLabelText("Vencimento da próxima parcela");
+    await userEvent.type(date, "2027-02-27");
+    expect(screen.queryByLabelText("Dia do vencimento")).not.toBeInTheDocument();
+    await userEvent.clear(date);
+    await userEvent.type(date, "2027-02-28");
+    const day = await screen.findByLabelText("Dia do vencimento");
+    expect(within(day).getAllByRole("option").map(({ textContent }) => textContent)).toEqual([
+      "Escolha", "Dia 28", "Dia 29", "Dia 30", "Dia 31",
+    ]);
+    expect(day).toHaveValue("");
+    await press("Salvar");
+    await waitFor(() => expect(day).toHaveFocus());
+    expect(day).toHaveAccessibleDescription("Escolha o dia do vencimento. É o dia nos outros meses. Nos mais curtos, vale o último dia.");
+    expect(sent).toEqual([]);
+    await userEvent.selectOptions(day, "Dia 31");
+    await press("Salvar");
+    expect(await screen.findByText("Empréstimo salvo.")).toBeInTheDocument();
+    expect(sent[0].body).toMatchObject({ next_due_on: "2027-02-28", due_day: 31 });
+  });
+
+  it("shows the saved day, and asks again when it does not fit the new date", async () => {
+    loans = [loan("Carro", { next_due_on: "2027-02-28", due_day: 29 })];
+    server.use(http.put(`${inBook}/loans/:id`, accept(loan("Carro"))));
+    openDebts();
+    await press("Carro");
+    expect(await screen.findByLabelText("Dia do vencimento")).toHaveValue("29");
+    const date = screen.getByLabelText("Vencimento da próxima parcela");
+    await userEvent.clear(date);
+    await userEvent.type(date, "2027-04-30");
+    expect(await screen.findByLabelText("Dia do vencimento")).toHaveValue("");
+    await userEvent.selectOptions(screen.getByLabelText("Dia do vencimento"), "Dia 30");
+    await press("Salvar");
+    expect(await screen.findByText("Empréstimo salvo.")).toBeInTheDocument();
+    expect(sent[0].body).toMatchObject({ next_due_on: "2027-04-30", due_day: 30, version: 2 });
+  });
+
   it("records an installment as an expense of Amortização", async () => {
     server.use(http.post(`${inBook}/loans/:id/payments`, accept(loan("Carro", { remaining_installments: 35 }))));
     openDebts();
@@ -495,6 +539,7 @@ describe("loans", () => {
     openDebts();
     await press("Carro");
     await press("Excluir empréstimo");
+    expect(await screen.findByText(/é preciso desfazer cada uma antes, e os gastos delas também são excluídos/)).toBeInTheDocument();
     await confirm("Excluir empréstimo");
     expect(await screen.findByText(reason)).toBeInTheDocument();
   });
@@ -518,6 +563,7 @@ describe("net worth", () => {
       "/financeiro/dividas?livro=empresa",
       "/financeiro/dividas?livro=empresa",
     ]);
+    expect(statement).toHaveTextContent("O saldo das contas bancárias e as faturas de cartão em aberto também não.");
     expect(within(statement).queryByText(/^Suas dívidas são maiores/)).not.toBeInTheDocument();
   });
 

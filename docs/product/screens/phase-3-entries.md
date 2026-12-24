@@ -64,7 +64,7 @@ Under them, one button (`aria-expanded`) that says what is already filled: "Hoje
 | `subcategory` | "Subcategoria (opcional)" | those of the category plus those valid for all |
 | `method` | "Forma" | select: Pix, Boleto, Transferência, Cartão de débito, Dinheiro, Outro; starts on Pix. Choosing a card makes it "Cartão de crédito", as text, because the two always go together (criterion 18) |
 | `installments` | checkbox "Parcelar" + "Número de parcelas" | 2 to 120; only when creating |
-| `frequency` | "Periodicidade (opcional)" | select: Única, Mensal, Anual. Help: "Só para consulta. Não cria outros lançamentos. Para ser avisado todo mês, use Avisos." |
+| `frequency` | "Periodicidade (opcional)" | select: Única, Mensal, Anual. Help: "Só para consulta. Não cria outros lançamentos. Para ser avisado todo mês, use Cobranças." |
 | `note` | "Observação (opcional)" | textarea |
 
 - **Changing the type** clears the category and subcategory. If a card was chosen and the type is no longer Gasto, it goes back to "Sem conta". Both changes are announced.
@@ -97,7 +97,7 @@ Title "Transferência entre livros". Text: "Registra a saída em um livro e a en
 
 - Summary above the button: "Sai R$ 5.000,00 de Imobiliária (Retirada) e entra em Pessoal (Receita)."
 - Moving money between accounts of the same book is not recorded; the "Escolha dois livros diferentes." error adds "Mover dinheiro entre contas do mesmo livro não muda seus totais."
-- With one book only, the row in "Mais ações" is still there and the sheet explains: "Para transferir, você precisa ter acesso a dois livros."
+- With one book only, the row in "Mais ações" is still there and the sheet explains: "Para transferir, você precisa ter acesso a dois livros." Who can create books also gets "Criar livro" (`/financeiro/ajustes?secao=livros&novo=1`); the others, "Peça ao titular da conta."
 - Edit and delete always act on both sides: "Excluir a transferência?", "Os dois lados serão excluídos."
 - **Person who sees only one of the books:** description "Transferência com outro livro", no other name, no detail and no edit. Opening it: date, amount, category of the visible side and "Só quem tem acesso aos dois livros pode alterar."
 

@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use uuid::Uuid;
 
-use crate::application::repositories::traits::LeadFormRepository;
+use crate::application::repositories::traits::{LeadFormRepository, ListedLeadForm};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::LeadForm;
 
@@ -48,10 +48,14 @@ impl LeadFormRepository for InMemoryLeadFormRepository {
         &self,
         workspace_id: Uuid,
         _page: PageRequest,
-    ) -> Result<(Vec<LeadForm>, u64), UseCaseError> {
+    ) -> Result<(Vec<ListedLeadForm>, u64), UseCaseError> {
         let forms = self.forms.lock().unwrap();
         let own = |form: &&LeadForm| form.workspace_id() == workspace_id;
-        let forms: Vec<LeadForm> = forms.iter().filter(own).cloned().collect();
+        let listed = |form: &LeadForm| ListedLeadForm {
+            form: form.clone(),
+            has_old_code: false,
+        };
+        let forms: Vec<_> = forms.iter().filter(own).map(listed).collect();
         let total = forms.len() as u64;
         Ok((forms, total))
     }

@@ -31,7 +31,7 @@ beforeEach(() => server.use(signedIn()));
 afterEach(() => vi.mocked(replaceDocument).mockReset());
 
 describe("CreateWorkspacePage", () => {
-  it("starts with the person's name and CPF, creates the workspace and goes to the profile", async () => {
+  it("starts with the person's name and CPF, creates the workspace and goes to Início", async () => {
     let sent: unknown;
     server.use(create((body) => {
       sent = body;
@@ -44,10 +44,7 @@ describe("CreateWorkspacePage", () => {
     expect(screen.getByLabelText("CPF")).toHaveAccessibleDescription(/^Usamos o documento para identificar o titular/);
     await userEvent.type(screen.getByLabelText("CPF"), "52998224725{Enter}");
     await waitFor(() =>
-      expect(replaceDocument).toHaveBeenCalledWith(
-        "/configuracoes/perfil?etapa=identificacao",
-        "Conta criada. Agora complete seu perfil.",
-      ),
+      expect(replaceDocument).toHaveBeenCalledWith("/", "Conta criada."),
     );
     expect(sent).toEqual({ name: "Ana Exemplo", document_type: "cpf", document: "529.982.247-25" });
     expect(screen.getByRole("button", { name: "Criando…" })).toHaveAttribute("aria-disabled", "true");
@@ -104,7 +101,7 @@ describe("CreateWorkspacePage", () => {
   });
 
   it.each([
-    [fail(500), "Não foi possível concluir. Verifique sua conexão e tente de novo."],
+    [fail(500), "Não foi possível concluir. O problema é nosso, não da sua conexão. Tente de novo em alguns minutos."],
     [
       fail(429, null, "Você atingiu o limite de hoje. Tente de novo amanhã.", "daily_limit_reached", 3600),
       "Você atingiu o limite de hoje. Tente de novo amanhã.",
@@ -294,6 +291,7 @@ describe("another account", () => {
       email: "ana@exemplo.com",
       phone: "+5511912345678",
       agency_creation_enabled: true,
+      properties_enabled: false,
       workspace: { id: own.id, role: "owner", permissions: [] },
       workspaces: [own],
     };

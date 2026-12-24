@@ -1,20 +1,73 @@
 import { execFileSync } from "node:child_process";
-import { createHmac, randomInt } from "node:crypto";
+import { createHmac, randomInt, randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 
 const port = Number(process.env.WEB_PORT ?? 3400);
 export const webUrl = `http://localhost:${port}`;
 export const bucketUrl = `http://localhost:${process.env.RUSTFS_PORT ?? port + 3}`;
 export const agencyApiUrl = `http://localhost:${process.env.AGENCY_API_PORT ?? port + 6}/api`;
+export const listedApiUrl = `http://localhost:${process.env.LISTED_API_PORT ?? port + 7}/api`;
 const project = process.env.E2E_PROJECT ?? "imobflix-e2e";
 const mailUrl = `http://localhost:${process.env.MAILPIT_UI_PORT ?? port + 5}/api/v1`;
 
 const docker = (...args: string[]) =>
   execFileSync("docker", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
 
-/** Every test signs people up from the same IP, so the daily limits start over before each one. */
+/**
+ * Every test signs people up from the same IP, so the daily limits start over before each one.
+ * Not the ones of files: they are of a person and of an account, and another test would start them over halfway.
+ */
 export const resetLimits = () =>
-  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-qc", "TRUNCATE auth.rate_limits");
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-qc",
+    // The whole table at once: row by row it could cross with a request that holds the row of the IP.
+    "BEGIN; LOCK TABLE auth.rate_limits IN EXCLUSIVE MODE; DELETE FROM auth.rate_limits WHERE scope NOT LIKE 'app.file_uploads%'; COMMIT");
+
+/** Leaves the parts of a purchase as they were saved before each one had its own invoice: the date alone says it. */
+export const forgetInvoicesOf = (entryIds: string[]) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `DELETE FROM finance.invoice_moves WHERE entry_id IN (${entryIds.map((id) => `'${id}'`).join(", ")})`);
+
+/** Starts `api-listed` again with the chat open only to these accounts: a server reads the variable only when it starts. */
+export function openChatTo(...workspaceIds: string[]) {
+  const files = ["compose.dev.yml", "compose.e2e.yml", "compose.e2e-agency.yml"].flatMap((file) => ["-f", `../deploy/${file}`]);
+  execFileSync(
+    "docker",
+    ["compose", "-p", project, "--env-file", "../.env.example", ...files, "up", "-d", "--no-deps", "--no-build", "--wait", "api-listed"],
+    { env: { ...process.env, CHAT_WORKSPACES: workspaceIds.join(",") }, stdio: ["ignore", "pipe", "pipe"] },
+  );
+}
+
+/** What was accepted in this account becomes of another text, as when a new one is published. */
+export const publishChatText = (workspaceId: string) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    ["account_choices", "person_acceptances"]
+      .map((table) => `UPDATE assistant.${table} SET text_version = text_version + 1 WHERE workspace_id = '${workspaceId}'`)
+      .join("; "));
+
+/** Stores a conversation as the API will, which has no route for it yet. The person asks first, then they take turns. */
+export function storeConversation(workspaceId: string, memberId: string, ...texts: string[]) {
+  const id = randomUUID();
+  const messages = texts.map(
+    (text, turn) =>
+      `('${randomUUID()}', '${workspaceId}', '${id}', '${turn % 2 ? "assistant" : "person"}', '${text}', now() + interval '${turn} ms')`,
+  );
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `INSERT INTO assistant.conversations (id, workspace_id, member_id, created_at, last_message_at)
+     VALUES ('${id}', '${workspaceId}', '${memberId}', now(), now() + interval '${texts.length - 1} ms');
+     INSERT INTO assistant.messages (id, workspace_id, conversation_id, author, body, created_at) VALUES ${messages.join(", ")}`);
+  return id;
+}
+
+/** As if the person had been anonymized an hour earlier: the chat takes the last five minutes as after what it read. */
+export const anonymizedEarlier = (contactId: string) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `UPDATE customers.contacts SET anonymized_at = anonymized_at - interval '1 hour' WHERE id = '${contactId}'`);
+
+/** What the chat read now for the conversation, which decides whether it can go on. */
+export const linkConversation = (id: string, kind: "contact" | "deal" | "book", recordId: string) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `INSERT INTO assistant.conversation_records (workspace_id, conversation_id, kind, record_id, read_at)
+     SELECT workspace_id, id, '${kind}', '${recordId}', now() FROM assistant.conversations WHERE id = '${id}'`);
 
 /** As if the request had been made long ago: the term to contest is over, and a question waits for more than 15 days. */
 export const endContestTerm = (requestId: string) =>
@@ -38,6 +91,16 @@ export async function withErasuresApplied(work: () => Promise<void>) {
 
 export const databaseDump = () =>
   docker("exec", `${project}-postgres-1`, "pg_dump", "-U", "imobflix", "--data-only", "--inserts", "imobflix");
+
+/** The 24 hours of the preview of a statement are over. */
+export const expirePreview = (id: string) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `UPDATE finance.statement_imports SET expires_at = now() - interval '1 minute' WHERE id = '${id}'`);
+
+/** The 7 days of an invitation are over. */
+export const expireInvitation = (id: string) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `UPDATE auth.invitations SET expires_at = now() - interval '1 minute' WHERE id = '${id}'`);
 
 export const serviceLogs = (service: string) => {
   const name = `${project}-${service}-1`;
@@ -71,7 +134,7 @@ function match(text: string, pattern: RegExp) {
 }
 
 export const emailCode = async (email: string) =>
-  match(await takeMail(email, "Seu código do Imobflix"), /\b\d{6}\b/);
+  match(await takeMail(email, "Código para confirmar seu"), /\b\d{6}\b/);
 export const whatsAppCode = async (phone: string) =>
   match(await takeMail(`55${phone}@whatsapp.localhost`, "WhatsApp para"), /\b\d{6}\b/);
 export const emailLink = async (email: string, subject: string) =>

@@ -227,11 +227,16 @@ impl Contact {
         })
     }
 
+    pub fn agrees_on_document(&self, other: &Contact) -> bool {
+        agree(&self.data.document, &other.data.document)
+    }
+
+    pub fn agrees_on_rg(&self, other: &Contact) -> bool {
+        agree(&self.data.rg, &other.data.rg)
+    }
+
     pub fn merged_with(&self, removed: &Contact) -> Result<Self, UseCaseError> {
-        let numbers = [self, removed].map(|contact| contact.data.document.as_ref());
-        if let [Some(own), Some(other)] = numbers
-            && own.number() != other.number()
-        {
+        if !self.agrees_on_document(removed) {
             return Err(UseCaseError::validation(
                 "document",
                 "Os documentos são diferentes, então parecem ser pessoas diferentes. \

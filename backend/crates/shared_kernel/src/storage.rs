@@ -120,11 +120,14 @@ impl Storage for S3Storage {
         expires_in: Duration,
     ) -> Result<String, UseCaseError> {
         check_expiry(expires_in)?;
+        let key = scoped_key(workspace_id, key)?;
+        let name = key.rsplit('/').next().unwrap_or_default();
         let request = self
             .client
             .get_object()
             .bucket(&self.bucket)
-            .key(scoped_key(workspace_id, key)?)
+            .response_content_disposition(format!("inline; filename=\"{name}\""))
+            .key(&key)
             .presigned(PresigningConfig::expires_in(expires_in).map_err(external)?)
             .await
             .map_err(external)?;
@@ -367,6 +370,7 @@ mod tests {
             "http://localhost:9000/imobflix/{workspace_id}/docs/a.pdf?"
         )));
         assert!(url.contains("X-Amz-Signature="));
+        assert!(url.contains("response-content-disposition=inline%3B%20filename%3D%22a.pdf%22"));
     }
 
     #[tokio::test]

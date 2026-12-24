@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
+use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError};
 use uuid::Uuid;
 
 use crate::enterprise::entities::Member;
@@ -32,8 +32,14 @@ pub trait MemberRepository: Send + Sync {
         &self,
         before: &Member,
         after: &Member,
+        actor: &Actor,
         event: &OutboxEvent,
     ) -> Result<bool, UseCaseError>;
 
-    async fn remove(&self, member: &Member, event: &OutboxEvent) -> Result<bool, UseCaseError>;
+    async fn remove(
+        &self,
+        member: &Member,
+        actor: &Actor,
+        event: &OutboxEvent,
+    ) -> Result<bool, UseCaseError>;
 }

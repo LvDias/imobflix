@@ -30,6 +30,8 @@ dependencies = [
 name = "app"
 version = "0.1.0"
 dependencies = [
+ "assistant",
+ "assistant_tools",
  "async-trait",
  "audit",
  "auth",
@@ -38,6 +40,8 @@ dependencies = [
  "billing",
  "customers",
  "finance",
+ "jsonwebtoken",
+ "properties",
  "serde",
  "serde_json",
  "shared_kernel",
@@ -77,6 +81,38 @@ name = "arrayvec"
 version = "0.7.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
+
+[[package]]
+name = "assistant"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "futures-util",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "shared_kernel",
+ "sqlx",
+ "time",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "assistant_tools"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "serde_json",
+ "shared_kernel",
+ "tower",
+ "unicode-properties",
+ "uuid",
+]
 
 [[package]]
 name = "async-trait"
@@ -1852,6 +1888,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "properties"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "rust_decimal",
+ "serde",
+ "serde_json",
+ "shared_kernel",
+ "sqlx",
+ "time",
+ "tokio",
+ "tower",
+ "tracing",
+ "utoipa",
+ "uuid",
 ]
 
 [[package]]

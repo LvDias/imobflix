@@ -1129,7 +1129,7 @@ async fn a_held_customer_is_never_merged_and_who_left_is_as_nobody(pool: PgPool)
     let ([_, _, held], goes, [of_ana, of_caio]) = held_customers(&pool, &router, &app).await;
     let other = register(&router, &of_ana, "Outro cadastro", Some("agency")).await;
     let of_colleague = register(&router, &of_caio, "Cliente do Caio", Some("me")).await;
-    let merge = async |session: &str, kept: Uuid, removed: Uuid| {
+    let ask = async |session: &str, action: &str, kept: Uuid, removed: Uuid| {
         let mut versions = [1, 1];
         for (version, id) in versions.iter_mut().zip([kept, removed]) {
             let (_, read) = get_as(&router, session, &format!("/api/contacts/{id}")).await;
@@ -1137,28 +1137,54 @@ async fn a_held_customer_is_never_merged_and_who_left_is_as_nobody(pool: PgPool)
         }
         let body =
             json!({ "version": versions[0], "other_id": removed, "other_version": versions[1] });
-        let uri = format!("/api/contacts/{kept}/merge");
+        let uri = format!("/api/contacts/{kept}/{action}");
         call(&router, session, "POST", &uri, body).await
     };
+    let refuses = async |session: &str, action: &str, pair: [Uuid; 2], message: &str| {
+        for [kept, removed] in [pair, [pair[1], pair[0]]] {
+            let (status, answer) = ask(session, action, kept, removed).await;
+            assert_eq!(
+                (
+                    status,
+                    &answer["error"]["code"],
+                    &answer["error"]["message"]
+                ),
+                (409, &json!("refused"), &json!(message)),
+                "{action}"
+            );
+        }
+    };
+    let actions = ["merge", "merge-comparison"];
     let before = snapshot(&pool).await;
-    for (kept, removed) in [(held, other), (other, held)] {
-        let (status, answer) = merge(&of_ana, kept, removed).await;
+    for action in actions {
         let message = "Este cliente está em um negócio retido e não pode ser unido.";
-        assert_eq!(
-            (
-                status,
-                &answer["error"]["code"],
-                &answer["error"]["message"]
-            ),
-            (409, &json!("refused"), &json!(message))
-        );
+        refuses(&of_ana, action, [held, other], message).await;
+        let nobody = ask(&of_ana, action, other, Uuid::now_v7()).await;
+        assert_eq!(nobody.0, 404);
+        assert_eq!(ask(&of_ana, action, other, goes).await, nobody);
+        assert_eq!(ask(&of_ana, action, goes, other).await, nobody);
+        for (kept, removed) in [(of_colleague, held), (held, of_colleague)] {
+            assert_eq!(ask(&of_caio, action, kept, removed).await, nobody);
+        }
     }
-    let nobody = merge(&of_ana, other, Uuid::now_v7()).await;
-    assert_eq!(nobody.0, 404);
-    assert_eq!(merge(&of_ana, other, goes).await, nobody);
-    assert_eq!(merge(&of_ana, goes, other).await, nobody);
-    for (kept, removed) in [(of_colleague, held), (held, of_colleague)] {
-        assert_eq!(merge(&of_caio, kept, removed).await, nobody);
+    assert_eq!(snapshot(&pool).await, before);
+
+    // Who sees the two, but not the whole agency, is not told about the held deal.
+    sqlx::query(
+        "UPDATE customers.contacts SET assignee_member_id = \
+         (SELECT owner_member_id FROM customers.contacts WHERE id = $2) WHERE id = $1",
+    )
+    .bind(held)
+    .bind(of_colleague)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, _) = get_as(&router, &of_caio, &format!("/api/contacts/{held}")).await;
+    assert_eq!(status, 200);
+    let before = snapshot(&pool).await;
+    for action in actions {
+        let message = "Este cliente não pode ser unido agora.";
+        refuses(&of_caio, action, [of_colleague, held], message).await;
     }
     assert_eq!(snapshot(&pool).await, before);
 }

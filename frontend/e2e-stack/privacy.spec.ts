@@ -154,7 +154,10 @@ test("a merge is refused for two people, two sides of a deal or an old compariso
   context,
 }) => {
   await signUpOwner(context, "Ana");
-  const [bia, caio] = [await register(context, "Bia Inventada", complete()), await register(context, "Caio Inventado", complete())];
+  const [ofBia, ofCaio] = [complete(), complete()];
+  // The screen has only the last two digits to compare.
+  while (ofCaio.document.value.slice(-2) === ofBia.document.value.slice(-2)) ofCaio.document.value = newCpf();
+  const [bia, caio] = [await register(context, "Bia Inventada", ofBia), await register(context, "Caio Inventado", ofCaio)];
   const davi = await register(context, "Davi Inventado");
   const deal = await openDeal(context, bia.id, {
     parties: [
@@ -416,7 +419,7 @@ test("someone removed from the list is found, exported and anonymized, and leave
     await page.goto(`/clientes/${bia.id}`);
     await region(page, "Dados e privacidade").getByRole("button", { name: "Remover cliente" }).click();
     const dialog = page.getByRole("alertdialog");
-    await expect(dialog).toContainText("os dados continuam guardados. Para apagar de vez, use Anonimizar");
+    await expect(dialog).toContainText("Os dados continuam guardados. Quem tem negócios ou arquivos não pode ser removido. Para apagar de vez, use Anonimizar");
     await dialog.getByRole("button", { name: /^Remover/ }).click();
     await expect(page.getByText("Cliente removido.")).toBeVisible();
     expect((await call(context, "GET", `/contacts/${bia.id}`)).status).toBe(404);

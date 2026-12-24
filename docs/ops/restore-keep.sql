@@ -81,12 +81,33 @@ CALL pg_temp.copy_rows('auth.invitations', '{workspace_id,invited_by}');
 UPDATE auth.workspaces t SET hold_days = w.hold_days, deleted_at = w.deleted_at FROM was_auth.workspaces w WHERE w.id = t.id;
 INSERT INTO auth.rule_acceptances
 SELECT w.* FROM was_auth.rule_acceptances w JOIN auth.members m ON m.id = w.member_id ON CONFLICT DO NOTHING;
+-- The proof of each acceptance of the terms, and nothing already told is told again. A version from before these tables has no place for them.
+DO $$ BEGIN
+    IF to_regclass('auth.terms_acceptances') IS NOT NULL AND to_regclass('was_auth.terms_acceptances') IS NOT NULL THEN
+        INSERT INTO auth.terms_acceptances (user_id, version, accepted_at)
+        SELECT w.user_id, w.version, w.accepted_at FROM was_auth.terms_acceptances w JOIN auth.users u ON u.id = w.user_id ON CONFLICT DO NOTHING;
+    END IF;
+    IF to_regclass('auth.terms_notices') IS NOT NULL AND to_regclass('was_auth.terms_notices') IS NOT NULL THEN
+        INSERT INTO auth.terms_notices (user_id, version, seen_at)
+        SELECT w.user_id, w.version, w.seen_at FROM was_auth.terms_notices w JOIN auth.users u ON u.id = w.user_id ON CONFLICT DO NOTHING;
+        DELETE FROM auth.terms_emails;
+        INSERT INTO auth.terms_emails (id, user_id, version, next_attempt_at, sent_at)
+        SELECT w.id, w.user_id, w.version, w.next_attempt_at, w.sent_at FROM was_auth.terms_emails w JOIN auth.users u ON u.id = w.user_id;
+    END IF;
+END $$;
 DELETE FROM finance.book_access t WHERE NOT EXISTS (
     SELECT 1 FROM was_finance.book_access w WHERE w.book_id = t.book_id AND w.member_id = t.member_id);
 
 -- Forms, with every text already shown, so that a version never means two texts.
-INSERT INTO customers.lead_form_consents
-SELECT w.* FROM was_customers.lead_form_consents w JOIN customers.lead_forms f ON f.id = w.form_id ON CONFLICT DO NOTHING;
+-- Only the columns the restored version has: one from before the notice and the policy has no place for them.
+DO $$ DECLARE
+    names text;
+BEGIN
+    SELECT string_agg(quote_ident(attname), ', ' ORDER BY attnum) INTO names FROM pg_attribute
+     WHERE attrelid = 'customers.lead_form_consents'::regclass AND attnum > 0 AND NOT attisdropped;
+    EXECUTE format('INSERT INTO customers.lead_form_consents (%s) SELECT %s FROM was_customers.lead_form_consents w '
+        'WHERE EXISTS (SELECT 1 FROM customers.lead_forms f WHERE f.id = w.form_id) ON CONFLICT DO NOTHING', names, names);
+END $$;
 CALL pg_temp.copy_rows('customers.lead_forms', '{workspace_id}');
 
 -- Customers: first the removed, the erased and the ones who left with a broker, which frees their document for another record.

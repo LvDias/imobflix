@@ -69,7 +69,7 @@ export function DealPage({
         title={gone ? "Não encontramos este negócio" : (customer ?? "Negócio")}
         description={
           gone
-            ? "Ele pode ter sido removido ou unido a outro cadastro."
+            ? "Ele pode ter sido removido."
             : deal && (deal.property_title || "Imóvel não informado")
         }
         before={
@@ -270,7 +270,7 @@ function RemovalSection({ deal, ...section }: { id: string; title: string; deal:
             </Button>
           }
           title="Remover este negócio?"
-          description="O cartão sai do quadro. Os clientes continuam cadastrados."
+          description="O cartão sai do quadro, com o histórico, o checklist e os arquivos dele. Não dá para desfazer. Os clientes continuam cadastrados."
           confirmLabel="Remover negócio"
           onConfirm={() => void confirmRemoval()}
           headingRef={headingRef}

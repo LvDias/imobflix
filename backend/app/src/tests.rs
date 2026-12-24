@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use auth::{
     AccessTokenKeys, AuthConfig, AuthContext, AuthKeys, AuthLimits, InMemoryEmailGateway,
-    InMemoryWhatsAppGateway, PhoneCodeBudget, RateLimit,
+    InMemoryWhatsAppGateway, PhoneCodeBudget, RateLimit, TermsSchedule,
 };
 use axum::Router;
 use axum::body::{Body, to_bytes};
@@ -29,17 +29,26 @@ use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
+use crate::uploads::UploadLimits;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
+mod assistant_chat;
+mod assistant_conversations;
 mod assistant_locks;
+mod assistant_reading;
+mod assistant_settings;
+mod busy_tables;
 mod commissions;
 mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
 mod old_data;
 mod person_record;
+mod properties;
 mod restore;
 mod site_forms;
+mod terms;
+mod uploads;
 
 const PASSWORD: &str = "senhalonga1!";
 const SHOWN_WORKSPACE: &str = "x-workspace-id";
@@ -172,6 +181,20 @@ fn bare_router(
     email_gateway: Arc<InMemoryEmailGateway>,
     whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
 ) -> Router {
+    limited_router(
+        pool,
+        email_gateway,
+        whatsapp_gateway,
+        UploadLimits::default(),
+    )
+}
+
+fn limited_router(
+    pool: PgPool,
+    email_gateway: Arc<InMemoryEmailGateway>,
+    whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
+    upload_limits: UploadLimits,
+) -> Router {
     // A failing test prints the reason behind each 500, which the answer hides.
     let _ = tracing_subscriber::fmt()
         .with_max_level(tracing::Level::ERROR)
@@ -179,7 +202,7 @@ fn bare_router(
         .try_init();
     let auth = auth_context(pool.clone(), email_gateway, whatsapp_gateway);
     let customers = customers_context(&pool, &auth);
-    http::router(pool, auth, customers)
+    http::router(pool, auth, customers, assistant_on(), upload_limits)
 }
 
 fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
@@ -196,26 +219,43 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
     }
 }
 
+fn assistant_on() -> Option<assistant::AssistantConfig> {
+    Some(assistant::AssistantConfig {
+        workspaces: assistant::Workspaces::All,
+        ceilings: assistant::Ceilings {
+            everyone: 50_000_000,
+            account: 5_000_000,
+        },
+    })
+}
+
+fn auth_config() -> AuthConfig {
+    let key = "01".repeat(32);
+    AuthConfig {
+        keys: AuthKeys::from_hex(&key, &key).unwrap(),
+        access_token_keys: AccessTokenKeys::from_hex(&key, None).unwrap(),
+        limits: AuthLimits::default(),
+        terms: TermsSchedule::default(),
+        trusted_proxies: Vec::new(),
+        evolution_webhook_key: None,
+        phone_code_budget: PhoneCodeBudget::default(),
+        web_url: "http://localhost:3000".into(),
+        support_email: None,
+        agency_creation_enabled: false,
+        sign_up_open: true,
+        properties_enabled: true,
+        person_event_retention: None,
+    }
+}
+
 fn auth_context(
     pool: PgPool,
     email_gateway: Arc<InMemoryEmailGateway>,
     whatsapp_gateway: Arc<InMemoryWhatsAppGateway>,
 ) -> AuthContext {
-    let key = "01".repeat(32);
     AuthContext::new(
         pool,
-        AuthConfig {
-            keys: AuthKeys::from_hex(&key, &key).unwrap(),
-            access_token_keys: AccessTokenKeys::from_hex(&key, None).unwrap(),
-            limits: AuthLimits::default(),
-            trusted_proxies: Vec::new(),
-            evolution_webhook_key: None,
-            phone_code_budget: PhoneCodeBudget::default(),
-            web_url: "http://localhost:3000".into(),
-            support_email: None,
-            agency_creation_enabled: false,
-            person_event_retention: None,
-        },
+        auth_config(),
         email_gateway,
         whatsapp_gateway,
         Arc::new(InMemoryStorage::default()),
@@ -360,7 +400,10 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
     }
 }
 
-const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 13] = [
+const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 16] = [
+    "/api/terms",
+    "/api/me/terms-acceptances",
+    "/api/me/terms-notices",
     "/api/health",
     "/api/me/security-events",
     "/api/me/rule-acceptances",
@@ -532,7 +575,7 @@ async fn the_charge_email_of_each_account_names_and_links_only_that_account(pool
         for (other, (name, id)) in accounts.iter().enumerate() {
             let link = format!("/financeiro/avisos?conta={id}\n");
             assert_eq!(
-                email.text.contains(&format!("da conta {name} ")),
+                email.text.contains(&format!("na conta {name}. ")),
                 index == other
             );
             assert_eq!(email.text.contains(&link), index == other);
@@ -604,6 +647,7 @@ fn openapi_documents_every_route() {
         "/api/deals/{id}/possible-duplicate",
         "/api/contacts/{id}/consents",
         "/api/contacts/{id}/merge",
+        "/api/contacts/{id}/merge-comparison",
         "/api/contacts/{id}/exports",
         "/api/contacts/{id}/anonymize",
     ] {
@@ -1389,13 +1433,31 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "UPDATE auth.workspaces SET kind = 'agency'",
         "UPDATE auth.rule_acceptances SET hold_days = 1",
         "DELETE FROM auth.rule_acceptances",
+        "UPDATE auth.terms_acceptances SET accepted_at = now()",
+        "DELETE FROM auth.terms_acceptances",
+        "DELETE FROM auth.terms_notices",
+        "UPDATE auth.terms_emails SET version = 'x'",
         "TRUNCATE audit.records",
         "DELETE FROM kernel.outbox",
         "DELETE FROM finance.entries",
+        "DELETE FROM properties.properties",
+        "UPDATE properties.price_changes SET to_cents = 1",
+        "DELETE FROM properties.history",
         "UPDATE finance.actions SET record_ids = '{}'",
         "UPDATE finance.book_access SET member_id = book_id",
         "UPDATE kernel.outbox SET payload = '{}'",
         "UPDATE billing.plans SET monthly_price_cents = 0",
+        "UPDATE assistant.account_choices SET enabled = true",
+        "DELETE FROM assistant.person_acceptances",
+        "UPDATE assistant.personal_book_choices SET enabled = true",
+        "DELETE FROM assistant.personal_book_choices",
+        "UPDATE assistant.messages SET body = 'x'",
+        "UPDATE assistant.conversations SET member_id = id",
+        "UPDATE assistant.conversation_records SET record_id = conversation_id",
+        "DELETE FROM assistant.conversation_records",
+        "UPDATE assistant.model_calls SET reserved_micros = 1",
+        "UPDATE assistant.model_calls SET business_day = now()",
+        "DELETE FROM assistant.model_calls",
         "SELECT * FROM auth._sqlx_migrations",
         "ALTER TABLE audit.records ADD COLUMN x INT",
         "ALTER TABLE audit.records DISABLE TRIGGER ALL",
@@ -1409,6 +1471,8 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         let code = error.as_database_error().and_then(|error| error.code());
         assert_eq!(code.as_deref(), Some("42501"), "{statement}: {error}");
     }
+    let forget = "UPDATE assistant.model_calls SET user_id = NULL WHERE user_id IS NOT NULL";
+    sqlx::raw_sql(forget).execute(&app).await.unwrap();
     app.close().await;
 }
 
@@ -2376,7 +2440,10 @@ async fn two_workers_send_one_charge_email_per_person_per_day_without_amounts(po
     let recipients: Vec<&str> = sent.iter().map(|email| email.to.as_str()).collect();
     assert_eq!(recipients, [ana.email, ana.email, other.email]);
     let in_bia = &sent[0].text;
-    assert!(in_bia.contains("da conta Conta da Bia"), "{in_bia}");
+    assert!(
+        in_bia.contains("na conta Conta da Bia. O Imobflix não está cobrando você"),
+        "{in_bia}"
+    );
     assert!(in_bia.contains("- Condomínio: "), "{in_bia}");
     assert!(in_bia.contains(&format!("?conta={}\n", other.workspace_id)));
     for hidden in ["Aluguel", "Internet", &ana.workspace_id.to_string()] {
@@ -2389,11 +2456,11 @@ async fn two_workers_send_one_charge_email_per_person_per_day_without_amounts(po
         u8::from(yesterday.month()),
         yesterday.year()
     );
-    let line = format!("- Aluguel da sala: venceu em {due_date} (Atrasado)\n");
+    let line = format!("- Aluguel da sala: venceu em {due_date} (atrasada)\n");
     assert!(text.contains(&line), "{text}");
     let link = "https://imobflix.example/financeiro/avisos?conta=";
     assert!(text.contains(&format!("{link}{}\n", ana.workspace_id)));
-    assert!(text.contains("da conta Imobiliária Inventada"));
+    assert!(text.contains("na conta Imobiliária Inventada. O Imobflix não está cobrando você"));
     assert!(!text.contains(&other.workspace_id.to_string()));
     assert!(!text.contains("Internet") && !text.contains("Condomínio"));
     // The id in the link may have the same digits.

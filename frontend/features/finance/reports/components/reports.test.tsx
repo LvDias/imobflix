@@ -43,9 +43,17 @@ const december: Schemas["StatementDto"] = {
 
 let summary: Schemas["SummaryDto"];
 let cashFlow: Schemas["CashFlowDto"];
+let books: Schemas["BookDto"][];
+let permissions: string[];
+let answerCommissions: () => Response | Promise<Response>;
 let wide = true;
 let client: QueryClient;
 const requests: string[] = [];
+const reads = { books: 0, commissions: 0 };
+const business: Schemas["BookDto"] = { id: "empresa", name: "Empresa Exemplo", kind: "business", version: 1 };
+const personal: Schemas["BookDto"] = { id: "pessoal", name: "Pessoal Exemplo", kind: "personal", version: 1 };
+const toReview = (to_review: number) => () =>
+  HttpResponse.json({ data: [], meta: { page: 1, per_page: 1, total: to_review }, counts: { to_review, issues: 3 } });
 
 function category(index: number, counted: number, group: Schemas["EntryGroupDto"] = "expense"): Schemas["CategoryTotalDto"] {
   return { category_id: `c${index}`, name: `Categoria ${index}`, group, totals: both(counted) };
@@ -55,6 +63,10 @@ beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
   wide = true;
   requests.length = 0;
+  Object.assign(reads, { books: 0, commissions: 0 });
+  books = [business];
+  permissions = ["finance:access"];
+  answerCommissions = toReview(0);
   vi.spyOn(window, "matchMedia").mockImplementation(
     () => Object.assign(new EventTarget(), { matches: wide }) as unknown as MediaQueryList,
   );
@@ -72,16 +84,21 @@ beforeEach(() => {
   };
   server.use(
     http.get("*/api/me", () =>
-      HttpResponse.json({ data: { id: "ana", workspace: { id: "conta", role: "owner", permissions: ["finance:access"] } } }),
+      HttpResponse.json({ data: { id: "ana", workspace: { id: "conta", role: "owner", permissions } } }),
     ),
-    http.get("*/api/finance/books", () =>
-      HttpResponse.json({ data: [{ id: "empresa", name: "Empresa Exemplo", kind: "business", version: 1 }] }),
-    ),
-    http.get("*/api/finance/books/empresa/summary", ({ request }) => {
+    http.get("*/api/finance/books", () => {
+      reads.books += 1;
+      return HttpResponse.json({ data: books });
+    }),
+    http.get("*/api/finance/commissions", () => {
+      reads.commissions += 1;
+      return answerCommissions();
+    }),
+    http.get("*/api/finance/books/:book/summary", ({ request }) => {
       requests.push(new URL(request.url).search);
       return HttpResponse.json({ data: summary });
     }),
-    http.get("*/api/finance/books/empresa/cash-flow", () => HttpResponse.json({ data: cashFlow })),
+    http.get("*/api/finance/books/:book/cash-flow", () => HttpResponse.json({ data: cashFlow })),
   );
   return () => {
     vi.useRealTimers();
@@ -240,6 +257,147 @@ describe("OverviewPage", () => {
   });
 });
 
+describe("income of the month", () => {
+  const base = { pathname: "/financeiro/lancamentos", livro: "empresa", ano: "2026", grupo: "receita" };
+  const yearLink = /^Ver tudo o que falta receber/;
+
+  it("says how much came in and how much is missing, each leading to its entries", async () => {
+    summary.month.statement = { ...december, income: both(1_510_000, 1_210_000) };
+    summary.year.statement = { ...december, income: both(9_000_000, 8_100_000) };
+    open(<OverviewPage />);
+    const settled = await screen.findByRole("link", {
+      name: spoken("Recebido em dezembro de 2026, R$ 12.100,00, ver lançamentos"),
+    });
+    const pending = screen.getByRole("link", {
+      name: spoken("Ainda a receber em dezembro de 2026, R$ 3.000,00, ver lançamentos"),
+    });
+    expect(params(settled)).toEqual({ ...base, mes: "12", situacao: "efetivado" });
+    expect(params(pending)).toEqual({ ...base, mes: "12", situacao: "aguardando" });
+    expect(settled.closest("dl")).not.toHaveTextContent("+");
+    const year = screen.getByRole("link", { name: "Ver tudo o que falta receber em 2026 (R$ 9.000,00)" });
+    expect(params(year)).toEqual({ ...base, mes: "todos", situacao: "aguardando" });
+  });
+
+  it("shows zeros in a month without income, and no link in a year with nothing to receive", async () => {
+    summary.month.statement = zeros;
+    summary.year.statement = { ...december, income: both(500_000) };
+    open(<OverviewPage />);
+    for (const label of ["Recebido", "Ainda a receber"]) {
+      const name = spoken(`${label} em dezembro de 2026, R$ 0,00, ver lançamentos`);
+      expect(await screen.findByRole("link", { name })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole("link", { name: yearLink })).not.toBeInTheDocument();
+  });
+
+  it("stays out of a book that never had an entry", async () => {
+    summary = { ...summary, has_entries: false };
+    open(<OverviewPage />);
+    await screen.findByText("Este livro ainda está vazio");
+    expect(screen.queryByText(/^Recebido em/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: yearLink })).not.toBeInTheDocument();
+  });
+
+  it("stays out when the summary fails", async () => {
+    server.use(http.get("*/api/finance/books/empresa/summary", () => new HttpResponse(null, { status: 403 })));
+    open(<OverviewPage />);
+    expect(await screen.findAllByText("Não foi possível carregar o resumo.")).toHaveLength(1);
+    expect(screen.queryByText(/^Recebido em/)).not.toBeInTheDocument();
+  });
+
+  it("names the month of the numbers on screen while the next one loads", async () => {
+    open(<OverviewPage />);
+    await screen.findByText("Recebido em dezembro de 2026");
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.get("*/api/finance/books/empresa/summary", () => held.then(() => HttpResponse.json({ data: summary }))),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Mês anterior" }));
+    const link = screen.getByRole("link", { name: /^Recebido em dezembro de 2026/ });
+    expect(params(link)).toMatchObject({ mes: "12" });
+    release();
+    expect(await screen.findByText("Recebido em novembro de 2026")).toBeInTheDocument();
+  });
+});
+
+describe("commissions to review", () => {
+  const settle = async () => {
+    await screen.findByText("Recebido em dezembro de 2026");
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+  };
+
+  it.each([
+    [1, "1 comissão a revisar ainda não entra em nenhum livro."],
+    [2, "2 comissões a revisar ainda não entram em nenhum livro."],
+  ])("warns about %i with the reading of the menu", async (count, text) => {
+    answerCommissions = toReview(count);
+    open(<OverviewPage />);
+    const note = await screen.findByRole("note");
+    expect(within(note).getByText(text)).toBeInTheDocument();
+    const link = within(note).getByRole("link", { name: "Revisar comissões" });
+    expect(params(link).pathname).toBe("/financeiro/comissoes");
+    await settle();
+    expect(reads).toEqual({ books: 1, commissions: 1 });
+  });
+
+  it("warns in a personal book who has no company book", async () => {
+    books = [personal];
+    permissions = ["finance:access", "finance:manage"];
+    answerCommissions = toReview(1);
+    open(<OverviewPage />, "?livro=pessoal");
+    expect(await screen.findByRole("note")).toBeInTheDocument();
+  });
+
+  it("does not warn in a personal book who also has a company one", async () => {
+    books = [business, personal];
+    answerCommissions = toReview(1);
+    open(<OverviewPage />, "?livro=pessoal");
+    await settle();
+    expect(reads.commissions).toBe(1);
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("does not ask for the commissions of who cannot see them", async () => {
+    books = [personal];
+    answerCommissions = toReview(1);
+    open(<OverviewPage />, "?livro=pessoal");
+    await settle();
+    expect(reads.commissions).toBe(0);
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["with nothing to review", toReview(0)],
+    ["when the reading fails", () => new HttpResponse(null, { status: 403 })],
+  ])("says nothing %s", async (_, answer) => {
+    answerCommissions = answer;
+    open(<OverviewPage />);
+    await settle();
+    expect(reads.commissions).toBe(1);
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("says nothing while the count loads", async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    answerCommissions = () => held.then(toReview(1));
+    open(<OverviewPage />);
+    await screen.findByText("Recebido em dezembro de 2026");
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    release();
+    expect(await screen.findByRole("note")).toBeInTheDocument();
+  });
+
+  it("says nothing when a later reading fails", async () => {
+    answerCommissions = toReview(1);
+    open(<OverviewPage />);
+    await screen.findByRole("note");
+    answerCommissions = () => new HttpResponse(null, { status: 403 });
+    await act(() => client.refetchQueries({ queryKey: ["finance", "commission-count"] }));
+    await waitFor(() => expect(screen.queryByRole("note")).not.toBeInTheDocument());
+  });
+});
+
 describe("CashFlowPage", () => {
   it("shows opening balance, twelve months and the year, and marks the current month", async () => {
     open(<CashFlowPage />);
@@ -271,6 +429,9 @@ describe("CashFlowPage", () => {
     cashFlow = { ...cashFlow, months: cashFlow.months.map(({ month }) => ({ month, statement: zeros })), year: zeros };
     open(<CashFlowPage />);
     expect(await screen.findByText("Sem lançamentos em 2026.")).toBeInTheDocument();
+    for (const [name, path] of [["Novo lançamento", "/financeiro/lancamentos?"], ["Importar extrato", "/financeiro/importar"]]) {
+      expect(screen.getByRole("link", { name }).getAttribute("href")).toContain(path);
+    }
     expect(screen.getByRole("table")).toBeInTheDocument();
   });
 

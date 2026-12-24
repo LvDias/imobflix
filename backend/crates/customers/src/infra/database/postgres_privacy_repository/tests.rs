@@ -114,7 +114,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "lead_form_consents",
-        "created_at form_id text version workspace_id",
+        "created_at form_id notice policy_name policy_url text version workspace_id",
     ),
     (
         "lead_forms",
@@ -946,6 +946,11 @@ async fn an_export_has_only_this_person_and_leaves_out_what_may_speak_of_others(
     fill(&pool, &bia, &shared).await;
     let gone = insert_deal(&pool, &[&old]).await;
     fill(&pool, &old, &gone).await;
+    sqlx::query("UPDATE customers.lead_submissions SET consent_version = NULL WHERE form_id = $1")
+        .bind(own.id())
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query("UPDATE customers.labels SET deleted_at = now() WHERE id = $1")
         .bind(gone.id())
         .execute(&pool)
@@ -1007,7 +1012,9 @@ async fn an_export_has_only_this_person_and_leaves_out_what_may_speak_of_others(
     assert_eq!(marks(removed(&export.labels)), (1, 1));
     assert_eq!(marks(removed(&export.follow_ups)), (2, 4));
     assert_eq!(marks(removed(&export.documents)), (3, 1));
-    assert_eq!(export.consents.len(), 2);
+    let mut proofs: Vec<_> = export.consents.iter().map(|c| c.text.as_deref()).collect();
+    proofs.sort_unstable();
+    assert_eq!(proofs, [None, Some("Autorizo o contato.")]);
     let texts = export.activities.iter();
     let texts = texts.filter(|item| item.item.text.is_some());
     let texts = texts.map(|item| item.is_removed).collect();

@@ -2,18 +2,19 @@
 
 import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Controller, useForm, useFormState } from "react-hook-form";
+import { Controller, useForm, useFormState, useWatch } from "react-hook-form";
 import { DateField } from "@/components/shared/date-field";
 import { FormField } from "@/components/shared/form-field";
 import { formatMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
+import { OptionSelect } from "@/components/shared/option-select";
 import { ExternalReference } from "../../shared/components/external-reference";
 import { RecordForm } from "../../shared/components/record-form";
 import type { HeadingRef } from "../../shared/components/record-sheet";
 import { TextField } from "../../shared/components/text-field";
 import { useActionId } from "../../shared/components/use-action-id";
 import { removeLoan, saveLoan, type Loan } from "../api/debts";
-import { loanSchema } from "../schemas/debts";
+import { dueDaysFrom, loanSchema } from "../schemas/debts";
 import { LastInstallments } from "./last-installments";
 import { RateField } from "./rate-field";
 
@@ -38,10 +39,12 @@ export function LoanForm({
       total_installments: String(opened?.total_installments ?? ""),
       paid_installments: String(opened?.paid_installments ?? 0),
       next_due_on: opened?.next_due_on ?? "",
+      due_day: String(opened?.due_day ?? ""),
       monthly_rate: opened?.monthly_rate?.replace(".", ",") ?? "",
     },
   });
   const { isDirty } = useFormState({ control: form.control });
+  const dueDays = dueDaysFrom(useWatch({ control: form.control, name: "next_due_on" }));
   return (
     <RecordForm
       form={form}
@@ -51,7 +54,8 @@ export function LoanForm({
         opened && {
           label: "Excluir empréstimo",
           title: "Excluir o empréstimo?",
-          description: "Ele sai do total e do patrimônio. Os lançamentos não mudam.",
+          description:
+            "Ele sai do total e do patrimônio. Se houver parcelas registradas aqui, é preciso desfazer cada uma antes, e os gastos delas também são excluídos.",
           confirmLabel: "Excluir empréstimo",
           done: "Empréstimo excluído.",
           run: () => removeLoan(bookId, opened),
@@ -75,6 +79,28 @@ export function LoanForm({
           <DateField {...field} label="Vencimento da próxima parcela" error={fieldState.error?.message} />
         )}
       />
+      {dueDays.length > 0 && (
+        <Controller
+          control={form.control}
+          name="due_day"
+          render={({ field, fieldState }) => (
+            <FormField
+              label="Dia do vencimento"
+              help="É o dia nos outros meses. Nos mais curtos, vale o último dia."
+              error={fieldState.error?.message}
+            >
+              {(control) => (
+                <OptionSelect
+                  {...control}
+                  {...field}
+                  value={dueDays.includes(field.value) ? field.value : ""}
+                  options={dueDays.map((day) => ({ value: day, label: `Dia ${day}` }))}
+                />
+              )}
+            </FormField>
+          )}
+        />
+      )}
       <RateField form={form} name="monthly_rate" label="Taxa de juros ao mês (%) (opcional)" />
       {opened && isDirty && (
         <p className="border-t pt-6 text-sm text-muted-foreground">

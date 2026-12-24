@@ -185,6 +185,7 @@ test("each broker sees only their own customers, in lists, counts, searches and 
         [404, "POST", `${contact}/restore-data`, { version: 1, block: "address" }],
         [404, "POST", `${contact}/merge`, { version: 1, other_id: own.contact, other_version: 1 }],
         [404, "POST", `/contacts/${own.contact}/merge`, { version: 1, other_id: ids.contact, other_version: 1 }],
+        [404, "POST", `/contacts/${own.contact}/merge-comparison`, { version: 1, other_id: ids.contact, other_version: 1 }],
         [404, "PATCH", deal, { version: 1, description: "Trocado" }],
         [404, "PATCH", `${deal}/labels`, { add: [], remove: [label.id] }],
         [404, "POST", `${deal}/place`, { version: 1, stage_id: stage.id, place: "first" }],
@@ -558,7 +559,7 @@ test("the person in charge changes while the one before has the record open", as
     expect((await read(caio, id)).name).toBe("Bia Inventada");
     expect((await call(bruno.context, "POST", `/contacts/${id}/reveals`, { field: "document" })).status).toBe(404);
     await before.goto("/agenda");
-    await expect(before.getByText("Nenhum follow-up", { exact: true })).toBeVisible();
+    await expect(before.getByText("Comece pelo primeiro cliente", { exact: true })).toBeVisible();
   });
 
   await test.step("the follow-up waits for somebody who sees the customer", async () => {

@@ -9,6 +9,8 @@ mod in_memory_profile_repository;
 mod in_memory_rate_limit_repository;
 mod in_memory_session_repository;
 mod in_memory_sign_up_repository;
+mod in_memory_terms_email_repository;
+mod in_memory_terms_repository;
 mod in_memory_two_factor_repository;
 mod in_memory_user_repository;
 
@@ -22,5 +24,7 @@ pub use in_memory_profile_repository::InMemoryProfileRepository;
 pub use in_memory_rate_limit_repository::InMemoryRateLimitRepository;
 pub use in_memory_session_repository::InMemorySessionRepository;
 pub use in_memory_sign_up_repository::InMemorySignUpRepository;
+pub use in_memory_terms_email_repository::InMemoryTermsEmailRepository;
+pub use in_memory_terms_repository::InMemoryTermsRepository;
 pub use in_memory_two_factor_repository::InMemoryTwoFactorRepository;
 pub use in_memory_user_repository::InMemoryUserRepository;

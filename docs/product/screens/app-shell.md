@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Frame every signed-in page: navigation to the eight areas, the brand, and the main content region. In Phase 0 only Configurações has content; the other areas are placeholders.
+Frame every signed-in page: navigation to the nine areas, the brand, and the main content region. In Phase 0 only Configurações has content; the other areas are placeholders.
 
 ## Navigation items
 
@@ -11,6 +11,7 @@ Frame every signed-in page: navigation to the eight areas, the brand, and the ma
 | Início | `/` | `House` | placeholder |
 | Clientes | `/clientes` | `Users` | placeholder |
 | Negócios | `/negocios` | `KanbanSquare` | placeholder |
+| Agenda | `/agenda` | `CalendarDays` | came in Phase 2 |
 | Imóveis | `/imoveis` | `Building2` | placeholder |
 | Afiliados | `/afiliados` | `Handshake` | placeholder |
 | Publicações | `/publicacoes` | `Megaphone` | placeholder |
@@ -25,8 +26,8 @@ The list lives in one array in `components/shared` and feeds both the sidebar an
 
 **< lg: top bar + bottom bar.**
 - Top bar (56 px, sticky, `bg-background` with bottom border): brand name and, on the right, the active account.
-- Bottom bar (64 px + `env(safe-area-inset-bottom)`, fixed, `bg-sidebar`, top border): `<nav aria-label="Principal">` with five equal items, icon above a `text-xs` label: **Início, Clientes, Negócios, Imóveis, Mais**.
-- "Mais" opens a `Sheet` from the bottom with the remaining items (Afiliados, Publicações, Financeiro, Configurações) as full-width 48 px rows. Title "Mais opções" (`SheetTitle`). Choosing an item closes the sheet.
+- Bottom bar (64 px + `env(safe-area-inset-bottom)`, fixed, `bg-sidebar`, top border): `<nav aria-label="Principal">` with five equal items, icon above a `text-xs` label: **Início, Clientes, Negócios, Financeiro, Mais**. A placeholder never takes a direct place: Imóveis takes the fourth one, and Financeiro goes to "Mais", when Imóveis is turned on. If the role cannot open one of the four, the next item of the menu that it opens, and that is ready, takes the place. In this bar a counter sits on the corner of the icon and the label is only the name; the accessible name still says it: "Financeiro, 12 para ver".
+- "Mais" opens a `Sheet` from the bottom with the remaining items (Agenda, Imóveis, Afiliados, Publicações, Configurações) as full-width 48 px rows. Title "Mais opções" (`SheetTitle`). Choosing an item closes the sheet.
 - Content gets `pb-20` so nothing hides under the bar.
 
 **Why a bottom bar and not a hamburger sheet:** the broker uses the phone daily for leads, follow-ups and deals; those areas must be one thumb tap away and always visible. Four direct items plus "Mais" keeps labels readable at 360 px (72 px per item). A hamburger hides everything behind two taps.
@@ -39,7 +40,7 @@ The list lives in one array in `components/shared` and feeds both the sidebar an
 - **Unsaved text in the page:** before switching, "Descartar o que você digitou?", "Ao trocar para {conta}, o que não foi salvo se perde.", "Descartar e trocar".
 - After switching, the document is loaded again at Início.
 - **Choosing** (accounts, but none active): no menu, only the brand on top. "Escolha uma conta", "Escolha qual conta você quer abrir agora.", the rows in a `Card` with `divide-y` and `ChevronRight`, the link "Segurança do seu acesso" (`security-activity.md`) and "Sair". Also with a single account: the system never chooses. When this tab knows which account was lost: "Escolha outra conta", "Você não tem mais acesso à conta {nome}."
-- **Stopped page:** when the account changes in another tab and the person still belongs to the one on the screen, the page becomes a still copy: fields are read-only and can be copied, revealed documents are hidden, nothing is requested. Fixed bar at the bottom, at most half of the screen high (it scrolls), which never covers the field with the focus: "A conta ativa mudou em outra aba. Esta página é da conta {nome} e não salva mais nada. Se você acabou de salvar, confira nessa conta antes de digitar de novo. Copie o que precisar e recarregue.", "Recarregar", which opens Início, because what is on the screen belongs to the other account. A sheet in which nothing was changed is left out, so it does not cover the page. It is checked again when the person comes back to the tab, and dropped if they left the account, signed out or another person signed in, or if a customer is merged or anonymized in another tab. Notices on the screen go away and do not come back, including the one that a form key was changed.
+- **Stopped page:** when the account changes in another tab and the person still belongs to the one on the screen, the page becomes a still copy: fields are read-only and can be copied, revealed documents are hidden, passwords are emptied, nothing is requested. Fixed bar at the bottom, at most half of the screen high (it scrolls), which never covers the field with the focus: "A conta ativa mudou em outra aba. Esta página é da conta {nome} e não salva mais nada. Se você acabou de salvar, confira nessa conta antes de digitar de novo. Copie o que precisar e recarregue.", "Recarregar", which opens Início, because what is on the screen belongs to the other account. A sheet in which nothing was changed is left out, so it does not cover the page. It is checked again when the person comes back to the tab, and dropped if they left the account, signed out or another person signed in, or if a customer is merged or anonymized in another tab. Notices on the screen go away and do not come back, including the one that a form key was changed.
 - **`/financeiro/avisos?conta={id}`:** another account of the person asks "Abrir a conta {nome}?", "Este link é dessa conta. Você está em {atual}.", "Ficar na conta atual" / "Abrir a conta". Unknown, malformed or repeated: "Não foi possível abrir este link."
 
 ## Active state
@@ -73,7 +74,7 @@ Page header "Configurações". A card list; the whole row is the link, at least 
 
 | Row | Icon | Route | Description | Who sees it |
 |---|---|---|---|---|
-| Perfil | `UserRound` | `/configuracoes/perfil` | "Seus dados profissionais." or "Faltam {N} itens para publicar imóveis." ("Falta 1 item…") | everyone |
+| Perfil | `UserRound` | `/configuracoes/perfil` | "Seus dados profissionais." or "Faltam {N} itens no seu perfil." ("Falta 1 item…") | everyone |
 | Segurança | `ShieldCheck` | `/configuracoes/seguranca` | "Senha, verificação em duas etapas, sessões e atividade." | everyone |
 | Plano e uso | `Gauge` | `/configuracoes/plano` | "Seu plano e o uso deste mês." | Titular, Administrador |
 | Membros | `Users` | `/configuracoes/membros` | "Quem ajuda você e o que cada pessoa pode fazer." | everyone |
@@ -85,4 +86,4 @@ If the profile summary fails to load, the Perfil row keeps "Seus dados profissio
 
 ## States
 
-The shell itself has no loading state (static). Route-level `loading.tsx` shows the page's skeleton inside `<main>`; the nav stays visible. `error.tsx` uses the shared error state with "Tentar novamente" calling `reset()`. `not-found.tsx`: title "Página não encontrada", text "O endereço pode estar errado ou a página foi removida.", button "Ir para o Início".
+The shell itself has no loading state (static). Route-level `loading.tsx` shows the page's skeleton inside `<main>`; the nav stays visible. `error.tsx` uses the shared error state with "Tentar novamente" calling `reset()` and the link "Ir para o Início", which loads the page again from the server; also on the sign-in and sign-up pages. `not-found.tsx`: title "Página não encontrada", text "O endereço pode estar errado ou a página foi removida.", button "Ir para o Início".

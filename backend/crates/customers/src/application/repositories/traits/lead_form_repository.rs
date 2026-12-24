@@ -5,6 +5,12 @@ use uuid::Uuid;
 use crate::application::scope::Scope;
 use crate::enterprise::entities::LeadForm;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListedLeadForm {
+    pub form: LeadForm,
+    pub has_old_code: bool,
+}
+
 #[async_trait]
 pub trait LeadFormRepository: Send + Sync {
     async fn find_by_id(
@@ -19,7 +25,7 @@ pub trait LeadFormRepository: Send + Sync {
         &self,
         workspace_id: Uuid,
         page: PageRequest,
-    ) -> Result<(Vec<LeadForm>, u64), UseCaseError>;
+    ) -> Result<(Vec<ListedLeadForm>, u64), UseCaseError>;
 
     async fn insert(
         &self,

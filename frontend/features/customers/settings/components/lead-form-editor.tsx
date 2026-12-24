@@ -1,8 +1,8 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { useId, useState } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
@@ -10,6 +10,7 @@ import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { TagField } from "@/components/shared/tag-field";
 import { toTags } from "@/components/shared/tags";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useLeadFormWrites, type LeadForm } from "../api/use-lead-forms";
@@ -36,9 +37,11 @@ export function LeadFormEditor({
       intent: leadForm?.intent ?? "buy",
       sites: toTags(leadForm?.sites ?? []),
       consent_text: leadForm?.consent_text ?? suggestedConsent,
+      policy_url: leadForm?.policy_url ?? "",
     },
   });
   const { control, register } = form;
+  const consent = useWatch({ control, name: "consent_text" });
   const { errors, isDirty, isSubmitting } = form.formState;
 
   const submit = form.handleSubmit(async (values) => {
@@ -98,7 +101,49 @@ export function LeadFormEditor({
       >
         {(field) => <Textarea {...field} {...register("consent_text")} />}
       </FormField>
+      {leadForm && consent !== suggestedConsent && (
+        <SuggestedConsent
+          onUse={() => {
+            form.setValue("consent_text", suggestedConsent, { shouldDirty: true });
+            form.setFocus("consent_text");
+          }}
+        />
+      )}
+      <FormField
+        label="Link da sua política de privacidade (opcional)"
+        help="Aparece no formulário, para quem for preencher."
+        error={errors.policy_url?.message}
+      >
+        {(field) => (
+          <Input {...field} {...register("policy_url")} type="url" autoComplete="off" autoCapitalize="none" spellCheck={false} />
+        )}
+      </FormField>
       <FormSheetFooter dirty={isDirty} pending={isSubmitting} />
     </form>
+  );
+}
+
+function SuggestedConsent({ onUse }: { onUse: () => void }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="space-y-2">
+      <Button
+        type="button"
+        variant="outline"
+        className="h-11 md:h-9"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen(!open)}
+      >
+        Ver o texto sugerido
+      </Button>
+      <div id={id} hidden={!open} className="space-y-2 rounded-md border p-3 text-sm">
+        <p>{suggestedConsent}</p>
+        <Button type="button" variant="outline" className="h-11 md:h-9" onClick={onUse}>
+          Usar este texto
+        </Button>
+      </div>
+    </div>
   );
 }

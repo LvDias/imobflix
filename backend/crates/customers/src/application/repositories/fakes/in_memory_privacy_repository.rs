@@ -16,6 +16,7 @@ use crate::enterprise::entities::Contact;
 pub struct InMemoryPrivacyRepository {
     contacts: Mutex<Vec<Contact>>,
     events: Mutex<Vec<OutboxEvent>>,
+    pub has_other_origins: bool,
     pub refuses_merge: Option<MergeResult>,
     pub refuses_erasure: Option<AnonymizeResult>,
     pub erased: Erased,
@@ -48,6 +49,17 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
     async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<Contact>, UseCaseError> {
         let workspace_id = scope.workspace_id();
         Ok(self.require(workspace_id, id).ok())
+    }
+
+    async fn refuse_other_origins(
+        &self,
+        _scope: Scope,
+        _pair: [&Contact; 2],
+    ) -> Result<(), UseCaseError> {
+        if self.has_other_origins {
+            return Err(UseCaseError::Refused("Mantenha os dois.".into()));
+        }
+        Ok(())
     }
 
     async fn erase_kept_before(&self, _limit: OffsetDateTime) -> Result<(), UseCaseError> {

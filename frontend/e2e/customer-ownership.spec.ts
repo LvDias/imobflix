@@ -72,6 +72,7 @@ async function serve(page: Page, { role = "owner" as Schemas["RoleDto"], origin 
     if (path === `contacts/${bia.id}`) return reply(contact);
     if (path === `contacts/${beatriz.id}`) return reply(beatriz);
     if (path === "contact-documents" || path === "stages" || path === "labels") return reply([]);
+    if (path.endsWith("/merge-comparison")) return reply({ different: [] });
     if (path.endsWith("/exports")) {
       const error = { code: "rate_limited", field: null, message: "Limite" };
       return route.fulfill({ status: 429, headers: { "Retry-After": "14500" }, json: { error } });
