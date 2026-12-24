@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { createHmac, randomInt } from "node:crypto";
+import { createHmac, randomInt, randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 
 const port = Number(process.env.WEB_PORT ?? 3400);
 export const webUrl = `http://localhost:${port}`;
 export const bucketUrl = `http://localhost:${process.env.RUSTFS_PORT ?? port + 3}`;
 export const agencyApiUrl = `http://localhost:${process.env.AGENCY_API_PORT ?? port + 6}/api`;
+export const listedApiUrl = `http://localhost:${process.env.LISTED_API_PORT ?? port + 7}/api`;
 const project = process.env.E2E_PROJECT ?? "imobflix-e2e";
 const mailUrl = `http://localhost:${process.env.MAILPIT_UI_PORT ?? port + 5}/api/v1`;
 
@@ -25,6 +26,48 @@ export const resetLimits = () =>
 export const forgetInvoicesOf = (entryIds: string[]) =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
     `DELETE FROM finance.invoice_moves WHERE entry_id IN (${entryIds.map((id) => `'${id}'`).join(", ")})`);
+
+/** Starts `api-listed` again with the chat open only to these accounts: a server reads the variable only when it starts. */
+export function openChatTo(...workspaceIds: string[]) {
+  const files = ["compose.dev.yml", "compose.e2e.yml", "compose.e2e-agency.yml"].flatMap((file) => ["-f", `../deploy/${file}`]);
+  execFileSync(
+    "docker",
+    ["compose", "-p", project, "--env-file", "../.env.example", ...files, "up", "-d", "--no-deps", "--no-build", "--wait", "api-listed"],
+    { env: { ...process.env, CHAT_WORKSPACES: workspaceIds.join(",") }, stdio: ["ignore", "pipe", "pipe"] },
+  );
+}
+
+/** What was accepted in this account becomes of another text, as when a new one is published. */
+export const publishChatText = (workspaceId: string) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    ["account_choices", "person_acceptances"]
+      .map((table) => `UPDATE assistant.${table} SET text_version = text_version + 1 WHERE workspace_id = '${workspaceId}'`)
+      .join("; "));
+
+/** Stores a conversation as the API will, which has no route for it yet. The person asks first, then they take turns. */
+export function storeConversation(workspaceId: string, memberId: string, ...texts: string[]) {
+  const id = randomUUID();
+  const messages = texts.map(
+    (text, turn) =>
+      `('${randomUUID()}', '${workspaceId}', '${id}', '${turn % 2 ? "assistant" : "person"}', '${text}', now() + interval '${turn} ms')`,
+  );
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `INSERT INTO assistant.conversations (id, workspace_id, member_id, created_at, last_message_at)
+     VALUES ('${id}', '${workspaceId}', '${memberId}', now(), now() + interval '${texts.length - 1} ms');
+     INSERT INTO assistant.messages (id, workspace_id, conversation_id, author, body, created_at) VALUES ${messages.join(", ")}`);
+  return id;
+}
+
+/** As if the person had been anonymized an hour earlier: the chat takes the last five minutes as after what it read. */
+export const anonymizedEarlier = (contactId: string) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `UPDATE customers.contacts SET anonymized_at = anonymized_at - interval '1 hour' WHERE id = '${contactId}'`);
+
+/** What the chat read now for the conversation, which decides whether it can go on. */
+export const linkConversation = (id: string, kind: "contact" | "deal" | "book", recordId: string) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `INSERT INTO assistant.conversation_records (workspace_id, conversation_id, kind, record_id, read_at)
+     SELECT workspace_id, id, '${kind}', '${recordId}', now() FROM assistant.conversations WHERE id = '${id}'`);
 
 export const databaseDump = () =>
   docker("exec", `${project}-postgres-1`, "pg_dump", "-U", "imobflix", "--data-only", "--inserts", "imobflix");

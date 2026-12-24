@@ -1,3 +1,6 @@
+mod assistant_config;
+mod assistant_members;
+mod assistant_records;
 mod channel_routes;
 mod charge_mailer;
 mod config;
@@ -9,6 +12,7 @@ mod healthcheck;
 mod http;
 mod limits;
 mod members;
+mod personal_books;
 mod storage;
 mod uploads;
 
@@ -62,6 +66,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .init();
     }
 
+    let assistant = assistant_config::assistant_config(|name| std::env::var(name).ok())
+        .unwrap_or_else(|wrong| {
+            tracing::error!(wrong, "the chat stays off");
+            None
+        });
     let pool = PgPoolOptions::new().connect(&config.database_url).await?;
 
     tokio::spawn(dispatcher::run(
@@ -103,7 +112,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         finance,
         Arc::new(charge_mailer),
     ));
-    let router = http::router(pool, auth, customers, config.upload_limits);
+    let router = http::router(pool, auth, customers, assistant, config.upload_limits);
     axum::serve(
         listener,
         router.into_make_service_with_connect_info::<SocketAddr>(),
@@ -118,7 +127,8 @@ async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     auth::migrate(pool).await?;
     billing::migrate(pool).await?;
     customers::migrate(pool).await?;
-    finance::migrate(pool).await
+    finance::migrate(pool).await?;
+    assistant::migrate(pool).await
 }
 
 async fn grant_app_role(pool: &PgPool) -> Result<(), sqlx::Error> {

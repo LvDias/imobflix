@@ -18,6 +18,7 @@ const CHANGES: [&str; 11] = [
     "deal_lost",
     "deal_reopened",
 ];
+const LEADS: usize = 5;
 const DEAL: &str = "Identificador do negócio, vindo de outra ferramenta.";
 
 pub fn tools() -> Vec<Tool> {
@@ -124,7 +125,7 @@ pub fn tools() -> Vec<Tool> {
         ),
         read(
             "read_deal",
-            "Abre um negócio. Valores em centavos de real. A comissão não aparece no chat.",
+            "Abre um negócio. Valores em centavos de real. A comissão não aparece no chat. leads traz só os 5 contatos mais recentes do formulário; leads_total diz quantos há.",
             "/api/deals/{id}",
             &[],
             &[Field::RequiredId("id", DEAL)],
@@ -318,9 +319,10 @@ fn deal(body: &Value) -> Value {
         ],
     );
     let link = link("negocios", deal);
-    let list = |field: &str, keys: &[&str]| {
+    let list = |field: &str, limit: usize, keys: &[&str]| {
         let found = deal[field].as_array().into_iter().flatten();
         found
+            .take(limit)
             .map(|row| Value::Object(pick(row, keys)))
             .collect::<Value>()
     };
@@ -328,6 +330,7 @@ fn deal(body: &Value) -> Value {
         "parties".into(),
         list(
             "parties",
+            usize::MAX,
             &["contact_id", "name", "role", "is_main", "whatsapp"],
         ),
     );
@@ -335,6 +338,7 @@ fn deal(body: &Value) -> Value {
         "leads".into(),
         list(
             "leads",
+            LEADS,
             &[
                 "contact_id",
                 "intent",
@@ -347,6 +351,8 @@ fn deal(body: &Value) -> Value {
             ],
         ),
     );
+    let leads_total = deal["leads"].as_array().map_or(0, Vec::len);
+    cut.insert("leads_total".into(), json!(leads_total));
     cut.insert("assignees".into(), names(&deal["assignees"]));
     cut.insert("labels".into(), names(&deal["labels"]));
     cut.insert(
@@ -444,6 +450,50 @@ mod tests {
             answer["timeline"],
             json!([{ "type": "history", "author": "Ana", "change": shown }])
         );
+    }
+
+    #[test]
+    fn a_deal_shows_the_last_five_leads_and_says_how_many_there_are() {
+        for (sent, shown) in [(0, 0), (5, 5), (90, 5)] {
+            let leads: Vec<_> = (0..sent).map(|n| json!({ "message": n })).collect();
+            let body = json!({ "data": { "id": "d1", "leads": leads } });
+            let answer = tool("read_deal").answer(&Value::Null, &body);
+            assert_eq!(answer["deal"]["leads"], json!(leads[..shown]));
+            assert_eq!(answer["deal"]["leads_total"], json!(sent));
+        }
+    }
+
+    #[test]
+    fn the_records_of_a_call_are_the_ones_asked_and_the_ones_answered() {
+        let id = |last: u8| uuid::Uuid::from_bytes([last; 16]);
+        let party = json!({ "contact_id": id(2) });
+        let body = json!({ "data": { "id": id(1), "stage_id": id(9), "parties": [party],
+            "leads": [{ "contact_id": id(3), "message": id(9).to_string() }] } });
+        let read = tool("read_deal");
+        let input = json!({ "id": id(1) });
+        let ids = read.record_ids(&input, &read.answer(&input, &body));
+        assert_eq!(ids.deals, [id(1)].into());
+        assert_eq!(ids.contacts, [id(2), id(3)].into());
+        assert!(ids.books.is_empty() && !read.is_finance());
+
+        let failed = tool("read_contact").record_ids(&json!({ "id": id(4) }), &Value::Null);
+        assert_eq!(failed.contacts, [id(4)].into());
+        let invented = tool("read_contact").record_ids(&json!({ "id": "texto" }), &Value::Null);
+        assert_eq!(invented, crate::RecordIds::default());
+
+        let stages = tool("list_stages");
+        let answer = stages.answer(&json!({}), &json!({ "data": [{ "id": id(9) }] }));
+        assert_eq!(
+            stages.record_ids(&json!({}), &answer),
+            crate::RecordIds::default()
+        );
+
+        let entry = json!({ "deal": { "id": id(6) } });
+        let timeline = tool("read_contact_timeline");
+        let input = json!({ "id": id(5) });
+        let answer = timeline.answer(&input, &json!({ "data": [entry] }));
+        let ids = timeline.record_ids(&input, &answer);
+        assert_eq!((ids.contacts, ids.deals), ([id(5)].into(), [id(6)].into()));
     }
 
     #[test]

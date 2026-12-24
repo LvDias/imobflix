@@ -3,7 +3,9 @@ use std::collections::BTreeSet;
 use assistant_tools::{call as call_tool, catalog};
 use axum::Extension;
 
-use super::assistant_locks::{ONLY_THE_ROUTE_LOCK, contexts, session_of, stored, with_ids};
+use super::assistant_locks::{
+    ONLY_THE_ROUTE_LOCK, contexts, session_of, stored, turn_personal_books, with_ids,
+};
 use super::*;
 use crate::channel_routes;
 
@@ -12,7 +14,10 @@ const NOT_IN_THE_CHAT: &str = "Isto não aparece no chat. Veja na tela.";
 
 pub(super) fn api(pool: &PgPool) -> Router {
     let (auth, customers) = contexts(pool);
-    Router::new().nest("/api", http::closed_api(pool.clone(), &auth, customers))
+    Router::new().nest(
+        "/api",
+        http::closed_api(pool.clone(), &auth, customers, assistant_on()),
+    )
 }
 
 async fn chat_of(pool: &PgPool, person: &Person) -> Actor {
@@ -234,7 +239,7 @@ async fn a_tool_is_called_only_by_the_chat_and_the_routes_of_the_person_stay_clo
     assert!(ask(&api, &chat, "list_stages", json!({})).await.is_ok());
 
     let (auth, customers) = contexts(&pool);
-    let routes = http::routes_without_the_lock(pool.clone(), &auth, customers);
+    let routes = http::routes_without_the_lock(pool.clone(), &auth, customers, assistant_on());
     let without_the_route_lock = Router::new().nest("/api", routes);
     let reads = ["/api/me", "/api/sessions", "/api/two-factor"];
     for uri in reads {
@@ -323,7 +328,9 @@ async fn in_an_agency_the_tools_show_a_broker_only_their_customers(pool: PgPool)
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_personal_book_is_nowhere_in_the_chat_not_even_for_its_owner(pool: PgPool) {
+async fn a_personal_book_is_nowhere_in_the_chat_until_its_owner_turns_it_on_for_themselves(
+    pool: PgPool,
+) {
     migrate(&pool).await.unwrap();
     let web = router(pool.clone());
     let ana = Person::ana(&pool).await;
@@ -422,6 +429,61 @@ async fn a_personal_book_is_nowhere_in_the_chat_not_even_for_its_owner(pool: PgP
     let searched = json!({ "book_id": company, "text": "Particular" });
     let searched = ask(&api, &chat, "list_entries", searched).await.unwrap();
     assert_eq!(searched["total"], json!(0));
+
+    turn_personal_books(&pool, ana.user_id, true).await;
+    for (tool, input) in finance_inputs(personal) {
+        let before = stored(&pool).await;
+        let answer = ask(&api, &chat, tool, input).await.unwrap();
+        assert_eq!(before, stored(&pool).await, "{tool}");
+        if ["list_books", "list_entries", "list_charge_notices"].contains(&tool) {
+            assert!(answer.to_string().contains("Particular"), "{tool} {answer}");
+        }
+    }
+    let listed = json!({ "book_id": company });
+    let listed = ask(&api, &chat, "list_entries", listed).await.unwrap();
+    let text = listed.to_string();
+    assert!(text.contains("Transferência com outro livro"), "{text}");
+    assert!(
+        !text.contains("Particular") && !text.contains("Bilhete"),
+        "{text}"
+    );
+    let searched = json!({ "book_id": company, "text": "Particular" });
+    let searched = ask(&api, &chat, "list_entries", searched).await.unwrap();
+    assert_eq!(searched["total"], json!(0));
+    let of_the_admin = bia_as_admin_with(&pool, &ana, personal).await;
+    let books = ask(&api, &of_the_admin, "list_books", json!({})).await;
+    assert_eq!(books.unwrap()["books"], json!([]));
+    turn_personal_books(&pool, ana.user_id, false).await;
+    let books = ask(&api, &chat, "list_books", json!({})).await.unwrap();
+    assert_eq!(books["books"].as_array().unwrap().len(), 1);
+}
+
+async fn bia_as_admin_with(pool: &PgPool, ana: &Person, book: &str) -> Actor {
+    let bia = Person::bia(pool, "admin").await;
+    let member: Uuid = sqlx::query_scalar(
+        "UPDATE auth.members SET workspace_id = $1, finance_granted = true WHERE user_id = $2 RETURNING id",
+    )
+    .bind(ana.workspace_id)
+    .bind(bia.user_id)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO finance.book_access (workspace_id, book_id, member_id) VALUES ($1, $2, $3)",
+    )
+    .bind(ana.workspace_id)
+    .bind(book.parse::<Uuid>().unwrap())
+    .bind(member)
+    .execute(pool)
+    .await
+    .unwrap();
+    let bia = Person {
+        workspace_id: ana.workspace_id,
+        ..bia
+    };
+    bia.sign_in(&router(pool.clone())).await;
+    turn_personal_books(pool, bia.user_id, true).await;
+    chat_of(pool, &bia).await
 }
 
 fn finance_inputs(book: &str) -> [(&'static str, Value); 6] {

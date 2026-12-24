@@ -1,0 +1,70 @@
+use std::sync::Arc;
+
+use shared_kernel::UseCaseError;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::application::members::AssistantMembers;
+use crate::application::records::AssistantRecords;
+use crate::application::repositories::traits::{ConversationRepository, SettingsRepository};
+use crate::infra::database::{PostgresConversationRepository, PostgresSettingsRepository};
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Workspaces {
+    All,
+    Only(Vec<Uuid>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AssistantConfig {
+    pub workspaces: Workspaces,
+}
+
+#[derive(Clone)]
+pub struct AssistantContext {
+    pub pool: PgPool,
+    pub config: Option<AssistantConfig>,
+    pub members: Arc<dyn AssistantMembers>,
+    pub records: Arc<dyn AssistantRecords>,
+}
+
+impl AssistantContext {
+    pub fn conversation_repository(&self) -> Arc<dyn ConversationRepository> {
+        let (pool, records) = (self.pool.clone(), self.records.clone());
+        Arc::new(PostgresConversationRepository::new(pool, records))
+    }
+}
+
+impl AssistantConfig {
+    pub(crate) fn require(config: Option<&Self>, workspace_id: Uuid) -> Result<(), UseCaseError> {
+        let is_open = config.is_some_and(|config| match &config.workspaces {
+            Workspaces::All => true,
+            Workspaces::Only(listed) => listed.contains(&workspace_id),
+        });
+        if is_open {
+            Ok(())
+        } else {
+            Err(UseCaseError::NotFound("assistant"))
+        }
+    }
+}
+
+/// Answers finance, which decides what the chat reads of each book.
+pub async fn are_personal_books_on(
+    pool: &PgPool,
+    members: &dyn AssistantMembers,
+    workspace_id: Uuid,
+    user_id: Uuid,
+) -> Result<bool, UseCaseError> {
+    let members = members.list(workspace_id).await?;
+    let mut members = members.iter();
+    let owner = members.find(|member| member.is_owner && member.user_id == user_id);
+    match owner {
+        Some(owner) => {
+            PostgresSettingsRepository::new(pool.clone())
+                .are_personal_books_on(workspace_id, owner.id)
+                .await
+        }
+        None => Ok(false),
+    }
+}

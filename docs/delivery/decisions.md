@@ -2,6 +2,14 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-23 — Chat with Claude: stored conversations while the server has no chat
+
+**Decided by the Maestro; Luan may revisit:**
+
+- **For now every route of the chat answers 404** without the key, or for an account out of the list, also the ones that list, read and erase conversations. Only one account, with invented data, uses it.
+- **Turning the chat off also turns off the personal book.** Turned on again, it starts off and the owner chooses again. Why: who turns the chat off does not expect it to read their private finance later without being asked.
+- **Before the first real account, a person lists, reads and erases their own conversations in both cases.** Why: whoever stored texts must be able to read and erase them at any time, even after the server closes the chat. Every other route keeps the 404.
+
 ## 2026-12-23 — Chat with Claude inside Imobflix
 
 Spec: `docs/product/assistant-chat.md`. D1 (help, reading, attachments) is closed; D2 (writing with confirmation) is read again by `security-qa` before its code.
@@ -21,6 +29,7 @@ Spec: `docs/product/assistant-chat.md`. D1 (help, reading, attachments) is close
 - **In the chat, only the owner turns on personal finance, for their own conversations.** For everybody else a personal book never enters it. Changes section 10 of the brief for this channel.
 - **A new version of the text stops the chat for the whole account** until the owner accepts it.
 - **WhatsApp, e-mail, address, birth date, marital status and profession go to Anthropic in the open.** [confirmar] before real accounts.
+
 ## 2026-12-23 — Properties and the captor
 
 Spec: `docs/product/properties.md`. **Assumed by the Maestro; Luan may revisit:**
