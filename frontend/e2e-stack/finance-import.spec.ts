@@ -224,6 +224,7 @@ test("a preview past its 24 hours records nothing, and what was left out of a fi
   const leftOut: Line = ["15", "-45.00", "A5", `Particular ${mark}`];
   const expired = page.getByText("Esta prévia não está mais disponível. Envie o arquivo de novo.");
   await openPreview(page, company, [kept, leftOut]);
+  await expect(page).toHaveURL(/importacao=/);
   const address = page.url();
   const id = new URL(address).searchParams.get("importacao");
   if (!id) throw new Error("the address has no import");
