@@ -66,7 +66,8 @@ export function useMemberDepartureWrites(id: string) {
     // What the deal has now, also when another person changed it a moment ago.
     async rereadCommission(dealId: string) {
       const queryKey = [...recordKey, "members", "one", id];
-      await queryClient.invalidateQueries({ queryKey: [...recordKey, "members"] });
+      void queryClient.invalidateQueries({ queryKey: [...recordKey, "members", "list"] });
+      await queryClient.refetchQueries({ queryKey }, { throwOnError: true });
       const read = queryClient.getQueryData<{ deals: SettledDeal[] }>(queryKey);
       return read?.deals.find(({ deal_id }) => deal_id === dealId)?.commission;
     },

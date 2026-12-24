@@ -875,6 +875,23 @@ describe("other tabs", () => {
       expect(asks()).toBe(true);
     });
 
+    it.each([
+      ["mine", "delivered"],
+      ["mine", "anonymized"],
+      ["members", "delivered"],
+      ["members", "anonymized"],
+    ])("leaves alone a tab that only read the list of departures (%s, %s)", async (side, reason) => {
+      const { client } = renderSignedIn(<ErasureWatch><Typed /></ErasureWatch>, owner);
+      client.setQueryData(["customers", "departure-record", side, "list", 1], { data: [], meta: { total: 0 } });
+      otherTab.postMessage({ id: bia.id, reason });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(replaceDocument).not.toHaveBeenCalled();
+      expect(asks()).toBe(true);
+      client.setQueryData(["customers", "departure-record", side, "one", "saida"], { deals: [{ customer_name: bia.name }] });
+      otherTab.postMessage({ id: bia.id, reason });
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", lost));
+    });
+
     it("says that the recovery codes left the screen", async () => {
       openTyped(<RecoveryCodes codes={["codigo-de-teste"]} onDone={() => {}} />);
       otherTab.postMessage({ id: bia.id, reason: "delivered" });

@@ -340,6 +340,9 @@ describe("who left, for the agency", () => {
     const alert = await sheet.findByText("Outra pessoa mudou esta comissão. Confira antes de salvar.");
     expect(alert.closest("[tabindex='-1']")).toHaveFocus();
     expect(sheet.getByText("R$ 2.000,00 · esperando resposta")).toBeInTheDocument();
+    expect(alert.closest("[tabindex='-1']")).toHaveTextContent(
+      "Agora ela é R$ 2.000,00 · esperando resposta. Se você salvar, a sua entra no lugar.",
+    );
     expect(sheet.getByLabelText("Valor em reais")).toHaveValue("100,00");
     refuse = undefined;
     await press("Salvar");
@@ -349,6 +352,42 @@ describe("who left, for the agency", () => {
       { ...body, replaces_id: "comissao" },
       { ...body, replaces_id: "outra" },
     ]);
+  });
+
+  it("does not promise to replace a commission that was accepted, and follows the first one in the title", async () => {
+    openTheirs();
+    await press("Registrar comissão: Bia I.");
+    await userEvent.click(await screen.findByRole("radio", { name: "Valor" }));
+    await userEvent.type(screen.getByLabelText("Valor em reais"), "100,00");
+    deals = [{ ...held, commission: { ...commission, answer: "accepted", answered_on: "2026-12-23" } }];
+    refuse = () => refused("Esta comissão já foi aceita e não muda mais.");
+    await press("Salvar");
+    const sheet = within(await screen.findByRole("dialog", { name: "Alterar comissão" }));
+    expect(sheet.getByText("Agora ela é R$ 9.100,00 · aceita em 23/12/2026.")).toBeInTheDocument();
+    expect(sheet.queryByText(/entra no lugar/)).not.toBeInTheDocument();
+    expect(sheet.getByLabelText("Valor em reais")).toHaveValue("100,00");
+  });
+
+  it("does not show the old commission when the new one could not be read, and tries again", async () => {
+    deals = [{ ...held, commission }];
+    openTheirs();
+    await press("Alterar comissão: Bia I.");
+    const sheet = within(await screen.findByRole("dialog", { name: "Alterar comissão" }));
+    await userEvent.click(sheet.getByRole("radio", { name: "Valor" }));
+    await userEvent.type(sheet.getByLabelText("Valor em reais"), "100,00");
+    refuse = () => refused("Outra pessoa mudou esta comissão. Confira antes de salvar.");
+    server.use(http.get("*/api/member-departures/:id", () => HttpResponse.json({}, { status: 500 }), { once: true }));
+    await press("Salvar");
+    expect(await sheet.findByText("Não foi possível carregar a comissão nova.")).toBeInTheDocument();
+    expect(sheet.queryByText("Comissão registrada")).not.toBeInTheDocument();
+    deals = [{ ...held, commission: { ...commission, id: "outra", value: { amount_cents: 200_000, percentage: null } } }];
+    await userEvent.click(sheet.getByRole("button", { name: "Tentar novamente" }));
+    const news = await sheet.findByText(/^Agora ela é R\$ 2\.000,00/);
+    await waitFor(() => expect(news.closest("[tabindex='-1']")).toHaveFocus());
+    expect(sheet.getByText("Comissão registrada")).toBeInTheDocument();
+    refuse = undefined;
+    await press("Salvar");
+    await waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ replaces_id: "outra" }));
   });
 
   it("does not take the focus from who went on while the answer was sent", async () => {

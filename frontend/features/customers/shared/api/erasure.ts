@@ -78,7 +78,9 @@ export function rememberShown(queryClient: QueryClient, shown: Set<string>) {
     if (queryKey[0] === "customers") {
       const text = JSON.stringify([queryKey, state.data]);
       for (const id of text.match(uuids) ?? []) shown.add(id);
-      if (text.includes('"kind":"party_') || queryKey[1] === "departure-record") shown.add(someoneWithoutId);
+      // The lists of departures have no customer, and Segurança and Membros read them on every visit.
+      const isDeparture = queryKey[1] === "departure-record" && queryKey[3] === "one";
+      if (text.includes('"kind":"party_') || isDeparture) shown.add(someoneWithoutId);
     }
     if (queryKey[0] === "finance" && queryKey[1] === "commissions") shown.add(someoneWithoutId);
   });
