@@ -1,7 +1,7 @@
 use shared_kernel::{Actor, UseCaseError};
 use uuid::Uuid;
 
-use super::{MaskedRegistryNumber, RegistryNumberDesk, require_document};
+use super::{MaskedRegistryNumber, RegistryNumberDesk, require_documents};
 
 pub struct GetRegistryNumberRequest {
     pub id: Uuid,
@@ -25,7 +25,7 @@ impl GetRegistryNumberUseCase {
         actor: &Actor,
         request: GetRegistryNumberRequest,
     ) -> Result<GetRegistryNumberResponse, UseCaseError> {
-        require_document(actor)?;
+        require_documents(actor)?;
 
         let data = self.desk.masked(actor, request.id).await?;
         Ok(GetRegistryNumberResponse { data })

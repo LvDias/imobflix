@@ -143,8 +143,15 @@ It ends with a list of what needs a person:
 | customer of a membership that was lost | only owner and admin see it: choose who attends it |
 | person taken out of a deal after the backup | they are back in that deal, and who attends it sees their name again: take them out |
 | deal left without anyone | the person in it was removed: remove the deal or add the right person |
+| authorization left without who gave it | that customer was registered after the backup, and is lost. The authorization and its file stay, and no erasure of a customer will reach them: register the owner again and add them in "Corrigir". That is refused when another authorization took its place, or when the property lost the data of its owner: use the command below this table |
 | property left without an owner | its owner was registered after the backup, and is lost. The property may still have their address: register the owner again and add them to it, or empty the address and remove the property |
 | `written request to erase a person, check that the file is there` | the file is in the bucket, which the backup of the database does not bring. Open it in the request. If it is gone, ask the agency for it again. If the list of requests below says that the request is `lost`, there is nothing to open: the agency asks again |
+
+**An authorization that "Corrigir" refuses:** ask the account. If another one took its place, the signed file can still be replaced by a copy without the data of who was lost. If the property lost the data of its owner, nothing changes in it. For the authorization to be erased, with its history, run this with its `id`, after the API is up. The API erases the signed file by itself in up to two hours. It cannot be undone:
+
+```
+docker exec <postgres container> psql -U imobflix -d imobflix -v ON_ERROR_STOP=1 --single-transaction -c "DELETE FROM properties.authorization_events e WHERE e.authorization_id = '<id>' AND NOT EXISTS (SELECT 1 FROM properties.authorization_signers s WHERE s.authorization_id = e.authorization_id); DELETE FROM properties.authorizations a WHERE a.id = '<id>' AND NOT EXISTS (SELECT 1 FROM properties.authorization_signers s WHERE s.authorization_id = a.id)"
+```
 
 Then a list of requests: every one to erase data of a customer, and the ones to change who brought a customer that were lost. It has no name, document or reason, only the account, the `id` of the customer, who asked (the `id` in `auth.members`) and when.
 

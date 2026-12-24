@@ -31,6 +31,17 @@ pub enum PropertySort {
     AreaDesc,
 }
 
+/// By what counts for one of the purposes of the property, or for the purpose of the filter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AuthorizationFilter {
+    /// The ones near their end too.
+    InForce,
+    /// Near its end or after it, unless it was ended by hand.
+    Expiring,
+    /// None that started, or one that was ended by hand.
+    Missing,
+}
+
 #[derive(Debug, Clone)]
 pub struct PropertyFilter {
     pub text: Option<String>,
@@ -44,6 +55,7 @@ pub struct PropertyFilter {
     pub price_from: Option<i64>,
     pub price_to: Option<i64>,
     pub bedrooms_from: Option<i16>,
+    pub authorization: Option<AuthorizationFilter>,
     pub sort: PropertySort,
 }
 

@@ -361,6 +361,13 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
         ("agency-rule", json!({ "hold_days": 90 })),
         ("labels", json!({ "color": "red", "name": "Vip" })),
         ("owners", json!({ "contact_ids": [id], "version": 1 })),
+        ("ending", json!({ "last_day": "2026-01-10", "version": 1 })),
+        (
+            "authorizations",
+            json!({ "version": 1, "terms": { "purpose": "sale", "signer_ids": [id],
+                "given_to": "Corretora", "is_exclusive": false, "starts_on": "2026-01-10",
+                "has_no_end": true } }),
+        ),
         (
             "properties",
             json!({ "action_id": id, "purpose": "sale", "category": "apartment", "state": "GO",

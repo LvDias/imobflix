@@ -1,5 +1,3 @@
-use axum::extract::Query;
-use axum::http::{HeaderMap, Uri};
 use serde::{Deserialize, Serialize};
 use shared_kernel::UseCaseError;
 use time::OffsetDateTime;
@@ -9,8 +7,6 @@ use uuid::Uuid;
 use crate::application::repositories::traits::DocumentOwner;
 use crate::enterprise::entities::ContactDocument;
 use crate::infra::http::options::DocumentKindDto;
-
-const FILE_NAME_HEADER: &str = "x-file-name";
 
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -38,21 +34,6 @@ pub struct RegisterContactDocumentQuery {
     pub kind: DocumentKindDto,
     pub contact_id: Option<Uuid>,
     pub deal_id: Option<Uuid>,
-}
-
-#[derive(Deserialize)]
-struct FileName {
-    file_name: String,
-}
-
-pub fn file_name(headers: &HeaderMap) -> Result<String, UseCaseError> {
-    headers
-        .get(FILE_NAME_HEADER)
-        .and_then(|encoded| encoded.to_str().ok())
-        .and_then(|encoded| format!("/?file_name={encoded}").parse::<Uri>().ok())
-        .and_then(|uri| Query::<FileName>::try_from_uri(&uri).ok())
-        .map(|Query(query)| query.file_name)
-        .ok_or_else(|| UseCaseError::validation("file_name", "Informe o nome do arquivo."))
 }
 
 #[derive(Serialize, ToSchema)]

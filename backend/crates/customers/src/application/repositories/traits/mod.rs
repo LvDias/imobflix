@@ -48,8 +48,9 @@ pub use ownership_request_repository::{
 };
 pub use privacy_repository::{
     AnonymizeResult, ContactExport, ContactMerge, Erased, ErasedProperties, ErasureAudit, Exported,
-    ExportedActivity, ExportedDeal, ExportedErasureRequest, ExportedFollowUp,
-    ExportedOwnershipRequest, ExportedPreviousContact, ExportedProperty, KeptValue, MergeResult,
+    ExportedActivity, ExportedAuthorization, ExportedDeal, ExportedErasureRequest,
+    ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact, ExportedProperty,
+    ExportedPropertyDocument, ExportedPropertyPhoto, KeptPropertyFile, KeptValue, MergeResult,
     OwnedProperty, PrivacyRepository, RemovedContact, SharedDeal,
 };
 pub use site_lead_repository::{

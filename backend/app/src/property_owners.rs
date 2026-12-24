@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use customers::{Limits, REVEALS_PER_PERSON};
+use customers::{Limits, OPENINGS_PER_PERSON, REVEALS_PER_PERSON};
 use properties::{OwnerContact, OwnerDirectory, OwnerLock, RevealLimit};
 use shared_kernel::{Actor, UseCaseError};
 use sqlx::{PgConnection, PgPool};
@@ -44,5 +44,10 @@ impl RevealLimit for RevealsOfCustomers {
     async fn reserve(&self, actor: &Actor) -> Result<(), UseCaseError> {
         let person = actor.user_id().to_string();
         self.0.reserve(&[(REVEALS_PER_PERSON, &person)]).await
+    }
+
+    async fn reserve_opening(&self, actor: &Actor) -> Result<(), UseCaseError> {
+        let person = actor.user_id().to_string();
+        self.0.reserve(&[(OPENINGS_PER_PERSON, &person)]).await
     }
 }

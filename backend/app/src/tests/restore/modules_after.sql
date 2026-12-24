@@ -44,3 +44,23 @@ INSERT INTO properties.photos (id, workspace_id, property_id, file_id, action_id
     content_type, sha256, size_bytes, versions_bytes, version_widths, version_heights, attempts, next_attempt_at, created_at, updated_at)
 SELECT id('if', n), id('a', 1), id('i', CASE n WHEN 3 THEN 2 ELSE 5 END), id('ig', n), id('ij', n), id('m', 3), id('ik', 1), n, 2, 'preparing',
        'image/jpeg', sha256(n::text::bytea), 10, 0, '{}', '{}', 0, now(), now(), now() FROM generate_series(3, 4) n;
+-- The same with the files: 1 was removed, 3 was sent, and 4 is of the property that is lost.
+DELETE FROM properties.documents WHERE id = id('id', 1);
+INSERT INTO properties.documents
+SELECT id('id', n), id('a', 1), id('i', CASE n WHEN 3 THEN 2 ELSE 5 END), 'other', 'new', 'property-documents/' || n, 'application/pdf', 10, id('m', 3), '2026-01-02T12:00Z' FROM generate_series(3, 4) n;
+-- 1 was erased, 2 got its file, 3 is of a customer who is lost, and 4 of the property that is lost.
+DELETE FROM properties.authorization_events WHERE authorization_id = id('iz', 1);
+DELETE FROM properties.authorization_signers WHERE authorization_id = id('iz', 1);
+DELETE FROM properties.authorizations WHERE id = id('iz', 1);
+-- Customer 7 was merged into 6.
+UPDATE customers.contacts SET deleted_at = now(), merged_into_id = id('c', 6), version = 2 WHERE id = id('c', 7);
+DELETE FROM properties.authorization_signers WHERE contact_id = id('c', 7);
+INSERT INTO properties.authorization_signers VALUES (id('a', 1), id('iz', 6), id('c', 6));
+UPDATE properties.authorizations SET file_name = 'Autorização assinada.pdf', version = 2 WHERE id = id('iz', 5);
+UPDATE properties.authorizations SET given_to = 'new', version = 2, file_name = 'new', storage_key = 'property-authorizations/2',
+       content_type = 'application/pdf', size_bytes = 10, sent_at = '2026-01-02T12:00Z' WHERE id = id('iz', 2);
+INSERT INTO properties.authorizations (id, workspace_id, property_id, action_id, purpose, given_to, is_exclusive, starts_on, registered_by_member_id, version, created_at)
+SELECT id('iz', n), id('a', 1), id('i', CASE n WHEN 3 THEN 3 ELSE 5 END), id('iy', n), 'sale', 'new', false, '2026-01-02', id('m', 3), 1, '2026-01-02T12:00Z' FROM generate_series(3, 4) n;
+INSERT INTO properties.authorization_signers VALUES (id('a', 1), id('iz', 3), id('c', 99)), (id('a', 1), id('iz', 4), id('c', 5));
+INSERT INTO properties.authorization_events
+SELECT id('ix', n), id('a', 1), id('iz', CASE n WHEN 5 THEN 2 ELSE n END), CASE n WHEN 5 THEN 'file_sent' ELSE 'registered' END, '{}', id('m', 3), '2026-01-02T12:00Z' FROM generate_series(3, 5) n;

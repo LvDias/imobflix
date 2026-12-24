@@ -1,0 +1,112 @@
+use shared_kernel::{Actor, AuditAction, UploadedFile, UseCaseError, clock};
+use uuid::Uuid;
+
+use super::{AuthorizationDesk, AuthorizationForm, AuthorizationView, SentFile, read_file};
+use crate::application::audit::authorization_event;
+use crate::application::repositories::traits::{AuthorizationEvent, AuthorizationUpdate};
+use crate::application::usecases::document::erase_file;
+use crate::application::usecases::property::{WRITE, require_documents};
+use crate::enterprise::entities::{Authorization, AuthorizationRecord};
+use crate::enterprise::value_objects::AuthorizationEventKind;
+
+pub struct RegisterAuthorizationRequest {
+    pub property_id: Uuid,
+    pub action_id: Uuid,
+    pub form: AuthorizationForm,
+    pub file: Option<SentFile>,
+}
+
+pub struct RegisterAuthorizationResponse {
+    pub data: AuthorizationView,
+}
+
+pub struct RegisterAuthorizationUseCase {
+    desk: AuthorizationDesk,
+}
+
+impl RegisterAuthorizationUseCase {
+    pub fn new(desk: AuthorizationDesk) -> Self {
+        Self { desk }
+    }
+
+    /// The data and the file, or neither.
+    pub async fn handle(
+        &self,
+        actor: &Actor,
+        request: RegisterAuthorizationRequest,
+    ) -> Result<RegisterAuthorizationResponse, UseCaseError> {
+        require_documents(actor)?;
+        actor.require(WRITE)?;
+
+        self.desk
+            .property_desk
+            .find(actor, request.property_id)
+            .await?;
+        let (uploaded, signed) = request.file.map(read_file).transpose()?.unzip();
+        let member_id = self.desk.property_desk.member_id(actor).await?;
+        let authorization = Authorization::new(AuthorizationRecord {
+            id: Uuid::now_v7(),
+            workspace_id: actor.workspace_id(),
+            property_id: request.property_id,
+            action_id: request.action_id,
+            terms: request.form.terms.checked()?,
+            signer_ids: request.form.signer_ids,
+            anonymized_signers: 0,
+            file: signed,
+            ended_on: None,
+            registered_by_member_id: member_id,
+            version: 1,
+            created_at: clock::now(),
+        })?;
+        let repository = &self.desk.authorization_repository;
+        let kept = match repository.find_repeated(&authorization).await? {
+            Some(earlier) => earlier,
+            None => self.register(actor, &authorization, uploaded).await?,
+        };
+        let data = self
+            .desk
+            .view(actor, request.property_id, kept.record().id)
+            .await?;
+        Ok(RegisterAuthorizationResponse { data })
+    }
+
+    async fn register(
+        &self,
+        actor: &Actor,
+        authorization: &Authorization,
+        uploaded: Option<UploadedFile>,
+    ) -> Result<Authorization, UseCaseError> {
+        let record = authorization.record();
+        let update = AuthorizationUpdate {
+            actor,
+            authorization,
+            added_signers: &record.signer_ids,
+            is_new_purpose: true,
+            event: AuthorizationEvent {
+                kind: AuthorizationEventKind::Registered,
+                fields: Vec::new(),
+            },
+            member_id: record.registered_by_member_id,
+            audit: authorization_event(actor, AuditAction::Created, authorization, &[])?,
+        };
+        let repository = &self.desk.authorization_repository;
+        let file = record.file.as_ref();
+        if let (Some(uploaded), Some(signed)) = (uploaded, file) {
+            repository.check(&update).await?;
+            self.desk.store(actor, uploaded, signed).await?;
+        }
+        match repository.register(update).await {
+            Ok(kept) => {
+                if let Some(file) = file.filter(|_| kept.record().id != record.id) {
+                    let storage = self.desk.storage.as_ref();
+                    erase_file(storage, record.workspace_id, &file.storage_key).await;
+                }
+                Ok(kept)
+            }
+            Err(error) => {
+                self.desk.erase_refused(actor, file, &error).await;
+                Err(error)
+            }
+        }
+    }
+}

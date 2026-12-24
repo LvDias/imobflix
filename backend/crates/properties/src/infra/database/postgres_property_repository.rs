@@ -1,15 +1,18 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, outbox};
+use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, clock, outbox};
 use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::property_row::{DATA_COLUMNS, PropertyRow, bind_data, columns, placeholders, stored};
 use crate::application::repositories::traits::{
-    AddressMatch, HistoryEvent, HistoryLine, PricedLine, PropertyAddress, PropertyChange,
-    PropertyFilter, PropertyRepository, PropertySort, RemovedProperty, StatePlaces, StoredProperty,
+    AddressMatch, AuthorizationFilter, HistoryEvent, HistoryLine, PricedLine, PropertyAddress,
+    PropertyChange, PropertyFilter, PropertyRepository, PropertySort, RemovedProperty, StatePlaces,
+    StoredProperty,
 };
-use crate::enterprise::entities::{PriceChange, Property, PropertyRecord, property_code};
+use crate::enterprise::entities::{
+    PriceChange, Property, PropertyRecord, noticed_until, property_code,
+};
 use crate::enterprise::value_objects::{Category, HistoryKind, PriceKind, Section, Status};
 
 pub(super) const MATCH_LIMIT: i64 = 5;
@@ -206,6 +209,27 @@ pub(super) async fn insert_event(
     Ok(())
 }
 
+/// The one that counts is the one of `situations`: the last to start of the ones that started.
+const AUTHORIZED: &str = "EXISTS (SELECT 1 FROM (VALUES ('sale'), ('rent')) AS kind (name) \
+     LEFT JOIN LATERAL (SELECT a.id, a.ends_on, a.ended_on FROM properties.authorizations a \
+     WHERE a.workspace_id = p.workspace_id AND a.property_id = p.id \
+     AND a.purpose IN (kind.name, 'sale_and_rent') AND a.starts_on <= $14 \
+     ORDER BY a.starts_on DESC, a.created_at DESC, a.id DESC LIMIT 1) current ON true \
+     WHERE p.purpose IN (kind.name, 'sale_and_rent') AND ($3::text IS NULL OR kind.name = $3) \
+     AND CASE $13 \
+     WHEN 'in_force' THEN current.id IS NOT NULL \
+     AND coalesce(current.ended_on, current.ends_on, $14) >= $14 \
+     WHEN 'expiring' THEN current.ended_on IS NULL AND current.ends_on <= $15 \
+     ELSE current.id IS NULL OR current.ended_on < $14 END)";
+
+fn authorization_filter(filter: AuthorizationFilter) -> &'static str {
+    match filter {
+        AuthorizationFilter::InForce => "in_force",
+        AuthorizationFilter::Expiring => "expiring",
+        AuthorizationFilter::Missing => "missing",
+    }
+}
+
 fn filtered() -> String {
     format!(
         "FROM properties.properties p WHERE p.workspace_id = $1 AND p.deleted_at IS NULL \
@@ -223,7 +247,8 @@ fn filtered() -> String {
               OR properties.search_key(p.district) = (SELECT properties.search_key($9))) \
          AND ($10::bigint IS NULL OR {PRICE} >= $10) \
          AND ($11::bigint IS NULL OR {PRICE} <= $11) \
-         AND ($12::smallint IS NULL OR p.bedrooms >= $12)"
+         AND ($12::smallint IS NULL OR p.bedrooms >= $12) \
+         AND ($13::text IS NULL OR {AUTHORIZED})"
     )
 }
 
@@ -239,7 +264,8 @@ fn order(sort: PropertySort) -> String {
 }
 
 macro_rules! bind_filter {
-    ($query:expr, $workspace_id:expr, $filter:expr) => {
+    ($query:expr, $workspace_id:expr, $filter:expr) => {{
+        let today = clock::business_date(clock::now());
         $query
             .bind($workspace_id)
             .bind(&$filter.text)
@@ -259,7 +285,10 @@ macro_rules! bind_filter {
             .bind($filter.price_from)
             .bind($filter.price_to)
             .bind($filter.bedrooms_from)
-    };
+            .bind($filter.authorization.map(authorization_filter))
+            .bind(today)
+            .bind(noticed_until(today))
+    }};
 }
 
 #[async_trait]
@@ -381,7 +410,7 @@ impl PropertyRepository for PostgresPropertyRepository {
             .fetch_one(&self.pool)
             .await?;
         let sql = format!(
-            "SELECT {} {filtered} {} LIMIT $13 OFFSET $14",
+            "SELECT {} {filtered} {} LIMIT $16 OFFSET $17",
             columns(),
             order(filter.sort)
         );
