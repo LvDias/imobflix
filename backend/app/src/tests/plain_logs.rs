@@ -8,7 +8,7 @@ use tracing::subscriber::NoSubscriber;
 use tracing_subscriber::fmt::format::FmtSpan;
 
 use super::*;
-use crate::panics;
+use crate::{panics, settings};
 
 /// With only one subscriber, `tracing` remembers for all threads what the first of them wanted.
 static SECOND_DISPATCH: LazyLock<Dispatch> = LazyLock::new(|| Dispatch::new(NoSubscriber::new()));
@@ -162,6 +162,78 @@ async fn an_event_that_fails_says_why_and_nothing_of_what_it_carries(pool: PgPoo
     assert_eq!(kept.len(), types.len());
     for text in kept.iter().chain([&logs]) {
         assert!(!text.contains("Lia") && !text.contains("lia@"), "{text}");
+    }
+}
+
+#[tokio::test]
+async fn the_start_says_what_counts_and_nothing_secret() {
+    let line = async |auth: AuthConfig, departures, has_chat| {
+        let (_, logs) =
+            logs_of(async { settings::log(&auth, departures, &roomy(), has_chat) }).await;
+        logs
+    };
+    let secret = Uuid::now_v7().simple().to_string();
+    let key = secret.repeat(2);
+    let config = || AuthConfig {
+        keys: AuthKeys::from_hex(&key, &key).unwrap(),
+        access_token_keys: AccessTokenKeys::from_hex(&key, None).unwrap(),
+        evolution_webhook_key: Some(secret.clone()),
+        web_url: format!("https://{secret}.example.com"),
+        support_email: Email::parse(&format!("{secret}@example.com")).ok(),
+        phone_code_budget: PhoneCodeBudget {
+            alert_email: Email::parse(&format!("{secret}@example.com")).ok(),
+            ..PhoneCodeBudget::default()
+        },
+        ..auth_config()
+    };
+
+    // The three that need the properties are turned on, and do not count without them.
+    let without_properties = AuthConfig {
+        sign_up_open: false,
+        terms: TermsSchedule::parse("1.0@2027-01-15").unwrap(),
+        properties_enabled: false,
+        agency_properties_enabled: true,
+        ..config()
+    };
+    let off = line(without_properties, DepartureSwitches::default(), false).await;
+    let packages = DepartureSwitches {
+        packages: true,
+        ..DepartureSwitches::default()
+    };
+    let on = line(config(), packages, true).await;
+    for (logs, parts) in [
+        (
+            &off,
+            [
+                r#"sign_up="closed""#,
+                "terms=1.0@2027-01-15",
+                r#" properties="off""#,
+                r#"developments="off""#,
+                r#"rental_months="off""#,
+                r#"agency_properties="off""#,
+                r#"departure_packages="off""#,
+                r#"chat="off""#,
+            ],
+        ),
+        (
+            &on,
+            [
+                r#"sign_up="open""#,
+                "terms=none",
+                r#" properties="on""#,
+                r#"developments="on""#,
+                r#"rental_months="on""#,
+                r#"departure_packages="on""#,
+                r#"chat="on""#,
+                "person_events_kept_days=all",
+            ],
+        ),
+    ] {
+        assert_eq!(logs.matches("settings in force").count(), 1, "{logs}");
+        for part in parts {
+            assert!(logs.contains(part), "{part}: {logs}");
+        }
+        assert!(!logs.contains(&secret), "{logs}");
     }
 }
 

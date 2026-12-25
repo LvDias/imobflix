@@ -597,13 +597,11 @@ mod tests {
     }
 
     #[test]
-    fn compose_opens_sign_up_only_when_the_variable_is_absent() {
-        for compose in [
-            include_str!("../../../deploy/compose.dev.yml"),
-            include_str!("../../../deploy/compose.prod.yml"),
-        ] {
-            assert!(compose.contains("SIGN_UP_OPEN: ${SIGN_UP_OPEN-true}"));
-        }
+    fn a_deploy_stops_when_nobody_said_whether_the_sign_up_is_open() {
+        let compose = include_str!("../../../deploy/compose.prod.yml");
+        assert!(compose.contains("SIGN_UP_OPEN: ${SIGN_UP_OPEN:?}"));
+        let development = include_str!("../../../deploy/compose.dev.yml");
+        assert!(development.contains("SIGN_UP_OPEN: ${SIGN_UP_OPEN-true}"));
     }
 
     #[test]

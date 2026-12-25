@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use ::properties::{Disk, DiskSpace, PhotoSpace, SpaceAlert, SpaceWarning};
 use auth::{
-    AccessTokenKeys, AuthConfig, AuthContext, AuthKeys, AuthLimits, InMemoryEmailGateway,
+    AccessTokenKeys, AuthConfig, AuthContext, AuthKeys, AuthLimits, Email, InMemoryEmailGateway,
     InMemoryWhatsAppGateway, PhoneCodeBudget, RateLimit, TermsSchedule,
 };
 use axum::Router;
@@ -12,7 +12,7 @@ use axum::body::{Body, to_bytes};
 use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode, header};
 use axum::middleware::{self, Next};
-use customers::{CustomersContext, Member, MemberDirectory, SiteFormLimits};
+use customers::{CustomersContext, DepartureSwitches, Member, MemberDirectory, SiteFormLimits};
 use finance::{FinanceContext, FinanceMembers};
 use serde_json::{Value, json};
 use shared_kernel::{

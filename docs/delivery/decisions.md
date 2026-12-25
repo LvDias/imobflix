@@ -178,7 +178,7 @@ Assumed by Maestro, Luan may revisit. The spec is `docs/product/referral-and-rev
 
 Asked by the Maestro; Luan may revisit:
 
-- **`SIGN_UP_OPEN`** closes new sign-ups with `false`. Without it, they are open. Closed, a sign-up needs an invitation opened in the same browser.
+- **`SIGN_UP_OPEN`** closes new sign-ups with `false`. Without it, they are open; from 2026-12-25 on, in production the Deploy stops without it, because a misspelled name would open them in silence. Closed, a sign-up needs an invitation opened in the same browser.
 
 Taken by the developer of the task; reversible:
 
