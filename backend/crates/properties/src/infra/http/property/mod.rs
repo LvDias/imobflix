@@ -321,7 +321,7 @@ async fn get_property(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "Someone else saved it first", body = ErrorBody),
+        (status = 409, description = "conflict: someone else saved it first. refused, with the message to show: it has a rental in force and would not be for rent any more", body = ErrorBody),
         (status = 422, description = "Invalid field; on accepts_loss, the change drops data; on purpose, the status has to change first", body = ErrorBody),
     )
 )]
@@ -354,7 +354,7 @@ async fn update_property(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission, or registered by someone else", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "Someone else saved it first", body = ErrorBody),
+        (status = 409, description = "conflict: someone else saved it first. refused, with the message to show: it has a rental in force", body = ErrorBody),
         (status = 422, description = "Without version", body = ErrorBody),
     )
 )]
@@ -386,7 +386,7 @@ async fn remove_property(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "Someone else saved it first", body = ErrorBody),
+        (status = 409, description = "conflict: someone else saved it first. refused, with the message to show: with a rental in force it is only rented or sold", body = ErrorBody),
         (status = 422, description = "The status does not fit the purpose", body = ErrorBody),
     )
 )]

@@ -107,7 +107,7 @@ pub struct AnonymizeContactBody {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "closed_on, allowed_on and as_owner come only with the code retention_period; every other 409 has the usual shape"
+    description = "closed_on, allowed_on, as_owner and of_rental come only with the code retention_period; every other 409 has the usual shape"
 )]
 pub struct AnonymizeContactErrorBody {
     error: AnonymizeContactErrorDetail,
@@ -128,6 +128,9 @@ struct AnonymizeContactErrorDetail {
     /// The deal was of a property that was theirs, who may not have been in it.
     #[schema(required = false)]
     as_owner: bool,
+    /// What holds the data is a rental that ended, and closed_on is its end.
+    #[schema(required = false)]
+    of_rental: bool,
 }
 
 impl AnonymizeContactErrorBody {
@@ -140,6 +143,7 @@ impl AnonymizeContactErrorBody {
                 closed_on,
                 allowed_on,
                 as_owner,
+                of_rental: false,
             },
         }
     }
@@ -289,8 +293,30 @@ impl From<PropertyAuthorizations> for ErasedPropertyAuthorizationsDto {
     }
 }
 
+/// Nothing about the other parties. ends_on is null without an end, and ended_on and allowed_on while it is in force.
+#[derive(Serialize, ToSchema)]
+#[allow(dead_code)]
+struct HoldingRentalDto {
+    property_id: Uuid,
+    #[schema(example = "IM-0042")]
+    code: String,
+    /// In force, with the end gone by: somebody has to say whether it was renewed, goes on or ended.
+    has_end_passed: bool,
+    #[serde(serialize_with = "iso_date::option::serialize")]
+    #[schema(value_type = Option<String>, format = Date)]
+    ends_on: Option<Date>,
+    #[serde(serialize_with = "iso_date::option::serialize")]
+    #[schema(value_type = Option<String>, format = Date)]
+    ended_on: Option<Date>,
+    #[serde(serialize_with = "iso_date::option::serialize")]
+    #[schema(value_type = Option<String>, format = Date)]
+    allowed_on: Option<Date>,
+}
+
 #[derive(Serialize, ToSchema)]
 struct AnonymizationPreviewDto {
+    /// The rentals that do not let the customer be erased today: in force, or ended less than 5 years ago.
+    rentals: Vec<HoldingRentalDto>,
     deals_with_other_people: Vec<SharedDealDto>,
     /// What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand.
     properties: Vec<OwnedPropertyDto>,
@@ -339,6 +365,8 @@ impl From<PreviewAnonymizationResponse> for AnonymizationPreviewResponse {
         });
         Self {
             data: AnonymizationPreviewDto {
+                // shortcut: always empty, until the rules of the rental read them
+                rentals: Vec::<HoldingRentalDto>::new(),
                 deals_with_other_people,
                 properties: preview.properties.into_iter().map(Into::into).collect(),
                 same_person: same_person.collect(),
