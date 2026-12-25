@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use super::{SideRequestDesk, SideRequestDetails, member_of};
 use crate::application::audit;
-use crate::application::repositories::traits::PropertyChange;
+use crate::application::repositories::traits::{NO_LONGER_OPEN, PropertyChange};
 use crate::application::usecases::property::WRITE;
 use crate::enterprise::entities::Property;
 use crate::enterprise::value_objects::{HistoryKind, SideRequestStatus};
@@ -40,6 +40,10 @@ impl AcceptSideRequestUseCase {
             .desk
             .find_open(actor, ids, |request| request.change.can_answer(who))
             .await?;
+        // Refusing and cancelling do not ask this: one about another captor would stay open for good.
+        if !request.change.is_of(before.record().listing.as_ref()) {
+            return Err(UseCaseError::Refused(NO_LONGER_OPEN.into()));
+        }
         let after = before.with_side(request.change.to)?;
         let side = |property: &Property| {
             let listing = property.record().listing.as_ref();

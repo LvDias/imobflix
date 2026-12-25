@@ -174,6 +174,37 @@ async fn the_refusal_never_says_why(pool: PgPool) {
     }
 }
 
+/// After a restore, for example: nobody accepts it, and it never keeps another one from being opened.
+#[sqlx::test(migrations = false)]
+async fn a_request_about_another_captor_is_still_refused_or_cancelled(pool: PgPool) {
+    let team = Team::new(&pool).await;
+    let (ana, bia, caio) = (&team.of_ana, &team.of_bia, &team.of_caio);
+    for side in ["agency", "captor"] {
+        let to = other_side(side);
+        for (asks, closing) in [(bia, "refuse"), (ana, "cancel")] {
+            let property = team.property(side, team.bia_id, &[]).await;
+            let uri = team.asked(asks, property, to).await;
+            let captor = "UPDATE properties.properties SET captor_member_id = $2 WHERE id = $1";
+            let captor = sqlx::query(captor).bind(property).bind(team.caio_id);
+            captor.execute(&pool).await.unwrap();
+
+            if closing == "refuse" {
+                let accept = format!("{uri}/accept");
+                let accepted = team.call(ana, "POST", &accept, Value::Null).await;
+                refused(&accepted, 409, "refused");
+            }
+            let blocked = team.ask(caio, property, to).await;
+            refused(&blocked, 409, "refused");
+            let closed = format!("{uri}/{closing}");
+            let closed = team.call(ana, "POST", &closed, Value::Null).await;
+            assert_eq!(closed.0, 200, "{side} {closing} {}", closed.1);
+            assert_eq!(team.side(property).await, side);
+            team.asked(caio, property, to).await;
+            team.check(closing).await;
+        }
+    }
+}
+
 /// Only the owners are asked about, but everybody named has to come with the broker.
 #[sqlx::test(migrations = false)]
 async fn a_tenant_of_another_origin_keeps_the_property_in_the_agency(pool: PgPool) {
