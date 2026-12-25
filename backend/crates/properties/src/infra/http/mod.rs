@@ -71,7 +71,7 @@ pub fn router(context: &PropertiesContext) -> Router {
     routes.layer(middleware::from_fn(hide_from_agencies))
 }
 
-/// Apart from the properties, because `DEVELOPMENTS_ENABLED` turns it on alone.
+/// Apart from the properties, because `DEVELOPMENTS_ENABLED` also has to be on.
 pub fn developments_router(context: &PropertiesContext) -> Router {
     let desk = development::desk(context);
     let photos = photo_desk(context);
