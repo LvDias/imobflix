@@ -177,6 +177,8 @@ pub struct SimilarIncome {
     pub amount: Amount,
     pub date: Date,
     pub description: String,
+    /// Pending: the money did not come in yet, and `date` is only the planned day.
+    pub status: EntryStatus,
     /// How many there are, with this one, the nearest.
     pub count: usize,
 }
@@ -205,6 +207,7 @@ impl SimilarIncome {
             amount: nearest.data().amount,
             date: nearest.data().date,
             description: nearest.data().description.clone(),
+            status: nearest.data().status,
             count: near.len(),
         })
     }
