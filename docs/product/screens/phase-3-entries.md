@@ -64,7 +64,7 @@ Under them, one button (`aria-expanded`) that says what is already filled: "Hoje
 | `subcategory` | "Subcategoria (opcional)" | those of the category plus those valid for all |
 | `method` | "Forma" | select: Pix, Boleto, Transferência, Cartão de débito, Dinheiro, Outro; starts on Pix. Choosing a card makes it "Cartão de crédito", as text, because the two always go together (criterion 18) |
 | `installments` | checkbox "Parcelar" + "Número de parcelas" | 2 to 120; only when creating |
-| `frequency` | "Periodicidade (opcional)" | select: Única, Mensal, Anual. Help: "Só para consulta. Não cria outros lançamentos. Para ser avisado todo mês, use Cobranças." |
+| `frequency` | "Periodicidade (opcional)" | select: Única, Mensal, Anual. Help: "Só para consulta. Não cria outros lançamentos. Para ser avisado todo mês, use Cobranças.", where "Cobranças" is the link; with something typed, it asks before discarding |
 | `note` | "Observação (opcional)" | textarea |
 
 - **Changing the type** clears the category and subcategory. If a card was chosen and the type is no longer Gasto, it goes back to "Sem conta". Both changes are announced.

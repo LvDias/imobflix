@@ -1,7 +1,5 @@
 "use client"
 
-"use client"
-
 import * as React from "react"
 import { cn } from "cn"
 import { CircleIcon } from "lucide-react"
