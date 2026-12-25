@@ -16,10 +16,10 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
 
 | Error | Text, on the field |
 |---|---|
-| Wrong type | "Este arquivo não é um extrato OFX ou CSV." |
+| Wrong type | "Este arquivo não é um extrato OFX ou CSV. PDF e print não servem: no site ou no aplicativo do banco, procure exportar o extrato em OFX." † |
 | Too large | "O arquivo passa de 5 MB. Baixe um período menor." |
 | Too many lines | "O arquivo tem mais de 5.000 linhas. Baixe um período menor." |
-| Empty | "O arquivo não tem lançamentos." |
+| Empty | "Este arquivo não tem lançamentos. Baixe o extrato de novo, com um período em que houve movimento." † |
 | Unreadable | "Não conseguimos ler este arquivo. Baixe de novo no banco ou tente o outro formato." |
 
 **No bank account:** "Cadastre uma conta bancária para importar." and a link to Ajustes; the form is not rendered.

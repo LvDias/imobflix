@@ -62,7 +62,9 @@ pub fn too_large() -> UseCaseError {
 }
 
 pub fn without_lines() -> UseCaseError {
-    refused("O arquivo não tem lançamentos.")
+    refused(
+        "Este arquivo não tem lançamentos. Baixe o extrato de novo, com um período em que houve movimento.",
+    )
 }
 
 pub fn too_many_lines() -> UseCaseError {
@@ -70,7 +72,9 @@ pub fn too_many_lines() -> UseCaseError {
 }
 
 pub fn wrong_type() -> UseCaseError {
-    refused("Este arquivo não é um extrato OFX ou CSV.")
+    refused(
+        "Este arquivo não é um extrato OFX ou CSV. PDF e print não servem: no site ou no aplicativo do banco, procure exportar o extrato em OFX.",
+    )
 }
 
 pub fn unreadable() -> UseCaseError {

@@ -322,11 +322,17 @@ async fn a_file_that_cannot_be_read_is_an_error_on_the_file(pool: PgPool) {
             vec![b'a'; MAX_BYTES + 1],
             "O arquivo passa de 5 MB. Baixe um período menor.",
         ),
-        (vec![], "O arquivo não tem lançamentos."),
-        (b"<OFX></OFX>".to_vec(), "O arquivo não tem lançamentos."),
+        (
+            vec![],
+            "Este arquivo não tem lançamentos. Baixe o extrato de novo, com um período em que houve movimento.",
+        ),
+        (
+            b"<OFX></OFX>".to_vec(),
+            "Este arquivo não tem lançamentos. Baixe o extrato de novo, com um período em que houve movimento.",
+        ),
         (
             b"%PDF-1.7".to_vec(),
-            "Este arquivo não é um extrato OFX ou CSV.",
+            "Este arquivo não é um extrato OFX ou CSV. PDF e print não servem: no site ou no aplicativo do banco, procure exportar o extrato em OFX.",
         ),
         (
             external.into(),

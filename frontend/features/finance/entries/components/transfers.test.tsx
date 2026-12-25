@@ -237,10 +237,10 @@ describe("saved transfer", () => {
 
   it("with one description, shows its refusal in the field", async () => {
     await openSaved({ id: "t", version: "v1", sender: sender(), receiver: receiver() });
-    scene.refusal = { status: 422, code: "validation", message: "Este texto tem caracteres que não são aceitos.", field: "description" };
+    scene.refusal = { status: 422, code: "validation", message: "Este texto trouxe um caractere invisível, comum ao copiar e colar. Apague e digite de novo.", field: "description" };
     await type("Descrição", "Outra");
     await press("Salvar");
-    await screen.findByText("Este texto tem caracteres que não são aceitos.");
+    await screen.findByText("Este texto trouxe um caractere invisível, comum ao copiar e colar. Apague e digite de novo.");
     expect(screen.getByLabelText("Descrição")).toBeInvalid();
   });
 
@@ -250,11 +250,11 @@ describe("saved transfer", () => {
     expect(screen.getByLabelText("Descrição em Pessoal Exemplo")).toHaveValue("Entrada");
     expect(screen.getByLabelText("Data")).toHaveValue("2026-12-12");
     expect(screen.getByText(/Ao salvar, todos ficam com a data e a situação daqui/)).toBeInTheDocument();
-    scene.refusal = { status: 422, code: "validation", message: "Este texto tem caracteres que não são aceitos.", field: "description" };
+    scene.refusal = { status: 422, code: "validation", message: "Este texto trouxe um caractere invisível, comum ao copiar e colar. Apague e digite de novo.", field: "description" };
     await press("Salvar");
     expect(
       await screen.findByText(
-        "Confira a descrição em Imobiliária Exemplo e em Pessoal Exemplo: Este texto tem caracteres que não são aceitos.",
+        "Confira a descrição em Imobiliária Exemplo e em Pessoal Exemplo: Este texto trouxe um caractere invisível, comum ao copiar e colar. Apague e digite de novo.",
       ),
     ).toBeInTheDocument();
   });

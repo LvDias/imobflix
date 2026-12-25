@@ -88,7 +88,7 @@ fn external_entities_and_nested_expansion_are_refused() {
 
 #[test]
 fn what_is_not_a_statement_is_refused_on_the_file() {
-    let wrong = "Este arquivo não é um extrato OFX ou CSV.";
+    let wrong = "Este arquivo não é um extrato OFX ou CSV. PDF e print não servem: no site ou no aplicativo do banco, procure exportar o extrato em OFX.";
     let utf_16: Vec<u8> = "Data;Valor\n1;2\n"
         .encode_utf16()
         .flat_map(u16::to_le_bytes)
@@ -104,7 +104,10 @@ fn what_is_not_a_statement_is_refused_on_the_file() {
         assert_eq!(refusal(bytes), wrong);
     }
     for bytes in [b"".as_slice(), b" \r\n", "\u{feff}".as_bytes()] {
-        assert_eq!(refusal(bytes), "O arquivo não tem lançamentos.");
+        assert_eq!(
+            refusal(bytes),
+            "Este arquivo não tem lançamentos. Baixe o extrato de novo, com um período em que houve movimento."
+        );
     }
     let one = transaction("20261222", "1", "A", "x");
     let complete = ofx(&one);
@@ -168,7 +171,7 @@ fn size_and_number_of_lines_have_a_limit() {
 fn a_value_has_a_limit_wherever_it_is() {
     let unreadable =
         "Não conseguimos ler este arquivo. Baixe de novo no banco ou tente o outro formato.";
-    let wrong = "Este arquivo não é um extrato OFX ou CSV.";
+    let wrong = "Este arquivo não é um extrato OFX ou CSV. PDF e print não servem: no site ou no aplicativo do banco, procure exportar o extrato em OFX.";
     let fits = "a ".repeat(VALUE_MAX / 2);
     let long = fits.clone() + "a";
     for (date, amount, id, memo) in [

@@ -304,7 +304,7 @@ impl From<sqlx::Error> for UseCaseError {
         {
             return UseCaseError::Validation {
                 field: None,
-                message: "Este texto tem caracteres inválidos.".into(),
+                message: "Este texto trouxe um caractere invisível, comum ao copiar e colar. Apague e digite de novo.".into(),
             };
         }
         if code.as_ref().is_some_and(|code| code == LOCK_NOT_AVAILABLE) {
