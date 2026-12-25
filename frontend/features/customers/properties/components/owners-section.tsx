@@ -165,6 +165,7 @@ function OwnerList({
         {({ start, ...props }) => (
           <NewOwnerForm
             {...props}
+            property={property}
             ownerIds={start.owners.map(personId)}
             registered={registered}
             onRegistered={setRegistered}

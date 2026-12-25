@@ -15,8 +15,8 @@ const wholeFee = 1_000_000;
 const feeStep = 100;
 
 // Who is being registered in a list. What was typed stays while the person searches or closes the group.
-export type PersonDraft = { isOpen: boolean; name: string; whatsapp: string };
-const noDraft: PersonDraft = { isOpen: false, name: "", whatsapp: "" };
+export type PersonDraft = { isOpen: boolean; name: string; whatsapp: string; ownership: "me" | "agency" | "" };
+export const noDraft: PersonDraft = { isOpen: false, name: "", whatsapp: "", ownership: "" };
 
 export type RentalValues = {
   kind: RentalTerms["kind"] | "";

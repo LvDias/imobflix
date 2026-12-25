@@ -38,7 +38,7 @@ export function useRegistryNumber({ id, version }: Property) {
   });
 }
 
-export const registerOwner = (body: Pick<Schemas["RegisterContactBody"], "name" | "whatsapp" | "source">) =>
+export const registerOwner = (body: Pick<Schemas["RegisterContactBody"], "name" | "whatsapp" | "source" | "ownership">) =>
   answer(api.POST("/api/contacts", { body }));
 
 export const findRegistryNumber = (id: string, registry_number: string) =>
