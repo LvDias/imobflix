@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { act } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { ApiError } from "@/lib/api/client";
@@ -46,6 +47,22 @@ it("forgets what the pages left behind read of properties with a permission or t
   const moved = open();
   await moved.change({ role: "assistant" });
   expect(moved.left()).toEqual([contact]);
+});
+
+it("forgets it when the account is gone, with the pages that were still showing it", async () => {
+  const queryKey = ["properties", "record", "imovel"];
+  function Page() {
+    return useQuery({ queryKey, queryFn: () => "read before", staleTime: Infinity }).data;
+  }
+  const { client, rerender } = renderSignedIn(<><PropertiesWatch /><Page /></>, broker);
+  for (const key of [["customers", "property-owners", "imovel", 1], contact]) client.setQueryData(key, "read before");
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(client.getQueryData(queryKey)).toBe("read before");
+  rerender(<></>);
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(client.getQueryData(queryKey)).toBeUndefined();
+  expect(client.getQueryData(["customers", "property-owners", "imovel", 1])).toBeUndefined();
+  expect(client.getQueryData(contact)).toBe("read before");
 });
 
 it("keeps it with the same access, or with more", async () => {

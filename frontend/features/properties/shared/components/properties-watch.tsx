@@ -12,6 +12,9 @@ export function PropertiesWatch() {
   const known = useRef(workspace);
 
   useEffect(() => forgetForbidden(queryClient), [queryClient]);
+  // It leaves with every page when the account is gone, and could not compare the access if the account came back. After
+  // the pages stop listening, which happens only when all of them left.
+  useEffect(() => () => void setTimeout(() => dropPropertiesLeftBehind(queryClient)), [queryClient]);
   useEffect(() => {
     const before = known.current;
     if (!workspace) return;
