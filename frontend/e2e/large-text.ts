@@ -101,9 +101,12 @@ function findLost(width: number) {
   // What stays in place over the page covers it on purpose, and scrolling uncovers it.
   const layerOf = (element: Element) =>
     ancestors(element).find((each) => ["fixed", "sticky"].includes(getComputedStyle(each).position)) ?? root;
+  // What is scrolled out of its region is cut there, and is not over what stays around the region, as the button that closes a sheet.
+  const scrollerOf = (element: Element) =>
+    ancestors(element).slice(1).find((each) => root.contains(each) && ["auto", "scroll"].includes(getComputedStyle(each).overflowY));
   const controls = [...root.querySelectorAll(controlSelector)]
     .filter((control) => isShown(control) && !control.closest("[aria-hidden=true]"))
-    .map((control) => ({ control, layer: layerOf(control), box: control.getBoundingClientRect() }))
+    .map((control) => ({ control, layer: layerOf(control), scroller: scrollerOf(control), box: control.getBoundingClientRect() }))
     .filter(({ box }) => box.width > 1 && box.height > 1);
   // A button inside a field, as the one that shows the password, covers only the padding kept for it, and never what is typed.
   const covered = (one: (typeof controls)[number], other: DOMRect) => {
@@ -118,7 +121,10 @@ function findLost(width: number) {
       if (one.layer !== other.layer || one.control.contains(other.control)) continue;
       const [first, second] = [covered(one, other.box), covered(other, one.box)];
       const across = Math.min(first.right, second.right) - Math.max(first.left, second.left);
-      const down = Math.min(first.bottom, second.bottom) - Math.max(first.top, second.top);
+      const regions = one.scroller === other.scroller ? [] : [one.scroller, other.scroller].flatMap((each) => each?.getBoundingClientRect() ?? []);
+      const down =
+        Math.min(first.bottom, second.bottom, ...regions.map(({ bottom }) => bottom)) -
+        Math.max(first.top, second.top, ...regions.map(({ top }) => top));
       if (across > slack && down > slack) lost.push(`one over the other: ${nameOf(one.control)} and ${nameOf(other.control)}`);
     }
   });
