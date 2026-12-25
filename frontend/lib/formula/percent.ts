@@ -109,10 +109,10 @@ function refuseComparison(percent: Node, other: Node, of: KindOf, names: Map<str
   const criterion = other.type === "text" ? /^(?:<=|>=|<>|<|>|=)?\s*-?(\d{1,20}(?:,\d{1,10})?)$/.exec(other.value.trim())?.[1] : undefined;
   const number = criterion ? decimal(criterion, ",") : numberOf(other);
   if (!number || !isAbove(number, 1)) return;
-  const message = `Para comparar com ${digitsOf(number)}%, escreva ${digitsOf(number)}%.`;
-  if (of(percent) === "percent") throw new FormulaError(message);
+  const typed = digitsOf(number);
+  if (of(percent) === "percent") throw new FormulaError(`Para comparar com ${typed}%, escreva ${typed}%.`);
   // It may be right: the income can be more than twice the expenses.
-  if (of(percent) === "ratio") notes.add(message);
+  if (of(percent) === "ratio") notes.add(`Se ${typed} é uma porcentagem, escreva ${typed}%.`);
 }
 
 /** Says how to write it, with the names and the numbers of the person. What may be right goes to `notes`. */

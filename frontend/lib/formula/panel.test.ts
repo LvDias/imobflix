@@ -250,9 +250,10 @@ describe("what the person reads when it is wrong", () => {
     ])("still calculates %s", (text, expected) => expect(units(one(text, "number", cards))).toBe(expected));
 
     it.each([
-      ["=SE(({r}-{d})/{r}>30;1;0)", ["Para comparar com 30%, escreva 30%."]],
-      ["=SE(30<ARRED({d}/{r};2);1;0)", ["Para comparar com 30%, escreva 30%."]],
-      ["=SE({r}/{d}-1>=2;1;0)", ["Para comparar com 2%, escreva 2%."]],
+      ["=SE(({r}-{d})/{r}>30;1;0)", ["Se 30 é uma porcentagem, escreva 30%."]],
+      ["=SE(30<ARRED({d}/{r};2);1;0)", ["Se 30 é uma porcentagem, escreva 30%."]],
+      ["=SE({r}/{d}-1>=2;1;0)", ["Se 2 é uma porcentagem, escreva 2%."]],
+      ["=SE({r}/{d}>1,5;1;0)", ["Se 1,5 é uma porcentagem, escreva 1,5%."]],
       ["=SE({d}/{r}>30%;1;0)", []],
       ["=SE({d}/{r}>1;1;0)", []],
       ["=SE({d}/{r}*100>30;1;0)", []],
