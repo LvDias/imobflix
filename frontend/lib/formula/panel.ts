@@ -324,7 +324,7 @@ export function calculate(cards: Card[]): Map<string, Result> {
         return node.value;
       case "reference": {
         if (node.column && columnOf(node))
-          throw new FormulaError(`"${names.get(node.id)}" tem várias linhas nessa coluna. Use SOMA ou outra função.`);
+          throw new FormulaError(`"${names.get(node.id)}" tem várias linhas. Use SOMA ou outra função.`);
         const card = byId.get(node.id)!;
         if ("formula" in card) return calculated(node.id).value!;
         const { unit, value } = card.source as Single;
