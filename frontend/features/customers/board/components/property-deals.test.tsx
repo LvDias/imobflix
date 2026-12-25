@@ -174,3 +174,18 @@ it("creates a deal of a property of the agency, without asking for the owners th
   await waitFor(() => expect(created).toEqual([expect.objectContaining({ contact_id: "bia", property_id: flat.id })]));
   expect(asked).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["a colleague", false, "caio", true],
+  ["the captor", true, "caio", false],
+  ["an admin as the captor", false, null, false],
+])("before creating a deal, tells %s who will follow it", async (_, is_captor, following_captor_id, said) => {
+  const listing = { sees_everything: is_captor, is_captor, captor: { name: "Caio Captador" }, following_captor_id };
+  open({ listing }, true, "agency");
+  const region = await screen.findByRole("region", { name: "Negócios" });
+  await userEvent.click(await within(region).findByRole("button", { name: "Criar negócio" }));
+  const dialog = await screen.findByRole("dialog", { name: "Novo negócio" });
+  expect(dialog).toHaveTextContent(flat.title);
+  if (said) expect(dialog).toHaveTextContent("Caio Captador vai acompanhar este negócio: vê a etapa, a data,");
+  else expect(dialog).not.toHaveTextContent("vai acompanhar");
+});

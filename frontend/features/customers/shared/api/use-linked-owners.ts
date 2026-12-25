@@ -23,7 +23,10 @@ export const whyNobodyEnters = (owners: Owner[]) =>
     : "Peça ao titular ou a um administrador para incluir.";
 
 // In an agency who reads only what the team reads has no owners to ask for.
-export type SeenProperty = { listing?: { sees_everything: boolean } | null };
+type Listing = components["schemas"]["PropertyListingDto"];
+export type SeenProperty = {
+  listing?: (Pick<Listing, "sees_everything"> & Partial<Pick<Listing, "captor" | "following_captor_id" | "is_captor">>) | null;
+};
 export const seesOwners = ({ listing }: SeenProperty) => listing?.sees_everything ?? true;
 
 // Also the ones removed from Clientes, who cannot enter a deal but do own the property.

@@ -1,8 +1,9 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { toast } from "sonner";
+import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
 import { drawFramesEarly, renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
@@ -374,4 +375,90 @@ it("says when a list fails, each one on its own", async () => {
   renderSignedIn(<FunnelPage />, everything);
   expect(await screen.findByText("Visita")).toBeInTheDocument();
   expect(await section("Etiquetas").findByText("Não foi possível carregar.")).toBeInTheDocument();
+});
+
+describe("what the captor of a property sees", () => {
+  const simple = { novo: "received", contato: "in_contact", visita: "visit", papeis: "documentation", fechado: "closed", perdido: "not_advanced" } as const;
+  let sent: unknown[];
+  const row = (name: string) => screen.getByText(name, { selector: "li p:first-child" }).closest("li");
+  const show = (properties = true, permissions = everything) =>
+    renderSignedIn(<><FunnelPage /><Toaster /></>, permissions, "agency", properties);
+  const openVisita = async () => {
+    await userEvent.click(await button("Alterar etapa do captador em Visita"));
+    return within(await screen.findByRole("dialog", { name: "Etapa para o captador" }));
+  };
+
+  beforeEach(() => {
+    sent = [];
+    stages = stages.map((one) => ({ ...one, simple_stage: simple[one.id as keyof typeof simple] }));
+    server.use(
+      http.patch("*/api/stages/:id", async ({ params, request }) => {
+        const body = (await request.json()) as Partial<Schemas["StageDto"]>;
+        sent.push(body);
+        stages = stages.map((one) => (one.id === params.id ? { ...one, ...body } : one));
+        return HttpResponse.json({ data: stages.find(({ id }) => id === params.id) });
+      }),
+    );
+  });
+
+  it("is under each stage, fixed in the fixed ones", async () => {
+    show();
+    expect(await screen.findByText(/^O captador de um imóvel vê só estas etapas, .* a inicial do sobrenome\.$/)).toBeInTheDocument();
+    expect(row("Novo")).toHaveTextContent("Para o captador: Recebida");
+    expect(row("Papelada")).toHaveTextContent("Para o captador: Documentação");
+    expect(row("Fechado")).toHaveTextContent("Para o captador: Fechado");
+    expect(row("Perdido")).toHaveTextContent("Para o captador: Não avançou");
+    expect(screen.queryByRole("button", { name: /^Alterar etapa do captador em (Novo|Fechado|Perdido)$/ })).toBeNull();
+  });
+
+  it("is changed without changing the name, and gives the focus back", async () => {
+    show();
+    const sheet = await openVisita();
+    expect(sheet.getAllByRole("radio").map((radio) => radio.getAttribute("value"))).toEqual(["in_contact", "visit", "proposal", "documentation"]);
+    expect(sheet.getByRole("radio", { name: "Visita" })).toBeChecked();
+    await userEvent.click(sheet.getByRole("radio", { name: "Proposta" }));
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("Etapa para o captador alterada.")).toBeInTheDocument();
+    expect(sent).toEqual([{ simple_stage: "proposal" }]);
+    expect(row("Visita")).toHaveTextContent("Para o captador: Proposta");
+    await waitFor(async () => expect(await button("Alterar etapa do captador em Visita")).toHaveFocus());
+  });
+
+  it("keeps the choice after a failure, and closes when the stage is gone", async () => {
+    show();
+    const sheet = await openVisita();
+    server.use(http.patch("*/api/stages/:id", () => refuse(500, "internal", "x")));
+    await userEvent.click(sheet.getByRole("radio", { name: "Proposta" }));
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    expect(await sheet.findByRole("alert")).toBeInTheDocument();
+    expect(sheet.getByRole("radio", { name: "Proposta" })).toBeChecked();
+    server.use(http.patch("*/api/stages/:id", () => refuse(404, "not_found", "x")));
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("Esta etapa já foi removida.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("is said of a new stage", async () => {
+    server.use(
+      http.post("*/api/stages", () => {
+        const data = { ...stage("nova", "Vistoria"), simple_stage: "documentation" as const };
+        stages = stages.toSpliced(-2, 0, data);
+        return HttpResponse.json({ data }, { status: 201 });
+      }),
+    );
+    show();
+    await userEvent.type(await screen.findByLabelText("Nova etapa"), "Vistoria");
+    await userEvent.click(await button("Adicionar etapa"));
+    expect(await screen.findByText("Vistoria, posição 5 de 7. Para o captador: Documentação.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["while Imóveis is off", false, everything, 0],
+    ["to who only reads, without the button", true, ["customer:read"], 6],
+  ])("shows %s", async (_, properties, permissions, lines) => {
+    show(properties, permissions);
+    await screen.findByText("Papelada");
+    expect(screen.queryAllByText(/^Para o captador:/)).toHaveLength(lines);
+    expect(screen.queryByRole("button", { name: /captador/ })).toBeNull();
+  });
 });

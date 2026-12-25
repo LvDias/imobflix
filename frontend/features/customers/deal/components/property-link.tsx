@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useAfterRedraw, useRemovalLanding } from "@/components/shared/focus-next";
 import { askCaptorOfOwner, seesOwners, useLinkedOwners } from "@/features/customers/shared/api/use-linked-owners";
 import { reais } from "@/features/customers/shared/components/history-text";
+import { CaptorWillFollow, FollowedNote } from "@/features/customers/shared/components/captor-follows";
 import type { FoundProperty, PropertySlots } from "@/features/customers/shared/components/property-slots";
 import { OwnerChoice } from "@/features/customers/shared/components/owner-choice";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
@@ -34,12 +35,24 @@ export function PropertyLink({
   if (!isLinked && (closed_on || deal.linked_development)) return null;
   return (
     <div className="space-y-3 text-sm">
-      {isUnavailable && <p>O imóvel ligado não está mais disponível para você. Os dados do negócio continuam.</p>}
+      {isUnavailable && (
+        <>
+          <p>O imóvel ligado não está mais disponível para você. Os dados do negócio continuam.</p>
+          {/* Always the same, without a name: it would tell who the captor of a hidden property is. */}
+          <FollowedNote>
+            Enquanto o link existir, quem capta o imóvel pode acompanhar a etapa deste negócio.
+          </FollowedNote>
+        </>
+      )}
       {linked && (
         <div className="space-y-1">
           <h3 className="font-semibold">Imóvel cadastrado</h3>
           {linked.is_removed ? <p>O imóvel ligado foi removido.</p> : <Linked id={linked.id} code={linked.code} />}
           {!closed_on && !linked.is_removed && linked.lacks_owner_in_deal === null && <p>{askCaptorOfOwner}</p>}
+          {/* "Pode": the name still comes when the captor reads nothing any more, long after the deal ended. */}
+          {linked.captor_follows && (
+            <FollowedNote>{linked.captor_follows} pode acompanhar a etapa deste negócio.</FollowedNote>
+          )}
         </div>
       )}
       {!closed_on && (
@@ -232,6 +245,7 @@ function PropertyChanges({ deal, property }: { deal: Deal; property: FoundProper
           {name} continua como vendedor neste negócio. Se não for mais, tire em Participantes.
         </p>
       ))}
+      <CaptorWillFollow property={property} assignees={deal.assignees} />
     </WhatChanges>
   );
 }

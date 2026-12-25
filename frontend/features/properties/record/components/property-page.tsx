@@ -37,6 +37,7 @@ import { RepeatedNotice } from "./repeated-notice";
 import { useForgetRefused } from "../api/use-forget-refused";
 import type { DealSlots } from "./deal-slots";
 import { FeaturesSection } from "./features-section";
+import { FollowedDealsSection } from "./followed-deals-section";
 import { HistorySection } from "./history-section";
 import { ListingSection, type CaptorSlot } from "./listing-section";
 import { LocationSection } from "./location-section";
@@ -63,6 +64,7 @@ const sections = {
   notes: { id: "anotacoes", title: "Anotações internas" },
   history: { id: "historico", title: "Histórico" },
   deals: { id: "negocios", title: "Negócios" },
+  followed: { id: "negocios-de-outras-pessoas", title: "Negócios de outras pessoas" },
   removal: { id: "remover", title: "Remover imóvel" },
 };
 type SectionName = keyof typeof sections;
@@ -306,6 +308,8 @@ function Sections({
   const canEdit = useCanEditProperty(property);
   const permissions = useCurrentUser().data?.workspace?.permissions ?? [];
   const { anonymized_at, can_manage, id, listing } = property;
+  // No id: the captor already sees every deal of the account.
+  const followsDeals = Boolean(listing?.is_captor && listing.following_captor_id);
   const [solutions, setSolutions] = useState<Record<string, (() => void) | null>>({});
   const onMissing = useCallback<OnMissing>((section, solve) => {
     setSolutions((before) => ({ ...before, [section]: solve }));
@@ -354,6 +358,7 @@ function Sections({
     ...(hasMissing ? [sections.missing] : []),
     ...(listing ? [sections.listing] : []),
     ...side,
+    ...(followsDeals ? [sections.followed] : []),
     ...rows.flatMap(({ name, following }) => [sections[name], ...following.filter(isAllowed)]),
   ];
   const draw = ({ Content, id, title }: ExtraSection) => (
@@ -382,6 +387,7 @@ function Sections({
               />
             )}
             {side.map(draw)}
+            {followsDeals && <FollowedDealsSection {...sections.followed} propertyId={id} />}
           </div>
         )}
         <div className={mainClass}>

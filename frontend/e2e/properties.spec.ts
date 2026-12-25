@@ -646,6 +646,46 @@ for (const width of [320, 1280]) {
   }
 }
 
+for (const width of [320, 360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`the captor follows the deals of others, in the record and on Início, at ${width}px ${colorScheme}`, async ({ page }) => {
+      await serve(page);
+      const workspace = { ...owner.workspace, id: owner.workspace!.id, permissions: ["customer:read", "property:read", "property:write"], role: "broker" };
+      const workspaces = [{ id: workspace.id, name: "Imobiliária Exemplo", kind: "agency", role: "broker" }];
+      await page.route("**/api/me", (route) =>
+        route.fulfill({ json: { data: { ...owner, properties_enabled: true, workspaces, workspace } } }),
+      );
+      const captor = { name: "Ana Exemplo" };
+      const listing = { belongs_to: "agency", captor, following_captor_id: id(9), is_captor: true, sees_everything: true, can_edit: true, can_change_captor: false };
+      const deals = [
+        { stage: "documentation", since: "2026-12-23T15:00:00Z", customer_name: "Nomepróprioinventadobastantecomprido I." },
+        { stage: "closed", since: "2026-12-20T15:00:00Z", customer_name: "Rui T." },
+        { stage: "not_advanced", since: null, customer_name: null },
+      ];
+      await page.route(new RegExp(`/api/properties/${id(1)}(/overview)?$`), (route) =>
+        route.fulfill({ json: { data: { ...record, listing } } }),
+      );
+      await page.route(new RegExp(`/api/properties/${id(1)}/followed-deals`), (route) =>
+        route.fulfill({ json: { data: deals, meta: { page: 1, per_page: 20, total: 3 } } }),
+      );
+      await page.route("**/api/followed-deals", (route) =>
+        route.fulfill({ json: { data: deals.map((deal) => ({ ...deal, property_id: id(1), code: record.code, title: record.title })) } }),
+      );
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await open(page, "/", width);
+      const block = page.getByRole("region", { name: "Seus imóveis em negociação" });
+      await expect(block.getByRole("listitem")).toHaveCount(3);
+      await expectAccessible(page, width);
+      await block.getByRole("link").first().click();
+      const section = page.getByRole("region", { name: "Negócios de outras pessoas" });
+      await expect(section.getByRole("listitem")).toHaveCount(3);
+      await expect(section.getByRole("listitem").nth(1)).toContainText("em 20/12/2026");
+      await expect(section.getByRole("link")).toHaveCount(0);
+      await expectAccessible(page, width);
+    });
+  }
+}
+
 test("the pages kept hidden behind a record never take its focus", async ({ page }) => {
   await serve(page);
   await page.route(new RegExp(`/api/properties/${id(2)}$`), (route) =>

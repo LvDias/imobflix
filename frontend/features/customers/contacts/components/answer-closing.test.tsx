@@ -112,7 +112,7 @@ it.each([
   ["two deals", ["a", "b"], "2 negócios foram fechados depois do pedido, e o cliente participou deles ou era proprietário dos imóveis."],
 ])("says that the customer may be only the owner of the property, with %s", async (_, ids, text) => {
   rows = [{ ...waiting, ...over, closings: ids.map((id) => closing(id)) }];
-  open(["property:read"], true);
+  open(["customer:read", "property:read"], true);
   expect(await screen.findByText((content) => content.startsWith(text))).toHaveTextContent(
     "A conta guarda os dados por causa disso?",
   );
