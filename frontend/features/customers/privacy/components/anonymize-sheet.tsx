@@ -167,15 +167,19 @@ function Anonymization({ contact, list = customers, onExport, onAsk, busyRef, is
 
 type HoldingRental = AnonymizationPreview["rentals"][number];
 
-function holdingText({ allowed_on, code, ended_on, ends_on, has_end_passed }: HoldingRental) {
+// Without the area there is no rental to open: it says only what holds the person.
+function holdingText({ allowed_on, code, ended_on, ends_on, has_end_passed }: HoldingRental, canRead: boolean) {
   if (ended_on) {
     const kept = allowed_on ? ` Os dados que provam o contrato ficam guardados até ${formatDay(allowed_on)}.` : "";
     return `Esta pessoa estava na locação do imóvel ${code}, encerrada em ${formatDay(ended_on)}.${kept}`;
   }
   if (has_end_passed && ends_on) {
-    return `O prazo da locação do imóvel ${code} terminou em ${formatDay(ends_on)}. Diga antes se ela foi renovada, segue sem prazo ou acabou.`;
+    const term = `O prazo da locação do imóvel ${code} terminou em ${formatDay(ends_on)}`;
+    return canRead
+      ? `${term}. Diga antes se ela foi renovada, segue sem prazo ou acabou.`
+      : `${term}, e não há registro de que ela acabou.`;
   }
-  return `Esta pessoa está na locação em vigor do imóvel ${code}. Encerre a locação antes.`;
+  return `Esta pessoa está na locação em vigor do imóvel ${code}.${canRead ? " Encerre a locação antes." : ""}`;
 }
 
 // Never the other parties of the rental.
@@ -205,7 +209,7 @@ function HoldingRentals({
       <ul className="space-y-4 empty:hidden">
         {rentals.map((rental) => (
           <li key={`${rental.property_id} ${rental.ended_on}`} className="space-y-1">
-            <p>{holdingText(rental)}</p>
+            <p>{holdingText(rental, canRead)}</p>
             {canRead && !rental.ended_on && !rental.is_property_removed && (
               <Link
                 href={`/imoveis/${rental.property_id}`}

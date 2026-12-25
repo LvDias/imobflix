@@ -111,7 +111,7 @@ async function rent(by: BrowserContext, property: string, landlord: Customer, te
 }
 
 const end = (by: BrowserContext, property: string, { id, version }: Rental, ended_on: string) =>
-  send(by, "POST", `/properties/${property}/rentals/${id}/end`, { ended_on, reason: "Motivo inventado", version });
+  send(by, "POST", `/properties/${property}/rentals/${id}/ending`, { ended_on, reason: "Motivo inventado", version } satisfies Schemas["EndPropertyRentalBody"]);
 
 async function leave(broker: BrowserContext, current_password: string) {
   const { version } = await get<Schemas["DeparturePreviewDto"]>(broker, "/departure-preview");
@@ -358,7 +358,7 @@ test("who asked to be erased does not arrive with the properties, and who was er
     await page.goto(`/configuracoes/seguranca/saidas/${departure}`);
     await button(page, /^Apagar dados: .* Nara/).click();
     const sheet = page.getByRole("dialog");
-    await expect(sheet).toContainText("Se esta pessoa é a única proprietária de um imóvel que ainda espera por você");
+    await expect(sheet).toContainText("Se esta pessoa é a única proprietária de um imóvel que ainda não chegou à sua conta");
     await sheet.getByLabel("Senha atual", { exact: true }).fill(broker.password);
     await sheet.getByRole("button", { name: "Apagar dados" }).click();
     await expect(page.getByText("Dados apagados.")).toBeVisible();
@@ -367,9 +367,9 @@ test("who asked to be erased does not arrive with the properties, and who was er
   });
 
   await test.step("one of two owners leaves alone, and a rental that ended this month keeps the other for 5 years", async () => {
-    expect(await answerTo(olga, done)).toEqual({ kept_until: null });
+    expect(await answerTo(olga, done)).toEqual({ kept_until: null, waits_for_rental: false });
     const until = `${Number(thisMonth.slice(0, 4)) + 5}${thisMonth.slice(4)}`;
-    expect(await answerTo(lia, done)).toEqual({ kept_until: until });
+    expect(await answerTo(lia, done)).toEqual({ kept_until: until, waits_for_rental: false });
     const read = (await requests()).find(({ id }) => id === asked.get("Lia"));
     expect(read).toMatchObject({ answer: "done", kept_until: until });
     expect(copies()).toMatchObject({ [ofBoth]: "waiting", [ofLia]: "waiting" });

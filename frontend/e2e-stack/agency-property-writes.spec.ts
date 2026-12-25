@@ -237,6 +237,7 @@ test("the captor is told once which parts of their own property the owner of the
       left_deal: false,
       occurred_at: expect.any(String),
       is_seen: false,
+      waits_in_departures: false,
       about: null,
       property: {
         property_id: own.id,

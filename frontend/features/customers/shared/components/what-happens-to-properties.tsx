@@ -165,6 +165,7 @@ const rentalFileKinds = { contract: "Contrato", inspection: "Vistoria" };
 
 // Of rentals that ended more than 5 years ago. The name of the file never comes: it may have the one of another party.
 function RentalFiles({ id, preview: { erased_rental_files: files } }: { id: string; preview: Preview }) {
+  const { canRead } = usePropertyAccess();
   if (files.length === 0) return null;
   return (
     <section aria-labelledby={`${id}-title`} className="space-y-2">
@@ -173,7 +174,9 @@ function RentalFiles({ id, preview: { erased_rental_files: files } }: { id: stri
       </h3>
       <div id={id} className="space-y-2">
         <p id={`${id}-erased`}>
-          Estes arquivos são apagados, também para as outras pessoas da locação. Guarde uma cópia antes, se precisar:
+          {canRead
+            ? "Estes arquivos são apagados, também para as outras pessoas da locação. Guarde uma cópia antes, se precisar:"
+            : "Estes arquivos serão apagados, sem volta:"}
         </p>
         <ul aria-labelledby={`${id}-erased`} className="list-disc space-y-2 pl-5">
           {files.map((file) => (
