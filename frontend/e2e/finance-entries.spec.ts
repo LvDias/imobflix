@@ -285,6 +285,7 @@ for (const isLarge of [false, true]) {
     // A finger on it stops its clock: it would be there for as long as the person needs the button.
     await notice.hover();
     await settled(page);
+    await expect(notice).toHaveCSS("font-size", isLarge ? "26px" : "13px");
     const [box, add] = [(await notice.boundingBox())!, (await button(page, "Novo lançamento").boundingBox())!];
     expect(box.y + box.height).toBeLessThanOrEqual(add.y);
   });

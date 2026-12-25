@@ -765,6 +765,34 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     });
   }
 
+  test("the tallest notice stays on the screen: its text scrolls, with the buttons in sight", async ({ page }) => {
+    await serve(page, { receiver: "landlord", month: { landlords: [], actions: ["receipt"] } });
+    await open(page, address, 320);
+    for (const [action, submit] of [["Registrar pagamento", "Salvar pagamento"], ["Registrar taxa", "Salvar taxa"]] as const) {
+      await month(page).getByRole("button", { name: new RegExp(`^${action}`) }).press("Enter");
+      await page.getByRole("dialog").getByRole("button", { name: submit }).press("Enter");
+      await expect(page.getByRole("dialog")).toBeHidden();
+    }
+    const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Taxa registrada." });
+    const close = notice.getByRole("button", { name: "Fechar" });
+    await expect(close).toHaveCSS("font-size", "24px");
+    // The longest texts of the site, of a request to erase that was refused after the person left the page.
+    await notice.evaluate((element) => {
+      element.querySelector("[data-title]")!.textContent = "Nada foi pedido: uma locação encerrada guarda estes dados.";
+      element.querySelector("[data-description]")!.textContent =
+        "“Pedir para apagar dados” não foi feito. A resposta chegou depois que você fechou ou saiu da página. É de um cliente que você abriu antes. Veja qual em “Abrir ficha”.";
+    });
+    const content = notice.locator("[data-content]");
+    expect(await content.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+    const [box, bar, text, button] = await Promise.all([notice, menu(page), content, close].map(async (part) => (await part.boundingBox())!));
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
+    expect(button.y).toBeGreaterThanOrEqual(text.y + text.height);
+    expect(button.y + button.height).toBeLessThanOrEqual(box.y + box.height);
+    await content.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+    expect(await content.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  });
+
   test("the number of late rents and the three parts of Imóveis fit", async ({ page }) => {
     await serve(page, { hasDevelopments: true });
     await page.route("**/api/properties/rental-month-notices?*", (route) =>
