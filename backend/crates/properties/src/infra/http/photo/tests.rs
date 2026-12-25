@@ -71,6 +71,7 @@ impl Api {
             encryption: Encryption::from_hex(&"02".repeat(32)).unwrap(),
             storage: storage.clone(),
             photo_space: space.clone(),
+            agency_properties_enabled: false,
         };
         let mut api = Self {
             pool: pool.clone(),

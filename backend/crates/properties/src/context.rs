@@ -16,4 +16,5 @@ pub struct PropertiesContext {
     pub owner_lock: Arc<dyn OwnerLock>,
     pub reveal_limit: Arc<dyn RevealLimit>,
     pub encryption: Encryption,
+    pub agency_properties_enabled: bool,
 }

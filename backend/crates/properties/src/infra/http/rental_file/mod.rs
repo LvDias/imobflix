@@ -105,7 +105,7 @@ fn in_path<T>(ids: Result<Path<T>, PathRejection>) -> Result<T, UseCaseError> {
         (status = 200, description = "Every file of the rental, newest first; not paginated, because it has at most 50. Also of a rental that ended", body = PropertyRentalFileListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:read or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
     )
 )]
 async fn list_property_rental_files(
@@ -209,7 +209,7 @@ async fn remove_property_rental_file(
         (status = 200, description = "Signed URL valid for 2 minutes; writes an audit record", body = PropertyFileLinkResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:read or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 429, description = "More than 60 openings in an hour, counted with the ones of customers' files, with Retry-After", body = ErrorBody),
         (status = 502, description = "Storage unavailable", body = ErrorBody),
     )

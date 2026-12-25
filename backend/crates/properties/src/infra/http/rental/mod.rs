@@ -209,7 +209,7 @@ pub fn may_change(actor: &Actor) -> Result<(), UseCaseError> {
         (status = 200, description = "The one in force first, and then the last to start", body = PropertyRentalListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:read or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 422, description = "Invalid query", body = ErrorBody),
     )
 )]
@@ -274,7 +274,7 @@ async fn register_property_rental(
         (status = 200, description = "All that who only reads properties may know of the rentals", body = PropertyRentalSituationResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
     )
 )]
 async fn get_property_rental_situation(
@@ -375,7 +375,7 @@ async fn remove_property_rental(
         (status = 200, description = "The newest first", body = PropertyRentalChangeListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:read or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 422, description = "Invalid query", body = ErrorBody),
     )
 )]
@@ -648,7 +648,7 @@ async fn dismiss_property_rental_renewal(
         (status = 200, description = "What comes up or has gone by, by date: adjustment and end of the guarantee from 30 days before, end of the rental from 60, and the renewal of a commercial one while it can be asked for. None of a rental that ended. Without customer:document only the ones of the end come", body = PropertyRentalNoticeListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission, no workspace yet, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "Properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 422, description = "Invalid query", body = ErrorBody),
     )
 )]
@@ -674,7 +674,7 @@ async fn list_property_rental_notices(
         (status = 200, description = "Where this customer is a landlord, a tenant or a guarantor, the last to start first", body = ContactRentalListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:read or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "The customer is not in this workspace or was removed; or properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "The customer is not in this workspace or was removed; or properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 422, description = "Invalid query", body = ErrorBody),
     )
 )]

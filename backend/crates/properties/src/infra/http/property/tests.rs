@@ -29,6 +29,7 @@ impl Api {
             members: members.clone(),
             storage: Arc::new(InMemoryStorage::default()),
             photo_space: ample_space(),
+            agency_properties_enabled: false,
             owners: Arc::new(InMemoryOwnerDirectory::default()),
             owner_lock: Arc::new(NoCustomers),
             reveal_limit: Arc::new(InMemoryRevealLimit::default()),

@@ -156,6 +156,18 @@ impl Hidden {
         (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
     }
 
+    /// The same for the routes of the lists.
+    fn sample_of_list(route: &str) -> Sent {
+        match route {
+            "POST /properties/matches" => with(json!({ "zip_code": "74000000", "number": "10" })),
+            "POST /properties/matches/registry-number" => {
+                with(json!({ "registry_number": "54321" }))
+            }
+            route if route.starts_with("GET ") => only(""),
+            _ => panic!("say in Hidden::sample_of_list what {route} takes"),
+        }
+    }
+
     /// What a page sends in each route. It is well formed, so that only the property may refuse it.
     fn sample(&self, route: &str) -> Sent {
         let scene = &self.scene;
@@ -364,16 +376,6 @@ async fn every_list_leaves_out_what_the_reader_does_not_see(pool: PgPool) {
     for belongs_to in ["captor", "agency"] {
         hidden.belongs(belongs_to, captor).await;
         for route in routes.iter().filter(|route| *route != "POST /properties") {
-            let sample = || match route.as_str() {
-                "POST /properties/matches" => {
-                    with(json!({ "zip_code": "74000000", "number": "10" }))
-                }
-                "POST /properties/matches/registry-number" => {
-                    with(json!({ "registry_number": "54321" }))
-                }
-                route if route.starts_with("GET ") => only(""),
-                _ => panic!("say here what {route} takes"),
-            };
             let of_the_team = ["GET /properties", "GET /properties/places"];
             let is_seen = belongs_to == "agency" && of_the_team.contains(&route.as_str());
             for (who, expected) in [
@@ -381,7 +383,9 @@ async fn every_list_leaves_out_what_the_reader_does_not_see(pool: PgPool) {
                 (&of_captor, 1),
                 (&colleague, usize::from(is_seen)),
             ] {
-                let (status, answer) = hidden.answer(who, route, sample(), None).await;
+                let (status, answer) = hidden
+                    .answer(who, route, Hidden::sample_of_list(route), None)
+                    .await;
                 assert_eq!(status, 200, "{route} {answer}");
                 let found = answer["data"].as_array().unwrap().len();
                 assert_eq!(found, expected, "{belongs_to} {route} {answer}");
@@ -390,5 +394,46 @@ async fn every_list_leaves_out_what_the_reader_does_not_see(pool: PgPool) {
                 }
             }
         }
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn with_their_key_an_agency_reaches_only_the_written_routes(pool: PgPool) {
+    let mut hidden = Hidden::new(&pool).await;
+    let captor = Uuid::now_v7();
+    hidden.belongs("captor", captor).await;
+    let people = [
+        hidden.person(&WHOLE, Uuid::now_v7()),
+        hidden.person(&BROKER, captor),
+    ];
+    let routes = routes_of(|path| path.starts_with("/properties"));
+    let is_open = |route: &str| {
+        let route = route.split_once(' ').unwrap();
+        OPEN_TO_AGENCIES.contains(&route)
+    };
+    let opened = routes.iter().filter(|route| is_open(route)).count();
+    assert_eq!(opened, OPEN_TO_AGENCIES.len(), "a written route is gone");
+    for agency_properties_enabled in [false, true] {
+        let context = PropertiesContext {
+            agency_properties_enabled,
+            ..hidden.scene.api.context.clone()
+        };
+        hidden.open = crate::router(&context).merge(crate::rental_months_router(&context));
+        let before = hidden.trace().await.1;
+        for route in &routes {
+            let is_open = agency_properties_enabled && is_open(route);
+            for person in &people {
+                let sample = match (is_open, route.contains("/{id}")) {
+                    (true, false) => Hidden::sample_of_list(route),
+                    (true, true) => hidden.sample(route),
+                    // The door closes before the body is read.
+                    (false, _) => only(""),
+                };
+                let (status, answer) = hidden.answer(person, route, sample, None).await;
+                assert_eq!(status != 404, is_open, "{route} {status} {answer}");
+                assert!(status < 500, "{route} {status} {answer}");
+            }
+        }
+        assert_eq!(hidden.trace().await.1, before);
     }
 }

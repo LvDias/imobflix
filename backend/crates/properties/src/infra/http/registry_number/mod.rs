@@ -169,7 +169,7 @@ async fn reveal_property_registry_number(
         (status = 200, description = "At most 5 properties with the same registry number, without the number. Saving is never refused by it", body = PropertyMatchListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:read or customer:document", body = ErrorBody),
-        (status = 404, description = "Properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "Properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 422, description = "Field registry_number: longer than 40 characters or without a digit", body = ErrorBody),
     )
 )]
