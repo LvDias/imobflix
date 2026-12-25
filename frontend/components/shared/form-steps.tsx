@@ -68,6 +68,9 @@ export function useFormSteps<Values extends FieldValues, Output>(
 
 export type FormStepsControl = ReturnType<typeof useFormSteps>;
 
+// As long as the second press of a double click takes.
+const doubleClick = 500;
+
 // Every step stays in the document, so going back loses nothing, and the still copy of the page shows all of them.
 export function FormSteps({
   control: { current, headingRef, back },
@@ -93,6 +96,14 @@ export function FormSteps({
   const page = useContext(SheetPage);
   useAskBeforeClosing(dirty);
   const isLast = current === steps.length - 1;
+  // The main button of the next step is born where the one just pressed was: a double press would skip a step unseen, or save.
+  // Really disabled, so that Enter in a field waits too. The focus is already on the title of the step.
+  const [ready, setReady] = useState(current);
+  useEffect(() => {
+    const timer = setTimeout(() => setReady(current), doubleClick);
+    return () => clearTimeout(timer);
+  }, [current]);
+  const isEarly = ready !== current;
   const { title, later } = steps[current];
   return (
     <>
@@ -143,11 +154,11 @@ export function FormSteps({
           className="sticky -bottom-6 in-data-account-changed:static -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4 large-text:grid-cols-1"
         >
           {isLast ? (
-            <SubmitButton pending={pending} pendingLabel={pendingLabel}>
+            <SubmitButton pending={pending} pendingLabel={pendingLabel} disabled={isEarly}>
               {saveLabel}
             </SubmitButton>
           ) : (
-            <Button type="submit" className="h-11 w-full" aria-disabled={pending}>
+            <Button type="submit" className="h-11 w-full disabled:opacity-100" aria-disabled={pending} disabled={isEarly}>
               Continuar
             </Button>
           )}

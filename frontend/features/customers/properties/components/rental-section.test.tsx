@@ -154,7 +154,13 @@ async function openSheet() {
 }
 type Sheet = Awaited<ReturnType<typeof openSheet>>;
 const choose = (sheet: Sheet, name: string) => userEvent.click(sheet.getByRole("radio", { name }));
-const save = (sheet: Sheet) => userEvent.click(sheet.getByRole("button", { name: "Registrar locação" }));
+// The main button of a step waits for a moment, against a double press.
+async function pressReady(sheet: Sheet, name: string) {
+  await waitFor(() => expect(sheet.getByRole("button", { name })).toBeEnabled());
+  await userEvent.click(sheet.getByRole("button", { name }));
+}
+const goOn = (sheet: Sheet) => pressReady(sheet, "Continuar");
+const save = (sheet: Sheet) => pressReady(sheet, "Registrar locação");
 
 async function pickBia(sheet: Sheet) {
   await userEvent.type(sheet.getByLabelText("Buscar cliente"), "Bia");
@@ -162,7 +168,7 @@ async function pickBia(sheet: Sheet) {
 }
 
 const next = async (sheet: Sheet, title: string) => {
-  await userEvent.click(sheet.getByRole("button", { name: "Continuar" }));
+  await goOn(sheet);
   await waitFor(() => expect(sheet.getByRole("heading", { level: 3, name: title })).toHaveFocus());
 };
 const lastStep = "Comissão, garantia e reajuste (opcional)";
@@ -382,7 +388,7 @@ describe("the rental of a property", () => {
       "Não vai sozinha para o Financeiro. Quando receber, lance lá só se ela não veio pelo extrato nem está em Comissões.",
     );
     const refused = async (...texts: string[]) => {
-      await userEvent.click(sheet.getByRole("button", { name: "Continuar" }));
+      await goOn(sheet);
       for (const text of texts) expect(await sheet.findByText(text)).toBeVisible();
       expect(sheet.queryByRole("button", { name: "Registrar locação" })).not.toBeInTheDocument();
     };
@@ -481,7 +487,7 @@ describe("the rental of a property", () => {
     for (let step = 0; step < 4; step += 1) await userEvent.click(sheet.getByRole("button", { name: "Voltar" }));
     await choose(sheet, "Temporada");
     expect(sheet.queryByRole("radio", { name: "Sem prazo" })).not.toBeInTheDocument();
-    await userEvent.click(sheet.getByRole("button", { name: "Continuar" }));
+    await goOn(sheet);
     expect(await sheet.findByText("Informe o fim.")).toBeInTheDocument();
     day("Fim", "2026-04-30");
     for (const title of ["Pessoas", "Valores", "Administração", "Comissão e garantia (opcional)"]) await next(sheet, title);
@@ -579,7 +585,7 @@ describe("the rental of a property", () => {
     const sheet = await openSheet();
     await toPeople(sheet);
     await pickBia(sheet);
-    await userEvent.click(sheet.getByRole("button", { name: "Continuar" }));
+    await goOn(sheet);
     expect(await sheet.findByText("Escolha o locador.")).toBeVisible();
     await waitFor(() => expect(sheet.getByRole("group", { name: "Locador" })).toHaveFocus());
     expect(sheet.getByText("Etapa 2 de 5")).toBeInTheDocument();
@@ -607,7 +613,7 @@ describe("the rental of a property", () => {
     await toPeople(sheet);
     await pickBia(sheet);
     await userEvent.click(sheet.getByRole("checkbox", { name: "Bia Inventada" }));
-    await userEvent.click(sheet.getByRole("button", { name: "Continuar" }));
+    await goOn(sheet);
     expect(await sheet.findByText("O locador não pode ser também o inquilino.")).toBeInTheDocument();
   });
 
@@ -626,7 +632,7 @@ describe("the rental of a property", () => {
     await userEvent.click(sheet.getByRole("button", { name: "Cadastrar novo cliente" }));
     await waitFor(() => expect(sheet.getByLabelText("Nome")).toHaveFocus());
     await userEvent.type(sheet.getByLabelText("Nome"), "Davi Modelo");
-    await userEvent.click(sheet.getByRole("button", { name: "Continuar" }));
+    await goOn(sheet);
     expect(await sheet.findByText("Termine de cadastrar esta pessoa ou volte para a busca.")).toBeInTheDocument();
     await userEvent.type(sheet.getByLabelText("WhatsApp"), "62999990002{Enter}");
     expect(await sheet.findByRole("button", { name: "Tirar: Davi Modelo" })).toBeInTheDocument();

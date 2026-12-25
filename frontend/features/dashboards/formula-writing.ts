@@ -25,11 +25,14 @@ export const examplesFor = (id: string, cards: EngineCard[]) => examples.filter(
 
 export type Suggestion = { name: string; about: string; text: string };
 
-/** What may come at the end of `before`, which is what was typed until the cursor, and how much of it is replaced. */
-export function suggestionsFor(before: string, cards: EngineCard[]): { found: Suggestion[]; typed: number } {
+/**
+ * What may come at the end of `before`, which is what was typed until the cursor, and how much of it is replaced. The
+ * formula `own` is not offered to itself.
+ */
+export function suggestionsFor(before: string, cards: EngineCard[], own?: string): { found: Suggestion[]; typed: number } {
   const names = namesOf(cards);
   const card = (id: string): Suggestion => ({ name: names.get(id)!, about: "cartão", text: `[${names.get(id)}]` });
-  const ids = [...names.keys()];
+  const ids = [...names.keys()].filter((id) => id !== own);
 
   const column = /\[([^[\]]+)\]\.([\p{L}]*)$/u.exec(before);
   if (column) {
