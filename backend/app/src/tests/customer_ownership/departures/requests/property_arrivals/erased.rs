@@ -13,10 +13,10 @@ const RENTED_LONG_AGO: &str = "UPDATE properties.rentals SET starts_on = '2010-0
     ended_on = current_date - interval '6 years'";
 const RENTED_LATELY: &str = "UPDATE properties.rentals SET starts_on = '2010-01-01', term_started_on = '2010-01-01', \
     ended_on = current_date - interval '4 years'";
-/// Of Rui, whole, and without an answer.
-const ASKED: &str = "INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contact_id, kind, \
-    recorded_by_member_id, recorded_by_user_id, created_at, answer_until) \
-    SELECT uuidv7(), l.workspace_id, l.departure_id, l.contact_id, 'erasure', l.contact_id, l.contact_id, now(), \
+/// Of Rui, whole, and without an answer. The page only shows an open one that has a name.
+const ASKED: &str = "INSERT INTO customers.departure_requests (id, customer_name, workspace_id, departure_id, \
+    contact_id, kind, recorded_by_member_id, recorded_by_user_id, created_at, answer_until) \
+    SELECT $1, $2, l.workspace_id, l.departure_id, l.contact_id, 'erasure', l.contact_id, l.contact_id, now(), \
     current_date + 10 FROM customers.departure_contacts l";
 /// The agency said yes to what Bia recorded for Rui while he was held.
 const AGREED: &str = "INSERT INTO customers.erasure_requests (id, workspace_id, contact_id, target, broker_member_id, \
@@ -39,6 +39,14 @@ fn done() -> Value {
 }
 
 impl Asked {
+    async fn asks(&self) {
+        let id = Uuid::now_v7();
+        let context = format!("customers.departure_request:{id}");
+        let name = encryption().encrypt(&context, RUI).unwrap();
+        let asked = sqlx::query(ASKED).bind(id).bind(name);
+        assert_eq!(asked.execute(&self.pool).await.unwrap().rows_affected(), 1);
+    }
+
     async fn rented(pool: PgPool, rental: &'static str) -> Self {
         let asked = Self::with_a_whole_property(pool).await;
         asked.run(rental).await;
@@ -96,7 +104,7 @@ async fn a_yes_erases_the_only_owner_and_the_property_that_waits(pool: PgPool) {
     asked.copy().await;
     asked.copy_properties().await;
     assert_eq!(asked.packaged().await, "1 6 0 landlord,owner,signer");
-    asked.run(ASKED).await;
+    asked.asks().await;
     let bia = &asked.people[1];
     let answered = asked.answer(bia, done()).await;
     let expected = json!({ "data": { "kept_until": null, "waits_for_rental": false } });
@@ -114,7 +122,7 @@ async fn a_yes_erases_the_only_owner_and_the_property_that_waits(pool: PgPool) {
 async fn who_a_rental_keeps_waits_only_until_the_property_is_copied(pool: PgPool) {
     let asked = Asked::rented(pool, RENTED_LATELY).await;
     asked.copy().await;
-    asked.run(ASKED).await;
+    asked.asks().await;
     let before = both_lists(&asked).await;
     assert_eq!(who_waits(&asked).await.len(), 1);
     asked.is_erased_by_who_left().await;
@@ -134,7 +142,7 @@ async fn a_rental_of_4_years_ago_keeps_the_customer_and_the_property_until_the_d
     let asked = Asked::rented(pool, RENTED_LATELY).await;
     asked.copy().await;
     asked.copy_properties().await;
-    asked.run(ASKED).await;
+    asked.asks().await;
     let day = "SELECT ((current_date - interval '4 years') + interval '5 years')::date::text";
     let day = json!(text(&asked.pool, day).await);
     let bia = &asked.people[1];
@@ -169,7 +177,7 @@ async fn who_never_answered_erases_the_customer_and_not_the_property(pool: PgPoo
     let asked = Asked::rented(pool, RENTED_LONG_AGO).await;
     asked.copy().await;
     asked.copy_properties().await;
-    asked.run(ASKED).await;
+    asked.asks().await;
     asked.settle(0).await;
     asked.settle(40).await;
     assert_eq!(asked.read(&asked.people[1]).await["answer"], "expired");
@@ -236,7 +244,7 @@ async fn who_never_answered_is_not_shown_as_asked_after_the_copy(pool: PgPool) {
         .run("UPDATE customers.departure_contacts SET original_erased_at = now()")
         .await;
     let restored = asked.restored().await;
-    asked.run(ASKED).await;
+    asked.asks().await;
     assert_eq!(restored.asked_after_the_copy(&asked).await, 1, "still open");
     asked.ends_the_request(Ending::Silence).await;
     assert_eq!(restored.asked_after_the_copy(&asked).await, 0);
@@ -252,7 +260,7 @@ async fn a_full_restore(pool: PgPool, ending: Ending, expected: &str) {
     asked.copy_properties().await;
     asked.open_account(&asked.people[1]).await;
     let restored = asked.restored().await;
-    asked.run(ASKED).await;
+    asked.asks().await;
     asked.ends_the_request(ending).await;
 
     keep_from(&asked.pool, &restored.pool).await;
@@ -285,11 +293,11 @@ async fn a_plain_restore(pool: PgPool, is_in_the_backup: bool, ending: Ending, e
     asked.copy().await;
     asked.open_account(&asked.people[1]).await;
     if is_in_the_backup {
-        asked.run(ASKED).await;
+        asked.asks().await;
     }
     let restored = asked.restored().await;
     if !is_in_the_backup {
-        asked.run(ASKED).await;
+        asked.asks().await;
     }
     asked.ends_the_request(ending).await;
 
@@ -344,7 +352,7 @@ async fn a_rental_in_force_keeps_the_customer_without_a_day(pool: PgPool) {
         .run("UPDATE properties.rentals SET ended_on = NULL, ending_reason = NULL")
         .await;
     asked.copy().await;
-    asked.run(ASKED).await;
+    asked.asks().await;
     let bia = &asked.people[1];
     let expected = json!({ "data": { "kept_until": null, "waits_for_rental": true } });
     assert_eq!(asked.answer(bia, done()).await, (200, expected));
@@ -418,7 +426,7 @@ async fn a_rental_of_6_years_ago_on_the_way_keeps_nobody(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn a_yes_takes_one_of_two_owners_out_of_the_copy(pool: PgPool) {
     let asked = Asked::rented(pool, RENTED_LONG_AGO).await;
-    asked.run(ASKED).await;
+    asked.asks().await;
     let lia = asked.with_lia().await;
     asked.copy().await;
     asked.copy_properties().await;
@@ -457,7 +465,7 @@ async fn a_yes_takes_one_of_two_owners_out_of_the_copy(pool: PgPool) {
 async fn a_yes_during_the_copy_waits_and_erases_it(pool: PgPool) {
     let asked = Asked::rented(pool, RENTED_LONG_AGO).await;
     asked.copy().await;
-    asked.run(ASKED).await;
+    asked.asks().await;
     let packages = "properties.departure_packages";
     let answer = asked.answer(&asked.people[1], done());
     let ((), (status, answer)) =
@@ -500,7 +508,8 @@ async fn a_property_arrives_with_the_owner_who_was_not_erased_there(pool: PgPool
     );
 }
 
-/// The property arrived and is emptied there, with the photo still on the way.
+/// The property arrived and is emptied there, with the photo still on the way. The package of one that arrived keeps
+/// its people, as ids of the agency only: `last_copies` still reads them.
 #[sqlx::test(migrations = false)]
 async fn anonymizing_there_erases_also_the_photos_that_still_wait(pool: PgPool) {
     let mut asked = Asked::rented(pool, RENTED_LONG_AGO).await;
@@ -512,12 +521,12 @@ async fn anonymizing_there_erases_also_the_photos_that_still_wait(pool: PgPool) 
     assert_eq!(asked.erases_waiting_files(&session, &rui).await, true);
     asked.with_space(1);
     asked.arrive_properties().await;
-    assert_eq!(asked.packaged().await, "1 3 0");
+    assert_eq!(asked.packaged().await, "1 3 0 landlord,owner,signer");
     assert_eq!(asked.erases_waiting_files(&session, &rui).await, true);
 
     let status = anonymize(&asked.router, &session, &rui, RUI).await;
     assert_eq!(status, 204);
-    assert_eq!(asked.packaged().await, "1 0 0");
+    assert_eq!(asked.packaged().await, "1 0 0 landlord,owner,signer");
     asked.clean_up().await;
     assert_eq!(asked.files().await, 0);
     asked.with_space(1_000_000_000);
@@ -549,7 +558,7 @@ async fn a_photo_and_an_erasure(pool: PgPool, is_photo_first: bool) {
     };
     assert_eq!(status, 204, "{answer}");
     assert!(asked.there().await.ends_with("photos 0"));
-    assert_eq!(asked.packaged().await, "1 0 0");
+    assert_eq!(asked.packaged().await, "1 0 0 landlord,owner,signer");
 }
 
 #[sqlx::test(migrations = false)]
@@ -649,7 +658,7 @@ async fn the_photos_arrive_in_the_order_of_the_album(pool: PgPool) {
              batch_id, batch_place, position, status, caption, content_type, sha256, size_bytes, versions_bytes, \
              version_widths, version_heights, attempts, next_attempt_at, created_at, updated_at) \
              SELECT uuidv7(), workspace_id, property_id, uuidv7(), uuidv7(), sent_by_member_id, batch_id, n, 5 - n, \
-             status, 'Foto-' || n, content_type, sha256, size_bytes, versions_bytes, version_widths, version_heights, \
+             status, 'Foto-' || n, content_type, sha256(n::text::bytea), size_bytes, versions_bytes, version_widths, version_heights, \
              attempts, next_attempt_at, created_at, updated_at FROM properties.photos, generate_series(2, 3) AS n",
         )
         .await;

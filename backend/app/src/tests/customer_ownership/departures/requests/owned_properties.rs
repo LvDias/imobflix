@@ -52,6 +52,8 @@ impl Asked {
             "UPDATE properties.properties SET workspace_id = l.workspace_id FROM customers.departure_contacts l",
             "UPDATE properties.authorizations SET workspace_id = l.workspace_id FROM customers.departure_contacts l",
             "UPDATE properties.authorization_events SET workspace_id = l.workspace_id FROM customers.departure_contacts l",
+            "UPDATE properties.history SET workspace_id = l.workspace_id FROM customers.departure_contacts l",
+            "UPDATE properties.price_changes SET workspace_id = l.workspace_id FROM customers.departure_contacts l",
             "UPDATE properties.owners SET workspace_id = l.workspace_id, contact_id = l.contact_id \
              FROM customers.departure_contacts l",
             "UPDATE properties.authorization_signers SET workspace_id = l.workspace_id, contact_id = l.contact_id \

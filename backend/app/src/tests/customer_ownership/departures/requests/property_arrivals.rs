@@ -154,6 +154,10 @@ async fn a_property_arrives_once_and_whole_after_its_people(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn a_property_never_arrives_when_its_only_owner_was_erased_there(pool: PgPool) {
     let asked = Asked::about_to_arrive(pool).await;
+    // A rental that ended less than 5 years ago would keep the copy.
+    asked
+        .run("UPDATE properties.departure_package_rentals SET ended_on = current_date - interval '6 years'")
+        .await;
     asked.run(ERASE_RUI).await;
     for _ in 0..2 {
         asked.arrive_properties().await;
@@ -460,8 +464,8 @@ async fn the_album_says_why_a_photo_has_not_arrived(pool: PgPool) {
             "INSERT INTO properties.photos (id, workspace_id, property_id, file_id, action_id, sent_by_member_id, \
              batch_id, batch_place, position, status, content_type, sha256, size_bytes, versions_bytes, version_widths, \
              version_heights, attempts, next_attempt_at, created_at, updated_at) SELECT uuidv7(), a.workspace_id, \
-             a.property_id, uuidv7(), uuidv7(), uuidv7(), uuidv7(), n, n, 'ready', 'image/jpeg', \
-             sha256(n::text::bytea), 1, 1, '{480}', '{320}', 1, now(), now(), now() \
+             a.property_id, uuidv7(), uuidv7(), uuidv7(), uuidv7(), n, n, 'preparing', 'image/jpeg', \
+             sha256(n::text::bytea), 1, 0, '{}', '{}', 1, now(), now(), now() \
              FROM properties.arrivals a, generate_series(1, 40) AS n",
         )
         .await;
@@ -577,11 +581,11 @@ async fn the_page_says_the_day_of_the_documents_only_while_the_term_runs(pool: P
     };
     assert_eq!(erased().await, 0);
     asked
-        .run("UPDATE customers.departure_packages SET documents_erased_on = current_date")
+        .run("UPDATE customers.departure_packages SET documents_erased_on = current_date, erased_blocks = '{}'")
         .await;
     assert_eq!(erased().await, 1);
     asked
-        .run("UPDATE customers.departure_packages SET documents_erased_on = NULL")
+        .run("UPDATE customers.departure_packages SET documents_erased_on = NULL, erased_blocks = NULL")
         .await;
     asked.open_account(&asked.people[1]).await;
     assert_eq!(until(&with_term).await, json!([null, 0]), "it arrives");
