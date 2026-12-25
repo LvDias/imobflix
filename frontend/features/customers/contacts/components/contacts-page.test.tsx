@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
+import { holdLeavingSheets } from "@/test/leaving-sheet";
 import { server } from "@/test/server";
 import { ContactsPage } from "./contacts-page";
 import { bia, launch, list, refuse, summary, vip } from "./test-support";
@@ -348,8 +349,13 @@ describe("new customer", () => {
     open("?novo=1");
     await fill();
     await save();
-    await userEvent.click(await screen.findByRole("button", { name: /cadastrar mesmo assim/ }));
+    holdLeavingSheets();
+    const anyway = await screen.findByRole("button", { name: /cadastrar mesmo assim/ });
+    await userEvent.click(anyway);
     await waitFor(() => expect(created).toHaveLength(1));
+    // On its way out it takes no second press, which would register the person twice.
+    await waitFor(() => expect(anyway.closest("[inert]")).not.toBeNull());
+    expect(anyway).toBeInTheDocument();
   });
 
   it("says that it failed after being discarded", async () => {

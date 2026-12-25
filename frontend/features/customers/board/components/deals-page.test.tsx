@@ -8,6 +8,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
+import { holdLeavingSheets } from "@/test/leaving-sheet";
 import { server } from "@/test/server";
 import type { Column } from "../api/use-deals";
 import { DealsPage, type EndingRequest } from "./deals-page";
@@ -872,8 +873,13 @@ describe("DealsPage", () => {
     expect(await sheet.findByText("Bia Inventada")).toBeInTheDocument();
     await userEvent.click(sheet.getByRole("radio", { name: "Vender" }));
     await userEvent.type(sheet.getByLabelText("Valor em reais (opcional)"), "350.000");
-    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    holdLeavingSheets();
+    const save = sheet.getByRole("button", { name: "Salvar" });
+    await userEvent.click(save);
     expect(await screen.findByText("Negócio criado.")).toBeInTheDocument();
+    // On its way out it takes no second press, which would create another deal.
+    await waitFor(() => expect(save.closest("[inert]")).not.toBeNull());
+    expect(save).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Abrir negócio" }));
     expect(push).toHaveBeenCalledWith("/negocios/n");
     expect(body).toEqual({ contact_id: id, intent: "sell", source: null, property_title: null, value_cents: 35000000, action_id: expect.any(String) });

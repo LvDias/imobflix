@@ -311,6 +311,43 @@ test("without the permission there is no way to a number or a file", async ({ pa
   expect(asked.filter((url) => url.includes("contact-documents"))).toEqual([]);
 });
 
+for (const width of [360, 1280]) {
+  test(`a sheet takes no second press while it leaves, and nor does the page behind it, at ${width}px`, async ({ page }) => {
+    await serve(page);
+    await open(page, record, width);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    // It almost stands still until the end of the test. The dark layer leaves first, as it does without this.
+    await page.addStyleTag({ content: "[data-slot=sheet-content][data-state=closed] { animation-duration: 60s !important; }" });
+    const sent: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "PATCH") sent.push(request.url());
+    });
+    const edit = page.getByRole("button", { name: "Editar Endereço" });
+    await edit.click();
+    const sheet = page.getByRole("dialog", { name: "Editar Endereço" });
+    await sheet.getByLabel("Bairro").fill("Setor Inventado");
+    const save = sheet.getByRole("button", { name: "Salvar" });
+    // Once it has stopped coming in.
+    await save.hover();
+    const place = await save.boundingBox();
+    if (!place) throw new Error("The button is not on the screen");
+    const middle = [place.x + place.width / 2, place.y + place.height / 2] as const;
+    await page.mouse.click(...middle);
+    await expect(page.locator("[data-slot=sheet-content][data-state=closed]")).toBeVisible();
+    await expect(page.locator("[data-slot=sheet-overlay]")).toHaveCount(0);
+    await page.mouse.click(...middle);
+    await page.keyboard.press("Enter");
+    await page.locator("[data-slot=sheet-content][data-state=closed]").evaluate((leaving) => {
+      for (const animation of leaving.getAnimations()) animation.finish();
+    });
+    await expect(sheet).toHaveCount(0);
+    await expect(edit).toBeFocused();
+    expect(sent).toHaveLength(1);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`${record}$`));
+  });
+}
+
 test("an error under a focused field stays clear of the sheet footer at 360x800", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.emulateMedia({ reducedMotion: "reduce" });
