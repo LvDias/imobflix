@@ -35,7 +35,8 @@ export type RentalValues = {
   guarantee_ends_on: string;
   adjustment_index: string;
   next_adjustment_on: string;
-  manages: "yes" | "no";
+  // Empty until the person answers: the control of the months depends on it.
+  manages: "yes" | "no" | "";
   rent_receiver: Management["rent_receiver"] | "";
   fee_kind: "not_informed" | "percentage" | "amount";
   fee: string;
@@ -100,6 +101,7 @@ export const rentalSchema = (saved?: Rental) =>
       if (values.next_adjustment_on && !isValidDate(values.next_adjustment_on)) refuse("next_adjustment_on", invalidDate);
     }
 
+    if (!values.manages) refuse("manages", "Diga se você administra este aluguel.");
     if (values.manages === "yes") {
       if (!values.rent_receiver) refuse("rent_receiver", "Escolha quem recebe o aluguel.");
       if (fee_kind === "amount" && parseMoney(fee) === undefined) refuse("fee", invalidMoney);
@@ -150,7 +152,7 @@ export function newRental(property: RentalProperty, owners: string[]): RentalVal
     guarantee_ends_on: "",
     adjustment_index: "",
     next_adjustment_on: "",
-    manages: "no",
+    manages: "",
     rent_receiver: "",
     fee_kind: "not_informed",
     fee: "",
@@ -202,7 +204,7 @@ const ids = (people: Customer[]) => people.map(({ id }) => id);
 
 function toManagement(values: RentalValues): Management | null {
   const { fee, fee_kind, manages, rent_receiver, transfer_day } = values;
-  if (manages === "no" || !rent_receiver) return null;
+  if (manages !== "yes" || !rent_receiver) return null;
   const share = parsePercentage(fee);
   const hasPercentage = fee_kind === "percentage" && share !== undefined;
   return {

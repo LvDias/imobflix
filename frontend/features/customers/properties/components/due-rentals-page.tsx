@@ -88,13 +88,13 @@ export function DueRentalsPage({ areas }: { areas: React.ReactNode }) {
             // The API does not tell an account without the control from a month without rents.
             description={
               filter === "all"
-                ? "Para ligar o controle de um aluguel, abra o imóvel alugado e, em Locação, toque em Controlar o mês a mês."
+                ? "Para acompanhar um aluguel aqui, abra o imóvel e registre a locação dizendo que você administra o aluguel. Se já registrou com Não, mude em Corrigir. Depois, toque em Controlar o mês a mês. Temporada não entra."
                 : undefined
             }
             action={
               filter === "all" && (
                 <Button asChild variant="outline" className="h-11 md:h-9">
-                  <Link href="/imoveis?situacao=alugado">Ver imóveis alugados</Link>
+                  <Link href="/imoveis?situacao=todas">Ver imóveis</Link>
                 </Button>
               )
             }

@@ -213,14 +213,15 @@ export function RentalForm({
             <Day name="next_adjustment_on" label="Próximo reajuste" />
           </Group>
         )}
-        <Group
-          title="Administração e comissão"
-          names={["manages", "rent_receiver", "fee_kind", "fee", "fee_base", "transfer_day", "brokerage_cents"]}
-          startsOpen={Boolean(start.manages === "yes" || start.brokerage_cents)}
-        >
+        <Group title="Administração e comissão">
           <Choice
             name="manages"
             legend="Você administra este aluguel?"
+            help={
+              !rental && hasMonths && kind !== "vacation"
+                ? "Com Sim, dá para controlar os pagamentos mês a mês. Você pode mudar a resposta depois, em Corrigir."
+                : undefined
+            }
             options={[
               { value: "yes", label: "Sim" },
               { value: "no", label: "Não" },
@@ -272,7 +273,8 @@ export function RentalForm({
         {rental && hasMonths && <MonthsThatStay propertyId={property.id} rentalId={rental.id} saved={start} />}
         {rental?.ending && <EndedOn saved={rental.ending.ended_on} />}
         <p className="text-sm text-muted-foreground">
-          Só tipo, prazo, pessoas, aluguel e vencimento são obrigatórios. Se você administra, também quem recebe o aluguel.
+          Só tipo, prazo, pessoas, aluguel, vencimento e se você administra são obrigatórios. Se administra, também quem recebe
+          o aluguel.
         </p>
       </PropertyForm>
     </FormProvider>
@@ -317,10 +319,7 @@ function Group({
     const invalid = '[aria-invalid="true"], [data-problem]';
     // Another refused field that was already on the screen keeps the focus.
     if (document.activeElement?.closest(invalid)) return;
-    const field = boxRef.current?.querySelector<HTMLElement>(invalid);
-    // The box of a radio group says nothing by itself: the chosen option does, or the first one.
-    const option = (which: string) => field?.querySelector<HTMLElement>(`[role="radio"]${which}`);
-    (field?.matches('[role="radiogroup"]') ? (option('[aria-checked="true"]') ?? option("")) : field)?.focus();
+    boxRef.current?.querySelector<HTMLElement>(invalid)?.focus();
   }, [isRefused]);
 
   return (
