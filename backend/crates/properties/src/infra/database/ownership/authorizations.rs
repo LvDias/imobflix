@@ -196,7 +196,7 @@ pub async fn count_kept_photos(
 }
 
 #[derive(sqlx::FromRow)]
-struct GivenRow {
+struct GivenCountRow {
     is_shared: bool,
     property_id: Uuid,
     code_number: i32,
@@ -211,7 +211,7 @@ pub async fn count_given(
     workspace_id: Uuid,
     contact_id: Uuid,
 ) -> Result<AllAuthorizationsGiven, UseCaseError> {
-    let rows: Vec<GivenRow> = sqlx::query_as(AssertSqlSafe(format!(
+    let rows: Vec<GivenCountRow> = sqlx::query_as(AssertSqlSafe(format!(
         "WITH {GIVEN} SELECT given.is_shared, p.id AS property_id, p.code_number, \
          p.deleted_at IS NOT NULL AS is_removed, p.transferred_at IS NOT NULL AS has_left, \
          array_agg(a.id ORDER BY a.id) AS ids, count(a.storage_key) AS signed_files \
