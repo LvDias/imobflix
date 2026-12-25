@@ -327,6 +327,49 @@ pub mod tests {
         }
     }
 
+    /// Of this process, in MB.
+    fn memory(name: &str) -> u64 {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap();
+        let line = status.lines().find(|line| line.starts_with(name)).unwrap();
+        let kilobytes: u64 = line.split_whitespace().nth(1).unwrap().parse().unwrap();
+        kilobytes / 1024
+    }
+
+    /// One image for each process, or the largest one hides the memory of the others.
+    #[test]
+    #[ignore = "only .github/workflows/measure-plan-images.yml gives it an image"]
+    fn measure_one_image() {
+        let path = std::env::var("SAMPLE").unwrap();
+        let kind = match std::env::var("KIND").unwrap().as_str() {
+            "floor_plan" => PhotoKind::FloorPlan,
+            "photo" => PhotoKind::Property,
+            other => panic!("{other} is not a kind"),
+        };
+        let name = std::path::Path::new(&path).file_name().unwrap();
+        let sent = std::fs::read(&path).unwrap();
+        let (sent_bytes, before) = (sent.len(), memory("VmRSS:"));
+        let started = std::time::Instant::now();
+        let prepared = WebpPreparer.prepare(sent, kind);
+        let seconds = started.elapsed().as_secs();
+        let peak = memory("VmHWM:");
+        let (total, versions) = match prepared {
+            Ok(versions) => {
+                let total: usize = versions.iter().map(|version| version.webp.len()).sum();
+                let shown = versions.iter().map(|one| {
+                    let size = one.version;
+                    format!("{}x{}={}", size.width, size.height, one.webp.len())
+                });
+                (total.to_string(), shown.collect::<Vec<_>>().join(" "))
+            }
+            Err(UnreadablePhoto) => ("refused".into(), String::new()),
+        };
+        println!(
+            "\nMEASURED | {} | {} | {sent_bytes} | {total} | {versions} | {before} | {peak} | {seconds} |",
+            name.display(),
+            quality(kind),
+        );
+    }
+
     #[test]
     fn a_drawing_keeps_its_thin_lines_better_than_a_photo() {
         let drawing = RgbImage::from_fn(640, 400, |x, y| match x % 7 == 0 || y % 11 == 0 {

@@ -1,0 +1,51 @@
+# Throwaway branch: measures the prepared versions of invented images. Never joined.
+name: Measure plan images
+on:
+  workflow_dispatch:
+  push:
+    branches: ["local/measure-plan-images"]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # As in deploy/compose.prod.yml.
+      MALLOC_ARENA_MAX: "2"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q python3-pil python3-numpy
+          /usr/bin/python3 .github/workflows/measure_plan_images.py "$RUNNER_TEMP/samples"
+      - run: |
+          rustup toolchain install 1.97.1 --profile minimal
+          rustup default 1.97.1
+          cd backend && cargo test --locked --release -q -p properties --lib --no-run
+      - name: Measure each image in its own process
+        run: |
+          cd backend
+          {
+            echo '| image | quality | sent, bytes | total, bytes | versions | MB before | MB at most | seconds |'
+            echo '|---|---|---|---|---|---|---|---|'
+          } > "$RUNNER_TEMP/measured.md"
+          failed=0
+          for sample in "$RUNNER_TEMP"/samples/*; do
+            for kind in floor_plan photo; do
+              if SAMPLE="$sample" KIND="$kind" cargo test --locked --release -q -p properties --lib -- \
+                --ignored --exact infra::images::tests::measure_one_image --nocapture > "$RUNNER_TEMP/one.txt" 2>&1 \
+                && grep -q '^MEASURED' "$RUNNER_TEMP/one.txt"; then
+                sed -n 's/^MEASURED //p' "$RUNNER_TEMP/one.txt" >> "$RUNNER_TEMP/measured.md"
+              else
+                failed=1
+                echo "| $(basename "$sample") | $kind | NOT MEASURED | | | | | |" >> "$RUNNER_TEMP/measured.md"
+                tail -n 30 "$RUNNER_TEMP/one.txt"
+              fi
+            done
+          done
+          cat "$RUNNER_TEMP/measured.md"
+          cat "$RUNNER_TEMP/measured.md" >> "$GITHUB_STEP_SUMMARY"
+          exit "$failed"
