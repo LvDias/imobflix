@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { businessDate } from "../components/shared/business-date";
 import { savedProfile } from "../features/profile/components/test-support";
 import type { components } from "../lib/api/schema";
@@ -842,6 +842,38 @@ for (const [path, name, own] of flows) {
     await expectNothingLost(page, submitOf(page));
   });
 }
+
+const heic = (name: string) => ({ name, mimeType: "image/heic", buffer: Buffer.from("HEIC") });
+
+// With the click of a person: the refusal comes into view only for who is still at the button.
+async function chooseFile(page: Page, opener: Locator, file: ReturnType<typeof heic>) {
+  const chooser = page.waitForEvent("filechooser");
+  await opener.click();
+  await (await chooser).setFiles(file);
+}
+
+test("large text loses nothing when a file of a customer is refused, and the refusal is in view", async ({ page }) => {
+  await open(page, `/clientes/${id(30)}`);
+  await page.getByLabel("Tipo do documento").selectOption("RG ou CNH");
+  await chooseFile(page, button(page, "Escolher arquivo"), heic("IMG_0001.HEIC"));
+  const refusal = page.getByRole("alert").filter({ hasText: "Fotos HEIC ainda não são aceitas. Envie o documento em PDF" });
+  await expect(refusal).toBeInViewport({ ratio: 0.99 });
+  await expectNothingLost(page);
+});
+
+test("large text loses nothing when a file of a form is refused, with another one chosen before", async ({ page }) => {
+  await asAgency(page);
+  await open(page, "/clientes/apagamentos", ofAgency);
+  await button(page, "Anexar pedido escrito").click();
+  const field = page.getByRole("dialog").getByRole("button", { name: /^Pedido escrito da pessoa: / });
+  await chooseFile(page, field, { ...heic("pedido.pdf"), mimeType: "application/pdf" });
+  await expect(field).toHaveText("Trocar arquivo");
+  const name = "foto_do_pedido_escrito_e_assinado_pela_pessoa_no_escritorio.HEIC";
+  await chooseFile(page, field, heic(name));
+  const refusal = page.getByRole("dialog").getByRole("alert").filter({ hasText: `${name} não entrou, e o arquivo de antes continua.` });
+  await expect(refusal).toBeVisible();
+  await expectNothingLost(page, submitOf(page));
+});
 
 test("large text loses nothing while a deal is moved to Perdido", async ({ page }) => {
   await open(page, `/negocios/${id(40)}`);

@@ -881,6 +881,18 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await expectNothingLost(page, form.getByRole("button", { name: "Salvar" }));
   });
 
+  test("nothing is lost when a photo is refused", async ({ page }) => {
+    await open(page, `/imoveis/${id(1)}`, 320);
+    const add = page.getByRole("button", { name: "Adicionar fotos" });
+    await expect(add).toHaveAttribute("aria-disabled", "false");
+    const chooser = page.waitForEvent("filechooser");
+    await add.click();
+    const name = "foto_da_varanda_com_vista_para_o_parque_no_fim_da_tarde.HEIC";
+    await (await chooser).setFiles({ name, mimeType: "image/heic", buffer: Buffer.from("HEIC") });
+    await expect(page.getByRole("alert").filter({ hasText: `${name}: Fotos HEIC ainda não são aceitas.` })).toBeVisible();
+    await expectNothingLost(page);
+  });
+
   test("nothing of the record, its forms and its questions is lost", async ({ page }) => {
     await open(page, `/imoveis/${id(1)}`, 320);
     await expect(page.getByText("Não foi possível preparar esta foto.")).toBeVisible();

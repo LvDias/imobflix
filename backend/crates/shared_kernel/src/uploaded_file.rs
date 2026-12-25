@@ -115,7 +115,7 @@ impl UploadedFile {
     }
 
     pub fn too_large() -> UseCaseError {
-        UseCaseError::validation("file", "O arquivo passa de 20 MB.")
+        UseCaseError::validation("file", "O arquivo passa de 20 MB. Envie uma versão menor.")
     }
 
     pub fn file_type(&self) -> FileType {
@@ -182,6 +182,9 @@ mod tests {
         assert!(UploadedFile::parse(bytes.clone()).is_ok());
         bytes.push(0);
         let error = UploadedFile::parse(bytes).err().unwrap();
-        assert_eq!(error.body().error.message, "O arquivo passa de 20 MB.");
+        assert_eq!(
+            error.body().error.message,
+            "O arquivo passa de 20 MB. Envie uma versão menor."
+        );
     }
 }

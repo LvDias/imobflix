@@ -1,12 +1,12 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { failureText } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { focusField } from "@/components/shared/focus-field";
 import { heicRefused, isHeic } from "@/components/shared/heic";
-import { scrollToProblem } from "@/components/shared/scroll-to-problem";
+import { useProblemInSight } from "@/components/shared/scroll-to-problem";
 import { auditedNote, revealFailure } from "@/components/shared/sensitive-field";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
@@ -43,14 +43,10 @@ export function PhotoField({
 }) {
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const pressedRef = useRef<HTMLButtonElement>(null);
-  const showProblem = useCallback((problem: HTMLElement | null) => {
-    if (!problem) return;
-    scrollToProblem(pressedRef.current, problem);
-    pressedRef.current = null;
-  }, []);
+  const { press, showProblem } = useProblemInSight();
   const [progress, setProgress] = useState(0);
   const [refused, setRefused] = useState<string>();
+  const [tries, setTries] = useState(0);
   const upload = useUploadFile(kind);
   const removal = useRemoveFile(kind);
   const busy = upload.isPending || removal.isPending;
@@ -61,6 +57,7 @@ export function PhotoField({
     if (!file) return;
     const problem = fileProblem(file);
     setRefused(problem);
+    setTries(tries + 1);
     setProgress(0);
     upload.reset();
     removal.reset();
@@ -94,7 +91,7 @@ export function PhotoField({
           className="h-11 aria-disabled:opacity-50 md:h-9"
           onClick={(event) => {
             if (busy) return;
-            pressedRef.current = event.currentTarget;
+            press(event.currentTarget);
             inputRef.current?.click();
           }}
         >
@@ -108,7 +105,7 @@ export function PhotoField({
             className="h-11 aria-disabled:opacity-50 md:h-9"
             onClick={(event) => {
               if (busy) return;
-              pressedRef.current = event.currentTarget;
+              press(event.currentTarget);
               const { form } = event.currentTarget;
               setRefused(undefined);
               upload.reset();
@@ -134,7 +131,8 @@ export function PhotoField({
         {removal.isSuccess && "Foto removida."}
       </p>
       {problem && (
-        <div ref={showProblem}>
+        // The same refusal again is a new alert, or nobody hears it.
+        <div key={tries} ref={showProblem}>
           <FieldProblem>{problem}</FieldProblem>
         </div>
       )}

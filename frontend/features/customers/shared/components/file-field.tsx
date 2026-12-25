@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { FormField } from "@/components/shared/form-field";
+import { useProblemInSight } from "@/components/shared/scroll-to-problem";
 import { Button } from "@/components/ui/button";
 import { fileProblem, fileTypes, sizeText } from "./document-upload";
 
@@ -22,18 +23,34 @@ export function FileField({
   ref: React.Ref<HTMLButtonElement>;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const { press, showProblem } = useProblemInSight();
   const [refused, setRefused] = useState<string>();
+  const [tries, setTries] = useState(0);
 
   function choose(chosen: File | undefined) {
     if (!chosen) return;
     const problem = fileProblem(chosen);
-    setRefused(problem);
+    const kept = file ? `${chosen.name} não entrou, e o arquivo de antes continua. ` : "";
+    setRefused(problem && kept + problem);
+    setTries(tries + 1);
     if (!problem) onChange(chosen);
   }
 
   return (
-    // The refusal comes without a submit to take the focus to it, so it is announced.
-    <FormField label={label} help={help} error={refused ? <span role="alert">{refused}</span> : error}>
+    <FormField
+      label={label}
+      help={help}
+      error={
+        refused ? (
+          // No submit takes the focus to it, so it is announced: the same one again too.
+          <span key={tries} ref={showProblem} role="alert" className="wrap-anywhere">
+            {refused}
+          </span>
+        ) : (
+          error
+        )
+      }
+    >
       {({ id, "aria-describedby": describedBy }) => (
         <>
           <input
@@ -62,8 +79,10 @@ export function FileField({
               aria-label={`${label}: ${file ? "trocar arquivo" : "escolher arquivo"}`}
               aria-describedby={[file && `${id}-file`, describedBy].filter(Boolean).join(" ")}
               aria-disabled={disabled}
-              onClick={() => {
-                if (!disabled) inputRef.current?.click();
+              onClick={(event) => {
+                if (disabled) return;
+                press(event.currentTarget);
+                inputRef.current?.click();
               }}
             >
               {file ? "Trocar arquivo" : "Escolher arquivo"}
@@ -74,6 +93,7 @@ export function FileField({
                 variant="outline"
                 className="h-11 md:h-9"
                 onClick={() => {
+                  setRefused(undefined);
                   onChange(null);
                   document.getElementById(id)?.focus();
                 }}

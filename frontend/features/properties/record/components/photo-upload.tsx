@@ -183,7 +183,11 @@ function UploadRow({
       )}
       {state === "failed" && (
         <>
-          <FieldProblem>{problem}</FieldProblem>
+          <FieldProblem>
+            {/* The alert is read alone, away from its row. */}
+            <span className="sr-only">{file.name}: </span>
+            {problem}
+          </FieldProblem>
           <div className="flex flex-wrap gap-2">
             {!isFinal && canRetry && (
               <Button variant="outline" className="h-11 md:h-9" aria-label={`Tentar novamente ${file.name}`} onClick={onRetry}>

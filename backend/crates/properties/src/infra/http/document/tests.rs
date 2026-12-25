@@ -161,7 +161,10 @@ async fn a_refused_file_leaves_nothing_behind(pool: PgPool) {
     let message = &refused["error"]["message"];
     assert_eq!(
         (status, message),
-        (422, &"O arquivo passa de 20 MB.".into())
+        (
+            422,
+            &"O arquivo passa de 20 MB. Envie uma versão menor.".into()
+        )
     );
 
     api.set_removed(true).await;

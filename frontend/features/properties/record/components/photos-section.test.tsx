@@ -139,6 +139,7 @@ describe("photos of a property", () => {
     });
     expect(rows[1]).toHaveTextContent("Fotos HEIC ainda não são aceitas. Envie em JPG, ou tire um print da foto e envie o print.");
     expect(rows[2]).toHaveTextContent("Este arquivo não é JPG, PNG ou WebP.");
+    expect(within(rows[2]).getByRole("alert")).toHaveTextContent("4.pdf: Este arquivo não é JPG, PNG ou WebP.");
     expect(within(rows[1]).queryByRole("button", { name: /Tentar novamente/ })).not.toBeInTheDocument();
     expect(sent[1].place).toBe("2");
     expect(await screen.findByText("Envio terminado. 3 fotos não foram enviadas.")).toBeInTheDocument();
