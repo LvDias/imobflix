@@ -570,12 +570,13 @@ describe("removed by somebody else while a sheet is open", () => {
 });
 
 describe("a property that the API refuses after it was read", () => {
-  const families = ["property-owners", "property-registry-number", "property-files", "property-authorizations"];
+  const families = ["property-owners", "property-registry-number", "property-files", "property-authorizations", "linked-owners"];
   const readings = (id: string) => [
     ...families.map((family) => ["customers", family, id]),
     [...propertyKey(id), "history"],
   ];
   const list = ["properties", "list", {}, 1, 20];
+  const ofCustomer = ["customers", "contact-properties", "bia"];
   const contact = ["customers", "contact", "bia"];
   const reread = (client: ReturnType<typeof open>["client"]) =>
     act(() => client.refetchQueries({ queryKey: propertyKey(flat.id), exact: true }));
@@ -586,7 +587,7 @@ describe("a property that the API refuses after it was read", () => {
   ])("%s: takes away what was read, and it does not come back after a failure", async (_, answer, title, keepsOthers) => {
     const { client } = open();
     await section("Preços");
-    for (const key of [...readings(flat.id), ...readings("outro"), propertyKey("outro"), list, contact]) {
+    for (const key of [...readings(flat.id), ...readings("outro"), propertyKey("outro"), list, ofCustomer, contact]) {
       client.setQueryData(key, { read: "before" });
     }
     server.use(http.get(at, answer));
@@ -595,7 +596,7 @@ describe("a property that the API refuses after it was read", () => {
     expect(screen.getByRole("link", { name: "Ver imóveis" })).toHaveAttribute("href", "/imoveis");
     expect(screen.queryByRole("region", { name: "Preços" })).not.toBeInTheDocument();
     for (const key of [propertyKey(flat.id), ...readings(flat.id)]) expect(client.getQueryData(key), String(key)).toBeUndefined();
-    for (const key of [propertyKey("outro"), ...readings("outro"), list]) {
+    for (const key of [propertyKey("outro"), ...readings("outro"), list, ofCustomer]) {
       expect(client.getQueryData(key) !== undefined, String(key)).toBe(keepsOthers);
     }
     expect(client.getQueryData(contact)).toBeDefined();
