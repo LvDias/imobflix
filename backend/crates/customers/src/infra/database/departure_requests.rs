@@ -52,7 +52,8 @@ pub fn waits_to_be_erased(l: &str) -> String {
 /// The package of the row `k` was erased only because nobody answered: nobody said yes, so what becomes of the property
 /// they own alone is not decided [to confirm], and it waits. The silence writes its answer before the erasure or in the
 /// same transaction, with the same time. What a restore writes, of who was erased in the individual account, comes
-/// before the answer that the routine gives later.
+/// before the answer that the routine gives later. `restore-keep.sql` and step 4 of `backup.md`, in `docs/ops`, repeat
+/// this rule: change them together.
 pub fn was_never_answered(k: &str) -> String {
     let asked = format!(
         "SELECT FROM customers.departure_requests asked WHERE asked.workspace_id = {k}.workspace_id \

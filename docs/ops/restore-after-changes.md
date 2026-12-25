@@ -404,7 +404,7 @@ After that `undo` is refused, even if a file with no customer named is still in 
 
 ### A file of a property
 
-A property that left with its broker waits whole for a file that is missing or changed: before it is copied, and again before it arrives. The operation gets an e-mail with the `departure_id` and the `property_id` of each one, once a day while they wait, and again the same day when the list changes. Every hour the log of the API also says `a property of who left was not copied` or `a property of who left did not arrive whole`, with the reason. A full disk is only in the log.
+A property that left with its broker waits whole for a file that is missing or changed: before it is copied, and again before it arrives. The operation gets an e-mail with the `departure_id` and the `property_id` of each one, once a day while they wait, and again the same day only when another one starts to wait. It shows at most 20, and how many more. One stopped by another error (the database, a copy that takes too long, a full disk) is in the same e-mail, as `por um erro do sistema`, from the second hour in a row. Every hour the log of the API also says `a property of who left was not copied` or `a property of who left did not arrive whole`, with the reason.
 
 ```
 docker exec <api> /usr/local/bin/app lost-property-files show <departure_id> <property_id>

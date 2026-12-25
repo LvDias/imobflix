@@ -1,4 +1,4 @@
-use customers::DepartureSwitches;
+use customers::{DepartureSwitches, StuckBy, StuckProperty, WaitingEmail, WaitingMailer};
 
 use super::*;
 
@@ -81,6 +81,113 @@ async fn the_operation_is_told_once_a_day_of_a_property_that_waits_for_a_file(po
     asked.open_account(&asked.people[1]).await;
     run_at(&asked, now + time::Duration::days(2), on).await;
     assert_eq!(told_of_properties(&asked).len(), 3);
+}
+
+/// The API runs the same routines every hour. Once could pass by itself, so it is told in the second run.
+#[sqlx::test(migrations = false)]
+async fn the_operation_is_told_of_a_property_stopped_by_an_error_that_repeats(pool: PgPool) {
+    let asked = Asked::with_a_whole_property(pool).await;
+    asked
+        .run("ALTER TABLE properties.departure_packages ADD CONSTRAINT broken CHECK (content IS NULL)")
+        .await;
+    let context = CustomersContext {
+        departures: DepartureSwitches {
+            packages: true,
+            ..DepartureSwitches::default()
+        },
+        ..asked.context.clone()
+    };
+    let routines = customers::package_routines(&context, Arc::new(asked.mailer()));
+    let told = || {
+        let sent = asked.emails.sent().into_iter();
+        sent.filter(|email| email.subject.contains("imóvel que saiu"))
+            .collect::<Vec<_>>()
+    };
+    let now = clock::now();
+    for expected in [0, 1, 1] {
+        routines.handle(now).await;
+        assert_eq!(told().len(), expected);
+    }
+    let of = "SELECT format(E'Saída: %s\\nImóvel: %s', departure_id, property_id) FROM properties.departure_properties";
+    let of = text(&asked.pool, of).await;
+    let sent = told();
+    let email = &sent[0];
+    for expected in ["por um erro do sistema", &of] {
+        assert!(email.text.contains(expected), "{}", email.text);
+    }
+    assert!(!email.text.contains("algum arquivo") && !email.text.contains("broken"));
+
+    let tomorrow = now + time::Duration::days(1);
+    routines.handle(tomorrow).await;
+    assert_eq!(told().len(), 2);
+    asked
+        .run("ALTER TABLE properties.departure_packages DROP CONSTRAINT broken")
+        .await;
+    routines.handle(tomorrow).await;
+    assert_eq!(asked.packaged().await, "1 6 0 landlord,owner,signer");
+    assert_eq!(told().len(), 2, "it waits no more");
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_e_mail_to_the_operation_shows_at_most_20_properties(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let day = clock::business_date(clock::now());
+    let stuck: Vec<_> = (0..25)
+        .map(|n| StuckProperty {
+            departure_id: Uuid::now_v7(),
+            property_id: Uuid::now_v7(),
+            by: if n % 2 == 0 {
+                StuckBy::File
+            } else {
+                StuckBy::System
+            },
+        })
+        .collect();
+    for (waiting, shown, more) in [
+        (25, 20, Some("E mais 5 imóveis.")),
+        (21, 20, Some("E mais 1 imóvel.")),
+        (20, 20, None),
+    ] {
+        let mailer = asked.mailer();
+        let sent = mailer.alert_of_properties(day, &stuck[..waiting]).await;
+        sent.unwrap();
+        let text = asked.emails.sent().pop().unwrap().text;
+        assert_eq!(text.matches("Imóvel: ").count(), shown, "{text}");
+        assert!(text.contains("algum arquivo") && text.contains("por um erro do sistema"));
+        match more {
+            Some(more) => assert!(text.contains(more), "{text}"),
+            None => assert!(!text.contains("E mais"), "{text}"),
+        }
+    }
+}
+
+/// A try whose answer was lost, and something arrived before the next one: the provider refuses an id that comes back
+/// with another text.
+#[sqlx::test(migrations = false)]
+async fn the_e_mail_of_the_term_has_another_id_with_another_text(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let first = WaitingEmail {
+        id: Uuid::now_v7(),
+        user_id: asked.people[1].user_id,
+        customers: 2,
+        has_properties: true,
+        last_day: clock::business_date(clock::now()),
+    };
+    let no_property = WaitingEmail {
+        has_properties: false,
+        ..first.clone()
+    };
+    let one_customer = WaitingEmail {
+        customers: 1,
+        ..first.clone()
+    };
+    for email in [&first, &first, &no_property, &one_customer] {
+        asked.mailer().send(email).await.unwrap();
+    }
+    let sent = asked.emails.sent();
+    let ids: Vec<Uuid> = sent.iter().rev().take(4).map(|email| email.id).collect();
+    assert_eq!(ids[2], ids[3], "the same text is sent only once");
+    assert!(ids[0] != ids[1] && ids[0] != ids[2] && ids[1] != ids[2]);
 }
 
 /// In the e-mail of the departure and in the one of the term, never how many nor which.

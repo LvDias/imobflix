@@ -2,6 +2,13 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-25 — Migrations over a database with data
+
+**Decided by the Maestro; reversible:**
+
+- **`customers.stages.simple_stage` is required and has no default.** Why: a default would hide a stage saved without its simple one, and the captor of a property would read the wrong one. The cost: an API from before the column cannot create, rename or move a stage on the new database. In the rehearsal with `docker compose` the old API stops before the migrations, so nobody meets it. How EasyPanel does it was not tested: if both ran together, saving a stage would answer 500 for some seconds, and nothing would be lost.
+- **When to split a new constraint:** on a table with hundreds of thousands of rows, a migration adds the `CHECK` or the foreign key as `NOT VALID`, and a later one runs `VALIDATE CONSTRAINT`, because `lock_timeout` limits the wait for the table and not the time it stays locked while every row is read.
+
 ## 2026-12-25 — How fast the months of the rentals are read
 
 **Decided by the Maestro, after measuring; reversible:**

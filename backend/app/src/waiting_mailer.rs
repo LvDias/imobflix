@@ -3,7 +3,9 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use auth::{EmailGateway, EmailMessage};
 use aws_lc_rs::digest::{SHA256, digest};
-use customers::{LossEmail, LostBy, RequestEmail, StuckProperty, WaitingEmail, WaitingMailer};
+use customers::{
+    LossEmail, LostBy, RequestEmail, StuckBy, StuckProperty, WaitingEmail, WaitingMailer,
+};
 use shared_kernel::{UseCaseError, clock};
 use sqlx::PgPool;
 use time::Date;
@@ -19,6 +21,16 @@ pub struct EmailWaitingMailer {
 /// With the kind: without it, who has another account goes to Início.
 const NEW_ACCOUNT: &str = "/criar-conta?tipo=individual";
 const SUBJECT: &str = "Clientes esperam por você no Imobflix";
+
+const MOST_PROPERTIES: usize = 20;
+
+/// The provider sends an id only once, and for a day refuses it with another text: the text is part of it.
+fn id_of(message: &str) -> Uuid {
+    let hash = digest(&SHA256, message.as_bytes());
+    let mut id = [0; 16];
+    id.copy_from_slice(&hash.as_ref()[..16]);
+    Uuid::from_bytes(id)
+}
 
 fn written(day: Date) -> String {
     let month = u8::from(day.month());
@@ -101,19 +113,21 @@ impl WaitingMailer for EmailWaitingMailer {
     async fn send(&self, email: &WaitingEmail) -> Result<(), UseCaseError> {
         let day = written(email.last_day);
         let waiting = who_waits(email.customers as i64);
-        let message = EmailMessage {
-            id: email.id,
-            to: self.address_of(email.user_id).await?,
-            subject: SUBJECT.into(),
-            text: format!(
-                "Você saiu de uma imobiliária, e {waiting} por você no Imobflix.\n\n\
+        let to = self.address_of(email.user_id).await?;
+        let text = format!(
+            "Você saiu de uma imobiliária, e {waiting} por você no Imobflix.\n\n\
                  CPF ou CNPJ, RG, endereço, data de nascimento, estado civil, profissão e arquivos \
                  ficam guardados até o fim do dia {day}. Depois são apagados, e não dá para desfazer. \
                  Nome, contato, negócios e histórico continuam guardados.\n\n\
                  {}Para receber tudo, crie a sua conta individual até essa data. É grátis:\n{}{NEW_ACCOUNT}\n",
-                properties_too(email.has_properties),
-                self.web_url
-            ),
+            properties_too(email.has_properties),
+            self.web_url
+        );
+        let message = EmailMessage {
+            id: id_of(&format!("{} {to} {text}", email.id)),
+            to,
+            subject: SUBJECT.into(),
+            text,
         };
         self.email_gateway.send(&message).await
     }
@@ -182,26 +196,49 @@ impl WaitingMailer for EmailWaitingMailer {
         let to = self.alert_email.clone().ok_or_else(|| {
             UseCaseError::ExternalService("there is no address for alerts".into())
         })?;
-        let lines: Vec<String> = stuck
-            .iter()
-            .map(|one| format!("Saída: {}\nImóvel: {}", one.departure_id, one.property_id))
-            .collect();
-        let lines = lines.join("\n\n");
-        // The provider refuses an id that comes back with another text, so the ones that wait are part of it.
-        let hash = digest(&SHA256, format!("departed-prp {day} {lines}").as_bytes());
-        let mut id = [0; 16];
-        id.copy_from_slice(&hash.as_ref()[..16]);
+        let shown = &stuck[..stuck.len().min(MOST_PROPERTIES)];
+        let list = |by| {
+            let of = shown.iter().filter(|one| one.by == by);
+            let lines = of.map(|one| {
+                format!(
+                    "Saída: {}\nImóvel: {}\n\n",
+                    one.departure_id, one.property_id
+                )
+            });
+            lines.collect::<String>()
+        };
+        let (by_file, by_system) = (list(StuckBy::File), list(StuckBy::System));
+        let mut text = String::new();
+        if !by_file.is_empty() {
+            text += &format!(
+                "Imóvel que saiu da imobiliária com o corretor espera, porque algum arquivo dele falta, mudou ou \
+                 não pôde ser lido:\n\n{by_file}\
+                 Veja qual arquivo é e o que fazer no guia restore-after-changes.md, em \"A file of a property\".\n\n"
+            );
+        }
+        if !by_system.is_empty() {
+            text += &format!(
+                "Imóvel que saiu da imobiliária com o corretor está parado por um erro do sistema, que se \
+                 repete:\n\n{by_system}\
+                 Procure \"a property of who left\" nos registros da API para ver o motivo.\n\n"
+            );
+        }
+        match stuck.len() - shown.len() {
+            0 => {}
+            1 => text += "E mais 1 imóvel.\n\n",
+            more => text += &format!("E mais {more} imóveis.\n\n"),
+        }
+        text += "Nada foi apagado na imobiliária, e o corretor não recebe o que falta enquanto isso não for resolvido.\n";
+        let subject = if stuck.iter().any(|one| one.by == StuckBy::File) {
+            "Imobflix: falta arquivo de imóvel que saiu com o corretor"
+        } else {
+            "Imobflix: imóvel que saiu com o corretor parou por um erro do sistema"
+        };
         let message = EmailMessage {
-            id: Uuid::from_bytes(id),
+            id: id_of(&format!("departed-prp {day} {subject} {text}")),
             to,
-            subject: "Imobflix: falta arquivo de imóvel que saiu com o corretor".into(),
-            text: format!(
-                "Um imóvel que saiu da imobiliária com o corretor espera, porque algum arquivo dele falta, mudou \
-                 ou não pôde ser lido.\n\n{lines}\n\n\
-                 Nada foi apagado na imobiliária, e o corretor não recebe o que falta enquanto isso não for \
-                 resolvido. Veja qual arquivo é e o que fazer no guia restore-after-changes.md, em \"A file of a \
-                 property\".\n"
-            ),
+            subject: subject.into(),
+            text,
         };
         self.email_gateway.send(&message).await
     }

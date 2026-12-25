@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use shared_kernel::{Storage, UseCaseError, clock};
@@ -18,6 +18,7 @@ use crate::application::usecases::departure::erase_originals::EraseOriginalsUseC
 use crate::application::usecases::departure::expire::ExpireHoldsUseCase;
 use crate::application::usecases::departure::lost_files::LostFilesUseCase;
 use crate::application::usecases::departure::settle_requests::SettleCustomerRequestsUseCase;
+use crate::application::usecases::departure::stuck_properties::StuckProperties;
 use crate::application::usecases::departure::tell::TellWhoLeftUseCase;
 use crate::application::usecases::departure::wait::WaitForAccountsUseCase;
 use crate::application::usecases::erasure::send_emails::SendErasureEmailsUseCase;
@@ -246,6 +247,7 @@ struct Deliveries {
     arrivals: ArriveUseCase,
     property_arrivals: ArrivePropertiesUseCase,
     mailer: Arc<dyn WaitingMailer>,
+    stuck: Mutex<StuckProperties>,
 }
 
 /// What delivers the customers to who left.
@@ -271,6 +273,7 @@ pub fn package_routines(
             arrivals: departure_arrivals(context),
             property_arrivals: departure_property_arrivals(context),
             mailer: mailer.clone(),
+            stuck: Mutex::default(),
         }),
         originals: erases.then(|| departure_originals(context, mailer.clone())),
         waits: (erases && switches.waits).then(|| departure_waits(context, mailer)),
@@ -325,15 +328,18 @@ impl Deliveries {
 
     async fn tell_of(
         &self,
-        mut stuck: Vec<StuckProperty>,
+        stuck: Vec<StuckProperty>,
         now: OffsetDateTime,
     ) -> Result<(), UseCaseError> {
+        let today = clock::business_date(now);
+        let known = || self.stuck.lock().unwrap_or_else(PoisonError::into_inner);
+        let stuck = known().to_tell(stuck, today);
         if stuck.is_empty() {
             return Ok(());
         }
-        stuck.sort_unstable();
-        let today = clock::business_date(now);
-        self.mailer.alert_of_properties(today, &stuck).await
+        self.mailer.alert_of_properties(today, &stuck).await?;
+        known().were_told(&stuck);
+        Ok(())
     }
 }
 
