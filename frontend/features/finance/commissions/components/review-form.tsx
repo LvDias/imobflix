@@ -14,6 +14,7 @@ import { MoneyField } from "@/components/shared/money-field";
 import { Input } from "@/components/ui/input";
 import { NativeSelectOption } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ApiError } from "@/lib/api/client";
 import type { Book } from "../../shared/api/use-books";
 import { useCatalog, type Catalog } from "../../shared/api/use-catalog";
 import { BookPicker } from "../../shared/components/book-picker";
@@ -36,7 +37,7 @@ import {
 } from "../api/commissions";
 import { equalParts } from "../parts";
 import { confirmationSchema, differenceOf, readTimes, type ConfirmationInput } from "../schemas/confirmation";
-import { confirmationText, confirmed, similarIncomeAsked } from "../texts";
+import { confirmationText, confirmed, leftToSettleText, similarIncomeAsked } from "../texts";
 import { DifferenceDialog, type Difference } from "./difference-dialog";
 import { PartList, type ReviewFormReturn } from "./part-list";
 import { SimilarIncomeQuestion } from "./similar-income";
@@ -86,6 +87,8 @@ export function ReviewForm({
   const placeOf = useSheetPlace();
   const otherIncome = useRef<string>(undefined);
   const similarIncome = useSimilarIncome(book.id, commission.id);
+  // Each answer asks from the start, also about the same income.
+  const [{ asked, isSame }, setQuestion] = useState({ asked: 0, isSame: false });
   const asksAboutIncome = similarIncome && books.some(({ id }) => id === book.id);
   // Closing the sheet or choosing another book, and not leaving the page: the steps to follow are on another one.
   useInsertionEffect(
@@ -122,9 +125,6 @@ export function ReviewForm({
   };
 
   const save = async (body: Confirmation) => {
-    const question = similarIncomeKey(body.book, commission.id);
-    // Reset and not removed: the form goes on listening to it, for the next answer.
-    void client.resetQueries({ queryKey: question });
     const saved = await confirmCommission(commission.id, {
       ...body,
       accepts_difference: agreed.current === JSON.stringify(body),
@@ -133,10 +133,22 @@ export function ReviewForm({
       const income = similarIncomeOf(error);
       if (!income) throw error;
       const place = placeOf();
-      if (place === "shown" || place === "hidden") client.setQueryData(question, income);
+      // Under a book that is no longer the one of the form nobody would see it, and it would stay in the memory.
+      const isSameBook = form.getValues("book") === body.book;
+      if (place === "shown" && !isSameBook) {
+        const error = { code: "refused", message: similarIncomeAsked, field: null };
+        throw new ApiError(new Response(null, { status: 409 }), { error });
+      }
+      if ((place === "shown" || place === "hidden") && isSameBook) {
+        client.setQueryData(similarIncomeKey(body.book, commission.id), income);
+        setQuestion((last) => ({ asked: last.asked + 1, isSame: false }));
+      }
       throw new QuestionAsked(similarIncomeAsked);
     });
-    return { saved, text: confirmationText(saved, body) };
+    const text = confirmationText(saved, body);
+    const isAsAsked = text === confirmed;
+    const isLeftToSettle = isAsAsked && isSame && similarIncome?.status === "settled";
+    return { saved, isAsAsked, text: isLeftToSettle ? leftToSettleText(body, similarIncome) : text };
   };
 
   const askAboutDifference = (event: React.FormEvent) => {
@@ -167,7 +179,7 @@ export function ReviewForm({
         form={form}
         onSave={save}
         done={({ text }) => text}
-        doneTone={({ text }) => (text === confirmed ? "success" : "warning")}
+        doneTone={({ isAsAsked }) => (isAsAsked ? "success" : "warning")}
         doneAction={({ saved }) => {
           if (saved.status !== "confirmed" || !saved.book) return undefined;
           const address = href("/financeiro/lancamentos", { livro: saved.book.id, comissao: saved.id });
@@ -179,7 +191,14 @@ export function ReviewForm({
         onClose={onClose}
       >
         {asksAboutIncome && (
-          <SimilarIncomeQuestion key={similarIncome.id} income={similarIncome} book={book} onOther={confirmOtherIncome} />
+          <SimilarIncomeQuestion
+            key={asked}
+            income={similarIncome}
+            book={book}
+            isSame={isSame}
+            onSame={(next) => setQuestion({ asked, isSame: next })}
+            onOther={confirmOtherIncome}
+          />
         )}
         <BookPicker
           books={knownBooks}

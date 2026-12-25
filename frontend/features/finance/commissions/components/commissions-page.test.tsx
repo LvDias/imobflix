@@ -9,6 +9,7 @@ import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
 import { heldRequest } from "@/test/late-failure";
+import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
 import type { Commission, CommissionView } from "../api/commissions";
 import { CommissionsPage } from "./commissions-page";
@@ -131,7 +132,9 @@ function open(search = "") {
   render(
     <QueryClientProvider client={client}>
       <NuqsTestingAdapter searchParams={search} hasMemory>
-        <CommissionsPage />
+        <PageLeftBehind>
+          <CommissionsPage />
+        </PageLeftBehind>
       </NuqsTestingAdapter>
       <Toaster />
     </QueryClientProvider>,
@@ -591,7 +594,7 @@ describe("the review", () => {
   });
 
   describe("when the money may already be in the book", () => {
-    const pix = { id: "pix", amount: 800_000, date: "2026-12-10", description: "Pix Inventado", count: 1 };
+    const pix = { id: "pix", amount: 800_000, date: "2026-12-10", description: "Pix Inventado", count: 1, status: "settled" };
     const ask = (more: Partial<typeof pix> = {}) => () =>
       HttpResponse.json(
         { error: { code: "similar_income", message: "Já existe", field: null, similar_income: { ...pix, ...more } } },
@@ -655,14 +658,113 @@ describe("the review", () => {
       expect(steps).toHaveFocus();
       expect(within(steps).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([
         "Em Lançamentos, exclua esta receita.",
-        "Volte aqui e confirme a comissão.",
-        "Marque a parcela como Efetivado, com a data em que o dinheiro entrou: 10/12/2026.",
+        "Volte aqui, mude a data da parcela para 10/12/2026 e confirme a comissão.",
+        "Em Lançamentos, marque a parcela como Efetivado. Se usa contas, escolha a conta no lançamento.",
       ]);
+      expect(steps).toHaveAccessibleDescription(/exclua esta receita/);
       expect(within(steps).getByRole("link", { name: "Ver receitas do mês" })).toHaveAttribute(
         "href",
         "/financeiro/lancamentos?livro=empresa&ano=2026&mes=12&grupo=receita",
       );
+      await press("Voltar");
+      expect(await question()).toHaveFocus();
+      expect(await question()).toHaveAccessibleDescription(/já tem uma receita parecida: Pix Inventado/);
       expect(sent).toHaveLength(1);
+    });
+
+    it("does not ask to settle what did not come in yet", async () => {
+      open();
+      await review();
+      answer = ask({ status: "pending" });
+      await confirm();
+      expect(await question()).toHaveTextContent("Pix Inventado, R$ 8.000,00, aguardando, prevista para 10/12/2026.");
+      await press("É esta comissão");
+      const steps = screen.getByRole("group", { name: "Para não contar duas vezes" });
+      expect(within(steps).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([
+        "Em Lançamentos, exclua esta receita.",
+        "Volte aqui e confirme a comissão.",
+      ]);
+      answer = () => saved();
+      await confirm();
+      expect(await screen.findByText("Comissão confirmada. Quando receber, marque como efetivado em Lançamentos.")).toBeInTheDocument();
+    });
+
+    it("keeps the steps and the form while the income is removed on the other page", async () => {
+      const client = open();
+      await review();
+      fill("Valor da comissão em reais", "7.500,00");
+      answer = ask();
+      await confirm();
+      await question();
+      await press("É esta comissão");
+      await hidePage(true);
+      await act(() => client.invalidateQueries({ queryKey: ["finance"] }));
+      await hidePage(false);
+      expect(screen.getByText(/^Volte aqui, mude a data da parcela para 10\/12\/2026/)).toBeInTheDocument();
+      expect(screen.getByLabelText("Valor da comissão em reais")).toHaveValue("7.500,00");
+      fill("Data", "2026-12-10");
+      answer = () => saved({ amount: 750_000 });
+      await confirm();
+      expect(
+        await screen.findByText(
+          "Comissão confirmada. Falta marcar a parcela de R$ 7.500,00 como efetivado, com a data 10/12/2026.",
+        ),
+      ).toBeInTheDocument();
+      expect(sent[1].body).toMatchObject({ amount: 750_000, date: "2026-12-10" });
+      expect(sent[1].body).not.toHaveProperty("similar_income_id");
+      expect(inMemory(client)).toBe(false);
+    });
+
+    it.each([
+      ["another day", "2026-12-15", "8.000,00", " de R$ 8.000,00"],
+      ["another day and amount", "2026-12-15", "7.000,00", ""],
+    ])("never says the income in the last notice: an installment of %s", async (_, date, amount, which) => {
+      open();
+      await review();
+      fill("Data", date);
+      fill("Valor da comissão em reais", amount);
+      answer = ask();
+      await confirm();
+      await question();
+      await press("É esta comissão");
+      answer = () => saved({ amount: Number(amount[0]) * 100_000 });
+      await confirm();
+      expect(await screen.findByText(`Comissão confirmada. Falta marcar a parcela${which} como efetivado.`)).toBeInTheDocument();
+    });
+
+    it("keeps the steps when the confirmation fails", async () => {
+      open();
+      await review();
+      answer = ask();
+      await confirm();
+      await question();
+      await press("É esta comissão");
+      answer = () => refuse(500, "internal");
+      await confirm();
+      expect(await screen.findByRole("alert")).toBeInTheDocument();
+      expect(screen.getByRole("group", { name: "Para não contar duas vezes" })).toBeInTheDocument();
+      answer = ask();
+      await confirm();
+      expect(await question()).toHaveFocus();
+    });
+
+    it("says only that there is one when the book was changed before the answer", async () => {
+      books = [company, branch, personal];
+      const client = open();
+      await review();
+      const { held, release } = heldRequest();
+      answer = async () => {
+        await held;
+        return ask()();
+      };
+      await confirm();
+      await waitFor(() => expect(sent).toHaveLength(1));
+      await userEvent.selectOptions(screen.getByLabelText("Livro"), "filial");
+      release();
+      const alert = await within(screen.getByRole("dialog")).findByRole("alert");
+      expect(alert).toHaveTextContent(/^A comissão não foi confirmada: o livro já tem uma receita parecida\./);
+      expect(screen.queryByText(/Pix Inventado/)).not.toBeInTheDocument();
+      expect(inMemory(client)).toBe(false);
     });
 
     it("leaves the memory with the sheet, with the book on the form and with the lost book", async () => {

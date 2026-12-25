@@ -118,9 +118,9 @@ function Fields({ bookId, loan, headingRef, onClose, categories }: Props & { cat
       <div className="space-y-2 text-sm text-muted-foreground">
         <p>Cria um gasto e reduz o saldo devedor.</p>
         <p>
-          Se esta parcela já veio pelo extrato, não registre de novo: edite o empréstimo, mude Parcelas já pagas para{" "}
-          {number}
-          {number < seen.total_installments && " e atualize o Vencimento da próxima parcela"}.
+          Se esta parcela já entrou pela importação do extrato, não registre de novo: edite o empréstimo, mude “Parcelas já
+          pagas” para {number}
+          {number < seen.total_installments && " e atualize “Vencimento da próxima parcela”"}.
         </p>
       </div>
     </RecordForm>

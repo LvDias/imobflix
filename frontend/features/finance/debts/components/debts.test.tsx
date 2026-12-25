@@ -416,7 +416,7 @@ describe("loans", () => {
     await press("Registrar parcela paga de Carro");
     expect(await screen.findByText("Parcela 13 de 48")).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toHaveTextContent(
-      "edite o empréstimo, mude Parcelas já pagas para 13 e atualize o Vencimento da próxima parcela.",
+      "Se esta parcela já entrou pela importação do extrato, não registre de novo: edite o empréstimo, mude “Parcelas já pagas” para 13 e atualize “Vencimento da próxima parcela”.",
     );
     expect(screen.getByLabelText("Data do pagamento")).toHaveAccessibleDescription("O dia em que o dinheiro saiu da conta.");
     expect(screen.getByLabelText("Categoria")).toHaveDisplayValue("Amortização");
@@ -436,7 +436,7 @@ describe("loans", () => {
     loans = [loan("Carro", { paid_installments: 47, remaining_installments: 1 })];
     openDebts();
     await press("Registrar parcela paga de Carro");
-    expect(await screen.findByText(/mude Parcelas já pagas para 48\.$/)).toBeInTheDocument();
+    expect(await screen.findByText(/mude “Parcelas já pagas” para 48\.$/)).toBeInTheDocument();
   });
 
   it("says that the last installment pays the loan off", async () => {

@@ -1,6 +1,7 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { ApiError, api } from "@/lib/api/client";
 import type { components, operations } from "@/lib/api/schema";
+import { keptForReturn } from "@/components/shared/kept-for-return";
 import { answered, answeredBody } from "../../shared/api/answered";
 import { financeKey } from "../../shared/api/use-books";
 
@@ -32,14 +33,14 @@ export function similarIncomeOf(error: unknown) {
 }
 
 // What the API asked about is kept as a reading of the book, to leave the memory as the others do: with the book, with the
-// access or with the account.
+// access or with the account. The steps to follow are on another page, so it waits there for as long as the form does.
 export const similarIncomeKey = (bookId: string, commissionId: string) => [
   ...financeKey(bookId),
   "similar-income",
   commissionId,
 ];
 export const useSimilarIncome = (bookId: string, commissionId: string) =>
-  useQuery<SimilarIncome>({ queryKey: similarIncomeKey(bookId, commissionId), queryFn: skipToken }).data;
+  useQuery<SimilarIncome>({ queryKey: similarIncomeKey(bookId, commissionId), queryFn: skipToken, ...keptForReturn }).data;
 
 const commissionPath = (id: string) => ({ params: { path: { id } } });
 

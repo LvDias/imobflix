@@ -960,6 +960,21 @@ test("large text loses nothing while a statement is imported", async ({ page }) 
   await expectNothingLost(page);
 });
 
+test("large text loses nothing while the money of a commission may already be in the book", async ({ page }) => {
+  await open(page, "/financeiro/comissoes");
+  const similar_income = { id: id(80), amount: most, date: "2026-12-10", description: longText, count: 2, status: "settled" };
+  await page.route("**/api/finance/commissions/*/confirmation", (route) =>
+    route.fulfill({ status: 409, json: { error: { code: "similar_income", message: "Já existe.", field: null, similar_income } } }),
+  );
+  await button(page, /^Revisar /).click();
+  await submitOf(page).click();
+  await expect(page.getByRole("group", { name: "Este dinheiro já está no livro?" })).toBeFocused();
+  await expectNothingLost(page, button(page, "É outro dinheiro"));
+  await button(page, "É esta comissão").click();
+  await expect(page.getByRole("group", { name: "Para não contar duas vezes" })).toBeFocused();
+  await expectNothingLost(page, button(page, "Voltar"));
+});
+
 test("large text loses nothing while the cell phone is changed", async ({ page }) => {
   await open(page, "/configuracoes/seguranca");
   // 0 is the widest digit: no number has less room.
