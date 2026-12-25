@@ -579,6 +579,22 @@ pub mod tests {
         assert!(!is_refused_when_sent(vec![0xFF, 0xD8, 0xFF]));
     }
 
+    /// Of a phone: a large thumbnail and a colour profile in pieces come before the size.
+    #[test]
+    fn a_good_jpg_that_says_its_size_after_the_first_look_is_not_refused() {
+        let whole = jpg(300, 200);
+        let mut segment = vec![0xFF, 0xE2, 0xFF, 0xFF];
+        segment.resize(2 + usize::from(u16::MAX), 0);
+        let sent = [&whole[..2], &segment.repeat(17), &whole[2..]].concat();
+        let size = sent.windows(2).position(|pair| pair == [0xFF, 0xC0]);
+        assert!(size.unwrap() > FIRST_LOOK_BYTES);
+
+        assert!(!is_refused_when_sent(sent.clone()));
+        let versions = WebpPreparer.prepare(sent, PhotoKind::Property).unwrap();
+        let expected = WebpPreparer.prepare(whole, PhotoKind::Property).unwrap();
+        assert_eq!(sizes(&versions), sizes(&expected));
+    }
+
     #[test]
     fn limits_are_set_before_opening() {
         let mut sent = Vec::new();
