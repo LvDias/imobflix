@@ -14,11 +14,11 @@ use utoipa::OpenApi;
 use uuid::Uuid;
 
 use self::dto::{
-    ListPropertiesQuery, PropertyCaptorListResponse, PropertyHistoryListResponse,
-    PropertyListResponse, PropertyMatchListResponse, PropertyMatchesBody, PropertyOverviewResponse,
-    PropertyPageQuery, PropertyPlacesResponse, PropertyPriceChangeListResponse, PropertyResponse,
-    RegisterPropertyBody, RemovePropertyQuery, RemovedPropertyListResponse, SetPropertyStatusBody,
-    UpdatePropertyBody, WithCover,
+    ChangePropertyCaptorBody, ListPropertiesQuery, PropertyCaptorListResponse,
+    PropertyHistoryListResponse, PropertyListResponse, PropertyMatchListResponse,
+    PropertyMatchesBody, PropertyOverviewResponse, PropertyPageQuery, PropertyPlacesResponse,
+    PropertyPriceChangeListResponse, PropertyResponse, RegisterPropertyBody, RemovePropertyQuery,
+    RemovedPropertyListResponse, SetPropertyStatusBody, UpdatePropertyBody, WithCover,
 };
 use crate::application::usecases::photo::list_covers::{ListCoversRequest, ListCoversUseCase};
 use crate::application::usecases::property::change_captor::{
