@@ -14,7 +14,7 @@ Let anyone read what they accept at sign-up, signed in or not.
 - A version that is not in force yet: above the text, "A versão {versão} vale a partir de {data}." † and "Ler a versão {versão}" †.
 - Below the text, "Versões anteriores" †, with a link to each one. With a single version, neither shows.
 - **Placeholder** until Luan sends the final text, before the first deploy: "Texto provisório. A versão final será publicada antes da abertura do Imobflix." The brand comes from `lib/brand.ts`.
-- At the end, a link to the other page and "Dúvidas? Fale com o suporte."
+- At the end, a link to the other page and "Dúvidas? Escreva para {suporte}." †
 
 ## Each version
 
@@ -22,7 +22,7 @@ Let anyone read what they accept at sign-up, signed in or not.
 
 ## Layout
 
-Brand at the top, one column, `px-4 py-6`, text up to `max-w-prose`, at every width. No card and no app navigation.
+Brand at the top, one column, `px-4 py-6`, text up to `max-w-prose`, centered, at every width. No card and no app navigation.
 
 ## States
 
