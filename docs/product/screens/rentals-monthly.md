@@ -130,6 +130,8 @@ Five `FormSheet`s with one shape: the title, a line with the code of the propert
 
 Repeating after a lost answer sends the same action, so nothing is recorded twice.
 
+**Limit:** if the receipt was saved and its answer was lost, whoever reads the month again and then saves with the penalty still typed records that penalty a second time, because the amounts changed and it is another action. The notice says to check, and the records of the month are on the screen.
+
 **After saving:** the sheet closes, the month stays open, the amounts and the badge change, and the focus goes to the button that opened it or, if it left, to the row of the month. The toast has no amount and no name.
 
 **"Remover",** `ConfirmDialog`: "Remover este recebimento?" (or "pagamento", "repasse", "desconto", "taxa", "devolução"), "R$ 1.500,00, de 10/02/2027. O histórico mostra que foi removido. Isso não mexe no dinheiro.", "Remover". With late charges, both amounts: "R$ 1.500,00 e R$ 260,00 de multa e juros, de 10/02/2027." For a receipt, also "A taxa e o repasse são calculados de novo." The question stays open until the answer. Toast "Registro removido." Focus on the row of that record. A receipt already returned to the tenant (409): "Parte deste valor já foi devolvida ao inquilino. Remova a devolução antes.", inside the dialog, which keeps only "Fechar".

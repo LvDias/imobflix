@@ -6,9 +6,9 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { afterEach, expect, it, vi } from "vitest";
 import { FormSheet, SheetPage } from "@/components/shared/form-sheet";
-import { submitFailed } from "@/components/shared/messages";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
+import { saveUnanswered } from "../messages";
 import { RecordForm } from "./record-form";
 import { useLostText } from "./use-lost-text";
 
@@ -16,6 +16,8 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/financeiro/avisos" }));
 
 const book = ["finance", "empresa"];
 const lost = "O envio de “Cobrança” pode ter sido salvo. Confira antes de repetir.";
+
+let access = "seen";
 
 function Form({ onSave }: { onSave: () => Promise<unknown> }) {
   const form = useForm({ defaultValues: { name: "" } });
@@ -28,7 +30,7 @@ function Form({ onSave }: { onSave: () => Promise<unknown> }) {
 }
 
 function Page({ onSave }: { onSave: () => Promise<unknown> }) {
-  const { data } = useQuery({ queryKey: book, queryFn: () => "seen", staleTime: Infinity });
+  const { data } = useQuery({ queryKey: book, queryFn: () => access, staleTime: Infinity });
   useLostText("empresa", true);
   if (data !== "seen") return <h1>Financeiro</h1>;
   return (
@@ -41,6 +43,7 @@ function Page({ onSave }: { onSave: () => Promise<unknown> }) {
 }
 
 afterEach(() => {
+  access = "seen";
   toast.dismiss();
   act(() => onlineManager.setOnline(true));
 });
@@ -67,8 +70,10 @@ it.each([
   for (const step of steps) {
     await act(async () => {
       for (const answer of step) {
-        if (answer === "reading") client.setQueryData(book, "lost");
-        else fail();
+        if (answer === "reading") {
+          access = "lost";
+          client.setQueryData(book, access);
+        } else fail();
         // The form hears its failure, still in the same turn.
         for (let turn = 0; turn < 20; turn++) await Promise.resolve();
       }
@@ -77,7 +82,35 @@ it.each([
   }
   expect(await screen.findByText(lost)).toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
   expect(screen.getAllByText(lost)).toHaveLength(1);
+});
+
+it("says nothing of the first try when the second was saved during the reading, and the form is gone", async () => {
+  let read = () => {};
+  const client = createQueryClient();
+  client.setQueryData(book, "seen");
+  const onSave = vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue(undefined);
+  render(
+    <QueryClientProvider client={client}>
+      <Page onSave={onSave} />
+      <Toaster />
+    </QueryClientProvider>,
+  );
+  vi.spyOn(client, "invalidateQueries").mockImplementationOnce(() => new Promise((resolve) => (read = resolve)));
+  await userEvent.type(screen.getByLabelText("Nome"), "Aluguel");
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+  expect(await screen.findByText(saveUnanswered)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+  expect(await screen.findByText("Salvo.")).toBeInTheDocument();
+  access = "lost";
+  act(() => void client.setQueryData(book, access));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await act(async () => {
+    read();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  });
+  expect(screen.queryByText(lost)).not.toBeInTheDocument();
 });
 
 it("without network, fails at once and says why, and nothing goes by itself when it is back", async () => {
@@ -93,7 +126,7 @@ it("without network, fails at once and says why, and nothing goes by itself when
   await userEvent.type(screen.getByLabelText("Nome"), "Aluguel");
   onlineManager.setOnline(false);
   await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
-  expect(await screen.findByText(submitFailed)).toBeInTheDocument();
+  expect(await screen.findByText(saveUnanswered)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Salvar" })).toBeEnabled();
   expect(screen.getByLabelText("Nome")).toHaveValue("Aluguel");
   await act(async () => {

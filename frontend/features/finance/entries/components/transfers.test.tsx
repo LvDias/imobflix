@@ -51,7 +51,7 @@ const failure = { status: 500, code: "internal", message: "x" };
 const expectSameActionId = async () => {
   scene.refusal = failure;
   await press("Salvar");
-  await screen.findByText(/Não foi possível concluir/);
+  await screen.findByText(/^Não deu para confirmar se foi salvo/);
   scene.refusal = undefined;
   await press("Salvar");
   await waitFor(() => expect(scene.sent).toHaveLength(2));
