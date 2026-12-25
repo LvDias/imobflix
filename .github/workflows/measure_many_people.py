@@ -3,11 +3,13 @@
 The stack is deploy/compose.prod.yml, asked through Caddy. Slow or refused never fails the job: it is what is measured.
 Not measured: the browser, the site, the internet, people of the same account, and the other projects of the real server.
 """
-import http.client, json, os, pathlib, random, re, secrets, subprocess, sys, threading, time, traceback, urllib.parse, uuid
+import http.client, json, os, pathlib, random, re, resource, secrets, subprocess, sys, threading, time, traceback, urllib.parse, uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 BORN = time.monotonic()
+# Every person keeps up to 20 connections open, and the usual limit is 1,024 files.
+resource.setrlimit(resource.RLIMIT_NOFILE, (65536, 65536))
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 SITE, MB, SLOW, CORES = "http://localhost:3400", 1024 * 1024, 1.0, os.cpu_count()
@@ -127,6 +129,7 @@ class Person:
                             ("user", user)):
             sql = sql.replace(f"@{name}@", value)
         psql(sql)
+        self.member = member
         where = f"FROM customers.contacts WHERE workspace_id = '{self.workspace}'"
         self.full = psql(f"SELECT id {where} AND name = 'Cliente Inventado 1';")
         self.contacts = psql(f"SELECT id {where} LIMIT 50;").split()
@@ -185,7 +188,8 @@ class Person:
         kind = random.choices(["follow-up", "entry", "deal", "photo"], [4, 3, 2, 1])[0]
         day = f"{datetime.now(timezone.utc) + timedelta(days=3):%Y-%m-%d}"
         if kind == "follow-up":
-            sent = ("/follow-ups", {"action_id": key(), "action": "Ligar", "contact_id": random.choice(self.contacts), "due_on": day})
+            sent = ("/follow-ups", {"action_id": key(), "action": "Ligar", "contact_id": random.choice(self.contacts), "due_on": day,
+                    "assignee_id": self.member})
         elif kind == "entry":
             sent = (f"/finance/books/{self.book}/entries", {"action_id": key(), "amount": 12345, "account": self.account,
                     "category": self.category, "date": "2026-12-01", "description": "Gasto inventado", "frequency": "once",
