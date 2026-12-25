@@ -105,7 +105,10 @@ mod tests {
             page: PageRequest::default(),
         };
         let found = use_case.handle(actor, request).await?.data;
-        Ok(found.iter().map(|one| one.property.record().id).collect())
+        Ok(found
+            .iter()
+            .map(|one| one.stored.property.record().id)
+            .collect())
     }
 
     #[tokio::test]
