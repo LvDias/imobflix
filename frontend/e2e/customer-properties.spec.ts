@@ -472,7 +472,7 @@ for (const width of [320, 1280]) {
     await group.click();
     await sheet.getByRole("button", { name: "Registrar locação" }).click();
     await expect(sheet.getByText("Escolha o tipo de locação.")).toBeVisible();
-    await expect(sheet.getByText("Diga se você administra este aluguel.")).toBeVisible();
+    await expect(sheet.getByText("Escolha se você administra este aluguel.")).toBeVisible();
     await expect(sheet.getByText("Use no máximo 60 caracteres.")).toBeAttached();
     await expect(sheet.getByRole("radio", { name: "Residencial" })).toBeFocused();
     await expectAccessible(page, width);

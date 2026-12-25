@@ -87,7 +87,7 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
     await form.getByLabel("Aluguel por mês").fill("2.500,00");
     await form.getByLabel("Dia do vencimento").fill("10");
     await form.getByRole("button", { name: "Registrar locação" }).click();
-    await expect(form.getByText("Diga se você administra este aluguel.")).toBeVisible();
+    await expect(form.getByText("Escolha se você administra este aluguel.")).toBeVisible();
     await form.getByRole("radio", { name: "Sim", exact: true }).click();
     await form.getByRole("radio", { name: "Passa pela minha conta" }).click();
     await form.getByRole("button", { name: "Registrar locação" }).click();

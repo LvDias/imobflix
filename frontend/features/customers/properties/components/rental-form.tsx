@@ -273,8 +273,8 @@ export function RentalForm({
         {rental && hasMonths && <MonthsThatStay propertyId={property.id} rentalId={rental.id} saved={start} />}
         {rental?.ending && <EndedOn saved={rental.ending.ended_on} />}
         <p className="text-sm text-muted-foreground">
-          Só tipo, prazo, pessoas, aluguel, vencimento e se você administra são obrigatórios. Se administra, também quem recebe
-          o aluguel.
+          São obrigatórios só tipo, prazo, pessoas, aluguel, vencimento e dizer se você administra. Se administra, também quem
+          recebe o aluguel.
         </p>
       </PropertyForm>
     </FormProvider>

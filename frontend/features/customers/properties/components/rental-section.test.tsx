@@ -335,7 +335,7 @@ describe("the rental of a property", () => {
       "Escolha se tem prazo.",
       "Inclua pelo menos um inquilino.",
       "Informe o dia do vencimento.",
-      "Diga se você administra este aluguel.",
+      "Escolha se você administra este aluguel.",
     ]) {
       expect(await sheet.findByText(text)).toBeInTheDocument();
     }

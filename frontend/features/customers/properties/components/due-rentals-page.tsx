@@ -88,7 +88,7 @@ export function DueRentalsPage({ areas }: { areas: React.ReactNode }) {
             // The API does not tell an account without the control from a month without rents.
             description={
               filter === "all"
-                ? "Para acompanhar um aluguel aqui, abra o imóvel e registre a locação dizendo que você administra o aluguel. Se já registrou com Não, mude em Corrigir. Depois, toque em Controlar o mês a mês. Temporada não entra."
+                ? "Aqui aparecem os aluguéis que você administra, menos os de temporada. No imóvel, registre a locação com Sim em Você administra este aluguel? e toque em Controlar o mês a mês. Se respondeu Não, mude em Corrigir."
                 : undefined
             }
             action={

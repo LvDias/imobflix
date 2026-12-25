@@ -162,7 +162,7 @@ Third link at the top of Imóveis, after "Empreendimentos", only for who may rea
 
 | Case | Text |
 |---|---|
-| Month with nothing, also when no rental has the control, which the API does not tell apart | "Nenhum aluguel vence em março de 2027." "Para acompanhar um aluguel aqui, abra o imóvel e registre a locação dizendo que você administra o aluguel. Se já registrou com Não, mude em Corrigir. Depois, toque em Controlar o mês a mês. Temporada não entra." † + "Ver imóveis" (`/imoveis?situacao=todas`, because who has no rental yet has none "Alugado") |
+| Month with nothing, also when no rental has the control, which the API does not tell apart | "Nenhum aluguel vence em março de 2027." "Aqui aparecem os aluguéis que você administra, menos os de temporada. No imóvel, registre a locação com Sim em Você administra este aluguel? e toque em Controlar o mês a mês. Se respondeu Não, mude em Corrigir." † + "Ver imóveis" (`/imoveis?situacao=todas`, because who has no rental yet has none "Alugado") |
 | "Em atraso" empty | "Nenhum aluguel em atraso." |
 | "A repassar" empty | "Nada para repassar agora." |
 | Loading | skeleton of the sums and five rows; changing the month keeps the header still |

@@ -64,7 +64,7 @@ Replaces the placeholder. `h1` "Início", with today's date as the description (
   - for who can create books and sees none: "Organize as contas da empresa e as pessoais" → "Criar livro" (`/financeiro/ajustes?secao=livros&novo=1`);
   - "Complete seu perfil quando puder" → `/configuracoes/perfil`, while there are items missing.
   **After the first customer,** in the same place, a card "Próximos passos" † with only what is still missing, and no card when nothing is. The profile is not here: it has its own reminder.
-  - with properties turned on, for who has `property:write`, until the first property or development of the account: "Imóvel para vender, para alugar ou já alugado" † → "Cadastrar imóvel" (`/imoveis?novo=1`) and, with developments turned on, "Prédio, condomínio ou loteamento novo" † → "Cadastrar empreendimento" (`/imoveis/empreendimentos?novo=1`);
+  - with properties turned on, for who has `property:write`, until the first property or development of the account: "Imóvel para vender, para alugar ou já alugado" † → "Cadastrar imóvel" (`/imoveis?novo=1`) and, with developments turned on, "Lançamento de uma construtora, com plantas e preços" † → "Cadastrar empreendimento" (`/imoveis/empreendimentos?novo=1`);
   - the line of the book, as above.
 
   The block of charges stays for who has a book. While it is not known whether there are customers, the page shows the skeleton, not the empty blocks.

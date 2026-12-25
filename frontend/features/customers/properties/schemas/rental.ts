@@ -101,7 +101,7 @@ export const rentalSchema = (saved?: Rental) =>
       if (values.next_adjustment_on && !isValidDate(values.next_adjustment_on)) refuse("next_adjustment_on", invalidDate);
     }
 
-    if (!values.manages) refuse("manages", "Diga se você administra este aluguel.");
+    if (!values.manages) refuse("manages", "Escolha se você administra este aluguel.");
     if (values.manages === "yes") {
       if (!values.rent_receiver) refuse("rent_receiver", "Escolha quem recebe o aluguel.");
       if (fee_kind === "amount" && parseMoney(fee) === undefined) refuse("fee", invalidMoney);

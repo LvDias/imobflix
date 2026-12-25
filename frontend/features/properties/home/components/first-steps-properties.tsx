@@ -24,7 +24,7 @@ function Steps({ hasDevelopments }: { hasDevelopments: boolean }) {
         Cadastrar imóvel
       </FirstStep>
       {hasDevelopments && (
-        <FirstStep href="/imoveis/empreendimentos?novo=1" text="Prédio, condomínio ou loteamento novo">
+        <FirstStep href="/imoveis/empreendimentos?novo=1" text="Lançamento de uma construtora, com plantas e preços">
           Cadastrar empreendimento
         </FirstStep>
       )}
