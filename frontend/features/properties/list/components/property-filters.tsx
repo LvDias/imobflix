@@ -2,7 +2,6 @@
 
 import { FormField } from "@/components/shared/form-field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { useCurrentUser } from "@/lib/session";
 import { useInAgency, usePropertyPermissions } from "../../shared/api/use-properties";
 import { CategorySelect } from "../../shared/components/category-select";
 import { categoryLabels, keysOf, priceKindLabels, statuses, type PriceKind } from "../../shared/options";
@@ -53,14 +52,12 @@ export function SortChoice({ address: { values, change } }: Props) {
   );
 }
 
-function AgencyFilters({ address: { captors, change, values } }: Props) {
+function AgencyFilters({ address: { captors, change, isAssistant, values } }: Props) {
   const inAgency = useInAgency();
   const { canManage } = usePropertyPermissions();
-  const isAssistant = useCurrentUser().data?.workspace?.role === "assistant";
   if (!inAgency) return null;
   return (
     <>
-      {/* An assistant sees only the ones of the agency, and is the captor of none. */}
       {!isAssistant && (
         <Choice
           label="De quem"

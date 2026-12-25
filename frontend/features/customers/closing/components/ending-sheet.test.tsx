@@ -1121,7 +1121,7 @@ describe("the owner of the linked property", () => {
   const warning = "O proprietário do imóvel não está neste negócio.";
   const buyerOnly = [{ contact_id: "bia", role: "buyer" }];
   const named = "Rui Inventado, proprietário do imóvel, não está neste negócio.";
-  const show = (owners: (typeof rui)[], lacks: boolean | null = true, permissions = everything) => {
+  const show = (owners: (Omit<typeof rui, "contact_id"> & { contact_id: string | null })[], lacks: boolean | null = true, permissions = everything) => {
     deal = {
       ...ready,
       fee: { typed: "amount_cents", amount_cents: 910_000, percentage: "2.6000" },
@@ -1170,6 +1170,14 @@ describe("the owner of the linked property", () => {
         { path: "deal", body: { version: 4, parties: [...buyerOnly, { contact_id: "rita", role: "seller" }] } },
       ]),
     );
+  });
+
+  it("is asked to who manages the account when every owner is a customer of somebody else", async () => {
+    show([{ ...rui, contact_id: null }]);
+    expect(await screen.findByText(/Peça ao titular ou a um administrador para incluir\./)).toBeInTheDocument();
+    expect(screen.getByText(warning)).toBeInTheDocument();
+    expect(screen.queryByText(/inclua antes de fechar/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Incluir proprietário" })).not.toBeInTheDocument();
   });
 
   it("does not stop the closing, which leads to the property", async () => {

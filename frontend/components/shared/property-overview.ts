@@ -10,7 +10,8 @@ export async function rereadOverviewIfRefused<Data>(queryClient: QueryClient, id
     return await request;
   } catch (error) {
     if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
-      void queryClient.invalidateQueries({ queryKey: propertyOverviewKey(id), exact: true });
+      // After the form knows that it was refused: while it still sends, nobody says that what was typed is gone.
+      setTimeout(() => void queryClient.invalidateQueries({ queryKey: propertyOverviewKey(id), exact: true }));
     }
     throw error;
   }
