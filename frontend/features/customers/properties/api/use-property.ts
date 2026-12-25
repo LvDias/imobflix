@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keptForReturn } from "@/components/shared/kept-for-return";
 import { answer } from "@/features/customers/shared/api/answer";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -23,6 +24,7 @@ export function usePropertyOwners({ id, version }: Property) {
     queryKey: [...ownersKey(id), version],
     queryFn: ({ signal }) => answer(api.GET("/api/properties/{id}/owners", { params: { path: { id } }, signal })),
     placeholderData: keepPreviousData,
+    ...keptForReturn,
   });
 }
 

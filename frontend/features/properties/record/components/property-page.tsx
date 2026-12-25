@@ -102,9 +102,9 @@ export function PropertyPage({
 }) {
   const query = useProperty(id);
   const { canWrite } = usePropertyPermissions();
-  const editorOf = useEditors();
   const refusal = useRefusal(id, query);
   const property = refusal ? undefined : query.data;
+  const editorOf = useEditors(Boolean(property));
   useErasedRecord(propertyKey(id), Boolean(property), refusal);
   useForgetRefused(id, refusal);
   const refused = refusal && {

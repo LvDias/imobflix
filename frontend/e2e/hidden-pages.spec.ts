@@ -1800,6 +1800,133 @@ test.describe("a customer that this tab already knows to be gone does not come b
   }
 });
 
+test.describe("a property left behind", () => {
+  const house = {
+    id: uuid("c1"),
+    code: "IM-0042",
+    version: 1,
+    status: "rented",
+    title: "Casa Exemplo",
+    title_is_manual: true,
+    automatic_title: "Casa, Centro",
+    purpose: "sale_and_rent",
+    category: "house",
+    state: "GO",
+    city: "Goiânia",
+    district: "Centro",
+    total_area_unit: "square_meter",
+    sale_price_cents: 50_000_000,
+    rent_cents: 250_000,
+    guarantees: [],
+    reference_points: [],
+    missing: [],
+    can_manage: false,
+    has_price_history: false,
+    created_at: "2026-12-22T15:00:00Z",
+    updated_at: "2026-12-22T15:00:00Z",
+  } as Schemas["PropertyDto"];
+  const party = { contact_id: uuid("b1"), name: "Bia Teste", is_removed: false };
+  const rental = {
+    id: "locacao",
+    version: 1,
+    state: "in_force",
+    kind: "residential",
+    landlords: [party],
+    tenants: [party],
+    guarantors: [],
+    removed_parties: 0,
+    starts_on: "2026-01-01",
+    term_started_on: "2026-01-01",
+    ends_on: null,
+    rent_cents: 250_000,
+    due_day: 10,
+    notices: [],
+    can_correct: true,
+    can_adjust: true,
+    can_undo_adjustment: false,
+    can_renew: false,
+    can_go_on_without_end: false,
+    can_end: true,
+    can_undo_ending: false,
+    can_remove: false,
+    created_at: "2026-12-22T15:00:00Z",
+  } as unknown as Schemas["PropertyRentalDto"];
+  const at = `properties/${house.id}`;
+  const special: Special = (path, method) => {
+    if (method !== "GET") return;
+    if (path === "properties") return { json: { data: [house], meta: { page: 1, per_page: 20, total: 1 } } };
+    if (path === at) return { json: { data: house } };
+    if (path === `${at}/owners`) return { json: { data: { property_version: 1, owners: [{ ...party, whatsapp: "+5562999990000" }] } } };
+    if (path === `${at}/registry-number`) return { json: { data: { property_version: 1, masked: null } } };
+    if (path === `${at}/rentals`) return { json: { data: [rental], meta: { page: 1, per_page: 20, total: 1 }, can_register: false } };
+    if (path === `${at}/photos`) return { json: { data: [], meta: { version: 1 } } };
+  };
+  const everything = ["customer:read", "customer:write", "customer:document", "property:read", "property:write"];
+
+  // Answers how to change what the person may do, as another computer would.
+  async function open(page: Page) {
+    let permissions = everything;
+    await page.clock.install();
+    await serve(page, { special });
+    await page.route("**/api/me", (route) => {
+      const workspace = { ...owner.workspace, role: caio.role, permissions };
+      const workspaces = [{ id: workspace.id, name: "Imobiliária Exemplo", kind: "agency", role: caio.role }];
+      return route.fulfill({ json: { data: { ...owner, properties_enabled: true, workspaces, workspace } } });
+    });
+    await page.goto("/imoveis");
+    await page.getByRole("link", { name: /Casa Exemplo/ }).filter({ visible: true }).first().click();
+    await expect(title(page, "Casa Exemplo")).toBeVisible();
+    return async (next: string[]) => {
+      permissions = next;
+      const read = page.waitForResponse("**/api/me");
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await page.clock.runFor(1_000);
+      await read;
+    };
+  }
+  const sheet = (page: Page) => page.getByRole("dialog").filter({ visible: true });
+  async function leave(page: Page) {
+    await page.goBack();
+    await expect(title(page, "Imóveis")).toBeVisible();
+  }
+
+  for (const { name, field, text } of [
+    { name: "Editar Descrição", field: "Descrição", text: "Texto digitado" },
+    { name: /^Encerrar da locação/, field: /^Motivo/, text: "Texto digitado" },
+  ]) {
+    test(`${name}: what was typed is there after more minutes than the cache keeps`, async ({ page }) => {
+      await open(page);
+      await page.getByRole("button", { name }).click();
+      const box = sheet(page).getByRole("textbox", { name: field });
+      await box.fill(text);
+      await leave(page);
+      await page.clock.runFor(6 * 60_000);
+      await page.goForward();
+      await expect(box).toHaveValue(text);
+      await page.clock.runFor(1_000);
+      await expect(box).toHaveValue(text);
+    });
+  }
+
+  test("a permission lost meanwhile takes it away at once, says that the text is gone, and shows nothing of before without the API", async ({ page }) => {
+    const change = await open(page);
+    await page.getByRole("button", { name: "Editar Descrição" }).click();
+    await sheet(page).getByRole("textbox", { name: "Descrição" }).fill("Texto digitado");
+    await leave(page);
+    await change(everything.filter((permission) => permission !== "customer:document"));
+    await page.route(`**/api/${at}`, (route) => route.fulfill({ status: 400, json: { error: { code: "error", field: null, message: "Erro" } } }));
+    await page.goForward();
+    await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(1);
+    await expect(page.getByText("Não foi possível carregar este imóvel.")).toBeVisible();
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(title(page, "Casa Exemplo")).toHaveCount(0);
+    await page.unroute(`**/api/${at}`);
+    await page.getByRole("button", { name: "Tentar novamente" }).click();
+    await expect(title(page, "Casa Exemplo")).toBeVisible();
+    await expect(sheet(page)).toHaveCount(0);
+  });
+});
+
 for (const failure of ["is still loading", "fails"]) {
   test(`a label chosen before leaving is saved when the list ${failure} on the way back`, async ({ page }) => {
     const vip = { id: uuid("e1"), name: "VIP", color: "blue", version: 1 };

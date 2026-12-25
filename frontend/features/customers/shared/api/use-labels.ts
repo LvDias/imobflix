@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api/client";
-import { keptForReturn } from "./kept-for-return";
+import { keptForReturn } from "@/components/shared/kept-for-return";
 
 export const labelsKey = ["customers", "labels"];
 

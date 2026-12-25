@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { answer } from "@/features/customers/shared/api/answer";
-import { keptForReturn } from "@/features/customers/shared/api/kept-for-return";
+import { keptForReturn } from "@/components/shared/kept-for-return";
 import { placeDeal, type DealPlace } from "@/features/customers/shared/api/place-deal";
 import { confirmsLeaving } from "@/features/customers/shared/components/hold";
 import { rememberOwnParticipants } from "@/features/customers/shared/api/use-lost-participants";
