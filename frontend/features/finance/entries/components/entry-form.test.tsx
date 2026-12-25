@@ -417,7 +417,10 @@ describe("editing", () => {
     scene.entries = [entryOf("a", { status: "pending", payment_method: "credit_card", card: { id: card, name: "Cartão Azul" } })];
     openEntries();
     await press("Lançamento a");
-    expect(await screen.findByRole("heading", { name: "Fatura de janeiro de 2027" })).toBeInTheDocument();
+    const fold = await screen.findByRole("button", { name: /^Fatura de janeiro de 2027 Fecha em .* · Mover de fatura$/ });
+    expect(screen.queryByRole("button", { name: /^Mover/ })).not.toBeInTheDocument();
+    await userEvent.click(fold);
+    expect(screen.getByRole("button", { name: "Mover para a próxima fatura" })).toBeInTheDocument();
     await type("Descrição", "Outro");
     expect(screen.queryByRole("button", { name: "Mover para a próxima fatura" })).not.toBeInTheDocument();
     await type("Descrição", "Lançamento a");

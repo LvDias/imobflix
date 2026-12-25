@@ -285,7 +285,7 @@ export function EntryForm({
           <Details form={form} catalog={catalog} entry={entry} />
         </Folded>
         {entry?.card && (
-          <InvoiceOfEntry bookId={book.id} entry={entry} headingRef={headingRef} onMoved={onClose} unsaved={isDirty} />
+          <InvoiceOfEntry bookId={book.id} entry={entry} headingRef={headingRef} onMoved={onClose} unsaved={isDirty} folded />
         )}
         <ExternalReference text={entry?.external_reference} />
         {!entry && (

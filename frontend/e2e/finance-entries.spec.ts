@@ -202,6 +202,7 @@ for (const width of [360, 1280]) {
       await expect(form).toBeHidden();
 
       await button(page, "Lançamento dois").click();
+      await page.getByRole("button", { name: /^Fatura de .* Mover de fatura$/ }).click();
       await expect(button(page, "Mover para a próxima fatura")).toBeVisible();
       await check(page);
       await page.keyboard.press("Escape");
