@@ -3,7 +3,7 @@ name: Start from zero rehearsal
 on:
   workflow_dispatch:
   push:
-    branches: ["local/rehearse-start-from-zero"]
+    branches: ["local/rehearse-first-customer"]
 permissions:
   contents: read
 concurrency:

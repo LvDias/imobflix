@@ -3,7 +3,7 @@ name: Backup service rehearsal
 on:
   workflow_dispatch:
   push:
-    branches: ["local/rehearse-backup-service"]
+    branches: ["local/rehearse-first-customer"]
 permissions:
   contents: read
 concurrency:
@@ -16,7 +16,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scene: [during, publish, limits, cut, away]
+        # Not `publish`: the version before the service has other volumes.
+        scene: [during, limits, cut, away]
     env:
       DOCKER_BUILD_RECORD_UPLOAD: "false"
       DOCKER_BUILD_SUMMARY: "false"
