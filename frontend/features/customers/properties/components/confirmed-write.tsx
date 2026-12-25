@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
+import { useRemovalLanding } from "@/components/shared/focus-next";
 import { changeNotSaved } from "@/components/shared/messages";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
@@ -68,14 +69,15 @@ export function ConfirmedWrite({
   headingRef: React.RefObject<HTMLElement | null>;
 }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
+  // Refused because it was already done elsewhere, the button leaves too, and only when the list is drawn again.
+  const landingRef = useRemovalLanding();
   const { isPending, run } = useReportedWrite();
 
   async function confirm() {
     const button = buttonRef.current;
-    const target = button && landing(button);
-    // Refused because it was already done elsewhere, it leaves too.
-    if (!(await run(write, notice)) && button?.isConnected) return;
-    if (document.activeElement === document.body || document.activeElement === button) target?.focus();
+    landingRef.current = button && landing(button);
+    if (!(await run(write, notice))) return;
+    if (document.activeElement === document.body || document.activeElement === button) landingRef.current?.focus();
   }
 
   return (

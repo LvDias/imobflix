@@ -1,3 +1,4 @@
+import { File as NodeFile } from "node:buffer";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -150,6 +151,53 @@ async function fillRequired(sheet: Sheet) {
   await pickBia(sheet);
   await userEvent.type(sheet.getByLabelText("Dia do vencimento"), "5");
 }
+
+describe("a file on its way when its place leaves the screen", () => {
+  const notSent = "Um arquivo da locação não foi enviado.";
+
+  async function sendAndHold() {
+    let fail = () => {};
+    const waiting = new Promise<void>((resolve) => (fail = resolve));
+    server.use(
+      http.post(`${path}/locacao/files`, async () => {
+        await waiting;
+        return HttpResponse.json({ error: { code: "error", field: null, message: "Erro" } }, { status: 500 });
+      }),
+    );
+    rentals = [rental];
+    const { client } = open();
+    await userEvent.selectOptions(await screen.findByLabelText("Tipo do documento"), "Contrato");
+    await userEvent.upload(
+      screen.getByLabelText("Arquivo", { selector: "input" }),
+      new NodeFile(["%PDF"], "contrato.pdf", { type: "application/pdf" }) as unknown as File,
+    );
+    await screen.findByRole("button", { name: "Cancelar envio" });
+    return { client, fail };
+  }
+
+  it("goes on with the files closed, says that it failed, and still says it when they open", async () => {
+    const { fail } = await sendAndHold();
+    await press(/^Arquivos/);
+    expect(screen.queryByRole("button", { name: "Cancelar envio" })).not.toBeInTheDocument();
+    await press(/^Arquivos/);
+    expect(screen.getByRole("button", { name: "Cancelar envio" })).toBeInTheDocument();
+    await press(/^Arquivos/);
+    fail();
+    expect(await screen.findByText(notSent)).toBeInTheDocument();
+    await press(/^Arquivos/);
+    const files = within(screen.getByRole("group", { name: "Arquivos da locação" }));
+    expect(files.getByText("O envio falhou. Tente de novo.")).toBeInTheDocument();
+  });
+
+  it("says that it failed also when the rental ended meanwhile", async () => {
+    const { client, fail } = await sendAndHold();
+    rentals = [{ ...rental, state: "ended" }];
+    await act(() => client.invalidateQueries({ queryKey: ["customers", "property-rentals"] }));
+    await screen.findByRole("button", { name: "Locações anteriores (1)" });
+    fail();
+    expect(await screen.findByText(notSent)).toBeInTheDocument();
+  });
+});
 
 describe("the rental of a property", () => {
   it.each([

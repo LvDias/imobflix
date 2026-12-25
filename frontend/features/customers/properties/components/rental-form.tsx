@@ -410,7 +410,7 @@ function PeopleWhoLeave({ rental }: { rental: Rental }) {
   );
   const names = [...new Set(leaving.map(({ name }) => name))].join(", ");
   return (
-    <p aria-live="polite" className="text-sm wrap-anywhere empty:hidden">
+    <p aria-live="polite" className="text-sm wrap-anywhere empty:sr-only">
       {names && `Sai desta locação: ${names}. O contrato assinado e a vistoria não mudam sozinhos: troque os arquivos.`}
     </p>
   );

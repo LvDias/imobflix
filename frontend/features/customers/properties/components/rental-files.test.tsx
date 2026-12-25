@@ -34,6 +34,7 @@ const open = () =>
   renderSignedIn(
     <>
       <RentalFiles propertyId="imovel" rentalId="locacao" />
+      <input aria-label="Outro campo" />
       <Toaster />
     </>,
     ["customer:document", "property:read", "property:write"],
@@ -96,6 +97,27 @@ describe("the files of a rental", () => {
     const reason = await screen.findByText("Esta locação não recebe mais arquivos.");
     await waitFor(() => expect(document.activeElement).toContainElement(reason));
     expect(screen.queryByRole("button", { name: "Escolher arquivo" })).not.toBeInTheDocument();
+  });
+
+  it("leaves the focus with who went on to another field before the refusal", async () => {
+    let refuse = () => {};
+    const waiting = new Promise<void>((resolve) => (refuse = resolve));
+    server.use(
+      http.post(path, async () => {
+        await waiting;
+        canChange = false;
+        return HttpResponse.json(
+          { error: { code: "refused", field: null, message: "Esta locação não recebe mais arquivos." } },
+          { status: 409 },
+        );
+      }),
+    );
+    open();
+    await send("Vistoria", "vistoria.pdf");
+    await userEvent.click(screen.getByLabelText("Outro campo"));
+    refuse();
+    expect(await screen.findByText("Esta locação não recebe mais arquivos.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Outro campo")).toHaveFocus();
   });
 
   it("removes one after a question, and lands on the title when it was the last", async () => {

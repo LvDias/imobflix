@@ -182,6 +182,8 @@ function RentalItem({
   const { ending, ends_on, guarantee, last_adjustment, management, removed_parties, starts_on, state } = rental;
   const [showsChanges, setShowsChanges] = useState(false);
   const [showsFiles, setShowsFiles] = useState(rental.state !== "ended");
+  // Once open it stays, only hidden: closing it does not lose a file on its way.
+  const [hasFiles, setHasFiles] = useState(showsFiles);
   const about = `da locação de ${formatDay(starts_on)}`;
   const nextRent = last_adjustment && last_adjustment.starts_on > businessDate() ? last_adjustment : undefined;
   // Empty when everybody in it had the data erased.
@@ -305,7 +307,10 @@ function RentalItem({
           variant="outline"
           className="h-11 md:h-9"
           aria-expanded={showsFiles}
-          onClick={() => setShowsFiles(!showsFiles)}
+          onClick={() => {
+            setHasFiles(true);
+            setShowsFiles(!showsFiles);
+          }}
         >
           Arquivos<span className="sr-only"> {about}</span>
         </Button>
@@ -319,7 +324,7 @@ function RentalItem({
         </Button>
         <RemoveRental propertyId={propertyId} rental={rental} about={about} headingRef={headingRef} />
       </div>
-      {showsFiles && <RentalFiles propertyId={propertyId} rentalId={rental.id} />}
+      {hasFiles && <RentalFiles propertyId={propertyId} rentalId={rental.id} hidden={!showsFiles} />}
       {showsChanges && (
         <Changes propertyId={propertyId} rental={rental} canChange={canChange} headingRef={headingRef} />
       )}
