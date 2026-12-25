@@ -504,6 +504,47 @@ for (const [path, section] of [[pages["a ficha do cliente"], "Contato"], [pages[
   });
 }
 
+// The search answers as the API: one stage has the deal, and it is not the one in view.
+const board = (found: string | undefined) => ({
+  data: stages.map((stage) => {
+    const deals = found && stage.id !== found ? [] : [card(41, stage.id)];
+    return { stage, total: deals.length, deals };
+  }),
+});
+
+for (const large of [true, false]) {
+  test(`at 320 px${large ? " with large text" : ""}, a search takes the board to the stage that has the deal, and back`, async ({ page }) => {
+    if (large) await largeText(page);
+    else await page.setViewportSize({ width: 320, height: 800 });
+    await load(page, pages["Negócios em quadro"]);
+    await page.route(/\/api\/deals\/board/, (route) =>
+      route.fulfill({ json: board(new URL(route.request().url()).searchParams.has("customer") ? id(22) : undefined) }),
+    );
+    const stage = page.getByRole("combobox", { name: "Etapa", exact: true }).locator("option:checked");
+    const expectInView = async (name: string) => {
+      const column = page.getByRole("region", { name, exact: true });
+      await expect.poll(async () => {
+        const { x, width } = (await column.boundingBox())!;
+        return x >= 0 && x + width <= 320;
+      }).toBe(true);
+    };
+    const field = page.getByLabel("Buscar por cliente");
+
+    await field.fill("Bia");
+    await expect(stage).toHaveText("Documentação (1)");
+    await expectInView("Documentação");
+    await expect(field).toBeFocused();
+    await expect(page.getByText("Mostrando a etapa Documentação.")).toHaveCount(1);
+    if (large) await expectNothingLost(page);
+    else await expectAccessible(page, 320);
+
+    await field.fill("");
+    await expect(stage).toHaveText(/^Novo /);
+    await expectInView("Novo");
+    await expect(field).toBeFocused();
+  });
+}
+
 const inLongStage = { ...cards[0], stage_id: stages[1].id };
 const longStage: typeof answers = [
   [/^deals$/, listed([inLongStage], { counts: dealCounts([inLongStage]) })],
