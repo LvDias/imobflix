@@ -88,8 +88,8 @@ function Effect({ action, request }: Pick<Props, "action" | "request">) {
     <>
       {" "}
       <strong className="font-semibold">
-        Se você concordar, o pedido espera: a imobiliária guarda a única cópia de um imóvel que saiu com{" "}
-        {request.broker_name ?? "um corretor"}, e os dados só são apagados depois que a cópia para o corretor for feita.
+        Se você concordar, o pedido espera: a imobiliária guarda a única cópia de um imóvel que saiu com um
+        corretor, e os dados só são apagados depois que a cópia para o corretor for feita.
       </strong>{" "}
       {copyMayTake}
     </>

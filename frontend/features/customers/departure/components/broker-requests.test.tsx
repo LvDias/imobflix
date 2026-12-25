@@ -149,7 +149,7 @@ describe("what who left recorded for a customer", () => {
     await press("Apagar dados: pedido de Bia I.");
     const form = await sheet("Apagar os dados de Bia I.?");
     expect(await form.findByRole("button", { name: "Apagar dados" })).toHaveAccessibleDescription(
-      /Se você concordar, o pedido espera: a imobiliária guarda a única cópia de um imóvel que saiu com .+, e os dados só são apagados depois que a cópia para o corretor for feita\. Pode demorar se o imóvel tiver uma locação em vigor\./,
+      /Se você concordar, o pedido espera: a imobiliária guarda a única cópia de um imóvel que saiu com um corretor, e os dados só são apagados depois que a cópia para o corretor for feita\. Pode demorar se o imóvel tiver uma locação em vigor\./,
     );
     await userEvent.type(form.getByLabelText("Senha atual"), "certa");
     await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
