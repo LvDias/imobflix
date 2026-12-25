@@ -227,7 +227,7 @@ function IncomeCard({
               href={href(entriesPath, { ano: String(shown.year - 1), mes: wholeYear, situacao: "aguardando" })}
               className={textLink}
             >
-              Ver o que ficou aguardando em {shown.year - 1}
+              Ver se ficou algo a receber ou a pagar em {shown.year - 1}
             </Link>
           )}
         </div>

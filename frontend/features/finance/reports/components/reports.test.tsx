@@ -333,7 +333,7 @@ describe("income of the month", () => {
     await screen.findByText(/^Ainda a receber em/, { selector: "dt" });
     const link = screen.queryByRole("link", { name: /^Ver o que ficou aguardando/ });
     if (!year) return expect(link).not.toBeInTheDocument();
-    expect(link).toHaveTextContent(`Ver o que ficou aguardando em ${year}`);
+    expect(link).toHaveTextContent(`Ver se ficou algo a receber ou a pagar em ${year}`);
     expect(params(link!)).toEqual({
       pathname: "/financeiro/lancamentos",
       livro: "empresa",
