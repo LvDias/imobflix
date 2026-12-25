@@ -78,7 +78,7 @@ export function PropertySection({
       action={!closed_on && <EditButton of={section.title} onClick={(event) => onEdit(event.currentTarget)} />}
     >
       {slots && canRead && (
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="flex flex-col gap-2 empty:hidden sm:flex-row">
           <PropertyLink deal={deal} slots={slots} headingRef={headingRef} />
           {developmentSlots && canReadDevelopments && (
             <DevelopmentLink deal={deal} slots={developmentSlots} headingRef={headingRef} />

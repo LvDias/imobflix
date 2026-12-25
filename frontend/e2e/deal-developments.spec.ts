@@ -15,7 +15,7 @@ const development: Schemas["DevelopmentDto"] = {
   ...inventado,
   name: longName,
   floor_plans: [plan, store],
-  price_list: { id: "tabela", starts_on: "2026-11-01", ends_on: "2026-11-30", state: "expired", saved_at: at },
+  price_list: { id: "tabela", starts_on: "2026-11-01", ends_on: "2026-11-30", state: "expired", can_remove: false, saved_at: at },
   price_lists_count: 1,
 };
 const start: Schemas["DealDto"] = {

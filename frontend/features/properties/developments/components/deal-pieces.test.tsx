@@ -92,7 +92,7 @@ it("gives what the deal copies from each floor plan", async () => {
 it("says that the price is of an expired list", async () => {
   saved = {
     ...saved,
-    price_list: { id: "tabela", starts_on: "2027-01-01", ends_on: "2027-01-31", state: "expired", saved_at: inventado.updated_at },
+    price_list: { id: "tabela", starts_on: "2027-01-01", ends_on: "2027-01-31", state: "expired", can_remove: false, saved_at: inventado.updated_at },
   };
   renderSignedIn(<Plans />, undefined, true, true);
   const plan = await screen.findByRole("radio", { name: twoBedrooms.name });

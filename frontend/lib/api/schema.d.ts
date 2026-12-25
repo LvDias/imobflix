@@ -5623,7 +5623,7 @@ export interface components {
         };
         /** @enum {string} */
         ConversationStatusDto: "open" | "read_only" | "unavailable";
-        /** @description The whole list, as in savePriceList. The prices of removed floor plans stay as they are, and are not sent */
+        /** @description The whole list, as in savePriceList. The prices of removed floor plans stay as they are, and are not sent. When one of them stays, the list needs no other price */
         CorrectPriceListBody: {
             /** Format: int64 */
             catalog_version: number;
@@ -7903,8 +7903,9 @@ export interface components {
             catalog_version: number;
             prices: components["schemas"]["PriceListPriceDto"][];
         };
-        /** @description saved_by is null when the person left the account */
+        /** @description saved_by is null when the person left the account. can_remove: it never started, not even before a correction of its first day */
         PriceListDto: {
+            can_remove: boolean;
             /** Format: date */
             ends_on?: string | null;
             /** Format: uuid */
@@ -10032,7 +10033,7 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        /** @description Omit a field to keep the saved value. Null clears it, except in name, developer_name, category, state, city and district, where it is the same as omitting. A new developer_name chooses another developer for this development only: renameDeveloper corrects the name in all of them. private_notes must not have the name of a customer: anonymizing somebody does not look there */
+        /** @description Omit a field to keep the saved value. Null clears it, except in name, developer_name, category, state, city and district, where it is the same as omitting. Send developer_name only when the person changed it: it chooses another developer, or a new one, for this development only, and renameDeveloper corrects the name in all of them. private_notes must not have the name of a customer: anonymizing somebody does not look there */
         UpdateDevelopmentBody: {
             /** @description Send true after the answer 409 with the code `same_name`, to save it anyway. */
             accepts_same_name?: boolean;
@@ -17184,7 +17185,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: a floor plan or a price list changed after the page was read, and nothing was saved */
+            /** @description conflict: a floor plan or a price list changed after the page was read, and nothing was saved. refused, with the message to show: the development was removed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17193,7 +17194,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The name of the field. starts_on also when another list starts on that day; prices without any price, or with a floor plan that is not of this development; one price as prices[0].down_payment_cents */
+            /** @description The name of the field. starts_on also when another list starts on that day; prices when the list would be left without any price, those of removed floor plans included, or with a floor plan that is not of this development; one price as prices[0].down_payment_cents */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -17252,7 +17253,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: a floor plan or a price list changed after the page was read, and nothing was saved. refused, with the message to show: it already started */
+            /** @description conflict: a floor plan or a price list changed after the page was read, and nothing was saved. refused, with the message to show: it already started, also before a correction of its first day, or the development was removed */
             409: {
                 headers: {
                     [name: string]: unknown;
