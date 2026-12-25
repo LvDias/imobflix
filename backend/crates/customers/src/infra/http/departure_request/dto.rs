@@ -56,6 +56,15 @@ pub struct RecordCustomerRequestBody {
     pub note: Option<String>,
     /// Required for an erasure.
     pub current_password: Option<String>,
+    /// Only for an erasure: every one of properties with has_other_owners false, in getErasureItems.
+    #[serde(default)]
+    pub erased_property_ids: Vec<Uuid>,
+    /// Only for an erasure: the ids of every line of erased_property_authorizations.
+    #[serde(default)]
+    pub erased_authorization_ids: Vec<Uuid>,
+    /// Only for an erasure: every one of erased_rental_files.
+    #[serde(default)]
+    pub erased_rental_file_ids: Vec<Uuid>,
 }
 
 #[derive(Serialize, ToSchema)]

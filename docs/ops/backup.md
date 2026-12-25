@@ -361,6 +361,9 @@ DO $$ BEGIN
                attachment_key = NULL, attachment_sha256 = NULL, attached_at = NULL,
                attached_by_member_id = NULL WHERE status = 'open';
     END IF;
+    IF to_regclass('customers.confirmed_erasures') IS NOT NULL THEN
+        DELETE FROM customers.confirmed_erasures;
+    END IF;
     IF to_regclass('customers.departure_requests') IS NOT NULL THEN
         UPDATE customers.departure_requests r SET answer = 'cancelled', answered_at = now(), customer_name = NULL
          WHERE erasure_request_id IS NOT NULL AND (answer IS NULL OR (answer = 'done' AND NOT EXISTS (

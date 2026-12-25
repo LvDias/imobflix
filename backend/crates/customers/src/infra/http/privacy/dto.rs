@@ -172,7 +172,7 @@ struct SharedDealDto {
 }
 
 #[derive(Serialize, ToSchema)]
-struct OwnedPropertyDto {
+pub(in crate::infra::http) struct OwnedPropertyDto {
     id: Uuid,
     #[schema(example = "IM-0042")]
     code: String,
@@ -212,7 +212,7 @@ struct ArrivedFromDto {
 #[schema(
     description = "kind is registry_record, property_tax, floor_plan, other or authorization, which is the signed file. id is the one of the document or of the authorization. is_removed: the property was, and the file only opens after it is restored"
 )]
-struct KeptPropertyFileDto {
+pub(in crate::infra::http) struct KeptPropertyFileDto {
     property_id: Uuid,
     #[schema(example = "IM-0042")]
     code: String,
@@ -236,7 +236,7 @@ impl From<KeptPropertyFile> for KeptPropertyFileDto {
 }
 
 #[derive(Serialize, ToSchema)]
-struct KeptPropertyPhotosDto {
+pub(in crate::infra::http) struct KeptPropertyPhotosDto {
     property_id: Uuid,
     #[schema(example = "IM-0042")]
     code: String,
@@ -257,7 +257,7 @@ impl From<KeptPropertyPhotos> for KeptPropertyPhotosDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(description = "signed_files: how many of them have the signed file")]
-struct PropertyAuthorizationCountDto {
+pub(in crate::infra::http) struct PropertyAuthorizationCountDto {
     property_id: Uuid,
     #[schema(example = "IM-0042")]
     code: String,
@@ -282,7 +282,7 @@ impl From<PropertyAuthorizations> for PropertyAuthorizationCountDto {
 #[schema(
     description = "signed_files: how many of them have the signed file. ids: what anonymizeContact takes back in erased_authorization_ids"
 )]
-struct ErasedPropertyAuthorizationsDto {
+pub(in crate::infra::http) struct ErasedPropertyAuthorizationsDto {
     property_id: Uuid,
     #[schema(example = "IM-0042")]
     code: String,
@@ -335,7 +335,7 @@ enum RentalFileKindDto {
 
 /// Without the name of the file, which may have the one of another party.
 #[derive(Serialize, ToSchema)]
-struct ErasedRentalFileDto {
+pub(in crate::infra::http) struct ErasedRentalFileDto {
     id: Uuid,
     property_id: Uuid,
     #[schema(example = "IM-0042")]

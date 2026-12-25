@@ -34,7 +34,7 @@ pub use arrival_card_repository::{ArrivalCard, ArrivalCardRepository, ArrivalSte
 pub use arrival_repository::{ArrivalRepository, ArrivedFile, Arriving, PackedFile};
 pub use broker_request_repository::{
     BrokerRequest, BrokerRequestAnswer, BrokerRequestRepository, CustomerPlace, KnownCustomer,
-    NewBrokerRequest, OwnDeparture,
+    NewBrokerRequest, OwnDeparture, UnconfirmedErasure,
 };
 pub use checklist_repository::ChecklistRepository;
 pub use contact_document_repository::{ContactDocumentRepository, DocumentOwner, MAX_DOCUMENTS};
@@ -66,10 +66,10 @@ pub use departure_request_repository::{
     NewCustomerRequest, SearchedNumber, UntoldRequest,
 };
 pub use erasure_request_repository::{
-    ClosingAnswer, ClosingAnswerRepository, DueErasure, ErasureAnswer, ErasureAttachment,
-    ErasureChange, ErasureRequestAudit, ErasureRequestFilter, ErasureRequestRepository, KeptBy,
-    KeptFrom, ListedClosing, ListedErasure, NewErasureRequest, OpenErasure, SettledAudit,
-    SettledErasure,
+    ClosingAnswer, ClosingAnswerRepository, ConfirmedItemsAudit, DueErasure, ErasureAnswer,
+    ErasureAttachment, ErasureChange, ErasureRequestAudit, ErasureRequestFilter,
+    ErasureRequestRepository, KeptBy, KeptFrom, ListedClosing, ListedErasure, NewErasureRequest,
+    OpenErasure, SettledAudit, SettledErasure,
 };
 pub use follow_up_repository::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
@@ -96,10 +96,10 @@ pub use privacy_repository::{
     ExportedErasureRequest, ExportedFollowUp, ExportedLandlordMonth, ExportedLandlordTerms,
     ExportedOwnershipRequest, ExportedPreviousContact, ExportedProperty, ExportedPropertyDocument,
     ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental, ExportedRentalMonth,
-    ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt, KeptPropertyFile,
-    KeptPropertyPhotos, KeptValue, MergeResult, OwnedProperty, PendingRental, PersonRental,
-    PersonRentalFile, PrivacyRepository, PropertiesPreview, PropertyAuthorizations, RemovedContact,
-    RentalLink, SamePerson, SharedDeal, ShownToErase,
+    ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt, ItemsToErase,
+    KeptPropertyFile, KeptPropertyPhotos, KeptValue, MergeResult, OwnedProperty, PendingRental,
+    PersonRental, PersonRentalFile, PrivacyRepository, PropertiesPreview, PropertyAuthorizations,
+    RemovedContact, RentalLink, SamePerson, SharedDeal, ShownToErase,
 };
 pub use property_arrival_repository::{
     ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, PropertyArrivalRepository,

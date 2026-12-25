@@ -54,6 +54,7 @@ const TREATED: &[(&str, &str)] = &[
         "closing_owners",
         "closing_id contact_id deal_id recorded_at workspace_id",
     ),
+    ("confirmed_erasures", "contact_id item_id kind workspace_id"),
     (
         "contact_data_facts",
         "block contact_id kept_value member_id recorded_at replaced_at workspace_id",
@@ -87,7 +88,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "departure_contacts",
-        "contact_id departure_id document_hash left_at original_erased_at workspace_id",
+        "contact_id departure_id document_hash items_told_on left_at original_erased_at workspace_id",
     ),
     (
         "departure_contests",
@@ -155,7 +156,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "erasure_requests",
-        "agreed_at attach_until attached_at attached_by_member_id attachment_key attachment_sha256 block broker_member_id cancelled_by_member_id closed_at closing_refused_at closing_refused_by_member_id contact_id contest_reason contest_until contested_at contested_by_member_id created_at departed_at document_id id question_since question_told_on reason requested_by_member_id requested_by_user_id retained_until status target term_told_at workspace_id",
+        "agreed_at attach_until attached_at attached_by_member_id attachment_key attachment_sha256 block broker_member_id cancelled_by_member_id closed_at closing_refused_at closing_refused_by_member_id contact_id contest_reason contest_until contested_at contested_by_member_id created_at departed_at document_id id items_since items_told_on question_since question_told_on reason requested_by_member_id requested_by_user_id retained_until status target term_told_at workspace_id",
     ),
     (
         "follow_ups",

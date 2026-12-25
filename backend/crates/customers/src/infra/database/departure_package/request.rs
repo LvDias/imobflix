@@ -1,18 +1,31 @@
 use shared_kernel::{Actor, Channel, UseCaseError, clock, outbox};
-use sqlx::PgConnection;
+use sqlx::{Connection, PgConnection};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::hold_people;
 use crate::application::audit::contact_anonymized;
-use crate::application::repositories::traits::{Departed, Erased};
-use crate::enterprise::entities::ErasureTarget;
+use crate::application::ports::AccountPeople;
+use crate::application::repositories::traits::{Departed, Erased, ShownToErase};
+use crate::enterprise::entities::{ErasureTarget, OwnerNoticeKind, reminds_questions_told_until};
 use crate::enterprise::value_objects::retention;
 use crate::infra::database::OwnedProperties;
+use crate::infra::database::confirmed_erasures;
 use crate::infra::database::erasure::{
     Cause, Closings, Reach, deals_of, erase, erase_package, erase_what_may_be_of, last_closing,
     lock_deals, lock_deals_of_person, rented,
 };
+use crate::infra::database::owner_notices::tell_member;
+use crate::infra::database::postgres_erasure_request_repository::seen_items;
+
+/// What became of the copy of the agency.
+pub enum Taken<T> {
+    Erased(T),
+    /// A closed deal or a rental keeps it, a property needs it, or the package was not checked yet.
+    Kept,
+    /// More would leave of the properties than was confirmed.
+    NotConfirmed,
+}
 
 /// In the order of an arrival and of a copy, which wait here. Whether the customer already arrived.
 pub async fn hold(conn: &mut PgConnection, departed: Departed) -> Result<bool, UseCaseError> {
@@ -29,35 +42,128 @@ pub async fn hold(conn: &mut PgConnection, departed: Departed) -> Result<bool, U
     Ok(has_arrived.unwrap_or(false))
 }
 
-/// Answers the files to delete. The routine tries again while the agency cannot lose its copy.
+async fn is_there(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<bool, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM customers.contacts \
+         WHERE workspace_id = $1 AND id = $2 AND anonymized_at IS NULL)",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// 409 when more would leave of the properties than who asks saw. What leaves is kept until the copy goes. The
+/// caller called `hold`, and the deals and the properties stay locked for `take_copy`, in its order.
+pub async fn confirm_items(
+    conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
+    departed: Departed,
+    shown: &ShownToErase,
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    let Departed {
+        workspace_id,
+        contact_id,
+        ..
+    } = departed;
+    if is_there(conn, workspace_id, contact_id).await? {
+        lock_deals(conn, workspace_id, contact_id).await?;
+    } else {
+        lock_deals_of_person(conn, workspace_id, contact_id).await?;
+    }
+    properties.lock(conn, workspace_id, contact_id).await?;
+    let today = clock::business_date(now);
+    let items = seen_items(conn, properties, workspace_id, contact_id, shown, today).await?;
+    confirmed_erasures::replace(conn, workspace_id, contact_id, &items).await?;
+    forget_that_it_was_told(conn, workspace_id, contact_id).await
+}
+
+/// What changes from now on is told at once, and nobody has to stay to answer.
+pub async fn forget_that_it_was_told(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "UPDATE customers.departure_contacts SET items_told_on = NULL \
+         WHERE workspace_id = $1 AND contact_id = $2 AND items_told_on IS NOT NULL",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Owner and admin, again every few days. Who left never learns that anything waits. The caller called `hold`.
+pub async fn ask_to_confirm_again(
+    conn: &mut PgConnection,
+    departed: Departed,
+    asked_by: Uuid,
+    people: &AccountPeople,
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    let Departed {
+        workspace_id,
+        departure_id,
+        contact_id,
+    } = departed;
+    let broker: Option<Uuid> = sqlx::query_scalar(
+        "UPDATE customers.departure_contacts l SET items_told_on = $4 FROM customers.departures e \
+         WHERE l.workspace_id = $1 AND l.departure_id = $2 AND l.contact_id = $3 AND e.id = l.departure_id \
+         AND (l.items_told_on IS NULL OR l.items_told_on <= $5) RETURNING e.member_id",
+    )
+    .bind(workspace_id)
+    .bind(departure_id)
+    .bind(contact_id)
+    .bind(clock::business_date(now))
+    .bind(reminds_questions_told_until(now))
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(broker) = broker else {
+        return Ok(());
+    };
+    let about = (OwnerNoticeKind::ErasureItems, None);
+    for member_id in people.who_answers(broker, asked_by) {
+        tell_member(conn, workspace_id, contact_id, member_id, about, now).await?;
+    }
+    Ok(())
+}
+
+/// With the files to delete. The routine tries again while the agency cannot lose its copy.
 pub async fn erase_copy(
     conn: &mut PgConnection,
     properties: &dyn OwnedProperties,
     departed: Departed,
     (request_id, recorded_by): (Uuid, Uuid),
     now: OffsetDateTime,
-) -> Result<Vec<String>, UseCaseError> {
-    let Some(storage_keys) = take_copy(conn, properties, departed, recorded_by, now).await? else {
-        return Ok(Vec::new());
-    };
+) -> Result<Taken<Vec<String>>, UseCaseError> {
+    let taken = take_copy(conn, properties, departed, recorded_by, now).await?;
+    if !matches!(taken, Taken::Erased(_)) {
+        return Ok(taken);
+    }
     sqlx::query("UPDATE customers.departure_requests SET copy_erased_at = $2 WHERE id = $1")
         .bind(request_id)
         .bind(now)
         .execute(conn)
         .await?;
-    Ok(storage_keys)
+    Ok(taken)
 }
 
-/// The agency loses its own copy, and what waits for the broker stays. None: a closed deal keeps it, or
-/// the package was not checked yet, when this is all there is. What was already erased stays erased, so
-/// the caller commits also then. The caller called `hold`.
+/// The agency loses its own copy, and what waits for the broker stays. What was already erased stays erased, so
+/// the caller commits also when it is kept or not confirmed. The caller called `hold`.
 pub async fn take_copy(
     conn: &mut PgConnection,
     properties: &dyn OwnedProperties,
     departed: Departed,
     recorded_by: Uuid,
     now: OffsetDateTime,
-) -> Result<Option<Vec<String>>, UseCaseError> {
+) -> Result<Taken<Vec<String>>, UseCaseError> {
     let Departed {
         workspace_id,
         departure_id,
@@ -72,27 +178,22 @@ pub async fn take_copy(
     .bind(contact_id)
     .fetch_one(&mut *conn)
     .await?;
-    if !is_checked {
-        return Ok(None);
+    let is_there = is_there(conn, workspace_id, contact_id).await?;
+    let taken =
+        if !is_checked || waits_for_a_property(conn, properties, workspace_id, contact_id).await? {
+            Taken::Kept
+        } else if is_there {
+            erase_original(conn, properties, departed, now).await?
+        } else {
+            erase_what_the_term_left(conn, properties, departed, now).await?
+        };
+    if let Taken::NotConfirmed = taken {
+        return Ok(Taken::NotConfirmed);
     }
-    if waits_for_a_property(conn, properties, workspace_id, contact_id).await? {
-        return Ok(None);
-    }
-    let is_there: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT FROM customers.contacts \
-         WHERE workspace_id = $1 AND id = $2 AND anonymized_at IS NULL)",
-    )
-    .bind(workspace_id)
-    .bind(contact_id)
-    .fetch_one(&mut *conn)
-    .await?;
-    let erased = if is_there {
-        erase_original(conn, properties, departed, now).await?
-    } else {
-        erase_what_the_term_left(conn, properties, departed, now).await?
-    };
-    let Some(erased) = erased else {
-        return Ok(None);
+    // Nothing waits for an answer any more.
+    forget_that_it_was_told(conn, workspace_id, contact_id).await?;
+    let Taken::Erased(erased) = taken else {
+        return Ok(Taken::Kept);
     };
     let is_anything_gone =
         is_there || !erased.property_ids.is_empty() || !erased.authorization_ids.is_empty();
@@ -101,7 +202,7 @@ pub async fn take_copy(
         let actor = Actor::new(recorded_by, workspace_id, Vec::new(), Channel::System);
         outbox::publish(conn, &contact_anonymized(&actor, contact_id, &erased)?).await?;
     }
-    Ok(Some(erased.storage_keys))
+    Ok(Taken::Erased(erased.storage_keys))
 }
 
 /// A property of the broker names the person, and the one of the agency is its only copy: erasing them now would
@@ -129,13 +230,13 @@ pub async fn waits_for_a_property(
 }
 
 /// The term erased the copy, and left what may be of them with the other customers of their deals, and
-/// the properties with the agency. None: a property of theirs that was sold or rented keeps it.
+/// the properties with the agency. A property of theirs that was sold or rented keeps it.
 async fn erase_what_the_term_left(
     conn: &mut PgConnection,
     properties: &dyn OwnedProperties,
     departed: Departed,
     now: OffsetDateTime,
-) -> Result<Option<Erased>, UseCaseError> {
+) -> Result<Taken<Erased>, UseCaseError> {
     let Departed {
         workspace_id,
         contact_id,
@@ -146,18 +247,27 @@ async fn erase_what_the_term_left(
     // Not the locked ones, which are also the ones they were taken out of.
     let deal_ids = deals_of(conn, workspace_id, contact_id).await?;
     if is_kept(conn, properties, departed, &deal_ids, now).await? {
-        return Ok(None);
+        return Ok(Taken::Kept);
     }
+    let confirmed = confirmed_erasures::of(conn, workspace_id, contact_id).await?;
+    let mut erasing = conn.begin().await?;
     let gone = properties
-        .erase_owner(conn, workspace_id, contact_id, now)
+        .erase_owner(&mut erasing, workspace_id, contact_id, now)
         .await?;
-    Ok(Some(Erased {
+    let erased = Erased {
         property_ids: gone.ids,
         authorization_ids: gone.authorization_ids,
         rental_file_ids: gone.rental_file_ids,
         storage_keys: gone.storage_keys,
         ..Erased::default()
-    }))
+    };
+    if erased.require_shown(&confirmed).is_err() {
+        erasing.rollback().await?;
+        return Ok(Taken::NotConfirmed);
+    }
+    confirmed_erasures::delete(&mut erasing, workspace_id, contact_id).await?;
+    erasing.commit().await?;
+    Ok(Taken::Erased(erased))
 }
 
 /// By a deal closed in the last 5 years, or a rental in force or ended in them. The caller holds the
@@ -184,13 +294,13 @@ pub async fn is_kept(
     Ok(closed_on.is_some_and(|day| clock::business_date(now) < retention::may_erase_from(day)))
 }
 
-/// None: a closed deal or a rental still keeps it.
+/// A closed deal or a rental may still keep it.
 async fn erase_original(
     conn: &mut PgConnection,
     properties: &dyn OwnedProperties,
     departed: Departed,
     now: OffsetDateTime,
-) -> Result<Option<Erased>, UseCaseError> {
+) -> Result<Taken<Erased>, UseCaseError> {
     let Departed {
         workspace_id,
         contact_id,
@@ -198,14 +308,16 @@ async fn erase_original(
     } = departed;
     let deal_ids = lock_deals(conn, workspace_id, contact_id).await?;
     if is_kept(conn, properties, departed, &deal_ids, now).await? {
-        return Ok(None);
+        return Ok(Taken::Kept);
     }
     let cause = Cause::Request {
         reach: Reach::OnlyTheAgency,
         knows_already: &[],
     };
+    let confirmed = confirmed_erasures::of(conn, workspace_id, contact_id).await?;
+    let mut erasing = conn.begin().await?;
     let erased = erase(
-        conn,
+        &mut erasing,
         properties,
         workspace_id,
         contact_id,
@@ -214,7 +326,12 @@ async fn erase_original(
         now,
     )
     .await?;
-    Ok(Some(erased))
+    if erased.require_shown(&confirmed).is_err() {
+        erasing.rollback().await?;
+        return Ok(Taken::NotConfirmed);
+    }
+    erasing.commit().await?;
+    Ok(Taken::Erased(erased))
 }
 
 /// One item leaves what waits, also before the copy, which then never has it. A whole customer is

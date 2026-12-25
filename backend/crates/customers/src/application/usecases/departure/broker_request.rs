@@ -7,8 +7,8 @@ use uuid::Uuid;
 use super::request::{authorize, note_of, searched};
 use crate::application::ports::{AccountPeople, Limit, Limits, MemberDirectory, PasswordCheck};
 use crate::application::repositories::traits::{
-    BrokerRequest, BrokerRequestAnswer, BrokerRequestRepository, CustomerRequestKind,
-    KnownCustomer, NewBrokerRequest, OwnDeparture,
+    BrokerRequest, BrokerRequestAnswer, BrokerRequestRepository, CustomerRequestKind, DueRequest,
+    KnownCustomer, NewBrokerRequest, OwnDeparture, UnconfirmedErasure,
 };
 use crate::application::usecases::contact_document::delete_file;
 use crate::enterprise::value_objects::text;
@@ -111,6 +111,21 @@ impl BrokerRequestUseCase {
         Ok(listed.collect())
     }
 
+    /// With the name of who left.
+    pub async fn list_to_confirm(
+        &self,
+        actor: &Actor,
+    ) -> Result<Vec<(UnconfirmedErasure, Option<String>)>, UseCaseError> {
+        authorize(actor)?;
+        let waiting = self.requests.list_to_confirm(actor.workspace_id()).await?;
+        let members = self.members.list(actor.workspace_id()).await?;
+        let named = waiting.into_iter().map(|one| {
+            let broker = members.iter().find(|member| member.user_id == one.user_id);
+            (one, broker.map(|broker| broker.name.clone()))
+        });
+        Ok(named.collect())
+    }
+
     pub async fn answer(
         &self,
         actor: &Actor,
@@ -132,7 +147,7 @@ impl BrokerRequestUseCase {
                     .ok_or_else(|| UseCaseError::validation("reason", "Escreva o motivo."))?;
                 BrokerRequestAnswer::Refused { reason }
             }
-            BrokerRequestAnswer::Done { saw_held } => {
+            BrokerRequestAnswer::Done { saw_held, shown } => {
                 if kind == CustomerRequestKind::Erasure {
                     if saw_held.is_none() {
                         return Err(UseCaseError::validation(
@@ -145,7 +160,7 @@ impl BrokerRequestUseCase {
                         .check(actor.user_id(), &password, &request.ip_subject)
                         .await?;
                 }
-                BrokerRequestAnswer::Done { saw_held }
+                BrokerRequestAnswer::Done { saw_held, shown }
             }
         };
         let people = self.people_of(workspace_id).await?;
@@ -170,7 +185,7 @@ impl BrokerRequestUseCase {
         }
         for due in self.requests.due().await? {
             let request_id = due.request_id;
-            match self.requests.settle(due, now).await {
+            match self.settle(due, now).await {
                 Ok(storage_keys) => {
                     for key in storage_keys {
                         delete_file(self.storage.as_ref(), due.departed.workspace_id, &key).await;
@@ -182,6 +197,15 @@ impl BrokerRequestUseCase {
             }
         }
         Ok(())
+    }
+
+    async fn settle(
+        &self,
+        due: DueRequest,
+        now: OffsetDateTime,
+    ) -> Result<Vec<String>, UseCaseError> {
+        let people = self.people_of(due.departed.workspace_id).await?;
+        self.requests.settle(due, &people, now).await
     }
 
     async fn end_after_the_term(&self, now: OffsetDateTime) -> Result<(), UseCaseError> {

@@ -5,16 +5,20 @@ use time::{Date, OffsetDateTime};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use crate::application::repositories::traits::{KeptBy, ListedClosing};
+use crate::application::repositories::traits::{ItemsToErase, KeptBy, ListedClosing, ShownToErase};
 use crate::application::usecases::erasure::list::ErasureView;
 use crate::application::usecases::erasure::request::ErasureAttempt;
 use crate::enterprise::entities::{DataBlock, ErasureTarget};
 use crate::enterprise::value_objects::retention;
 use crate::infra::http::options::{DataBlockDto, DocumentKindDto, ErasureStatusDto, iso_date};
+use crate::infra::http::privacy::dto::{
+    ErasedPropertyAuthorizationsDto, ErasedRentalFileDto, KeptPropertyFileDto,
+    KeptPropertyPhotosDto, OwnedPropertyDto, PropertyAuthorizationCountDto,
+};
 
 #[derive(ToSchema)]
 #[schema(
-    description = "Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB"
+    description = "Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB. The three lists only count for the whole customer: each id is a field of its own, with the name repeated, and comes from getErasureItems. 409 conflict when something else would leave"
 )]
 #[allow(dead_code)]
 pub struct RequestErasureBody {
@@ -23,6 +27,12 @@ pub struct RequestErasureBody {
     current_password: String,
     block: Option<DataBlockDto>,
     document_id: Option<Uuid>,
+    /// Every one of properties with has_other_owners false.
+    erased_property_ids: Option<Vec<Uuid>>,
+    /// The ids of every line of erased_property_authorizations.
+    erased_authorization_ids: Option<Vec<Uuid>>,
+    /// Every one of erased_rental_files.
+    erased_rental_file_ids: Option<Vec<Uuid>>,
     #[schema(value_type = Option<String>, format = Binary)]
     file: Option<Vec<u8>>,
 }
@@ -44,6 +54,7 @@ pub struct ErasureForm {
     pub current_password: String,
     block: Option<String>,
     document_id: Option<String>,
+    pub shown: ShownToErase,
     pub file: Option<Vec<u8>>,
 }
 
@@ -56,7 +67,11 @@ impl ErasureForm {
         let field = match name {
             "reason" => "reason",
             "current_password" => "current_password",
-            "block" | "document_id" => "target",
+            "block"
+            | "document_id"
+            | "erased_property_ids"
+            | "erased_authorization_ids"
+            | "erased_rental_file_ids" => "target",
             // Ignored, a misspelled item would ask for the whole customer.
             _ => return Err(UseCaseError::validation("target", "Escolha o que apagar.")),
         };
@@ -66,7 +81,16 @@ impl ErasureForm {
             "reason" => self.reason = text,
             "current_password" => self.current_password = text,
             "block" => self.block = Some(text),
-            _ => self.document_id = Some(text),
+            "document_id" => self.document_id = Some(text),
+            list => {
+                let id = Uuid::parse_str(&text)
+                    .map_err(|_| UseCaseError::validation("target", "Escolha o que apagar."))?;
+                match list {
+                    "erased_property_ids" => self.shown.property_ids.push(id),
+                    "erased_authorization_ids" => self.shown.authorization_ids.push(id),
+                    _ => self.shown.rental_file_ids.push(id),
+                }
+            }
         }
         Ok(())
     }
@@ -100,6 +124,59 @@ pub struct AnswerClosingBody {
     pub closing_ids: Vec<Uuid>,
     /// Only when keeps_data is false.
     pub current_password: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ConfirmErasureItemsBody {
+    pub current_password: String,
+    /// Every one of properties with has_other_owners false. 409 conflict when something else would leave.
+    #[serde(default)]
+    pub erased_property_ids: Vec<Uuid>,
+    /// The ids of every line of erased_property_authorizations.
+    #[serde(default)]
+    pub erased_authorization_ids: Vec<Uuid>,
+    /// Every one of erased_rental_files.
+    #[serde(default)]
+    pub erased_rental_file_ids: Vec<Uuid>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "What erasing the whole customer would do to the properties today, as getAnonymizationPreview says it. Nothing about a hold or a departure"
+)]
+struct ErasureItemsDto {
+    /// What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices.
+    properties: Vec<OwnedPropertyDto>,
+    erased_property_authorizations: Vec<ErasedPropertyAuthorizationsDto>,
+    erased_rental_files: Vec<ErasedRentalFileDto>,
+    kept_property_files: Vec<KeptPropertyFileDto>,
+    kept_property_photos: Vec<KeptPropertyPhotosDto>,
+    kept_property_authorizations: Vec<PropertyAuthorizationCountDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ErasureItemsResponse {
+    data: ErasureItemsDto,
+}
+
+fn all<T, D: From<T>>(items: Vec<T>) -> Vec<D> {
+    items.into_iter().map(Into::into).collect()
+}
+
+impl From<ItemsToErase> for ErasureItemsResponse {
+    fn from(items: ItemsToErase) -> Self {
+        let inside = items.in_properties;
+        Self {
+            data: ErasureItemsDto {
+                properties: all(items.properties),
+                erased_property_authorizations: all(inside.erased_authorizations),
+                erased_rental_files: all(inside.rental_files),
+                kept_property_files: all(inside.kept_files),
+                kept_property_photos: all(inside.kept_photos),
+                kept_property_authorizations: all(inside.kept_authorizations),
+            },
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -238,6 +315,9 @@ struct ErasureDto {
     waits_for_answer: bool,
     #[serde(with = "time::serde::rfc3339::option")]
     waiting_since: Option<OffsetDateTime>,
+    /// What leaves of the properties is no longer what was confirmed: nothing is erased before confirmErasureItems. Only for who can answer.
+    #[serde(with = "time::serde::rfc3339::option")]
+    items_waiting_since: Option<OffsetDateTime>,
     /// While it waits for an answer: another closed deal keeps the data until this day even if the answer is no. The latest day, when there are several.
     #[serde(serialize_with = "iso_date::option::serialize")]
     #[schema(value_type = Option<String>, format = Date)]
@@ -333,6 +413,7 @@ impl ErasureListResponse {
                     can_open_document: view.can_open_document,
                     waits_for_answer: view.waits_for_answer,
                     waiting_since: listed.question_since,
+                    items_waiting_since: listed.items_since,
                     kept_anyway_until: listed.kept_anyway_until,
                     is_late: view.is_late,
                     nobody_can_answer: view.nobody_can_answer,

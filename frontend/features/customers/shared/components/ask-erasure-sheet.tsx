@@ -23,7 +23,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import {
-  useAnonymizationPreview,
+  useErasurePreview,
   useErasures,
   useErasureWrites,
   type ErasureRequest,
@@ -74,6 +74,9 @@ function noticeElsewhere(description: string, openRecord?: () => void): External
   return { ...lastingNotice, description: `${description} ${removedOpenedBefore}`.trim() };
 }
 
+const changed = "Mudou o prazo ou o que será apagado. Confira antes de enviar.";
+const changedOnSending = "O que será apagado mudou. Confira a lista e confirme de novo.";
+const unread = "O que será apagado mudou. Não foi possível carregar a lista nova: digite a senha e tente de novo.";
 const withoutNetwork = "Sem conexão. Dá para enviar quando a internet voltar.";
 
 // The API refuses another request without the document after one that was contested and did not erase.
@@ -123,20 +126,23 @@ function Ask(props: AskProps) {
 
 function AskSteps(props: AskProps & { openingId: string }) {
   const { id } = props.contact;
-  const preview = useAnonymizationPreview(id);
+  const preview = useErasurePreview(id, !props.item);
   const earlier = useErasures({ contact_id: id });
   const [retained, setRetained] = useState<Retained>();
   // What the form shows while the page that came back reads again. Nothing is sent before the new reading.
   const [seen, setSeen] = useState<Preview>();
   const [leftAt, setLeftAt] = useState(0);
-  const [changes, setChanges] = useState(0);
+  // Each notice takes the focus again, also with the same words.
+  const [notice, setNotice] = useState<{ text: string; count: number }>();
+  const say = (text: string) => setNotice((last) => ({ text, count: (last?.count ?? 0) + 1 }));
+  const [isRereading, setIsRereading] = useState(false);
   const isFresh = preview.dataUpdatedAt > leftAt;
   const refusal = refusalOf(preview.error);
   const isWaiting = useIsWaitingForNetwork(preview.isPaused);
 
   const leave = useEffectEvent(() => {
     setLeftAt(Date.now());
-    setChanges(0);
+    setNotice(undefined);
   });
   useLayoutEffect(() => () => leave(), []);
   // What is erased of a single item is what the sheet already says: only the term may change. The sheet shows neither
@@ -146,8 +152,17 @@ function AskSteps(props: AskProps & { openingId: string }) {
   if (refusal) {
     if (seen) setSeen(undefined);
   } else if (preview.data && isFresh && preview.data !== seen) {
-    if (seen && shownOf(seen) !== shownOf(preview.data)) setChanges(changes + 1);
+    if (seen && !isRereading && shownOf(seen) !== shownOf(preview.data)) say(changed);
     setSeen(preview.data);
+  }
+
+  // The API would erase what is not on the screen. Nothing is sent again without another click.
+  async function readWhatChanged() {
+    setIsRereading(true);
+    const { data, isSuccess } = await preview.refetch();
+    if (isSuccess) setSeen(data);
+    say(isSuccess ? changedOnSending : unread);
+    setIsRereading(false);
   }
 
   // Said once, and only by a sheet that had a form.
@@ -199,12 +214,13 @@ function AskSteps(props: AskProps & { openingId: string }) {
     <AskForm
       {...props}
       preview={seen}
-      changes={changes}
+      notice={notice}
       isTypedRef={isTyped}
       reading={{ isFresh, isWaiting, isFetching: preview.isFetching, isError: preview.isError || preview.isPaused, retry: preview.refetch }}
       fileRequired={needsDocument(earlier.data?.data ?? [])}
       onRefused={async () => needsDocument((await earlier.refetch()).data?.data ?? [])}
       onRetained={setRetained}
+      onChanged={readWhatChanged}
     />
   );
 }
@@ -216,19 +232,20 @@ function AskForm({
   isRemoved,
   children,
   preview,
-  changes,
+  notice,
   isTypedRef,
   reading,
   fileRequired,
   onRefused,
   onRetained,
+  onChanged,
   onTyped,
   onDone,
   openingId,
 }: Asked & {
   openingId: string;
   preview: Preview;
-  changes: number;
+  notice?: { text: string; count: number };
   // Whether what is typed would be lost with the form.
   isTypedRef: React.RefObject<boolean>;
   reading: { isFresh: boolean; isWaiting: boolean; isFetching: boolean; isError: boolean; retry: () => Promise<unknown> };
@@ -236,6 +253,7 @@ function AskForm({
   // Whether the document is what was missing.
   onRefused: () => Promise<boolean>;
   onRetained: (retained: Retained) => void;
+  onChanged: () => Promise<void>;
   onDone: (id: string) => void;
 }) {
   const id = useId();
@@ -301,7 +319,7 @@ function AskForm({
     try {
       const { retained, id: requestId } = await ask(
         contact.id,
-        { reason, password: current_password, target: item?.target, file: file ?? undefined },
+        { reason, password: current_password, target: item?.target, shown: item ? undefined : preview, file: file ?? undefined },
         setProgress,
       );
       if (retained) {
@@ -332,6 +350,7 @@ function AskForm({
       form.setValue("current_password", "");
       if (isTermsOutdated(error)) form.setError("current_password", { message: passwordAgain });
       if (showFieldFailure(form, error)) return;
+      if (!item && error instanceof ApiError && error.detail?.code === "conflict") return await onChanged();
       const isRefused = error instanceof ApiError && error.status === 409;
       if (isRefused && !file && (await onRefused())) {
         form.setError("file", { message: error.detail?.message }, { shouldFocus: true });
@@ -342,9 +361,9 @@ function AskForm({
   return (
     <form id={id} noValidate className="space-y-6" onSubmit={submit}>
       {failure && <SaveFailure error={failure} unconfirmed={unconfirmed(isRemoved)} />}
-      {changes > 0 && (
-        <div key={changes} ref={focusOnMount} tabIndex={-1}>
-          <FormAlert>Mudou o prazo ou o que será apagado. Confira antes de enviar.</FormAlert>
+      {notice && (
+        <div key={notice.count} ref={focusOnMount} tabIndex={-1}>
+          <FormAlert>{notice.text}</FormAlert>
         </div>
       )}
       {!reading.isFresh && reading.isWaiting && <WithoutNetwork>{withoutNetwork}</WithoutNetwork>}

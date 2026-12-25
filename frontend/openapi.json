@@ -3261,6 +3261,159 @@
         }
       }
     },
+    "/api/contacts/{id}/erasure-items": {
+      "get": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "getErasureItems",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What a request about the whole customer takes, to show before asking",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErasureItemsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not owner or admin, not an agency, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "confirmErasureItems",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmErasureItemsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Kept in place of what was confirmed before"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not owner or admin, the broker of the request, not an agency, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: something else would leave, so read it again. refused, with the message to show: no open request about the whole customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field current_password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many wrong passwords",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/contacts/{id}/erasure-requests": {
       "post": {
         "tags": [
@@ -3340,7 +3493,7 @@
             }
           },
           "409": {
-            "description": "refused, with the message to show: it needs no request, who brought the customer left the agency, one is already open, or the one before fell and this one needs the file. server_full, with the message to show: the disk is almost full, and without a file the request is registered",
+            "description": "conflict: the properties, authorizations or files of a rental that would leave are not all in the lists. refused, with the message to show: it needs no request, who brought the customer left the agency, one is already open, or the one before fell and this one needs the file. server_full, with the message to show: the disk is almost full, and without a file the request is registered",
             "content": {
               "application/json": {
                 "schema": {
@@ -34423,6 +34576,41 @@
           }
         }
       },
+      "ConfirmErasureItemsBody": {
+        "type": "object",
+        "required": [
+          "current_password"
+        ],
+        "properties": {
+          "current_password": {
+            "type": "string"
+          },
+          "erased_authorization_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The ids of every line of erased_property_authorizations."
+          },
+          "erased_property_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Every one of properties with has_other_owners false. 409 conflict when something else would leave."
+          },
+          "erased_rental_file_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Every one of erased_rental_files."
+          }
+        }
+      },
       "ConfirmStatementImportBody": {
         "type": "object",
         "required": [
@@ -38954,6 +39142,14 @@
             "type": "boolean",
             "description": "The customer left with the broker: applied means that the copy of the agency was erased, and says nothing of the one that went."
           },
+          "items_waiting_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "What leaves of the properties is no longer what was confirmed: nothing is erased before confirmErasureItems. Only for who can answer."
+          },
           "kept_anyway_until": {
             "type": [
               "string",
@@ -39022,6 +39218,68 @@
           "waits_for_answer": {
             "type": "boolean",
             "description": "A deal was closed after the request, and nothing is erased before an owner or admin says whether it keeps the data."
+          }
+        }
+      },
+      "ErasureItemsDto": {
+        "type": "object",
+        "description": "What erasing the whole customer would do to the properties today, as getAnonymizationPreview says it. Nothing about a hold or a departure",
+        "required": [
+          "properties",
+          "erased_property_authorizations",
+          "erased_rental_files",
+          "kept_property_files",
+          "kept_property_photos",
+          "kept_property_authorizations"
+        ],
+        "properties": {
+          "erased_property_authorizations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ErasedPropertyAuthorizationsDto"
+            }
+          },
+          "erased_rental_files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ErasedRentalFileDto"
+            }
+          },
+          "kept_property_authorizations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PropertyAuthorizationCountDto"
+            }
+          },
+          "kept_property_files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeptPropertyFileDto"
+            }
+          },
+          "kept_property_photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeptPropertyPhotosDto"
+            }
+          },
+          "properties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnedPropertyDto"
+            },
+            "description": "What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices."
+          }
+        }
+      },
+      "ErasureItemsResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ErasureItemsDto"
           }
         }
       },
@@ -43877,6 +44135,7 @@
           "erasure_term_ending",
           "erasure_question",
           "erasure_retained",
+          "erasure_items",
           "customer_request",
           "property_edited",
           "property_status_changed"
@@ -51112,7 +51371,7 @@
       },
       "RequestErasureBody": {
         "type": "object",
-        "description": "Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB",
+        "description": "Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB. The three lists only count for the whole customer: each id is a field of its own, with the name repeated, and comes from getErasureItems. 409 conflict when something else would leave",
         "required": [
           "reason",
           "current_password"
@@ -51137,6 +51396,39 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "erased_authorization_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The ids of every line of erased_property_authorizations."
+          },
+          "erased_property_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Every one of properties with has_other_owners false."
+          },
+          "erased_rental_file_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Every one of erased_rental_files."
           },
           "file": {
             "type": [

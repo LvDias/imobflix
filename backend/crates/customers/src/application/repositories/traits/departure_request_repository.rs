@@ -3,7 +3,8 @@ use shared_kernel::{Actor, UseCaseError};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::Departed;
+use super::{Departed, ShownToErase};
+use crate::application::ports::AccountPeople;
 use crate::enterprise::entities::DataBlock;
 use crate::enterprise::value_objects::DocumentKind;
 
@@ -76,6 +77,8 @@ pub struct NewCustomerRequest {
     pub kind: CustomerRequestKind,
     /// What to correct.
     pub note: Option<String>,
+    /// Only counts for an erasure.
+    pub shown: ShownToErase,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -205,10 +208,12 @@ pub trait DepartureRequestRepository: Send + Sync {
     /// The ones past the term, and the ones whose copy the agency still has.
     async fn due(&self, today: Date) -> Result<Vec<DueRequest>, UseCaseError>;
 
-    /// Answers the files of the agency to delete.
+    /// Answers the files of the agency to delete. None when more would leave than was confirmed: `people` are
+    /// asked to confirm again.
     async fn settle(
         &self,
         due: DueRequest,
+        people: &AccountPeople,
         now: OffsetDateTime,
     ) -> Result<Vec<String>, UseCaseError>;
 

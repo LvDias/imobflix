@@ -723,6 +723,7 @@ fn openapi_documents_every_route() {
         "/api/departures/{id}/requests/{request_id}/answer",
         "/api/member-departures",
         "/api/member-departures/search",
+        "/api/member-departures/erasures-to-confirm",
         "/api/member-departures/{id}/customers/{contact_id}/requests",
         "/api/member-departures/{id}",
         "/api/member-departures/{id}/deals/{deal_id}/commission",

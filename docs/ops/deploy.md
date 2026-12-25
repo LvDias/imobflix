@@ -212,6 +212,9 @@ These migrations are applied by the deploy, also with Imóveis, Empreendimentos,
 | Properties of an agency | `20261228130000`, `20261228135000`, `20261228140000`, `20261228150000`, `20261228160000`, `20261228180000` | `properties/migrations/20261228130000_properties_listing.sql`, `properties/migrations/20261228135000_properties_captor_history.sql`, `properties/migrations/20261228140000_properties_side_requests.sql`, `properties/migrations/20261228150000_properties_departure.sql`, `properties/migrations/20261228160000_properties_departure_packages.sql`, `properties/migrations/20261228180000_properties_arrivals.sql` |
 | The stage of a deal that the captor of a property reads | `20261228145000` | `customers/migrations/20261228145000_customers_simple_stage.sql` |
 | The notices to the captor of a property | `20261228146000` | `customers/migrations/20261228146000_customers_property_notices.sql` |
+| What leaves of the properties with a customer to be erased | `20261228170000` | `customers/migrations/20261228170000_customers_confirmed_erasures.sql` |
+| A request to erase that waits to be confirmed again | `20261228171000` | `customers/migrations/20261228171000_customers_erasure_items.sql` |
+| The same, for a customer who left with a broker | `20261228172000` | `customers/migrations/20261228172000_customers_departure_items.sql` |
 
 **Turning a variable off does not undo them.** To know whether a commit has one, look for its file in that commit, on GitHub.
 

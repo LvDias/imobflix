@@ -7,7 +7,9 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::departure_package::request::{hold, take_copy, waits_for_a_property};
+use super::departure_package::request::{
+    Taken, ask_to_confirm_again, confirm_items, hold, take_copy, waits_for_a_property,
+};
 use super::departure_requests::name_for_the_broker;
 use super::erasure::end_erasure_passed_on;
 use super::owned_properties::OwnedProperties;
@@ -20,7 +22,7 @@ use crate::application::ports::AccountPeople;
 use crate::application::repositories::traits::{
     BrokerRequest, BrokerRequestAnswer, BrokerRequestRepository, CustomerPlace,
     CustomerRequestKind, Departed, DueRequest, ErasureChange, KnownCustomer, NewBrokerRequest,
-    OwnDeparture, SearchedNumber,
+    OwnDeparture, SearchedNumber, ShownToErase, UnconfirmedErasure,
 };
 use crate::enterprise::entities::{
     DataBlock, ErasureTarget, OwnerNoticeKind, reminds_questions_told_until,
@@ -448,6 +450,35 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
         Ok(requests)
     }
 
+    async fn list_to_confirm(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<Vec<UnconfirmedErasure>, UseCaseError> {
+        // shortcut: the first 500; page them if there are ever more.
+        let rows: Vec<(Uuid, Option<String>, Uuid, Uuid, OffsetDateTime)> = sqlx::query_as(
+            "SELECT l.contact_id, c.name, l.departure_id, e.user_id, e.left_at \
+             FROM customers.departure_contacts l JOIN customers.departures e ON e.id = l.departure_id \
+             LEFT JOIN customers.contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id \
+             AND c.anonymized_at IS NULL \
+             WHERE l.workspace_id = $1 AND l.items_told_on IS NOT NULL \
+             ORDER BY e.left_at, l.departure_id, l.contact_id LIMIT 500",
+        )
+        .bind(workspace_id)
+        .fetch_all(&self.pool)
+        .await?;
+        let rows = rows.into_iter();
+        let waiting = rows.map(
+            |(contact_id, customer_name, departure_id, user_id, left_at)| UnconfirmedErasure {
+                contact_id,
+                customer_name,
+                departure_id,
+                user_id,
+                left_at,
+            },
+        );
+        Ok(waiting.collect())
+    }
+
     async fn kind_of(
         &self,
         workspace_id: Uuid,
@@ -505,9 +536,11 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
         let is_erasure = kind_from(&kind)? == CustomerRequestKind::Erasure;
         let mut storage_keys = Vec::new();
         let mut waits_for_copy = false;
-        let (step, reason, saw_held) = match answer {
-            BrokerRequestAnswer::Refused { reason } => ("refused", Some(reason), None),
-            BrokerRequestAnswer::Done { saw_held } => ("done", None, saw_held),
+        let (step, reason, saw_held, shown) = match answer {
+            BrokerRequestAnswer::Refused { reason } => {
+                ("refused", Some(reason), None, ShownToErase::default())
+            }
+            BrokerRequestAnswer::Done { saw_held, shown } => ("done", None, saw_held, shown),
         };
         // Given to somebody else meanwhile, the customer is not of who asked any more.
         if step == "done" && is_erasure {
@@ -525,13 +558,19 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
             if saw_held != Some(is_held) {
                 return Err(UseCaseError::Conflict("customer request".into()));
             }
-            if let Some((place, broker)) = held_or_removed_by {
-                let open = open_whole_request(&mut tx, departed).await?;
+            let open = match held_or_removed_by {
+                Some(_) => open_whole_request(&mut tx, departed).await?,
+                None => None,
+            };
+            if let Some((place, _)) = held_or_removed_by {
                 if place == CustomerPlace::Removed && open.is_none() {
                     return Err(refused(
                         "Quem saiu já tinha removido este cliente. Apague em Clientes removidos, e este pedido se encerra.",
                     ));
                 }
+            }
+            confirm_items(&mut tx, self.properties.as_ref(), departed, &shown, now).await?;
+            if let Some((_, broker)) = held_or_removed_by {
                 let by = Confirmed {
                     actor,
                     author,
@@ -548,8 +587,10 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
                     now,
                 )
                 .await?;
-                waits_for_copy = taken.is_none();
-                storage_keys = taken.unwrap_or_default();
+                match taken {
+                    Taken::Erased(keys) => storage_keys = keys,
+                    Taken::Kept | Taken::NotConfirmed => waits_for_copy = true,
+                }
             }
         }
         sqlx::query(
@@ -669,36 +710,44 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
     async fn settle(
         &self,
         due: DueRequest,
+        people: &AccountPeople,
         now: OffsetDateTime,
     ) -> Result<Vec<String>, UseCaseError> {
         let mut tx = self.pool.begin().await?;
         hold(&mut tx, due.departed).await?;
-        let confirmed_by: Option<Uuid> = sqlx::query_scalar(
-            "SELECT answered_by_user_id FROM customers.broker_requests WHERE id = $1 AND waits_for_copy FOR UPDATE",
+        let confirmed_by: Option<(Uuid, Uuid)> = sqlx::query_as(
+            "SELECT answered_by_user_id, answered_by_member_id FROM customers.broker_requests WHERE id = $1 AND waits_for_copy FOR UPDATE",
         )
         .bind(due.request_id)
         .fetch_optional(&mut *tx)
-        .await?
-        .flatten();
-        let Some(confirmed_by) = confirmed_by else {
+        .await?;
+        let Some((confirmed_by, member_id)) = confirmed_by else {
             return Ok(Vec::new());
         };
-        let Some(storage_keys) = take_copy(
+        let taken = take_copy(
             &mut tx,
             self.properties.as_ref(),
             due.departed,
             confirmed_by,
             now,
         )
-        .await?
-        else {
-            tx.commit().await?;
-            return Ok(Vec::new());
+        .await?;
+        let storage_keys = match taken {
+            Taken::Erased(storage_keys) => {
+                sqlx::query(
+                    "UPDATE customers.broker_requests SET waits_for_copy = false WHERE id = $1",
+                )
+                .bind(due.request_id)
+                .execute(&mut *tx)
+                .await?;
+                storage_keys
+            }
+            Taken::Kept => Vec::new(),
+            Taken::NotConfirmed => {
+                ask_to_confirm_again(&mut tx, due.departed, member_id, people, now).await?;
+                Vec::new()
+            }
         };
-        sqlx::query("UPDATE customers.broker_requests SET waits_for_copy = false WHERE id = $1")
-            .bind(due.request_id)
-            .execute(&mut *tx)
-            .await?;
         tx.commit().await?;
         Ok(storage_keys)
     }

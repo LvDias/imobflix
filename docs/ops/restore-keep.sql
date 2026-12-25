@@ -419,7 +419,8 @@ DO $$ BEGIN
           FROM was_customers.owner_notices w JOIN customers.contacts c ON c.id = w.contact_id
           LEFT JOIN customers.deals d ON d.id = w.deal_id
          -- A version from before what who left passes on refuses its notice.
-         WHERE w.kind <> 'customer_request' OR to_regclass('customers.broker_requests') IS NOT NULL;
+         WHERE (w.kind <> 'customer_request' OR to_regclass('customers.broker_requests') IS NOT NULL)
+           AND (w.kind <> 'erasure_items' OR to_regclass('customers.confirmed_erasures') IS NOT NULL);
         -- A version from before the notices about a property has no place for them.
         IF to_regclass('properties.properties') IS NOT NULL AND EXISTS (SELECT FROM information_schema.columns
                     WHERE table_schema = 'customers' AND table_name = 'owner_notices' AND column_name = 'property_id') THEN
@@ -451,6 +452,10 @@ DO $$ BEGIN
          WHERE r.id = open_ones.id;
         DELETE FROM customers.erasure_request_emails;
         INSERT INTO customers.erasure_request_emails SELECT * FROM was_customers.erasure_request_emails;
+    END IF;
+    -- The properties are the ones of the backup: what leaves with the person is confirmed again.
+    IF to_regclass('customers.confirmed_erasures') IS NOT NULL THEN
+        DELETE FROM customers.confirmed_erasures;
     END IF;
 END $$;
 CALL pg_temp.copy_rows('customers.follow_ups', '{workspace_id,contact_id,deal_id,action_id,action_user_id}', $$w.action = '' OR w.deleted_at IS NOT NULL$$);

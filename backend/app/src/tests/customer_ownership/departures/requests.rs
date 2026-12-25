@@ -149,9 +149,22 @@ impl Asked {
         format!("/api/member-departures/{departure}/customers/{contact}/requests")
     }
 
+    /// The body with what the page said that leaves of the properties.
+    async fn with_shown(&self, contact: &str, mut body: Value) -> Value {
+        let shown = erasure_requests::shown_to_go(&self.router, &self.of_ana, contact).await;
+        for (list, ids) in shown {
+            if body.get(list).is_none() {
+                body[list] = json!(ids);
+            }
+        }
+        body
+    }
+
     async fn ask_to_erase(&self, number: &str) {
         let uri = self.found(number).await;
+        let contact = uri.split('/').nth(5).unwrap();
         let body = json!({ "kind": "erasure", "current_password": PASSWORD });
+        let body = self.with_shown(contact, body).await;
         let (status, answer) = call(&self.router, &self.of_ana, "POST", &uri, body).await;
         assert_eq!((status, answer), (204, Value::Null));
     }

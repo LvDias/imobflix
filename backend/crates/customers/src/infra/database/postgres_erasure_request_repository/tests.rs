@@ -89,6 +89,7 @@ impl Scene {
             target,
             reason: "A pessoa pediu por escrito.",
             attachment,
+            shown: &Default::default(),
             people: &people,
         };
         let audit = |change| erasure_request_event(who, "open", change);
@@ -777,6 +778,7 @@ async fn a_document_that_is_refused_never_reaches_the_bucket(pool: PgPool) {
         let request = RequestErasureRequest {
             contact_id,
             target: whole,
+            shown: Default::default(),
             reason: "A pessoa pediu por escrito.".into(),
             current_password: PASSWORD.into(),
             ip_subject: String::new(),
@@ -798,6 +800,7 @@ async fn a_document_that_is_refused_never_reaches_the_bucket(pool: PgPool) {
     let request = RequestErasureRequest {
         contact_id: scene.contact_id,
         target: whole,
+        shown: Default::default(),
         reason: "A pessoa pediu por escrito.".into(),
         current_password: PASSWORD.into(),
         ip_subject: String::new(),

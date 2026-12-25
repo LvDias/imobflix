@@ -32,12 +32,14 @@ impl Asked {
         answer["data"].as_array().unwrap().clone()
     }
 
-    /// Without `saw_held`, as a page that was just read.
+    /// Without `saw_held` or a list of what leaves, as a page that was just read.
     pub(super) async fn decides(&self, mut body: Value) -> (u16, Value) {
         let open = self.passed_on().await;
         if body.get("saw_held").is_none() {
             body["saw_held"] = json!(open[0]["place"] == "held");
         }
+        let contact = open[0]["contact_id"].as_str().unwrap();
+        let body = self.with_shown(contact, body).await;
         let uri = format!("{OF_THE_AGENCY}/{}/answer", open[0]["id"].as_str().unwrap());
         call(&self.router, &self.of_ana, "POST", &uri, body).await
     }
@@ -59,7 +61,7 @@ impl Asked {
         assert_eq!(self.page_of(bia).await, page);
     }
 
-    async fn cancels(&self, request: Uuid) {
+    pub(super) async fn cancels(&self, request: Uuid) {
         let uri = format!("/api/erasure-requests/{request}/cancel");
         let (status, answer) = call(&self.router, &self.of_ana, "POST", &uri, Value::Null).await;
         assert_eq!(status, 204, "{answer}");
@@ -385,6 +387,15 @@ async fn another_agency_neither_reads_nor_answers_what_who_left_recorded(pool: P
     let of_dora = dora.sign_in(&asked.router).await;
     let (status, listed) = get_as(&asked.router, &of_dora, OF_THE_AGENCY).await;
     assert_eq!((status, &listed["data"]), (StatusCode::OK, &json!([])));
+    asked
+        .run("UPDATE customers.departure_contacts SET items_told_on = now()")
+        .await;
+    for (session, waiting) in [(&asked.of_ana, 1), (&of_dora, 0)] {
+        let uri = "/api/member-departures/erasures-to-confirm";
+        let (status, listed) = get_as(&asked.router, session, uri).await;
+        assert_eq!(status, StatusCode::OK, "{listed}");
+        assert_eq!(listed["data"].as_array().unwrap().len(), waiting);
+    }
     let id = asked.passed_on().await[0]["id"].clone();
     let uri = format!("{OF_THE_AGENCY}/{}/answer", id.as_str().unwrap());
     let (status, answer) = call(&asked.router, &of_dora, "POST", &uri, yes()).await;
@@ -396,7 +407,7 @@ fn contested() -> Value {
     json!({ "answer": "contested", "reason": "Ainda atendo" })
 }
 
-async fn held(pool: PgPool) -> Left {
+pub(super) async fn held(pool: PgPool) -> Left {
     let before = Before {
         is_held: true,
         ..Before::default()

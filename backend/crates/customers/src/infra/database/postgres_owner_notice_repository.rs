@@ -36,6 +36,7 @@ struct NoticeRow {
     previous_value: Option<Vec<u8>>,
     occurred_at: OffsetDateTime,
     is_seen: bool,
+    waits_in_departures: bool,
     contact_name: Option<String>,
     is_contact_removed: Option<bool>,
     sees_deal: Option<bool>,
@@ -74,6 +75,7 @@ impl NoticeRow {
             left_deal: self.left_deal,
             occurred_at: self.occurred_at,
             is_seen: self.is_seen,
+            waits_in_departures: self.waits_in_departures,
             about,
             property,
         })
@@ -105,6 +107,9 @@ impl OwnerNoticeRepository for PostgresOwnerNoticeRepository {
              coalesce($6 = ANY (n.removed_user_ids), false) AS left_deal, n.previous_value, \
              n.occurred_at, n.seen_at IS NOT NULL AS is_seen, c.name AS contact_name, \
              c.deleted_at IS NOT NULL AS is_contact_removed, \
+             n.kind = 'erasure_items' AND EXISTS (SELECT FROM customers.departure_contacts l \
+             WHERE l.workspace_id = n.workspace_id AND l.contact_id = n.contact_id \
+             AND l.items_told_on IS NOT NULL) AS waits_in_departures, \
              {deal} AS sees_deal, d.property_title \
              FROM (SELECT * FROM customers.owner_notices \
                    WHERE workspace_id = $1 AND member_id = $2 AND (NOT $3 OR seen_at IS NULL) \

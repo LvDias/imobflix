@@ -4,7 +4,7 @@ use shared_kernel::{Storage, UseCaseError, clock};
 use time::{Duration, OffsetDateTime};
 
 use crate::application::ports::{MemberDirectory, RequestEmail, WaitingMailer};
-use crate::application::repositories::traits::DepartureRequestRepository;
+use crate::application::repositories::traits::{DepartureRequestRepository, DueRequest};
 use crate::application::usecases::contact_document::delete_file;
 
 /// Then the operation is told, once a day.
@@ -28,7 +28,7 @@ impl SettleCustomerRequestsUseCase {
         }
         for due in self.requests.due(clock::business_date(now)).await? {
             let request_id = due.request_id;
-            match self.requests.settle(due, now).await {
+            match self.settle(due, now).await {
                 Ok(storage_keys) => {
                     for key in storage_keys {
                         delete_file(self.storage.as_ref(), due.departed.workspace_id, &key).await;
@@ -42,6 +42,15 @@ impl SettleCustomerRequestsUseCase {
         self.requests
             .forget_documents(clock::business_date(now))
             .await
+    }
+
+    async fn settle(
+        &self,
+        due: DueRequest,
+        now: OffsetDateTime,
+    ) -> Result<Vec<String>, UseCaseError> {
+        let people = self.members.list(due.departed.workspace_id).await?.into();
+        self.requests.settle(due, &people, now).await
     }
 
     async fn tell(&self, now: OffsetDateTime) -> Result<(), UseCaseError> {

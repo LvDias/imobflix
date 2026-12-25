@@ -116,6 +116,7 @@ describe("notices", () => {
     ["erasure_attached", "Pedido escrito anexado ao pedido para apagar dados", ""],
     ["erasure_term_ending", "O prazo para anexar o pedido escrito está acabando", ""],
     ["erasure_question", "Um pedido para apagar dados espera resposta", ""],
+    ["erasure_items", "O que será apagado mudou. Confira para continuar.", ""],
     ["erasure_retained", "Pedido para apagar dados: guardado por enquanto", ""],
     ["erasure_cancelled", "Pedido para apagar dados do cliente: cancelado", "?situacao=cancelados"],
     ["erasure_fallen", "Pedido para apagar dados do cliente: encerrado sem o documento", "?situacao=encerrados-sem-documento"],

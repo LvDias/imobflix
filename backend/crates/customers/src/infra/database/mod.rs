@@ -1,5 +1,6 @@
 pub mod activities;
 mod closing_owners;
+mod confirmed_erasures;
 mod contact_names;
 pub mod contacts;
 mod data_facts;

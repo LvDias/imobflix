@@ -34,6 +34,7 @@ customers.activities: action_id action_user_id amount_cents author_id body conta
 customers.arrivals: arrived_at changes contact_id documents_erased_on files_may_name_others missing_files package_id repeated_document_of reviewed_at told_at workspace_id
 customers.broker_requests: answer answered_at answered_by_member_id answered_by_user_id contact_id created_at customer_name departure_id id kind note refuse_reason told_on waits_for_copy workspace_id
 customers.closing_owners: closing_id contact_id deal_id recorded_at workspace_id
+customers.confirmed_erasures: contact_id item_id kind workspace_id
 customers.contact_data_facts: block contact_id kept_value member_id recorded_at replaced_at workspace_id
 customers.contact_documents: contact_id content_type created_at deal_id deleted_at file_name id kind sender_member_id size_bytes storage_key updated_at workspace_id
 customers.contact_labels: contact_id label_id workspace_id
@@ -44,7 +45,7 @@ customers.deal_labels: deal_id label_id workspace_id
 customers.deal_parties: contact_id deal_id position role workspace_id
 customers.deals: closed_on closing_id contract_url created_at deleted_at description development development_id due_on external_reference fee_cents fee_percentage floor_plan floor_plan_id id loss_reason position possible_duplicate property_id property_title property_type property_use simple_stage_since stage_id transferred_at updated_at value_cents version workspace_id
 customers.departure_commissions: amount_cents answer answered_at deal_id departure_id id percentage recorded_at recorded_by_member_id workspace_id
-customers.departure_contacts: contact_id departure_id document_hash left_at original_erased_at workspace_id
+customers.departure_contacts: contact_id departure_id document_hash items_told_on left_at original_erased_at workspace_id
 customers.departure_contests: amount_cents answer answered_at answered_by_member_id contested_at deal_id departure_id percentage reason workspace_id
 customers.departure_deals: deal_id departure_id ended_as ended_at follows_the_broker held_by_documentation held_by_proposal held_until status was_seen workspace_id
 customers.departure_fields: block changed_on contact_id departure_id value workspace_id
@@ -61,7 +62,7 @@ customers.departure_wait_emails: attempts day id next_attempt_at provider_worked
 customers.departures: ended_by_member_id hold_days id left_at member_id next_tell_at tell_attempts told_at user_id workspace_id
 customers.erasure_closings: closed_by_member_id closing_id confirmed_at confirmed_by_member_id deal_id recorded_at request_id workspace_id
 customers.erasure_request_emails: attempts contact_id day id member_id next_attempt_at sent_at workspace_id
-customers.erasure_requests: agreed_at attach_until attached_at attached_by_member_id attachment_key attachment_sha256 block broker_member_id cancelled_by_member_id closed_at closing_refused_at closing_refused_by_member_id contact_id contest_reason contest_until contested_at contested_by_member_id created_at departed_at document_id id question_since question_told_on reason requested_by_member_id requested_by_user_id retained_until status target term_told_at workspace_id
+customers.erasure_requests: agreed_at attach_until attached_at attached_by_member_id attachment_key attachment_sha256 block broker_member_id cancelled_by_member_id closed_at closing_refused_at closing_refused_by_member_id contact_id contest_reason contest_until contested_at contested_by_member_id created_at departed_at document_id id items_since items_told_on question_since question_told_on reason requested_by_member_id requested_by_user_id retained_until status target term_told_at workspace_id
 customers.follow_ups: action action_id action_user_id assignee_id completed_at contact_id created_at deal_id deleted_at due_on due_time id updated_at workspace_id
 customers.hold_facts: activity_id deal_id ended_at ended_by_member_id id member_id reason recorded_at workspace_id
 customers.labels: color created_at deleted_at id name name_key updated_at workspace_id

@@ -12,8 +12,8 @@ use utoipa::OpenApi;
 use uuid::Uuid;
 
 use self::dto::{
-    AnswerBrokerRequestBody, BrokerRequestListResponse, KnownCustomerListResponse,
-    RecordBrokerRequestBody, SearchKnownCustomerBody,
+    AnswerBrokerRequestBody, BrokerRequestListResponse, ErasureToConfirmListResponse,
+    KnownCustomerListResponse, RecordBrokerRequestBody, SearchKnownCustomerBody,
 };
 use crate::application::repositories::traits::{NewBrokerRequest, OwnDeparture};
 use crate::application::usecases::departure::broker_request::{
@@ -27,6 +27,7 @@ use crate::infra::jobs::broker_requests;
     search_known_customers,
     record_broker_request,
     list_broker_requests,
+    list_erasures_to_confirm,
     answer_broker_request
 ))]
 pub struct ApiDoc;
@@ -44,6 +45,10 @@ pub fn router(context: &CustomersContext) -> Router {
             post(record_broker_request),
         )
         .route("/broker-requests", get(list_broker_requests))
+        .route(
+            "/member-departures/erasures-to-confirm",
+            get(list_erasures_to_confirm),
+        )
         .route("/broker-requests/{id}/answer", post(answer_broker_request))
         .with_state(Arc::new(broker_requests(context)))
 }
@@ -135,6 +140,24 @@ async fn list_broker_requests(
 }
 
 #[utoipa::path(
+    get,
+    path = "/member-departures/erasures-to-confirm",
+    tag = "departure",
+    operation_id = "listErasuresToConfirm",
+    responses(
+        (status = 200, description = "Customers who left, asked to be erased, and wait because more would leave of the properties than was confirmed. The first to leave first. At most 500. A request from before the departure is in listErasureRequests instead", body = ErasureToConfirmListResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Only owner and admin of an agency, on the web channel", body = ErrorBody),
+    )
+)]
+async fn list_erasures_to_confirm(
+    State(requests): State<Requests>,
+    actor: Actor,
+) -> Result<Json<ErasureToConfirmListResponse>, UseCaseError> {
+    Ok(Json(requests.list_to_confirm(&actor).await?.into()))
+}
+
+#[utoipa::path(
     post,
     path = "/broker-requests/{id}/answer",
     tag = "departure",
@@ -146,7 +169,7 @@ async fn list_broker_requests(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Only owner and admin of an agency, on the web channel", body = ErrorBody),
         (status = 404, description = "Not a request of this account", body = ErrorBody),
-        (status = 409, description = "refused, with the message to show: already answered, or a removed customer without an open request of the agency, erased in the list of the removed ones. conflict: the hold started or ended since the page was read (saw_held); nothing was erased nor answered, and the page reads it again", body = ErrorBody),
+        (status = 409, description = "refused, with the message to show: already answered, or a removed customer without an open request of the agency, erased in the list of the removed ones. conflict: the hold started or ended since the page was read (saw_held), or the properties, authorizations or files of a rental that would leave are not all in the lists; nothing was erased nor answered, and the page reads both again, with getErasureItems", body = ErrorBody),
         (status = 422, description = "Field answer, reason, current_password or saw_held", body = ErrorBody),
         (status = 429, description = "Too many wrong passwords", body = ErrorBody),
     )

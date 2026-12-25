@@ -57,6 +57,7 @@ beforeEach(() => {
       return HttpResponse.json({ data: people, meta: { page: 1, per_page: 20, total: people.length } });
     }),
     http.get("*/api/contacts/:id/anonymize", () => HttpResponse.json({ data: { rentals: [], erased_rental_files: [], deals_with_other_people: [], properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [] } })),
+    http.get("*/api/contacts/:id/erasure-items", () => HttpResponse.json({ data: { properties: [], erased_rental_files: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [] } })),
     http.post("*/api/contacts/:id/anonymize", () => new HttpResponse(null, { status: 204 })),
   );
 });
