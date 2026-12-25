@@ -17,6 +17,8 @@ function Steps({ hasDevelopments }: { hasDevelopments: boolean }) {
   const properties = useProperties({ filters: { status: "all" }, page: 1, perPage: 1 });
   const noProperty = properties.data?.meta.total === 0;
   const developments = useDevelopments({}, 1, noProperty && hasDevelopments);
+  // The lines come together: the card waits for this one.
+  if (properties.isPending || (noProperty && hasDevelopments && developments.isPending)) return <span data-loading hidden />;
   if (!noProperty || (hasDevelopments && developments.data?.meta.total !== 0)) return null;
   return (
     <>

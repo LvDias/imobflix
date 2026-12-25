@@ -349,7 +349,7 @@ export function FirstCustomer({ children }: { children?: React.ReactNode }) {
   );
 }
 
-// After the first customer. The steps know by themselves when they are over, and without any the card is not there.
+// After the first customer, below the work of the day. The steps know by themselves when they are over, and without any the card is not there.
 export function NextSteps({ children }: { children: React.ReactNode }) {
   const id = useId();
   const { data: user } = useCurrentUser();

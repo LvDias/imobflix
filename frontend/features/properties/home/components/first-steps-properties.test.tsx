@@ -50,5 +50,5 @@ it.each<[string, () => void, string[], boolean, string[]]>([
     expect(asked).toEqual(reads);
     expect(client.isFetching()).toBe(0);
   });
-  expect(container).toBeEmptyDOMElement();
+  await waitFor(() => expect(container).toBeEmptyDOMElement());
 });

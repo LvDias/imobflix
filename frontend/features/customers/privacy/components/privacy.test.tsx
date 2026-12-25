@@ -698,7 +698,7 @@ describe("anonymizing", () => {
       { id: "dos-dois", code: "IM-0002", title: "Lote Exemplo", is_removed: false, has_other_owners: true },
       { id: "removido", code: "IM-0003", title: "Sala Exemplo", is_removed: true, has_other_owners: true },
     ];
-    open();
+    open(undefined, undefined, true);
     await press("Anonimizar");
     expect(await screen.findByRole("heading", { level: 3, name: "Imóveis desta pessoa" })).toBeInTheDocument();
     const erased = screen.getByRole("list", { name: /^Nestes imóveis não há outro proprietário/ });
@@ -713,10 +713,30 @@ describe("anonymizing", () => {
     for (const group of [erased, kept]) expect(group.parentElement).toHaveTextContent(copiedTitle);
   });
 
+  it("says the same with properties off, because what is erased does not come back when they are turned on", async () => {
+    owned = [
+      { id: "so-dela", code: "IM-0001", title: "Casa Exemplo", is_removed: false, has_other_owners: false },
+      { id: "dos-dois", code: "IM-0002", title: "Lote Exemplo", is_removed: false, has_other_owners: true },
+    ];
+    open();
+    await press("Anonimizar");
+    expect(await screen.findByRole("list", { name: /^Nestes imóveis não há outro proprietário/ })).toHaveTextContent("IM-0001, Casa Exemplo");
+    const kept = screen.getByRole("list", { name: /^Estes imóveis têm outro proprietário/ });
+    expect(kept).toHaveTextContent("IM-0002, Lote Exemplo");
+    // The page of the property is not there to open.
+    expect(within(kept).queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(
+      /IM-0001, Casa Exemplo.*O imóvel vai para Fora do mercado e não pode mais ser editado\./,
+    );
+    await type();
+    await submit();
+    await waitFor(() => expect(sent).toEqual([expect.objectContaining({ erased_property_ids: ["so-dela"] })]));
+  });
+
   it("lists the files of old rentals that are erased, and sends only the ones that it showed", async () => {
     const file = { id: "f1", property_id: "a", code: "IM-0001", is_property_removed: false, kind: "contract" as const, sent_at: "2020-05-10T15:00:00Z" };
     rentalFiles = [file, { ...file, id: "f2", property_id: "b", code: "IM-0002", is_property_removed: true, kind: "inspection" }];
-    open();
+    open(undefined, undefined, true);
     await press("Anonimizar");
     const list = await screen.findByRole("list", { name: /Guarde uma cópia antes, se precisar/ });
     const rows = within(list).getAllByRole("listitem");
@@ -748,7 +768,7 @@ describe("anonymizing", () => {
       { ...rental, is_party: false, has_money_to_transfer: false },
       { ...rental, property_id: "b", code: "IM-0002", is_property_removed: true, has_excess_to_return: false },
     ];
-    open();
+    open(undefined, undefined, true);
     await press("Anonimizar");
     const list = await screen.findByRole("list", { name: "Dinheiro de locações" });
     const rows = within(list).getAllByRole("listitem");
@@ -787,7 +807,7 @@ describe("anonymizing", () => {
         { property_id: "removido", code: "IM-0003", is_removed: true, count: 1 },
       ],
     };
-    open();
+    open(undefined, undefined, true);
     await press("Anonimizar");
     const kept = await screen.findByRole("list", { name: "Arquivos e fotos que ficam" });
     expect([...kept.children].map(({ textContent }) => textContent)).toEqual([
@@ -813,7 +833,7 @@ describe("anonymizing", () => {
       { ...row, ids: [], property_id: "varias", code: "IM-0004", count: 3, signed_files: 2 },
       { ...row, ids: [], property_id: "todas", code: "IM-0005", count: 2, signed_files: 2 },
     ];
-    open();
+    open(undefined, undefined, true);
     await press("Anonimizar");
     const erased = await screen.findByRole("list", { name: /^A autorização que só esta pessoa deu é apagada, também em imóvel que não é mais dela/ });
     expect(within(erased).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([

@@ -15,12 +15,20 @@ const today = new Intl.DateTimeFormat("pt-BR", {
 
 export type HomeEntry = { id: string; permission: string; block: React.ReactNode };
 
-export function HomePage({ entries, start }: { entries: HomeEntry[]; start: React.ReactNode }) {
+export function HomePage({
+  entries,
+  start,
+  end,
+}: {
+  entries: HomeEntry[];
+  start: React.ReactNode;
+  end?: React.ReactNode;
+}) {
   const { data: user } = useCurrentUser();
   const [first, ...others] = entries.filter(({ permission }) => user?.workspace?.permissions.includes(permission));
   if (!first) return <PlaceholderPage href="/" />;
   return (
-    <div className="space-y-6">
+    <div className="group/home space-y-6">
       <PageHeader title="Início" description={today.format(new Date())} />
       {start}
       <div className="grid gap-6 lg:grid-cols-2">
@@ -42,6 +50,8 @@ export function HomePage({ entries, start }: { entries: HomeEntry[]; start: Reac
           ))}
         </div>
       </div>
+      {/* Only when every block has its size: nothing moves it after it shows. */}
+      <div className="empty:hidden group-has-[[data-loading]]/home:hidden">{end}</div>
     </div>
   );
 }

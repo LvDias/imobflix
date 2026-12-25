@@ -28,14 +28,15 @@ export function HomeBlock({
   children: React.ReactNode;
 }) {
   const id = useId();
+  const isLoading = count === undefined && !query.isLoadingError;
   return (
-    <section aria-labelledby={id} className="h-full">
+    <section aria-labelledby={id} data-loading={isLoading || undefined} className="h-full">
       <Card className="h-full gap-4 p-4">
         <h2 id={id} ref={headingRef} tabIndex={-1} className="text-base font-semibold">
           {title}{" "}
           {showsCount && count !== undefined && <span className="tabular-nums">({count})</span>}
         </h2>
-        {count === undefined && !query.isLoadingError && <LoadingRows />}
+        {isLoading && <LoadingRows />}
         {count === undefined && query.isLoadingError && (
           <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">
             <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden />
