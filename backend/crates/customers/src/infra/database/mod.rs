@@ -65,7 +65,9 @@ pub use deal_names::{NamedDeal, deal_names};
 pub use erasure_closings::needs_answer_of;
 pub use followed_deals::{FollowedDeal, followed_deals};
 pub use membership::{hold_for_departure as hold_member_alone, hold_for_write};
-pub use owned_properties::{OwnedProperties, PropertiesLeaving, PropertyArrival, PropertyPackage};
+pub use owned_properties::{
+    OwnedProperties, PropertiesLeaving, PropertyArrival, PropertyPackage, RentalsOnTheWay,
+};
 pub use postgres_activity_repository::PostgresActivityRepository;
 pub use postgres_arrival_card_repository::PostgresArrivalCardRepository;
 pub use postgres_arrival_repository::PostgresArrivalRepository;

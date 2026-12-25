@@ -63,7 +63,7 @@ pub use departure_repository::{
 };
 pub use departure_request_repository::{
     CustomerRequest, CustomerRequestAnswer, CustomerRequestKey, CustomerRequestKind,
-    CustomerRequestReply, DepartedCustomer, DepartureRequestRepository, DueRequest,
+    CustomerRequestReply, DepartedCustomer, DepartureRequestRepository, DueRequest, KeptByRental,
     NewCustomerRequest, SearchedNumber, UntoldRequest,
 };
 pub use erasure_request_repository::{

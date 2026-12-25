@@ -23,8 +23,8 @@ use crate::enterprise::value_objects::{
     PartyRole, PropertyUse, Rg, SiteAddress, WhatsApp,
 };
 use crate::infra::database::{
-    OwnedProperties, PropertiesLeaving, PropertyArrival, PropertyPackage, activities, contacts,
-    deals, stages,
+    OwnedProperties, PropertiesLeaving, PropertyArrival, PropertyPackage, RentalsOnTheWay,
+    activities, contacts, deals, stages,
 };
 
 pub fn actor(workspace_id: Uuid, permissions: &[&str]) -> Actor {
@@ -286,12 +286,12 @@ impl OwnedProperties for NoProperties {
         Ok(Vec::new())
     }
 
-    async fn last_rental_on_the_way(
+    async fn rentals_on_the_way(
         &self,
         _: &mut PgConnection,
         _: Departed,
-    ) -> Result<Option<Date>, UseCaseError> {
-        Ok(None)
+    ) -> Result<RentalsOnTheWay, UseCaseError> {
+        Ok(RentalsOnTheWay::default())
     }
 
     async fn erase_from_packages(

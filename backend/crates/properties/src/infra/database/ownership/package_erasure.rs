@@ -16,16 +16,24 @@ pub struct PersonOnTheWay {
     pub contact_id: Uuid,
 }
 
-/// When the last rental of theirs ended, in the properties of this departure that did not arrive, copied or not.
-/// None also with one in force, which is not copied and does not hold them here [to confirm by legal].
-pub async fn last_rental_on_the_way(
+/// The rentals of a person in the properties of a departure that did not arrive, copied or not.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, sqlx::FromRow)]
+pub struct RentalsOnTheWay {
+    /// Such a property is not copied yet.
+    pub has_one_in_force: bool,
+    /// The end of the last one that ended.
+    pub ended_on: Option<Date>,
+}
+
+/// As in the account they left: in force it also counts for the only owner.
+pub async fn rentals_on_the_way(
     conn: &mut PgConnection,
     person: PersonOnTheWay,
-) -> Result<Option<Date>, UseCaseError> {
+) -> Result<RentalsOnTheWay, UseCaseError> {
     // shortcut: who only received a transfer waits for the last rental of the package, because the rental of a
     // transfer is only in the content; keep its rental in departure_package_people if that holds somebody too long.
-    Ok(sqlx::query_scalar(
-        "SELECT max(ended_on) FROM (SELECT t.ended_on FROM properties.departure_package_people q \
+    Ok(sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE ended_on IS NULL) > 0 AS has_one_in_force, max(ended_on) AS ended_on FROM (SELECT t.ended_on FROM properties.departure_package_people q \
          JOIN properties.departure_packages k ON k.id = q.package_id AND k.content IS NOT NULL \
          JOIN properties.departure_package_rentals t ON t.package_id = k.id \
          AND (t.rental_id = q.of_id OR q.role = 'receiver') \
@@ -39,7 +47,11 @@ pub async fn last_rental_on_the_way(
          AND (EXISTS (SELECT FROM properties.rental_parties t \
          WHERE t.workspace_id = r.workspace_id AND t.rental_id = r.id AND t.contact_id = $3) \
          OR EXISTS (SELECT FROM properties.rental_month_records m \
-         WHERE m.workspace_id = r.workspace_id AND m.rental_id = r.id AND m.contact_id = $3))) AS ended",
+         WHERE m.workspace_id = r.workspace_id AND m.rental_id = r.id AND m.contact_id = $3) \
+         OR (r.ended_on IS NULL AND EXISTS (SELECT FROM properties.owners o \
+         WHERE o.workspace_id = p.workspace_id AND o.property_id = p.id AND o.contact_id = $3) \
+         AND NOT EXISTS (SELECT FROM properties.owners o \
+         WHERE o.workspace_id = p.workspace_id AND o.property_id = p.id AND o.contact_id <> $3)))) AS rented",
     )
     .bind(person.workspace_id)
     .bind(person.departure_id)

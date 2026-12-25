@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::application::ports::{Limit, Limits, MemberDirectory, PasswordCheck};
 use crate::application::repositories::traits::{
     CustomerRequest, CustomerRequestKey, CustomerRequestKind, CustomerRequestReply,
-    DepartureRequestRepository, NewCustomerRequest, SearchedNumber, ShownToErase,
+    DepartureRequestRepository, KeptByRental, NewCustomerRequest, SearchedNumber, ShownToErase,
 };
 use crate::application::usecases::contact_document::delete_file;
 use crate::enterprise::value_objects::{
@@ -200,11 +200,11 @@ impl CustomerRequestUseCase {
         requests.ok_or(UseCaseError::NotFound("departure"))
     }
 
-    /// The day when what waits is erased, if a rental still keeps it.
+    /// The rental that still keeps what waits, if any.
     pub async fn answer(
         &self,
         request: AnswerCustomerRequest,
-    ) -> Result<Option<Date>, UseCaseError> {
+    ) -> Result<Option<KeptByRental>, UseCaseError> {
         let AnswerCustomerRequest {
             user_id,
             key,

@@ -1,13 +1,13 @@
 use shared_kernel::{Actor, Channel, UseCaseError, clock, outbox};
 use sqlx::{Connection, PgConnection};
-use time::{Date, OffsetDateTime};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::hold_people;
 use crate::application::audit::contact_anonymized;
 use crate::application::ports::AccountPeople;
 use crate::application::repositories::traits::{
-    CustomerRequestAnswer, Departed, Erased, ShownToErase,
+    CustomerRequestAnswer, Departed, Erased, KeptByRental, ShownToErase,
 };
 use crate::enterprise::entities::{ErasureTarget, OwnerNoticeKind, reminds_questions_told_until};
 use crate::enterprise::value_objects::retention;
@@ -386,22 +386,26 @@ pub async fn erase_item_that_waits(
     Ok(())
 }
 
-/// The first day when a rental that ended less than 5 years ago no longer keeps the customer in what waits for the
-/// broker. The same term as in the agency, and it did not begin again.
-pub async fn kept_until(
+/// Whether a rental keeps the customer in what waits for the broker: the same rule and the same term as in the
+/// agency, and it did not begin again.
+pub async fn kept_by_rental(
     conn: &mut PgConnection,
     properties: &dyn OwnedProperties,
     departed: Departed,
     now: OffsetDateTime,
-) -> Result<Option<Date>, UseCaseError> {
-    let ended_on = properties.last_rental_on_the_way(conn, departed).await?;
-    let until = ended_on.map(retention::may_erase_from);
-    Ok(until.filter(|until| clock::business_date(now) < *until))
+) -> Result<Option<KeptByRental>, UseCaseError> {
+    let rentals = properties.rentals_on_the_way(conn, departed).await?;
+    if rentals.has_one_in_force {
+        return Ok(Some(KeptByRental::InForce));
+    }
+    let until = rentals.ended_on.map(retention::may_erase_from);
+    let until = until.filter(|until| clock::business_date(now) < *until);
+    Ok(until.map(KeptByRental::Until))
 }
 
 /// What waits for the broker is erased, also from the properties that wait, and the customer never arrives: without a
 /// package yet, an empty one takes its place, so that no copy is made any more. Nothing is erased while a rental keeps
-/// it, until the day in the answer, and the routine comes back. Its files go with the cleanup of the packages. The
+/// it, as the answer says, and the routine comes back. Its files go with the cleanup of the packages. The
 /// caller called `hold`.
 pub async fn erase_what_waits(
     conn: &mut PgConnection,
@@ -409,8 +413,8 @@ pub async fn erase_what_waits(
     departed: Departed,
     answer: CustomerRequestAnswer,
     now: OffsetDateTime,
-) -> Result<Option<Date>, UseCaseError> {
-    let kept = kept_until(conn, properties, departed, now).await?;
+) -> Result<Option<KeptByRental>, UseCaseError> {
+    let kept = kept_by_rental(conn, properties, departed, now).await?;
     if kept.is_some() {
         return Ok(kept);
     }

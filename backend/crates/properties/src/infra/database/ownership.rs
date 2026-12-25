@@ -31,7 +31,7 @@ pub use lost::{
     give_up_file, undo_loss,
 };
 pub use package_erasure::{
-    PersonOnTheWay, erase_from_packages, has_files_on_the_way, last_rental_on_the_way,
+    PersonOnTheWay, RentalsOnTheWay, erase_from_packages, has_files_on_the_way, rentals_on_the_way,
 };
 pub use rentals::{
     LandlordMonth, LandlordTerms, PartyAdjustment, PartyMonth, PartyRental, PartyRentalData,

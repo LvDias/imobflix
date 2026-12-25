@@ -9,8 +9,9 @@ use uuid::Uuid;
 
 use super::contacts::{LEFT_BEHIND, STILL_STORED};
 use super::departure::refuse_held;
+use super::departure_package::request::kept_by_rental;
 use super::erasure::{
-    Cause, Closings, ONLY_PERSON, Reach, deals_of, erase, last_closing, lock_deals,
+    Cause, Closings, ONLY_PERSON, Reach, came_from, deals_of, erase, last_closing, lock_deals,
     refuse_open_erasure, rented,
 };
 use super::membership;
@@ -662,19 +663,17 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             .await?
             .ok_or(UseCaseError::NotFound("contact"))?;
         let workspace_id = scope.workspace_id();
-        let left_as: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT p.contact_id FROM customers.arrivals a JOIN customers.departure_packages p ON p.id = a.package_id \
-             JOIN customers.contacts own ON own.workspace_id = a.workspace_id AND own.id = a.contact_id \
-             WHERE a.workspace_id = $1 AND (own.id = $2 OR own.merged_into_id = $2)",
-        )
-        .bind(workspace_id)
-        .bind(id)
-        .fetch_all(&mut *conn)
-        .await?;
-        let kept = self
-            .properties
-            .preview(&mut conn, workspace_id, id, &left_as);
-        kept.await
+        let came_from = came_from(&mut conn, workspace_id, id).await?;
+        let left_as: Vec<Uuid> = came_from.iter().map(|one| one.contact_id).collect();
+        let properties = self.properties.as_ref();
+        let mut preview = properties
+            .preview(&mut conn, workspace_id, id, &left_as)
+            .await?;
+        for departed in came_from {
+            let kept = kept_by_rental(&mut conn, properties, departed, clock::now()).await?;
+            preview.kept_on_the_way = preview.kept_on_the_way.max(kept);
+        }
+        Ok(preview)
     }
 
     async fn list_shared_deals(

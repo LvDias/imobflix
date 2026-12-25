@@ -104,7 +104,7 @@ const DECIDED: [(&str, &[Decision]); 22] = [
     (
         "ownership/package_erasure.rs",
         &[
-            ("last_rental_on_the_way", 5, COPIES),
+            ("rentals_on_the_way", 7, COPIES),
             (
                 "has_files_on_the_way",
                 2,

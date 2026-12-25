@@ -9,7 +9,7 @@ use super::erasure::rented;
 use super::owned_properties::OwnedProperties;
 use super::postgres_departure_record_repository::short_name;
 use super::postgres_erasure_request_repository::target;
-use crate::application::repositories::traits::{CustomerRequestAnswer, Departed};
+use crate::application::repositories::traits::{CustomerRequestAnswer, Departed, KeptByRental};
 use crate::enterprise::entities::{DataBlock, ErasureTarget, answered_after_leaving_until};
 
 /// Who left has at least this long after the e-mail, unless the fifteenth day comes first.
@@ -33,8 +33,8 @@ pub fn last_day(r: &str, today: &str) -> String {
     )
 }
 
-/// The customer of the row `l` was asked to be erased from what this person takes, and is not yet: a rental that ended
-/// less than 5 years ago still keeps them. They do not arrive, and the routine erases them on the day.
+/// The customer of the row `l` was asked to be erased from what this person takes, and is not yet: a rental in force,
+/// or that ended less than 5 years ago, still keeps them. They do not arrive, and the routine erases them later.
 pub fn waits_to_be_erased(l: &str) -> String {
     format!(
         "(NOT EXISTS (SELECT FROM customers.departure_packages gone WHERE gone.departure_id = {l}.departure_id \
@@ -46,6 +46,23 @@ pub fn waits_to_be_erased(l: &str) -> String {
          AND asked.block IS NULL AND asked.document_id IS NULL AND asked.answer IN ('done', 'expired')) \
          OR {}))",
         agreed_to_erase(l)
+    )
+}
+
+/// The package of the row `k` was erased only because nobody answered: nobody said yes, so what becomes of the property
+/// they own alone is not decided [to confirm], and it waits. The silence writes its answer before the erasure or in the
+/// same transaction, with the same time. What a restore writes, of who was erased in the individual account, comes
+/// before the answer that the routine gives later.
+pub fn was_never_answered(k: &str) -> String {
+    let asked = format!(
+        "SELECT FROM customers.departure_requests asked WHERE asked.workspace_id = {k}.workspace_id \
+         AND asked.departure_id = {k}.departure_id AND asked.contact_id = {k}.contact_id AND asked.kind = 'erasure' \
+         AND asked.block IS NULL AND asked.document_id IS NULL"
+    );
+    format!(
+        "({k}.erased_at IS NOT NULL AND EXISTS ({asked} AND asked.answer = 'expired' AND asked.answered_at <= {k}.erased_at) \
+         AND NOT EXISTS ({asked} AND asked.answer = 'done') AND NOT {})",
+        agreed_to_erase(k)
     )
 }
 
@@ -367,7 +384,7 @@ pub fn target_of(
     target(kind, block, document_id)
 }
 
-/// The day until when a rental keeps the whole customer, as `erase_what_waits`.
+/// The rental that keeps the whole customer, as `erase_what_waits`.
 pub async fn erase_waiting(
     conn: &mut PgConnection,
     properties: &dyn OwnedProperties,
@@ -375,7 +392,7 @@ pub async fn erase_waiting(
     target: ErasureTarget,
     answer: CustomerRequestAnswer,
     now: OffsetDateTime,
-) -> Result<Option<Date>, UseCaseError> {
+) -> Result<Option<KeptByRental>, UseCaseError> {
     match target {
         ErasureTarget::Contact => erase_what_waits(conn, properties, departed, answer, now).await,
         ErasureTarget::Block(_) | ErasureTarget::File(_) => {

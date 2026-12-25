@@ -86,7 +86,10 @@ pub(super) const SENT: (u16, Value) = (204, Value::Null);
 
 /// To the person who left, when nothing keeps the customer.
 fn answered() -> (u16, Value) {
-    (200, json!({ "data": { "kept_until": null } }))
+    (
+        200,
+        json!({ "data": { "kept_until": null, "waits_for_rental": false } }),
+    )
 }
 
 #[sqlx::test(migrations = false)]

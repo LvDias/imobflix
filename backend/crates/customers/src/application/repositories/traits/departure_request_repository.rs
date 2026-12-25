@@ -81,6 +81,24 @@ pub struct NewCustomerRequest {
     pub shown: ShownToErase,
 }
 
+/// Why what waits is not erased yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum KeptByRental {
+    /// One that ended less than 5 years ago. The first day when it no longer keeps the customer.
+    Until(Date),
+    /// Without a day, because nobody knows when it ends [to confirm by legal].
+    InForce,
+}
+
+impl KeptByRental {
+    pub fn until(self) -> Option<Date> {
+        match self {
+            Self::Until(day) => Some(day),
+            Self::InForce => None,
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct CustomerRequest {
     pub id: Uuid,
@@ -95,8 +113,8 @@ pub struct CustomerRequest {
     /// In the individual account of the person.
     pub arrived_contact_id: Option<Uuid>,
     pub answer: Option<(CustomerRequestAnswer, OffsetDateTime)>,
-    /// It was answered or expired, and a rental keeps the customer until this day.
-    pub kept_until: Option<Date>,
+    /// It was answered or expired, and a rental still keeps the customer.
+    pub kept_by: Option<KeptByRental>,
     pub contest_reason: Option<String>,
     /// Both None: the whole customer.
     pub block: Option<DataBlock>,
@@ -194,7 +212,7 @@ pub trait DepartureRequestRepository: Send + Sync {
         key: CustomerRequestKey,
         reply: CustomerRequestReply,
         now: OffsetDateTime,
-    ) -> Result<Option<Date>, UseCaseError>;
+    ) -> Result<Option<KeptByRental>, UseCaseError>;
 
     async fn untold(&self, today: Date) -> Result<Vec<UntoldRequest>, UseCaseError>;
 

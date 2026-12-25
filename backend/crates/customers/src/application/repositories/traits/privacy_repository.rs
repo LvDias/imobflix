@@ -4,7 +4,7 @@ use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
-use super::{ContactConsent, LabelTag};
+use super::{ContactConsent, KeptByRental, LabelTag};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
     Contact, ContactDocument, DataBlock, Deal, ErasureStatus, ErasureTarget, Lead, PreviousContact,
@@ -281,6 +281,8 @@ pub struct PropertiesPreview {
     pub pending_rentals: Vec<PendingRental>,
     /// Of a property of theirs alone, some did not arrive yet from the account that the broker left.
     pub erases_waiting_files: bool,
+    /// A rental of theirs in a property that did not arrive yet.
+    pub kept_on_the_way: Option<KeptByRental>,
 }
 
 /// Without the content.
