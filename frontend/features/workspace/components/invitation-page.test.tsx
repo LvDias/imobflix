@@ -179,7 +179,7 @@ describe("InvitationPage", () => {
     ["with one open", "outra", ["Abrir a conta", "Ficar na conta atual"]],
     ["with none open", null, ["Abrir a conta"]],
   ])("keeps the current account of who has another, %s", async (_, active, buttons) => {
-    const other = { id: "outra", name: "Conta A", kind: "individual", role: "owner" } as const;
+    const other = { id: "outra", name: "Conta A", kind: "individual", role: "owner", is_suspended: false } as const;
     server.use(
       signedIn(active ? { id: active, role: "owner", permissions: [] } : null, [other]),
       accept(() => HttpResponse.json({ data: { id: "conta", name: "Corretora Exemplo", role: "assistant" } })),

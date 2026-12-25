@@ -184,7 +184,7 @@ function Recipient({ invitation, onChanged, onUndone }: ContentProps) {
         title="Convite aceito"
         description="Você já participa da conta, e ela aparece na sua lista."
         label="Conta do convite"
-        account={{ id, name, role, kind: invitation.workspace_kind }}
+        account={{ id, name, role, kind: invitation.workspace_kind, is_suspended: false }}
         current={user?.workspaces?.find((account) => account.id === user.workspace?.id)}
       />
     );

@@ -23,7 +23,7 @@ export function useSwitchAccount() {
   return {
     pendingId,
     failure,
-    async open({ id }: Account, path?: string) {
+    async open({ id }: Pick<Account, "id">, path?: string) {
       if (busy.current) return;
       busy.current = true;
       setPendingId(id);
