@@ -1,5 +1,7 @@
 //! Who asks to erase a customer confirms what leaves of the properties with them.
 
+use shared_kernel::Storage;
+
 use super::erasure_requests::{
     ask_to_erase, days_later, days_later_with, rental_ended, rental_of, send_form,
 };
@@ -7,6 +9,7 @@ use super::*;
 use crate::tests::agency_property_people::{Team, refused};
 use crate::tests::deal_properties::{Call, spawn};
 use crate::tests::property_authorizations::try_to_give;
+use crate::tests::property_files::PDF;
 use crate::tests::property_side_requests::{CUSTOMER, PROPERTY, in_order};
 
 const ASKED: [(&str, &[u8]); 2] = [
