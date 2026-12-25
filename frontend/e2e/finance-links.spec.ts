@@ -160,23 +160,28 @@ const links: {
   address: string;
   link: string | RegExp;
   before?: (page: Page) => Promise<void>;
+  // The closed row that has the link. The person finds it open on the way back.
+  row?: RegExp;
   asked: Record<string, string>;
 }[] = [
   {
     from: "a total of Resumo",
     address: "/financeiro?livro=empresa&ano=2026&mes=9",
+    row: /^Setembro de 2026/,
     link: /^Gastos, total/,
     asked: { year: "2026", month: "9", group: "expense", status: "counted" },
   },
   {
     from: "the result of Resumo",
     address: "/financeiro?livro=empresa&ano=2026&mes=9",
+    row: /^Setembro de 2026/,
     link: /^Resultado, efetivado/,
     asked: { year: "2026", month: "9", group: "income,expense", status: "settled" },
   },
   {
     from: "a category of Resumo",
     address: "/financeiro?livro=empresa&ano=2026&mes=9",
+    row: /^Gastos por categoria/,
     link: /^Marketing, total/,
     asked: { year: "2026", month: "9", category: marketing, status: "counted" },
   },
@@ -214,7 +219,7 @@ const links: {
   },
 ];
 
-for (const { from, address, link, before, asked } of links) {
+for (const { from, address, link, before, row, asked } of links) {
   test(`${from} opens the filtered list`, async ({ page }) => {
     const searches: Record<string, string>[] = [];
     await page.clock.setFixedTime(new Date("2026-12-22T15:00:00Z"));
@@ -231,9 +236,16 @@ for (const { from, address, link, before, asked } of links) {
     await page.route("**/api/finance/commissions?*", (route) => route.fulfill({ json: commissions }));
     await page.goto(address);
     await before?.(page);
+    const closed = row && page.getByRole("button", { name: row });
+    await closed?.click();
     await page.getByRole("link", { name: link }).first().click();
     await expect(page.getByRole("heading", { level: 1, name: "Lançamentos" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Lançamento achado", exact: true })).toBeVisible();
     expect(searches).toEqual([{ ...asked, page: "1", per_page: "20" }]);
+    if (!closed) return;
+    await page.goBack();
+    await expect(page.getByRole("heading", { level: 1, name: "Resumo" })).toBeVisible();
+    await expect(closed).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("link", { name: link }).first()).toBeVisible();
   });
 }
