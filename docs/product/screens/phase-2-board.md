@@ -138,7 +138,7 @@ A column that does not accept the card is dimmed during the drag, with the icon 
 
 - **Loading:** board: 4 columns with 3 skeleton cards (1 column at 360 px); list: 10 rows.
 - **No deals at all:** the columns still show; Novo has "Nenhum negócio ainda", "Adicione o primeiro com nome e WhatsApp.". The list uses the shared empty state with "Novo negócio".
-- **Empty column:** "Nenhum negócio nesta etapa." It still accepts cards.
+- **Empty column:** "Nenhum negócio nesta etapa." It still accepts cards. In Fechado, for who has `deal:close`, also "Para fechar um negócio, você vai precisar do CPF ou CNPJ, do RG e do endereço de quem compra." †. Limit: with a card there it is not shown, and "Mover para" does not say it before the sheet of the closing.
 - **Nothing with the filters:** shared text above the board.
 - **Error:** shared error state: "Não foi possível carregar seus negócios." "Carregar mais" failing affects only its column: "Não foi possível carregar mais." + "Tentar novamente".
 

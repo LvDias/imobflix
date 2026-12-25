@@ -490,6 +490,14 @@ for (const [name, path] of Object.entries(pages)) {
   });
 }
 
+// Near its end the card of what is missing says it in another way.
+test("large text loses nothing in a deal that says early what closing asks for", async ({ page }) => {
+  const early = { ...deal, stage_id: stages[0].id } satisfies Schemas["DealDto"];
+  await open(page, `/negocios/${deal.id}`, [[new RegExp(`^deals/${deal.id}$`), { data: early }]]);
+  await expect(page.getByText(/^Para fechar, você vai precisar do CPF, do RG e do endereço de quem compra\./)).toBeVisible();
+  await expectNothingLost(page);
+});
+
 // The filters of Clientes and Negócios apply at once, and have no footer.
 const showResults = "Ver resultados";
 // The page, the button, which is also the name of the sheet, and what ends the sheet when it is not the button of its footer.

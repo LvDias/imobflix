@@ -706,6 +706,20 @@ describe("DealsPage", () => {
     expect(await screen.findByText("Não foi possível carregar seus negócios.")).toBeInTheDocument();
   });
 
+  it.each([
+    ["who may close", ["customer:read", "customer:write", "deal:close"], true],
+    ["nobody else", ["customer:read", "customer:write"], false],
+  ])("says in an empty Fechado what closing asks for, to %s", async (_, permissions, says) => {
+    const text = "Para fechar um negócio, você vai precisar do CPF ou CNPJ, do RG e do endereço de quem compra.";
+    const withCard = open();
+    expect(within(await stageRegion("Fechado")).queryByText(text)).not.toBeInTheDocument();
+    withCard.unmount();
+    columns = columns.map((item) => ({ ...item, deals: [], total: 0 }));
+    open("", { permissions });
+    expect(await within(await stageRegion("Fechado")).findByText("Nenhum negócio nesta etapa.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryAllByText(text)).toHaveLength(says ? 1 : 0));
+  });
+
   it("invites to the first deal, and says when the filters find nothing", async () => {
     columns = columns.map((item) => ({ ...item, deals: [], total: 0 }));
     const first = open();
