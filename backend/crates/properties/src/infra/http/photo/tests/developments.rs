@@ -369,7 +369,7 @@ async fn each_route_is_closed_to_who_may_not_use_it(pool: PgPool) {
 
 #[sqlx::test(migrations = false)]
 async fn the_space_is_one_with_the_photos_of_the_properties(pool: PgPool) {
-    // Room for a photo of a property and for one of a development, never for a drawing too.
+    // Room for one that waits, whoever has it, and for the ready ones, which take little.
     let mut scene = Scene::with_space(&pool, photo_space(7_000_000, 20_000_000_000, 50)).await;
     scene.api.sent(jpg(30, 10)).await;
     let drawing = scene.at_floor_plan().send(jpg(30, 10)).await;
@@ -379,6 +379,8 @@ async fn the_space_is_one_with_the_photos_of_the_properties(pool: PgPool) {
     );
     assert!(refused(&drawing).1.contains("imagens"));
     let api = scene.at_development();
+    assert_eq!(api.send(jpg(30, 10)).await.0, 409);
+    api.prepare_all().await;
     api.sent(jpg(30, 10)).await;
     assert_eq!(api.send(jpg(40, 10)).await.0, 409);
 }

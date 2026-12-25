@@ -171,7 +171,7 @@ Both stay behind `PROPERTIES_ENABLED`. Whichever of P1b and P2a comes second mak
 
 ### Photos (P2a)
 
-36. **Preparing.** JPG, PNG and WebP. HEIC is refused with a clear message, until Luan decides on the patent question (ADR 0002). A job makes the WebP versions of 320, 640, 1024 and 1920 px, never enlarging, fixes the rotation, converts the color and removes metadata, location included [B].
+36. **Preparing.** JPG, PNG and WebP. HEIC is refused with a clear message, until Luan decides on the patent question (ADR 0002). A job makes the WebP versions of 320, 640, 1024 and 1920 px, never enlarging, fixes the rotation, converts the color and removes metadata, location included [B]. A photo much taller than wide gets narrower versions, and what is transparent becomes white (`docs/delivery/decisions.md`).
     - The original stays private and **no route serves it** in P2, because it keeps the location. No later delivery serves or publishes the original either: the JPG for portals is made without metadata, in the publishing phase.
     - A photo that cannot be prepared keeps the original, shows the error and can be tried again. Preparing twice does not duplicate files.
     - A decoder that breaks fails one photo, never the API. Width, height and memory have limits, and few photos are prepared at a time.
