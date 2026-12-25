@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { beforeSending, FormSheet, FormSheetFooter, useLateFailure, useLeavingSheet } from "@/components/shared/form-sheet";
-import { lastingNotice } from "@/components/shared/lasting-notice";
+import { lastingNotice, leavesWithAccess } from "@/components/shared/lasting-notice";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { onTextLossSaid } from "@/components/shared/text-loss";
 import { Button } from "@/components/ui/button";
@@ -180,7 +180,7 @@ export function PropertyForm<Input extends FieldValues, Output>({
       return;
     }
     const description = whatIsLeft?.(values);
-    toast.success(notice, description ? { ...lastingNotice, description } : undefined);
+    leavesWithAccess(toast.success(notice, description ? { ...lastingNotice, description } : undefined));
     onSaved();
   }
 

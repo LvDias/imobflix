@@ -16,6 +16,7 @@ import {
   useSheetRefused,
   useUnconfirmedText,
 } from "@/components/shared/form-sheet";
+import { leavesWithAccess } from "@/components/shared/lasting-notice";
 import { useLateSubmit } from "@/components/shared/late-submit";
 import { changeNotSaved, serverFailed, staleVersion } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
@@ -151,10 +152,12 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
       return settleFailure(failure, { inList: nothingSaved, elsewhere: changeNotSaved }, failure);
     }
     const action = doneAction?.(saved);
-    toast[doneTone?.(saved) ?? "success"](typeof done === "string" ? done : done(saved), {
-      action,
-      ...(action && { duration: 10_000 }),
-    });
+    leavesWithAccess(
+      toast[doneTone?.(saved) ?? "success"](typeof done === "string" ? done : done(saved), {
+        action,
+        ...(action && { duration: 10_000 }),
+      }),
+    );
     afterSuccess(() => onSaved(saved), onClose);
   };
 

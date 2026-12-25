@@ -1,7 +1,10 @@
 import { QueryClientProvider, QueryObserver } from "@tanstack/react-query";
-import { act, render } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { toast } from "sonner";
 import { expect, it, onTestFinished } from "vitest";
+import { lastingNotice, leavesWithAccess } from "@/components/shared/lasting-notice";
 import { createQueryClient } from "@/components/shared/providers";
+import { Toaster } from "@/components/ui/sonner";
 import { ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
@@ -108,4 +111,22 @@ it("reads what is on the screen again after a change of access, and not after a 
   expect(query.getCurrentResult()).toMatchObject({ data: "read before", isError: false });
   await change({ role: "assistant" });
   expect(query.getCurrentResult().isError).toBe(true);
+});
+
+it.each([
+  { what: "Financeiro", to: { permissions: ["customer:read"] as Workspace["permissions"] } },
+  { what: "the role", to: { role: "broker" as const } },
+])("takes away the notices with an amount when $what is lost, and leaves the ones without data", async ({ to }) => {
+  render(<Toaster />);
+  const { change } = await open();
+  act(() => {
+    leavesWithAccess(toast.success("A taxa do mês, R$ 250,00, ficou com você.", lastingNotice));
+    toast.warning("O que você digitou não foi salvo.", lastingNotice);
+  });
+  await change({ permissions: [...permissions, "finance:manage"] as Workspace["permissions"] });
+  expect(screen.getByText(/R\$ 250,00/)).toBeInTheDocument();
+  await change(to);
+  await waitFor(() => expect(screen.queryByText(/R\$ 250,00/)).not.toBeInTheDocument());
+  expect(screen.getByText("O que você digitou não foi salvo.")).toBeInTheDocument();
+  act(() => void toast.dismiss());
 });

@@ -147,7 +147,7 @@ Repeating after a lost answer sends the same action, so nothing is recorded twic
 
 **After saving:** the sheet closes, the month stays open, the amounts and the badge change, and the focus goes to the button that opened it or, if it left, to the row of the month. The toast has no name, and no amount but the one below.
 
-**The fee is still not in Financeiro.** Two toasts say it, with a second sentence, and stay until "Fechar" †. Only to who has `finance:access`:
+**The fee is still not in Financeiro.** Two toasts say it, with a second sentence, and stay until "Fechar" †. Only to who has `finance:access`, asked when the answer arrives, and they leave when the person loses a permission or changes role:
 
 - After "Taxa registrada.", of the administration fee: "Ela não vai sozinha para o Financeiro. Se não veio pelo extrato, lance lá." Of the brokerage, nothing more: it may already be in Comissões, and the sheet said so.
 - After "Repasse registrado.", when the month is paid and that transfer leaves nothing to pass on: "A taxa do mês, R$ 250,00, ficou com você e não vai sozinha para o Financeiro: lance lá à mão." It is the fee of the whole month, said once: at each part, the same money would be entered twice. Not in a month to check, whose fee may still change, nor with no fee.

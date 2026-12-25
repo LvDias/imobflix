@@ -1,12 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { QueryClientProvider, useQuery, type QueryClient } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { FormSheet, SheetPage } from "@/components/shared/form-sheet";
+import { useAccessWatch } from "@/components/shared/use-access-watch";
 import { useErasedRecord } from "@/components/shared/use-refused-record";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { ApiError } from "@/lib/api/client";
+import { currentUserKey } from "@/lib/session";
 import type { ControlStart, MonthDetail, RecordKind } from "../schemas/month";
 import { MonthAmountsForm, MonthRecordForm, RentalControlForm } from "./month-forms";
 import { january, paid } from "./month-test-support";
@@ -38,6 +40,16 @@ const show = (form: React.ReactNode, permissions?: string[]) =>
   );
 const record = (kind: RecordKind, month: MonthDetail, permissions?: string[]) =>
   show(<MonthRecordForm {...shared} start={month} kind={kind} code="IM-0042" readAgain={readAgain} save={save} />, permissions);
+const area = { isOfArea: () => false, drop: () => {} };
+function Watch() {
+  useAccessWatch(area);
+  return null;
+}
+const loseAccess = (client: QueryClient) =>
+  void client.setQueryData<{ workspace: object }>(
+    currentUserKey,
+    (user) => user && { ...user, workspace: { ...user.workspace, permissions: [] } },
+  );
 const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
 const amount = () => screen.getByLabelText("Valor");
 // The first field of its sheet has the focus from the start: a click in it only moves the caret.
@@ -235,6 +247,22 @@ describe("recording", () => {
       await press("Salvar repasse");
       expect(await screen.findByText("Repasse registrado.")).toBeInTheDocument();
       expect(screen.queryByText(/Financeiro/)).not.toBeInTheDocument();
+    });
+
+    it("leaves with the access, and is not said when it was lost while the month was sent", async () => {
+      const { client, unmount } = record("transfer", paid(), finances);
+      render(<Watch />, { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+      await press("Salvar repasse");
+      expect(await screen.findByText(ofTransfer)).toBeInTheDocument();
+      act(() => loseAccess(client));
+      await waitFor(() => expect(screen.queryByText(ofTransfer)).not.toBeInTheDocument());
+      unmount();
+
+      const again = record("transfer", paid(), finances);
+      save.mockImplementationOnce(async () => loseAccess(again.client));
+      await press("Salvar repasse");
+      expect(await screen.findByText("Repasse registrado.")).toBeInTheDocument();
+      expect(screen.queryByText(ofTransfer)).not.toBeInTheDocument();
     });
 
     it("is not said of the brokerage, which may already be in Comissões", async () => {

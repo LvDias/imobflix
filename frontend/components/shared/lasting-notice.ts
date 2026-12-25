@@ -15,6 +15,19 @@ export const twoButtons = {
   content: "grow basis-[calc(100%-2rem)]!",
 };
 
+const withData = new Set<string | number>();
+
+// For a notice with an amount, a name or an e-mail: it leaves the screen when the person loses a permission or changes role.
+// Another account, the end of the session and a suspension open another document, which takes every notice.
+export function leavesWithAccess(notice: string | number) {
+  withData.add(notice);
+}
+
+export function dropNoticesWithData() {
+  for (const notice of withData) toast.dismiss(notice);
+  withData.clear();
+}
+
 // The button leaves the screen with its notice, and the library gives the focus back only when it is lost before that.
 export function giveFocusBack() {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
