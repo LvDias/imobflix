@@ -206,7 +206,7 @@ it.each([
     false,
     true,
   );
-  expect(await screen.findByRole("button", { name: new RegExp(`^Locação ${text} · `), expanded: false })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: new RegExp(`^Locação ${text} · Falta o contrato assinado · Em vigor`), expanded: false })).toBeInTheDocument();
 });
 
 it("reads and shows nothing while the control is off for the account", async () => {

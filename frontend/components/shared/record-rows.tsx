@@ -8,7 +8,7 @@ import { cn } from "cn";
 // The same words in every row with nothing in it.
 export const nothingYet = "Nada ainda";
 
-type Note = { text: string; isWarning: boolean };
+type Note = { text: string; isWarning: boolean | "first" };
 type Rows = { isOpen: (id: string) => boolean; toggle: (id: string, open: boolean) => void };
 
 const RowsContext = createContext<Rows | null>(null);
@@ -73,7 +73,8 @@ export function RowGroup({ title, children }: { title: string; children: React.R
 export const useRows = () => useContext(RowsContext);
 
 // What the row of this content says while closed. A warning comes first, and is for what must not be missed there.
-export function useRowNote(text: string | false | null | undefined, isWarning = false) {
+// With `"first"` it also comes before the other warnings, whichever of them is read before: money that is late.
+export function useRowNote(text: string | false | null | undefined, isWarning: Note["isWarning"] = false) {
   const key = useId();
   const say = useContext(NoteContext);
   useLayoutEffect(() => {
@@ -112,10 +113,10 @@ export function RecordRow({
   }, [opensFor]);
 
   const said = Object.values(notes).filter((note) => note !== null);
-  const textOf = (warnings: boolean) => [
-    ...new Set(said.filter(({ isWarning }) => isWarning === warnings).map(({ text }) => text)),
+  const textOf = (...kinds: Note["isWarning"][]) => [
+    ...new Set(kinds.flatMap((kind) => said.filter(({ isWarning }) => isWarning === kind).map(({ text }) => text))),
   ];
-  const warnings = textOf(true);
+  const warnings = textOf("first", true);
   const texts = [summary, ...textOf(false)].filter(Boolean);
 
   return (

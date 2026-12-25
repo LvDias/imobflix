@@ -829,6 +829,15 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     }
   });
 
+  test("the closed row says what is late, then that the contract is missing, and nothing of it is lost", async ({ page }) => {
+    await serve(page);
+    await open(page, "/imoveis/imovel", 320);
+    const closed = page.getByRole("button", { name: /^Locação 1 mês em atraso · Falta o contrato assinado · Em vigor · / });
+    await expect(closed).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByText("1 mês em atraso · Falta o contrato assinado", { exact: true })).toBeVisible();
+    await expectNothingLost(page);
+  });
+
   test("nothing of turning the control on is lost", async ({ page }) => {
     await serve(page, { isOn: false });
     await open(page, "/imoveis/imovel", 320);
