@@ -121,7 +121,7 @@ site("who fills in the form on another site becomes a customer and a card in Nov
 
   await test.step("the customer and one card are there, with where they came from", async () => {
     await page.goto("/clientes");
-    await expect(page.getByRole("link", { name: bia.name }).filter({ visible: true })).toHaveCount(1);
+    await expect(page.getByRole("link", { name: bia.name, exact: true }).filter({ visible: true })).toHaveCount(1);
     await page.goto("/negocios");
     await region(page, "Novo").getByRole("link", { name: bia.name }).click();
     const interest = region(page, "Dados do interesse");

@@ -118,7 +118,8 @@ export const withErasuresApplied = (work: () => Promise<void>) => withOneMoreApi
 /** An API with these versions of the terms, over the same database: whoever signed up on that of the web accepted none. */
 export const withTerms = (versions: string, work: (apiUrl: string) => Promise<void>) =>
   withOneMoreApi(["-e", `TERMS_VERSIONS=${versions}`, "-p", "127.0.0.1::8080"], async (id) => {
-    const apiUrl = `http://${docker("port", id, "8080/tcp").trim()}/api`;
+    // The host of the site, and only another port: the browser sends the cookies of the session there.
+    const apiUrl = `http://${new URL(webUrl).hostname}:${docker("port", id, "8080/tcp").trim().split(":").pop()}/api`;
     const answers = () => fetch(`${apiUrl}/health`).then(({ status }) => status, () => 0);
     await expect.poll(answers, { timeout: 30_000 }).toBe(200);
     await work(apiUrl);

@@ -93,7 +93,7 @@ test("a suspended account closes at once, with its site form, and comes back as 
     await page.getByRole("button", { name: new RegExp(`^${rui.account}`) }).click();
     await expect(page.getByRole("navigation", { name: "Principal" }).filter({ visible: true })).toBeVisible();
     await page.goto("/clientes");
-    await expect(page.getByRole("link", { name: "Davi Inventado" }).filter({ visible: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Davi Inventado", exact: true }).filter({ visible: true })).toBeVisible();
     expect(await customersOf(context)).toEqual(["Davi Inventado"]);
     expect(await customersOf(ofRui)).toEqual(["Davi Inventado"]);
   });

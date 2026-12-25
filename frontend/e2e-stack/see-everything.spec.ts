@@ -371,7 +371,7 @@ test("the script to see everything works step by step, on the computer and on th
 
     for (const name of [olga, tomas, carla]) {
       await goTo("Clientes");
-      await rowOf(/^Clientes, página 1/, name).getByRole("link").click();
+      await rowOf(/^Clientes, página 1/, name).getByRole("link", { name, exact: true }).click();
       await expect(heading(page, name)).toBeVisible();
       await button(page, "Remover cliente").click();
       await question.getByRole("button", { name: "Remover", exact: true }).click();
