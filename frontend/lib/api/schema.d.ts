@@ -6301,6 +6301,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             is_late: boolean;
+            /** @description Only in an agency: the deal is linked to a property that was removed or that the reader does not see, and the answer does not say which. property_id null takes the link away. */
+            is_link_unavailable: boolean;
             labels: components["schemas"]["CardLabelDto"][];
             leads: components["schemas"]["LeadDto"][];
             linked_development?: components["schemas"]["LinkedDevelopmentDto"] | null;

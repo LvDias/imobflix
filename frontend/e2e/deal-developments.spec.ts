@@ -26,6 +26,7 @@ const start: Schemas["DealDto"] = {
   value_cents: null,
   assignees: [],
   labels: [],
+  is_link_unavailable: false,
   leads: [],
   erasure_request_ids: [],
   missing: { deal: [], contacts: [] },

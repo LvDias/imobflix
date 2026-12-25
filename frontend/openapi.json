@@ -36528,6 +36528,7 @@
           "id",
           "version",
           "stage_id",
+          "is_link_unavailable",
           "parties",
           "assignees",
           "labels",
@@ -36636,6 +36637,10 @@
           },
           "is_late": {
             "type": "boolean"
+          },
+          "is_link_unavailable": {
+            "type": "boolean",
+            "description": "Only in an agency: the deal is linked to a property that was removed or that the reader does not see, and the answer does not say which. property_id null takes the link away."
           },
           "labels": {
             "type": "array",
