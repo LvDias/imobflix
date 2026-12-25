@@ -1,6 +1,7 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { businessDate } from "../components/shared/business-date";
 import { databaseDump, endContestTerm, newCpf, storeAgencyProperty, webUrl, withErasuresApplied } from "./stack";
+import { openAll } from "../e2e/record-rows";
 import { address, button, call, expect, get, heading, joinAccount, newPhone, region, send, shownAccount, signUpAgency, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 240_000 });
@@ -301,6 +302,7 @@ test("the captor follows the stage of the deal of a colleague, and reads nothing
   async function expectStage(stage: string) {
     for (const [path, block] of [["/", onHome!], [`/imoveis/${house}`, onRecord!]] as const) {
       await ofBruno.goto(path);
+      if (block === onRecord) await openAll(ofBruno);
       const row = block.getByRole("listitem");
       await expect(row).toHaveCount(1);
       await expect(row).toContainText("Rui I.");

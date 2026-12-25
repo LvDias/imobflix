@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { useAskBeforeClosing } from "@/components/shared/form-sheet";
 import { LeaveDialog, useLeaveGuard } from "@/components/shared/leave-dialog";
+import { useRowNote } from "@/components/shared/record-rows";
 import { scrollToProblem } from "@/components/shared/scroll-to-problem";
 import { Button } from "@/components/ui/button";
 import { capitalized, type PhotoAlbum } from "../api/photo-album";
@@ -53,6 +54,9 @@ export function PhotoUpload({ album, savedCount }: { album: PhotoAlbum; savedCou
   if (sending.length > 0) status = `Enviando. ${sending.length === 1 ? `Falta 1 ${one}` : `Faltam ${sending.length} ${many}`}.`;
   else if (outcome === "cancelled") status = `Envio cancelado. As ${many} que já chegaram ficam.`;
   else if (outcome === "finished") status = `Envio terminado.${failed > 0 ? ` ${notSent(failed)}.` : ""}`;
+
+  useRowNote(sending.length > 0 && `Enviando ${sending.length === 1 ? `1 ${one}` : `${sending.length} ${many}`}`, true);
+  useRowNote(failed + left > 0 && notSent(failed + left), true);
 
   function choose(files: File[]) {
     if (files.length === 0) return;

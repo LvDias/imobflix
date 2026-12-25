@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import { address, choose, expectOpens, picture, statuses } from "./files";
 import { databaseDump, webUrl } from "./stack";
+import { openAll } from "../e2e/record-rows";
 import { auditRecords, call, expect, get, heading, newPhone, region, send, shownAccount, signUpOwner, test, type Schemas } from "./test";
 
 type Property = Schemas["PropertyDto"];
@@ -37,6 +38,7 @@ test("a file and a signed authorization are sent with their progress, and open i
   await signUpOwner(context, "Ana");
   const { owner, property } = await registerOwned(context, "Inventada");
   await page.goto(`/imoveis/${property.id}`);
+  await openAll(page);
 
   await test.step("a file of the property", async () => {
     const files = region(page, "Arquivos");
@@ -131,6 +133,7 @@ test("anonymizing the only owner erases the property, the authorization and the 
 
   const record = await context.newPage();
   await record.goto(`/imoveis/${property.id}`);
+  await openAll(record);
   await expect(region(record, "Autorização para anunciar").getByText(`autorizacao-${mark}.pdf`)).toBeVisible();
 
   await page.goto(`/clientes/${owner.id}`);

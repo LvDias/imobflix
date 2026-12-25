@@ -23,13 +23,19 @@ type Featured = Pick<
   "bedrooms" | "category" | "parking_spaces" | "private_area" | "rooms" | "total_area" | "total_area_unit"
 >;
 
-export function mainFeatures(property: Featured) {
-  const { bedrooms, category, parking_spaces, private_area, rooms, total_area, total_area_unit } = property;
+type Measured = Pick<Featured, "category" | "private_area" | "total_area" | "total_area_unit">;
+
+export function mainArea({ category, private_area, total_area, total_area_unit }: Measured) {
   const family = familyOf(category);
-  const area =
-    family === "land" || family === "rural"
-      ? total_area && formatArea(total_area, total_area_unit)
-      : private_area && formatArea(private_area, "square_meter");
+  return family === "land" || family === "rural"
+    ? total_area && formatArea(total_area, total_area_unit)
+    : private_area && formatArea(private_area, "square_meter");
+}
+
+export function mainFeatures(property: Featured) {
+  const { bedrooms, category, parking_spaces, rooms } = property;
+  const family = familyOf(category);
+  const area = mainArea(property);
   if (family === "land" || family === "rural") return area || "";
   const spaces = family === "commercial" ? rooms && counted(rooms, "sala", "salas") : bedrooms && counted(bedrooms, "quarto", "quartos");
   return [area, spaces, parking_spaces && counted(parking_spaces, "vaga", "vagas")].filter(Boolean).join(" · ");

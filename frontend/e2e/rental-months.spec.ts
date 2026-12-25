@@ -4,6 +4,7 @@ import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { expectInReach, expectNothingLost, largeText } from "./large-text";
 import { expectInPlace, middleSizes } from "./middle-sizes";
+import { openAll } from "./record-rows";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -388,6 +389,7 @@ for (const width of [320, 360, 768, 1280]) {
   test(`the control is turned on by keyboard at ${width}px`, async ({ page }) => {
     await serve(page, { isOn: false });
     await open(page, "/imoveis/imovel", width);
+    await openAll(page);
     await page.getByRole("button", { name: "Controlar o mês a mês" }).press("Enter");
     const sheet = page.getByRole("dialog", { name: "Controlar o mês a mês" });
     await sheet.getByRole("button", { name: "Começar controle" }).press("Enter");
@@ -830,6 +832,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
   test("nothing of turning the control on is lost", async ({ page }) => {
     await serve(page, { isOn: false });
     await open(page, "/imoveis/imovel", 320);
+    await openAll(page);
     await page.getByRole("button", { name: "Controlar o mês a mês" }).press("Enter");
     const sheet = page.getByRole("dialog", { name: "Controlar o mês a mês" });
     await expectNothingLost(page, sheet.getByRole("button", { name: "Começar controle" }));

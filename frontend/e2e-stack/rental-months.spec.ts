@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Locator } from "@playwright/test";
 import { businessDate } from "../components/shared/business-date";
+import { openAll } from "../e2e/record-rows";
 import { call, expect, get, heading, newPhone, region, send, signUpOwner, test, type Schemas } from "./test";
 
 type Detail = Schemas["PropertyRentalMonthDetailDto"];
@@ -69,6 +70,7 @@ test("the control is turned on, and a month is received in parts, transferred, r
     );
 
   await page.goto(`/imoveis/${propertyId}`);
+  await openAll(page);
 
   await test.step("turns the control on from last month", async () => {
     await section.getByRole("button", { name: "Controlar o mês a mês" }).click();
@@ -170,6 +172,7 @@ test("the control is turned on, and a month is received in parts, transferred, r
 
   await test.step("shows the same after opening the page again", async () => {
     await page.reload();
+    await openAll(page);
     await expect(row).toContainText("Faltam R$ 900,00");
   });
 });
