@@ -30,12 +30,13 @@ const fieldNames: Record<string, string> = {
   parties: "participantes",
 };
 
-const withFields = (sentence: string, fields: string[]) => {
-  const names = fields.flatMap((field) => fieldNames[field] ?? []);
-  return names.length > 0 ? `${sentence}: ${names.join(", ")}` : sentence;
+// A page older than the server may not know a name: it is left out.
+export const withNames = (sentence: string, changed: string[], names: Record<string, string>) => {
+  const known = changed.flatMap((one) => names[one] ?? []);
+  return known.length > 0 ? `${sentence}: ${known.join(", ")}` : sentence;
 };
 
-export const contactEdited = (fields: string[]) => withFields("Cadastro alterado", fields);
-export const dealEdited = (fields: string[]) => withFields("Negócio alterado", fields);
+export const contactEdited = (fields: string[]) => withNames("Cadastro alterado", fields, fieldNames);
+export const dealEdited = (fields: string[]) => withNames("Negócio alterado", fields, fieldNames);
 export const contactMerged = "Outro cadastro unido a este";
 export const contactAssigned = "Responsável pelo cliente alterado";

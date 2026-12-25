@@ -1,5 +1,6 @@
 use sqlx::Row;
 
+use super::agency_property_people::Team;
 use super::deal_properties::{buyer, close, deal};
 use super::property_authorizations::give;
 use super::property_owners::{anonymize, contact, property, set_owners, shown_to_go};
@@ -21,6 +22,11 @@ async fn copy(pool: PgPool) -> (PgPool, PgPool) {
             .unwrap()
     };
     let admin = connect("postgres").await;
+    // A database is only copied when nobody is connected to it, and the pools of a router are not closed above.
+    let alone = format!(
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{current}'"
+    );
+    run(&admin, &alone).await;
     let create = format!("CREATE DATABASE {name} TEMPLATE \"{current}\"");
     run(&admin, &create).await;
     admin.close().await;
@@ -699,4 +705,141 @@ async fn the_payments_of_the_rentals_come_back_as_they_are_now_and_to_who_receiv
         "{stopped}"
     );
     drop_copy(&pool, restored).await;
+}
+
+/// Whose each property is and who looks after it.
+async fn sides(pool: &PgPool) -> Vec<(Uuid, String, Option<Uuid>)> {
+    let sides = "SELECT id, belongs_to, captor_member_id FROM properties.properties ORDER BY id";
+    sqlx::query_as(sides).fetch_all(pool).await.unwrap()
+}
+
+/// What the agency did after the backup, and what each way back shows of it.
+struct SidesChanged {
+    now: Team,
+    given: Uuid,
+    asked: Uuid,
+    /// Of the agency and of the broker, with somebody who entered the team after the backup.
+    of_newcomer: [Uuid; 2],
+    /// It belongs to Bia now, and in the backup its owner is of Caio.
+    mixed: Uuid,
+}
+
+async fn sides_changed(pool: PgPool) -> (SidesChanged, PgPool) {
+    let team = Team::new(&pool).await;
+    let of_bia = team.customer(&team.of_bia, "Rui da Bia").await;
+    let of_caio = team.customer(&team.of_caio, "Lia do Caio").await;
+    let given = team.property("agency", team.bia_id, &[of_bia]).await;
+    let asked = team.property("captor", team.caio_id, &[of_caio]).await;
+    let of_newcomer = [
+        team.property("agency", team.caio_id, &[of_caio]).await,
+        team.property("captor", team.caio_id, &[of_caio]).await,
+    ];
+    let mixed = team.property("agency", team.bia_id, &[of_caio]).await;
+    let request = team.asked(&team.of_caio, asked, "agency").await;
+
+    let (pool, restored) = copy(pool).await;
+    let now = team.at(&pool).await;
+    let accept = format!("{request}/accept");
+    let accepted = now.call(&now.of_ana, "POST", &accept, Value::Null).await;
+    assert!(accepted.0 < 300, "{}", accepted.1);
+    let newcomer = Uuid::now_v7();
+    for (property, side, captor) in [
+        (given, "agency", now.caio_id),
+        (of_newcomer[0], "agency", newcomer),
+        (of_newcomer[1], "captor", newcomer),
+        (mixed, "captor", now.bia_id),
+    ] {
+        let change = "UPDATE properties.properties SET belongs_to = $2, captor_member_id = $3 \
+                      WHERE id = $1";
+        let change = sqlx::query(change).bind(property).bind(side).bind(captor);
+        change.execute(&pool).await.unwrap();
+    }
+    let changed = SidesChanged {
+        now,
+        given,
+        asked,
+        of_newcomer,
+        mixed,
+    };
+    (changed, restored)
+}
+
+impl SidesChanged {
+    /// As they are today, except the one of the agency whose captor is not in the backup.
+    async fn expect_kept(&self, restored: &PgPool) {
+        let mut wanted = sides(&self.now.pool).await;
+        for (id, _, captor) in &mut wanted {
+            if *id == self.of_newcomer[0] {
+                *captor = None;
+            }
+        }
+        assert_eq!(sides(restored).await, wanted);
+
+        let request = "SELECT to_jsonb(r) FROM properties.side_requests r";
+        let request = async |pool: &PgPool| -> Value {
+            sqlx::query_scalar(request).fetch_one(pool).await.unwrap()
+        };
+        let kept = request(restored).await;
+        assert_eq!(kept, request(&self.now.pool).await);
+        assert_eq!(kept["status"], "accepted");
+
+        let team = self.now.at(restored).await;
+        let opens = async |session: &str, property: Uuid| {
+            let uri = format!("/api/properties/{property}");
+            get_as(&team.router, session, &uri).await.0 == 200
+        };
+        for (property, wanted) in [
+            (self.given, [true, false, true]),
+            (self.asked, [true, false, true]),
+            (self.of_newcomer[0], [true, false, false]),
+            (self.of_newcomer[1], [true, false, false]),
+            (self.mixed, [true, true, false]),
+        ] {
+            let mut found = Vec::new();
+            for session in [&team.of_ana, &team.of_bia, &team.of_caio] {
+                found.push(opens(session, property).await);
+            }
+            assert_eq!(found, wanted);
+        }
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_plain_restore_keeps_who_looks_after_each_property_today(pool: PgPool) {
+    let (changed, restored) = sides_changed(pool).await;
+    let hide = what_the_guide_hides(&changed.now.pool).await;
+    let shown = run(&restored, &hide).await;
+    let shown = shown.iter().map(|row| {
+        assert_eq!(row.get::<Uuid, _>(1), changed.now.agency);
+        (row.get::<String, _>(0), row.get::<Uuid, _>(2))
+    });
+    let mut shown: Vec<(String, Uuid)> = shown.collect();
+    shown.sort();
+    let wanted = [
+        (
+            String::from("broker not in the copy"),
+            changed.of_newcomer[1],
+        ),
+        (String::from("customer of somebody else"), changed.mixed),
+    ];
+    assert_eq!(shown, wanted);
+    changed.expect_kept(&restored).await;
+    drop_copy(&changed.now.pool, restored).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_full_restore_shows_the_property_of_a_broker_who_was_lost(pool: PgPool) {
+    let (changed, restored) = sides_changed(pool).await;
+    let keep = KEEP.replace("imobflix_before", &name_of(&changed.now.pool).await);
+    let lists = run(&restored, &keep).await;
+    let listed = lists.iter().filter(|row| {
+        row.try_get::<String, _>("lost")
+            .is_ok_and(|lost| lost == "property of a broker whose membership was lost")
+    });
+    let listed: Vec<Uuid> = listed.map(|row| row.get("id")).collect();
+    assert_eq!(listed, [changed.of_newcomer[1]]);
+    let sessions = "UPDATE auth.sessions SET ended_at = NULL";
+    run(&restored, sessions).await;
+    changed.expect_kept(&restored).await;
+    drop_copy(&changed.now.pool, restored).await;
 }

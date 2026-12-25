@@ -72,13 +72,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const open = (kind: "agency" | "individual" = "agency", search = "", permissions = read) =>
+const open = (kind: "agency" | "individual" = "agency", search = "", permissions = read, hasProperties = false) =>
   renderSignedIn(
     <NuqsTestingAdapter searchParams={search} hasMemory>
       <NoticesPage />
     </NuqsTestingAdapter>,
     permissions,
     kind,
+    hasProperties,
   );
 const item = async (text: string | RegExp) => within((await screen.findByText(text)).closest("li")!);
 const tab = (name: string) => screen.findByRole("link", { name });
@@ -183,6 +184,62 @@ describe("notices", () => {
   });
 });
 
+describe("notices of a property", () => {
+  const property = (over: Partial<Schemas["NoticePropertyDto"]> = {}): Schemas["NoticePropertyDto"] => ({
+    property_id: "imovel",
+    code: "IM-0042",
+    title: "Casa Inventada",
+    is_property_removed: false,
+    sections: [],
+    ...over,
+  });
+  const inProperties = [...read, "property:read"];
+
+  it.each<[string, Partial<Notice>, string]>([
+    [
+      "every section",
+      { property: property({ sections: ["data", "price", "registry_number", "photos", "files", "authorization", "rental"] }) },
+      "Imóvel alterado: dados, preço, matrícula, fotos, arquivos, autorização, locação",
+    ],
+    ["a section of a newer server", { property: property({ sections: ["algo_novo" as never] }) }, "Imóvel alterado"],
+    ["the situation", { kind: "property_status_changed", property: property() }, "Situação do imóvel alterada"],
+    ["a kind of a newer server", { kind: "algo_novo" as never, property: property() }, "Mudança em um imóvel seu"],
+  ])("says %s, with the link to it, who and when", async (_, over, title) => {
+    notices = [notice("1", { kind: "property_edited", about: null, ...over })];
+    open("agency", "", inProperties, true);
+    const one = await item(title);
+    expect(one.getByRole("link", { name: "IM-0042 · Casa Inventada" })).toHaveAttribute("href", "/imoveis/imovel");
+    await waitFor(() => expect(one.getByText(/14:32/).closest("p")).toHaveTextContent("Ana Exemplo · 23/12/2026 14:32"));
+    expect(one.queryByText(/Cliente que você/)).not.toBeInTheDocument();
+  });
+
+  it("names a removed one without a link", async () => {
+    notices = [notice("1", { kind: "property_edited", about: null, property: property({ is_property_removed: true, sections: ["price"] }) })];
+    open("agency", "", inProperties, true);
+    const one = await item("Imóvel alterado: preço");
+    expect(one.getByText("IM-0042 · Casa Inventada")).toBeInTheDocument();
+    expect(one.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("tells nothing about one the reader no longer sees", async () => {
+    notices = [notice("1", { kind: "property_edited", about: null, property: null })];
+    open("agency", "", inProperties, true);
+    const one = await item("Imóvel alterado");
+    expect(one.getByText("Imóvel que não está mais disponível para você")).toBeInTheDocument();
+    expect(one.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["with", true, "Avisos", "em imóveis seus", "ou um imóvel seu, o aviso"],
+    ["without", false, "Avisos sobre os seus clientes", "em pedidos de que você participa", "que você trouxe, o aviso"],
+  ])("speaks of properties only %s Imóveis", async (_, hasProperties, title, description, empty) => {
+    open("agency", "", inProperties, hasProperties);
+    expect(await screen.findByText(new RegExp(empty))).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: title })).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(description))).toBeInTheDocument();
+  });
+});
+
 describe("seen", () => {
   it("marks once what was shown, and keeps Novo while the person reads", async () => {
     notices = [notice("1", { is_seen: false }), notice("2"), notice("3", { is_seen: false })];
@@ -267,7 +324,10 @@ describe("seen", () => {
     expect(screen.queryAllByText("Novo")).toHaveLength(news);
   });
 
-  it("is not changed by the number in Clientes", async () => {
+  it.each([
+    [false, "Avisos sobre os seus clientes, 1 novo"],
+    [true, "Avisos, 1 novo"],
+  ])("is not changed by the number in Clientes (with Imóveis: %s)", async (hasProperties, name) => {
     notices = [notice("1", { is_seen: false })];
     server.use(
       http.get("*/api/contacts", () => list([], 0)),
@@ -277,10 +337,11 @@ describe("seen", () => {
       <NuqsTestingAdapter>
         <ContactsPage />
       </NuqsTestingAdapter>,
-      read,
+      [...read, "property:read"],
       "agency",
+      hasProperties,
     );
-    const link = await tab("Avisos sobre os seus clientes, 1 novo");
+    const link = await tab(name);
     expect(link).toHaveTextContent("Avisos (1)");
     expect(link).toHaveAttribute("href", "/clientes/avisos");
     expect(marked).toEqual([]);

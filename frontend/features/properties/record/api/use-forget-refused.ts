@@ -3,10 +3,10 @@ import { useEffect } from "react";
 import type { refusalOf } from "@/components/shared/use-refused-record";
 import { isOfProperties } from "../../shared/api/forget-properties";
 
-// The properties of a customer are kept by the id of the customer, and the deals that a captor follows, on Início, by none.
+// Lists that have the property inside, and not in their address.
+const lists = ["contact-properties", "followed-deals", "owner-notices"];
 const isListedIn = ({ queryKey, state }: Query, id: string | undefined) =>
-  (queryKey[1] === "contact-properties" || queryKey[1] === "followed-deals") &&
-  Boolean(id && JSON.stringify(state.data)?.includes(id));
+  lists.includes(String(queryKey[1])) && Boolean(id && JSON.stringify(state.data)?.includes(id));
 
 // What was read of a record that the API refuses leaves the memory: of this one when it is gone, and of all of them for
 // who may not see properties any more. `recordKey` ends with the id. With `keepsOverview` the
