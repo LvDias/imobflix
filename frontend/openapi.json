@@ -22711,7 +22711,7 @@
             }
           },
           "409": {
-            "description": "conflict: the rental changed after the page was read",
+            "description": "conflict: the rental changed after the page was read. refused, with the message to show: its months have payments not removed",
             "content": {
               "application/json": {
                 "schema": {
@@ -41220,7 +41220,6 @@
             "type": "object",
             "description": "`landlord_name` only with the kind transfer, null when it was removed or the person was anonymized. `reason` only with deduction and `fee_kind` only with fee.",
             "required": [
-              "version",
               "kind",
               "on",
               "amount_cents",
@@ -41278,10 +41277,6 @@
                 "enum": [
                   "record"
                 ]
-              },
-              "version": {
-                "type": "integer",
-                "format": "int64"
               }
             }
           },

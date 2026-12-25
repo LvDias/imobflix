@@ -8115,8 +8115,6 @@ export interface components {
             reason?: components["schemas"]["PropertyRentalDeductionReasonDto"] | null;
             /** @enum {string} */
             type: "record";
-            /** Format: int64 */
-            version: number;
         } | {
             after: components["schemas"]["PropertyRentalMonthAmountsDto"];
             before: components["schemas"]["PropertyRentalMonthAmountsDto"];
@@ -27099,7 +27097,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: the rental changed after the page was read */
+            /** @description conflict: the rental changed after the page was read. refused, with the message to show: its months have payments not removed */
             409: {
                 headers: {
                     [name: string]: unknown;
