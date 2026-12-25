@@ -48,7 +48,7 @@ impl Scene {
         scene
     }
 
-    async fn property(&self, purpose: &str, owners: &[Uuid]) -> String {
+    pub async fn property(&self, purpose: &str, owners: &[Uuid]) -> String {
         let body = json!({ "action_id": Uuid::now_v7(), "purpose": purpose,
             "category": "apartment", "state": "GO", "city": "Goiânia", "district": "Setor Bueno" });
         let created = self.call("POST", "/properties", body).await;
@@ -103,7 +103,7 @@ impl Scene {
         self.api.json(who, "POST", &uri, body).await
     }
 
-    async fn register(&self, uri: &str, changes: Value) -> (u16, Value) {
+    pub async fn register(&self, uri: &str, changes: Value) -> (u16, Value) {
         let terms = self.terms(changes);
         self.send(&self.owner, uri, Uuid::now_v7(), terms).await
     }

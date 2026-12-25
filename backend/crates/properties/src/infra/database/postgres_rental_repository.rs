@@ -66,6 +66,37 @@ fn is_undoing_ending(update: &RentalUpdate<'_>) -> bool {
     event.is_some_and(|event| event.kind == RentalEventKind::EndingUndone)
 }
 
+/// The months do not go with the rental by themselves, so that no payment is erased in silence.
+async fn erase_months(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    rental_id: Uuid,
+) -> Result<(), UseCaseError> {
+    let has_records: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM properties.rental_month_records \
+         WHERE workspace_id = $1 AND rental_id = $2 AND removed_at IS NULL)",
+    )
+    .bind(workspace_id)
+    .bind(rental_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if has_records {
+        return Err(UseCaseError::Refused(
+            "Esta locação tem pagamentos registrados. Remova os registros antes.".into(),
+        ));
+    }
+    for erase in [
+        "DELETE FROM properties.rental_month_events WHERE workspace_id = $1 AND rental_id = $2",
+        "DELETE FROM properties.rental_month_records \
+         WHERE workspace_id = $1 AND rental_id = $2 AND removed_at IS NOT NULL",
+        "DELETE FROM properties.rental_months WHERE workspace_id = $1 AND rental_id = $2",
+    ] {
+        let erase = sqlx::query(erase).bind(workspace_id).bind(rental_id);
+        erase.execute(&mut *conn).await?;
+    }
+    Ok(())
+}
+
 /// Every write of a rental waits here, and so does everything that needs to know whether one is in
 /// force.
 pub(super) async fn lock_property(
@@ -786,7 +817,8 @@ impl RentalRepository for PostgresRentalRepository {
         .bind(record.id)
         .fetch_all(&mut *tx)
         .await?;
-        // The database takes the rows of the other tables with it: the API may not erase the history.
+        erase_months(&mut tx, record.workspace_id, record.id).await?;
+        // The database takes the rows of its other tables with it: the API may not erase that history.
         let removed = sqlx::query(
             "DELETE FROM properties.rentals WHERE workspace_id = $1 AND id = $2 AND version = $3",
         )

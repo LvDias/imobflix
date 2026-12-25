@@ -1,7 +1,11 @@
+pub mod change;
 pub mod get;
 pub mod get_control;
 pub mod list;
+pub mod list_changes;
+pub mod list_of_account;
 pub mod set_control;
+pub mod sum_account;
 
 use std::sync::Arc;
 
@@ -9,10 +13,10 @@ use shared_kernel::{Actor, UseCaseError, clock};
 use time::Date;
 use uuid::Uuid;
 
-use super::property::require_documents;
+use super::property::{WRITE, require_documents};
 use super::rental::RentalDesk;
 use crate::application::repositories::traits::RentalMonthRepository;
-use crate::enterprise::entities::{MonthLedger, Property, Rental};
+use crate::enterprise::entities::{MonthLedger, MonthSheet, Property, Rental, RentalMonth};
 
 #[derive(Clone)]
 pub struct MonthDesk {
@@ -25,6 +29,22 @@ struct Found {
     rental: Rental,
     ledger: Option<MonthLedger>,
     today: Date,
+}
+
+impl Found {
+    /// The one that the function of the months gives, or that is already stored.
+    fn sheet(&self, month: RentalMonth) -> Result<MonthSheet, UseCaseError> {
+        let ledger = self.ledger.as_ref();
+        let sheets = ledger.map_or(vec![], |ledger| ledger.sheets(&self.rental, self.today));
+        let sheet = sheets.into_iter().find(|sheet| sheet.month == month);
+        sheet.ok_or(UseCaseError::NotFound("property rental month"))
+    }
+
+    fn can_change(&self, actor: &Actor) -> bool {
+        actor.require(WRITE).is_ok()
+            && self.property.record().anonymized_at.is_none()
+            && self.rental.record().anonymized_parties == 0
+    }
 }
 
 impl MonthDesk {
