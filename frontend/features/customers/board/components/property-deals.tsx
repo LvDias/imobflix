@@ -11,7 +11,7 @@ import { reais } from "@/features/customers/shared/components/history-text";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
-import { useCurrentUser } from "@/lib/session";
+import { isInAgency, useCurrentUser } from "@/lib/session";
 import { type DealCard } from "../api/use-deals";
 import { useRecordDeals } from "../api/use-record-deals";
 import { NewDealForm, type FixedDevelopment, type FixedProperty } from "./new-deal-form";
@@ -34,8 +34,14 @@ export function DealCounts({
 export const useCanCreateDeals = () =>
   useCurrentUser().data?.workspace?.permissions.includes("customer:write") ?? false;
 
+// In an agency the API does not take a property in a deal before it takes a new property.
+function useCanCreatePropertyDeals() {
+  const { data: user } = useCurrentUser();
+  return useCanCreateDeals() && Boolean(user && (!isInAgency(user) || user.can_register_properties));
+}
+
 export function CreateDeal({ property }: { property: DealProperty }) {
-  if (!useCanCreateDeals()) return null;
+  if (!useCanCreatePropertyDeals()) return null;
   if (property.purpose === "rent") {
     return <p className="text-sm text-muted-foreground">Negócios de locação ainda não estão disponíveis.</p>;
   }
@@ -81,7 +87,7 @@ export function CreateButton({
 export function PropertyDeals({ property, ...section }: { id: string; title: string; property: DealProperty }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useRecordDeals({ property_id: property.id });
-  const canCreate = useCanCreateDeals() && !property.anonymized_at && property.purpose !== "rent";
+  const canCreate = useCanCreatePropertyDeals() && !property.anonymized_at && property.purpose !== "rent";
   return (
     <RecordSection {...section} headingRef={headingRef}>
       <DealsBlock

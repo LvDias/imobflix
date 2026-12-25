@@ -90,7 +90,7 @@ async function serve(page: Page, more: { list?: Summary[]; enabled?: boolean } =
   const asked: URL[] = [];
   await page.route("**/api/me", (route) =>
     route.fulfill({
-      json: { data: { ...owner, properties_enabled: enabled, workspace: { ...owner.workspace, permissions } } },
+      json: { data: { ...owner, properties_enabled: enabled, can_register_properties: enabled, workspace: { ...owner.workspace, permissions } } },
     }),
   );
   await page.route("**/api/properties**", (route) => {
@@ -226,6 +226,32 @@ for (const width of [320, 360, 1280]) {
         await expectAccessible(page, width);
         await block.getByRole("link", { name: "Ver imóveis" }).press("Enter");
         await expect(page.getByRole("button", { name: "Filtros (1)" })).toBeVisible();
+      });
+
+      test("what a colleague of an agency reads has no axe violations", async ({ page }) => {
+        await serve(page);
+        const workspace = { ...owner.workspace, id: owner.workspace!.id, permissions: ["property:read", "property:write"], role: "broker" };
+        const workspaces = [{ id: workspace.id, name: "Imobiliária Exemplo", kind: "agency", role: "broker" }];
+        await page.route("**/api/me", (route) =>
+          route.fulfill({ json: { data: { ...owner, properties_enabled: true, workspaces, workspace } } }),
+        );
+        const hidden = { street: undefined, number: undefined, zip_code: undefined, reference_points: undefined, private_notes: undefined };
+        const captor = { name: "Caio Exemplo de Nome Bastante Comprido" };
+        const listing = { belongs_to: "agency", captor, is_captor: false, can_edit: false, can_change_captor: false };
+        const asked: string[] = [];
+        await page.route(new RegExp(`/api/properties/${id(1)}(/|$)`), (route) => {
+          const path = new URL(route.request().url()).pathname.split(id(1))[1] ?? "";
+          asked.push(path);
+          if (path === "/overview") return route.fulfill({ json: { data: { ...record, ...hidden, listing } } });
+          return route.fulfill({ status: 404, json: { error: { code: "not_found", field: null, message: "Não encontrado" } } });
+        });
+        await open(page, `/imoveis/${id(1)}`, width, colorScheme);
+        await expect(page.getByRole("region", { name: "Localização" })).toContainText(`fale com ${captor.name}.`);
+        await expect(page.getByRole("region", { name: "Captação" })).toContainText(captor.name);
+        await expect(main(page)).not.toContainText("Rua Inventada");
+        await expect(page.getByRole("button", { name: /^Editar|Mudar situação|Criar negócio/ })).toHaveCount(0);
+        await expectAccessible(page, width);
+        expect(new Set(asked)).toEqual(new Set(["/overview"]));
       });
 
       test("the empty list has no axe violations", async ({ page }) => {

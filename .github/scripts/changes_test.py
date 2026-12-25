@@ -9,9 +9,9 @@ BOTH, SERVER, SCREENS, NONE = (True, True), (True, False), (False, True), (False
 YEAR = "docs/product/phase-3-year/entries.csv"
 
 for changed, expected in [
-    (["docs/ops/deploy.md", "CLAUDE.md"], NONE),
-    (["frontend/app/layout.tsx", "docs/ops/deploy.md"], SCREENS),
-    (["backend/app/src/main.rs", "docs/ops/deploy.md"], SERVER),
+    (["docs/ops/next-deploy.md", "CLAUDE.md"], NONE),
+    (["frontend/app/layout.tsx", "docs/ops/next-deploy.md"], SCREENS),
+    (["backend/app/src/main.rs", "docs/ops/next-deploy.md"], SERVER),
     (["backend/app/src/main.rs", "frontend/app/layout.tsx"], BOTH),
     # A test of the server reads these.
     ([YEAR], SERVER),
@@ -21,7 +21,7 @@ for changed, expected in [
     ([".github/workflows/ci.yml"], BOTH),
     (["deploy/compose.prod.yml"], BOTH),
     ([".env.example"], BOTH),
-    (["docs/ops/deploy.md", "a-new-folder/file"], BOTH),
+    (["docs/ops/next-deploy.md", "a-new-folder/file"], BOTH),
     ([], BOTH),
 ]:
     assert sides(changed) == expected, (changed, sides(changed), expected)

@@ -3,11 +3,14 @@ import { keptForReturn } from "@/components/shared/kept-for-return";
 import { answer } from "@/lib/api/answer";
 import { api, ApiError } from "@/lib/api/client";
 import type { components, operations } from "@/lib/api/schema";
-import { useCurrentUser } from "@/lib/session";
+import { isInAgency, useCurrentUser } from "@/lib/session";
 
 type Schemas = components["schemas"];
 
 export type Property = Schemas["PropertyDto"];
+// What the whole team of an agency reads: without the owner, the exact address and the notes.
+export type PropertyOverview = Schemas["PropertyOverviewDto"];
+export type PropertyListing = Schemas["PropertyListingDto"];
 export type PropertySummary = Schemas["PropertySummaryDto"];
 export type PropertyFilters = Omit<NonNullable<operations["listProperties"]["parameters"]["query"]>, "page" | "per_page">;
 export type NewProperty = Schemas["RegisterPropertyBody"];
@@ -19,9 +22,20 @@ export const propertiesPerPage = 20;
 export const propertiesKey = ["properties"];
 export const propertyKey = (id: string) => [...propertiesKey, "record", id];
 
+export const overviewKey = (id: string) => [...propertyKey(id), "overview"];
+
 export function usePropertyPermissions() {
-  const permissions = useCurrentUser().data?.workspace?.permissions ?? [];
-  return { canWrite: permissions.includes("property:write"), canManage: permissions.includes("property:manage") };
+  const { data: user } = useCurrentUser();
+  return {
+    // Not property:write, which who works in an agency has before the API takes anything there.
+    canWrite: Boolean(user?.can_register_properties),
+    canManage: Boolean(user?.workspace?.permissions.includes("property:manage")),
+  };
+}
+
+export function useInAgency() {
+  const { data: user } = useCurrentUser();
+  return Boolean(user && isInAgency(user));
 }
 
 export function useProperties({
@@ -55,11 +69,22 @@ export function usePlaces() {
   });
 }
 
-export function useProperty(id: string) {
+// In an individual account everybody reads everything, and the API has no overview.
+export function usePropertyOverview(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: overviewKey(id),
+    queryFn: ({ signal }) => answer(api.GET("/api/properties/{id}/overview", { params: { path: { id } }, signal })),
+    ...keptForReturn,
+    enabled,
+  });
+}
+
+export function useProperty(id: string, enabled = true) {
   return useQuery({
     queryKey: propertyKey(id),
     queryFn: ({ signal }) => answer(api.GET("/api/properties/{id}", { params: { path: { id } }, signal })),
     ...keptForReturn,
+    enabled,
   });
 }
 

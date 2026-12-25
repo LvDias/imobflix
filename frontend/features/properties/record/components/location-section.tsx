@@ -31,7 +31,9 @@ export function LocationSection(props: SectionProps) {
   return (
     <EditableSection {...props} Form={LocationForm}>
       <p className="text-sm text-muted-foreground">
-        O endereço exato só aparece para quem tem acesso aos imóveis desta conta.
+        {property.listing
+          ? "O endereço exato só aparece para o captador, o titular e os administradores."
+          : "O endereço exato só aparece para quem tem acesso aos imóveis desta conta."}
       </p>
       <Values>
         <Value label="CEP">{zip_code && formatZipCode(zip_code)}</Value>

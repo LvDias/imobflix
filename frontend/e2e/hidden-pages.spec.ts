@@ -1871,8 +1871,9 @@ test.describe("a property left behind", () => {
     await serve(page, { special });
     await page.route("**/api/me", (route) => {
       const workspace = { ...owner.workspace, role: caio.role, permissions };
-      const workspaces = [{ id: workspace.id, name: "Imobiliária Exemplo", kind: "agency", role: caio.role }];
-      return route.fulfill({ json: { data: { ...owner, properties_enabled: true, workspaces, workspace } } });
+      const workspaces = [{ id: workspace.id, name: "Conta Exemplo", kind: "individual", role: caio.role }];
+      const can_register_properties = permissions.includes("property:write");
+      return route.fulfill({ json: { data: { ...owner, properties_enabled: true, can_register_properties, workspaces, workspace } } });
     });
     await page.goto("/imoveis");
     await page.getByRole("link", { name: /Casa Exemplo/ }).filter({ visible: true }).first().click();

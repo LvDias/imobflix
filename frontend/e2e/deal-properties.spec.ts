@@ -86,7 +86,7 @@ async function serve(page: Page, { linked = false, closed = 0, enabled = true } 
     updated_at: at,
   }));
   const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write", "property:manage"];
-  const user = { ...owner, properties_enabled: enabled, workspace: { ...owner.workspace, permissions } };
+  const user = { ...owner, properties_enabled: enabled, can_register_properties: enabled, workspace: { ...owner.workspace, permissions } };
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());

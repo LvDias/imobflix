@@ -75,7 +75,7 @@ To switch modes, change `WHATSAPP_GATEWAY`, `EVOLUTION_INSTANCE` and `EVOLUTION_
    ```
 
    It must answer `UPDATE 1`. `UPDATE 0` means that the id is wrong, or that the event was already delivered: nothing changed.
-4. **Run step 2 again after a minute.** The event must not be there. If it comes back after some hours, the cause is still there.
+4. **Run step 2 again after a minute.** The event must not be there. If it comes back after some hours, the cause is still there. An event that can never be delivered keeps the e-mail coming every day: ask for help, and do not delete it or mark it as delivered by hand.
 
 ## What to watch in the logs
 

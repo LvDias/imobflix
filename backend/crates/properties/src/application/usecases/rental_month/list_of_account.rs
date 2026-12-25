@@ -69,7 +69,7 @@ impl ListAccountMonthsUseCase {
             });
             self.split_receipts(workspace_id, stored.collect()).await?;
         }
-        // shortcut: calculates every month of the account, until a common account passes 150 ms
+        // shortcut: calculates every month of the account; past 500 rentals, leave the settled ones in the database
         let mut picked = Vec::new();
         for one in rentals {
             let rental_id = one.rental.record().id;

@@ -40,7 +40,7 @@ const card = (n: number, more: Partial<Card> = {}): Card => ({
 let deals: Card[];
 let created: unknown[];
 
-const open = (property: Partial<Parameters<typeof PropertyDeals>[0]["property"]> = {}, enabled = true) =>
+const open = (property: Partial<Parameters<typeof PropertyDeals>[0]["property"]> = {}, enabled = true, kind?: "agency") =>
   renderSignedIn(
     <>
       <CreateDeal property={{ ...flat, ...property }} />
@@ -51,7 +51,7 @@ const open = (property: Partial<Parameters<typeof PropertyDeals>[0]["property"]>
       <Toaster />
     </>,
     ["customer:read", "customer:write", "property:read"],
-    "individual",
+    kind,
     enabled,
   );
 const names = () => screen.getAllByRole("link").map((link) => link.textContent);
@@ -153,4 +153,10 @@ it("fails alone", async () => {
   open();
   expect(await screen.findByText("Não foi possível carregar os negócios deste imóvel.")).toBeInTheDocument();
   expect(screen.getByText("0 abertos, 0 fechados, 0 no total")).toBeInTheDocument();
+});
+
+it("lists the deals in an agency, without creating one before the API takes it", async () => {
+  open({}, true, "agency");
+  expect(await screen.findByText("Nenhum negócio com este imóvel.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Criar negócio" })).not.toBeInTheDocument();
 });

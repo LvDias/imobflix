@@ -135,6 +135,7 @@ async function serve(
   const user = {
     ...owner,
     properties_enabled: true,
+    can_register_properties: true,
     rental_months_enabled: true,
     workspace: { ...owner.workspace, permissions },
   };
