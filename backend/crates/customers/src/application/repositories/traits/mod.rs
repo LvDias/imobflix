@@ -37,9 +37,9 @@ pub use broker_request_repository::{
 pub use checklist_repository::ChecklistRepository;
 pub use contact_document_repository::{ContactDocumentRepository, DocumentOwner, MAX_DOCUMENTS};
 pub use contact_repository::{
-    BirthdayContact, CONTACT_IN_USE, CONTACT_OWNS_PROPERTIES, ContactFilter, ContactMatch,
-    ContactOrigin, ContactRecord, ContactRepository, ContactSummary, ContactTerm, LabelTag,
-    MATCH_LIMIT, OpenOwnershipRequest, RepeatedContact,
+    BirthdayContact, CONTACT_IN_USE, CONTACT_IS_HELD, CONTACT_OWNS_PROPERTIES, ContactFilter,
+    ContactMatch, ContactOrigin, ContactRecord, ContactRepository, ContactSummary, ContactTerm,
+    LabelTag, MATCH_LIMIT, OpenOwnershipRequest, RepeatedContact,
 };
 pub use deal_repository::{
     DealEdit, DealOutcome, DealRepository, NewCard, PropertyCopied, RequestsToErase,
@@ -88,9 +88,10 @@ pub use ownership_request_repository::{
 pub use privacy_repository::{
     AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, Erased, ErasedProperties,
     ErasureAudit, Exported, ExportedActivity, ExportedAuthorization, ExportedDeal,
-    ExportedErasureRequest, ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact,
-    ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto, KeptPropertyFile,
-    KeptPropertyPhotos, KeptValue, MergeResult, OwnedProperty, PrivacyRepository,
+    ExportedErasureRequest, ExportedFollowUp, ExportedLandlordTerms, ExportedOwnershipRequest,
+    ExportedPreviousContact, ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto,
+    ExportedRentAdjustment, ExportedRental, KeptPropertyFile, KeptPropertyPhotos, KeptValue,
+    MergeResult, OwnedProperty, PersonRental, PersonRentalFile, PrivacyRepository,
     PropertiesPreview, PropertyAuthorizations, RemovedContact, SamePerson, SharedDeal,
     ShownToErase,
 };

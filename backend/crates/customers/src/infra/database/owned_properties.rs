@@ -5,14 +5,38 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, OwnedProperty,
-    PropertiesPreview,
+    ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, ExportedRental,
+    OwnedProperty, PersonRental, PropertiesPreview,
 };
 
 /// The properties of who the transaction already holds. The implementation locks them by id,
 /// after the contacts and the deals (ADR 0004).
 #[async_trait]
 pub trait OwnedProperties: Send + Sync {
+    /// Every one that the person owns, authorized or rents. Before reading what keeps their data, and
+    /// before `move_owner` and `erase_owner`, which only wait for the same ones.
+    async fn lock(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        contact_id: Uuid,
+    ) -> Result<(), UseCaseError>;
+
+    /// Also of removed properties, and of the ones the person does not own.
+    async fn list_rentals(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        contact_id: Uuid,
+    ) -> Result<Vec<PersonRental>, UseCaseError>;
+
+    async fn export_rentals(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        contact_id: Uuid,
+    ) -> Result<Vec<Exported<ExportedRental>>, UseCaseError>;
+
     /// Without the removed ones.
     async fn owns_any(
         &self,
@@ -21,7 +45,7 @@ pub trait OwnedProperties: Send + Sync {
         contact_id: Uuid,
     ) -> Result<bool, UseCaseError>;
 
-    /// An owner, or who gave an authorization, also of a removed property.
+    /// An owner, who gave an authorization or who is in a rental, also of a removed property.
     async fn is_named(
         &self,
         conn: &mut PgConnection,
@@ -65,7 +89,8 @@ pub trait OwnedProperties: Send + Sync {
         now: OffsetDateTime,
     ) -> Result<(), UseCaseError>;
 
-    /// The ones that were emptied, because nobody else owns them.
+    /// The ones that were emptied, because nobody else owns them. The caller already saw that no rental
+    /// keeps the data: only an individual account has rentals, and only `anonymize` erases there.
     async fn erase_owner(
         &self,
         conn: &mut PgConnection,

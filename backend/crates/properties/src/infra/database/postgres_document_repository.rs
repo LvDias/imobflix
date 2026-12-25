@@ -202,7 +202,8 @@ impl DocumentRepository for PostgresDocumentRepository {
         let keys: Vec<String> = sqlx::query_scalar(
             "SELECT storage_key FROM properties.documents WHERE workspace_id = $1 UNION ALL \
              SELECT storage_key FROM properties.authorizations \
-             WHERE workspace_id = $1 AND storage_key IS NOT NULL",
+             WHERE workspace_id = $1 AND storage_key IS NOT NULL UNION ALL \
+             SELECT storage_key FROM properties.rental_files WHERE workspace_id = $1",
         )
         .bind(workspace_id)
         .fetch_all(&self.pool)

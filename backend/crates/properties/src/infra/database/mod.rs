@@ -7,6 +7,8 @@ mod postgres_owner_repository;
 mod postgres_photo_repository;
 mod postgres_property_repository;
 mod postgres_registry_number_repository;
+mod postgres_rental_file_repository;
+mod postgres_rental_repository;
 mod property_row;
 
 pub use deal_copies::{DealCopy, deal_copy, hold_property, hold_property_owners, property_owners};
@@ -16,3 +18,5 @@ pub use postgres_owner_repository::{OwnerLock, PostgresOwnerRepository};
 pub use postgres_photo_repository::PostgresPhotoRepository;
 pub use postgres_property_repository::PostgresPropertyRepository;
 pub use postgres_registry_number_repository::PostgresRegistryNumberRepository;
+pub use postgres_rental_file_repository::PostgresRentalFileRepository;
+pub use postgres_rental_repository::PostgresRentalRepository;

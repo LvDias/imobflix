@@ -32,7 +32,7 @@ beforeEach(async () => {
     http.get("*/api/erasure-requests", ({ request }) => list(request.url.includes("status=open") ? open : [])),
     http.patch("*/api/contacts/:id", () => refuse(409, only, null, "refused")),
     http.get("*/api/contacts/:id/anonymize", () =>
-      HttpResponse.json({ data: { contest_until: "2027-01-03", deals_with_other_people: [], properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [] } }),
+      HttpResponse.json({ data: { contest_until: "2027-01-03", rentals: [], erased_rental_files: [], deals_with_other_people: [], properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [] } }),
     ),
     http.post("*/api/contacts/:id/erasure-requests", async ({ request }) => {
       sent.push(await request.text());

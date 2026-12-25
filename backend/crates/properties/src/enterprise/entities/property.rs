@@ -7,10 +7,12 @@ use crate::enterprise::value_objects::{
     AreaUnit, Category, Field, Guarantee, PriceKind, Purpose, Section, Status, TaxPeriod, text,
 };
 
-const MAX_CENTS: i64 = 99_999_999_999;
+pub(super) const MAX_CENTS: i64 = 99_999_999_999;
 const MAX_COUNT: i16 = 999;
 const MAX_AREA: Decimal = Decimal::from_parts(1_000_000_000, 0, 0, false, 0);
 const REFERENCE_POINTS: usize = 3;
+/// Of a change that a rental does not allow.
+pub const RENTAL_IN_FORCE: &str = "Este imóvel tem uma locação em vigor. Encerre a locação antes.";
 const ANONYMIZED: &str =
     "Os dados deste imóvel foram apagados com os do proprietário. Ele não muda mais.";
 
@@ -591,6 +593,16 @@ impl Property {
                 "Esta situação não combina com a finalidade do imóvel.",
             ));
         }
+        Ok(Self(PropertyRecord { status, ..next.0 }))
+    }
+
+    /// A sold property stays sold, whatever happens to its rental.
+    pub fn with_rental(&self, expected_version: i64, status: Status) -> Result<Self, UseCaseError> {
+        let next = self.touched(expected_version)?;
+        let status = match self.0.status {
+            Status::Sold => Status::Sold,
+            _ => status,
+        };
         Ok(Self(PropertyRecord { status, ..next.0 }))
     }
 

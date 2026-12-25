@@ -61,6 +61,8 @@ let different: DifferentField[];
 let preview: components["schemas"]["SharedDealDto"][];
 let owned: components["schemas"]["OwnedPropertyDto"][];
 let arrivedFrom: { departure_id: string; contact_id: string }[];
+let rentals: components["schemas"]["AnonymizationPreviewDto"]["rentals"];
+let rentalFiles: components["schemas"]["AnonymizationPreviewDto"]["erased_rental_files"];
 let keptOfProperties: Pick<
   components["schemas"]["AnonymizationPreviewDto"],
   "kept_property_files" | "kept_property_photos" | "erased_property_authorizations" | "kept_property_authorizations"
@@ -106,6 +108,8 @@ beforeEach(() => {
   preview = [];
   owned = [];
   arrivedFrom = [];
+  rentals = [];
+  rentalFiles = [];
   keptOfProperties = { kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [] };
   server.use(
     http.get("*/api/me", () => HttpResponse.json({ data: { id: "pessoa-ana", workspace: { id: "conta" } } })),
@@ -122,7 +126,7 @@ beforeEach(() => {
       return HttpResponse.json({ data: { id: params.id, version: 9 } });
     }),
     http.get("*/api/contacts/:id/anonymize", () =>
-      HttpResponse.json({ data: { deals_with_other_people: preview, properties: owned, ...keptOfProperties, arrived_from: arrivedFrom } }),
+      HttpResponse.json({ data: { rentals, erased_rental_files: rentalFiles, deals_with_other_people: preview, properties: owned, ...keptOfProperties, arrived_from: arrivedFrom } }),
     ),
     http.post("*/api/contacts/:id/anonymize", async ({ request }) => {
       sent.push(await request.json());
@@ -562,6 +566,42 @@ describe("exporting", () => {
     expect(notice.closest("[tabindex]")).toHaveFocus();
   });
 
+  it("says in which rentals a text was left out of the file, and nothing when there is none", async () => {
+    const rental = (property_code: string, has_ending_reason: boolean, has_adjustment_index: boolean, is_removed = false) => ({
+      property_code,
+      has_ending_reason,
+      has_adjustment_index,
+      is_removed,
+    });
+    let rentals = [
+      rental("IM-0042", true, false),
+      rental("IM-0042", false, true),
+      rental("IM-0050", false, true),
+      rental("IM-0061", false, false),
+    ];
+    server.use(
+      http.post("*/api/contacts/:id/exports", () => HttpResponse.json({ data: { files_of_removed_deals: 1, rentals } })),
+    );
+    open();
+    await press("Exportar dados");
+    await press("Baixar arquivo");
+    const notice = await screen.findByText(/Confira em IM-0042 e IM-0050 e entregue à parte o que for desta pessoa\.$/);
+    expect(notice.closest("[tabindex]")).toHaveFocus();
+    expect(notice.closest("[tabindex]")).toHaveTextContent("1 arquivo de negócio removido");
+    rentals = [rental("IM-0042", true, false), rental("IM-0050", false, true, true), rental("IM-0061", false, false, true)];
+    await press("Baixar arquivo");
+    expect(
+      await screen.findByText(/desta pessoa\. O imóvel IM-0050 foi removido: restaure antes de conferir\.$/),
+    ).toBeInTheDocument();
+    rentals = [rental("IM-0042", true, true, true), rental("IM-0050", false, true, true)];
+    await press("Baixar arquivo");
+    expect(await screen.findByText(/Os imóveis IM-0042 e IM-0050 foram removidos: restaure antes de conferir\.$/)).toBeInTheDocument();
+    rentals = [rental("IM-0061", false, false)];
+    await press("Baixar arquivo");
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(4));
+    expect(screen.queryByText(/entregue à parte/)).not.toBeInTheDocument();
+  });
+
   it("has its own text for the limit of the hour", async () => {
     server.use(
       http.post("*/api/contacts/:id/exports", () => refuse(429, { code: "rate_limited" }, { "Retry-After": "600" })),
@@ -640,7 +680,7 @@ describe("anonymizing", () => {
     await type();
     await submit();
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/clientes", "Dados apagados."));
-    expect(sent).toEqual([{ name: "bia inventada", erased_property_ids: [], erased_authorization_ids: [] }]);
+    expect(sent).toEqual([{ name: "bia inventada", erased_property_ids: [], erased_rental_file_ids: [], erased_authorization_ids: [] }]);
   });
 
   it("says what is erased of the properties that nobody else owns, and what stays", async () => {
@@ -662,6 +702,34 @@ describe("anonymizing", () => {
     expect(screen.queryByRole("heading", { name: /que ficam$/ })).not.toBeInTheDocument();
     const copiedTitle = "Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa.";
     for (const group of [erased, kept]) expect(group.parentElement).toHaveTextContent(copiedTitle);
+  });
+
+  it("lists the files of old rentals that are erased, and sends only the ones that it showed", async () => {
+    const file = { id: "f1", property_id: "a", code: "IM-0001", is_property_removed: false, kind: "contract" as const, sent_at: "2020-05-10T15:00:00Z" };
+    rentalFiles = [file, { ...file, id: "f2", property_id: "b", code: "IM-0002", is_property_removed: true, kind: "inspection" }];
+    open();
+    await press("Anonimizar");
+    const list = await screen.findByRole("list", { name: /Guarde uma cópia antes, se precisar/ });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent(/^IM-0001 \(abre em nova aba\): Contrato, enviado em 10\/05\/2020/);
+    expect(rows[1]).toHaveTextContent(/^IM-0002 \(removido\): Vistoria, enviado em 10\/05\/2020/);
+    expect(within(list).getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Estes arquivos são apagados/);
+    server.use(
+      http.post("*/api/contacts/:id/anonymize", async ({ request }) => {
+        sent.push(await request.json());
+        rentalFiles = [{ ...file, id: "f3" }];
+        return refuse(409, { code: "conflict" });
+      }),
+    );
+    await type();
+    await submit();
+    await waitFor(() => expect(screen.getByLabelText(/^Digite Bia/)).toHaveValue(""));
+    expect(sent).toEqual([expect.objectContaining({ erased_rental_file_ids: ["f1", "f2"] })]);
+    await type();
+    await submit();
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ erased_rental_file_ids: ["f3"] });
   });
 
   it("lists the files that stay, also of a property about to close or that is no longer theirs", async () => {
@@ -798,7 +866,7 @@ describe("anonymizing", () => {
 
   describe("a customer who came from an agency", () => {
     const label = "O cliente pediu para apagar também na imobiliária";
-    const erased = { name: "bia inventada", erased_property_ids: [], erased_authorization_ids: [] };
+    const erased = { name: "bia inventada", erased_property_ids: [], erased_rental_file_ids: [], erased_authorization_ids: [] };
     let answer: () => Response;
     beforeEach(() => {
       arrivedFrom = [{ departure_id: "saida", contact_id: "la" }];
@@ -1068,12 +1136,12 @@ describe("anonymizing", () => {
     expect(document.activeElement).toContainElement(alert);
     expect(screen.getByRole("list", { name: /só esta pessoa deu é apagada/ })).toHaveTextContent(/^IM-0004/);
     expect(screen.getByLabelText(/^Digite Bia/)).toHaveValue("");
-    expect(sent).toEqual([{ name: "bia inventada", erased_property_ids: [], erased_authorization_ids: ["a", "b", "c"] }]);
+    expect(sent).toEqual([{ name: "bia inventada", erased_property_ids: [], erased_rental_file_ids: [], erased_authorization_ids: ["a", "b", "c"] }]);
     after = () => new HttpResponse(null, { status: 204 });
     await type();
     await submit();
     await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
-    expect(sent.at(-1)).toEqual({ name: "bia inventada", erased_property_ids: [], erased_authorization_ids: ["d"] });
+    expect(sent.at(-1)).toEqual({ name: "bia inventada", erased_property_ids: [], erased_rental_file_ids: [], erased_authorization_ids: ["d"] });
   });
 
   it("sends the properties that lose their data, and shows the one that now does too", async () => {
@@ -1095,7 +1163,7 @@ describe("anonymizing", () => {
     owned = [property("0001"), property("0002", { is_removed: true }), property("0003")];
     await submit();
     expect(await screen.findByText(/^O que será apagado mudou/)).toBeInTheDocument();
-    expect(sent).toEqual([{ name: "bia inventada", erased_property_ids: ["0001", "0002"], erased_authorization_ids: [] }]);
+    expect(sent).toEqual([{ name: "bia inventada", erased_property_ids: ["0001", "0002"], erased_rental_file_ids: [], erased_authorization_ids: [] }]);
     expect(within(screen.getByRole("list", { name: /Quase tudo é apagado/ })).getAllByRole("listitem")).toHaveLength(3);
     expect(screen.queryByText(/têm outro proprietário/)).not.toBeInTheDocument();
     after = () => new HttpResponse(null, { status: 204 });
@@ -1152,6 +1220,49 @@ describe("anonymizing", () => {
         "Esta pessoa era proprietária do imóvel de um negócio fechado em 22/12/2026. Precisamos guardar estes dados até 22/12/2031.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("says that a rental that ended keeps the data", async () => {
+    server.use(
+      http.post("*/api/contacts/:id/anonymize", () =>
+        refuse(409, { code: "retention_period", closed_on: "2026-11-30", allowed_on: "2031-11-30", of_rental: true }),
+      ),
+    );
+    open();
+    await press("Anonimizar");
+    await type();
+    await submit();
+    expect(
+      await screen.findByText(
+        "Esta pessoa estava em uma locação encerrada em 30/11/2026. Os dados que provam o contrato ficam guardados até 30/11/2031.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says which rentals hold the person before asking for the name, with no link to a removed property", async () => {
+    const held = { property_id: "a", code: "IM-0001", is_property_removed: false, has_end_passed: false, ends_on: null, ended_on: null, allowed_on: null };
+    rentals = [
+      held,
+      { ...held, property_id: "b", code: "IM-0002", is_property_removed: true, has_end_passed: true, ends_on: "2026-11-30" },
+      { ...held, property_id: "c", code: "IM-0003", ended_on: "2026-10-31", allowed_on: "2031-10-31" },
+    ];
+    open(undefined, undefined, true);
+    await press("Anonimizar");
+    expect(await screen.findByRole("heading", { name: "Ainda não é possível anonimizar" })).toHaveFocus();
+    expect(screen.getByText("Esta pessoa está na locação em vigor do imóvel IM-0001. Encerre a locação antes.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "O prazo da locação do imóvel IM-0002 terminou em 30/11/2026. Diga antes se ela foi renovada, segue sem prazo ou acabou.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Esta pessoa estava na locação do imóvel IM-0003, encerrada em 31/10/2026. Os dados que provam o contrato ficam guardados até 31/10/2031.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("E-mail, endereço, anotações e etiquetas já podem ser apagados na ficha.")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /^Ver imóvel/ }).map((link) => link.getAttribute("href"))).toEqual(["/imoveis/a"]);
+    expect(screen.queryByLabelText(/^Digite/)).not.toBeInTheDocument();
   });
 
   it("goes to the export and back to its button", async () => {

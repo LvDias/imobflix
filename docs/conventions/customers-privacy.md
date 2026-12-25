@@ -29,7 +29,18 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 **The properties the person owns** are in another module and follow in the same transaction (`docs/adr/0004-owned-properties-transaction.md`): a merge moves them, the export brings them with the registry number and without a word about another owner, and anonymizing empties the ones that nobody else owns. Its own tests look at the columns of `properties`. A customer who owns a property that was not removed cannot be removed (409 `refused`). Two limits:
 
 - The description and the private notes of a property with two owners go in the export of each one, and may name the other. The screen says to review them before handing the file over [to confirm with the lawyer].
-- With `PROPERTIES_ENABLED` off after being used, the owner of a property still cannot be removed, and nobody can open the property to take them out. They can be anonymized.
+- With `PROPERTIES_ENABLED` off after being used, the owner of a property still cannot be removed, and nobody can open the property to take them out. They can be anonymized, unless a rental holds them.
+
+**The rentals the person is in,** as landlord, tenant or guarantor, follow in the same transaction too (criterion 88 of `product/properties.md`):
+
+- **Remove:** 409 `refused` while one is in force. Once ended, it does not hold the customer. The message only speaks of a rental to who has `customer:document`; anyone else reads that the customer cannot leave now.
+- **Merge:** always moves. The same person may be left as landlord and tenant.
+- **Export:** each rental with the roles of the person, dates and amounts, what only the landlord agreed on only to a landlord, and never the other parties. The reason of the ending and the index are written by hand and may speak of another party: the export says only that they exist.
+- **Anonymize:** 409 `refused` while one is in force, and until 5 years after its last ending [to confirm with the lawyer]. The only owner of a property with a rental in force is refused too, even without being in it, or nobody could end it. After the 5 years, the link, the reason, the index and both files go with the first person erased. The rental of the others stays. The preview lists the files, and a file that is not in the list sent back is 409.
+- **A property emptied with its owner keeps the rentals of the others,** with their people, history and files. The address leaves the property: the signed contract is the proof of which one it was.
+- **Limit:** with `PROPERTIES_ENABLED` off, who is in a rental in force cannot be anonymized. Turn it on, end the rental and anonymize.
+- **Limit:** who left a rental by "Corrigir" is no longer held by it nor found from it, and may still be named in the reason or in the files. Look at them before anonymizing.
+- **Limit:** the history goes with the rental, so whoever controls the API could erase both. What proves it then is the audit, which has ids and dates.
 
 | Table | Merge | Export | Anonymize |
 |---|---|---|---|

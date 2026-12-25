@@ -1,7 +1,7 @@
 use super::customer_ownership::erasure_requests::send_bytes;
 use super::property_files::PDF;
 use super::property_owners::{
-    AnonymizesMeanwhile, anonymize, contact, property, set_owners, shown_to_go, takes_the_role,
+    Act, ActsMeanwhile, anonymize, contact, property, set_owners, shown_to_go, takes_the_role,
 };
 use super::uploads::{JPG, upload};
 use super::*;
@@ -550,11 +550,11 @@ async fn a_signed_file_on_its_way_while_who_gave_it_is_anonymized_leaves_nothing
                 "/api/properties/{id}/authorizations/{one}/file?version=1"
             ));
         }
-        customers.storage = Arc::new(AnonymizesMeanwhile {
+        customers.storage = Arc::new(ActsMeanwhile {
             storage: storage.clone(),
             router,
             session: session.clone(),
-            contact_id: rui.clone(),
+            act: Act::Anonymize(rui.clone()),
         });
         let sending = router_with(customers);
         if let Some(uri) = file_uri {
@@ -769,7 +769,7 @@ async fn only_the_authorizations_that_were_shown_are_erased(pool: PgPool) {
         let shown = shown_to_go(&router, &session, &rui, "Rui Inventado").await;
         let with = |ids: Value| {
             json!({ "name": "Rui Inventado", "erased_property_ids": [],
-                "erased_authorization_ids": ids })
+                "erased_authorization_ids": ids, "erased_rental_file_ids": [] })
         };
         assert_eq!(shown, with(json!([alone])));
 

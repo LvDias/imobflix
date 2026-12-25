@@ -6,15 +6,20 @@ use uuid::Uuid;
 
 use super::authorize;
 use crate::application::repositories::traits::{
-    ArrivedFrom, OwnedProperty, PrivacyRepository, PropertiesPreview, SamePerson, SharedDeal,
+    ArrivedFrom, OwnedProperty, PersonRental, PrivacyRepository, PropertiesPreview, SamePerson,
+    SharedDeal,
 };
 use crate::enterprise::entities::ErasureTerms;
+use crate::enterprise::value_objects::retention;
 
 pub struct PreviewAnonymizationRequest {
     pub id: Uuid,
 }
 
 pub struct PreviewAnonymizationResponse {
+    pub today: Date,
+    /// The ones that keep the data today.
+    pub rentals: Vec<PersonRental>,
     pub deals: Vec<SharedDeal>,
     pub properties: Vec<OwnedProperty>,
     pub same_person: Vec<SamePerson>,
@@ -56,16 +61,27 @@ impl PreviewAnonymizationUseCase {
             .list_same_person(actor.into(), request.id)
             .await?;
 
-        let in_properties = self
+        let mut in_properties = self
             .privacy_repository
             .preview_in_properties(actor.into(), request.id)
             .await?;
+
+        let mut rentals = self
+            .privacy_repository
+            .list_rentals(actor.into(), request.id)
+            .await?;
+        let now = clock::now();
+        let today = clock::business_date(now);
+        rentals.retain(|one| one.keeps_data(today));
+        in_properties.rental_files.retain(|file| {
+            let allowed_on = file.ended_on.map(retention::may_erase_from);
+            allowed_on.is_some_and(|from| from <= today)
+        });
 
         let takes_a_request = self
             .privacy_repository
             .takes_a_request(actor.into(), request.id)
             .await?;
-        let now = clock::now();
         let arrived_from = match actor.agency_member_id() {
             Some(_) => Vec::new(),
             None => {
@@ -77,6 +93,8 @@ impl PreviewAnonymizationUseCase {
         let terms = ErasureTerms::starting(now, false);
 
         Ok(PreviewAnonymizationResponse {
+            today,
+            rentals,
             deals,
             properties,
             same_person,

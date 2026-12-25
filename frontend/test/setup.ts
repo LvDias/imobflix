@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
+import { toast } from "sonner";
 import { afterAll, afterEach, beforeAll } from "vitest";
 import { server } from "./server";
 
@@ -30,6 +31,8 @@ window.matchMedia ??= () => Object.assign(new EventTarget(), { matches: false })
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 afterEach(() => {
   cleanup();
+  // Or the next Toaster would show again the ones still active.
+  toast.dismiss();
   server.resetHandlers();
   localStorage.clear();
 });

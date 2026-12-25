@@ -4,6 +4,7 @@ use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::postgres_rental_repository::has_rental_in_force;
 use super::property_row::{DATA_COLUMNS, PropertyRow, bind_data, columns, placeholders, stored};
 use crate::application::repositories::traits::{
     AddressMatch, AuthorizationFilter, HistoryEvent, HistoryLine, PricedLine, PropertyAddress,
@@ -11,7 +12,7 @@ use crate::application::repositories::traits::{
     StoredProperty,
 };
 use crate::enterprise::entities::{
-    PriceChange, Property, PropertyRecord, noticed_until, property_code,
+    PriceChange, Property, PropertyRecord, RENTAL_IN_FORCE, noticed_until, property_code,
 };
 use crate::enterprise::value_objects::{Category, HistoryKind, PriceKind, Section, Status};
 
@@ -365,6 +366,15 @@ impl PropertyRepository for PostgresPropertyRepository {
         Ok(found.map(|stored| stored.property))
     }
 
+    async fn has_rental_in_force(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<bool, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        has_rental_in_force(&mut conn, workspace_id, id).await
+    }
+
     async fn save(&self, change: PropertyChange) -> Result<(), UseCaseError> {
         let after = change.after.record();
         let mut tx = self.pool.begin().await?;
@@ -389,6 +399,12 @@ impl PropertyRepository for PostgresPropertyRepository {
         let written = bind_data!(query, after.data).execute(&mut *tx).await?;
         if written.rows_affected() == 0 {
             return Err(UseCaseError::Conflict("property".into()));
+        }
+        let fits_a_rental = change.kind != HistoryKind::Removed
+            && matches!(after.status, Status::Rented | Status::Sold)
+            && after.data.purpose.has_rent();
+        if !fits_a_rental && has_rental_in_force(&mut tx, after.workspace_id, after.id).await? {
+            return Err(UseCaseError::Refused(RENTAL_IN_FORCE.into()));
         }
         let (before, after) = (&change.before, &change.after);
         record_event(&mut tx, change.kind, before, after, change.member_id).await?;

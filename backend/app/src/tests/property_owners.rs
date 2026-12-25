@@ -595,11 +595,18 @@ async fn still_preparing(pool: &PgPool) -> bool {
 }
 
 /// Anonymizes the owner when the file of a photo arrives: after the first check and before the photo is recorded.
-pub(super) struct AnonymizesMeanwhile {
+pub(super) enum Act {
+    /// Rui, by the id.
+    Anonymize(String),
+    Delete(String),
+}
+
+/// Does it when the file is in the storage and is not recorded yet.
+pub(super) struct ActsMeanwhile {
     pub storage: Arc<dyn Storage>,
     pub router: Router,
     pub session: String,
-    pub contact_id: String,
+    pub act: Act,
 }
 
 /// The body of anonymizing, with what the preview says now that goes.
@@ -615,8 +622,9 @@ pub(super) async fn shown_to_go(router: &Router, session: &str, id: &str, name: 
     let authorizations: Vec<&Value> = of("erased_property_authorizations")
         .flat_map(|line| line["ids"].as_array().unwrap())
         .collect();
+    let rental_files: Vec<&Value> = of("erased_rental_files").map(|file| &file["id"]).collect();
     json!({ "name": name, "erased_property_ids": properties,
-        "erased_authorization_ids": authorizations })
+        "erased_authorization_ids": authorizations, "erased_rental_file_ids": rental_files })
 }
 
 /// As the screen does: what the preview says now is what may go.
@@ -627,7 +635,7 @@ pub(super) async fn anonymize(router: &Router, session: &str, id: &str, name: &s
 }
 
 #[async_trait]
-impl Storage for AnonymizesMeanwhile {
+impl Storage for ActsMeanwhile {
     async fn put(
         &self,
         workspace_id: Uuid,
@@ -637,8 +645,11 @@ impl Storage for AnonymizesMeanwhile {
     ) -> Result<(), UseCaseError> {
         let stored = self.storage.put(workspace_id, key, bytes, content_type);
         stored.await?;
-        let (id, name) = (self.contact_id.to_string(), "Rui Inventado");
-        let done = anonymize(&self.router, &self.session, &id, name).await;
+        let (router, session) = (&self.router, self.session.as_str());
+        let done = match &self.act {
+            Act::Anonymize(id) => anonymize(router, session, id, "Rui Inventado").await,
+            Act::Delete(uri) => call(router, session, "DELETE", uri, Value::Null).await.0,
+        };
         assert_eq!(done, 204);
         Ok(())
     }
@@ -677,11 +688,11 @@ async fn a_photo_on_its_way_while_the_owner_is_anonymized_leaves_nothing(pool: P
 
     let (auth, mut customers) = assistant_locks::contexts(&app);
     let storage = customers.storage.clone();
-    customers.storage = Arc::new(AnonymizesMeanwhile {
+    customers.storage = Arc::new(ActsMeanwhile {
         storage: storage.clone(),
         router,
         session: session.clone(),
-        contact_id: rui,
+        act: Act::Anonymize(rui),
     });
     let sending = showing_the_active_account(http::router(
         app.clone(),

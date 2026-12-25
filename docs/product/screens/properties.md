@@ -7,6 +7,7 @@ Source: `docs/product/properties.md`, criteria 1 to 35, closed on 2026-12-23. Us
 | **P1a**, may be built | sections 1, 2 and 4, and the record without owners, registry number, deals, "Criar negócio" and the alert of the closed deal |
 | **P1b**, after T5 | "Proprietários", "Matrícula", sections 6 and 7 |
 | **P1c**, after T5 | "Negócios", "Criar negócio", the alert of the closed deal, section 5 |
+| **P4a** | "Locação" in section 3, with its notices on Início and what it changes in the header, in "Mudar situação", in "Remover" and in section 7. Criteria 64 to 66 and 83 to 88 |
 
 What belongs to a later part is not rendered, not even as "em breve". With `PROPERTIES_ENABLED` off, there is no menu entry and the address gives "not found".
 
@@ -183,6 +184,78 @@ After "Localização". Not designed before the build: texts and choices below ar
 
 **Início (P2b),** after "Avisos novos", only when there is one: "Autorizações vencendo ou vencidas" (n) †, the first 5: title with the link, code, purpose, "Vence em 28/12/2026" with "Últimos dias" † in the last 7, or "Venceu em 20/12/2026" with "Vencida". "Ver imóveis" opens the list with the filter. The block counts authorizations and the list counts properties, so the numbers may differ. Loading and failing show nothing, as in the other notices.
 
+### "Locação" (P4a)
+
+After "Autorização para anunciar", only when the property is for rent. **Limit:** a property that is only for sale now does not show the contracts it had; they come back with the purpose. Written before the code, for review: every text here is †. The contract of the API is Forja's and wins; what it has to answer is in "Gaps", 6 to 14.
+
+**Words:** "locação" is the contract, "aluguel" the amount. "Locador", "inquilino", "fiador". Never "repasse" for "Aluguel menos a taxa", nor "cobrança" for the penalty.
+
+**Who:** the whole contract needs `customer:document`, and every change needs `customer:document` **and** `property:write` ("both", below) [Cadeado]. An assistant has only the second, so reads what `property:read` gives and has no button.
+
+**Reading**
+
+- **None:** "Nenhuma locação registrada.", or "Nenhuma locação em vigor." when only ended ones are there or to who has only `property:read`, + "Registrar locação" (`outline`, with both). For rent only, the header has the same button, also with both, in place of "Negócios de locação ainda não estão disponíveis." Without both, that sentence stays.
+- **With only `property:read`:** "Alugado até 30/11/2028", "Alugado, sem prazo" or, before the start, "Alugado a partir de 01/02/2027, até 31/01/2030". Nothing else is shown or requested.
+- **Whole contract,** with `customer:document`, in `Values`: "Tipo de locação"; "Locador", "Inquilinos", "Fiadores" (names with the link to the record); "Início"; "Fim" or "Sem prazo"; "Aluguel"; "Condomínio", "IPTU"; "Dia do vencimento"; "Garantia" and "Garantia até"; "Índice", "Próximo reajuste"; "Comissão da locação". With "Você administra": "Taxa de administração" ("10% do aluguel", "10% do aluguel, condomínio e IPTU" or "R$ 250,00 por mês"), "Aluguel menos a taxa", "Quem recebe o aluguel" ("Passa pela minha conta" or "O inquilino paga direto ao proprietário") and, only in the first case, "Dia do repasse". What was not filled is left out, except the next adjustment: "Próximo reajuste não informado."
+- Under "Aluguel menos a taxa": "É só uma conta. O valor do proprietário também depende de quem paga condomínio e IPTU." Under the amounts: "Nada daqui entra no Financeiro."
+- Badges: "Ainda não começou", "Em vigor", "Prazo terminou", "Encerrada".
+- Buttons, with both, as each "Desfazer" below: "Reajustar" (default), "Corrigir", "Encerrar" (`outline`).
+- "Locações anteriores (n)", closed, as the previous authorizations. "Alterações": adjustments with "R$ 2.500,00 → R$ 2.620,50", "4,82%", date and author; corrections with who, when and the names of the fields only.
+
+**"Registrar locação",** `FormSheet`, in groups with `h3`. The optional ones start closed (`aria-expanded`), and open by themselves when they have an error.
+
+1. **"Contrato":** "Tipo de locação" (radios "Residencial", "Comercial", "Temporada", nothing chosen); "Início"; "Prazo" ("Tem data para acabar" + "Fim", or "Sem prazo", nothing chosen). Temporada: "Temporada tem no máximo 90 dias." Under the start: "Mesmo que comece depois, o imóvel fica Alugado desde já."
+2. **"Pessoas":** "Locador", one or more of the owners, already checked when there is only one; "Inquilinos", with `ContactSearch` or a new customer, `PossibleMatches` included, up to 10: "O inquilino entra em Clientes. Isso não cria um negócio." A new one is registered at once, with "Cadastrar e incluir", and stays in Clientes also when the contract is given up. Not finished: "Termine de cadastrar esta pessoa ou volte para a busca."
+3. **"Valores":** "Aluguel por mês", filled with the one advertised; "Dia do vencimento", 1 to 31: "Nos meses mais curtos, vale o último dia."
+4. **"Condomínio e IPTU (opcional)":** filled from the property, a yearly IPTU divided by 12, and then already open: "Ficam guardados nesta locação. Mudar aqui não muda o imóvel."
+5. **"Garantia (opcional)":** one select: "Não informar", "Sem garantia" and the five of "Garantias aceitas". "A lei só aceita uma garantia por contrato." With one: "Garantia até (opcional)". "Fiador" shows "Fiadores", as the tenants.
+6. **"Reajuste (opcional)":** "Índice" (text, "Exemplo: IPCA") and "Próximo reajuste". "O sistema avisa a data. Ele não busca o índice nem muda o aluguel sozinho."
+7. **"Administração e comissão (opcional)":** "Você administra este aluguel?", radios, at "Não". "Sim" shows, first, "Quem recebe o aluguel?", radios "Passa pela minha conta" and "O inquilino paga direto ao proprietário", nothing chosen [Luan, question 11]; then "Taxa de administração" ("Não informar" / "Em porcentagem" / "Em reais"), in both cases, and, for a percentage, "Calculada sobre" ("Só o aluguel" / "Aluguel, condomínio e IPTU"); and "Dia do repasse", only when it goes through the account: in the other case it is not shown nor sent. "O sistema só guarda o combinado. Ele não recebe nem repassa dinheiro." Apart from it, "Comissão da locação". No suggested number.
+
+- Required and empty: "Escolha o tipo de locação.", "Informe o início.", "Escolha se tem prazo.", "Informe o fim.", "Escolha o locador.", "Inclua pelo menos um inquilino.", "Informe o aluguel.", "Informe o dia do vencimento.", and, when managing, "Escolha quem recebe o aluguel." Under the button: "Só tipo, prazo, pessoas, aluguel e vencimento são obrigatórios. Se você administra, também quem recebe o aluguel."
+- "Registrar locação" / "Salvando…". Toast "Locação registrada." Focus on the `h2`.
+- Without an owner: "Para registrar uma locação, adicione antes um proprietário ao imóvel." + "Ir para Proprietários". Another contract in force (409): the message of the API, and what was typed stays.
+- Lost answer: "Não deu para confirmar se a locação foi registrada. Confira no imóvel antes de registrar de novo."
+
+**"Arquivos da locação":** only with `customer:document`, after the contract was saved, so that a refused file never loses the form. Inside each contract, open by the button "Arquivos": it starts open in the one in force and closed in the ended ones, which also take files. The list and the sending of "Arquivos", with the kinds "Contrato" and "Vistoria", up to 50 files; the API says who may send and remove. Without a contract file: "Falta o contrato assinado." With a file: "Para trocar um arquivo, envie o novo e depois remova o antigo." † When the sending is refused and leaves the screen (removed property, somebody anonymized), the message of the API stays, with the focus unless the person went on to something else. Closing "Arquivos" does not stop a file on its way. When it fails with them closed, or after the rental ended, a toast says it, until the person closes it: "Um arquivo da locação não foi enviado." † and the reason.
+
+**"Reajustar",** `FormSheet`:
+
+- "Como foi combinado": "Porcentagem" or "Novo valor", nothing chosen; then "Reajuste (%)", up to four decimal places, may be negative (so not the numeric keyboard, which may have no minus), or "Novo aluguel por mês". "Vale a partir de". "Próximo reajuste (opcional)", proposed one year after it until the person writes another. The limits and texts of the API: "Com 0%, o aluguel não muda.", "A redução precisa ser menor que 100%.", "O reajuste vai até 100%.", "Use até 4 casas decimais, como 4,82."
+- Before and after, live and polite: "De R$ 2.500,00 para R$ 2.620,50 por mês.", from the last rent agreed, which may only start later. Before there is a number: "Aluguel antes do reajuste: R$ 2.500,00 por mês." Below: "O preço anunciado do imóvel não muda."
+- Asks for a tick, next to the notice, and only then saves: lower rent, "O aluguel vai diminuir." + "Confirmo a redução"; a percentage before one year, "Ainda não faz um ano do início ou do último reajuste. Confira se a lei permite." **[confirmar]** + "Confirmo o reajuste antes de um ano". Both may show together. Changing the number clears the ticks.
+- "Salvar reajuste". Toast "Aluguel reajustado para R$ 2.620,50." The rent changed elsewhere (409): the shared pattern, with the new "De" on the screen, and the ticks cleared.
+- **"Desfazer reajuste",** only on the last one, in "Alterações": `ConfirmDialog` "Desfazer este reajuste?", "O aluguel volta para R$ 2.500,00. O histórico guarda os dois.", "Desfazer". Toast "Reajuste desfeito. O aluguel voltou para R$ 2.500,00.", with the focus on the row.
+
+**"Corrigir":** the sheet of registering, filled. First line: "Use para consertar um erro. Para mudar o valor combinado, use Reajustar." "Salvar correção", toast "Locação corrigida." Who is already the landlord stays in the list after leaving the property. After an adjustment the rent is only text, with both amounts when it starts later: "Aluguel: R$ 2.500,00 por mês e R$ 2.620,50 por mês a partir de 01/01/2027. Ele já foi reajustado. Para consertar o valor, desfaça o último reajuste em Alterações.", or "Ele já foi reajustado e não muda por aqui." when it cannot be undone, as in an ended one. Changing to "O inquilino paga direto ao proprietário" with a day filled: "Ao salvar, o dia do repasse sai." In an ended contract, a new end date asks for a tick: "Os 5 anos de guarda dos dados passam a contar da nova data." **[confirmar]** + "Confirmo a nova data".
+
+**The end date passed.** `Alert` at the top of the record, with both: "**O prazo da locação terminou em 30/11/2026.** Ela continua em vigor até você dizer o que aconteceu." Three buttons: "Renovar" (sheet with "Novo fim"; toast "Locação renovada até 30/11/2028."), "Segue sem prazo" (`ConfirmDialog` "A locação segue sem prazo?", "Ela fica em vigor até você encerrar.") and "Encerrar". The same three are in "Locação", where "Renovar" is already there 60 days before the end. The alert stays until one of them is saved, then the focus goes to "Locação", or to the notice of the ending. "Novo fim" at the current end or before: "O novo fim precisa ser depois de 30/11/2026." Without both, no alert and no button: "Locação" says only "Alugado. O prazo terminou em 30/11/2026."
+
+**"Encerrar",** `FormSheet`:
+
+- "Data do encerramento", today or before, empty. "Motivo (opcional)": "Não escreva dados de saúde nem de dinheiro das pessoas. O texto é apagado junto com os dados delas."
+- With a day between the start and today, before the end of a contract with a term, a block "Multa proporcional": "Multa combinada (opcional)", then "Multa pelo tempo que falta: R$ 4.500,00", "R$ 7.500,00 × 18 meses que faltam ÷ 30 meses de contrato." and "É só uma conta, não uma cobrança. Nada é enviado nem lançado." **[confirmar]** After a renewal: "Conta feita sobre o prazo da renovação." When the calculation does not answer: "Não foi possível mostrar a conta agora. Ela é feita de novo ao encerrar." Without a term, the block is not there.
+- "O imóvel vai para Fora do mercado. Você pode desfazer enquanto não registrar outra locação." Then "Encerrar locação" / "Encerrando…".
+- After it, in "Locação", with the focus: "**Locação encerrada em 30/11/2026.** O imóvel está Fora do mercado." + "Marcar como Disponível", which saves at once, and "Desfazer encerramento". It comes from what the API answers, not from the page: it is the same after a reload, and stays while the ending can be undone. A property that was sold has neither the second sentence nor the first button.
+- **"Desfazer encerramento",** in that notice, while no other contract was recorded: `ConfirmDialog` "Desfazer o encerramento?", "A locação volta a valer, e o imóvel volta para Alugado.", "Desfazer".
+
+**"Excluir registro"** †, last button of each contract, only with `property:manage` and `customer:document`, for one registered by mistake: `ConfirmDialog` "Excluir o registro desta locação?", "Use só se ela foi registrada por engano. Se a locação acabou, use Encerrar. O contrato, o histórico e os arquivos dela são apagados de vez. O imóvel vai para Fora do mercado, a não ser que já esteja Vendido. Não dá para desfazer." (an ended one has no sentence of the property), "Excluir registro". Between the text and the buttons, the files, read again each time it opens, because one may have been sent in another tab: "Conferindo os arquivos…", then "Arquivos que serão apagados (2):" with kind and name, "Nenhum arquivo enviado.", or "Não foi possível conferir os arquivos. Se houver algum, ele também é apagado." Only this sentence is announced (`role="status"`), never the list. Toast "Registro da locação excluído." Focus on the `h2`.
+
+**A person who leaves in "Corrigir"** †: "Sai desta locação: {nomes}. O contrato assinado e a vistoria não mudam sozinhos: troque os arquivos."
+
+**While a contract is in force:** "Mudar situação" has only Alugado and, when it is also for sale, Vendido: "Há uma locação em vigor. Para voltar ao mercado, encerre a locação." The purpose cannot leave rent, and removing is refused: the message of the API. No "Ver locação": the API does not say, apart from the text, that the reason is the contract.
+
+**Início (P4a),** after the authorizations, only when there is one: "Locações para acompanhar" (n), the first 5, those past the date first, then the nearest one; "Carregar mais". Title with the link, code and one line. Never a name or an amount:
+
+| Notice | Text |
+|---|---|
+| Adjustment, 30 days | "Reajuste em 15/01/2027" / "Reajuste era em 15/12/2026" |
+| Guarantee, 30 days | "Garantia termina em 15/01/2027" / "Garantia terminou em 15/12/2026" |
+| End, 60 days | "Prazo termina em 15/02/2027" / "Prazo terminou em 15/12/2026. Diga o que aconteceu." |
+| Renewal of comercial, 1 year | "O inquilino pode pedir a renovação na Justiça até 15/06/2027, se o contrato cumprir as condições da lei." **[confirmar]** + "Entendi" (name with the code), which removes the row and moves the focus to the next one, to the heading or, when the block leaves too, to the title of the page |
+
+Without `customer:document`, only the ones of the end. "Diga o que aconteceu." and "Entendi" need both. Loading and failing show nothing, as in the other notices.
+
 ### "Arquivos" (P2b)
 
 After "Matrícula", only with `customer:document`; sending and removing also need `property:write`. Not designed before the build: the choices below are of the build, for review †.
@@ -266,7 +339,17 @@ After "Negócios", only for who has `property:read` and only when the person own
 
 **The property after it.** `h1` is the automatic title, "Apartamento, Goiânia"; `Alert`, neutral: "Os dados deste imóvel foram apagados a pedido do proprietário. Ele não pode mais ser editado." Only prices, deals and history show. No "Editar", "Mudar situação", "Criar negócio", photo or file; "Falta preencher" is not rendered. "Remover imóvel" stays. In the search of a deal it does not appear.
 
-**"Exportar dados":** the list of what goes gains "imóveis de que é proprietário, inclusive os removidos, com endereço, matrícula, preços, descrição e anotações" and, from P2b, "e as autorizações para anunciar que esta pessoa deu. As fotos e os arquivos dos imóveis entram só como lista, sem o conteúdo: abra cada um no imóvel e cubra os dados de outras pessoas antes de entregar. Os de um imóvel removido só abrem depois de restaurar o imóvel." †
+**Locação (P4a)** †, for landlord, tenant and guarantor, in "Anonimizar", before the name is asked (not in "Pedir para apagar", which is only of an agency, and an agency has no contracts), in the form of "Ainda não é possível anonimizar" and never with the name of the other parties:
+
+- **In force:** "Esta pessoa está na locação em vigor do imóvel IM-0042. Encerre a locação antes." + "Ver imóvel".
+- **End date passed, without an answer:** "O prazo da locação do imóvel IM-0042 terminou em 30/11/2026. Diga antes se ela foi renovada, segue sem prazo ou acabou." + "Ver imóvel".
+- **Ended less than 5 years ago [confirmar]:** "Esta pessoa estava na locação do imóvel IM-0042, encerrada em 30/11/2026. Os dados que provam o contrato ficam guardados até 30/11/2031." When only the refusal says it: "Esta pessoa estava em uma locação encerrada em 30/11/2026. Os dados que provam o contrato ficam guardados até 30/11/2031."
+- After them, for a customer who is not removed: "E-mail, endereço, anotações e etiquetas já podem ser apagados na ficha." A removed property has no "Ver imóvel".
+- **Files of old contracts** †, in the form of "Anonimizar", read with the field of the name: "Arquivos de locações", "Estes arquivos são apagados, também para as outras pessoas da locação. Guarde uma cópia antes, se precisar:" and one line for each, "IM-0042: Contrato, enviado em 10/05/2020 12:00". Never the name of the file. The ones on the screen are sent; another one refuses with 409 and the list is read again.
+
+**"Exportar dados":** the list of what goes gains "imóveis de que é proprietário, inclusive os removidos, com endereço, matrícula, preços, descrição e anotações" and, from P2b, "e as autorizações para anunciar que esta pessoa deu. As fotos e os arquivos dos imóveis entram só como lista, sem o conteúdo: abra cada um no imóvel e cubra os dados de outras pessoas antes de entregar. Os de um imóvel removido só abrem depois de restaurar o imóvel." † From P4a, a sentence of its own: "Vão também as locações em que esta pessoa é ou foi proprietária, inquilina ou fiadora, sem os dados das outras partes." †
+
+From P4a, when any rental of the export has `has_adjustment_index` or `has_ending_reason`, the sheet stays open after the download and says, with the focus, beside the notice of the files of removed deals: "O índice de reajuste e o motivo do encerramento das locações não vão no arquivo, porque podem falar de outra pessoa. Confira em IM-0042 e IM-0050 e entregue à parte o que for desta pessoa." † The code of each property comes once, without a link. For a removed one, also: "O imóvel IM-0050 foi removido: restaure antes de conferir." † or "Os imóveis IM-0042 e IM-0050 foram removidos: restaure antes de conferir." †
 
 **"Unir":** what comes together gains "imóveis". **"Remover cliente"** who owns a property is refused (409): the message of the API, and "Imóveis" of the record right above it, with "Tire a pessoa destes imóveis antes de remover."
 
@@ -291,6 +374,20 @@ Closed by Prumo in the spec: condominium fee and IPTU in both purposes, fields b
 | 3 | What the record needs in one answer | `missing`, `can_manage`, `title_is_manual`, `monthly_total_cents`, `has_closed_deal`, `is_erased`: the screen does not redo the rules | Forja |
 | 4 | Which reason holds an anonymization for 5 years | Say if it was as a party of the deal or as an owner of the property | Forja |
 
+**Of P4a.** The recommendations were accepted by the Maestro and are the rule:
+
+| # | Gap | Recommendation | Who |
+|---|---|---|---|
+| 6 | One landlord, or several when the property has several owners, as a couple | Several, up to 10 | Prumo |
+| 7 | "Renovar" before the end date, when the notice of 60 days is already there | Accepted from that notice on, with the same button in the section | Prumo |
+| 8 | Temporada "Sem prazo" at registering, and whether the first day counts in the 90 | Needs an end at registering; "Segue sem prazo" only after it. The API says the limit in the field | Prumo |
+| 9 | "Fiador" without a guarantor; whether the brokerage is only an amount | Asks for one; only an amount | Prumo |
+| 10 | Numbers the screen shows and must not redo | The API answers "Aluguel menos a taxa", the situation and the penalty (a reading that saves nothing). The new rent is shown by the screen, and goes with the rent it started from: the API recalculates and refuses if that one changed | Forja |
+| 11 | Confirmations | A field of its own for each: reduction, before one year, new end of an ended contract. 422 in the one that is missing | Forja |
+| 12 | "Entendi" | Holds for the account, not only for that person or browser | Prumo, Forja |
+| 13 | Who receives the rent, when managing | Required with "Sim"; the day of the transfer is refused when the tenant pays the owner directly. The name of the field is Forja's | Forja |
+| 14 | Files | A route of their own, after the contract, as the files of the property | Forja |
+
 ## Checks
 
 - 360, 768, 1024 and 1280 px, light and dark, axe: list (full, empty, filtered, only sold ones), registering with each group of categories, record full and almost empty, each sheet, duplicate, removed ones, deal linked and not, customer who owns 1 and 6, anonymizing an only owner and one of two, the property after it.
@@ -301,3 +398,4 @@ Closed by Prumo in the spec: condominium fee and IPTU in both purposes, fields b
 - Linking over a typed title shows old and new; a filled value stays.
 - Two tabs edit the same section: 409, nothing overwritten.
 - Address, registry number and owner's name in no URL, tab title, toast or history.
+- P4a: each notice at its limit and one day before; rent of R$ 2.500,00 with 4,82%, with -1% and before one year; penalty of R$ 7.500,00, 30 months, leaving after 12; registering with 10 tenants and 10 guarantors at 320 px; managed through the account and with the tenant paying the owner, with no day of transfer in the second; the same record with only `property:read` and as an assistant, with no request of the contract; ended, undone and ended again; two tabs adjusting the same rent.

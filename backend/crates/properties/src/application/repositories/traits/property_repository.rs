@@ -143,6 +143,9 @@ pub trait PropertyRepository: Send + Sync {
 
     async fn save(&self, change: PropertyChange) -> Result<(), UseCaseError>;
 
+    async fn has_rental_in_force(&self, workspace_id: Uuid, id: Uuid)
+    -> Result<bool, UseCaseError>;
+
     async fn list(
         &self,
         workspace_id: Uuid,

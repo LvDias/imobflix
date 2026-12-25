@@ -1,8 +1,9 @@
 use async_trait::async_trait;
 use customers::{
-    ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, ExportedPropertyDocument,
-    ExportedPropertyPhoto, KeptPropertyFile, KeptPropertyPhotos, OwnedProperties, OwnedProperty,
-    PropertiesPreview, PropertyAuthorizations,
+    ErasedProperties, Exported, ExportedAuthorization, ExportedLandlordTerms, ExportedProperty,
+    ExportedPropertyDocument, ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental,
+    KeptPropertyFile, KeptPropertyPhotos, OwnedProperties, OwnedProperty, PersonRental,
+    PersonRentalFile, PropertiesPreview, PropertyAuthorizations,
 };
 use shared_kernel::{Encryption, UseCaseError};
 use sqlx::PgConnection;
@@ -16,6 +17,83 @@ pub struct PropertiesOfCustomers {
 
 #[async_trait]
 impl OwnedProperties for PropertiesOfCustomers {
+    async fn lock(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        contact_id: Uuid,
+    ) -> Result<(), UseCaseError> {
+        properties::lock_owned(conn, workspace_id, contact_id).await
+    }
+
+    async fn list_rentals(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        contact_id: Uuid,
+    ) -> Result<Vec<PersonRental>, UseCaseError> {
+        let rentals = properties::list_party_rentals(conn, workspace_id, contact_id).await?;
+        let rentals = rentals.into_iter().map(|rental| PersonRental {
+            is_party: rental.is_party,
+            property_id: rental.property_id,
+            code: rental.code,
+            is_property_removed: rental.is_property_removed,
+            ends_on: rental.ends_on,
+            ended_on: rental.ended_on,
+        });
+        Ok(rentals.collect())
+    }
+
+    async fn export_rentals(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        contact_id: Uuid,
+    ) -> Result<Vec<Exported<ExportedRental>>, UseCaseError> {
+        let rentals = properties::export_party_rentals(conn, workspace_id, contact_id).await?;
+        let exported = rentals.into_iter().map(|rental| Exported {
+            is_removed: rental.is_property_removed,
+            item: ExportedRental {
+                property_code: rental.property_code,
+                roles: rental.roles,
+                kind: rental.kind,
+                starts_on: rental.starts_on,
+                ends_on: rental.ends_on,
+                ended_on: rental.ended_on,
+                rent_cents: rental.rent_cents,
+                adjustments: rental
+                    .adjustments
+                    .into_iter()
+                    .map(|one| ExportedRentAdjustment {
+                        starts_on: one.starts_on,
+                        old_rent_cents: one.old_rent_cents,
+                        new_rent_cents: one.new_rent_cents,
+                        percentage: one.percentage,
+                    })
+                    .collect(),
+                has_adjustment_index: rental.has_adjustment_index,
+                next_adjustment_on: rental.next_adjustment_on,
+                condominium_fee_cents: rental.condominium_fee_cents,
+                property_tax_cents: rental.property_tax_cents,
+                due_day: rental.due_day,
+                guarantee: rental.guarantee,
+                guarantee_ends_on: rental.guarantee_ends_on,
+                agreed_penalty_cents: rental.agreed_penalty_cents,
+                penalty_cents: rental.penalty_cents,
+                has_ending_reason: rental.has_ending_reason,
+                landlord: rental.landlord.map(|terms| ExportedLandlordTerms {
+                    rent_receiver: terms.rent_receiver,
+                    fee_cents: terms.fee_cents,
+                    fee_percentage: terms.fee_percentage,
+                    fee_base: terms.fee_base,
+                    transfer_day: terms.transfer_day,
+                    brokerage_cents: terms.brokerage_cents,
+                }),
+            },
+        });
+        Ok(exported.collect())
+    }
+
     async fn owns_any(
         &self,
         conn: &mut PgConnection,
@@ -60,6 +138,17 @@ impl OwnedProperties for PropertiesOfCustomers {
         let files = properties::list_kept_files(conn, workspace_id, contact_id).await?;
         let photos = properties::count_kept_photos(conn, workspace_id, contact_id).await?;
         let given = properties::count_given(conn, workspace_id, contact_id).await?;
+        let rental_files =
+            properties::list_party_rental_files(conn, workspace_id, contact_id).await?;
+        let rental_files = rental_files.into_iter().map(|file| PersonRentalFile {
+            id: file.id,
+            property_id: file.property_id,
+            code: file.code,
+            is_property_removed: file.is_property_removed,
+            kind: file.kind,
+            sent_at: file.sent_at,
+            ended_on: file.ended_on,
+        });
         let files = files.into_iter().map(|file| KeptPropertyFile {
             property_id: file.property_id,
             code: file.code,
@@ -79,6 +168,7 @@ impl OwnedProperties for PropertiesOfCustomers {
             kept_photos: photos.collect(),
             kept_authorizations: given.kept.into_iter().map(authorizations).collect(),
             erased_authorizations: given.erased.into_iter().map(authorizations).collect(),
+            rental_files: rental_files.collect(),
         })
     }
 
@@ -186,6 +276,7 @@ impl OwnedProperties for PropertiesOfCustomers {
         Ok(ErasedProperties {
             ids: erased.ids,
             authorization_ids: erased.authorization_ids,
+            rental_file_ids: erased.rental_file_ids,
             storage_keys: erased.storage_keys,
         })
     }

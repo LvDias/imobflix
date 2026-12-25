@@ -3,6 +3,8 @@ mod document;
 mod owners;
 mod photo;
 mod property;
+mod rental;
+mod rental_file;
 
 pub use authorization::{
     Authorization, AuthorizationRecord, Fee, SignedFile, Situation, Standing, Terms, is_replaced,
@@ -11,4 +13,11 @@ pub use authorization::{
 pub use document::{Document, DocumentRecord, sent_at};
 pub use owners::OwnersChange;
 pub use photo::{Photo, PhotoPlace, PhotoRecord, placed};
-pub use property::{Missing, PriceChange, Property, PropertyData, PropertyRecord, property_code};
+pub use property::{
+    Missing, PriceChange, Property, PropertyData, PropertyRecord, RENTAL_IN_FORCE, property_code,
+};
+pub use rental::{
+    Adjustment, AdjustmentForm, Ending, EndingForm, Management, NOT_THE_OWNER, NewRent, Rental,
+    RentalFee, RentalNotice, RentalNoticeKind, RentalRecord, RentalState, RentalSteps, RentalTerms,
+};
+pub use rental_file::{RentalFile, RentalFileRecord};

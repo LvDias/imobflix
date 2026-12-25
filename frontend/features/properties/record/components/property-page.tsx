@@ -22,7 +22,7 @@ import { PriceText } from "../../shared/components/price-text";
 import { totalAreaField } from "../../shared/details";
 import { hasField } from "../../shared/fields";
 import { formatPlace } from "../../shared/format";
-import { categoryLabels, hasSale, purposeLabels, statuses } from "../../shared/options";
+import { categoryLabels, hasRent, hasSale, purposeLabels, statuses } from "../../shared/options";
 import { refusalOf, useForgetRefused } from "../api/use-forget-refused";
 import type { DealSlots } from "./deal-slots";
 import { FeaturesSection } from "./features-section";
@@ -63,6 +63,8 @@ export type ExtraSection = {
   place: "side" | { after: SectionName };
   // Without it the section is neither shown nor listed in "Ir para".
   permission?: string;
+  // Neither shown nor listed in a property only for sale.
+  onlyForRent?: boolean;
   // It stays when the data of the property was erased.
   staysErased?: boolean;
   // The item of "Falta preencher" for what the section says, with `onMissing`, that it lacks.
@@ -82,7 +84,18 @@ const missingLabels: Record<MissingField, string> = {
 };
 const missingOrder: MissingField[] = ["price", "area", "bedrooms", "address", "description"];
 
-export function PropertyPage({ id, extra = [], deals }: { id: string; extra?: ExtraSection[]; deals?: DealSlots }) {
+export function PropertyPage({
+  id,
+  extra = [],
+  deals,
+  Notice,
+}: {
+  id: string;
+  extra?: ExtraSection[];
+  deals?: DealSlots;
+  // Of another feature, above every section.
+  Notice?: React.ComponentType<{ property: Property }>;
+}) {
   const query = useProperty(id);
   const { canWrite } = usePropertyPermissions();
   const editorOf = useEditors();
@@ -142,6 +155,7 @@ export function PropertyPage({ id, extra = [], deals }: { id: string; extra?: Ex
           </AlertDescription>
         </Alert>
       )}
+      {property && !property.anonymized_at && Notice && <Notice property={property} />}
       {property && canWrite && deals && <SoldNotice property={property} Deals={deals.Counts} />}
       {property && <Sections property={property} extra={extra} Deals={deals?.Counts} editorOf={editorOf} />}
     </div>
@@ -204,7 +218,10 @@ function Sections({
   }, []);
 
   const allowed = extra.filter(
-    ({ permission, staysErased }) => (!anonymized_at || staysErased) && (!permission || permissions.includes(permission)),
+    ({ onlyForRent, permission, staysErased }) =>
+      (!anonymized_at || staysErased) &&
+      (!permission || permissions.includes(permission)) &&
+      (!onlyForRent || hasRent(property.purpose)),
   );
   const side = allowed.filter(({ place }) => place === "side");
   function fill(missingField: MissingField, opener: HTMLElement) {

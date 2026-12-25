@@ -150,7 +150,13 @@ impl ContactRepository for InMemoryContactRepository {
         Ok(())
     }
 
-    async fn remove(&self, scope: Scope, id: Uuid, audit: OutboxEvent) -> Result<(), UseCaseError> {
+    async fn remove(
+        &self,
+        scope: Scope,
+        id: Uuid,
+        _: bool,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         let workspace_id = scope.workspace_id();
         if self.in_use.lock().unwrap().contains(&id) {
             return Err(UseCaseError::Refused(CONTACT_IN_USE.into()));

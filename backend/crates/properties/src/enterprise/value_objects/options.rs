@@ -14,6 +14,8 @@ macro_rules! options {
                 }
             }
 
+            /// Not every option is read back from its text.
+            #[allow(dead_code)]
             pub fn parse(value: &str) -> Option<Self> {
                 Self::ALL.iter().copied().find(|option| option.as_str() == value)
             }
@@ -102,6 +104,56 @@ options!(AuthorizationEventKind {
     FileSent = "file_sent",
     FileReplaced = "file_replaced",
     Ended = "ended",
+});
+options!(RentalKind {
+    Residential = "residential",
+    Commercial = "commercial",
+    Vacation = "vacation",
+});
+options!(RentalGuarantee {
+    None = "none",
+    Deposit = "deposit",
+    Guarantor = "guarantor",
+    RentInsurance = "rent_insurance",
+    CapitalizationBond = "capitalization_bond",
+    InvestmentFundShares = "investment_fund_shares",
+});
+options!(RentalRole {
+    Landlord = "landlord",
+    Tenant = "tenant",
+    Guarantor = "guarantor",
+});
+options!(RentalFileKind { Contract = "contract", Inspection = "inspection" });
+options!(RentReceiver { Broker = "broker", Landlord = "landlord" });
+options!(RentalFeeBase { Rent = "rent", RentAndCharges = "rent_and_charges" });
+options!(RentalEventKind {
+    Registered = "registered",
+    Corrected = "corrected",
+    Adjusted = "adjusted",
+    AdjustmentUndone = "adjustment_undone",
+    Renewed = "renewed",
+    WentOnWithoutEnd = "went_on_without_end",
+    Ended = "ended",
+    EndingUndone = "ending_undone",
+});
+options!(RentalField {
+    Kind = "kind",
+    Landlords = "landlords",
+    Tenants = "tenants",
+    Guarantors = "guarantors",
+    Start = "start",
+    End = "end",
+    Rent = "rent",
+    CondominiumFee = "condominium_fee",
+    PropertyTax = "property_tax",
+    DueDay = "due_day",
+    Guarantee = "guarantee",
+    GuaranteeEnd = "guarantee_end",
+    AdjustmentIndex = "adjustment_index",
+    NextAdjustment = "next_adjustment",
+    Management = "management",
+    Brokerage = "brokerage",
+    EndedOn = "ended_on",
 });
 options!(PhotoStatus { Preparing = "preparing", Ready = "ready", Failed = "failed" });
 

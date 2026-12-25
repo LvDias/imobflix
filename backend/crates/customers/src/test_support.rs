@@ -8,8 +8,8 @@ use uuid::Uuid;
 
 use crate::application::ports::{Member, RegisteredProperty};
 use crate::application::repositories::traits::{
-    ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, OwnedProperty,
-    PropertiesPreview,
+    ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, ExportedRental,
+    OwnedProperty, PersonRental, PropertiesPreview,
 };
 use crate::application::scope::{READ_ALL_PERMISSION, Scope};
 use crate::enterprise::entities::{
@@ -231,6 +231,28 @@ pub fn no_properties() -> Arc<dyn OwnedProperties> {
 
 #[async_trait::async_trait]
 impl OwnedProperties for NoProperties {
+    async fn lock(&self, _: &mut PgConnection, _: Uuid, _: Uuid) -> Result<(), UseCaseError> {
+        Ok(())
+    }
+
+    async fn list_rentals(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: Uuid,
+    ) -> Result<Vec<PersonRental>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    async fn export_rentals(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: Uuid,
+    ) -> Result<Vec<Exported<ExportedRental>>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
     async fn owns_any(&self, _: &mut PgConnection, _: Uuid, _: Uuid) -> Result<bool, UseCaseError> {
         Ok(false)
     }

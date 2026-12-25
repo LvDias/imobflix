@@ -1,19 +1,13 @@
 import { randomUUID } from "node:crypto";
-import type { APIRequestContext, BrowserContext, Locator, Page } from "@playwright/test";
-import { bucketUrl, databaseDump, webUrl } from "./stack";
+import type { BrowserContext, Page } from "@playwright/test";
+import { address, choose, expectOpens, picture, statuses } from "./files";
+import { databaseDump, webUrl } from "./stack";
 import { auditRecords, call, expect, get, heading, newPhone, region, send, shownAccount, signUpOwner, test, type Schemas } from "./test";
 
 type Property = Schemas["PropertyDto"];
 type Authorization = Schemas["PropertyAuthorizationDto"];
 
 test.describe.configure({ timeout: 180_000 });
-
-const pixel = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
-  "base64",
-);
-/** An image that the browser opens, with enough after its end to take a while to send. */
-const picture = (name: string) => ({ name, mimeType: "image/png", buffer: Buffer.concat([pixel, Buffer.alloc(3 * 1024 * 1024, name)]) });
 
 /** A property with one owner, whose texts have the mark. */
 async function registerOwned(context: BrowserContext, mark: string) {
@@ -26,13 +20,6 @@ async function registerOwned(context: BrowserContext, mark: string) {
 }
 
 const authorizations = (context: BrowserContext, id: string) => get<Authorization[]>(context, `/properties/${id}/authorizations`);
-const address = async (context: BrowserContext, path: string) => (await send<{ url: string }>(context, "POST", `${path}/reveals`)).url;
-const statuses = (request: APIRequestContext, urls: string[]) => Promise.all(urls.map(async (url) => (await request.get(url)).status()));
-
-async function choose(page: Page, opener: Locator, file: ReturnType<typeof picture>) {
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), opener.click()]);
-  await chooser.setFiles(file);
-}
 
 /** Slow enough for the screen to show how much was sent, while the work lasts. */
 async function onSlowUpload(page: Page, work: () => Promise<void>) {
@@ -45,16 +32,6 @@ async function onSlowUpload(page: Page, work: () => Promise<void>) {
   await session.detach();
 }
 const partSent = /^Enviando… [1-9]\d?%$/;
-
-/** Opens the file in a new tab, as the person does, and compares it with what was sent. */
-async function expectOpens(page: Page, opener: Locator, file: ReturnType<typeof picture>) {
-  const [tab] = await Promise.all([page.context().waitForEvent("page"), opener.click()]);
-  await tab.waitForURL((url) => url.origin === bucketUrl);
-  const response = await page.request.get(tab.url());
-  expect(response.status()).toBe(200);
-  expect((await response.body()).equals(file.buffer)).toBe(true);
-  await tab.close();
-}
 
 test("a file and a signed authorization are sent with their progress, and open in a new tab", async ({ page, context }) => {
   await signUpOwner(context, "Ana");

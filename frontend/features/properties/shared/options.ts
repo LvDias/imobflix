@@ -49,13 +49,7 @@ export const categoryGroups: { label: string; categories: Category[] }[] = [
 
 export const statuses = propertyStatuses;
 
-export const guaranteeLabels: Record<Guarantee, string> = {
-  deposit: "Caução",
-  guarantor: "Fiador",
-  rent_insurance: "Seguro-fiança",
-  investment_fund_shares: "Cessão de quotas de fundo de investimento",
-  capitalization_bond: "Título de capitalização",
-};
+export { guaranteeLabels } from "@/components/shared/property-text";
 
 export const keysOf = <Key extends string>(labels: Record<Key, unknown>) => Object.keys(labels) as Key[];
 
