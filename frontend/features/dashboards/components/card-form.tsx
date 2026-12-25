@@ -4,7 +4,7 @@ import { FormSheetFooter } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { chartsOf, entryOf, periodNames, periodsOf, withChart, written, type Card, type Chart, type Entry } from "../catalog";
+import { asksPeriod, chartsOf, entryOf, periodNames, periodsOf, withChart, written, type Card, type Chart, type Entry } from "../catalog";
 
 export type Book = { id: string; name: string };
 
@@ -65,7 +65,7 @@ export function CardForm({ start, books, onApply }: { start: Card; books: Book[]
           options={charts.map((chart) => ({ value: chart, label: nameOfChart(chart, entry) }))}
         />
       )}
-      {card.kind === "numbers" && periods.length > 0 && (
+      {card.kind === "numbers" && periods.length > 0 && asksPeriod(card) && (
         <FormField label="Período">
           {(control) => (
             <NativeSelect {...control} value={card.period ?? ""} onChange={(event) => change({ period: event.target.value || undefined })}>

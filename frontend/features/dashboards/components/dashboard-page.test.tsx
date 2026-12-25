@@ -34,7 +34,7 @@ let asked: Asked[][];
 let panels: Panel[];
 let saved: { method: string; body: { version?: number; name: string; cards: Card[] } }[];
 // The answer of a saving, when it is not the panel.
-let refusal: (() => Response) | undefined;
+let refusal: (() => Response | Promise<Response>) | undefined;
 let removal: () => Response;
 let status: number;
 let answered: Promise<void> | undefined;
@@ -388,5 +388,47 @@ describe("the editing", () => {
   it("has no way back while the ready panel is the one being changed", async () => {
     await edit();
     expect(screen.queryByRole("button", { name: "Voltar ao painel pronto" })).not.toBeInTheDocument();
+  });
+
+  it("stands still while it is saved, so that no change is lost without a word", async () => {
+    await edit();
+    await press("Tirar Gastos");
+    let release = () => {};
+    refusal = () => new Promise((resolve) => (release = () => resolve(HttpResponse.json({ data: (panels = [panelOf(saved[0].body.cards)])[0] }))));
+    await press("Pronto");
+    const waiting = await screen.findByRole("button", { name: "Salvando…" });
+    await waitFor(() => expect(saved).toHaveLength(1));
+    for (const name of ["Pôr cartão", "Cancelar", "Mover Receitas para depois", "Ajustar Receitas"])
+      expect(screen.getByRole("button", { name }).closest("[inert]")).not.toBeNull();
+    expect(waiting.closest("[inert]")).toBeNull();
+    await press("Mover Receitas para depois");
+    expect(titles()[0]).toBe("Receitas");
+    release();
+    expect(await screen.findByRole("button", { name: "Editar painel" })).toBeInTheDocument();
+  });
+
+  it("changed again after a lost answer, goes over what it had sent itself", async () => {
+    await edit();
+    await press("Tirar Gastos");
+    refusal = () => {
+      panels = [panelOf(saved[0].body.cards)];
+      return HttpResponse.error();
+    };
+    await press("Pronto");
+    await screen.findByRole("alert");
+    refusal = undefined;
+    await press("Tirar Resultado");
+    await press("Tirar todos");
+    await press("Pronto");
+    expect(await screen.findByRole("button", { name: "Editar painel" })).toBeInTheDocument();
+    expect(saved.map(({ method, body }) => [method, body.version])).toEqual([["POST", undefined], ["PUT", 1]]);
+  });
+
+  it("offers no period to a card that it would not change", async () => {
+    panels = [panelOf([{ id: "late", kind: "numbers", title: "Aluguéis em atraso", width: 1, height: 1, chart: "number", source: "rental_month", measures: ["late"], period: "this_month" }])];
+    await edit();
+    await press("Ajustar Aluguéis em atraso");
+    expect(screen.getByLabelText("Largura no computador")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Período")).not.toBeInTheDocument();
   });
 });

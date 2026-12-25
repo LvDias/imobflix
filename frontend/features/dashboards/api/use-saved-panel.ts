@@ -19,23 +19,27 @@ type Saving = {
   cards: Card[];
   /** The one that the page read, which is what the person changed. */
   base: Panel | null;
-  /** An answer was lost, and this is the same arrangement again. */
-  mayBeSaved: boolean;
+  /** The ones sent before whose answer was lost: any of them may be what is saved now. */
+  lost: string[];
 };
 
-async function save({ cards, base, mayBeSaved }: Saving) {
-  if (!base || mayBeSaved) {
+async function save({ cards, base, lost }: Saving) {
+  let from = base;
+  if (!base || lost.length > 0) {
     // A panel has no code of the sending: without this, a second try would make a second panel, or say that somebody
     // else changed what this person had just saved.
     const reading = readPanels();
-    const now = (await (mayBeSaved ? reading : beforeSending(reading))).at(0);
+    const now = (await (lost.length > 0 ? reading : beforeSending(reading))).at(0);
     if (now && (now.id !== base?.id || now.version !== base.version)) {
-      if (written(now.cards) === written(cards)) return now;
-      throw new ApiError(new Response(null, { status: 409 }), { error: { code: "conflict", message: "" } });
+      const there = written(now.cards);
+      if (there === written(cards)) return now;
+      // Changed since the lost answer: what is there is of this person, and the new version of it.
+      if (lost.includes(there)) from = now;
+      else throw new ApiError(new Response(null, { status: 409 }), { error: { code: "conflict", message: "" } });
     }
   }
-  if (!base) return answer(api.POST("/api/dashboards", { body: { name: "Painel", cards } }));
-  const { id, name, version } = base;
+  if (!from) return answer(api.POST("/api/dashboards", { body: { name: "Painel", cards } }));
+  const { id, name, version } = from;
   return answer(api.PUT("/api/dashboards/{id}", { params: { path: { id } }, body: { version, name, cards } }));
 }
 

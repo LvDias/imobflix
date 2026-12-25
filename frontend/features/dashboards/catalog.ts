@@ -75,6 +75,9 @@ export const periodNames: Record<string, string> = {
   "": "Desde o início",
 };
 
+/** Late, to transfer and the fee are of every month until now: another month would change nothing. */
+export const asksPeriod = ({ measures }: Pick<Card, "measures">) => !measures?.some((measure) => measure === "late" || measure === "to_transfer" || measure === "fee");
+
 /** The first one is the period of a new card. The empty one is no period at all. */
 export function periodsOf({ source, group_by }: Pick<Card, "source" | "group_by">) {
   if (source === "open_deals" || source === "properties") return [];

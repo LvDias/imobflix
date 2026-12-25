@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LayoutDashboard } from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "cn";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { focusOnMount, maybeDone } from "@/components/shared/failure-text";
@@ -61,7 +62,9 @@ export function PanelEditor({
   const afterRedraw = useAfterRedraw();
   const saving = useSavePanel();
   const removing = useRemovePanel();
-  const sent = useRef<string>(undefined);
+  // While it is sent, a change would be lost without a word, and "Cancelar" would not be true.
+  const isBusy = saving.isPending || removing.isPending;
+  const lost = useRef<string[]>([]);
   const lateFailure = useLateFailure(undefined, { name: "Painel" });
   const dirty = written(cards) !== written(start);
   const formulas = useMemo(() => engineCards(cards, undefined), [cards]);
@@ -76,10 +79,11 @@ export function PanelEditor({
     (listRef.current?.querySelector<HTMLElement>(`[data-card="${id}"]`) ?? headingRef.current)?.focus();
 
   function change(next: Card[], text: string) {
+    if (isBusy) return;
     setCards(next);
     setSaid(text);
     // What failed was another arrangement.
-    if (!saving.isPending) saving.reset();
+    saving.reset();
   }
 
   function move(id: string, to: number) {
@@ -109,14 +113,13 @@ export function PanelEditor({
   }
 
   async function save() {
-    if (saving.isPending || removing.isPending) return;
+    if (isBusy) return;
     if (!dirty) return onEnd();
-    const text = written(cards);
     // Not the callbacks of the mutation: they do not run on a page left behind.
     try {
-      await saving.mutateAsync({ cards, base, mayBeSaved: sent.current === text });
+      await saving.mutateAsync({ cards, base, lost: lost.current });
     } catch (error) {
-      sent.current = error instanceof Error && isUnconfirmed(error) ? text : undefined;
+      if (error instanceof Error && isUnconfirmed(error)) lost.current.push(written(cards));
       return void lateFailure(error);
     }
     toast.success("Painel salvo.");
@@ -124,7 +127,7 @@ export function PanelEditor({
   }
 
   async function goBack(id: string) {
-    if (saving.isPending || removing.isPending) return;
+    if (isBusy) return;
     try {
       await removing.mutateAsync(id);
     } catch (error) {
@@ -146,14 +149,16 @@ export function PanelEditor({
           >
             Editar painel
           </h2>
-          {count < maxNumbers ? (
-            <CardGallery entries={entries} cards={cards} onAdd={add} />
-          ) : (
-            <p className="text-sm text-muted-foreground">O painel já tem {maxNumbers} cartões, que é o máximo.</p>
-          )}
-          <Button variant="outline" className="h-11 md:h-9" onClick={() => (dirty ? setAsking(true) : onEnd())}>
-            Cancelar
-          </Button>
+          <div inert={isBusy} className="flex flex-wrap items-center gap-2 inert:opacity-60">
+            {count < maxNumbers ? (
+              <CardGallery entries={entries} cards={cards} onAdd={add} />
+            ) : (
+              <p className="text-sm text-muted-foreground">O painel já tem {maxNumbers} cartões, que é o máximo.</p>
+            )}
+            <Button variant="outline" className="h-11 md:h-9" onClick={() => (dirty ? setAsking(true) : onEnd())}>
+              Cancelar
+            </Button>
+          </div>
           <Button className="h-11 md:h-9" aria-disabled={saving.isPending} onClick={() => void save()}>
             {saving.isPending ? "Salvando…" : "Pronto"}
           </Button>
@@ -175,7 +180,7 @@ export function PanelEditor({
       {cards.length === 0 && (
         <EmptyState icon={LayoutDashboard} title="O painel está vazio." description="Toque em Pôr cartão para escolher o que ele mostra." />
       )}
-      <div ref={listRef} className={panelGrid}>
+      <div ref={listRef} inert={isBusy} className={cn(panelGrid, "inert:opacity-60")}>
         {cards.map((card, place) => {
           const [now] = askedOf(card);
           const isRead = Boolean(now) && read.has(JSON.stringify(now));

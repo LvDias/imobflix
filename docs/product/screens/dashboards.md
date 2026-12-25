@@ -68,7 +68,9 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 
 - The first saving makes the panel of the person, and from then on the ready one is not shown. The book is of each card, and "Livro" leaves the top of the page; with more than one book, each card says its own.
 - **Changed in another place** (409): "Nada foi salvo: este painel mudou em outro lugar." † with "Recarregar". The version is the one of when the editing began, and not of a later reading.
-- **Without an answer:** "Não deu para confirmar se o painel foi salvo." † On the second try the page reads the panel first: if it is already the one that was sent, it is done, and no second panel is made.
+- **While it is sent**, the cards, "Pôr cartão" and "Cancelar" stand still: a change made then would be lost without a word.
+- **Without an answer:** "Não deu para confirmar se o painel foi salvo." † On the second try the page reads the panel first: if it is already the one that was sent, it is done, and no second panel is made. If the person changed something meanwhile, what they had sent before is not a change of somebody else.
+- **Limit:** two devices that make the first panel at the same instant make two, and the page shows the older one.
 - A card of a newer version of the site only offers "Tirar": the server does not save a panel with it.
 - The code of a new card is short (`c9`), because a formula cites cards by their codes and has a ceiling.
 
