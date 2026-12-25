@@ -18,6 +18,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { findMatches, searchContacts } from "@/features/customers/shared/api/contacts";
 import { seesOwners, useLinkedOwners, type SeenProperty } from "@/features/customers/shared/api/use-linked-owners";
 import { useStartsWithNobody } from "@/features/customers/shared/api/use-no-contacts";
+import { CaptorWillFollow } from "@/features/customers/shared/components/captor-follows";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
 import { noPlan, unavailablePlan, valueNotFilled } from "@/features/customers/shared/components/development-texts";
@@ -140,6 +141,7 @@ export function NewDealForm({
           <span className="text-muted-foreground tabular-nums">{property.code}</span>
         </p>
       )}
+      {property && <CaptorWillFollow property={property} />}
       {development && (
         <div className="space-y-2 text-sm">
           <p>
