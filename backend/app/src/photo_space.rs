@@ -83,7 +83,8 @@ impl OperatorAlert {
     pub async fn routine_stopped(&self, name: &str) -> Result<(), UseCaseError> {
         let subject = "Imobflix: uma rotina do sistema parou";
         let text = format!(
-            "A rotina \"{name}\" parou por um defeito do sistema. Ela recomeça sozinha um minuto depois.\n\n\
+            "A rotina \"{name}\" parou por um defeito do sistema. Ela recomeça sozinha, e espera mais \
+             a cada vez que para, até uma hora.\n\n\
              Se o defeito se repetir, o que essa rotina faz fica parado até o conserto.\n\n\
              Procure \"a routine stopped\" nos registros da API para ver se ela continua parando, ou se outra parou \
              hoje, e veja o que fazer no guia gateways.md. Só um aviso destes sai por dia.\n"
