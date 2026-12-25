@@ -24,6 +24,7 @@ import {
 } from "../api/use-rentals";
 import { RegisterRental, useCanChangeRentals } from "./register-rental";
 import { EndedRental, GoOnWithoutEnd, RemoveRental, UndoAdjustment } from "./rental-actions";
+import { RentalFiles } from "./rental-files";
 import { useRentalSheets, type RentalSheet } from "./rental-sheets";
 import { changeText, feeText, guaranteeTexts, kindTexts, monthly, receiverTexts, situationText, states } from "./rental-texts";
 
@@ -180,6 +181,7 @@ function RentalItem({
 }) {
   const { ending, ends_on, guarantee, last_adjustment, management, removed_parties, starts_on, state } = rental;
   const [showsChanges, setShowsChanges] = useState(false);
+  const [showsFiles, setShowsFiles] = useState(rental.state !== "ended");
   const about = `da locação de ${formatDay(starts_on)}`;
   const nextRent = last_adjustment && last_adjustment.starts_on > businessDate() ? last_adjustment : undefined;
   // Empty when everybody in it had the data erased.
@@ -302,6 +304,14 @@ function RentalItem({
         <Button
           variant="outline"
           className="h-11 md:h-9"
+          aria-expanded={showsFiles}
+          onClick={() => setShowsFiles(!showsFiles)}
+        >
+          Arquivos<span className="sr-only"> {about}</span>
+        </Button>
+        <Button
+          variant="outline"
+          className="h-11 md:h-9"
           aria-expanded={showsChanges}
           onClick={() => setShowsChanges(!showsChanges)}
         >
@@ -309,6 +319,7 @@ function RentalItem({
         </Button>
         <RemoveRental propertyId={propertyId} rental={rental} about={about} headingRef={headingRef} />
       </div>
+      {showsFiles && <RentalFiles propertyId={propertyId} rentalId={rental.id} />}
       {showsChanges && (
         <Changes propertyId={propertyId} rental={rental} canChange={canChange} headingRef={headingRef} />
       )}

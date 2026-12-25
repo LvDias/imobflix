@@ -217,7 +217,7 @@ After "Autorização para anunciar", only when the property is for rent. **Limit
 - Without an owner: "Para registrar uma locação, adicione antes um proprietário ao imóvel." + "Ir para Proprietários". Another contract in force (409): the message of the API, and what was typed stays.
 - Lost answer: "Não deu para confirmar se a locação foi registrada. Confira no imóvel antes de registrar de novo."
 
-**"Arquivos da locação":** only with `customer:document`, after the contract was saved, so that a refused file never loses the form. The list and the sending of "Arquivos", with the kinds "Contrato" and "Vistoria". Without a contract file: "Falta o contrato assinado."
+**"Arquivos da locação":** only with `customer:document`, after the contract was saved, so that a refused file never loses the form. Inside each contract, open by the button "Arquivos": it starts open in the one in force and closed in the ended ones, which also take files. The list and the sending of "Arquivos", with the kinds "Contrato" and "Vistoria", up to 50 files; the API says who may send and remove. Without a contract file: "Falta o contrato assinado." With a file: "Para trocar um arquivo, envie o novo e depois remova o antigo." † When the sending is refused and leaves the screen (removed property, somebody anonymized), the message of the API stays, with the focus.
 
 **"Reajustar",** `FormSheet`:
 

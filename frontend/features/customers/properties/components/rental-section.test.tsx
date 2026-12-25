@@ -92,6 +92,7 @@ beforeEach(() => {
   server.use(
     http.get("*/api/properties/imovel/*", ({ request }) => void reads.push(new URL(request.url).pathname.split("imovel/")[1])),
     http.get(`${path}/situation`, () => HttpResponse.json({ data: situation })),
+    http.get(`${path}/:rental/files`, () => HttpResponse.json({ data: [], can_send: true, can_remove: true })),
     http.get(`${path}/locacao/changes`, () => HttpResponse.json(page(changes))),
     http.get(path, () =>
       HttpResponse.json({

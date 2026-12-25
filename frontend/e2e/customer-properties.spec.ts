@@ -152,6 +152,14 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true, l
     if (path === "properties/imovel/rentals") {
       return route.fulfill({ json: { data: hasRental ? [{ ...rental, ...rentalNow }] : [], meta: { page: 1, per_page: 20, total: hasRental ? 1 : 0 }, can_register: !hasRental } });
     }
+    if (path === "properties/imovel/rentals/locacao/files") {
+      const file = { content_type: "application/pdf", size_bytes: 20480, created_at: property.created_at, sent_by: null };
+      const data: Schemas["PropertyRentalFileDto"][] = [
+        { ...file, id: "a", kind: "contract", file_name: `${"contrato".repeat(12)}.pdf` },
+        { ...file, id: "b", kind: "inspection", file_name: "vistoria.pdf" },
+      ];
+      return route.fulfill({ json: { data, can_send: true, can_remove: true } });
+    }
     if (path === "properties/imovel/rentals/locacao/changes") {
       return list([{ kind: "registered", fields: [], changed_at: property.created_at, changed_by: null }]);
     }
