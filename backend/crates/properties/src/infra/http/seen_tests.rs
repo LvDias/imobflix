@@ -63,10 +63,13 @@ fn writes() -> Vec<String> {
     let mut routes = routes_of(|path| path.starts_with("/properties/{id}"));
     routes.retain(|route| {
         let (method, path) = route.split_once(' ').unwrap();
-        let reads = method == "GET" || path.ends_with("/reveals");
+        let is_read = ["/reveals", "/penalty-previews"]
+            .iter()
+            .any(|end| path.ends_with(end));
+        let reads = method == "GET" || is_read;
         !reads && OPEN_TO_AGENCIES.contains(&(method, path))
     });
-    assert_eq!(routes.len(), 16);
+    assert_eq!(routes.len(), 28);
     routes
 }
 
@@ -209,6 +212,21 @@ impl Hidden {
         }
     }
 
+    fn authorization(&self, given_to: &str) -> Value {
+        json!({ "purpose": "rent", "signer_ids": [self.scene.rui], "given_to": given_to,
+            "is_exclusive": false, "starts_on": in_days(-10), "ends_on": in_days(10) })
+    }
+
+    /// The ones of the rental that every test starts with, as its page reads them.
+    fn terms(&self, changes: Value) -> Value {
+        let mut terms = json!({ "ends_on": in_days(20), "rent_cents": 262_500,
+            "management": { "rent_receiver": "broker", "fee_cents": null, "fee_percentage": "10.00",
+                "fee_base": "rent", "transfer_day": 5 } });
+        let changes = changes.as_object().unwrap().clone();
+        terms.as_object_mut().unwrap().extend(changes);
+        self.scene.terms(terms)
+    }
+
     /// What a page sends in each route. It is well formed, so that only the property may refuse it.
     fn sample(&self, route: &str) -> Sent {
         let scene = &self.scene;
@@ -223,9 +241,7 @@ impl Hidden {
             }
             with(body)
         };
-        let authorization = json!({ "purpose": "rent", "signer_ids": [scene.rui],
-            "given_to": "Pessoa Inventada", "is_exclusive": false,
-            "starts_on": in_days(-10), "ends_on": in_days(10) });
+        let authorization = self.authorization("Pessoa Inventada");
         let Some((method, path)) = route.split_once(" /properties/{id}") else {
             panic!("{route} is not of a property");
         };
@@ -339,6 +355,28 @@ impl Hidden {
         let back =
             "UPDATE properties.properties SET deleted_at = NULL, removed_by_member_id = NULL";
         sqlx::query(back).execute(pool).await.unwrap();
+        // The other one is free again, and the rental is as it began.
+        for (reset, id) in [
+            (
+                "DELETE FROM properties.rentals WHERE property_id = $1 AND $2 <> ''",
+                twin,
+            ),
+            (
+                "UPDATE properties.properties SET status = 'available' WHERE id = $1 AND $2 <> ''",
+                twin,
+            ),
+            (
+                "UPDATE properties.rentals SET ended_on = NULL, ending_reason = NULL, \
+                 agreed_penalty_cents = NULL, penalty_cents = NULL, is_renewal_dismissed = false, \
+                 term_started_on = starts_on, ends_on = $2::date WHERE id = $1",
+                self.id("rental_id").parse().unwrap(),
+            ),
+        ] {
+            let reset = sqlx::query(reset).bind(id).bind(in_days(20));
+            reset.execute(pool).await.unwrap();
+        }
+        let rental = "SELECT coalesce(max(version), 0) FROM properties.rentals WHERE id = $1";
+        let rental = self.number(rental, self.id("rental_id")).await;
         let version = "SELECT version FROM properties.properties WHERE id = $1";
         let version = self.number(version, &twin.to_string()).await;
         let signed = "SELECT version FROM properties.authorizations WHERE id = $1";
@@ -366,6 +404,16 @@ impl Hidden {
                 sent(&query, JSON, jpg(width, 10))
             }
             ("POST", "/documents") => sent("?kind=other", JSON, PDF.into()),
+            ("PUT", "/owners") => {
+                let owners = [self.scene.rui, self.scene.lia];
+                with(json!({ "version": version, "contact_ids": owners }))
+            }
+            ("POST", "/authorizations") => self.sample(route),
+            ("POST", "/rentals") => {
+                let terms = self.scene.terms(json!({}));
+                let body = json!({ "property_version": version, "terms": terms });
+                sent(&format!("?action_id={key}"), JSON, body.to_string().into())
+            }
             _ => {
                 let to_flat = match (method, path) {
                     ("PUT", "/photos/order") => {
@@ -387,6 +435,47 @@ impl Hidden {
                     ("POST", "/authorizations/{authorization_id}/ending") => {
                         with(json!({ "version": signed, "last_day": in_days(0) }))
                     }
+                    ("PUT", "/authorizations/{authorization_id}") => {
+                        let terms = self.authorization("Outra Inventada");
+                        with(json!({ "version": signed, "terms": terms }))
+                    }
+                    ("PUT", "/rentals/{rental_id}") => {
+                        let terms = self.terms(json!({ "due_day": 7 }));
+                        with(json!({ "version": rental, "terms": terms }))
+                    }
+                    ("POST", "/rentals/{rental_id}/adjustments") => with(
+                        json!({ "version": rental, "percentage": "5.00", "starts_on": in_days(5),
+                        "from_rent_cents": 262_500, "confirms_early_adjustment": true }),
+                    ),
+                    ("DELETE", "/rentals/{rental_id}/adjustments/{adjustment_id}") => {
+                        let last = "DELETE FROM properties.rental_adjustments WHERE id <> $1::uuid";
+                        let last = sqlx::query(last).bind(self.id("adjustment_id"));
+                        last.execute(pool).await.unwrap();
+                        only(&format!("?version={rental}"))
+                    }
+                    ("PUT", "/rentals/{rental_id}/end") => {
+                        with(json!({ "version": rental, "ends_on": in_days(400) }))
+                    }
+                    ("POST", "/rentals/{rental_id}/ending") => {
+                        with(json!({ "version": rental, "ended_on": in_days(0) }))
+                    }
+                    ("DELETE", "/rentals/{rental_id}/ending") => {
+                        let ended = "UPDATE properties.rentals SET ended_on = $1::date \
+                                     WHERE id = $2::uuid";
+                        let ended = sqlx::query(ended).bind(in_days(0));
+                        let ended = ended.bind(self.id("rental_id"));
+                        ended.execute(pool).await.unwrap();
+                        only(&format!("?version={rental}"))
+                    }
+                    ("DELETE", "/rentals/{rental_id}") => {
+                        // One with payments is not removed.
+                        let paid = "DELETE FROM properties.rental_month_records";
+                        sqlx::query(paid).execute(pool).await.unwrap();
+                        only(&format!("?version={rental}"))
+                    }
+                    ("POST", "/rentals/{rental_id}/renewal-dismissal") => {
+                        only(&format!("?version={rental}"))
+                    }
                     ("POST", "/rentals/{rental_id}/files")
                     | ("DELETE", "/photos/{photo_id}" | "/documents/{document_id}")
                     | ("DELETE", "/rentals/{rental_id}/files/{file_id}") => self.sample(route),
@@ -399,7 +488,7 @@ impl Hidden {
     }
 
     async fn twin(&self) -> Uuid {
-        let twin = self.scene.property("rent", &[]).await;
+        let twin = self.scene.property("rent", &[self.scene.rui]).await;
         twin.replace("/properties/", "").parse().unwrap()
     }
 
@@ -520,12 +609,8 @@ async fn every_route_of_a_hidden_property_answers_as_if_it_did_not_exist(pool: P
         let before = hidden.trace().await;
         let mut refused = writes();
         refused.retain(|route| route != RESTORATION);
-        // They ask the same, and are still closed.
-        let closed = [
-            "POST /properties/{id}/authorizations",
-            "PUT /properties/{id}/authorizations/{authorization_id}",
-        ];
-        refused.extend(closed.map(String::from));
+        // It only calculates, for who may end the rental.
+        refused.push("POST /properties/{id}/rentals/{rental_id}/penalty-previews".into());
         for route in &routes {
             let is_overview = route == "GET /properties/{id}/overview";
             for (role, who) in [("broker", &colleague), ("assistant", &assistant)] {
@@ -732,14 +817,15 @@ async fn an_emptied_property_leaves_the_list_and_the_overview_of_the_team(pool: 
     }
 }
 
-/// Whether a field anywhere says that the person can do something besides `open`.
-fn promises(answer: &Value, open: &[&str]) -> bool {
+/// Whether a field anywhere offers what is still closed to the agencies.
+fn promises_what_is_closed(answer: &Value) -> bool {
+    const CLOSED: [&str; 2] = ["can_change_captor", "can_change"];
     match answer {
         Value::Object(fields) => fields.iter().any(|(name, value)| {
-            let is_closed = name.starts_with("can_") && !open.contains(&name.as_str());
-            (is_closed && *value == json!(true)) || promises(value, open)
+            let is_closed = CLOSED.contains(&name.as_str());
+            (is_closed && *value == json!(true)) || promises_what_is_closed(value)
         }),
-        Value::Array(rows) => rows.iter().any(|row| promises(row, open)),
+        Value::Array(rows) => rows.iter().any(promises_what_is_closed),
         _ => false,
     }
 }
@@ -786,12 +872,7 @@ async fn with_their_key_an_agency_reaches_only_the_written_routes(pool: PgPool) 
                 let expected = if is_open { 200 } else { 404 };
                 assert_eq!(status, expected, "{route} {answer}");
                 // No button for what the closed routes would refuse.
-                let open: &[&str] = match route.as_str() {
-                    route if route.ends_with("/files") => &["can_send", "can_remove"],
-                    route if route.contains("/rentals") => &[],
-                    _ => &["can_manage", "can_edit"],
-                };
-                assert!(!promises(&answer, open), "{route} {answer}");
+                assert!(!promises_what_is_closed(&answer), "{route} {answer}");
             }
         }
         // The four that reveal something are audited, once for each person, and nothing else is recorded.
@@ -818,6 +899,10 @@ async fn who_stops_being_the_captor_meanwhile_writes_nothing(pool: PgPool) {
             ("captor", &captor, 404),
             ("agency", &manager, 409),
         ] {
+            // Refused before the property is locked.
+            if ASKS_TO_MANAGE.contains(&route.as_str()) && expected != 409 {
+                continue;
+            }
             hidden.belongs(belongs_to, captor_id).await;
             let (sent, to) = hidden.valid(&route, twin).await;
             let before = hidden.trace().await;
@@ -852,6 +937,7 @@ async fn a_change_of_the_captor_waits_for_each_write_under_way(pool: PgPool) {
     let twin = hidden.twin().await;
     let captor_id = Uuid::now_v7();
     let captor = hidden.person(&BROKER, captor_id);
+    let manager = hidden.person(&WHOLE, Uuid::now_v7());
     let events = async || -> i64 {
         let count = sqlx::query_scalar("SELECT count(*) FROM kernel.outbox");
         count.fetch_one(&pool).await.unwrap()
@@ -873,11 +959,16 @@ async fn a_change_of_the_captor_waits_for_each_write_under_way(pool: PgPool) {
             wait_for_locks(&pool, 2).await;
             held.commit().await.unwrap();
         };
-        let (answer, (), ()) =
-            tokio::join!(hidden.answer(&captor, &route, sent, to), give, release);
+        let who = match ASKS_TO_MANAGE.contains(&route.as_str()) {
+            true => &manager,
+            false => &captor,
+        };
+        let (answer, (), ()) = tokio::join!(hidden.answer(who, &route, sent, to), give, release);
         // Some answers read the property again after the write, when it already is of another one.
         assert!(answer.0 < 409, "{route} {answer:?}");
-        assert_eq!(events().await, before + 1, "{route} {answer:?}");
+        // A rental that begins or ends is told of the property too.
+        let recorded = events().await - before;
+        assert!((1..=2).contains(&recorded), "{route} {recorded} {answer:?}");
     }
 }
 
@@ -1090,7 +1181,7 @@ async fn a_deal_says_of_the_owners_only_to_who_sees_the_whole_property(pool: PgP
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_rental_is_not_offered_in_an_agency_while_none_can_be_registered(pool: PgPool) {
+async fn a_rental_is_offered_to_who_sees_the_whole_property(pool: PgPool) {
     let hidden = Hidden::new(&pool).await;
     let free = hidden.scene.property("rent", &[hidden.scene.rui]).await;
     let free: Uuid = free.replace("/properties/", "").parse().unwrap();
@@ -1107,6 +1198,99 @@ async fn a_rental_is_not_offered_in_an_agency_while_none_can_be_registered(pool:
         hidden.person(&BROKER, captor),
         hidden.person(&WHOLE, Uuid::now_v7()),
     ] {
-        assert_eq!(offered(&who).await, false);
+        assert_eq!(offered(&who).await, true);
     }
+}
+
+/// The owner and the admins find in the search also customers that the captor did not bring, so each list says
+/// why it refuses them.
+#[sqlx::test(migrations = false)]
+async fn the_own_property_of_a_broker_takes_only_customers_they_brought(pool: PgPool) {
+    let hidden = Hidden::new(&pool).await;
+    let twin = hidden.twin().await;
+    let (captor_id, owners) = (Uuid::now_v7(), &hidden.scene.api.owners);
+    let account = hidden.scene.owner.workspace_id();
+    let [nina, otto] = ["Nina Inventada", "Otto Inventado"].map(|name| owners.add(account, name));
+    owners.bring(hidden.scene.rui, captor_id);
+    owners.bring(nina, captor_id);
+    owners.bring(otto, Uuid::now_v7());
+    hidden.belongs("captor", captor_id).await;
+    let captor = hidden.person(&BROKER, captor_id);
+    let manager = hidden.person(&WHOLE, Uuid::now_v7());
+    let version = async || {
+        let version = "SELECT version FROM properties.properties WHERE id = $1";
+        hidden.number(version, &twin.to_string()).await
+    };
+    let rent = async |changes: Value| {
+        let terms = hidden.scene.terms(changes);
+        let body = json!({ "property_version": version().await, "terms": terms });
+        let sent = sent(
+            &format!("?action_id={}", Uuid::now_v7()),
+            JSON,
+            body.to_string().into(),
+        );
+        let route = "POST /properties/{id}/rentals";
+        hidden.answer(&manager, route, sent, Some(twin)).await
+    };
+    let own = async |who: &Actor| {
+        let ids = [hidden.scene.rui, otto];
+        let sent = with(json!({ "version": version().await, "contact_ids": ids }));
+        let route = "PUT /properties/{id}/owners";
+        hidden.answer(who, route, sent, Some(twin)).await
+    };
+    let refused = |answer: (u16, Value), field: &str, message: &str| {
+        assert_eq!(answer.0, 422, "{}", answer.1);
+        assert_eq!(answer.1["error"]["field"], field);
+        assert_eq!(answer.1["error"]["message"], message);
+    };
+    const RENTAL: &str = "Este cliente é da imobiliária. A locação de um imóvel de corretor só aceita clientes que ele trouxe.";
+    let before = hidden.trace().await;
+    refused(
+        rent(json!({ "tenant_ids": [otto] })).await,
+        "tenant_ids",
+        RENTAL,
+    );
+    let guaranteed =
+        |id: Uuid| json!({ "tenant_ids": [nina], "guarantor_ids": [id], "guarantee": "guarantor" });
+    refused(rent(guaranteed(otto)).await, "guarantor_ids", RENTAL);
+    refused(
+        own(&captor).await,
+        "contact_ids",
+        "Este cliente é da imobiliária. Um imóvel seu só aceita proprietário que você trouxe.",
+    );
+    assert_eq!(own(&manager).await.0, 403);
+    let route = "PUT /properties/{id}/authorizations/{authorization_id}";
+    let mut terms = hidden.authorization("Pessoa Inventada");
+    terms["signer_ids"] = json!([hidden.scene.rui, otto]);
+    let sent = with(json!({ "version": 1, "terms": terms }));
+    refused(
+        hidden.answer(&manager, route, sent, None).await,
+        "signer_ids",
+        "Este cliente é da imobiliária. A autorização de um imóvel de corretor só aceita clientes que ele trouxe.",
+    );
+    assert_eq!(hidden.trace().await, before);
+
+    // Lia was in the rental before, and only who enters is asked about.
+    let rental = "SELECT version FROM properties.rentals WHERE id = $1";
+    let route = "PUT /properties/{id}/rentals/{rental_id}";
+    for (changes, expected) in [
+        (json!({ "due_day": 7 }), 200),
+        (
+            json!({ "guarantor_ids": [otto], "guarantee": "guarantor" }),
+            422,
+        ),
+    ] {
+        let version = hidden.number(rental, hidden.id("rental_id")).await;
+        let sent = with(json!({ "version": version, "terms": hidden.terms(changes) }));
+        let answer = hidden.answer(&manager, route, sent, None).await;
+        assert_eq!(answer.0, expected, "{}", answer.1);
+        if expected == 422 {
+            refused(answer, "guarantor_ids", RENTAL);
+        }
+    }
+    let saved = rent(json!({ "tenant_ids": [nina] })).await;
+    assert_eq!(saved.0, 201, "{}", saved.1);
+    hidden.belongs("agency", captor_id).await;
+    let saved = own(&captor).await;
+    assert_eq!(saved.0, 200, "{}", saved.1);
 }

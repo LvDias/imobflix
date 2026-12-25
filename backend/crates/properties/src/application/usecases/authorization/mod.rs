@@ -16,8 +16,9 @@ use uuid::Uuid;
 use super::document::erase_file;
 use super::photo::send::is_refusal;
 use super::property::PropertyDesk;
+use crate::application::people::PropertyPeople;
 use crate::application::ports::{OwnerContact, OwnerDirectory};
-use crate::application::repositories::traits::AuthorizationRepository;
+use crate::application::repositories::traits::{AuthorizationRepository, OwnerRepository};
 use crate::application::scope::Writer;
 use crate::enterprise::entities::{
     Authorization, SignedFile, Standing, Terms, is_replaced, standing,
@@ -47,6 +48,7 @@ pub struct AuthorizationView {
 pub struct AuthorizationDesk {
     pub property_desk: PropertyDesk,
     pub authorization_repository: Arc<dyn AuthorizationRepository>,
+    pub owner_repository: Arc<dyn OwnerRepository>,
     pub owner_directory: Arc<dyn OwnerDirectory>,
     pub storage: Arc<dyn Storage>,
 }
@@ -126,6 +128,17 @@ impl AuthorizationDesk {
             ));
         }
         Ok((writer, view.authorization))
+    }
+
+    /// `there` are the ones who already gave it.
+    async fn people(
+        &self,
+        actor: &Actor,
+        property_id: Uuid,
+        there: &[Uuid],
+    ) -> Result<PropertyPeople, UseCaseError> {
+        let (repository, directory) = (&*self.owner_repository, &*self.owner_directory);
+        PropertyPeople::read(actor, property_id, repository, directory, there).await
     }
 
     async fn store(

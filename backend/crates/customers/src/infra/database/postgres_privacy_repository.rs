@@ -14,7 +14,7 @@ use super::erasure::{
     refuse_open_erasure, rented,
 };
 use super::membership;
-use super::owned_properties::OwnedProperties;
+use super::owned_properties::{OwnedProperties, refuse_named_by_another_captor};
 use super::owner_notices::{self, Notice};
 use super::ownership_requests::{Cancelled, add_history};
 use super::postgres_contact_document_repository::ContactDocumentRow;
@@ -218,6 +218,18 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         refuse_held(&mut tx, scope, &[kept_id, removed_id]).await?;
         ownership_requests::refuse_open(&mut tx, workspace_id, [kept_id, removed_id]).await?;
         refuse_open_erasure(&mut tx, workspace_id, &[kept_id, removed_id], true).await?;
+        if scope.agency_member_id().is_some() {
+            let brought_by: Option<Uuid> = sqlx::query_scalar(
+                "SELECT owner_member_id FROM customers.contacts WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace_id)
+            .bind(kept_id)
+            .fetch_one(&mut *tx)
+            .await?;
+            let (properties, both) = (self.properties.as_ref(), [kept_id, removed_id]);
+            refuse_named_by_another_captor(properties, &mut tx, workspace_id, &both, brought_by)
+                .await?;
+        }
         data_facts::merge(&mut tx, &self.encryption, scope, [before, after, removed]).await?;
         for deal_id in lock_deals(&mut tx, workspace_id, removed_id).await? {
             let Some(deal) =

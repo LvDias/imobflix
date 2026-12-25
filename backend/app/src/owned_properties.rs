@@ -173,6 +173,15 @@ impl OwnedProperties for PropertiesOfCustomers {
         properties::is_named(conn, workspace_id, contact_id).await
     }
 
+    async fn captors(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        contact_ids: &[Uuid],
+    ) -> Result<Vec<Uuid>, UseCaseError> {
+        properties::captors_naming(conn, workspace_id, contact_ids).await
+    }
+
     async fn list(
         &self,
         conn: &mut PgConnection,

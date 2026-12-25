@@ -997,7 +997,7 @@ async fn only_who_manages_and_did_not_bring_the_customer_rents_to_who_asked_to_b
     let holds = async |person: &Person, contact: Uuid| {
         let actor = renting(&pool, workspace_id, person).await;
         let mut tx = app.begin().await.unwrap();
-        customers::hold_for_rental(&mut tx, &actor, &[contact]).await
+        customers::hold_for_rental(&mut tx, &actor, &[contact], &[]).await
     };
     for (person, contact) in [(&bia, of_the_broker), (&caio, of_the_admin)] {
         assert!(holds(person, contact).await.is_ok(), "nobody asked");
@@ -1070,7 +1070,7 @@ async fn a_rental_and_a_request_to_erase_at_the_same_time_are_never_both_saved(p
         let property = property_of(&pool, workspace_id, &[]).await;
         let mut rental = pool.begin().await.unwrap();
         if is_rental_first {
-            let held = customers::hold_for_rental(&mut rental, &actor, &[contact]).await;
+            let held = customers::hold_for_rental(&mut rental, &actor, &[contact], &[]).await;
             assert!(held.is_ok(), "{held:?}");
             rent(&mut *rental, workspace_id, property, contact).await;
             let saves = async {
@@ -1094,7 +1094,7 @@ async fn a_rental_and_a_request_to_erase_at_the_same_time_are_never_both_saved(p
             .unwrap();
         let rents = async {
             wait_for_locks(&pool, 1).await;
-            customers::hold_for_rental(&mut rental, &actor, &[contact]).await
+            customers::hold_for_rental(&mut rental, &actor, &[contact], &[]).await
         };
         let goes_on = async {
             wait_for_locks(&pool, 2).await;

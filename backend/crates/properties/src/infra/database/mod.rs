@@ -1,4 +1,5 @@
 mod deal_copies;
+mod owner_lock;
 pub mod ownership;
 mod photo_row;
 mod postgres_authorization_repository;
@@ -20,12 +21,13 @@ pub use deal_copies::{
     development_copy, hold_development, hold_property, hold_property_owners, linked_floor_plans,
     property_owners,
 };
+pub use owner_lock::{HeldCustomer, OwnerLock};
 pub use postgres_authorization_repository::PostgresAuthorizationRepository;
 pub use postgres_development_repository::{
     PostgresDevelopmentRepository, PostgresFloorPlanRepository, PostgresPriceListRepository,
 };
 pub use postgres_document_repository::PostgresDocumentRepository;
-pub use postgres_owner_repository::{OwnerLock, PostgresOwnerRepository};
+pub use postgres_owner_repository::PostgresOwnerRepository;
 pub use postgres_photo_repository::PostgresPhotoRepository;
 pub use postgres_property_repository::PostgresPropertyRepository;
 pub use postgres_registry_number_repository::PostgresRegistryNumberRepository;

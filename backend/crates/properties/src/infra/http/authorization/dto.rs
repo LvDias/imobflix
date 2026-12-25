@@ -29,7 +29,7 @@ pub struct RegisterPropertyAuthorizationQuery {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "signer_ids: from 1 to 10 owners of the property. One of ends_on and has_no_end has to be chosen. exclusive_until only when is_exclusive. At most one of fee_cents and fee_percentage"
+    description = "signer_ids: from 1 to 10 owners of the property. One of ends_on and has_no_end has to be chosen. exclusive_until only when is_exclusive. At most one of fee_cents and fee_percentage. In an agency, who appears without contact_id is sent back by their reference in the same place, and only where the property already names them."
 )]
 pub struct PropertyAuthorizationTerms {
     purpose: PropertyPurposeDto,

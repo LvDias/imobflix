@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use shared_kernel::{Actor, UseCaseError};
 use uuid::Uuid;
 
-use super::{Member, MemberDirectory, OwnerContact, OwnerDirectory, RevealLimit};
+use super::{Member, MemberDirectory, OwnerContact, OwnerDirectory, RevealLimit, UnseenPerson};
 
 #[derive(Default)]
 pub struct InMemoryMemberDirectory {
@@ -34,6 +34,8 @@ impl MemberDirectory for InMemoryMemberDirectory {
 #[derive(Default)]
 pub struct InMemoryOwnerDirectory {
     contacts: Mutex<Vec<(Uuid, OwnerContact)>>,
+    /// Each one with who brought them.
+    brought: Mutex<Vec<(Uuid, Uuid)>>,
 }
 
 impl InMemoryOwnerDirectory {
@@ -59,6 +61,18 @@ impl InMemoryOwnerDirectory {
             }
         }
         reference
+    }
+
+    pub fn bring(&self, id: Uuid, member_id: Uuid) {
+        self.brought.lock().unwrap().push((id, member_id));
+    }
+
+    pub fn brought_by(&self, id: Uuid) -> Option<Uuid> {
+        let brought = self.brought.lock().unwrap();
+        brought
+            .iter()
+            .find(|(one, _)| *one == id)
+            .map(|(_, member_id)| *member_id)
     }
 
     pub fn remove(&self, id: Uuid) {
@@ -92,6 +106,23 @@ impl OwnerDirectory for InMemoryOwnerDirectory {
             .collect();
         found.sort_by(|one, other| one.name.cmp(&other.name));
         Ok(found)
+    }
+
+    async fn list_unseen(
+        &self,
+        actor: &Actor,
+        property_id: Uuid,
+        ids: &[Uuid],
+    ) -> Result<Vec<UnseenPerson>, UseCaseError> {
+        let found = self.list_of_property(actor, property_id, ids).await?;
+        let unseen = found.into_iter().filter_map(|contact| {
+            Some(UnseenPerson {
+                id: contact.id,
+                reference: contact.reference?,
+                is_shown: true,
+            })
+        });
+        Ok(unseen.collect())
     }
 }
 

@@ -27,6 +27,7 @@ use self::dto::{
 };
 use super::document::dto::PropertyFileLinkResponse;
 use super::document::unreadable_file;
+use super::owner::owner_repository;
 use super::property::dto::PropertyPageQuery;
 use super::property::{desk, page, property_id};
 use crate::application::usecases::authorization::correct::{
@@ -97,6 +98,7 @@ pub fn router(context: &PropertiesContext) -> Router {
             context.write_door(),
             context.owner_lock.clone(),
         )),
+        owner_repository: owner_repository(context),
         owner_directory: context.owners.clone(),
         storage: context.storage.clone(),
     };
@@ -226,10 +228,10 @@ async fn list_property_authorizations(
     responses(
         (status = 201, description = "Saved, with the file when it came. It takes the place of the current one of the same purpose from its start", body = PropertyAuthorizationResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "refused: the property was removed, lost the data of its owner, or already has 100. server_full, with the message to show: the disk is almost full", body = ErrorBody),
-        (status = 422, description = "Field signer_ids (also when the property has no owner), given_to, purpose, exclusive_until, starts_on, ends_on, fee, file or file_name. Nothing was saved", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "refused: the property was removed, lost the data of its owner, or already has 100, or, in an agency, who was sent by a reference cannot enter now. server_full, with the message to show: the disk is almost full", body = ErrorBody),
+        (status = 422, description = "Field signer_ids (also when the property has no owner), given_to, purpose, exclusive_until, starts_on, ends_on, fee, file or file_name. Nothing was saved. In the own property of a broker, also a customer that they did not bring, with the message to show", body = ErrorBody),
         (status = 429, description = "Too many files today or at the same time, with Retry-After", body = ErrorBody),
         (status = 502, description = "Storage unavailable", body = ErrorBody),
     )
@@ -291,10 +293,10 @@ async fn get_property_authorization_situation(
     responses(
         (status = 200, description = "Corrected. The history keeps the names of the fields", body = PropertyAuthorizationResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 409, description = "conflict: changed after the page was read. refused, with the message to show: another one took its place, or the property is closed", body = ErrorBody),
-        (status = 422, description = "The fields of the registration. Who already gave it may stay after leaving the property", body = ErrorBody),
+        (status = 422, description = "The fields of the registration. Who already gave it may stay after leaving the property, and who the person does not see cannot be taken out", body = ErrorBody),
     )
 )]
 async fn correct_property_authorization(

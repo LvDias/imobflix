@@ -21,10 +21,11 @@ use shared_kernel::{Actor, AuditAction, AuditChanges, UseCaseError, clock};
 use time::Date;
 use uuid::Uuid;
 
-use super::property::{MANAGE, PropertyDesk, WRITE};
+use super::property::{MANAGE, PropertyDesk};
 use crate::application::audit::property_event;
+use crate::application::people::PropertyPeople;
 use crate::application::ports::{OwnerContact, OwnerDirectory};
-use crate::application::repositories::traits::{PropertyMove, RentalRepository};
+use crate::application::repositories::traits::{OwnerRepository, PropertyMove, RentalRepository};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Property, Rental, RentalSteps, RentalTerms};
 use crate::enterprise::value_objects::RentalRole;
@@ -42,6 +43,7 @@ pub struct RentalView {
 pub struct RentalDesk {
     pub property_desk: PropertyDesk,
     pub rental_repository: Arc<dyn RentalRepository>,
+    pub owner_repository: Arc<dyn OwnerRepository>,
     pub owner_directory: Arc<dyn OwnerDirectory>,
 }
 
@@ -60,9 +62,7 @@ impl RentalDesk {
             .list_of_property(actor, property_id, &ids)
             .await?;
         let today = clock::business_date(clock::now());
-        let has_open_writes = Scope::from(actor).has_open_writes();
-        let may_change = has_open_writes
-            && actor.require(WRITE).is_ok()
+        let may_change = Scope::from(actor).can_edit(property.record())
             && property.record().anonymized_at.is_none();
         let steps = |rental: &Rental| {
             let steps = rental.steps(today);
@@ -86,7 +86,7 @@ impl RentalDesk {
                 .collect(),
             rental,
             today,
-            can_remove: has_open_writes && actor.require(MANAGE).is_ok(),
+            can_remove: actor.require(MANAGE).is_ok(),
         };
         Ok(rentals.into_iter().map(view).collect())
     }
@@ -106,6 +106,17 @@ impl RentalDesk {
         views.pop().ok_or(UseCaseError::NotFound("property rental"))
     }
 
+    /// `there` are the ones who already are in it.
+    async fn people(
+        &self,
+        actor: &Actor,
+        property_id: Uuid,
+        there: &[Uuid],
+    ) -> Result<PropertyPeople, UseCaseError> {
+        let (repository, directory) = (&*self.owner_repository, &*self.owner_directory);
+        PropertyPeople::read(actor, property_id, repository, directory, there).await
+    }
+
     /// Whoever is not a customer any more is refused in the list where they are.
     async fn check_customers(
         &self,
@@ -119,16 +130,42 @@ impl RentalDesk {
         match parties.find(|(_, id)| added.contains(id) && !is_here(*id)) {
             None => Ok(()),
             Some((role, _)) => {
-                let field = match role {
-                    RentalRole::Landlord => "landlord_ids",
-                    RentalRole::Tenant => "tenant_ids",
-                    RentalRole::Guarantor => "guarantor_ids",
-                };
                 let message = "Este cliente não está mais cadastrado.";
-                Err(UseCaseError::validation(field, message))
+                Err(UseCaseError::validation(list_of(role), message))
             }
         }
     }
+}
+
+/// The field of who is in the rental in this role.
+pub fn list_of(role: RentalRole) -> &'static str {
+    match role {
+        RentalRole::Landlord => "landlord_ids",
+        RentalRole::Tenant => "tenant_ids",
+        RentalRole::Guarantor => "guarantor_ids",
+    }
+}
+
+/// Only an owner enters by reference, and as a landlord. The rest only stays in the role they are in.
+fn with_ids(
+    people: &PropertyPeople,
+    sent: RentalTerms,
+    there: Option<&RentalTerms>,
+) -> Result<RentalTerms, UseCaseError> {
+    let ids = |role: RentalRole, sent: &[Uuid]| {
+        let parties = there.into_iter().flat_map(RentalTerms::parties);
+        let there: Vec<Uuid> = parties
+            .filter(|(theirs, _)| *theirs == role)
+            .map(|(_, id)| id)
+            .collect();
+        people.ids(list_of(role), sent, &there, role == RentalRole::Landlord)
+    };
+    Ok(RentalTerms {
+        landlord_ids: ids(RentalRole::Landlord, &sent.landlord_ids)?,
+        tenant_ids: ids(RentalRole::Tenant, &sent.tenant_ids)?,
+        guarantor_ids: ids(RentalRole::Guarantor, &sent.guarantor_ids)?,
+        ..sent
+    })
 }
 
 fn distinct(mut ids: Vec<Uuid>) -> Vec<Uuid> {

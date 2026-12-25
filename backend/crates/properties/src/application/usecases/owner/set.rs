@@ -3,7 +3,9 @@ use uuid::Uuid;
 
 use super::{OwnerDesk, PropertyOwners, READ_CUSTOMERS};
 use crate::application::audit;
+use crate::application::people::PropertyPeople;
 use crate::application::repositories::traits::OwnersUpdate;
+use crate::application::scope::{Scope, Writer};
 use crate::application::usecases::property::WRITE;
 use crate::enterprise::entities::OwnersChange;
 
@@ -35,14 +37,20 @@ impl SetPropertyOwnersUseCase {
         actor.require(READ_CUSTOMERS)?;
 
         let desk = &self.desk.property_desk;
-        let before = desk.find(actor, request.id).await?.property;
+        let before = desk.find_to_write(actor, request.id).await?.property;
+        if !Scope::from(actor).can_change_owners(before.record()) {
+            return Err(UseCaseError::Forbidden);
+        }
+        let writer = Writer::of(actor, before.record());
         let after = before.touched(request.version)?;
-        let owners = self
-            .desk
-            .owner_repository
+        let (repository, directory) = (&*self.desk.owner_repository, &*self.desk.owner_directory);
+        let owners = repository
             .list_ids(actor.workspace_id(), request.id)
             .await?;
-        let change = OwnersChange::between(&owners, &request.contact_ids)?;
+        let people =
+            PropertyPeople::read(actor, request.id, repository, directory, &owners).await?;
+        let sent = people.ids("contact_ids", &request.contact_ids, &owners, false)?;
+        let change = OwnersChange::between(&owners, &sent)?;
         if !change.is_empty() {
             let ids = |ids: &[Uuid]| ids.iter().map(Uuid::to_string).collect::<Vec<_>>();
             let changes = AuditChanges::new()
@@ -51,14 +59,15 @@ impl SetPropertyOwnersUseCase {
                 .value("removed_contact_ids", ids(&change.removed));
             let audit = audit::property_event(actor, AuditAction::Updated, &after, changes)?;
             let update = OwnersUpdate {
-                actor,
+                writer: &writer,
                 member_id: desk.member_id(actor).await?,
                 before,
                 after,
+                entering: people.entering(change.added.clone()),
                 change,
                 audit,
             };
-            self.desk.owner_repository.save(update).await?;
+            repository.save(update).await?;
         }
         let data = self.desk.owners(actor, request.id).await?;
         Ok(SetPropertyOwnersResponse { data })
