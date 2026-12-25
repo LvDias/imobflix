@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { isValidDate } from "@/components/shared/business-date";
 import { legalVersions, versionText } from "./legal";
@@ -9,6 +10,21 @@ const numbers = legalVersions.map(({ number }) => number);
 it("has the two texts of every version, and no text without a version", () => {
   expect(new Set(numbers).size).toBe(numbers.length);
   expect(Object.keys(legalTexts).sort()).toEqual([...numbers].sort());
+});
+
+// Whoever accepted a version accepted this text: a change, even of a comma, is another version. Add the line of a version in
+// the commit that publishes it, with the value this test shows, and never change it. 0.1 stays out: it is the provisional
+// text, from before the first real customer.
+const published: Record<string, string> = {};
+
+it("never changes a published version", () => {
+  const hashes = legalVersions
+    .filter(({ number }) => number !== "0.1")
+    .map((version) => [
+      version.number,
+      createHash("sha256").update(JSON.stringify([version, legalTexts[version.number]])).digest("hex"),
+    ]);
+  expect(Object.fromEntries(hashes)).toEqual(published);
 });
 
 it("has the versions with a number and a day, the newest first", () => {
