@@ -462,7 +462,9 @@ function Group({
         </h3>
         {!isOpen && <Summary id={id} of={summary} />}
       </div>
-      {isOpen && children}
+      <div data-kept-hidden hidden={!isOpen} className="space-y-4">
+        {children}
+      </div>
     </section>
   );
 }

@@ -66,7 +66,7 @@ export function useFormSteps<Values extends FieldValues, Output>(
 
 export type FormStepsControl = ReturnType<typeof useFormSteps>;
 
-// Every step stays in the document, so going back loses nothing.
+// Every step stays in the document, so going back loses nothing, and the still copy of the page shows all of them.
 export function FormSteps({
   control: { current, headingRef, back },
   steps,
@@ -92,7 +92,6 @@ export function FormSteps({
   useAskBeforeClosing(dirty);
   const isLast = current === steps.length - 1;
   const { title, later } = steps[current];
-  if (footer) return footer;
   return (
     <>
       <div className="space-y-3">
@@ -122,7 +121,7 @@ export function FormSteps({
         </h3>
       </div>
       {steps.map((step, index) => (
-        <div key={index} hidden={index !== current} className="space-y-6">
+        <div key={index} data-kept-hidden hidden={index !== current} className="space-y-6">
           {step.content}
         </div>
       ))}
@@ -132,44 +131,46 @@ export function FormSteps({
         </p>
       )}
       <TermsChanged dirty={dirty} />
-      {/* As in FormSheetFooter: what watches the sheets finds it by these. */}
-      <div
-        data-slot="form-sheet-footer"
-        data-page={page}
-        data-dirty={dirty || undefined}
-        data-pending={pending || undefined}
-        className="sticky -bottom-6 in-data-account-changed:static -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4 large-text:grid-cols-1"
-      >
-        {isLast ? (
-          <SubmitButton pending={pending} pendingLabel={pendingLabel}>
-            {saveLabel}
-          </SubmitButton>
-        ) : (
-          <Button type="submit" className="h-11 w-full" aria-disabled={pending}>
-            Continuar
-          </Button>
-        )}
-        {later && !isLast ? (
-          <Button
-            variant="outline"
-            type="button"
-            className="h-11 w-full"
-            aria-disabled={pending}
-            aria-describedby={`${id}-later`}
-            onClick={() => {
-              if (!pending) onSave();
-            }}
-          >
-            {pending ? pendingLabel : saveLabel}
-          </Button>
-        ) : (
-          <SheetClose asChild>
-            <Button variant="outline" type="button" className="h-11 w-full">
-              Cancelar
+      {/* The buttons, as in FormSheetFooter: what watches the sheets finds them by these. */}
+      {footer || (
+        <div
+          data-slot="form-sheet-footer"
+          data-page={page}
+          data-dirty={dirty || undefined}
+          data-pending={pending || undefined}
+          className="sticky -bottom-6 in-data-account-changed:static -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4 large-text:grid-cols-1"
+        >
+          {isLast ? (
+            <SubmitButton pending={pending} pendingLabel={pendingLabel}>
+              {saveLabel}
+            </SubmitButton>
+          ) : (
+            <Button type="submit" className="h-11 w-full" aria-disabled={pending}>
+              Continuar
             </Button>
-          </SheetClose>
-        )}
-      </div>
+          )}
+          {later && !isLast ? (
+            <Button
+              variant="outline"
+              type="button"
+              className="h-11 w-full"
+              aria-disabled={pending}
+              aria-describedby={`${id}-later`}
+              onClick={() => {
+                if (!pending) onSave();
+              }}
+            >
+              {pending ? pendingLabel : saveLabel}
+            </Button>
+          ) : (
+            <SheetClose asChild>
+              <Button variant="outline" type="button" className="h-11 w-full">
+                Cancelar
+              </Button>
+            </SheetClose>
+          )}
+        </div>
+      )}
     </>
   );
 }
