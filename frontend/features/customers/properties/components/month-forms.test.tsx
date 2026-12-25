@@ -93,8 +93,8 @@ describe("recording", () => {
 
   it("asks for whom when there are several landlords", async () => {
     const landlords = [
-      { id: "bia", name: "Bia Inventada", transferred: 100_000 },
-      { id: "caio", name: "Caio Exemplo", transferred: 0 },
+      { id: "bia", name: "Bia Inventada", transferred: 100_000, isLandlord: true },
+      { id: "caio", name: "Caio Exemplo", transferred: 0, isLandlord: true },
     ];
     record("transfer", paid({ landlords }));
     expect(screen.getByRole("radio", { name: /^Bia Inventada/ })).toHaveAccessibleDescription(
@@ -105,6 +105,27 @@ describe("recording", () => {
     await userEvent.click(screen.getByRole("radio", { name: "Caio Exemplo" }));
     await press("Salvar repasse");
     await waitFor(() => expect(save.mock.lastCall?.[0]).toMatchObject({ landlord: "caio", amount: 225_000 }));
+  });
+
+  it("offers nothing to who left the rental, and chooses the only landlord that stayed", async () => {
+    const landlords = [
+      { id: "bia", name: "Bia Inventada", transferred: 100_000, isLandlord: false },
+      { id: "caio", name: "Caio Exemplo", transferred: 0, isLandlord: true },
+    ];
+    record("transfer", paid({ landlords }));
+    expect(screen.getByRole("radio")).toBeChecked();
+    expect(screen.getByRole("radio")).toHaveAccessibleName("Caio Exemplo");
+  });
+
+  it("leaves only the way out once somebody of the rental was anonymized", async () => {
+    const message = "Os dados de uma pessoa desta locação foram apagados.";
+    const detail = { code: "refused", field: null, message, reason: "person_erased" };
+    save.mockRejectedValueOnce(new ApiError(new Response(null, { status: 409 }), { error: detail }));
+    record("receipt", january());
+    await press("Salvar recebimento");
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Salvar recebimento" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button").some(({ textContent }) => textContent === "Fechar")).toBe(true);
   });
 
   it("fills what fits of the brokerage, and keeps what the person typed", async () => {
@@ -203,6 +224,13 @@ it("asks to confirm a month below what was paid", async () => {
   );
 });
 
+it("says the fee that the contract gives over the amounts of now", () => {
+  show(<MonthAmountsForm {...shared} start={paid({ contractFee: 24_000 })} readAgain={readAgain} save={save} />);
+  expect(screen.getByLabelText("Taxa de administração")).toHaveAccessibleDescription(
+    "Não muda sozinha quando você muda o aluguel. Pelo contrato, com os valores que o mês tem agora, seria R$ 240,00.",
+  );
+});
+
 it("does not undo the fee that somebody else changed", async () => {
   save.mockRejectedValueOnce(conflict());
   readAgain.mockResolvedValueOnce(paid({ amounts: { ...paid().amounts, fee: 20_000 } }));
@@ -220,6 +248,7 @@ describe("turning the control on", () => {
     isOn: false,
     way: "account",
     startsIn: "2025-06",
+    endsIn: "2028-02",
     firstMonth: "2027-02",
     charges: null,
     condominium: null,

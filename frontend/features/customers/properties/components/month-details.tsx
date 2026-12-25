@@ -4,6 +4,7 @@ import { useId, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { formatDateTime } from "@/components/shared/date-time";
 import { focusOnMount } from "@/components/shared/failure-text";
+import { focusNext } from "@/components/shared/focus-next";
 import { shownElement } from "@/components/shared/shown-element";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Value, Values } from "@/components/shared/values";
@@ -38,7 +39,7 @@ import {
 } from "./month-texts";
 
 type Heading = React.RefObject<HTMLElement | null>;
-type SheetAction = Exclude<MonthAction, "dismissal" | "undoDismissal">;
+export type SheetAction = Exclude<MonthAction, "dismissal" | "undoDismissal" | "useContract" | "removeRecord">;
 
 export type MonthWrites = {
   useContract: (month: MonthDetail) => Promise<unknown>;
@@ -47,8 +48,9 @@ export type MonthWrites = {
   remove: (month: MonthDetail, record: MonthRecord) => Promise<unknown>;
 };
 
-const rowId = (month: string) => `mes-${month}`;
-export const monthRow = (month: string) => shownElement(`#${rowId(month)}`);
+type Row = Pick<MonthSummary, "month" | "rentalId">;
+const rowId = ({ month, rentalId }: Row) => `mes-${rentalId}-${month}`;
+export const monthRow = (row: Row) => shownElement(`#${rowId(row)}`);
 
 // The content of the open month comes after its button, in a region named by it.
 export function MonthRow({
@@ -64,10 +66,10 @@ export function MonthRow({
 }) {
   const id = useId();
   return (
-    <li className="py-1">
+    <li tabIndex={-1} className="py-1">
       <button
         type="button"
-        id={rowId(month.month)}
+        id={rowId(month)}
         aria-expanded={isOpen}
         aria-controls={isOpen ? id : undefined}
         onClick={onToggle}
@@ -112,7 +114,8 @@ const sheetLabels: Record<Exclude<SheetAction, "receipt">, string> = {
   amounts: "Mudar valores do mês",
 };
 
-const order: MonthAction[] = ["receipt", "transfer", "fee", "return", "deduction", "amounts", "dismissal", "undoDismissal"];
+// The others are said beside what they change.
+const order: Exclude<MonthAction, "useContract" | "removeRecord">[] = ["receipt", "transfer", "fee", "return", "deduction", "amounts", "dismissal", "undoDismissal"];
 
 // The next thing to do, and none when all is done.
 function nextAction({ actions, feeToReceive, missing, toTransfer }: MonthDetail) {
@@ -143,7 +146,7 @@ export function MonthDetails({
     .filter((action) => month.actions.includes(action))
     .sort((a, b) => Number(b === next) - Number(a === next) || Number(a === last) - Number(b === last));
   const count = last && actions.includes("receipt") ? Math.min(maxButtons, actions.length - 1) : maxButtons;
-  const draw = (action: MonthAction) => (
+  const draw = (action: (typeof order)[number]) => (
     <ActionButton
       key={action}
       action={action}
@@ -191,7 +194,7 @@ function ActionButton({
   isNext,
   onOpen,
 }: {
-  action: MonthAction;
+  action: (typeof order)[number];
   month: MonthDetail;
   writes: MonthWrites;
   headingRef: Heading;
@@ -212,7 +215,7 @@ function ActionButton({
         destructive={false}
         write={() => writes.dismiss(month)}
         notice="Mês dispensado."
-        landing={() => monthRow(month.month)}
+        landing={() => monthRow(month)}
         headingRef={headingRef}
       />
     );
@@ -222,9 +225,9 @@ function ActionButton({
       <WriteButton
         isPending={isPending}
         onClick={async ({ currentTarget }) => {
-          const wasSaved = await run(() => writes.undoDismissal(month), "O mês voltou a valer.");
-          const { activeElement } = document;
-          if (wasSaved && (activeElement === document.body || activeElement === currentTarget)) monthRow(month.month)?.focus();
+          if (await run(() => writes.undoDismissal(month), "O mês voltou a valer.")) {
+            focusNext(currentTarget, monthRow(month));
+          }
         }}
       >
         {isPending ? "Salvando…" : "Desfazer dispensa"} <span className="sr-only">de {name}</span>
@@ -260,7 +263,7 @@ function ContractChanged({ month, writes, headingRef }: { month: MonthDetail; wr
         {texts.map((text) => (
           <p key={text}>{text}</p>
         ))}
-        {month.actions.includes("amounts") && (
+        {month.actions.includes("useContract") && (
           <ConfirmedWrite
             label="Usar este valor"
             about={`em ${monthText(month.month)}`}
@@ -271,7 +274,7 @@ function ContractChanged({ month, writes, headingRef }: { month: MonthDetail; wr
             destructive={false}
             write={() => writes.useContract(month)}
             notice="Valor do mês alterado."
-            landing={() => monthRow(month.month)}
+            landing={() => monthRow(month)}
             headingRef={headingRef}
           />
         )}
@@ -323,7 +326,22 @@ function MonthAmountsList({ month }: { month: MonthDetail }) {
         ] satisfies [string, React.ReactNode][])
       : ([
           ["Descontos do repasse", some(month.deducted)],
-          ["Repassado", some(month.transferred)],
+          [
+            "Repassado",
+            month.transferred > 0 && (
+              <>
+                {reais(month.transferred)}
+                {month.landlords.map(
+                  ({ id, isLandlord, name, transferred }) =>
+                    !isLandlord && (
+                      <span key={id} className="block text-muted-foreground">
+                        {reais(transferred)} para {name}, que saiu da locação
+                      </span>
+                    ),
+                )}
+              </>
+            ),
+          ],
           [
             "A repassar",
             month.toTransfer > 0 && (
@@ -357,21 +375,21 @@ function MonthAmountsList({ month }: { month: MonthDetail }) {
 export function MonthChanges({
   month,
   changes,
-  canRemove,
   writes,
   headingRef,
+  listRef,
 }: {
   month: MonthDetail;
   changes: MonthChange[];
-  canRemove: boolean;
   writes: MonthWrites;
   headingRef: Heading;
+  listRef?: React.Ref<HTMLOListElement>;
 }) {
   if (changes.length === 0) return null;
   return (
     <div className="space-y-2">
-      <h4 className="text-sm font-semibold">Registros do mês</h4>
-      <ol className="divide-y">
+      <h5 className="text-sm font-semibold">Registros do mês</h5>
+      <ol ref={listRef} className="divide-y">
         {changes.map((change) => (
           <li key={change.id} tabIndex={-1} className="space-y-1 py-3 text-sm wrap-anywhere tabular-nums first:pt-0 last:pb-0">
             <p>
@@ -387,7 +405,7 @@ export function MonthChanges({
               por {change.author ?? "autor não disponível"},{" "}
               <time dateTime={change.at}>{formatDateTime(change.at)}</time>
             </p>
-            {canRemove && isRecord(change) && !change.isRemoved && (
+            {month.actions.includes("removeRecord") && isRecord(change) && !change.isRemoved && (
               <RemoveRecord month={month} record={change} writes={writes} headingRef={headingRef} />
             )}
           </li>

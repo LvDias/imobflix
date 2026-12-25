@@ -103,6 +103,7 @@ describe("switcher", () => {
       workspaces,
       agency_creation_enabled,
       properties_enabled: false,
+      rental_months_enabled: false,
     };
     expect(newAccountsFor(person)).toEqual(kinds);
   });

@@ -20,7 +20,7 @@ No name of a person outside the property page and its sheets: never in "Aluguéi
 
 In "Locação", after the contract and before "Arquivos", only in one managed by the broker, not temporada, that has no control yet:
 
-- `h3` "Meses". "Acompanhe o que foi recebido, o que está atrasado e o que falta repassar." + "Controlar o mês a mês" (`outline`, with both).
+- `h4` "Meses", under the `h3` of the rental. "Acompanhe o que foi recebido, o que está atrasado e o que falta repassar." + "Controlar o mês a mês" (`outline`, with both).
 - Without `property:write`: "O controle mês a mês não está ligado."
 - Also in an ended rental, to record its last months.
 
@@ -31,11 +31,11 @@ In "Locação", after the contract and before "Arquivos", only in one managed by
 3. Only for each amount that the contract has: "Quem paga o condomínio?" and "Quem paga o IPTU?", radios, nothing chosen: "O inquilino paga direto", with "Fica fora do valor do mês."; "Vem com o aluguel", with "Soma ao que o inquilino paga para você." or, in the second way, "Soma ao que o inquilino paga ao proprietário.".
 4. Only when the money goes through the account: "O aluguel que passa pela sua conta não é receita sua. No Financeiro, lance só a sua taxa."
 
-- "Começar controle" / "Salvando…". Toast "Controle mês a mês ligado." Focus on the `h3` "Meses".
+- "Começar controle" / "Salvando…". Toast "Controle mês a mês ligado." Focus on the title "Meses".
 - Required: "Informe o mês.", "Escolha qual mês o vencimento cobra.", "Escolha quem paga o condomínio.", "Escolha quem paga o IPTU." A month before the start or after the end: the message of the API, in the field.
 - Turned on in another tab (409): the shared pattern, and the sheet closes to the months that exist.
 
-**"Ajustar controle"** (`ghost`, with both, beside the `h3`): the same sheet, filled, "Salvar". Toast "Controle ajustado." Under the title: "Vale para os meses sem registro. Os que já têm registro não mudam." While any record is there, not removed, 2 is only text, "O vencimento cobra o mês que terminou. Para mudar, remova antes os registros dos meses.", and a first month that would hide a record is refused in the field, with the message of the API. There is no button to turn it off: "Você administra este aluguel?" at no stops it.
+**"Ajustar controle"** (`ghost`, with both, beside the title): the same sheet, filled, "Salvar". Toast "Controle ajustado." Under the title: "Vale para os meses sem registro. Os que já têm registro não mudam." While any record is there, not removed, 2 is only text, "O vencimento cobra o mês que terminou. Para mudar, remova antes os registros dos meses.", and a first month that would hide a record is refused in the field, with the message of the API. There is no button to turn it off: "Você administra este aluguel?" at no stops it.
 
 ## 2. "Meses", in the rental
 
@@ -60,7 +60,7 @@ Late and to pass on at once: both, late first. In a due date on a weekend: "venc
 
 - "Aluguel", and in a partial month, under it, "16 de 31 dias de R$ 2.500,00"; in the month of an adjustment, one line for each part, as the API sends them. "Condomínio", "IPTU"; "Valor do mês"; "Vencimento".
 - "Recebido", or in the second way "Pago ao proprietário"; "Falta receber" / "Falta pagar"; "Multa e juros".
-- First way: "Taxa de administração", with "Já descontada: R$ 150,00" while the month is not paid whole; "Descontos do repasse"; "Repassado"; "A repassar", with "até 15/02/2027".
+- First way: "Taxa de administração", with "Já descontada: R$ 150,00" while the month is not paid whole; "Descontos do repasse"; "Repassado", with "R$ 1.000,00 para {nome}, que saiu da locação" † for each one who left; "A repassar", with "até 15/02/2027".
 - Second way: "Taxa de administração", "Taxa recebida", "Taxa a receber". Nothing about transfer or deduction. While late: "Confirme com o proprietário se o aluguel foi pago."
 - "Pago a mais", which is only what was not returned yet, and "Devolvido ao inquilino". "Recebido" is all that the tenant paid; "Falta receber" already counts what went back, as the API sends it.
 
@@ -106,7 +106,7 @@ Five `FormSheet`s with one shape: the title, a line with the code of the propert
 
 - **Under every amount:** "Registre só o que já aconteceu. O sistema não movimenta dinheiro."
 - **"Multa e juros":** "Não entra no valor do mês. Vai para o proprietário e não tem taxa sua." No suggested number. In the second way, only "Não entra no valor do mês." In a month already paid, it is the only amount, required, without "(opcional)": "O aluguel deste mês está pago. Registre só a multa e os juros." Empty or zero: "Informe a multa e os juros." While something is missing, "Valor" may be zero when there are late charges.
-- **"Para quem":** radios with the landlords, already chosen when there is only one. With several, under each one "Já recebeu R$ 1.000,00 neste mês", and "O sistema não calcula a parte de cada um."
+- **"Para quem":** radios with the landlords of today, never who left the rental, already chosen when there is only one. With several, under each one "Já recebeu R$ 1.000,00 neste mês", and "O sistema não calcula a parte de cada um."
 - **"Motivo do desconto",** select, nothing chosen: "Condomínio", "IPTU", "Conserto", "Corretagem da locação", "Outro". With the brokerage, the amount is filled with what fits: "Faltam R$ 2.500,00 da comissão. Neste mês cabem R$ 2.250,00.", and the amounts are of the API. No free text: "Outro" has no field.
 - **"Tipo"** of the fee: "Administração", already chosen, or "Corretagem da locação", only when the contract has it and something is missing. It starts in the brokerage when there is no fee to receive. The amount and what is missing follow the choice, "Faltam R$ 2.500,00 da comissão", until the person types one. The brokerage never lowers "Taxa a receber".
 
@@ -133,7 +133,7 @@ Repeating after a lost answer sends the same action, so nothing is recorded twic
 
 ## 4. Changing or dismissing a month
 
-**"Mudar valores do mês",** `FormSheet`, filled: "Aluguel deste mês", "Condomínio" and "IPTU" when they come with the rent, "Taxa de administração", in reais. "Muda só janeiro de 2027. O contrato continua igual." "Use para um desconto combinado, um conserto pago pelo inquilino ou para dar o resto por perdoado." "Salvar valores". Under the fee: "Não muda sozinha quando você muda o aluguel." † Toast "Valores do mês alterados."
+**"Mudar valores do mês",** `FormSheet`, filled: "Aluguel deste mês", "Condomínio" and "IPTU" when they come with the rent, "Taxa de administração", in reais. "Muda só janeiro de 2027. O contrato continua igual." "Use para um desconto combinado, um conserto pago pelo inquilino ou para dar o resto por perdoado." "Salvar valores". Under the fee: "Não muda sozinha quando você muda o aluguel." † and, when the contract gives another one over the amounts already saved, "Pelo contrato, com os valores que o mês tem agora, seria R$ 240,00." † Toast "Valores do mês alterados."
 
 - Zero rent: "Para não cobrar nada, use Dispensar o mês." Fee above the rent: "A taxa não pode passar do aluguel do mês."
 - Below what was already received, under the field, after the API answers: "R$ 100,00 vão ficar como pago a mais." with the tick "Confirmo o novo valor" and, beside it, "O novo valor é menor do que já foi pago. A diferença fica como pago a mais."
@@ -158,7 +158,7 @@ Third link at the top of Imóveis, after "Empreendimentos", only for who may rea
 
   "De proprietários com você" leaves when no rental goes through the account.
 - **Filters,** `RadioGroup` as in the lists: "Todos", at first; "Em atraso (2)"; "A repassar (3)". The last two are of every month, not only of the chosen one, and say so: "De todos os meses". `?mostrar=atraso`, `?mostrar=repassar`.
-- **Row:** title of the property, code, "Janeiro de 2027", badge, amount and the second line of section 2. The whole row is one link, to that month open in the property (`/imoveis/{id}?mes=2027-01#meses`), with the focus on its row. Recording is done there. Late ones first, then by due date. 20 per page, `Pagination`.
+- **Row:** title of the property, code, "Janeiro de 2027", badge, amount and the second line of section 2. The whole row is one link, to that month open in the property (`/imoveis/{id}?locacao={rental}&mes=2027-01`, because two rentals of one property may have the same month), with the focus on its row. Recording is done there. Late ones first, then by due date. 20 per page, `Pagination`.
 
 | Case | Text |
 |---|---|

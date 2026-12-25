@@ -7,12 +7,19 @@ import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormSheet, FormSheetFooter, useLateFailure, useLeavingSheet } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { Button } from "@/components/ui/button";
+import { SheetClose } from "@/components/ui/sheet";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
+import { ApiError } from "@/lib/api/client";
 
 type Landing = Parameters<SheetControl["landOn"]>[0];
 
 // Thrown by `reload` when what the sheet changes no longer exists: there is nothing newer to show, only the reason.
 export class Gone extends Error {}
+
+// Somebody of the rental was anonymized: nothing more is saved in it.
+const isErased = (error: Error | undefined) =>
+  error instanceof ApiError && error.detail !== undefined && "reason" in error.detail && error.detail.reason === "person_erased";
 
 export type PropertyFormProps<Data> = {
   start: Data;
@@ -172,9 +179,17 @@ export function PropertyForm<Input extends FieldValues, Output>({
       )}
       {explained}
       {children}
-      <FormSheetFooter dirty={isDirty} pending={isSubmitting} pendingLabel={pendingLabel}>
-        {submitLabel}
-      </FormSheetFooter>
+      {isErased(failure) ? (
+        <SheetClose asChild>
+          <Button variant="outline" type="button" className="h-11 w-full">
+            Fechar
+          </Button>
+        </SheetClose>
+      ) : (
+        <FormSheetFooter dirty={isDirty} pending={isSubmitting} pendingLabel={pendingLabel}>
+          {submitLabel}
+        </FormSheetFooter>
+      )}
     </form>
   );
 }

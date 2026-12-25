@@ -22,7 +22,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-const open = (month: MonthDetail, changes: MonthChange[] = [], canRemove = true) =>
+const open = (month: MonthDetail, changes: MonthChange[] = []) =>
   renderSignedIn(
     <>
       <h3 ref={headingRef} tabIndex={-1}>
@@ -31,7 +31,7 @@ const open = (month: MonthDetail, changes: MonthChange[] = [], canRemove = true)
       <ul>
         <MonthRow month={month} isOpen onToggle={() => {}}>
           <MonthDetails month={month} writes={writes} headingRef={headingRef} onOpen={onOpen} />
-          <MonthChanges month={month} changes={changes} canRemove={canRemove} writes={writes} headingRef={headingRef} />
+          <MonthChanges month={month} changes={changes} writes={writes} headingRef={headingRef} />
         </MonthRow>
       </ul>
       <Toaster />
@@ -87,6 +87,15 @@ it("says the amounts of each way", () => {
   open(january({ way: "direct", situation: "late", daysLate: 2 }));
   expect(value("Falta pagar")).toBe("R$ 2.500,00");
   expect(screen.getByText("Confirme com o proprietário se o aluguel foi pago.")).toBeInTheDocument();
+});
+
+it("says what somebody who left the rental received", () => {
+  const landlords = [
+    { id: "bia", name: "Bia Inventada", transferred: 50_000, isLandlord: true },
+    { id: "caio", name: "Caio Exemplo", transferred: 100_000, isLandlord: false },
+  ];
+  open(paid({ transferred: 150_000, toTransfer: 75_000, landlords }));
+  expect(value("Repassado")).toBe("R$ 1.500,00R$ 1.000,00 para Caio Exemplo, que saiu da locação");
 });
 
 it("uses the fee of the contract when only the fee changed", async () => {

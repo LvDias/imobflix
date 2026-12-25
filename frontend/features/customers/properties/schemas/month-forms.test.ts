@@ -89,6 +89,7 @@ describe("turning the control on", () => {
     isOn: false,
     way: "account",
     startsIn: "2026-01",
+    endsIn: "2028-02",
     firstMonth: "2027-02",
     charges: null,
     condominium: null,

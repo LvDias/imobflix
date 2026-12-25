@@ -1,5 +1,5 @@
-// What the screens of the month show. The names are of the screen, in camelCase on purpose: none is a field of the API.
-// When its types exist, one function reads the answer into these, and nothing else changes. Amounts are in cents.
+// What the screens of the month show, in their own names. `api/month-answers.ts` reads the answers of the API into these.
+// Amounts are in cents.
 
 // "account": the money goes through the account of the broker. "direct": the tenant pays the owner.
 export type MoneyWay = "account" | "direct";
@@ -13,6 +13,8 @@ export type MonthAmounts = {
 };
 
 export type MonthSummary = {
+  // Two rentals of one property may have the same month.
+  rentalId: string;
   // "2027-01"
   month: string;
   situation: "due" | "late" | "paid" | "dismissed";
@@ -36,11 +38,18 @@ export type MonthAction =
   | "fee"
   | "amounts"
   | "dismissal"
-  | "undoDismissal";
+  | "undoDismissal"
+  | "useContract"
+  | "removeRecord";
 
 export type MonthDetail = MonthSummary & {
+  // What the API compares with the ones of the moment before it saves.
+  version: number;
+  rentalVersion: number;
   amounts: MonthAmounts;
   // Only in a month that is not whole, or that has an adjustment.
+  // What the contract gives over the amounts that the month has now.
+  contractFee: number;
   parts: { days: number; daysOfMonth: number; rent: number }[];
   received: number;
   lateCharges: number;
@@ -51,7 +60,8 @@ export type MonthDetail = MonthSummary & {
   transferred: number;
   // Only when the contract changed after something was recorded.
   byContract: (MonthAmounts & { total: number }) | null;
-  landlords: { id: string; name: string; transferred: number }[];
+  // One who left the rental stays while there is something passed on to them.
+  landlords: { id: string; name: string; transferred: number; isLandlord: boolean }[];
   // Of the whole rental, and what fits in this month.
   brokerage: { missing: number; fits: number } | null;
   // What the API lets this person do now.
@@ -88,8 +98,9 @@ export type ControlChoices = {
 export type ControlStart = ControlChoices & {
   isOn: boolean;
   way: MoneyWay;
-  // The first month that may be chosen.
+  // The first and the last month that may be chosen.
   startsIn: string;
+  endsIn: string;
   hasCondominium: boolean;
   hasPropertyTax: boolean;
   // While any record is there, the month that the due date charges is only text.

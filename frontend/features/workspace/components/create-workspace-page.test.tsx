@@ -321,6 +321,7 @@ describe("another account", () => {
       phone: "+5511912345678",
       agency_creation_enabled: true,
       properties_enabled: false,
+      rental_months_enabled: false,
       workspace: { id: own.id, role: "owner", permissions: [] },
       workspaces: [own],
     };

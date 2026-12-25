@@ -65,7 +65,7 @@ it("filters by what is late or to transfer, of every month", async () => {
 it("opens the month in the property", () => {
   renderSignedIn(<MonthRentalList rentals={[rental()]} />);
   const link = screen.getByRole("link");
-  expect(link).toHaveAttribute("href", "/imoveis/IM-0042?mes=2027-01#meses");
+  expect(link).toHaveAttribute("href", "/imoveis/IM-0042?locacao=locacao&mes=2027-01");
   expect(link).toHaveTextContent("Há 12 dias. Faltam R$ 2.500,00");
 });
 

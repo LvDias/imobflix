@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { businessDate } from "@/components/shared/business-date";
 import { formatDateTime } from "@/components/shared/date-time";
@@ -15,6 +16,7 @@ import { useCanSeeDocuments } from "@/features/customers/shared/components/ident
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { usePropertyOwners } from "../api/use-property";
+import { useHasRentalMonths } from "../api/use-rental-months";
 import {
   useRentalChanges,
   useRentals,
@@ -25,6 +27,7 @@ import {
 import { RegisterRental, useCanChangeRentals } from "./register-rental";
 import { EndedRental, GoOnWithoutEnd, RemoveRental, UndoAdjustment } from "./rental-actions";
 import { RentalFiles } from "./rental-files";
+import { RentalMonths } from "./rental-months";
 import { useRentalSheets, type RentalSheet } from "./rental-sheets";
 import { changeText, feeText, guaranteeTexts, kindTexts, monthly, receiverTexts, situationText, states } from "./rental-texts";
 
@@ -60,7 +63,10 @@ function Rentals({ property, headingRef }: { property: RentalProperty; headingRe
   const canChange = useCanChangeRentals();
   const { open, sheets } = useRentalSheets(property, headingRef);
   const listRef = useRef<HTMLUListElement>(null);
-  const [showsEarlier, setShowsEarlier] = useState(false);
+  const [choice, setChoice] = useState<boolean>();
+  // From "Aluguéis do mês" and from Início. Null out of the router.
+  const address = useSearchParams() as URLSearchParams | null;
+  const wantedRental = address?.get("locacao");
 
   return (
     <>
@@ -68,12 +74,14 @@ function Rentals({ property, headingRef }: { property: RentalProperty; headingRe
         {({ rows, total }) => {
           const current = rows.filter(({ state }) => state !== "ended");
           const earlier = rows.filter(({ state }) => state === "ended");
+          const showsEarlier = choice ?? earlier.some(({ id }) => id === wantedRental);
           const undoable = canChange && earlier.find(({ can_undo_ending }) => can_undo_ending);
           const draw = (rental: Rental) => (
             <RentalItem
               key={rental.id}
               rental={rental}
-              propertyId={property.id}
+              property={property}
+              wantedMonth={rental.id === wantedRental ? (address?.get("mes") ?? undefined) : undefined}
               canChange={canChange}
               canCorrect={Boolean(owners.data)}
               headingRef={headingRef}
@@ -102,7 +110,7 @@ function Rentals({ property, headingRef }: { property: RentalProperty; headingRe
                     variant="outline"
                     className="h-11 w-fit md:h-9"
                     aria-expanded={showsEarlier}
-                    onClick={() => setShowsEarlier(!showsEarlier)}
+                    onClick={() => setChoice(!showsEarlier)}
                   >
                     Locações anteriores ({total - current.length})
                   </Button>
@@ -165,14 +173,17 @@ function People({ people }: { people: Rental["tenants"] }) {
 
 function RentalItem({
   rental,
-  propertyId,
+  property,
+  wantedMonth,
   canChange,
   canCorrect,
   headingRef,
   onOpen,
 }: {
   rental: Rental;
-  propertyId: string;
+  property: RentalProperty;
+  // The one of the address, to be opened.
+  wantedMonth: string | undefined;
   canChange: boolean;
   // The sheet needs the owners.
   canCorrect: boolean;
@@ -184,6 +195,8 @@ function RentalItem({
   const [showsFiles, setShowsFiles] = useState(rental.state !== "ended");
   // Once open it stays, only hidden: closing it does not lose a file on its way.
   const [hasFiles, setHasFiles] = useState(showsFiles);
+  const propertyId = property.id;
+  const hasMonths = useHasRentalMonths();
   const about = `da locação de ${formatDay(starts_on)}`;
   const nextRent = last_adjustment && last_adjustment.starts_on > businessDate() ? last_adjustment : undefined;
   // Empty when everybody in it had the data erased.
@@ -324,6 +337,7 @@ function RentalItem({
         </Button>
         <RemoveRental propertyId={propertyId} rental={rental} about={about} headingRef={headingRef} />
       </div>
+      {hasMonths && <RentalMonths property={property} rental={rental} canChange={canChange} wanted={wantedMonth} />}
       {hasFiles && <RentalFiles propertyId={propertyId} rentalId={rental.id} hidden={!showsFiles} />}
       {showsChanges && (
         <Changes propertyId={propertyId} rental={rental} canChange={canChange} headingRef={headingRef} />

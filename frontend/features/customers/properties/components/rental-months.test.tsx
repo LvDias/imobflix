@@ -1,0 +1,316 @@
+import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { useSearchParams } from "next/navigation";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
+import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import type { components } from "@/lib/api/schema";
+import { server } from "@/test/server";
+import type { MonthControl } from "../api/month-answers";
+import type { Rental, RentalProperty } from "../api/use-rentals";
+import { RentalSection } from "./rental-section";
+
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useSearchParams: vi.fn(() => new URLSearchParams()),
+}));
+
+type Schemas = components["schemas"];
+type Detail = Schemas["PropertyRentalMonthDetailDto"];
+
+const everything = ["customer:read", "customer:write", "customer:document", "property:read", "property:write"];
+const rentals = "*/api/properties/imovel/rentals";
+const months = `${rentals}/locacao/months`;
+const property: RentalProperty = {
+  id: "imovel",
+  code: "IM-0042",
+  version: 1,
+  purpose: "rent",
+  status: "rented",
+  rent_cents: 250_000,
+};
+const rental: Rental = {
+  id: "locacao",
+  version: 3,
+  state: "in_force",
+  kind: "residential",
+  landlords: [{ contact_id: "bia", name: "Bia Inventada", is_removed: false }],
+  tenants: [],
+  guarantors: [],
+  removed_parties: 0,
+  starts_on: "2026-01-01",
+  term_started_on: "2026-01-01",
+  ends_on: null,
+  rent_cents: 250_000,
+  condominium_fee_cents: null,
+  property_tax_cents: null,
+  due_day: 10,
+  guarantee: null,
+  guarantee_ends_on: null,
+  adjustment_index: null,
+  next_adjustment_on: null,
+  last_adjustment: null,
+  management: {
+    terms: { rent_receiver: "broker", fee_cents: null, fee_percentage: "10", fee_base: "rent", transfer_day: 15 },
+    monthly_fee_cents: 25_000,
+    rent_minus_fee_cents: 225_000,
+  },
+  brokerage_cents: null,
+  ending: null,
+  notices: [],
+  can_correct: true,
+  can_adjust: true,
+  can_undo_adjustment: false,
+  can_renew: false,
+  can_go_on_without_end: false,
+  can_end: true,
+  can_undo_ending: false,
+  can_remove: true,
+  created_at: "2026-01-01T12:00:00Z",
+};
+const on: MonthControl = {
+  rental_version: 3,
+  is_on: true,
+  is_managed: true,
+  has_removed_party: false,
+  can_change: true,
+  rent_receiver: "broker",
+  first_month: "2026-01",
+  earliest_month: "2026-01",
+  latest_month: "2028-02",
+  charged_month: "previous",
+  is_charged_month_fixed: false,
+  has_condominium_fee: false,
+  condominium_fee: null,
+  has_property_tax: false,
+  property_tax: null,
+  brokerage_missing_cents: null,
+};
+const monthOf = (month: string): Detail => ({
+  month,
+  version: 0,
+  rental_version: 3,
+  situation: "due",
+  rent_receiver: "broker",
+  total_cents: 250_000,
+  due_on: "2027-02-10",
+  days_late: 0,
+  missing_cents: 250_000,
+  excess_cents: 0,
+  to_transfer_cents: 0,
+  transfer_on: null,
+  advanced_cents: 0,
+  fee_to_receive_cents: 0,
+  amounts: { rent_cents: 250_000, condominium_fee_cents: null, property_tax_cents: null, fee_cents: 25_000 },
+  contract_fee_cents: 25_000,
+  parts: [],
+  received_cents: 0,
+  late_charges_cents: 0,
+  returned_cents: 0,
+  earned_fee_cents: 0,
+  received_fee_cents: 0,
+  deducted_cents: 0,
+  transferred_cents: 0,
+  by_contract: null,
+  landlords: [{ contact_id: "bia", name: "Bia Inventada", transferred_cents: 0 }],
+  brokerage: null,
+  actions: ["receipt", "transfer", "dismiss"],
+});
+// Newest first, from January of 2027.
+const names = Array.from({ length: 14 }, (_, back) => new Date(Date.UTC(2027, -back, 1)).toISOString().slice(0, 7));
+
+let control: MonthControl;
+let list: string[];
+let detail: Detail;
+let reads: string[];
+let sent: { path: string; body: unknown }[];
+let answerToWrite: () => Response;
+
+beforeEach(() => {
+  control = on;
+  list = names;
+  detail = monthOf("2027-01");
+  reads = [];
+  sent = [];
+  answerToWrite = () => HttpResponse.json({ data: detail });
+  vi.mocked(useSearchParams).mockReturnValue(new URLSearchParams() as ReturnType<typeof useSearchParams>);
+  const page = (data: unknown[]) => HttpResponse.json({ data, meta: { page: 1, per_page: 20, total: data.length } });
+  const write = async ({ request }: { request: Request }) => {
+    sent.push({ path: new URL(request.url).pathname.split("locacao/")[1] ?? "", body: await request.json() });
+    return answerToWrite();
+  };
+  server.use(
+    http.get("*/api/properties/imovel/*", ({ request }) => void reads.push(new URL(request.url).pathname.split("imovel/")[1]!)),
+    http.get("*/api/properties/imovel/owners", () => HttpResponse.json({ data: { property_version: 1, owners: [] } })),
+    http.get(rentals, () =>
+      HttpResponse.json({ data: [rental], meta: { page: 1, per_page: 20, total: 1 }, can_register: false }),
+    ),
+    http.get(`${rentals}/locacao/files`, () => HttpResponse.json({ data: [], can_send: true, can_remove: true })),
+    http.get(`${rentals}/locacao/month-control`, () => HttpResponse.json({ data: control })),
+    http.put(`${rentals}/locacao/month-control`, write),
+    http.get(months, ({ request }) => {
+      const number = Number(new URL(request.url).searchParams.get("page"));
+      const data = list.slice((number - 1) * 12, number * 12).map(monthOf);
+      return HttpResponse.json({ data, meta: { page: number, per_page: 12, total: list.length } });
+    }),
+    http.get(`${months}/:month`, ({ params }) => HttpResponse.json({ data: { ...detail, month: params.month } })),
+    http.get(`${months}/:month/changes`, () => page([])),
+    http.post(`${months}/:month/records`, write),
+  );
+});
+afterEach(() => {
+  vi.mocked(useSearchParams).mockReset();
+});
+
+const open = (permissions = everything, isOn = true) =>
+  renderSignedIn(
+    <>
+      <RentalSection id="locacao" title="Locação" property={property} />
+      <Toaster />
+    </>,
+    permissions,
+    "individual",
+    true,
+    isOn,
+  );
+const heading = () => screen.findByRole("heading", { name: /^Meses/ });
+const rows = () => screen.queryAllByRole("button", { name: /vence em 10\/02\/2027/ });
+
+it("reads and shows nothing while the control is off for the account", async () => {
+  open(everything, false);
+  expect(await screen.findByRole("heading", { name: "Residencial" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: /^Meses/ })).not.toBeInTheDocument();
+  expect(reads.filter((path) => path.includes("month"))).toEqual([]);
+});
+
+it("turns the control on and lands on the title of the months", async () => {
+  control = { ...on, is_on: false, charged_month: null, first_month: "2027-01" };
+  answerToWrite = () => {
+    control = on;
+    return HttpResponse.json({ data: on });
+  };
+  open();
+  await userEvent.click(await screen.findByRole("button", { name: "Controlar o mês a mês" }));
+  await userEvent.click(await screen.findByRole("radio", { name: /^O mês que terminou/ }));
+  await userEvent.click(screen.getByRole("button", { name: "Começar controle" }));
+  expect(await screen.findByText("Controle mês a mês ligado.")).toBeInTheDocument();
+  expect(sent).toEqual([
+    {
+      path: "month-control",
+      body: {
+        rental_version: 3,
+        first_month: "2027-01",
+        charged_month: "previous",
+        condominium_fee: null,
+        property_tax: null,
+      },
+    },
+  ]);
+  await waitFor(async () => expect(await heading()).toHaveFocus());
+  expect(await screen.findByRole("button", { name: "Ajustar controle" })).toBeInTheDocument();
+});
+
+it("only says that it is off to who cannot change it", async () => {
+  control = { ...on, is_on: false };
+  open(everything.filter((permission) => permission !== "property:write"));
+  expect(await screen.findByText("O controle mês a mês não está ligado.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Controlar o mês a mês" })).not.toBeInTheDocument();
+});
+
+it("shows three months, and then all, with the focus on the first new one", async () => {
+  open();
+  await waitFor(() => expect(rows()).toHaveLength(3));
+  await userEvent.click(screen.getByRole("button", { name: "Ver todos os meses (14)" }));
+  expect(rows()).toHaveLength(12);
+  expect(rows()[3]).toHaveFocus();
+  await userEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
+  await waitFor(() => expect(rows()).toHaveLength(14));
+});
+
+it("opens the month of the address, even one that is not among the first, and lands on it", async () => {
+  const address = new URLSearchParams({ locacao: "locacao", mes: names[13]! });
+  vi.mocked(useSearchParams).mockReturnValue(address as ReturnType<typeof useSearchParams>);
+  open();
+  const row = await screen.findByRole("button", { name: /^Dezembro de 2025/ });
+  await waitFor(() => expect(row).toHaveFocus());
+  expect(row).toHaveAttribute("aria-expanded", "true");
+});
+
+it("says when the first month appears", async () => {
+  control = { ...on, first_month: "2027-03" };
+  list = [];
+  open();
+  expect(
+    await screen.findByText("O primeiro mês é março de 2027. Ele aparece aqui um mês antes."),
+  ).toBeInTheDocument();
+});
+
+it("fails alone, with the contract still on the screen", async () => {
+  server.use(http.get(`${rentals}/locacao/month-control`, () => new HttpResponse(null, { status: 400 })));
+  open();
+  expect(await screen.findByText("Não foi possível carregar os meses.")).toBeInTheDocument();
+  expect(screen.getByText("Dia do vencimento")).toBeInTheDocument();
+});
+
+it("records what came in, with the versions that were on the screen, and goes back to the button", async () => {
+  open();
+  await userEvent.click((await screen.findAllByRole("button", { name: /^Janeiro de 2027/ }))[0]!);
+  const button = await screen.findByRole("button", { name: /^Registrar recebimento/ });
+  await userEvent.click(button);
+  await userEvent.click(await screen.findByRole("button", { name: "Salvar recebimento" }));
+  expect(await screen.findByText("Recebimento registrado.")).toBeInTheDocument();
+  expect(sent).toEqual([
+    {
+      path: "months/2027-01/records",
+      body: {
+        action_id: expect.any(String),
+        rental_version: 3,
+        month_version: 0,
+        record: { kind: "receipt", on: expect.any(String), amount_cents: 250_000, late_charges_cents: 0 },
+      },
+    },
+  ]);
+  await waitFor(() => expect(button).toHaveFocus());
+});
+
+it("shows what somebody else recorded meanwhile and sends the new version, with what was typed kept", async () => {
+  answerToWrite = () => {
+    detail = { ...detail, version: 1, missing_cents: 100_000 };
+    answerToWrite = () => HttpResponse.json({ data: detail });
+    const error = { code: "conflict", field: null, message: "Este mês mudou.", reason: "month_changed" };
+    return HttpResponse.json({ error }, { status: 409 });
+  };
+  open();
+  await userEvent.click((await screen.findAllByRole("button", { name: /^Janeiro de 2027/ }))[0]!);
+  await userEvent.click(await screen.findByRole("button", { name: /^Registrar recebimento/ }));
+  const sheet = within(await screen.findByRole("dialog", { name: "Registrar recebimento" }));
+  await userEvent.click(sheet.getByLabelText("Valor"));
+  await userEvent.keyboard("400");
+  await userEvent.click(sheet.getByRole("button", { name: "Salvar recebimento" }));
+  expect(await sheet.findByText("Este mês mudou. Confira o que falta antes de salvar.")).toBeInTheDocument();
+  expect(sheet.getByText("Faltam R$ 1.000,00")).toBeInTheDocument();
+  expect(sheet.getByLabelText("Valor")).toHaveValue("400,00");
+  await userEvent.click(sheet.getByRole("button", { name: "Salvar recebimento" }));
+  await waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent[1]?.body).toMatchObject({ month_version: 1, record: { amount_cents: 40_000 } });
+});
+
+it("has no button for who only reads, nor after somebody was anonymized", async () => {
+  control = { ...on, has_removed_party: true, can_change: false };
+  detail = { ...detail, actions: [] };
+  open();
+  expect(await screen.findByText(/Os meses ficam só para leitura\./)).toBeInTheDocument();
+  await userEvent.click((await screen.findAllByRole("button", { name: /^Janeiro de 2027/ }))[0]!);
+  expect(await screen.findByText("Falta receber")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Registrar/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Ajustar controle" })).not.toBeInTheDocument();
+});
+
+it("reads the months again when the rental changes", async () => {
+  const { client } = open();
+  await waitFor(() => expect(rows()).toHaveLength(3));
+  list = names.slice(0, 2);
+  await act(() => client.invalidateQueries({ queryKey: ["customers", "property-rentals"] }));
+  await waitFor(() => expect(rows()).toHaveLength(2));
+});

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef } from "react";
+import { useRef } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { HomeBlock } from "@/components/shared/home-block";
 import { RadioField } from "@/components/shared/radio-field";
@@ -12,7 +12,8 @@ import type { MonthRental, MonthSums, RentalFilter } from "../schemas/month";
 import { MonthLines } from "./month-details";
 import { lateText, monthText, monthTitle, moveMonth, reais } from "./month-texts";
 
-export const monthPath = ({ month: { month }, propertyId }: MonthRental) => `/imoveis/${propertyId}?mes=${month}#meses`;
+export const monthPath = ({ month: { month, rentalId }, propertyId }: MonthRental) =>
+  `/imoveis/${propertyId}?locacao=${rentalId}&mes=${month}`;
 
 // By the month in which the rents are due. `last` is the last one that the API answers.
 export function DueMonthPicker({
@@ -138,13 +139,12 @@ export function emptyText(filter: RentalFilter, month: string) {
 
 // Never the name of a person: only the property.
 export function MonthRentalList({ rentals }: { rentals: MonthRental[] }) {
-  const id = useId();
   return (
     <ul className="divide-y">
       {rentals.map((rental) => {
-        const titleId = `${id}-${rental.propertyId}-${rental.month.month}`;
+        const { month, rentalId } = rental.month;
         return (
-          <li key={titleId}>
+          <li key={`${rentalId} ${month}`}>
             <Link
               href={monthPath(rental)}
               className="block space-y-1 rounded-md py-3 text-sm wrap-anywhere outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
@@ -199,7 +199,7 @@ export function MonthNoticesBlock({
     >
       <ul className="divide-y">
         {query.data.rows.map((rental) => (
-          <li key={`${rental.propertyId} ${rental.month.month}`} className="space-y-1 py-3 text-sm wrap-anywhere">
+          <li key={`${rental.month.rentalId} ${rental.month.month}`} className="space-y-1 py-3 text-sm wrap-anywhere">
             <Link
               href={monthPath(rental)}
               className="inline-flex min-h-11 items-center font-semibold text-primary underline md:min-h-0"

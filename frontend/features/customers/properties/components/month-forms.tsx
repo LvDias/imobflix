@@ -175,7 +175,12 @@ function proposedAmount(kind: RecordKind, month: MonthDetail, values: Pick<Recor
 }
 
 const missesBrokerage = ({ brokerage }: MonthDetail) => Boolean(brokerage && brokerage.missing > 0);
-const onlyLandlord = ({ landlords }: MonthDetail) => (landlords.length === 1 ? landlords[0]!.id : "");
+// Who left the rental receives nothing else.
+const landlordsNow = ({ landlords }: MonthDetail) => landlords.filter(({ isLandlord }) => isLandlord);
+function onlyLandlord(month: MonthDetail) {
+  const [first, ...others] = landlordsNow(month);
+  return first && others.length === 0 ? first.id : "";
+}
 
 export function MonthRecordForm({
   start,
@@ -204,7 +209,7 @@ export function MonthRecordForm({
   };
   const { month, explain } = useMonth(start, readAgain, unconfirmed, follow);
   const texts = recordTexts(kind, month.way);
-  const { landlords } = month;
+  const landlords = landlordsNow(month);
   const form = useForm<RecordValues>({ resolver: zodResolver(recordSchema(kind, month)), defaultValues });
   const { clearErrors, control, formState, getValues, register, setValue } = form;
   const { errors } = formState;
@@ -231,7 +236,7 @@ export function MonthRecordForm({
 
   // Only what is not there to choose any more leaves.
   function follow(now: MonthDetail) {
-    if (!now.landlords.some(({ id }) => id === getValues("landlord"))) setValue("landlord", onlyLandlord(now));
+    if (!landlordsNow(now).some(({ id }) => id === getValues("landlord"))) setValue("landlord", onlyLandlord(now));
     if (!missesBrokerage(now)) {
       setValue("feeKind", "administration");
       if (getValues("reason") === "brokerage") setValue("reason", "");
@@ -393,8 +398,9 @@ export function MonthAmountsForm({
   ...props
 }: MonthFormProps & {
   // `month` is the one whose amounts were on the screen.
-  save: (amounts: MonthAmounts, confirmsLower: boolean, month: MonthDetail) => Promise<unknown>;
+  save: (amounts: MonthAmounts, confirmsLower: boolean, actionId: string, month: MonthDetail) => Promise<unknown>;
 }) {
+  const actionIdOf = useActionId();
   const lostText = "Não deu para confirmar se os valores mudaram. Confira o mês antes de repetir.";
   const { month, explain } = useMonth(start, readAgain, lostText, follow);
   const { amounts } = month;
@@ -411,7 +417,7 @@ export function MonthAmountsForm({
       name: "fee",
       label: "Taxa de administração",
       isShown: true,
-      help: "Não muda sozinha quando você muda o aluguel.",
+      help: `Não muda sozinha quando você muda o aluguel.${month.contractFee === amounts.fee ? "" : ` Pelo contrato, com os valores que o mês tem agora, seria ${reais(month.contractFee)}.`}`,
     },
   ] as const;
   function clearTick() {
@@ -436,7 +442,8 @@ export function MonthAmountsForm({
       before={before}
       save={(values) => {
         const { condominium = null, fee = 0, propertyTax = null, rent = 0 } = toAmounts(month, values);
-        return save({ rent, condominium, propertyTax, fee }, values.confirmsLower, month);
+        const next = { rent, condominium, propertyTax, fee };
+        return save(next, values.confirmsLower, actionIdOf([next, values.confirmsLower]), month);
       }}
     >
       <div className="space-y-1 text-sm">
@@ -497,7 +504,7 @@ export function RentalControlForm({
   const { errors } = formState;
   const charges = useWatch({ control, name: "charges" });
   const firstYear = Number(start.startsIn.slice(0, 4));
-  const lastYear = Math.max(Number(businessDate().slice(0, 4)) + 1, Number(year));
+  const lastYear = Math.max(Number(start.endsIn.slice(0, 4)), Number(year));
   const payers = [
     { value: "tenant", label: "O inquilino paga direto", description: "Fica fora do valor do mês." },
     {

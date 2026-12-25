@@ -18,6 +18,7 @@ const path = "*/api/properties/imovel/rentals";
 const caio: PropertyOwner = { contact_id: "caio", name: "Caio Exemplo", whatsapp: "+5562999990001", is_removed: false };
 const property: RentalProperty = {
   id: "imovel",
+  code: "IM-0042",
   version: 1,
   purpose: "rent",
   status: "rented",
