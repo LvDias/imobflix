@@ -9,9 +9,9 @@ use crate::application::repositories::traits::{
     ContactExport, Exported, ExportedActivity, ExportedAuthorization, ExportedDeal,
     ExportedErasureRequest, ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact,
     ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto, ExportedRental,
-    ExportedRentalMonth, ExportedRentalTransfer, ExportedTenantReceipt, KeptByRental,
-    KeptPropertyFile, KeptPropertyPhotos, KeptValue, OwnedProperty, PendingRental, PersonRental,
-    PersonRentalFile, PropertyAuthorizations,
+    ExportedRentalFile, ExportedRentalMonth, ExportedRentalTransfer, ExportedTenantReceipt,
+    KeptByRental, KeptPropertyFile, KeptPropertyPhotos, KeptValue, OwnedProperty, PendingRental,
+    PersonRental, PersonRentalFile, PropertyAuthorizations,
 };
 use crate::application::usecases::privacy::list_removed::ListRemovedContactsResponse;
 use crate::application::usecases::privacy::preview_anonymization::PreviewAnonymizationResponse;
@@ -899,7 +899,26 @@ struct ExportedLandlordTermsDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "A rental the person is or was in, without the other parties. roles are landlord, tenant and guarantor. kind is residential, commercial or vacation. rent_cents is the rent before the adjustments. has_ending_reason and has_adjustment_index: there is a written reason, or index, left out because it may speak of somebody else. landlord comes only for a landlord. The files are opened in the property"
+    description = "kind is contract or inspection. The name of the file is left out because it may have the one of somebody else"
+)]
+struct ExportedRentalFileDto {
+    kind: String,
+    #[serde(with = "time::serde::rfc3339")]
+    sent_at: OffsetDateTime,
+}
+
+impl From<ExportedRentalFile> for ExportedRentalFileDto {
+    fn from(file: ExportedRentalFile) -> Self {
+        Self {
+            kind: file.kind,
+            sent_at: file.sent_at,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "A rental the person is or was in, without the other parties. roles are landlord, tenant and guarantor. kind is residential, commercial or vacation. rent_cents is the rent before the adjustments. has_ending_reason and has_adjustment_index: there is a written reason, or index, left out because it may speak of somebody else. landlord comes only for a landlord. files are all the ones of the rental, and are opened in the property"
 )]
 struct ExportedRentalDto {
     #[schema(example = "IM-0042")]
@@ -933,6 +952,7 @@ struct ExportedRentalDto {
     months_note: Option<&'static str>,
     /// Empty while the control of the months is off, and for who is only a guarantor.
     months: Vec<ExportedRentalMonthDto>,
+    files: Vec<ExportedRentalFileDto>,
 }
 
 impl From<ExportedRental> for ExportedRentalDto {
@@ -974,6 +994,7 @@ impl From<ExportedRental> for ExportedRentalDto {
             }),
             months_note,
             months: rental.months.into_iter().map(Into::into).collect(),
+            files: rental.files.into_iter().map(Into::into).collect(),
         }
     }
 }

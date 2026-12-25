@@ -332,6 +332,13 @@ pub struct ExportedLandlordTerms {
     pub brokerage_cents: Option<i64>,
 }
 
+/// Without the content and the name, which may be of another party.
+pub struct ExportedRentalFile {
+    /// As `properties` names it.
+    pub kind: String,
+    pub sent_at: OffsetDateTime,
+}
+
 /// The options come as `properties` stores them.
 pub struct ExportedRental {
     pub property_code: String,
@@ -358,6 +365,7 @@ pub struct ExportedRental {
     /// Only when the person is a landlord.
     pub landlord: Option<ExportedLandlordTerms>,
     pub months: Vec<ExportedRentalMonth>,
+    pub files: Vec<ExportedRentalFile>,
 }
 
 pub struct ExportedTenantReceipt {
