@@ -67,7 +67,7 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
    With `0`, nobody sent one. With any other number, see who they are in **Clientes**, with the filter **Origem** on **Site**, in each account that has a form: unless every one is a test of the owner, the copy cannot be skipped.
 3. In EasyPanel, the Compose service → Git source: the branch is `main`. Change it if it is another one. Decide `SIGN_UP_OPEN` now (table above).
 
-   **`SIGN_UP_OPEN=false` with an empty database locks everybody out, the owner included:** nobody has a login, and only who has one can invite. The database starts empty when updating from a commit before `343ee25b`, such as `07fa991c` ("Volumes", above), and when starting from zero (part 2). Then deploy without the variable, create the owner's account in `/cadastro` right away, confirm the e-mail and the phone, and only then set `SIGN_UP_OPEN=false` and deploy again. Until that second deploy anyone can sign up: before it, count the accounts with the first command of step 2. The number must be the one of the accounts that the owner created.
+   **`SIGN_UP_OPEN=false` with an empty database locks everybody out, the owner included:** nobody has a login, and only who has one can invite. The database starts empty when updating from a commit before `343ee25b`, such as `07fa991c` ("Volumes", above), and when starting from zero (part 2). Then deploy without the variable, create the owner's account in `/cadastro` right away, confirm the e-mail and the phone, and only then set `SIGN_UP_OPEN=false` and deploy again. Until that second deploy anyone can sign up: after it, see who did, as in step 6 of part 2.
 4. Domains: `app.example.com` → `imobflix-caddy`, port 80; `files.example.com` → `imobflix-caddy`, port 9000.
 5. **First, do check 8 of section 4 of `deploy.md`,** before every Deploy, even when the list below looks right. Then, on the server, list only the containers of this project:
 
@@ -145,16 +145,53 @@ Rehearsed on 2026-12-24 with `docker compose` and invented data. How EasyPanel d
 Starting from zero **deletes everything**: database, files and the WhatsApp instance. Do it while there is only test data.
 
 1. Write down `<project>` (top of this page) before anything else.
-2. Destroy the Compose service in EasyPanel. Then list what is left of it:
+2. **If the backup of the test is on,** which is when the server has the folder `/opt/imobflix-backup`, take it out of the way: its schedule would go on running without the site, and with its password. Its copies stay in the storage:
+
+   ```
+   rm -f /etc/cron.d/imobflix-backup &&
+   mv /opt/imobflix-backup /opt/imobflix-backup-of-the-test
+   ```
+
+3. Destroy the Compose service in EasyPanel. Then see that no container of it is left:
+
+   ```
+   docker ps -a --filter label=com.docker.compose.project=<project> --format '{{.Names}}  {{.Status}}'
+   ```
+
+   Nothing may be listed. If a name is, run `docker stop <name>` and then `docker rm <name>`, one by one, until the list is empty. That erases no volume.
+
+   Now list the volumes that are left of it:
 
    ```
    docker volume ls --filter label=com.docker.compose.project=<project>
    ```
 
-   Remove only the four Imobflix volumes (`postgres-data-2`, `rustfs-data-2`, `evolution-postgres-data-2`, `evolution-instances-2`, each with `<project>_` before it), one by one, with `docker volume rm <name>`. **The four former ones, with the same names without `-2`, show up on this list too, and that is expected: do NOT remove them, unless the owner asks for it.** If any other name shows up, stop and ask.
-3. Do the items of `pre-deploy-checklist.md` that can be done before the service exists.
-4. Create the service again (`deploy.md`, sections 2 and 3), from `main`, with **new secrets**: do not reuse the ones of the test. Leave `SIGN_UP_OPEN` out of this first deploy, even to have the sign-ups closed: the database is empty, and step 3 of part 1 says when to close them. Then sections 4 and 5.
-5. Turn on the daily backup ("Turn it on", in `backup.md`). The one of the EasyPanel panel is not known to cover a Compose service. **You need a storage outside the server: choose it before this step.**
-6. The next day, see that the copy of the night is there, prove the key, and restore the copy on another machine ("Prove the key" and "Test a backup", in `backup.md`). **Put real data in only after it passes and the whole checklist is done.**
+   Remove only the four Imobflix volumes (`postgres-data-2`, `rustfs-data-2`, `evolution-postgres-data-2`, `evolution-instances-2`, each with `<project>_` before it), one by one, with `docker volume rm <name>`. **The four former ones, with the same names without `-2`, show up on this list too, and that is expected: do NOT remove them, unless the owner asks for it.** If any other name shows up, stop and ask. If the answer is `volume is in use`, a container is still there: go back to the first list, and force nothing.
+
+   At the end, the list has none of the four that end in `-2`. **If one is still there, do not go on:** the database in it keeps the passwords of the test, and the new ones would not open it.
+4. Do the items of `pre-deploy-checklist.md` that can be done before the service exists.
+5. Create the service again (`deploy.md`, section 2), from `main`, with **new secrets**: do not reuse the ones of the test.
+   - Generate again, one by one, all that section 2 calls a secret, and choose other names for `RUSTFS_ACCESS_KEY` and `S3_ACCESS_KEY`.
+   - What comes from outside is changed there: a new `RESEND_API_KEY` in the panel of Resend and, with `cloud_api`, a new permanent token of Meta in `EVOLUTION_API_KEY`. Then delete the ones of the test in both places.
+   - Leave `SIGN_UP_OPEN` out, even to have the sign-ups closed: the database is empty, and closed it would lock you out too.
+   - **Do not create the domain `app.` yet.** Without it nobody opens the site, and nobody signs up while the WhatsApp is not ready.
+
+   Press **Deploy** and create the WhatsApp instance (`deploy.md`, section 3). Evolution takes a minute to answer for the first time: if the command says `Connection refused`, wait and repeat it.
+6. **Your account, and then close the sign-ups.** Do it without a pause, because from the domain until the second Deploy anyone can sign up.
+   1. Create the domain `app.` (`deploy.md`, section 2).
+   2. Create your account in `/cadastro` right away, and confirm the e-mail and the phone. If a code does not arrive, take the domain out before looking for the cause.
+   3. Set `SIGN_UP_OPEN=false` and press **Deploy**.
+   4. Only now see who signed up. Before that Deploy somebody could still enter after you looked:
+
+      ```
+      docker exec <postgres container> psql -U imobflix -d imobflix -At -c "SELECT email, created_at, phone_verified_at IS NOT NULL FROM auth.users ORDER BY created_at"
+      ```
+
+      One line, with your e-mail and `t` at the end. Who started and did not finish is there too, with `f`, and can still finish. **If there is an e-mail that is not yours, put nothing real in:** take the domain `app.` out and start again from step 3. Nothing is lost, because nothing real is in yet.
+
+   If you closed the sign-ups before having an account, remove the variable, deploy and go back to item 2.
+7. Do sections 4 and 5 of `deploy.md`. The real sign-up that check 5 asks for is the one you just made.
+8. Turn on the daily backup ("Turn it on", in `backup.md`), with a bucket and a `RESTIC_PASSWORD` that the test never used. The one of the EasyPanel panel is not known to cover a Compose service. **You need a storage outside the server: choose it before this step.**
+9. The next day, see that the copy of the night is there, prove the key, and restore the copy on another machine ("Prove the key" and "Test a backup", in `backup.md`). **Put real data in only after it passes and the whole checklist is done.**
 
 From then on, every update starts with a backup.
