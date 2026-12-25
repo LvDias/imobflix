@@ -686,9 +686,9 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         contacts::find_even_removed(&mut conn, &self.encryption, scope, id)
             .await?
             .ok_or(UseCaseError::NotFound("contact"))?;
-        let deals: Vec<(Uuid, Option<String>, bool)> =
+        let deals: Vec<(Uuid, Option<String>, bool, bool)> =
             sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "SELECT d.id, d.property_title, d.deleted_at IS NOT NULL FROM customers.deals d \
+                "SELECT d.id, d.property_title, d.deleted_at IS NOT NULL, d.transferred_at IS NOT NULL FROM customers.deals d \
                  JOIN customers.deal_parties p ON p.workspace_id = d.workspace_id AND p.deal_id = d.id \
                  WHERE d.workspace_id = $1 AND p.contact_id = $2 AND NOT {ONLY_PERSON} ORDER BY d.id DESC"
             )))
@@ -698,10 +698,11 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             .await?;
         Ok(deals
             .into_iter()
-            .map(|(id, property_title, is_removed)| SharedDeal {
+            .map(|(id, property_title, is_removed, has_left)| SharedDeal {
                 id,
                 property_title,
                 is_removed,
+                has_left,
             })
             .collect())
     }

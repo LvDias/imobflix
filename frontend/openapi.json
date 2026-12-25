@@ -16549,11 +16549,11 @@
             }
           },
           "409": {
-            "description": "Nothing was saved. refused: already reviewed, or the deal was reopened. conflict: it changed during the confirmation, or the book or the category was removed",
+            "description": "Nothing was saved. refused: already reviewed, or the deal was reopened. conflict: it changed during the confirmation, or the book or the category was removed. similar_income: the chosen book already has an income with the amount of an installment, up to 60 days from it, that is of no commission nor transfer",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
+                  "$ref": "#/components/schemas/ConfirmCommissionErrorBody"
                 }
               }
             }
@@ -34511,7 +34511,8 @@
         "type": "object",
         "description": "property_title is null when the deal has none or could not be read, and buyer_name also when this person has no access to customers",
         "required": [
-          "id"
+          "id",
+          "can_open"
         ],
         "properties": {
           "buyer_name": {
@@ -34519,6 +34520,10 @@
               "string",
               "null"
             ]
+          },
+          "can_open": {
+            "type": "boolean",
+            "description": "False when this person has no access to customers or does not see the deal, when it was removed or left with its broker, and when it could not be read."
           },
           "id": {
             "type": "string",
@@ -34851,6 +34856,51 @@
               "$ref": "#/components/schemas/CommissionPartBody"
             },
             "maxItems": 120
+          },
+          "similar_income_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "After the answer 409 with the code `similar_income`, the id that came in it, when the person said that it is other money. If another one is the nearest by then, the answer is 409 again."
+          }
+        }
+      },
+      "ConfirmCommissionErrorBody": {
+        "type": "object",
+        "description": "similar_income comes only with the code similar_income; every other 409 has the usual shape",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ConfirmCommissionErrorDetail"
+          }
+        }
+      },
+      "ConfirmCommissionErrorDetail": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "similar_income"
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "similar_income": {
+            "$ref": "#/components/schemas/SimilarIncomeDto"
           }
         }
       },
@@ -37807,7 +37857,7 @@
       },
       "DeparturePreviewDto": {
         "type": "object",
-        "description": "version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all. agency_copy_days: for how many days, at least, the agency keeps its copy of a customer after they leave. A closed deal, an open request to erase and a file not checked outside keep it for longer, so the page says after how many days, never a date. Null: nothing erases it, so the page may not promise a term",
+        "description": "version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all. agency_copy_days: for how many days, at least, the agency keeps its copy of a customer after they leave. A closed deal, an open request to erase and a file not checked outside keep it for longer, so the page says after how many days, never a date. Null: nothing erases it, so the page may not promise a term. is_delivery_paused: what leaves is not delivered to the individual account for now",
         "required": [
           "version",
           "goes",
@@ -37820,6 +37870,7 @@
           "held_customers_total",
           "contestable_deals",
           "contestable_total",
+          "is_delivery_paused",
           "properties"
         ],
         "properties": {
@@ -37886,6 +37937,9 @@
               "null"
             ],
             "format": "int64"
+          },
+          "is_delivery_paused": {
+            "type": "boolean"
           },
           "member": {
             "oneOf": [
@@ -39129,6 +39183,7 @@
           "property_id",
           "code",
           "is_removed",
+          "has_left",
           "count",
           "signed_files",
           "ids"
@@ -39141,6 +39196,10 @@
           "count": {
             "type": "integer",
             "minimum": 0
+          },
+          "has_left": {
+            "type": "boolean",
+            "description": "The property left the agency with its broker: its page does not open."
           },
           "ids": {
             "type": "array",
@@ -39170,6 +39229,7 @@
           "property_id",
           "code",
           "is_property_removed",
+          "has_left",
           "kind",
           "sent_at"
         ],
@@ -39177,6 +39237,10 @@
           "code": {
             "type": "string",
             "example": "IM-0042"
+          },
+          "has_left": {
+            "type": "boolean",
+            "description": "The property left the agency with its broker: its page does not open."
           },
           "id": {
             "type": "string",
@@ -40508,7 +40572,7 @@
         "allOf": [
           {
             "type": "object",
-            "description": "A rental the person is or was in, without the other parties. roles are landlord, tenant and guarantor. kind is residential, commercial or vacation. rent_cents is the rent before the adjustments. has_ending_reason and has_adjustment_index: there is a written reason, or index, left out because it may speak of somebody else. landlord comes only for a landlord. The files are opened in the property",
+            "description": "A rental the person is or was in, without the other parties. roles are landlord, tenant and guarantor. kind is residential, commercial or vacation. rent_cents is the rent before the adjustments. has_ending_reason and has_adjustment_index: there is a written reason, or index, left out because it may speak of somebody else. landlord comes only for a landlord. files are all the ones of the rental, and are opened in the property",
             "required": [
               "property_code",
               "roles",
@@ -40519,7 +40583,8 @@
               "has_adjustment_index",
               "due_day",
               "has_ending_reason",
-              "months"
+              "months",
+              "files"
             ],
             "properties": {
               "adjustments": {
@@ -40559,6 +40624,12 @@
                   "null"
                 ],
                 "format": "date"
+              },
+              "files": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ExportedRentalFileDto"
+                }
               },
               "guarantee": {
                 "type": [
@@ -41116,6 +41187,23 @@
           "starts_on": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "ExportedRentalFileDto": {
+        "type": "object",
+        "description": "kind is contract or inspection. The name of the file is left out because it may have the one of somebody else",
+        "required": [
+          "kind",
+          "sent_at"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "sent_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -42024,6 +42112,7 @@
           "property_id",
           "code",
           "is_property_removed",
+          "has_left",
           "has_end_passed"
         ],
         "properties": {
@@ -42055,6 +42144,10 @@
           "has_end_passed": {
             "type": "boolean",
             "description": "In force, with the end gone by: somebody has to say whether it was renewed, goes on or ended."
+          },
+          "has_left": {
+            "type": "boolean",
+            "description": "The property left the agency with its broker: its page does not open."
           },
           "is_property_removed": {
             "type": "boolean",
@@ -42384,6 +42477,7 @@
           "property_id",
           "code",
           "is_removed",
+          "has_left",
           "kind",
           "id",
           "file_name"
@@ -42395,6 +42489,10 @@
           },
           "file_name": {
             "type": "string"
+          },
+          "has_left": {
+            "type": "boolean",
+            "description": "The property left the agency with its broker: its page does not open."
           },
           "id": {
             "type": "string",
@@ -42418,6 +42516,7 @@
           "property_id",
           "code",
           "is_removed",
+          "has_left",
           "count"
         ],
         "properties": {
@@ -42428,6 +42527,10 @@
           "count": {
             "type": "integer",
             "format": "int64"
+          },
+          "has_left": {
+            "type": "boolean",
+            "description": "The property left the agency with its broker: its page does not open."
           },
           "is_removed": {
             "type": "boolean"
@@ -43844,6 +43947,7 @@
           "properties_total",
           "properties_arrived",
           "is_late",
+          "is_delivery_paused",
           "documents_until_customers",
           "documents_erased_customers"
         ],
@@ -43900,6 +44004,10 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "is_delivery_paused": {
+            "type": "boolean",
+            "description": "Nothing is copied nor arrives for now, in any departure. While true, `is_late` does not mean that it is tried again."
           },
           "is_late": {
             "type": "boolean",
@@ -44478,12 +44586,17 @@
           "code",
           "title",
           "is_removed",
+          "has_left",
           "has_other_owners"
         ],
         "properties": {
           "code": {
             "type": "string",
             "example": "IM-0042"
+          },
+          "has_left": {
+            "type": "boolean",
+            "description": "The property left the agency with its broker: its page does not open."
           },
           "has_other_owners": {
             "type": "boolean"
@@ -45073,6 +45186,7 @@
           "property_id",
           "code",
           "is_property_removed",
+          "has_left",
           "has_money_to_transfer",
           "has_excess_to_return"
         ],
@@ -45083,6 +45197,10 @@
           },
           "has_excess_to_return": {
             "type": "boolean"
+          },
+          "has_left": {
+            "type": "boolean",
+            "description": "The property left the agency with its broker: its page does not open."
           },
           "has_money_to_transfer": {
             "type": "boolean"
@@ -45168,9 +45286,10 @@
       },
       "PhotosWaitingReasonDto": {
         "type": "string",
-        "description": "arriving: they come by themselves. no_space: of the account. too_many: the property already has all it can have.",
+        "description": "arriving: they come by themselves. paused: they come by themselves later, and nothing arrives for now. no_space: of the account. too_many: the property already has all it can have.",
         "enum": [
           "arriving",
+          "paused",
           "no_space",
           "too_many"
         ]
@@ -46028,6 +46147,7 @@
           "property_id",
           "code",
           "is_removed",
+          "has_left",
           "count",
           "signed_files"
         ],
@@ -46039,6 +46159,10 @@
           "count": {
             "type": "integer",
             "minimum": 0
+          },
+          "has_left": {
+            "type": "boolean",
+            "description": "The property left the agency with its broker: its page does not open."
           },
           "is_removed": {
             "type": "boolean"
@@ -53087,9 +53211,14 @@
         "description": "A live deal keeps its description, contract link, checklist, comments and files. With is_removed they are all erased, even what speaks of the other person",
         "required": [
           "id",
-          "is_removed"
+          "is_removed",
+          "has_left"
         ],
         "properties": {
+          "has_left": {
+            "type": "boolean",
+            "description": "The deal left the agency with its broker: its page does not open."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -53221,11 +53350,13 @@
       },
       "SimilarEntryDto": {
         "type": "object",
+        "description": "awaited_commission is not received yet: when the line is it, leave the line out and settle the entry with the day of the line. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count",
         "required": [
           "id",
           "date",
           "description",
-          "amount"
+          "amount",
+          "kind"
         ],
         "properties": {
           "amount": {
@@ -53242,8 +53373,58 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SimilarKindDto"
           }
         }
+      },
+      "SimilarIncomeDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "amount",
+          "date",
+          "description",
+          "status",
+          "count"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many there are, with this one, the nearest to an installment.",
+            "minimum": 0
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EntryStatusDto",
+            "description": "settled: the money came in on date. pending: it did not come in yet, and date is only the planned day. Never cancelled."
+          }
+        }
+      },
+      "SimilarKindDto": {
+        "type": "string",
+        "enum": [
+          "awaited_commission",
+          "invoice",
+          "charge",
+          "loan",
+          "other"
+        ]
       },
       "SimpleStageDto": {
         "type": "string",
@@ -53739,7 +53920,7 @@
       },
       "StatementLineDto": {
         "type": "object",
-        "description": "amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book that looks the same",
+        "description": "amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book, or the payment of an invoice, that looks the same",
         "required": [
           "number",
           "description",

@@ -18,6 +18,22 @@ export function personFieldLabel(field: PersonField, fields: PersonField[]) {
   return fields.includes("rg") ? "CPF" : "CPF ou CNPJ";
 }
 
+const personFields = ["document", "rg", "address"] as const;
+
+/** What has to be asked of who buys, before the deal is near its end. */
+export function askBefore(contacts: Missing["contacts"]) {
+  const labels = personFields.flatMap((field) => {
+    const lacking = contacts.filter(({ fields }) => fields.includes(field));
+    if (lacking.length === 0) return [];
+    // Only a person lacks an RG: anybody else may be a company.
+    const known = lacking.every(({ fields }) => fields.includes("rg")) ? [field, "rg" as const] : [field];
+    return `do ${personFieldLabel(field, known)}`;
+  });
+  if (labels.length === 0) return undefined;
+  const list = new Intl.ListFormat("pt-BR").format(labels);
+  return `Para fechar, você vai precisar ${list} de quem compra. Peça quando a proposta for aceita.`;
+}
+
 export const countMissing = ({ deal, contacts }: Missing) =>
   deal.length + contacts.reduce((total, { fields }) => total + fields.length, 0);
 

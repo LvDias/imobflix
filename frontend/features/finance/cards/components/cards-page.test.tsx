@@ -30,6 +30,7 @@ const view = `?livro=empresa&cartao=azul&fatura=${january}`;
 let cards: Schemas["CardUsageDto"][];
 let accounts: Schemas["AccountDto"][];
 let invoice: Schemas["InvoiceDto"];
+let nextStatus: Schemas["InvoiceStatusDto"] | null;
 let place: Schemas["EntryInvoiceDto"];
 let sent: { method: string; path: string; body: unknown }[];
 
@@ -69,6 +70,7 @@ const paid = () => {
 };
 
 beforeEach(() => {
+  nextStatus = null;
   vi.restoreAllMocks();
   toast.dismiss();
   sent = [];
@@ -142,7 +144,7 @@ function open(search = "?livro=empresa") {
       const summary = {
         closing_on: "2026-02-05",
         due_on: "2026-02-12",
-        status: null,
+        status: nextStatus,
         total: 0,
         pending: 0,
         pending_count: 0,
@@ -264,11 +266,20 @@ describe("invoice", () => {
     expect(await title("janeiro de 2026")).toBeInTheDocument();
   });
 
-  it("walks to the next invoice and moves the focus to its title", async () => {
+  it.each([
+    ["open", "Depois do fechamento, o botão Registrar pagamento aparece aqui. "],
+    // Closed without purchases: the API gives no status, and the button never comes.
+    [null, ""],
+  ] as const)("walks to the next invoice, without purchases and %s, and moves the focus to its title", async (status, promise) => {
+    nextStatus = status;
     open(view);
     await press("Próxima fatura");
     await waitFor(async () => expect(await title("fevereiro de 2026")).toHaveFocus());
-    expect(screen.getByText("Nenhuma compra nesta fatura.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        `Nenhuma compra nesta fatura. Lance as compras em Lançar no cartão. ${promise}Se você já importou o pagamento como Gasto, não lance as compras de novo.`,
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Registrar pagamento" })).not.toBeInTheDocument();
   });
 

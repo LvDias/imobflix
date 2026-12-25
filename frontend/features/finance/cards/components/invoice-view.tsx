@@ -102,7 +102,12 @@ export function InvoiceView({
                 </Button>
               </div>
               <Summary book={book} invoice={data} headingRef={headingRef} />
-              <InvoiceEntries book={book} entries={data.entries} headingRef={headingRef} />
+              <InvoiceEntries
+                book={book}
+                entries={data.entries}
+                isOpen={data.summary.status === "open"}
+                headingRef={headingRef}
+              />
             </div>
           )}
         </FinanceBlock>

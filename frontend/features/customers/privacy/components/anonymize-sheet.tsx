@@ -21,7 +21,7 @@ import { formatDay } from "@/features/customers/shared/components/dates";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
-import { useTellsOfFormerOwners, WhatHappensToProperties } from "@/features/customers/shared/components/what-happens-to-properties";
+import { leftTheAgency, useTellsOfFormerOwners, WhatHappensToProperties } from "@/features/customers/shared/components/what-happens-to-properties";
 import { ApiError } from "@/lib/api/client";
 import { anonymizeContact, askAgencyToErase, type AnonymizationPreview, type ArrivedFrom, type Retention } from "../api/use-privacy";
 import { customers, useFinalWrite, type CustomerList } from "./use-final-write";
@@ -170,18 +170,21 @@ const whileItLasts = "Os dados dela só podem ser apagados depois que a locaçã
 type HoldingRental = AnonymizationPreview["rentals"][number];
 
 // Without the area there is no rental to end: it says only until when the person is held.
-function holdingText({ allowed_on, code, ended_on, ends_on, has_end_passed }: HoldingRental, canRead: boolean) {
+function holdingText(rental: HoldingRental, canRead: boolean) {
+  const { allowed_on, ended_on, ends_on, has_end_passed, has_left } = rental;
+  const code = has_left ? `${rental.code} (${leftTheAgency})` : rental.code;
+  const canEnd = canRead && !has_left;
   if (ended_on) {
     const kept = allowed_on ? ` Os dados que provam o contrato ficam guardados até ${formatDay(allowed_on)}.` : "";
     return `Esta pessoa estava na locação do imóvel ${code}, encerrada em ${formatDay(ended_on)}.${kept}`;
   }
   if (has_end_passed && ends_on) {
     const term = `O prazo da locação do imóvel ${code} terminou em ${formatDay(ends_on)}`;
-    return canRead
+    return canEnd
       ? `${term}. Diga antes se ela foi renovada, segue sem prazo ou acabou.`
       : `${term}, e não há registro de que ela acabou. ${whileItLasts}`;
   }
-  return `Esta pessoa está na locação em vigor do imóvel ${code}. ${canRead ? "Encerre a locação antes." : whileItLasts}`;
+  return `Esta pessoa está na locação em vigor do imóvel ${code}. ${canEnd ? "Encerre a locação antes." : whileItLasts}`;
 }
 
 // Never the other parties of the rental.
@@ -212,7 +215,7 @@ function HoldingRentals({
         {rentals.map((rental) => (
           <li key={`${rental.property_id} ${rental.ended_on}`} className="space-y-1">
             <p>{holdingText(rental, canRead)}</p>
-            {canRead && !rental.ended_on && !rental.is_property_removed && (
+            {canRead && !rental.ended_on && !rental.is_property_removed && !rental.has_left && (
               <Link
                 href={`/imoveis/${rental.property_id}`}
                 className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"

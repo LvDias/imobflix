@@ -1,19 +1,20 @@
 use async_trait::async_trait;
 use customers::{
-    ArrivedAs, ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, Departed,
-    DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
-    ExportedLandlordMonth, ExportedLandlordTerms, ExportedProperty, ExportedPropertyDocument,
-    ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental, ExportedRentalMonth,
-    ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt, KeptPropertyFile,
-    KeptPropertyPhotos, OwnedProperties, OwnedProperty, PendingRental, PersonRental,
-    PersonRentalFile, PropertiesLeaving, PropertiesOnTheWay, PropertiesPreview, PropertyArrival,
+    ArrivedAs, ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, CopyOutside,
+    Departed, DepartedProperty, DepartureProperty, ErasedProperties, Exported,
+    ExportedAuthorization, ExportedLandlordMonth, ExportedLandlordTerms, ExportedProperty,
+    ExportedPropertyDocument, ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental,
+    ExportedRentalFile, ExportedRentalMonth, ExportedRentalTransfer, ExportedTenantMonth,
+    ExportedTenantReceipt, FileOutside, KeptOriginals, KeptPropertyFile, KeptPropertyPhotos,
+    OwnedProperties, OwnedProperty, PendingRental, PersonRental, PersonRentalFile,
+    PropertiesLeaving, PropertiesOnTheWay, PropertiesPreview, PropertyArrival,
     PropertyAuthorizations, PropertyFile, PropertyFileArriving, PropertyPackage, PropertyToCopy,
-    RentalLink, RentalsOnTheWay,
+    RentalLink, RentalsOnTheWay, StoredFile,
 };
 use properties::PhotoSpace;
 use shared_kernel::{Actor, Encryption, UseCaseError};
 use sqlx::PgConnection;
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 /// Also with `PROPERTIES_ENABLED` off: what was already stored is still exported and erased.
@@ -348,6 +349,72 @@ impl OwnedProperties for PropertiesOfCustomers {
         properties::store_package(conn, &self.encryption, package).await
     }
 
+    async fn originals_due(
+        &self,
+        conn: &mut PgConnection,
+        left_before: Date,
+        checked_until: OffsetDateTime,
+    ) -> Result<Vec<PropertyToCopy>, UseCaseError> {
+        let due = properties::list_originals_due(conn, left_before, checked_until).await?;
+        Ok(due.into_iter().map(waits_to_be_copied).collect())
+    }
+
+    async fn hold_original(
+        &self,
+        conn: &mut PgConnection,
+        property: &PropertyToCopy,
+        left_before: Date,
+        checked_until: OffsetDateTime,
+    ) -> Result<bool, UseCaseError> {
+        properties::hold_original(conn, &to_copy(property), left_before, checked_until).await
+    }
+
+    async fn property_outside(
+        &self,
+        conn: &mut PgConnection,
+        property: &PropertyToCopy,
+        decided_until: OffsetDateTime,
+    ) -> Result<CopyOutside, UseCaseError> {
+        let property = to_copy(property);
+        let outside = properties::property_outside(conn, &property, decided_until).await?;
+        let files = outside.files.into_iter().map(|file| FileOutside {
+            stored: Some(StoredFile {
+                storage_key: file.storage_key,
+                sha256: file.sha256,
+            }),
+            is_given_up: file.is_given_up,
+            lost_original: file.lost_original,
+        });
+        Ok(CopyOutside {
+            files: files.collect(),
+            // An arrival never leaves a file behind before somebody decides it.
+            arrived_without_a_file: false,
+            lost_originals: outside.lost_originals,
+        })
+    }
+
+    async fn erase_original(
+        &self,
+        conn: &mut PgConnection,
+        property: &PropertyToCopy,
+        now: OffsetDateTime,
+    ) -> Result<Vec<String>, UseCaseError> {
+        properties::erase_original(conn, &to_copy(property), now).await
+    }
+
+    async fn count_kept_originals(
+        &self,
+        conn: &mut PgConnection,
+        left_before: Date,
+    ) -> Result<KeptOriginals, UseCaseError> {
+        let kept = properties::count_kept_originals(conn, left_before).await?;
+        Ok(KeptOriginals {
+            removed: kept.removed,
+            emptied: kept.emptied,
+            whole: kept.whole,
+        })
+    }
+
     async fn package_keys_in_use(
         &self,
         conn: &mut PgConnection,
@@ -539,6 +606,7 @@ impl OwnedProperties for PropertiesOfCustomers {
             property_id: rental.property_id,
             code: rental.code,
             is_property_removed: rental.is_property_removed,
+            has_left: rental.has_left,
             ends_on: rental.ends_on,
             ended_on: rental.ended_on,
         });
@@ -591,6 +659,14 @@ impl OwnedProperties for PropertiesOfCustomers {
                     brokerage_cents: terms.brokerage_cents,
                 }),
                 months: rental.months.into_iter().map(exported_month).collect(),
+                files: rental
+                    .files
+                    .into_iter()
+                    .map(|file| ExportedRentalFile {
+                        kind: file.kind,
+                        sent_at: file.created_at,
+                    })
+                    .collect(),
             },
         });
         Ok(exported.collect())
@@ -654,6 +730,7 @@ impl OwnedProperties for PropertiesOfCustomers {
             code: property.code,
             title: property.title,
             is_removed: property.is_removed,
+            has_left: property.has_left,
             has_other_owners: property.has_other_owners,
         });
         Ok(owned.collect())
@@ -678,6 +755,7 @@ impl OwnedProperties for PropertiesOfCustomers {
             property_id: file.property_id,
             code: file.code,
             is_property_removed: file.is_property_removed,
+            has_left: file.has_left,
             kind: file.kind,
             sent_at: file.sent_at,
             ended_on: file.ended_on,
@@ -688,6 +766,7 @@ impl OwnedProperties for PropertiesOfCustomers {
             property_id: rental.property_id,
             code: rental.code,
             is_property_removed: rental.is_property_removed,
+            has_left: rental.has_left,
             has_money_to_transfer: rental.has_money_to_transfer,
             has_excess_to_return: rental.has_excess_to_return,
         });
@@ -695,6 +774,7 @@ impl OwnedProperties for PropertiesOfCustomers {
             property_id: file.property_id,
             code: file.code,
             is_removed: file.is_removed,
+            has_left: file.has_left,
             kind: file.kind,
             id: file.id,
             file_name: file.file_name,
@@ -703,6 +783,7 @@ impl OwnedProperties for PropertiesOfCustomers {
             property_id: photos.property_id,
             code: photos.code,
             is_removed: photos.is_removed,
+            has_left: photos.has_left,
             count: photos.count,
         });
         Ok(PropertiesPreview {
@@ -832,6 +913,7 @@ fn authorizations(given: properties::AuthorizationsGiven) -> PropertyAuthorizati
         property_id: given.property_id,
         code: given.code,
         is_removed: given.is_removed,
+        has_left: given.has_left,
         ids: given.ids,
         signed_files: given.signed_files,
     }

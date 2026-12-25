@@ -8,8 +8,8 @@ Open the workspace of a verified person. It is where they land until they have o
 
 ## Content
 
-- `h1`: "Criar sua conta"
-- Text: "É aqui que ficam seus clientes, imóveis e finanças. Se alguém ajuda você, dá para convidar depois."
+- `h1`: "Falta só este passo" †; the title of the tab is "Criar sua conta"
+- Text: "Você já tem o seu acesso. Agora crie a conta onde ficam seus clientes, negócios e finanças. Se alguém ajuda você, dá para convidar depois." † It never speaks of properties, which may be off. Who opened an invitation goes to it, and not here.
 
 | Field | Label | Notes |
 |---|---|---|

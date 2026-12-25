@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { businessDate } from "../components/shared/business-date";
 import { savedProfile } from "../features/profile/components/test-support";
 import type { components } from "../lib/api/schema";
-import { legalVersion } from "../lib/legal";
+import { legalVersions } from "../lib/legal";
 import { dealCounts } from "./deal-counts";
 import { expectNothingLost, largeText } from "./large-text";
 import { expectInPlace, expectWholeMenu, middleSizes } from "./middle-sizes";
@@ -247,7 +247,7 @@ const charge: Schemas["ChargeDto"] = {
 const commission: Schemas["CommissionDto"] = {
   id: id(91),
   status: "to_review",
-  deal: { id: id(40), property_title: title, buyer_name: longName },
+  deal: { id: id(40), property_title: title, buyer_name: longName, can_open: true },
   closed_on: "2026-12-20",
   sale_value: most,
   fee: most,
@@ -490,30 +490,53 @@ for (const [name, path] of Object.entries(pages)) {
   });
 }
 
-// The page, the button and the name of the sheet.
-const sheets: [string, string, string | RegExp][] = [
-  ["/clientes", "Novo cliente", "Novo cliente"],
-  ["/clientes", "Filtros", "Filtros"],
-  ["/negocios", "Novo negócio", "Novo negócio"],
-  ["/negocios", "Filtros", "Filtros"],
-  ["/financeiro/lancamentos?livro=empresa&ano=2026&mes=12", "Novo lançamento", "Novo lançamento"],
-  ["/financeiro/lancamentos?livro=empresa&ano=2026&mes=12", "Filtros", "Filtros"],
-  ["/financeiro/avisos?livro=empresa", "Nova cobrança", "Nova cobrança"],
-  ["/financeiro/dividas?livro=empresa", "Nova dívida", /./],
-  ["/configuracoes/membros", "Convidar pessoa", "Convidar pessoa"],
-  ["/configuracoes/funil", "Nova etiqueta", "Nova etiqueta"],
-  ["/configuracoes/formularios", "Novo formulário", /./],
+for (const [path, section] of [[pages["a ficha do cliente"], "Contato"], [pages["a ficha do negócio"], "Participantes"]]) {
+  test(`large text keeps the links to write and to call in place in ${section}`, async ({ page }) => {
+    await open(page, path);
+    const area = page.getByRole("region", { name: section, exact: true });
+    for (const [name, address] of [[/^Escrever no WhatsApp: /, "https://wa.me/5562999990000"], [/^Ligar: /, "tel:+5562999990000"]] as const) {
+      const link = area.getByRole("link", { name }).first();
+      await expect(link).toHaveAttribute("href", address);
+      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    await expectNothingLost(page);
+  });
+}
+
+// Near its end the card of what is missing says it in another way.
+test("large text loses nothing in a deal that says early what closing asks for", async ({ page }) => {
+  const early = { ...deal, stage_id: stages[0].id } satisfies Schemas["DealDto"];
+  await open(page, `/negocios/${deal.id}`, [[new RegExp(`^deals/${deal.id}$`), { data: early }]]);
+  await expect(page.getByText(/^Para fechar, você vai precisar do CPF, do RG e do endereço de quem compra\./)).toBeVisible();
+  await expectNothingLost(page);
+});
+
+// The filters of Clientes and Negócios apply at once, and have no footer.
+const showResults = "Ver resultados";
+// The page, the button, which is also the name of the sheet, and what ends the sheet when it is not the button of its footer.
+const sheets: [string, string, string?][] = [
+  ["/clientes", "Novo cliente"],
+  ["/clientes", "Filtros", showResults],
+  ["/negocios", "Novo negócio"],
+  ["/negocios", "Filtros", showResults],
+  ["/financeiro/lancamentos?livro=empresa&ano=2026&mes=12", "Novo lançamento"],
+  ["/financeiro/lancamentos?livro=empresa&ano=2026&mes=12", "Filtros"],
+  ["/financeiro/avisos?livro=empresa", "Nova cobrança"],
+  ["/financeiro/dividas?livro=empresa", "Nova dívida"],
+  ["/configuracoes/membros", "Convidar pessoa"],
+  ["/configuracoes/funil", "Nova etiqueta"],
+  ["/configuracoes/formularios", "Novo formulário"],
 ];
 
-for (const [path, button, name] of sheets) {
+for (const [path, button, last] of sheets) {
   test(`large text loses nothing in the sheet ${button} of ${path.split("?")[0]}`, async ({ page }) => {
     await open(page, path);
     await page.getByRole("button", { name: button, exact: true }).first().click();
-    const sheet = page.getByRole("dialog", { name });
-    await expect(sheet).toBeVisible();
-    const save = sheet.locator("[data-slot=form-sheet-footer] button[type=submit]");
-    // The filters of Clientes and Negócios apply at once, and have no footer.
-    await expectNothingLost(page, (await save.count()) > 0 ? save : sheet.getByRole("button", { name: "Ver resultados" }));
+    const sheet = page.getByRole("dialog", { name: button });
+    const end = last ? sheet.getByRole("button", { name: last }) : sheet.locator("[data-slot=form-sheet-footer] button[type=submit]");
+    // Some forms read before they are drawn: until then only their skeleton would be measured.
+    await expect(end).toBeVisible();
+    await expectNothingLost(page, end);
   });
 }
 
@@ -542,8 +565,8 @@ const ofPrivacy: typeof answers = [
       rentals: [],
       erased_rental_files: [],
       deals_with_other_people: [
-        { id: id(40), property_title: title, is_removed: false },
-        { id: id(44), property_title: title, is_removed: true },
+        { id: id(40), property_title: title, is_removed: false, has_left: false },
+        { id: id(44), property_title: title, is_removed: true, has_left: false },
       ],
       properties: [],
       kept_property_files: [],
@@ -930,7 +953,7 @@ test("large text loses nothing while a statement is imported", async ({ page }) 
   });
   const lines = [
     line(1),
-    line(2, { situation: "similar", similar: { id: id(80), date: "2026-12-09", description: longText, amount: most } }),
+    line(2, { situation: "similar", similar: { id: id(80), date: "2026-12-09", description: longText, amount: most, kind: "awaited_commission" } }),
     line(3, { situation: "already_imported" }),
     line(4, { situation: "error", date: null, amount: null, direction: null, reason: "Data inválida: 31/02/2026" }),
   ];
@@ -958,6 +981,21 @@ test("large text loses nothing while a statement is imported", async ({ page }) 
   await button(page, "Importar 1 lançamento").click();
   await expect(step(page, "Importação concluída")).toBeVisible();
   await expectNothingLost(page);
+});
+
+test("large text loses nothing while the money of a commission may already be in the book", async ({ page }) => {
+  await open(page, "/financeiro/comissoes");
+  const similar_income = { id: id(80), amount: most, date: "2026-12-10", description: longText, count: 2, status: "settled" };
+  await page.route("**/api/finance/commissions/*/confirmation", (route) =>
+    route.fulfill({ status: 409, json: { error: { code: "similar_income", message: "Já existe.", field: null, similar_income } } }),
+  );
+  await button(page, /^Revisar /).click();
+  await submitOf(page).click();
+  await expect(page.getByRole("group", { name: "Este dinheiro já está no livro?" })).toBeFocused();
+  await expectNothingLost(page, button(page, "É outro dinheiro"));
+  await button(page, "É esta comissão").click();
+  await expect(page.getByRole("group", { name: "Para não contar duas vezes" })).toBeFocused();
+  await expectNothingLost(page, button(page, "Voltar à pergunta"));
 });
 
 test("large text loses nothing while the cell phone is changed", async ({ page }) => {
@@ -1054,7 +1092,7 @@ const sent = (address: string): Schemas["ChannelStatusDto"] => ({
 });
 const ofAccess: typeof answers = [
   [/^sign-ups$/, { data: { open: true } }],
-  [/^terms$/, { data: { version: legalVersion.number } }],
+  [/^terms$/, { data: { version: legalVersions[legalVersions.length - 1].number } }],
   [/^sign-ups\/current$/, {
     data: { email: sent(contact.email ?? ""), phone: sent("+5562999990000"), completed: false } satisfies Schemas["SignUpDto"],
   }],
@@ -1066,6 +1104,7 @@ const accessPages = {
   "Criar conta": "/cadastro",
   "a verificação de Criar conta": "/cadastro/verificacao",
   "os Termos de uso": "/termos",
+  "uma versão dos Termos de uso": "/termos/0.1",
   "a Política de privacidade": "/privacidade",
   "um link de senha que não vale mais": "/redefinir-senha",
   "um convite que não vale mais": "/convite",
@@ -1162,6 +1201,7 @@ const preview: Schemas["DeparturePreviewDto"] = {
   held_until: "2099-03-23",
   hold_days: 90,
   documents_kept_until: null,
+  is_delivery_paused: false,
   properties: {
     goes: { data: [{ id: id(144), code: "IM-0007", title, city: "Goiânia", has_rental_in_force: true }], total: 130 },
     held: { data: [{ id: id(145), code: "IM-0003", title, city: "Goiânia", has_rental_in_force: true }], total: 1 },
@@ -1255,6 +1295,7 @@ const mine: Schemas["MyDepartureDto"] = {
   documents_until_customers: 0,
   properties_arrived: 0,
   properties_total: 2,
+  is_delivery_paused: false,
   is_late: false,
 };
 const theirs: Schemas["MemberDepartureDto"] = {
@@ -1325,9 +1366,9 @@ const passedOn: Schemas["BrokerRequestDto"] = {
   is_late: true,
 };
 const itemsOfErasure: Schemas["ErasureItemsDto"] = {
-  properties: [{ id: id(144), code: "IM-0007", title, is_removed: false, has_other_owners: false }],
+  properties: [{ id: id(144), code: "IM-0007", title, is_removed: false, has_left: false, has_other_owners: false }],
   erased_property_authorizations: [
-    { property_id: id(144), code: "IM-0007", is_removed: false, count: 2, signed_files: 1, ids: [id(147), id(148)] },
+    { property_id: id(144), code: "IM-0007", is_removed: false, has_left: false, count: 2, signed_files: 1, ids: [id(147), id(148)] },
   ],
   erased_rental_files: [],
   kept_property_authorizations: [],

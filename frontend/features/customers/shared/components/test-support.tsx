@@ -49,7 +49,7 @@ export function renderSignedIn(
   rental_months_enabled = false,
 ) {
   const client = createQueryClient();
-  client.setDefaultOptions({ queries: { retry: false } });
+  client.setDefaultOptions({ ...client.getDefaultOptions(), queries: { retry: false } });
   client.setQueryData(currentUserKey, {
     id: "pessoa-ana",
     name: "Ana Exemplo",

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
-import { newTermsVersions } from "@/lib/legal";
+import { legalVersions } from "@/lib/legal";
 import { currentUserKey, replaceDocument } from "@/lib/session";
 import { server } from "@/test/server";
 import { TermsPage } from "./terms-page";
@@ -32,11 +32,12 @@ let respond: () => Response;
 beforeEach(() => {
   vi.mocked(replaceDocument).mockReset();
   window.history.replaceState(null, "", "/novos-termos?voltar=%2Fclientes%3Fpagina%3D2");
-  newTermsVersions.splice(
+  legalVersions.splice(
     0,
     Infinity,
     { number: "1.1", effectiveOn: "2027-01-15", changes: ["Mudança mais nova"] },
     { number: "1.0", effectiveOn: "2026-12-30", changes: ["Mudança do meio"] },
+    { number: "0.1", effectiveOn: "2026-12-21", changes: [] },
   );
   me = { pending_terms: outdated };
   accepted = ["0.1"];
@@ -116,6 +117,9 @@ it("shows what changed in every version since the last one accepted, newest firs
     "Versão 1.1, de 15/01/2027",
     "Versão 1.0, de 30/12/2026",
   ]);
+  // The texts it asks to accept, also before the day: /termos still shows the ones in force.
+  expect(screen.getByRole("link", { name: /^Ler os Termos de uso/ })).toHaveAttribute("href", "/termos/1.1");
+  expect(screen.getByRole("link", { name: /^Ler a Política de privacidade/ })).toHaveAttribute("href", "/privacidade/1.1");
 });
 
 it("leaves out the versions already accepted", async () => {
@@ -136,7 +140,7 @@ it("before the date, offers the way back and no way out of the account", async (
 });
 
 it("unticks the box when a newer version comes while accepting, and asks to read again", async () => {
-  newTermsVersions.unshift({ number: "1.2", effectiveOn: "2027-02-01", changes: ["Mudança que acabou de chegar"] });
+  legalVersions.unshift({ number: "1.2", effectiveOn: "2027-02-01", changes: ["Mudança que acabou de chegar"] });
   open();
   await userEvent.click(await box());
   respond = () => {

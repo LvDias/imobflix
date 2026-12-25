@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/lib/session";
 import { useFinanceAddress } from "./use-finance-address";
 
+export const whatIsBook = "Um livro reúne os lançamentos da empresa ou os pessoais. Você pode ter mais de um.";
+
 export function NoBooks() {
   const { data: user } = useCurrentUser();
   if (!user?.workspace?.permissions.includes("finance:manage")) {
@@ -22,7 +24,7 @@ export function NoBooks() {
     <EmptyState
       icon={Wallet}
       title="Comece criando um livro"
-      description="Um livro reúne os lançamentos da empresa ou os pessoais. Você pode ter mais de um."
+      description={whatIsBook}
       action={
         <Button asChild className="h-11 md:h-9">
           <Link href="/financeiro/ajustes?secao=livros&novo=1">Criar livro</Link>

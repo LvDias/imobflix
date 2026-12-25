@@ -458,6 +458,11 @@ def expect_from_the_routines(sql, wanted, what):
 
 
 def prepare(switches):
+    # The runner gives /opt a default ACL, and with one the `umask` of the guide does nothing. A server has none.
+    acl = "system.posix_acl_default"
+    if acl in os.listxattr("/opt"):
+        print("/opt has a default ACL: removed", flush=True)
+        os.removexattr("/opt", acl)
     os.makedirs(f"{WORK}/bin")
     with open(f"{ROOT}/deploy/compose.prod.yml", encoding="utf-8") as file:
         required = set(re.findall(r"\$\{(\w+):\?\}", file.read()))
@@ -1035,7 +1040,7 @@ def open_the_saved_files(account, folder, saved):
 def restore_beside(terminal, copy, name):
     """Steps 1 to 5 of the guide, in a new folder."""
     folder = terminal.folder = f"{WORK}/{name}"
-    os.mkdir(folder)
+    os.mkdir(folder, 0o700)
     terminal.run(AFTER, CLOSE, "docker stop")
     expect_that(the_site_is_closed(), "the site is closed")
     shutil.copy(f"{ROOT}/docs/ops/restore-keep.sql", folder)

@@ -7,8 +7,8 @@ use super::erasure_requests::{
 };
 use super::*;
 use crate::tests::agency_property_people::{Team, refused};
-use crate::tests::deal_properties::{Call, spawn};
-use crate::tests::property_authorizations::try_to_give;
+use crate::tests::deal_properties::{Call, read, spawn};
+use crate::tests::property_authorizations::{assert_left, leave, try_to_give};
 use crate::tests::property_files::PDF;
 use crate::tests::property_side_requests::{CUSTOMER, PROPERTY, in_order};
 
@@ -122,6 +122,45 @@ async fn a_request_opens_only_when_everything_that_leaves_was_shown(pool: PgPool
         ("rental_file".to_owned(), file),
     ];
     assert_eq!(confirmed(&team, rui).await, expected);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_property_that_left_with_its_broker_is_marked_where_its_people_still_reach_it(
+    pool: PgPool,
+) {
+    let team = Team::new(&pool).await;
+    let rui = team.customer(&team.of_bia, "Rui da Bia").await;
+    let lia = team.customer(&team.of_bia, "Lia da Bia").await;
+    let shared = team.property("agency", team.caio_id, &[rui, lia]).await;
+    let [of_rui, of_lia] = [rui.to_string(), lia.to_string()];
+    for signers in [&[of_rui.as_str()][..], &[&of_rui, &of_lia]] {
+        let given = try_to_give(&team.router, &team.of_ana, &shared.to_string(), signers).await;
+        assert_eq!(given.0, 201, "{}", given.1);
+    }
+    rental_of(&pool, team.agency, rui).await;
+    rental_file(&pool).await;
+    let lists = [
+        "properties",
+        "erased_property_authorizations",
+        "erased_rental_files",
+        "kept_property_files",
+        "kept_property_authorizations",
+    ];
+    // One that still waits to leave opens.
+    for has_left in [false, true] {
+        leave(&pool, Some(has_left)).await;
+        rental_ended(&pool, Some(5)).await;
+        for route in ["erasure-items", "anonymize"] {
+            let uri = format!("/api/contacts/{rui}/{route}");
+            let shown = read(&team.router, &team.of_ana, &uri).await;
+            assert_left(&shown["data"], &lists, has_left);
+        }
+        // In force, it is what keeps the person.
+        rental_ended(&pool, None).await;
+        let uri = format!("/api/contacts/{rui}/anonymize");
+        let shown = read(&team.router, &team.of_ana, &uri).await;
+        assert_left(&shown["data"], &["rentals"], has_left);
+    }
 }
 
 #[sqlx::test(migrations = false)]

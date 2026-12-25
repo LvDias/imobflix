@@ -10,7 +10,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { focusNext, rowAfter } from "@/components/shared/focus-next";
 import { formatDay } from "@/features/customers/shared/components/dates";
+import { isAnonymized } from "@/features/customers/shared/api/use-lost-participants";
 import { partyRoleLabels } from "@/features/customers/shared/components/history-text";
+import { ReachLinks } from "@/features/customers/shared/components/reach-links";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { isRestricted, RestrictedData } from "@/features/customers/shared/components/restricted-data";
 import { useDealWrites, type Deal, type DealParty } from "../api/use-deal";
@@ -120,7 +122,7 @@ export function PartiesSection({
 }
 
 function PartyRow({
-  party: { access, contact_id, is_main, left_on, name, role, whatsapp },
+  party,
   deal,
   headingRef,
   landingRef,
@@ -132,6 +134,7 @@ function PartyRow({
   landingRef: React.RefObject<HTMLElement | null>;
   onChangeRole: (opener: HTMLElement) => void;
 }) {
+  const { access, contact_id, is_main, left_on, name, role, whatsapp } = party;
   const rowRef = useRef<HTMLLIElement>(null);
   // Of the row: the dialog may still be closing when the list has already used its own.
   const afterRef = useRef<HTMLElement>(null);
@@ -181,9 +184,10 @@ function PartyRow({
             O cadastro foi entregue ao corretor em <time dateTime={left_on}>{formatDay(left_on)}</time>.
           </p>
         )}
-        {isRestricted(missing) && <RestrictedData />}
+        {isRestricted(missing) && <RestrictedData party={party} />}
         {known.length > 0 && <p>Falta: {known.map((field) => personFieldLabel(field, known)).join(", ")}</p>}
       </div>
+      {whatsapp && !left_on && !isAnonymized(party) && <ReachLinks name={name} phone={whatsapp} />}
       {!deal.closed_on && (
         <div className="flex flex-wrap gap-2">
           <EditButton label="Alterar papel" of={`de ${name}`} onClick={(event) => onChangeRole(event.currentTarget)} />
@@ -191,7 +195,7 @@ function PartyRow({
             <ConfirmDialog
               trigger={<EditButton label="Remover do negócio" of={`: ${name}`} />}
               title={`Remover ${name} deste negócio?`}
-              description="O cadastro do cliente continua."
+              description={left_on || isAnonymized({ name }) ? "Só este negócio muda." : "O cadastro do cliente continua."}
               confirmLabel="Remover"
               onConfirm={() => void remove()}
               headingRef={afterRef}

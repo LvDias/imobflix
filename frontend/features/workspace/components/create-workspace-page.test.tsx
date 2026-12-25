@@ -458,7 +458,9 @@ describe("another account", () => {
   it("ignores the kind in the address for who has no account", async () => {
     me = { ...me, workspace: null, workspaces: [], agency_creation_enabled: false };
     renderPage(<CreateWorkspacePage kind="agency" />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Criar sua conta" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Falta só este passo" })).toBeInTheDocument();
+    // Also with properties off, which this page does not know.
+    expect(screen.queryByText(/imóveis/)).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText("CPF")).toBeEnabled());
     expect(replaceDocument).not.toHaveBeenCalled();
   });

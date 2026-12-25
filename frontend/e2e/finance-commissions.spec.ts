@@ -16,6 +16,7 @@ const commission = (number: number, more: Partial<Commission> = {}): Commission 
   id: id(number),
   status: "to_review",
   deal: {
+    can_open: true,
     id: id(number + 100),
     property_title: `Apartamento ${number} com vista para o parque e três vagas`,
     buyer_name: "Cliente Exemplo de Nome Bastante Comprido",
@@ -31,7 +32,7 @@ const commission = (number: number, more: Partial<Commission> = {}): Commission 
 const inBook = { amount: most, book: { id: "empresa", name: longBook } };
 
 const lists: Record<string, Commission[]> = {
-  to_review: [commission(1, { has_other_issue: true }), commission(2, { deal: { id: id(102) } })],
+  to_review: [commission(1, { has_other_issue: true }), commission(2, { deal: { id: id(102), can_open: true } })],
   issues: [
     commission(3, { ...inBook, status: "issue", issue_reason: "received" }),
     commission(4, { ...inBook, status: "issue", issue_reason: "transfer" }),
@@ -185,6 +186,76 @@ test("confirms in parts with the keyboard and gives the focus back to the list",
   await expect(page).toHaveURL(new RegExp(`/financeiro/lancamentos\\?livro=empresa&comissao=${id(1)}`));
 });
 
+for (const width of [320, 360, 1280]) {
+  test(`asks whether the money is already in the book, and keeps the form on the way back at ${width}px`, async ({ page }) => {
+    await visit(page, { width });
+    const income: Schemas["EntryDto"] = {
+      id: id(70),
+      version: 1,
+      date: "2026-12-10",
+      description: `Pix ${"inventado".repeat(8)}`,
+      group: "income",
+      category: { id: id(90), name: "Vendas diretas" },
+      payment_method: "pix",
+      amount: most,
+      status: "settled",
+      frequency: "once",
+      origin: "manual",
+      is_linked: false,
+      has_hidden_side: false,
+    };
+    let removed = false;
+    await page.route(/\/api\/finance\/books\/empresa\/entries(\/.*)?(\?.*)?$/, (route) => {
+      if (route.request().method() === "DELETE") {
+        removed = true;
+        return route.fulfill({ json: { data: income } });
+      }
+      const totals = { income: 0, expense: 0, investment: 0, redemption: 0, contribution: 0, withdrawal: 0 };
+      const data = removed ? [] : [income];
+      return route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length }, totals } });
+    });
+    const bodies: Schemas["ConfirmCommissionBody"][] = [];
+    await page.route("**/api/finance/commissions/*/confirmation", (route) => {
+      bodies.push(route.request().postDataJSON());
+      if (bodies.length > 1) return route.fulfill({ json: { data: commission(1, { ...inBook, status: "confirmed" }) } });
+      const { amount, date, description, status } = income;
+      const similar_income = { id: income.id, amount, date, description, status, count: 2 };
+      return route.fulfill({
+        status: 409,
+        json: { error: { code: "similar_income", message: "Já existe uma receita deste valor.", field: null, similar_income } },
+      });
+    });
+    await openReview(page, "2");
+    await button(page, "Confirmar comissão").click();
+    const question = sheetOf(page).getByRole("group", { name: "Este dinheiro já está no livro?" });
+    await expect(question).toBeFocused();
+    await expect(question).toContainText("já tem 2 receitas parecidas");
+    await expectAccessible(page, width);
+    expect(await question.evaluate((box) => box.scrollWidth - box.clientWidth)).toBeLessThanOrEqual(0);
+
+    await question.getByRole("button", { name: "É esta comissão" }).click();
+    const steps = sheetOf(page).getByRole("group", { name: "Para não contar duas vezes" });
+    await expect(steps).toBeFocused();
+    await expectAccessible(page, width);
+    await steps.getByRole("link", { name: "Ver receitas do mês" }).click();
+    await expect(page).toHaveURL(/lancamentos\?livro=empresa&ano=2026&mes=12&grupo=receita/);
+    await button(page, income.description).click();
+    await button(page, "Excluir").click();
+    await button(page, "Excluir lançamento").click();
+    await expect.poll(() => removed).toBe(true);
+    await expect(button(page, income.description)).toHaveCount(0);
+    await page.goBack();
+    await expect(steps).toBeFocused();
+    await expect(sheetOf(page).getByLabel("Receber em")).toHaveValue("2");
+    await sheetOf(page).getByLabel("Data da 1ª parcela").fill("2026-12-10");
+    await button(page, "Confirmar comissão").click();
+    await expect(page.getByText("Comissão confirmada.")).toBeVisible();
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1].parts?.[0].date).toBe("2026-12-10");
+    expect(bodies[1]).not.toHaveProperty("similar_income_id");
+  });
+}
+
 test("the back button of the browser returns to the last list", async ({ page }) => {
   await visit(page);
   await page.getByRole("navigation", { name: "Comissões" }).getByRole("link", { name: "Encerradas" }).click();
@@ -194,10 +265,36 @@ test("the back button of the browser returns to the last list", async ({ page })
   await expect(page.getByText("Ficam fora de todos os totais até você confirmar.")).toBeVisible();
 });
 
+for (const width of [320, 1280]) {
+  test(`the owner creates the book from the commissions and is back to review them at ${width} px`, async ({ page }) => {
+    const books: Schemas["BookDto"][] = [];
+    await page.route("**/api/finance/starting-categories?*", (route) =>
+      route.fulfill({ json: { data: [{ name: "Vendas diretas", group: "income" }] } }),
+    );
+    await page.route("**/api/finance/books", (route) => {
+      if (route.request().method() === "GET") return route.fulfill({ json: { data: books } });
+      const { name, kind } = route.request().postDataJSON() as Schemas["RegisterBookBody"];
+      books.push({ id: "novo", name, kind, version: 1, member_ids: [] });
+      return route.fulfill({ status: 201, json: { data: books[0] } });
+    });
+    await visit(page, { width });
+    await page.getByRole("link", { name: "Criar livro" }).click();
+    const sheet = page.getByRole("dialog", { name: "Criar livro" });
+    await expect(sheet.getByRole("radio", { name: "Empresa (PJ)" })).toBeChecked();
+    await expect(sheet.getByLabel("Nome do livro")).toHaveValue("Empresa");
+    await expectAccessible(page, width);
+    await sheet.getByRole("button", { name: "Criar livro" }).click();
+    await expect(page).toHaveURL(/\/financeiro\/comissoes\?livro=novo$/);
+    await expect(button(page, /^Revisar/).first()).toBeVisible();
+    await expect(page.getByText(/^As comissões entram num livro/).filter({ visible: true })).toHaveCount(0);
+    await expectAccessible(page, width);
+  });
+}
+
 test("without a company book the owner creates one, and the others ask for access", async ({ page }) => {
   await page.route("**/api/finance/books", (route) => route.fulfill({ json: { data: [] } }));
   await visit(page, { width: 360 });
-  await expect(page.getByText("Crie um livro da empresa para confirmar as comissões.")).toBeVisible();
+  await expect(page.getByText(/^As comissões entram num livro do tipo Empresa \(PJ\)/)).toBeVisible();
   await expect(button(page, /^Revisar/)).toHaveCount(0);
   await expectAccessible(page, 360);
 

@@ -278,11 +278,41 @@ describe("income of the month", () => {
     expect(params(year)).toEqual({ ...base, mes: "todos", situacao: "aguardando" });
   });
 
+  it.each([
+    ["Sobrou", 130_000, "O que sobrou é o Saldo do mês só com o que já foi efetivado: as entradas menos as saídas."],
+    ["Faltou", -130_000, "O que faltou é o Saldo do mês só com o que já foi efetivado: as saídas passaram das entradas."],
+  ])("says how much was left over by the settled balance, not by the result: %s", async (word, settled, help) => {
+    summary.month.statement = { ...december, balance: both(999_900, settled) };
+    open(<OverviewPage />);
+    const link = await screen.findByRole("link", {
+      name: spoken(`${word} em dezembro de 2026, R$ 1.300,00, ver lançamentos`),
+    });
+    expect(params(link)).toEqual({
+      pathname: base.pathname,
+      livro: "empresa",
+      ano: "2026",
+      mes: "12",
+      situacao: "efetivado",
+    });
+    expect(
+      screen.getByText(`${help} Não é o saldo do banco: a compra no cartão só conta quando a fatura é paga.`),
+    ).toBeInTheDocument();
+  });
+
+  it("says which expenses still wait, only when there are some", async () => {
+    open(<OverviewPage />);
+    const link = await screen.findByRole("link", { name: "Gastos aguardando: R$ 300,00" });
+    expect(params(link)).toEqual({ ...base, mes: "12", grupo: "gasto", situacao: "aguardando" });
+    summary.month.statement = { ...december, expense: both(320_000) };
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(link).not.toBeInTheDocument());
+  });
+
   it("shows zeros in a month without income, and no link in a year with nothing to receive", async () => {
     summary.month.statement = zeros;
     summary.year.statement = { ...december, income: both(500_000) };
     open(<OverviewPage />);
-    for (const label of ["Recebido", "Ainda a receber"]) {
+    for (const label of ["Recebido", "Ainda a receber", "Sobrou"]) {
       const name = spoken(`${label} em dezembro de 2026, R$ 0,00, ver lançamentos`);
       expect(await screen.findByRole("link", { name })).toBeInTheDocument();
     }

@@ -19,11 +19,15 @@ It is a button and not a checkbox, because it opens a step.
 | "Cliente" | `ContactSearch`; fixed when opened from a customer or a deal |
 | "Negócio (opcional)" | the open deals of that customer |
 
+A new one starts in "O que fazer?"; editing starts at the title, so a phone does not open the keyboard over what is there.
+
 A past date is accepted, with the note "Esta data já passou. O follow-up vai aparecer como atrasado.". Toast "Follow-up salvo.".
 
 † A new follow-up discarded while sending, when it is not known whether it was saved (no answer, or an error of the server): the toast is "Não deu para confirmar se foi salvo. Confira antes de registrar de novo.", and the lists are read again. A refusal keeps the text of `FormSheet`, with its reason. "Registrar contato" does the same.
 
-**Concluir** (`FormSheet`): "Como foi? (opcional)", radios for the kind of record ("Ligação", "Mensagem", "Visita", "Anotação", the last by default) shown once something is typed, and the checkbox "Criar o próximo follow-up". "Concluir" saves; ticked, the new follow-up sheet opens with customer, deal and person already filled. The item leaves the list: toast "Follow-up concluído.". Closing the second sheet does not undo the first.
+**Concluir** (`FormSheet`): "Como foi? (opcional)", radios for the kind of record ("Ligação", "Mensagem", "Visita", "Anotação", the last by default) shown once something is typed, and the checkbox "Criar o próximo follow-up". "Concluir" saves; ticked, the new follow-up sheet opens with the text, customer, deal and person already filled, and the text selected, so typing takes its place. The item leaves the list: toast "Follow-up concluído.", with "Abrir negócio" for 10 seconds when it has a deal, except in the page of that deal and when the next one opens. Closing the second sheet does not undo the first.
+
+No link to write or to call here nor in "Para hoje": the API does not give the number of the customer with a follow-up.
 
 **Remover:** `ConfirmDialog` "Remover este follow-up?". 404 (someone already completed or removed it): "Este follow-up já foi concluído ou removido." 409 (someone changed it or handed it over in the meantime): "Outra pessoa alterou ou concluiu este follow-up. Confira e tente de novo." In both, in every action, the list reloads.
 
@@ -52,7 +56,7 @@ Replaces the placeholder. `h1` "Início", with today's date as the description (
 
 | Order | Block | Items | Link | Empty |
 |---|---|---|---|---|
-| 1 | "Para hoje" | the reader's late and today's follow-ups, late first, as `FollowUpItem` | "Ver agenda" → `/agenda` | "Tudo em dia. Nada para hoje." |
+| 1 | "Para hoje" | the reader's late and today's follow-ups, late first, as `FollowUpItem` | "Ver agenda" → `/agenda` | "Tudo em dia. Nada para hoje.", or, for a reader without any open follow-up, "Nenhum follow-up marcado. Anote a próxima conversa e ela aparece aqui no dia." † with "Novo follow-up", which opens the form right there |
 | 2 | "Negócios parados" | customer, property, stage, "Parado há 9 dias", longest first; link to the card | "Mostrar mais" (5 at a time) | "Nenhum negócio parado." |
 | 3 | "Aniversários de hoje" | name (link to the customer), WhatsApp, "faz 42 anos" | "Ver próximos" → `/agenda?ver=aniversarios` | "Ninguém faz aniversário hoje." |
 
@@ -60,8 +64,8 @@ Replaces the placeholder. `h1` "Início", with today's date as the description (
 - **"Clientes que chegaram ({N})"**, above the blocks, only in an individual account and only while there is one (`arrival=pending`): "Avise cada um e confira o cadastro." and "Ver clientes" → `/clientes?chegada=pendentes`.
 - **Layout.** 360 px: one column. ≥ lg: two columns, "Para hoje" on the left at full height, the others stacked on the right.
 - **Loading:** 3 rows per block. **Error in a block:** "Não foi possível carregar." + "Tentar novamente", small, inside the card.
-- **New workspace, no customer at all:** the blocks of this file are not rendered. In their place, "Comece pelo primeiro cliente", "Com nome e WhatsApp ele já entra no quadro.", "Novo negócio" → `/negocios?novo=1`, which opens the form. Below, as lines with a link, only what is still missing:
-  - for who can create books and sees none: "Organize as contas da empresa e as pessoais" → "Criar livro" (`/financeiro/ajustes?secao=livros&novo=1`);
+- **New workspace, no customer at all:** the blocks of this file are not rendered. In their place, "Comece pelo primeiro cliente", "Com nome e WhatsApp, você cadastra o cliente e abre o primeiro negócio dele." †, "Cadastrar cliente e negócio" † → `/negocios?novo=1`, which opens the form. Limit: the sheet is still called "Novo negócio", because other places open it too. Below, as lines with a link, only what is still missing:
+  - for who can create books and sees none: "Para receber as suas comissões e controlar o dinheiro" † → "Criar livro" (`/financeiro/ajustes?secao=livros&novo=1`);
   - "Complete seu perfil quando puder" → `/configuracoes/perfil`, while there are items missing.
   **After the first customer,** below the blocks of the day, a card "Próximos passos" † with only what is still missing, and no card when nothing is. It shows when all the blocks of the day are there, so that they do not move it. The notices at the top, which show only when they have something, can still push the page down when they arrive. Limit: it cannot be dismissed; it goes when each step is done. The profile is not here: it has its own reminder.
   - with properties turned on, for who has `property:write`, until the first property or development of the account: "Imóvel para vender, para alugar ou já alugado" † → "Cadastrar imóvel" (`/imoveis?novo=1`) and, with developments turned on, "Lançamento de uma construtora, com plantas e preços" † → "Cadastrar empreendimento" (`/imoveis/empreendimentos?novo=1`);

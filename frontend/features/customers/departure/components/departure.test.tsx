@@ -32,6 +32,7 @@ const base: DeparturePreview = {
   held_until: "2027-03-23",
   hold_days: 90,
   documents_kept_until: null,
+  is_delivery_paused: false,
   attended_by_colleagues: 0,
   removed_customers: 0,
   held_deals: [held],
@@ -138,6 +139,27 @@ describe("leaving", () => {
     expect(await screen.findByText(/Você ainda não tem conta individual/)).toBeInTheDocument();
     accounts("owner");
     expect(await screen.findByText(/Os seus clientes vão para Conta da Bia/)).toBeInTheDocument();
+  });
+
+  it("does not leave the term as the end of a hold while the delivery is paused, to who leaves and to who removes", async () => {
+    const text = "Enquanto a entrega está parada, a retenção não termina pelo prazo.";
+    const first = renderSignedIn(<LeavePage />, broker, "agency");
+    expect(await screen.findByText(/Prazo da retenção/)).toBeInTheDocument();
+    expect(screen.queryByText(text)).not.toBeInTheDocument();
+    first.unmount();
+    preview = { ...base, is_delivery_paused: true };
+    const second = renderSignedIn(<LeavePage />, broker, "agency");
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "A entrega está parada no momento: os seus clientes e imóveis saem da imobiliária, mas ainda não chegam à sua conta.",
+      ),
+    ).toBeInTheDocument();
+    second.unmount();
+    preview = { ...preview, member: { id: "membro-caio", name: "Caio Teste" } };
+    renderSignedIn(<RemovePage memberId="membro-caio" />, admin, "agency");
+    // The agency is the one that closes it, and its day does not wait.
+    expect(await screen.findByText(`${text} Mas o negócio só pode ser fechado até o último dia.`)).toBeInTheDocument();
   });
 
   it("speaks of erasing what waits only when the API gives a date", async () => {
@@ -405,7 +427,7 @@ describe("removing", () => {
     preview = { ...base, member: caio, held_deals: [{ ...held, contact: null, customer_is_mine: false }] };
     renderSignedIn(<RemovePage memberId={caio.id} />, admin, "agency");
     const deals = await region("Negócios retidos");
-    expect(deals).toHaveTextContent("Sem cliente informado.");
+    expect(deals).toHaveTextContent("Cliente que saiu da imobiliária ou sem cliente informado.");
     expect(deals).toHaveTextContent("O negócio continua aqui mesmo depois do prazo.");
     expect(deals).not.toHaveTextContent(/você não atende mais|Cliente da imobiliária/);
   });

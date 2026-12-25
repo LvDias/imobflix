@@ -287,6 +287,7 @@ describe("closing", () => {
     deal = { ...ready, missing: { deal: ["fee"], contacts: [lacks("document", "rg")] } };
     open("close");
     await screen.findByLabelText("CPF");
+    expect(screen.getByText("Ainda não tem tudo? Volte quando tiver: o negócio continua aberto.")).toBeVisible();
     await confirm();
     expect(await screen.findByText("Faltam 3 itens para fechar.")).toBeInTheDocument();
     expect(screen.getByLabelText("Honorários em reais")).toHaveFocus();
@@ -311,6 +312,60 @@ describe("closing", () => {
     await waitFor(() => expect(within(block).getByRole("heading", { name: bia.name })).toHaveFocus());
     expect(sent).toEqual([]);
     expect(read).not.toHaveBeenCalled();
+  });
+
+  const leaves = (who: typeof bia): Schemas["DealDto"] => ({
+    ...ready,
+    parties: ready.parties.map((party) => (party.contact_id === who.contact_id ? { ...party, left_on: "2026-12-21" } : party)),
+    missing: { deal: [], contacts: [{ ...who, fields: ["restricted"] }] },
+  });
+
+  it("does not send to remove the main customer who left, whom the API lets nobody replace", async () => {
+    deal = leaves(bia);
+    open("close");
+    const block = await screen.findByRole("region", { name: bia.name });
+    expect(block).toHaveTextContent(
+      "O cliente principal saiu da imobiliária, e não dá para colocar outro no lugar dele. Para vender a outra pessoa, crie um negócio novo.",
+    );
+    expect(within(block).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("leads from the board to where who left is removed, and asks before losing what was typed", async () => {
+    deal = leaves(caio);
+    open("close");
+    const block = await screen.findByRole("region", { name: caio.name });
+    expect(block).toHaveTextContent("Este cliente saiu da imobiliária. Para fechar, remova-o do negócio em Participantes.");
+    await fill("Honorários em reais", "9100");
+    await press("Ver participantes");
+    await press("Continuar editando");
+    expect(screen.getByLabelText("Honorários em reais")).toHaveValue("9.100,00");
+    expect(push).not.toHaveBeenCalled();
+    await press("Ver participantes");
+    await press("Descartar");
+    await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/negocios/negocio#participantes"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("goes nowhere when the sheet is closed after the person chose to stay", async () => {
+    deal = leaves(caio);
+    open("close");
+    await screen.findByRole("region", { name: caio.name });
+    await fill("Honorários em reais", "9100");
+    await press("Ver participantes");
+    await press("Continuar editando");
+    await press("Cancelar");
+    await press("Descartar");
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("goes at once when nothing was typed", async () => {
+    deal = leaves(caio);
+    open("close");
+    await screen.findByRole("region", { name: caio.name });
+    await press("Ver participantes");
+    await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/negocios/negocio#participantes"));
   });
 
   it("reads the deal again when the button is pressed, for data that a colleague filled in", async () => {
@@ -963,6 +1018,21 @@ describe("a held deal", () => {
     );
   });
 
+  it("has no link to a property that may leave with the closing", async () => {
+    const property = { id: "imovel", code: "IM-0042", is_removed: false, lacks_owner_in_deal: false };
+    deal = { ...ready, hold: { ...hold, property_leaves: true }, linked_property: property };
+    server.use(
+      http.get("*/api/properties/imovel/owners", () => HttpResponse.json({ data: { property_version: 1, owners: [] } })),
+    );
+    open("close", "fechado", [...everything, "property:read"], { properties: true });
+    expect(await screen.findByText("O imóvel não tem proprietário informado.")).toBeInTheDocument();
+    await fill("Honorários em %", "2,6");
+    await confirm();
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", expect.stringContaining("Negócio fechado")),
+    );
+  });
+
   it("says who leaves when it closes, and never confirms the deal, which stays", async () => {
     deal = { ...ready, hold };
     openHeld("close");
@@ -1162,6 +1232,23 @@ describe("losing and reopening", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     release();
     expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["warns", bia],
+    ["does not warn", caio],
+  ])("%s before reopening what may not close again, only for the main customer", async (what, who) => {
+    const parties = ready.parties.map((party) => (party.contact_id === who.contact_id ? { ...party, left_on: "2026-12-21" } : party));
+    renderSignedIn(
+      <EndingSheet ending="reopen" deal={{ ...ready, closed_on: "2026-12-20", missing: null, parties }} stage={stages[1]!} onClose={onClose} />,
+      everything,
+    );
+    const button = await screen.findByRole("button", { name: "Reabrir negócio" });
+    if (what === "warns") {
+      expect(button).toHaveAccessibleDescription(
+        "O cliente principal saiu da imobiliária. Depois de reabrir, pode não ser possível fechar este negócio de novo.",
+      );
+    } else expect(screen.queryByText(/saiu da imobiliária/)).not.toBeInTheDocument();
   });
 
   it("reopens with a reason, to the stage where the card was dropped", async () => {

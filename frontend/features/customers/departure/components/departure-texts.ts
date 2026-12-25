@@ -91,3 +91,6 @@ export function reasonText({ reason, recorded_on, ended_on, ended_as }: HeldDeal
 
 export const copyErased =
   "O cadastro deste cliente já foi apagado, porque o prazo acabou. Se você concordar, a pessoa sai também dos imóveis e das autorizações.";
+
+// Next to every day that a hold ends by its term.
+export const pausedHoldText = "Enquanto a entrega está parada, a retenção não termina pelo prazo.";

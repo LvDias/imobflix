@@ -31,7 +31,7 @@ pub use budget::{Budget, BudgetData, BudgetMonth, BudgetUse, CategorySpending};
 pub use card::{Card, CardData};
 pub use card_debt::{CardDebt, CardDebtData};
 pub use category::{Category, CategoryData};
-pub use commission::{ClosedDeal, Commission, CommissionRecord, CommissionTotals};
+pub use commission::{ClosedDeal, Commission, CommissionRecord, CommissionTotals, SimilarIncome};
 pub use entry::{Entry, EntryData, EntryRecord, Installment, InstallmentPart};
 pub use invoice::{
     BillingCalendar, BillingDays, InvoicePayment, InvoicePeriod, InvoiceStatus, InvoiceTotals,
@@ -46,9 +46,10 @@ pub use reserve::{
     Reserve, ReserveGoal, ReserveGoalData, ReserveMovements, ReserveTarget, ReserveWindow,
 };
 pub use statement::{
-    AmountColumns, CheckedLine, CsvColumns, CsvSuggestion, CsvTable, ImportedLine, MAX_BYTES,
-    NewStatement, StatementFile, StatementHistory, StatementImport, StatementLine, clean,
-    read_cents, read_date, too_large,
+    AWAITED_COMMISSION_DAYS, AmountColumns, CheckedLine, CsvColumns, CsvSuggestion, CsvTable,
+    ImportedLine, MAX_BYTES, NewStatement, PAYMENT_DAYS, PaidInvoice, SIMILAR_DAYS, StatementFile,
+    StatementHistory, StatementImport, StatementLine, clean, days_searched, read_cents, read_date,
+    too_large,
 };
 pub use subcategory::{Subcategory, SubcategoryData};
 pub use transfer::Transfer;

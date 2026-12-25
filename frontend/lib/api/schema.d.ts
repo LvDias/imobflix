@@ -5746,6 +5746,8 @@ export interface components {
         /** @description property_title is null when the deal has none or could not be read, and buyer_name also when this person has no access to customers */
         CommissionDealDto: {
             buyer_name?: string | null;
+            /** @description False when this person has no access to customers or does not see the deal, when it was removed or left with its broker, and when it could not be read. */
+            can_open: boolean;
             /** Format: uuid */
             id: string;
             property_title?: string | null;
@@ -5842,6 +5844,22 @@ export interface components {
             /** Format: int32 */
             installments?: number | null;
             parts?: components["schemas"]["CommissionPartBody"][] | null;
+            /**
+             * Format: uuid
+             * @description After the answer 409 with the code `similar_income`, the id that came in it, when the person said that it is other money. If another one is the nearest by then, the answer is 409 again.
+             */
+            similar_income_id?: string | null;
+        };
+        /** @description similar_income comes only with the code similar_income; every other 409 has the usual shape */
+        ConfirmCommissionErrorBody: {
+            error: components["schemas"]["ConfirmCommissionErrorDetail"];
+        };
+        ConfirmCommissionErrorDetail: {
+            /** @example similar_income */
+            code: string;
+            field?: string | null;
+            message: string;
+            similar_income?: components["schemas"]["SimilarIncomeDto"];
         };
         ConfirmContactChangeBody: {
             /** @example 123456 */
@@ -6604,7 +6622,7 @@ export interface components {
             id: string;
             name: string;
         };
-        /** @description version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all. agency_copy_days: for how many days, at least, the agency keeps its copy of a customer after they leave. A closed deal, an open request to erase and a file not checked outside keep it for longer, so the page says after how many days, never a date. Null: nothing erases it, so the page may not promise a term */
+        /** @description version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all. agency_copy_days: for how many days, at least, the agency keeps its copy of a customer after they leave. A closed deal, an open request to erase and a file not checked outside keep it for longer, so the page says after how many days, never a date. Null: nothing erases it, so the page may not promise a term. is_delivery_paused: what leaves is not delivered to the individual account for now */
         DeparturePreviewDto: {
             /** Format: int64 */
             agency_copy_days?: number | null;
@@ -6622,6 +6640,7 @@ export interface components {
             held_until?: string | null;
             /** Format: int64 */
             hold_days?: number | null;
+            is_delivery_paused: boolean;
             member?: components["schemas"]["DepartureMemberDto"] | null;
             ownership_reviews?: components["schemas"]["DepartureReviewsDto"] | null;
             properties: components["schemas"]["DeparturePropertiesDto"];
@@ -6960,6 +6979,8 @@ export interface components {
             /** @example IM-0042 */
             code: string;
             count: number;
+            /** @description The property left the agency with its broker: its page does not open. */
+            has_left: boolean;
             ids: string[];
             is_removed: boolean;
             /** Format: uuid */
@@ -6971,6 +6992,8 @@ export interface components {
         ErasedRentalFileDto: {
             /** @example IM-0042 */
             code: string;
+            /** @description The property left the agency with its broker: its page does not open. */
+            has_left: boolean;
             /** Format: uuid */
             id: string;
             is_property_removed: boolean;
@@ -7323,6 +7346,7 @@ export interface components {
             ended_on?: string | null;
             /** Format: date */
             ends_on?: string | null;
+            files: components["schemas"]["ExportedRentalFileDto"][];
             guarantee?: string | null;
             /** Format: date */
             guarantee_ends_on?: string | null;
@@ -7476,6 +7500,12 @@ export interface components {
             percentage?: string | null;
             /** Format: date */
             starts_on: string;
+        };
+        /** @description kind is contract or inspection. The name of the file is left out because it may have the one of somebody else */
+        ExportedRentalFileDto: {
+            kind: string;
+            /** Format: date-time */
+            sent_at: string;
         };
         /** @description tenant comes only for a tenant, and landlord only for a landlord: neither reads the part of the other. */
         ExportedRentalMonthDto: {
@@ -7734,6 +7764,8 @@ export interface components {
             ends_on?: string | null;
             /** @description In force, with the end gone by: somebody has to say whether it was renewed, goes on or ended. */
             has_end_passed: boolean;
+            /** @description The property left the agency with its broker: its page does not open. */
+            has_left: boolean;
             /** @description The page of the property does not open. */
             is_property_removed: boolean;
             /** Format: uuid */
@@ -7834,6 +7866,8 @@ export interface components {
             /** @example IM-0042 */
             code: string;
             file_name: string;
+            /** @description The property left the agency with its broker: its page does not open. */
+            has_left: boolean;
             /** Format: uuid */
             id: string;
             is_removed: boolean;
@@ -7846,6 +7880,8 @@ export interface components {
             code: string;
             /** Format: int64 */
             count: number;
+            /** @description The property left the agency with its broker: its page does not open. */
+            has_left: boolean;
             is_removed: boolean;
             /** Format: uuid */
             property_id: string;
@@ -8277,6 +8313,8 @@ export interface components {
             hold_days?: number | null;
             /** Format: uuid */
             id: string;
+            /** @description Nothing is copied nor arrives for now, in any departure. While true, `is_late` does not mean that it is tried again. */
+            is_delivery_paused: boolean;
             /** @description There is an individual account, and a customer or a property that was ready is still not there after a day. */
             is_late: boolean;
             /** Format: date */
@@ -8459,6 +8497,8 @@ export interface components {
         OwnedPropertyDto: {
             /** @example IM-0042 */
             code: string;
+            /** @description The property left the agency with its broker: its page does not open. */
+            has_left: boolean;
             has_other_owners: boolean;
             /** Format: uuid */
             id: string;
@@ -8633,6 +8673,8 @@ export interface components {
             /** @example IM-0042 */
             code: string;
             has_excess_to_return: boolean;
+            /** @description The property left the agency with its broker: its page does not open. */
+            has_left: boolean;
             has_money_to_transfer: boolean;
             /** @description False: the customer is only the owner of today, the property is emptied with them, and the money is of an older rental. Say it without naming anybody. */
             is_party: boolean;
@@ -8660,10 +8702,10 @@ export interface components {
             reason: components["schemas"]["PhotosWaitingReasonDto"];
         };
         /**
-         * @description arriving: they come by themselves. no_space: of the account. too_many: the property already has all it can have.
+         * @description arriving: they come by themselves. paused: they come by themselves later, and nothing arrives for now. no_space: of the account. too_many: the property already has all it can have.
          * @enum {string}
          */
-        PhotosWaitingReasonDto: "arriving" | "no_space" | "too_many";
+        PhotosWaitingReasonDto: "arriving" | "paused" | "no_space" | "too_many";
         /** @description after_deal_id is the card right above, sent only when place is after; first and last count the whole stage */
         PlaceDealBody: {
             /** Format: uuid */
@@ -8889,6 +8931,8 @@ export interface components {
             /** @example IM-0042 */
             code: string;
             count: number;
+            /** @description The property left the agency with its broker: its page does not open. */
+            has_left: boolean;
             is_removed: boolean;
             /** Format: uuid */
             property_id: string;
@@ -10764,6 +10808,8 @@ export interface components {
         };
         /** @description A live deal keeps its description, contract link, checklist, comments and files. With is_removed they are all erased, even what speaks of the other person */
         SharedDealDto: {
+            /** @description The deal left the agency with its broker: its page does not open. */
+            has_left: boolean;
             /** Format: uuid */
             id: string;
             is_removed: boolean;
@@ -10802,6 +10848,7 @@ export interface components {
         SignUpResponse: {
             data: components["schemas"]["SignUpDto"];
         };
+        /** @description awaited_commission is not received yet: when the line is it, leave the line out and settle the entry with the day of the line. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count */
         SimilarEntryDto: {
             /** Format: int64 */
             amount: number;
@@ -10810,7 +10857,23 @@ export interface components {
             description: string;
             /** Format: uuid */
             id: string;
+            kind: components["schemas"]["SimilarKindDto"];
         };
+        SimilarIncomeDto: {
+            /** Format: int64 */
+            amount: number;
+            /** @description How many there are, with this one, the nearest to an installment. */
+            count: number;
+            /** Format: date */
+            date: string;
+            description: string;
+            /** Format: uuid */
+            id: string;
+            /** @description settled: the money came in on date. pending: it did not come in yet, and date is only the planned day. Never cancelled. */
+            status: components["schemas"]["EntryStatusDto"];
+        };
+        /** @enum {string} */
+        SimilarKindDto: "awaited_commission" | "invoice" | "charge" | "loan" | "other";
         /** @enum {string} */
         SimpleStageDto: "received" | "in_contact" | "visit" | "proposal" | "documentation" | "closed" | "not_advanced";
         /** @description submission_id is new for each filled form and the same when the site tries again. page_url is on the site that sends, and its query is dropped. website is the trap field: a person never sees it, so it must arrive empty. consent_version is the number in the code of the site: an unknown one is accepted, and the lead enters without proof of the text */
@@ -10936,7 +10999,7 @@ export interface components {
         StatementImportResponse: {
             data: components["schemas"]["StatementImportDto"];
         };
-        /** @description amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book that looks the same */
+        /** @description amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book, or the payment of an invoice, that looks the same */
         StatementLineDto: {
             /** Format: int64 */
             amount?: number | null;
@@ -23790,13 +23853,13 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Nothing was saved. refused: already reviewed, or the deal was reopened. conflict: it changed during the confirmation, or the book or the category was removed */
+            /** @description Nothing was saved. refused: already reviewed, or the deal was reopened. conflict: it changed during the confirmation, or the book or the category was removed. similar_income: the chosen book already has an income with the amount of an installment, up to 60 days from it, that is of no commission nor transfer */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorBody"];
+                    "application/json": components["schemas"]["ConfirmCommissionErrorBody"];
                 };
             };
             /** @description Nothing was saved. Fields book, category, amount, date, installments, parts, parts[i].date, parts[i].amount, or accepts_difference when the parts do not add up to amount */

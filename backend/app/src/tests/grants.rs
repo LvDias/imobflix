@@ -34,7 +34,7 @@ fn real(name: &str) -> Vec<&str> {
     built.map_or(vec![name], |(_, names)| names.to_vec())
 }
 
-fn sources(folder: &Path, found: &mut Vec<PathBuf>) {
+pub(super) fn sources(folder: &Path, found: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(folder).unwrap() {
         let path = entry.unwrap().path();
         let name = path.file_name().unwrap().to_str().unwrap();

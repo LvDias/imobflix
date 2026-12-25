@@ -54,7 +54,7 @@ impl Asked {
     }
 
     /// Lia owns it with Rui, and left in the same departure.
-    async fn with_lia(&self) -> Uuid {
+    pub(in super::super) async fn with_lia(&self) -> Uuid {
         let name = "Lia Inventada";
         let lia = register(&self.router, &self.of_ana, name, Some("agency")).await;
         for sql in [

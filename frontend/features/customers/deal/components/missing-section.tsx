@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { isRestricted, RestrictedData } from "@/features/customers/shared/components/restricted-data";
 import type { Deal } from "../api/use-deal";
-import { countMissing, dealFieldLabels, personFieldLabel } from "./missing";
+import { askBefore, countMissing, dealFieldLabels, personFieldLabel } from "./missing";
 
 type Missing = NonNullable<Deal["missing"]>;
 type DealField = Missing["deal"][number];
@@ -21,18 +21,23 @@ export function MissingSection({
   id,
   title,
   missing,
+  parties,
   near,
   onSolve,
+  onShowParties,
 }: {
   id: string;
   title: string;
   missing: Missing;
+  parties: Deal["parties"];
   near: boolean;
   onSolve: (field: DealField, opener: HTMLElement) => void;
+  onShowParties: () => void;
 }) {
   const listId = useId();
   const [expanded, setExpanded] = useState(false);
   const count = countMissing(missing);
+  const ask = near ? undefined : askBefore(missing.contacts);
   const countText = count === 1 ? "Falta 1 item para fechar" : `Faltam ${count} itens para fechar`;
   return (
     <section aria-labelledby={id}>
@@ -47,6 +52,7 @@ export function MissingSection({
             Tudo pronto para fechar.
           </p>
         )}
+        {ask && <p className="text-sm">{ask}</p>}
         {count > 0 && !near && (
           <Button
             variant="outline"
@@ -61,7 +67,7 @@ export function MissingSection({
         )}
         {count > 0 && (
           <div id={listId} hidden={!near && !expanded}>
-            <MissingList missing={missing} onSolve={onSolve} />
+            <MissingList missing={missing} parties={parties} onSolve={onSolve} onShowParties={onShowParties} />
           </div>
         )}
       </Card>
@@ -71,10 +77,14 @@ export function MissingSection({
 
 function MissingList({
   missing: { contacts, deal },
+  parties,
   onSolve,
+  onShowParties,
 }: {
   missing: Missing;
+  parties: Deal["parties"];
   onSolve: (field: DealField, opener: HTMLElement) => void;
+  onShowParties: () => void;
 }) {
   const canSeeDocuments = useCanSeeDocuments();
   return (
@@ -84,7 +94,12 @@ function MissingList({
         return (
           <li key={contact_id} className="space-y-1">
             <p className="font-semibold wrap-anywhere">{name}</p>
-            {isRestricted(missing) && <RestrictedData />}
+            {isRestricted(missing) && (
+              <RestrictedData
+                party={parties.find((party) => party.contact_id === contact_id)}
+                onShowParties={onShowParties}
+              />
+            )}
             {fields.length > 0 && (
             <ul className="flex flex-wrap gap-x-4">
               {fields.map((field) => {

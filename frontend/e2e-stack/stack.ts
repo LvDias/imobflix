@@ -82,15 +82,23 @@ export const removeOwner = (workspaceId: string) =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
     `UPDATE auth.members SET deleted_at = now() WHERE workspace_id = '${workspaceId}' AND role = 'owner'`);
 
-/** Runs one more API while the work lasts: each one applies the erasures due as it starts, and then only every hour. */
+/**
+ * Runs one more API while the work lasts: each one applies the erasures due as it starts, and then only every hour. It
+ * does so for every account, also the ones of the test beside this one. Its warnings are shown when the work fails.
+ */
 export async function withErasuresApplied(work: () => Promise<void>) {
   const [{ Config }] = JSON.parse(docker("inspect", `${project}-api-1`));
   const environment = (Config.Env as string[]).flatMap((entry) => ["-e", entry]);
-  const id = docker("run", "-d", "--rm", "--network", `${project}_default`, ...environment, Config.Image).trim();
+  const id = docker("run", "-d", "--network", `${project}_default`, ...environment, Config.Image).trim();
   try {
     await work();
+  } catch (error) {
+    const lines = logsOf(id).trimEnd().split("\n");
+    const problems = lines.filter((line) => /\b(WARN|ERROR)\b|panicked/.test(line));
+    console.log(["The API started for the routines said:", ...problems.slice(-40), "and at the end:", ...lines.slice(-5)].join("\n"));
+    throw error;
   } finally {
-    docker("rm", "-f", id);
+    docker("rm", "-fv", id);
   }
 }
 
@@ -109,6 +117,11 @@ export const propertyCopies = (departureId: string): Record<string, "waiting" | 
 export const endRental = (rentalId: string) =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
     `UPDATE properties.rentals SET ended_on = (now() AT TIME ZONE 'America/Sao_Paulo')::date WHERE id = '${rentalId}'`);
+
+/** Who left can be told again now: a routine books the e-mail before it sends it, and then nobody tries for 5 minutes. */
+export const tellAgain = (departureId: string) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `UPDATE customers.departures SET next_tell_at = NULL WHERE id = '${departureId}'`);
 
 /** The last day of a hold was yesterday: the routine of the next API to start ends it. */
 export const endHoldTerm = (departureId: string, dealId: string) =>
@@ -162,10 +175,10 @@ export const expireInvitation = (id: string) =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
     `UPDATE auth.invitations SET expires_at = now() - interval '1 minute' WHERE id = '${id}'`);
 
-export const serviceLogs = (service: string) => {
-  const name = `${project}-${service}-1`;
-  return execFileSync("sh", ["-c", `docker logs ${name} 2>&1`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-};
+const logsOf = (container: string) =>
+  execFileSync("sh", ["-c", `docker logs ${container} 2>&1`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+
+export const serviceLogs = (service: string) => logsOf(`${project}-${service}-1`);
 
 type Found = { messages: { ID: string }[] };
 

@@ -6,6 +6,7 @@ mod authorizations;
 mod copy;
 mod departure;
 mod lost;
+mod original_term;
 mod package_erasure;
 mod rentals;
 
@@ -31,14 +32,18 @@ pub use lost::{
     FilesOfProperty, PropertyLoss, StoredPropertyFile, accept_losses, files_of_property,
     give_up_file, undo_loss,
 };
+pub use original_term::{
+    KeptOriginals, PropertyFileOutside, PropertyOutside, count_kept_originals, erase_original,
+    hold_original, list_originals_due, property_outside,
+};
 pub use package_erasure::{
     PersonOnTheWay, RentalsOnTheWay, erase_from_packages, has_files_on_the_way, rentals_on_the_way,
 };
 pub use rentals::{
     LandlordMonth, LandlordTerms, PartyAdjustment, PartyMonth, PartyRental, PartyRentalData,
-    PartyRentalFile, PendingRental, RentalLink, RentalTransfer, TenantMonth, TenantReceipt,
-    export_party_rentals, export_rental_transfers, has_pending_money, list_party_rental_files,
-    list_party_rentals, list_pending_rentals,
+    PartyRentalFile, PendingRental, RentalLink, RentalTransfer, SentRentalFile, TenantMonth,
+    TenantReceipt, export_party_rentals, export_rental_transfers, has_pending_money,
+    list_party_rental_files, list_party_rentals, list_pending_rentals,
 };
 use serde::Deserialize;
 use shared_kernel::{Encryption, UseCaseError};
@@ -61,6 +66,8 @@ pub struct OwnedProperty {
     pub code: String,
     pub title: String,
     pub is_removed: bool,
+    /// With its broker, and its page does not open.
+    pub has_left: bool,
     pub has_other_owners: bool,
 }
 
@@ -168,9 +175,9 @@ pub async fn list_owned(
     workspace_id: Uuid,
     contact_id: Uuid,
 ) -> Result<Vec<OwnedProperty>, UseCaseError> {
-    let rows: Vec<(Uuid, i32, String, bool, bool)> = sqlx::query_as(
+    let rows: Vec<(Uuid, i32, String, bool, bool, bool)> = sqlx::query_as(
         "SELECT p.id, p.code_number, p.title, p.deleted_at IS NOT NULL, \
-         EXISTS (SELECT 1 FROM properties.owners other WHERE other.workspace_id = p.workspace_id \
+         p.transferred_at IS NOT NULL, EXISTS (SELECT 1 FROM properties.owners other WHERE other.workspace_id = p.workspace_id \
          AND other.property_id = p.id AND other.contact_id <> $2) \
          FROM properties.owners o JOIN properties.properties p \
          ON p.workspace_id = o.workspace_id AND p.id = o.property_id \
@@ -180,17 +187,16 @@ pub async fn list_owned(
     .bind(contact_id)
     .fetch_all(conn)
     .await?;
-    let owned = rows
-        .into_iter()
-        .map(
-            |(id, code_number, title, is_removed, has_other_owners)| OwnedProperty {
-                id,
-                code: property_code(code_number),
-                title,
-                is_removed,
-                has_other_owners,
-            },
-        );
+    let owned = rows.into_iter().map(
+        |(id, code_number, title, is_removed, has_left, has_other_owners)| OwnedProperty {
+            id,
+            code: property_code(code_number),
+            title,
+            is_removed,
+            has_left,
+            has_other_owners,
+        },
+    );
     Ok(owned.collect())
 }
 
@@ -421,14 +427,37 @@ pub async fn erase_owner(
     let changed = [shared.as_slice(), &party.property_ids].concat();
     advance(conn, workspace_id, &changed, now).await?;
 
+    let alone: Vec<Uuid> = left.into_iter().filter(|id| !shared.contains(id)).collect();
+    let erased = empty(conn, workspace_id, &alone, now).await?;
+    let mut storage_keys = erase_photos(conn, workspace_id, &erased).await?;
+    package_erasure::forget_waiting_photos(conn, &erased).await?;
+    storage_keys.extend(erase_documents(conn, workspace_id, &erased).await?);
+    let (authorization_ids, signed) =
+        authorizations::erase_signer(conn, workspace_id, contact_id, &erased).await?;
+    storage_keys.extend(signed);
+    storage_keys.extend(party.storage_keys);
+    Ok(ErasedProperties {
+        ids: erased,
+        authorization_ids,
+        rental_file_ids: party.file_ids,
+        storage_keys,
+    })
+}
+
+/// Only the row stays, without data. Answers the ones that had it.
+async fn empty(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    property_ids: &[Uuid],
+    now: OffsetDateTime,
+) -> Result<Vec<Uuid>, UseCaseError> {
     let rows: Vec<PropertyRow> = sqlx::query_as(AssertSqlSafe(format!(
         "SELECT {} FROM properties.properties p \
-         WHERE p.workspace_id = $1 AND p.id = ANY ($2) AND p.id <> ALL ($3) ORDER BY p.id",
+         WHERE p.workspace_id = $1 AND p.id = ANY ($2) AND p.anonymized_at IS NULL ORDER BY p.id",
         columns()
     )))
     .bind(workspace_id)
-    .bind(&left)
-    .bind(&shared)
+    .bind(property_ids)
     .fetch_all(&mut *conn)
     .await?;
     let sql = format!(
@@ -466,19 +495,7 @@ pub async fn erase_owner(
         erased.push(record.id);
     }
     cancel_open(conn, workspace_id, &erased, None).await?;
-    let mut storage_keys = erase_photos(conn, workspace_id, &erased).await?;
-    package_erasure::forget_waiting_photos(conn, &erased).await?;
-    storage_keys.extend(erase_documents(conn, workspace_id, &erased).await?);
-    let (authorization_ids, signed) =
-        authorizations::erase_signer(conn, workspace_id, contact_id, &erased).await?;
-    storage_keys.extend(signed);
-    storage_keys.extend(party.storage_keys);
-    Ok(ErasedProperties {
-        ids: erased,
-        authorization_ids,
-        rental_file_ids: party.file_ids,
-        storage_keys,
-    })
+    Ok(erased)
 }
 
 async fn erase_documents(

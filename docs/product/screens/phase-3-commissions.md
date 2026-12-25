@@ -8,13 +8,13 @@ Turn a closed sale into money to receive, after the person checks amount, dates 
 
 `h1` "Comissões"; description "Vendas fechadas que ainda precisam entrar no financeiro." No book picker: a commission has no book until it is confirmed. Four lists, chosen by links with `aria-current` (`?ver=`): "A revisar ({N})", "Pendências ({N})", "Confirmadas", "Encerradas". Below md they are a native select, "Mostrar".
 
-**Who sees it** (criteria 80 and 83): only people who can open a PJ book. The others do not get the item in the navigation; by address, "Você precisa ter acesso a um livro da empresa para ver as comissões. Fale com o titular da conta." With no PJ book at all, the Titular sees the waiting commissions with "Crie um livro da empresa para confirmar as comissões." and "Criar livro"; "Revisar" is not rendered.
+**Who sees it** (criteria 80 and 83): only people who can open a PJ book. The others do not get the item in the navigation; by address, "Você precisa ter acesso a um livro da empresa para ver as comissões. Fale com o titular da conta." With no PJ book at all, the Titular sees the waiting commissions with "As comissões entram num livro do tipo Empresa (PJ), mesmo que você trabalhe sem empresa aberta e receba no CPF. Ele separa o dinheiro do trabalho." † and "Criar livro" (`/financeiro/ajustes?secao=livros&novo=comissoes`), which opens with "Empresa (PJ)" chosen and, once created, comes back here; "Revisar" is not rendered.
 
 ## To review
 
 - Text: "Ficam fora de todos os totais até você confirmar."
 - **Row:** the deal name, "Fechado em 20/12/2026", fee amount, and "2,6% de R$ 350.000,00". Buttons "Revisar" and "Descartar". No phone, document or other customer data shows here.
-- **Deal name:** "{imóvel} · {comprador}". The buyer only for those who can see customers; the property alone when there is no buyer to show; with neither, "Negócio fechado em 22/12/2026". It is a link only for those who can open Negócios.
+- **Deal name:** "{imóvel} · {comprador}". The buyer only for those who can see customers; the property alone when there is no buyer to show; with neither, "Negócio fechado em 22/12/2026". It is a link only when the page of the deal opens for the person (`can_open`): not without Negócios, for a deal they do not see, or for one that was removed or left the agency.
 
 **Sheet "Revisar comissão":**
 
@@ -27,8 +27,14 @@ Turn a closed sale into money to receive, after the person checks amount, dates 
 | "Data" / "Data da 1ª parcela" | starts today |
 
 - From 2 installments on, an editable list: "Parcela 1", date and amount of each, prefilled monthly with the extra cents in the first. Changing an amount does not change the others: "Soma das parcelas: R$ 7.900,00. Faltam R$ 100,00." (or "Passou R$ 100,00."). On confirming with a difference, a `ConfirmDialog` that is not destructive: "Confirmar com diferença?", "As parcelas somam R$ 7.900,00 e a comissão é de R$ 8.000,00. Só as parcelas entram no financeiro.", "Rever parcelas" / "Confirmar assim". "Dividir igualmente" starts over.
-- "Cria {N} receitas aguardando no livro {nome}. Quando receber, marque como efetivado."
-- Button "Confirmar comissão". Toast "Comissão confirmada." with "Ver lançamentos".
+- **The money may already be in the book** (409 `similar_income`): nothing was saved, and what was typed stays. It is a question, not a failure, with the focus, above the fields: "Este dinheiro já está no livro?" †, "O livro {nome} já tem uma receita parecida: {descrição}, R$ 8.000,00, em 10/12/2026." †, or, when it is still Aguardando (`status` `pending`), "…, aguardando, prevista para 10/12/2026." † (more than one: "O livro {nome} já tem 3 receitas parecidas. A mais próxima: …" †), "A comissão ainda não foi confirmada. Se for o mesmo dinheiro, ele contaria duas vezes." †
+  - "É outro dinheiro" † confirms again with `similar_income_id`, the id that the person saw, and with `accepts_difference` when the difference was already accepted. Another id in the answer asks again.
+  - "É esta comissão" † sends nothing: "Para não contar duas vezes" †, "Em Lançamentos, exclua esta receita.", "Volte aqui, ponha a data 10/12/2026 na parcela que já entrou e confirme a comissão.", "Em Lançamentos, toque em Marcar como efetivado nessa parcela. Se usa contas, escolha a conta no lançamento." †: the installment is born without an account, the date goes in the form because settling suggests the date of the installment, and the steps leave with the sheet. Still Aguardando, only two steps: "Em Lançamentos, exclua esta receita.", "Volte aqui e confirme a comissão." † With the link "Ver receitas do mês". The form and the steps are still there on the way back, for up to 1 hour.
+  - "Voltar à pergunta" † goes from the steps to the question. The last answer counts: after "É outro dinheiro" failed and "É esta comissão" was chosen, the sending no longer says that it is other money. The text of each one is the description of its group.
+  - Confirmed after "É esta comissão", with an income that had come in, the toast is "Comissão confirmada. Agora, em Lançamentos, toque em Marcar como efetivado na parcela de R$ 8.000,00, com a data 10/12/2026." † The amount is the one of the installment, and the day is there only when the person put the day of the income in it. Neither comes from the income.
+  - The income is a reading of the book: it leaves the memory with the sheet, with another book in the form, with the lost book or access and with the account. If the book in the form was changed before the answer, nothing of the income is kept or shown: the open sheet says the neutral text below. Who already left the sheet reads only "A comissão não foi confirmada: o livro já tem uma receita parecida. Revise a comissão para conferir." †
+- "Cria {N} receitas aguardando no livro {nome}. Quando receber, em Lançamentos, toque em Marcar como efetivado." †
+- Button "Confirmar comissão". Toast "Comissão confirmada. Quando receber, em Lançamentos, toque em Marcar como efetivado." †, with "Ver lançamentos".
 
 **"Descartar":** `ConfirmDialog` "Descartar a comissão?", "Ela não entra no financeiro. O negócio não muda. Você pode restaurar em Encerradas.", "Descartar comissão".
 

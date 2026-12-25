@@ -19,8 +19,8 @@ Let the account owner see who changed what, when and through which channel. Read
 | `occurred_at` | Data | `dd/MM/yyyy HH:mm` in `America/Sao_Paulo`, e.g. `21/12/2026 14:05`. `Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })`, joined from `formatToParts` so there is no comma. Wrapped in `<time dateTime={iso}>`. `tabular-nums`. |
 | actor | Autor | Phase 0 has no user names: show the first 8 chars of the actor id in `font-mono` with the full id in `title`. If channel is `system` and there is no user, show "Sistema". |
 | `channel` | Canal | `Badge variant="secondary"`: `web` → "Web", `mcp` → "Assistente de IA", `extension` → "Extensão", `import` → "Importação", `system` → "Sistema". Unknown → raw value. |
-| `action` | Ação | `created` → "Criou", `updated` → "Alterou", `deleted` → "Excluiu"; anything else → raw value. |
-| `entity` | Entidade | Raw value (modules add labels when they exist). |
+| `action` | Ação | `created` → "Criou", `updated` → "Alterou", `deleted` → "Excluiu", or "Apagou pelo prazo" † when `changes` has `copy_of_who_left_erased`, in the name of "Sistema"; anything else → raw value. |
+| `entity` | Entidade | The word of `format.ts`: "Cliente", "Negócio", "Conta" †, "Pessoa da conta" †, "Convite", "Plano" †, "Arquivo de cliente ou negócio" †, "Busca de cliente que saiu" †, "Item do checklist" †, "Interesse recebido" †, "Formulário do site", "Contato ou comentário" †, "Follow-up", "Etapa do funil" †, "Etiqueta" and the ones of Financeiro and Imóveis. A test fails when the server writes a record with no word. Unknown → raw value. |
 | `entity_id` | ID | First 8 chars, `font-mono text-xs`, full id in `title`. |
 | `changes` | Alterações | Collapsed by default. Toggle "Ver alterações" / "Ocultar alterações". Expanded: `<pre class="font-mono text-xs whitespace-pre-wrap break-all bg-muted p-3 rounded-md">` with `JSON.stringify(changes, null, 2)`. Empty or `{}` → "Sem detalhes" and no toggle. |
 
@@ -29,7 +29,7 @@ Let the account owner see who changed what, when and through which channel. Read
 **≥ md (768 px): table.** shadcn `Table` inside a `Card`, wrapper `overflow-x-auto`. Columns: Data, Autor, Canal, Ação, Entidade, ID, and a last column with the "Ver alterações" ghost button. Rows 40 px, `text-sm`. Expanded changes render in a full-width row right below (`<td colSpan={7}>`). Table has a visually hidden `<caption>` "Registros de auditoria, página N de M".
 
 **< md: cards.** `<ul>` of cards, `p-4`, `gap-3`. Each card:
-- Line 1: Ação + Entidade in `font-semibold` (e.g. "Criou · contact"), Canal badge on the right.
+- Line 1: Ação + Entidade in `font-semibold` (e.g. "Criou · Cliente"), Canal badge on the right.
 - Line 2 (`text-sm text-muted-foreground`): Data · Autor.
 - Line 3 (`text-xs`): "ID " + short entity id.
 - Bottom: "Ver alterações" button, full width, `variant="ghost"`, 44 px. Expanded JSON below it.

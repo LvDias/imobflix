@@ -16,9 +16,16 @@ pub use self::file::{MAX_BYTES, StatementFile, too_large};
 pub use self::reading::{cents as read_cents, clean, date as read_date};
 use super::Entry;
 use crate::enterprise::value_objects::text::DESCRIPTION_MAX;
-use crate::enterprise::value_objects::{LineSituation, StatementFormat};
+use crate::enterprise::value_objects::{
+    EntryOrigin, EntryStatus, LineSituation, SimilarKind, StatementFormat,
+};
 
 pub const SIMILAR_DAYS: i64 = 3;
+/// A payment is often recorded days after it was made. Far less than a month, or the one of the
+/// next month, with the same amount, would look the same.
+pub const PAYMENT_DAYS: i64 = 10;
+/// A commission is paid when the buyer or the developer pays, not on the day that was planned.
+pub const AWAITED_COMMISSION_DAYS: i64 = 60;
 const BANK_ID_MAX: usize = 255;
 const PREVIEW_LASTS: Duration = Duration::hours(24);
 
@@ -80,10 +87,80 @@ pub struct ImportedLine {
     pub cents: i64,
 }
 
+/// A payment of an invoice of a card, by the account of the statement.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PaidInvoice {
+    pub payment_id: Uuid,
+    pub card: String,
+    pub paid_on: Date,
+    pub total: i64,
+}
+
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct StatementHistory {
     pub imported: Vec<ImportedLine>,
     pub entries: Vec<Entry>,
+    pub invoices: Vec<PaidInvoice>,
+}
+
+impl SimilarKind {
+    pub fn of(entry: &Entry) -> Self {
+        match entry.data().origin {
+            EntryOrigin::Commission(_) if entry.is_awaited_commission() => Self::AwaitedCommission,
+            EntryOrigin::Charge(_) => Self::Charge,
+            EntryOrigin::Loan(_) => Self::Loan,
+            _ => Self::Other,
+        }
+    }
+
+    /// How far from a line of the statement it still looks the same.
+    const fn days(self) -> i64 {
+        match self {
+            Self::AwaitedCommission => AWAITED_COMMISSION_DAYS,
+            Self::Charge | Self::Loan => PAYMENT_DAYS,
+            Self::Invoice | Self::Other => SIMILAR_DAYS,
+        }
+    }
+}
+
+struct Candidate {
+    id: Uuid,
+    date: Date,
+    cents: i64,
+    days: i64,
+    is_of_this_account: bool,
+}
+
+impl Candidate {
+    fn of(entry: &Entry) -> Option<Self> {
+        Some(Self {
+            id: entry.id(),
+            date: entry.data().date,
+            cents: signed_cents(entry),
+            days: days_searched(entry)?,
+            is_of_this_account: entry.data().account_id.is_some(),
+        })
+    }
+}
+
+impl From<&PaidInvoice> for Candidate {
+    fn from(invoice: &PaidInvoice) -> Self {
+        Self {
+            id: invoice.payment_id,
+            date: invoice.paid_on,
+            cents: -invoice.total,
+            days: SimilarKind::Invoice.days(),
+            is_of_this_account: true,
+        }
+    }
+}
+
+/// None for what never is a line of the account: a cancelled entry, or a purchase on a card,
+/// which leaves the account only with its invoice.
+pub fn days_searched(entry: &Entry) -> Option<i64> {
+    let data = entry.data();
+    let is_searched = data.status != EntryStatus::Cancelled && data.card_id.is_none();
+    is_searched.then(|| SimilarKind::of(entry).days())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,10 +220,10 @@ impl StatementImport {
         self.lines.iter().filter_map(StatementLine::movement)
     }
 
-    pub fn period(&self) -> Option<(Date, Date)> {
+    pub fn period(&self, margin_days: i64) -> Option<(Date, Date)> {
         let first = self.movements().map(|movement| movement.date).min()?;
         let last = self.movements().map(|movement| movement.date).max()?;
-        let margin = Duration::days(SIMILAR_DAYS);
+        let margin = Duration::days(margin_days);
         Some((first - margin, last + margin))
     }
 
@@ -185,18 +262,28 @@ impl StatementImport {
         explained: &HashSet<Uuid>,
         checked: &mut [CheckedLine],
     ) {
-        let mut candidates: Vec<&Entry> = history
+        let mut candidates: Vec<Candidate> = history
             .entries
             .iter()
             .filter(|entry| !explained.contains(&entry.id()))
+            .filter_map(Candidate::of)
+            .chain(history.invoices.iter().map(Candidate::from))
             .collect();
-        candidates.sort_by_key(|entry| (entry.data().account_id.is_some(), entry.id()));
-        let mut by_day: HashMap<(Date, i64), Vec<Uuid>> = HashMap::new();
-        for entry in candidates {
-            let key = (entry.data().date, signed_cents(entry));
-            by_day.entry(key).or_default().push(entry.id());
+        let Some(furthest) = candidates.iter().map(|candidate| candidate.days).max() else {
+            return;
+        };
+        candidates.sort_by_key(|candidate| (candidate.is_of_this_account, candidate.id));
+        let mut by_day: HashMap<(Date, i64), Vec<Candidate>> = HashMap::new();
+        for candidate in candidates {
+            let key = (candidate.date, candidate.cents);
+            by_day.entry(key).or_default().push(candidate);
         }
-        for distance in (0..=SIMILAR_DAYS).map(Duration::days) {
+        for days in 0..=furthest {
+            by_day.retain(|_, same| {
+                same.retain(|candidate| candidate.days >= days);
+                !same.is_empty()
+            });
+            let distance = Duration::days(days);
             for (line, checked) in self.lines.iter().zip(checked.iter_mut()) {
                 let Some(movement) = line.movement() else {
                     continue;
@@ -207,10 +294,10 @@ impl StatementImport {
                 let similar = [movement.date - distance, movement.date + distance]
                     .into_iter()
                     .find_map(|day| by_day.get_mut(&(day, movement.cents))?.pop());
-                if similar.is_some() {
+                if let Some(similar) = similar {
                     *checked = CheckedLine {
                         situation: LineSituation::Similar,
-                        similar,
+                        similar: Some(similar.id),
                     };
                 }
             }

@@ -163,7 +163,9 @@ describe("books", () => {
         return HttpResponse.json({ data: { id: "novo", name: "Empresa", kind: "business", version: 1 } });
       }),
     );
-    await sheet("Criar livro");
+    expect(await sheet("Criar livro")).toHaveAccessibleDescription(
+      "Um livro reúne os lançamentos da empresa ou os pessoais. Você pode ter mais de um.",
+    );
     const submit = () => userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Criar livro" }));
     await submit();
     expect(await screen.findAllByText("Preencha este campo.")).toHaveLength(2);
@@ -192,6 +194,27 @@ describe("books", () => {
     expect(business).not.toBeChecked();
     expect(personal).not.toBeChecked();
     expect(within(dialog).getByText("Não dá para mudar o tipo depois.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["back to the commissions, with the kind already chosen", undefined, "Empresa", "/financeiro/comissoes?livro=novo"],
+    ["to the book, when another kind is chosen", /^Pessoal \(PF\)/, "Pessoal", "/financeiro?livro=novo"],
+  ])("takes who came from the commissions %s", async (_, other, name, address) => {
+    open("?secao=livros&novo=comissoes");
+    const bodies: Schemas["RegisterBookBody"][] = [];
+    server.use(
+      http.post(base, async ({ request }) => {
+        bodies.push((await request.json()) as Schemas["RegisterBookBody"]);
+        return HttpResponse.json({ data: { id: "novo" } });
+      }),
+    );
+    const dialog = await sheet("Criar livro");
+    expect(within(dialog).getByRole("radio", { name: /^Empresa \(PJ\)/ })).toBeChecked();
+    if (other) await userEvent.click(within(dialog).getByRole("radio", { name: other }));
+    expect(within(dialog).getByLabelText("Nome do livro")).toHaveValue(name);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Criar livro" }));
+    await waitFor(() => expect(replace).toHaveBeenLastCalledWith(address));
+    expect(bodies).toMatchObject([{ kind: other ? "personal" : "business", name, left_out_categories: [] }]);
   });
 
   it("asks for another book when the content changes after a lost answer", async () => {

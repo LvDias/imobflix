@@ -310,6 +310,30 @@ describe("Início", () => {
     expect(within(first!).getByRole("link", { name: /^Conferir o pedido/ })).toHaveAttribute("href", "/clientes/bia");
   });
 
+  it.each([
+    ["was removed", { is_contact_removed: true }, "Bia Inventada"],
+    ["left with a broker", { is_only_agency_copy: true, contact_name: null }, "Cliente que saiu da imobiliária"],
+    ["left with a broker and still has a name", { is_only_agency_copy: true }, "Bia Inventada"],
+  ])("answers in the list of requests when the customer %s, whose record does not open", async (_, change, name) => {
+    const request = { status: "waiting", contact_id: "bia", contact_name: "Bia Inventada", waits_for_answer: true };
+    const checked = { ...request, status: "open", waits_for_answer: false, items_waiting_since: "2027-01-01T15:00:00Z" };
+    server.use(
+      http.get("*/api/erasure-requests", () =>
+        HttpResponse.json({
+          data: [{ ...request, ...change, id: "1" }, { ...checked, ...change, id: "2" }],
+          meta: { page: 1, per_page: 100, total: 2 },
+        }),
+      ),
+    );
+    renderSignedIn(<HomePage entries={entries} start={<ErasuresBlock />} />, [permission], "agency");
+    const block = within(await screen.findByRole("region", { name: "Pedidos para apagar dados (2)" }));
+    expect(block.getAllByText(name)).toHaveLength(2);
+    for (const answer of [/^Responder ao pedido/, /^Conferir o pedido/]) {
+      expect(block.getByRole("link", { name: answer })).toHaveAttribute("href", "/clientes/apagamentos");
+    }
+    expect(block.queryByRole("link", { name: "Bia Inventada" })).not.toBeInTheDocument();
+  });
+
   it("shows the five nearest terms, even when they are the oldest requests", async () => {
     const row = (day: number) => ({
       id: String(day),
@@ -384,7 +408,7 @@ describe("Início", () => {
     );
     open([permission, "customer:write"]);
     const start = within(await screen.findByRole("region", { name: "Comece pelo primeiro cliente" }));
-    expect(start.getByRole("link", { name: "Novo negócio" })).toHaveAttribute("href", "/negocios?novo=1");
+    expect(start.getByRole("link", { name: "Cadastrar cliente e negócio" })).toHaveAttribute("href", "/negocios?novo=1");
     for (const name of [/^Para hoje/, /^Negócios parados/, /^Aniversários/]) {
       expect(screen.queryByRole("region", { name })).not.toBeInTheDocument();
     }
@@ -405,8 +429,46 @@ describe("Início", () => {
     await waitFor(() => expect(screen.queryAllByRole("region", { name: "Próximos passos" })).toHaveLength(cards));
   });
 
+  it("invites who has no follow-up to the first one, and then says that all is done", async () => {
+    let rows: ReturnType<typeof followUp>[] = [];
+    serveFollowUps(() => rows);
+    server.use(
+      http.post("*/api/follow-ups", () => {
+        rows = [followUp("amanha", 1)];
+        return HttpResponse.json({ data: rows[0] }, { status: 201 });
+      }),
+      http.get("*/api/deals", ({ request }) => pageOf(request, [])),
+      http.get("*/api/contacts", ({ request }) =>
+        pageOf(request, [{ id: "bia", name: "Bia Inventada", whatsapp: "+5511900000001", profiles: [] }]),
+      ),
+    );
+    open();
+    const today = await screen.findByRole("region", { name: "Para hoje (0)" });
+    expect(today).toHaveTextContent("Nenhum follow-up marcado. Anote a próxima conversa e ela aparece aqui no dia.");
+    expect(today).not.toHaveTextContent("Tudo em dia");
+    await userEvent.click(within(today).getByRole("button", { name: "Novo follow-up" }));
+    const sheet = within(await screen.findByRole("dialog", { name: "Novo follow-up" }));
+    await userEvent.type(sheet.getByLabelText("O que fazer?"), "Ligar");
+    await userEvent.click(sheet.getByRole("button", { name: "Amanhã" }));
+    await userEvent.type(sheet.getByLabelText("Buscar cliente"), "Bia");
+    await userEvent.click(await sheet.findByRole("button", { name: /Bia Inventada/ }));
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    expect(await within(today).findByText("Tudo em dia. Nada para hoje.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Para hoje (0)" })).toHaveFocus());
+  });
+
+  it("says that nothing is for today when it cannot know of the other days", async () => {
+    server.use(
+      http.get("*/api/follow-ups", ({ request }) =>
+        new URL(request.url).searchParams.has("when") ? pageOf(request, []) : HttpResponse.json({}, { status: 404 }),
+      ),
+    );
+    open();
+    expect(await screen.findByText("Tudo em dia. Nada para hoje.")).toBeInTheDocument();
+  });
+
   it("says that all is done only after knowing that there are customers", async () => {
-    serveFollowUps(() => []);
+    serveFollowUps(() => [followUp("amanha", 1)]);
     const { held, release } = heldRequest();
     server.use(http.get("*/api/contacts", ({ request }) => held.then(() => pageOf(request, contacts))));
     open();
@@ -420,7 +482,7 @@ describe("Início", () => {
     contacts = [];
     open();
     expect(await screen.findByRole("region", { name: "Nenhum cliente ainda" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Novo negócio" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Cadastrar cliente e negócio" })).not.toBeInTheDocument();
   });
 
   it("asks for nothing when the role has no block", () => {

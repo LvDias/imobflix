@@ -109,6 +109,39 @@ async function open(page: Page, path: string, width: number, colorScheme: "light
 
 const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 
+for (const width of [320, 1280]) {
+  test(`a completed follow-up gives its text to the next one, and its notice leads to the deal, at ${width}px`, async ({ page }) => {
+    await serve(page);
+    await open(page, "/agenda", width);
+    const complete = async (action: string) => {
+      await page.getByRole("button", { name: `Concluir: ${action}`, exact: true }).click();
+      return page.getByRole("dialog", { name: "Concluir follow-up" });
+    };
+    const first = await complete("Ligar para confirmar a visita de sábado");
+    await first.getByRole("checkbox", { name: "Criar o próximo follow-up" }).click();
+    await first.getByRole("button", { name: "Concluir" }).click();
+    const next = page.getByRole("dialog", { name: "Novo follow-up" });
+    const text = next.getByLabel("O que fazer?");
+    await expect(text).toBeFocused();
+    await expect(text).toHaveValue("Ligar para confirmar a visita de sábado");
+    await expectAccessible(page, width);
+    await page.keyboard.type("Levar a proposta");
+    await expect(text).toHaveValue("Levar a proposta");
+    await text.fill("Ligar para confirmar a visita de sábado");
+    await page.keyboard.press("Escape");
+    await expect(next).toBeHidden();
+
+    await (await complete("Enviar a proposta")).getByRole("button", { name: "Concluir" }).click();
+    const way = page.getByRole("link", { name: "Abrir negócio" });
+    await expect(way).toBeInViewport({ ratio: 0.99 });
+    if (width === 320) expect((await way.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expectAccessible(page, width);
+    await way.click();
+    await expect(page).toHaveURL("/negocios/negocio");
+    await expect(way).toHaveCount(0);
+  });
+}
+
 for (const width of [360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
     test(`Início has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {

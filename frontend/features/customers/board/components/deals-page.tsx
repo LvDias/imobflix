@@ -3,6 +3,7 @@
 import { cn } from "cn";
 import { CalendarDays, KanbanSquare, List, Plus } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { FormSheet } from "@/components/shared/form-sheet";
@@ -37,6 +38,7 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
   const deals = useDealAddress();
   const { address, setAddress, showsList } = deals;
   const { data: user } = useCurrentUser();
+  const router = useRouter();
   const moving = useRequestedSheet<DealCard>();
   const picked = moving.request;
   const ending = useRequestedSheet<Asked>();
@@ -214,6 +216,7 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
           <NewDealForm
             customer={customer.data ?? null}
             onCreated={() => void setAddress({ novo: null, cliente: null })}
+            onOpen={(id) => router.push(`/negocios/${id}`)}
             onClose={() => void setAddress({ novo: null, cliente: null })}
           />
         )}

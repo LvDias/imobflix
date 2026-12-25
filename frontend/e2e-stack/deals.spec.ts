@@ -135,7 +135,7 @@ for (const [way, { width, fill, press, move }] of Object.entries(ways)) {
       await fill(page, search, "Davi");
       await press(page, sheet.getByRole("button", { name: new RegExp(davi.name) }));
       await press(page, sheet.getByRole("button", { name: "Salvar" }));
-      await expect(region(page, "Participantes").getByRole("link", { name: davi.name })).toBeVisible();
+      await expect(region(page, "Participantes").getByRole("link", { name: davi.name, exact: true })).toBeVisible();
       await expect(sheet).toHaveCount(0);
 
       await press(page, button(page, "Adicionar participante"));
@@ -144,7 +144,7 @@ for (const [way, { width, fill, press, move }] of Object.entries(ways)) {
       await fill(page, sheet.getByLabel("Nome"), caio.name);
       await fill(page, sheet.getByLabel("WhatsApp"), caio.whatsapp);
       await press(page, sheet.getByRole("button", { name: "Salvar" }));
-      await expect(region(page, "Participantes").getByRole("link", { name: caio.name })).toBeVisible();
+      await expect(region(page, "Participantes").getByRole("link", { name: caio.name, exact: true })).toBeVisible();
       await expect(sheet).toHaveCount(0);
     });
 

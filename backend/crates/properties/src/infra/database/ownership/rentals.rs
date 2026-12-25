@@ -33,6 +33,7 @@ pub struct PartyRental {
     pub property_id: Uuid,
     pub code: String,
     pub is_property_removed: bool,
+    pub has_left: bool,
     pub ends_on: Option<Date>,
     /// None while it is in force, whatever its dates say.
     pub ended_on: Option<Date>,
@@ -45,6 +46,7 @@ pub struct PartyRentalFile {
     pub property_id: Uuid,
     pub code: String,
     pub is_property_removed: bool,
+    pub has_left: bool,
     pub kind: String,
     pub sent_at: OffsetDateTime,
     /// Of the rental.
@@ -117,6 +119,13 @@ pub struct RentalTransfer {
     pub amount_cents: i64,
 }
 
+/// The name of the file may have the one of another party, and does not come.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct SentRentalFile {
+    pub kind: String,
+    pub created_at: OffsetDateTime,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartyRentalData {
     pub property_code: String,
@@ -144,6 +153,8 @@ pub struct PartyRentalData {
     pub landlord: Option<LandlordTerms>,
     /// Empty for who is only a guarantor.
     pub months: Vec<PartyMonth>,
+    /// Of the whole rental: no file is of one party.
+    pub files: Vec<SentRentalFile>,
 }
 
 /// A rental where nothing more can be recorded once the person is erased, and that still has money of
@@ -155,6 +166,7 @@ pub struct PendingRental {
     pub property_id: Uuid,
     pub code: String,
     pub is_property_removed: bool,
+    pub has_left: bool,
     pub has_money_to_transfer: bool,
     pub has_excess_to_return: bool,
 }
@@ -166,6 +178,7 @@ struct PendingRentalRow {
     property_id: Uuid,
     code_number: i32,
     is_property_removed: bool,
+    has_left: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -175,6 +188,7 @@ struct PartyRentalRow {
     property_id: Uuid,
     code_number: i32,
     is_property_removed: bool,
+    has_left: bool,
     ends_on: Option<Date>,
     ended_on: Option<Date>,
 }
@@ -194,6 +208,7 @@ struct PartyRentalFileRow {
     property_id: Uuid,
     code_number: i32,
     is_property_removed: bool,
+    has_left: bool,
     kind: String,
     created_at: OffsetDateTime,
     ended_on: Option<Date>,
@@ -268,7 +283,7 @@ pub async fn list_party_rentals(
 ) -> Result<Vec<PartyRental>, UseCaseError> {
     let rows: Vec<PartyRentalRow> = sqlx::query_as(AssertSqlSafe(format!(
         "SELECT {MINE} AS is_party, {RECEIVED} AS was_paid, p.id AS property_id, p.code_number, \
-             p.deleted_at IS NOT NULL AS is_property_removed, r.ends_on, r.ended_on \
+             p.deleted_at IS NOT NULL AS is_property_removed, p.transferred_at IS NOT NULL AS has_left, r.ends_on, r.ended_on \
              FROM properties.rentals r JOIN properties.properties p \
              ON p.workspace_id = r.workspace_id AND p.id = r.property_id \
              WHERE r.workspace_id = $1 AND ({MINE} OR {RECEIVED} OR r.ended_on IS NULL \
@@ -291,6 +306,7 @@ pub async fn list_party_rentals(
         property_id: row.property_id,
         code: property_code(row.code_number),
         is_property_removed: row.is_property_removed,
+        has_left: row.has_left,
         ends_on: row.ends_on,
         ended_on: row.ended_on,
     });
@@ -348,7 +364,7 @@ pub async fn list_pending_rentals(
 ) -> Result<Vec<PendingRental>, UseCaseError> {
     let rows: Vec<PendingRentalRow> = sqlx::query_as(AssertSqlSafe(format!(
         "SELECT r.id, {MINE} AS is_party, p.id AS property_id, p.code_number, \
-         p.deleted_at IS NOT NULL AS is_property_removed \
+         p.deleted_at IS NOT NULL AS is_property_removed, p.transferred_at IS NOT NULL AS has_left \
          FROM properties.rentals r JOIN properties.properties p \
          ON p.workspace_id = r.workspace_id AND p.id = r.property_id \
          WHERE r.workspace_id = $1 AND r.anonymized_parties = 0 AND p.anonymized_at IS NULL \
@@ -374,6 +390,7 @@ pub async fn list_pending_rentals(
                 property_id: row.property_id,
                 code: property_code(row.code_number),
                 is_property_removed: row.is_property_removed,
+                has_left: row.has_left,
                 has_money_to_transfer,
                 has_excess_to_return,
             });
@@ -391,7 +408,7 @@ pub async fn list_party_rental_files(
     let rows: Vec<PartyRentalFileRow> =
         sqlx::query_as(AssertSqlSafe(format!(
             "SELECT f.id, f.kind, f.created_at, r.ended_on, p.id AS property_id, p.code_number, \
-             p.deleted_at IS NOT NULL AS is_property_removed \
+             p.deleted_at IS NOT NULL AS is_property_removed, p.transferred_at IS NOT NULL AS has_left \
              FROM properties.rental_files f JOIN properties.rentals r \
              ON r.workspace_id = f.workspace_id AND r.id = f.rental_id \
              JOIN properties.properties p ON p.workspace_id = r.workspace_id AND p.id = r.property_id \
@@ -406,6 +423,7 @@ pub async fn list_party_rental_files(
         property_id: row.property_id,
         code: property_code(row.code_number),
         is_property_removed: row.is_property_removed,
+        has_left: row.has_left,
         kind: row.kind,
         sent_at: row.created_at,
         ended_on: row.ended_on,
@@ -430,6 +448,14 @@ pub async fn export_party_rentals(
     let mut exported = Vec::with_capacity(rentals.len());
     for (property, rental) in rentals {
         let ledger = read_ledger(conn, workspace_id, rental.record().id).await?;
+        let files: Vec<SentRentalFile> = sqlx::query_as(
+            "SELECT kind, created_at FROM properties.rental_files \
+             WHERE workspace_id = $1 AND rental_id = $2 ORDER BY created_at, id",
+        )
+        .bind(workspace_id)
+        .bind(rental.record().id)
+        .fetch_all(&mut *conn)
+        .await?;
         let record = rental.record();
         let terms = &record.terms;
         let ending = record.ending.as_ref();
@@ -471,6 +497,7 @@ pub async fn export_party_rentals(
                 .contains(&RentalRole::Landlord)
                 .then(|| landlord_terms(&rental)),
             months: months.map(|sheet| month_of(sheet, &roles)).collect(),
+            files,
             roles: roles.iter().map(|role| role.as_str().to_owned()).collect(),
         });
     }

@@ -12,7 +12,7 @@ test("screens with real data have no axe violations at 360 px and 1280 px", asyn
       ["membros", "Membros", "Convites pendentes"],
       ["plano", "Plano e uso", "Gratuito"],
       ["seguranca", "Segurança", "Em uso agora"],
-      ["auditoria", "Auditoria", "workspace"],
+      ["auditoria", "Auditoria", "Convite"],
     ]) {
       await test.step(`${path} at ${width} px`, async () => {
         await page.goto(`/configuracoes/${path}`);

@@ -294,6 +294,20 @@ test("the link returns to the page of the deals as it was", async ({ page }) => 
   await expect(page).toHaveURL("/negocios?busca=bia");
 });
 
+for (const width of [320, 1280]) {
+  test(`before Documentação the card says what to ask of who buys at ${width} px`, async ({ page }) => {
+    await serve(page, {
+      stage_id: stages[0]?.id,
+      missing: { deal: [], contacts: [{ contact_id: "bia", name: longName, fields: ["document", "rg", "address"] }] },
+    });
+    await open(page, width);
+    const missing = region(page, "Falta para fechar");
+    await expect(missing.getByText("Para fechar, você vai precisar do CPF, do RG e do endereço de quem compra.")).toBeVisible();
+    await expect(missing.getByRole("button", { name: "Faltam 3 itens para fechar" })).toHaveAttribute("aria-expanded", "false");
+    await expectAccessible(page, width);
+  });
+}
+
 test("without the permissions there is no fee and no file", async ({ page }) => {
   await serve(page, { fee: undefined, contract_url: undefined });
   const permissions = ["customer:read", "customer:write"];
@@ -328,6 +342,30 @@ for (const width of [360, 1280]) {
       await expect(sheet.getByText(text)).toBeVisible();
       await expect(sheet.getByLabel(/CPF|CNPJ|RG/)).toHaveCount(0);
       await expectAccessible(page, width);
+    });
+
+    test(`"Fechar negócio" leads to where who left the agency is removed at ${width} px, ${colorScheme}`, async ({ page }) => {
+      const [first, second] = openDeal.parties;
+      await serve(page, {
+        parties: [first, { ...second, name: longName, role: "co_buyer", access: "deal", whatsapp: null, left_on: "2026-12-20" }],
+        missing: { deal: [], contacts: [{ contact_id: second.contact_id, name: longName, fields: ["restricted"] }] },
+      });
+      await asAgency(page);
+      await open(page, width, colorScheme);
+      const title = page.getByRole("heading", { name: "Participantes", exact: true });
+      await page.getByRole("region", { name: "Falta para fechar" }).getByRole("button", { name: "Ver participantes" }).click();
+      await expect(title).toBeFocused();
+      await expectAccessible(page, width);
+      await page.getByRole("button", { name: "Fechar negócio" }).click();
+      const sheet = page.getByRole("dialog");
+      await sheet.getByLabel("Honorários em reais").fill("9100");
+      await expectAccessible(page, width);
+      await sheet.getByRole("button", { name: "Ver participantes" }).click();
+      await page.getByRole("button", { name: "Descartar", exact: true }).click();
+      await expect(sheet).toHaveCount(0);
+      await expect(title).toBeFocused();
+      await expect(title).toBeInViewport();
+      await expect(page.getByRole("button", { name: /^Remover do negócio/ }).last()).toBeVisible();
     });
 
     test(`in an agency, giving the deal says that the record does not go at ${width} px, ${colorScheme}`, async ({ page }) => {

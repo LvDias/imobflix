@@ -76,6 +76,7 @@ impl Api {
             storage: storage.clone(),
             photo_space: space.clone(),
             agency_properties_enabled: false,
+            is_delivery_paused: false,
         };
         let mut api = Self {
             pool: pool.clone(),
@@ -1006,6 +1007,7 @@ async fn a_photo_recorded_whose_answer_was_lost_keeps_its_file(pool: PgPool) {
             api.members.clone(),
         ),
         photo_repository: Arc::new(LosesTheAnswer(photos)),
+        is_delivery_paused: false,
         storage: api.storage.clone(),
         photo_limits: Arc::new(WebpPreparer),
     };

@@ -44,7 +44,7 @@ First card of the record, "Este cliente chegou de uma imobiliária" and "Em {dat
 
 | Section | Fields |
 |---|---|
-| "Contato" | name, WhatsApp, e-mail |
+| "Contato" | name, WhatsApp, e-mail; "Escrever no WhatsApp" (new tab) and "Ligar" †, both with the name of the customer in the accessible name. Nothing is recorded by itself |
 | "Documentos pessoais" | CPF or CNPJ, "RG", "Órgão emissor" |
 | "Sobre a pessoa" | "Nascimento" with age ("12/03/1985 · 41 anos"), "Estado civil", "Profissão". Not shown for a company |
 | "Endereço" | CEP, street, number, complement, district, city, UF |
@@ -77,7 +77,7 @@ Open ones as in `phase-2-agenda.md`, with "Novo follow-up".
 ### Arquivos (only with `customer:document`)
 
 - `<ul>`: kind, file name, size, date, and the deal it belongs to. Buttons "Abrir" and "Remover", with the file's name in the accessible name.
-- **`DocumentUpload`:** "Tipo do documento" (`native-select`, the kinds of C56), then "Escolher arquivo". Text: "PDF, JPG, PNG ou WebP, até 20 MB.". One file at a time. "Enviando… {N}%" with `<progress>` and "Cancelar envio"; progress is announced only at the start and at the end.
+- **`DocumentUpload`:** "Tipo do documento" (`native-select`, the kinds of C56), then "Escolher arquivo". Text, also read with the button: "Escolha o tipo e depois o arquivo: o envio começa na hora. PDF, JPG, PNG ou WebP, até 20 MB." †. One file at a time. "Enviando… {N}%" with `<progress>` and "Cancelar envio"; progress is announced only at the start and at the end.
 - Errors: "Este arquivo não é PDF, JPG, PNG ou WebP.", "Fotos HEIC ainda não são aceitas. Envie o documento em PDF, ou a foto em JPG. No iPhone, o app Notas escaneia em PDF." †, "O arquivo passa de 20 MB. Envie uma versão menor." †, "O envio falhou. Tente de novo.", "Já são 50 arquivos aqui. Remova algum antes de enviar outro.". The page scrolls to the error, and the same one again is announced again. In the file field of a form, a refused file that would take the place of another says so: "{arquivo} não entrou, e o arquivo de antes continua." †, before the reason.
 - **"Abrir"** asks for the link and opens it in a new tab. The tab must open in the click itself, before the request, or mobile Safari blocks it; if the request fails, the tab closes and a toast says "Não foi possível abrir o arquivo.". The link is never kept or shown. Text: "Cada abertura fica registrada na auditoria.".
 - "Remover": `ConfirmDialog` "Remover este arquivo?", "Ele será apagado de vez.".

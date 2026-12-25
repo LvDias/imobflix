@@ -35,7 +35,7 @@ const waiting: ErasureRequest = {
   waits_for_property_copy: false,
   items_waiting_since: "2026-12-31T15:00:00Z",
 };
-const house = { id: "i1", code: "IM-0001", title: "Casa", is_removed: false, has_other_owners: false };
+const house = { id: "i1", code: "IM-0001", title: "Casa", is_removed: false, has_left: false, has_other_owners: false };
 const heading = "O que será apagado de Bia Inventada mudou. Confira para continuar.";
 const refuse = (status: number, code: string, message = "x", field: string | null = null) =>
   HttpResponse.json({ error: { code, field, message } }, { status });
@@ -56,7 +56,7 @@ beforeEach(() => {
     HttpResponse.json({
       data: {
         properties,
-        erased_property_authorizations: [{ ids: ["a1", "a2"], property_id: "i1", code: "IM-0001", is_removed: false, count: 2, signed_files: 0 }],
+        erased_property_authorizations: [{ ids: ["a1", "a2"], property_id: "i1", code: "IM-0001", is_removed: false, has_left: false, count: 2, signed_files: 0 }],
         erased_rental_files: [],
         kept_property_files: [],
         kept_property_photos: [],

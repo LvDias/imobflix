@@ -20,7 +20,7 @@ import { formatDay, localDateTime } from "@/features/customers/shared/components
 import { DealLink } from "@/features/customers/shared/components/deal-link";
 import { erasedItem } from "@/features/customers/shared/components/erasure-status";
 import { FollowUpItem } from "@/features/customers/shared/components/follow-up-item";
-import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
+import { FollowUpProvider, NewFollowUpButton } from "@/features/customers/shared/components/follow-ups";
 import { noticeMoment, NoticeSubject, noticeTitle } from "@/features/customers/shared/components/owner-notice";
 import { RequestChange } from "@/features/customers/shared/components/request-change";
 import { useCurrentUser } from "@/lib/session";
@@ -28,6 +28,7 @@ import {
   homeItems,
   useBirthdays,
   useFollowUpsForHome,
+  useHasNoFollowUps,
   useStoppedDeals,
 } from "../api/use-agenda";
 import { BirthdayItem } from "./birthday-item";
@@ -103,6 +104,8 @@ export function ErasuresBlock() {
   const rows = query.data.data
     .map((request) => ({
       request,
+      // The record of who was removed, or left with a broker, does not open.
+      hasRecord: !request.is_contact_removed && !request.is_only_agency_copy,
       isQuestion: (request.waits_for_answer || Boolean(request.items_waiting_since)) && !request.can_contest,
       since: request.waiting_since ?? request.items_waiting_since ?? "",
       until: (request.can_contest ? request.contest_until : request.attach_until) ?? "",
@@ -126,11 +129,11 @@ export function ErasuresBlock() {
       action={<BlockLink href="/clientes/apagamentos">Ver pedidos</BlockLink>}
     >
       <ul className="divide-y">
-        {rows.map(({ request, isQuestion, until }) => (
+        {rows.map(({ request, hasRecord, isQuestion, until }) => (
           <li key={request.id} className="space-y-1 py-3 text-sm wrap-anywhere">
             <p className="font-semibold">Apagar {erasedItem(request)}</p>
             <p>
-              {request.contact_name && request.is_contact_removed ? (
+              {request.contact_name && !hasRecord ? (
                 request.contact_name
               ) : request.contact_name ? (
                 <Link
@@ -140,14 +143,16 @@ export function ErasuresBlock() {
                   {request.contact_name}
                 </Link>
               ) : (
-                <span className="text-muted-foreground">Cliente que você não atende mais</span>
+                <span className="text-muted-foreground">
+                  {request.is_only_agency_copy ? "Cliente que saiu da imobiliária" : "Cliente que você não atende mais"}
+                </span>
               )}
             </p>
             <p>
               {isQuestion ? (
                 <span className="flex flex-wrap items-center gap-x-2">
                   <Link
-                    href={request.is_contact_removed ? "/clientes/apagamentos" : `/clientes/${request.contact_id}`}
+                    href={hasRecord ? `/clientes/${request.contact_id}` : "/clientes/apagamentos"}
                     className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
                   >
                     {request.waits_for_answer ? "Responder" : "Conferir"}{" "}
@@ -227,13 +232,25 @@ export function TodayBlock() {
   const query = useFollowUpsForHome();
   const source = useFollowUpSource();
   const { count, hidden } = useRoutine(query.data?.meta.total);
+  const none = useHasNoFollowUps(count === 0 && !hidden);
   if (hidden) return null;
   return (
     <FollowUpProvider source={source}>
       <HomeBlock
         title="Para hoje"
-        count={count}
-        empty="Tudo em dia. Nada para hoje."
+        count={count === 0 && none.isPending ? undefined : count}
+        empty={
+          none.data ? (
+            <div className="space-y-3">
+              <p className="text-sm text-muted-foreground">
+                Nenhum follow-up marcado. Anote a próxima conversa e ela aparece aqui no dia.
+              </p>
+              <NewFollowUpButton headingRef={headingRef} />
+            </div>
+          ) : (
+            "Tudo em dia. Nada para hoje."
+          )
+        }
         query={query}
         headingRef={headingRef}
         action={<BlockLink href="/agenda">Ver agenda</BlockLink>}
@@ -334,13 +351,13 @@ export function FirstCustomer({ children }: { children?: React.ReactNode }) {
           </h2>
           <p className="text-sm text-muted-foreground">
             {canRegister
-              ? "Com nome e WhatsApp ele já entra no quadro."
+              ? "Com nome e WhatsApp, você cadastra o cliente e abre o primeiro negócio dele."
               : "Os clientes desta conta aparecem aqui."}
           </p>
         </div>
         {canRegister && (
           <Button asChild className="h-11 md:self-start">
-            <Link href="/negocios?novo=1">Novo negócio</Link>
+            <Link href="/negocios?novo=1">Cadastrar cliente e negócio</Link>
           </Button>
         )}
         <div className="border-t pt-2 empty:hidden">{children}</div>

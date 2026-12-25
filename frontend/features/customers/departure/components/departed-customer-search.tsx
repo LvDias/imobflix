@@ -1,4 +1,5 @@
 import { isValidDocument } from "@/components/shared/document-number";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { recordCustomerRequest, searchDepartedCustomers, type FoundCustomer, type SearchedCustomer } from "../api/use-record";
 import { CustomerSearch } from "./customer-search";
@@ -22,6 +23,7 @@ const unsureOf = (kind: string) =>
 
 // The answer is all that the agency learns: nothing here depends on whether the customer arrived or waits.
 export function DepartedCustomerSearch() {
+  const { isOn } = usePropertyAccess();
   return (
     <CustomerSearch
       title="Procurar cliente que saiu"
@@ -30,6 +32,7 @@ export function DepartedCustomerSearch() {
       numberHelp="Prefira o CPF ou CNPJ: mais de uma pessoa pode usar o mesmo WhatsApp."
       nameHelp="Obrigatório quando a busca é pelo WhatsApp, porque duas pessoas podem usar o mesmo número."
       recordedText="Pedido registrado. O corretor responde na página da saída dele."
+      erasureRecordedText="Pedido registrado. A cópia da imobiliária não depende da resposta do corretor: ele responde só sobre a cópia dele."
       search={searchDepartedCustomers}
       textOf={whereTheyWent}
       labelOf={(customer) => `cliente que saiu com ${brokerOf(customer)} em ${formatDay(customer.left_on)}`}
@@ -40,9 +43,11 @@ export function DepartedCustomerSearch() {
         record: (body) => recordCustomerRequest(customer, body),
         erases: (
           <>
-            A cópia que ficou na imobiliária é apagada, menos os dados que ficam guardados por causa de um negócio fechado.{" "}
-            <strong className="font-semibold">Não dá para desfazer.</strong> O corretor também recebe o pedido, sobre a
-            cópia dele.
+            Ao registrar, a cópia que ficou na imobiliária é apagada, sem esperar a resposta do corretor. Se um negócio
+            fechado{isOn && ", uma locação ou a cópia de um imóvel"} ainda precisar destes dados, eles ficam guardados
+            por enquanto e são apagados depois.{" "}
+            <strong className="font-semibold">Não dá para desfazer.</strong> O corretor recebe o mesmo pedido e responde
+            só sobre a cópia dele.
             {mayBeWhatsapp(searched) && (
               <span className="mt-2 block font-semibold">
                 Mais de uma pessoa pode usar este número. Procure antes pelo CPF ou CNPJ. Se não aparecer, confirme

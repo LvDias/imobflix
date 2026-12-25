@@ -22,6 +22,7 @@ const nothing: MyDeparture = {
   documents_until_customers: 0,
   properties_arrived: 0,
   properties_total: 0,
+  is_delivery_paused: false,
   is_late: false,
 };
 let departures: MyDeparture[];
@@ -74,6 +75,12 @@ describe("the page that creates an account", () => {
     open(<WaitingForAccount />);
     expect(await screen.findByText("4 clientes e 2 imóveis esperam por você.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ver suas saídas" })).toHaveAttribute("href", "/configuracoes/seguranca/saidas");
+  });
+
+  it("does not say that the account brings them while the delivery is paused", async () => {
+    departures = [{ ...nothing, customers_waiting: 3, is_delivery_paused: true }];
+    open(<WaitingForAccount />);
+    expect(await screen.findByText(/Crie a conta individual\.$/)).toBeInTheDocument();
   });
 
   it("says nothing to who has nothing waiting, and does not ask while departures are off", async () => {

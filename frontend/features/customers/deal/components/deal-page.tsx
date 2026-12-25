@@ -2,7 +2,7 @@
 
 import { Lock } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { BackLink } from "@/components/shared/back-link";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -27,7 +27,7 @@ import { LoadFailure } from "@/features/customers/shared/components/load-failure
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { MergeSheetType } from "@/features/customers/shared/components/privacy-slots";
 import type { DevelopmentSlots, PropertySlots } from "@/features/customers/shared/components/property-slots";
-import { RefreshNotice } from "@/features/customers/shared/components/refresh-notice";
+import { RefreshNotice, useIsWaitingForNetwork } from "@/features/customers/shared/components/refresh-notice";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
 import { dealKey, useDeal, useDealWrites, type Deal } from "../api/use-deal";
@@ -66,6 +66,7 @@ export function DealPage({
   development?: DevelopmentSlots;
 }) {
   const query = useDeal(id);
+  const isWaiting = useIsWaitingForNetwork(query.isPaused);
   const stages = useStages();
   const askFirst: AskFirst = useRef(null);
   const refusal = useRefusal(id, query);
@@ -156,7 +157,7 @@ export function DealPage({
           )}
           {query.isPending &&
           !refusal &&
-          (query.isPaused ? <RefreshNotice query={query} onRetry={retry} /> : <LoadingRows rows={8} />)}
+          (query.isPaused && !isWaiting ? <RefreshNotice query={query} onRetry={retry} /> : <LoadingRows rows={8} />)}
           {deal && (
             <OpenDeal
               deal={deal}
@@ -200,6 +201,11 @@ function OpenDeal({
   const [first, setFirst] = useState<PropertyField>();
   const main = mainPartyOf(deal);
   const { closed_on, id, missing, property_title } = deal;
+
+  // From "Fechar negócio" on the board.
+  useEffect(() => {
+    if (window.location.hash === "#participantes") partiesRef.current?.focus();
+  }, []);
 
   function editProperty(opener: HTMLElement, field?: PropertyField) {
     setFirst(field);
@@ -247,7 +253,9 @@ function OpenDeal({
             <MissingSection
               {...sections.missing}
               missing={missing}
+              parties={deal.parties}
               near={isNearClosing(stages, deal.stage_id)}
+              onShowParties={() => partiesRef.current?.focus()}
               onSolve={(field, opener) => {
                 if (field === "buyer") newParty.show(opener);
                 else if (field !== "closed_on") editProperty(opener, field === "value_cents" ? "value" : field);

@@ -33,20 +33,24 @@ Every change goes through `CommissionRepository::save`: one transaction that upd
 
 `CommissionDesk::find` and the queries follow the book: without one, whoever opens a company book; with one, only who opens that book, also after it is reopened. For the others it is 404, and no count or `has_other_issue` mentions it. Without any company book, 403, except for the owner, who sees what waits.
 
-`DealDirectory` is the port to `customers`, implemented in `app/src/deals.rs`. It gives the buyer only to who has `customer:read`. If it fails, `property_title` and `buyer_name` are null and the rest answers.
+`DealDirectory` is the port to `customers`, implemented in `app/src/deals.rs`. It gives the buyer only to who has `customer:read`. `can_open` says whether the page of the deal opens for this person: false without `customer:read`, for a deal they do not see, and for one removed or that left with its broker. If it fails, `property_title` and `buyer_name` are null, `can_open` is false and the rest answers.
 
 ## Routes
 
 | Route | What |
 |---|---|
 | `GET /finance/commissions?view=` | `to_review`, `issues`, `confirmed` (with the resolved) or `closed` (discarded and reopened), newest first, and always `counts` of the first two |
-| `POST /finance/commissions/{id}/confirmation` | `date` and `installments`, or `parts`; `accepts_difference` after the person agreed |
+| `POST /finance/commissions/{id}/confirmation` | `date` and `installments`, or `parts`; `accepts_difference` after the person agreed; `similar_income_id` after the person said that the income they saw is other money |
 | `POST /finance/commissions/{id}/discard`, `/restore`, `/resolution` | |
 
 - `entries` in the answer is calculated from the entries of now: "1 de 3 recebidas" is `settled_count` of `settled_count + pending_count`.
 - Repeating a confirmation answers 200 with the commission as it is now and what was saved first, even when the body is another one or the deal was reopened meanwhile. **3W9**: read `data.status` before saying "Comissão confirmada."
+- **Money already in the book is asked about.** When the chosen book has an income with the amount of an installment, up to 60 days before or after it (`AWAITED_COMMISSION_DAYS`), the confirmation answers 409 `similar_income` and saves nothing. `error.similar_income` has the nearest one (`id`, `amount`, `date`, `description`, `status`) and `count`, how many there are. It is a question, not a refusal: two equal incomes may both be real. The second call sends that `id` in `similar_income_id`, with everything else as before, also `accepts_difference`. If another one is the nearest by then, it asks again. A confirmation already saved never asks.
+- If it is the same money, the person removes that income and confirms. With `status` `settled`, the installment is then settled with the day the money came in. With `pending`, the money did not come in and `date` is only the planned day, so the installment stays Aguardando. The same statement sent again then shows the line as Parece repetida.
+- Only the chosen book is searched, after `BookAccess::open` and after the check that it is a company book: who confirms already reads its entries. Another book is never mentioned. A cancelled or removed entry, a side of a transfer and another commission are left out (`Entry::may_be_a_commission`, and the same in the SQL of `income_like`). The amount, the day and the description are only in the fields, never in the message, the log or the audit.
+- **What the question does not see:** an amount that came lower, with a tax or a fee taken out; several installments in one deposit; an income in another book, or already linked to a transfer; and an import or an entry saved between the search and the confirmation.
 - "Os lançamentos passaram para Cancelado." is for `status` `reopened` with `amount` not null.
 - The entries of one commission are in `GET /finance/books/{book}/entries?commission={id}`.
-- 409 `refused`: show the message and reload. 409 `conflict`: reload.
+- 409 `refused`: show the message and reload. 409 `conflict`: reload. 409 `similar_income`: ask, and keep what was typed.
 
 The system has no `Actor`, so a reopening is not audited here: `reopened_at` dates it, and who reopened is in the audit of the deal.

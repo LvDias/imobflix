@@ -30,6 +30,8 @@ fn select(scope: Scope) -> String {
       WHERE d.workspace_id = t.workspace_id AND d.id = t.deal_id) AS property_title, \
      (SELECT array_remove(ARRAY[c.owner_member_id, c.assignee_member_id], NULL) FROM customers.contacts c \
       WHERE c.workspace_id = t.workspace_id AND c.id = t.contact_id) AS contact_members, \
+     (SELECT c.transferred_at IS NOT NULL FROM customers.contacts c \
+      WHERE c.workspace_id = t.workspace_id AND c.id = t.contact_id) AS contact_has_left, \
      EXISTS (SELECT 1 FROM customers.deal_assignees a WHERE a.workspace_id = t.workspace_id \
       AND a.deal_id = t.deal_id AND a.user_id = t.assignee_id) AS assignee_is_in_deal"
     )
@@ -59,6 +61,7 @@ struct FollowUpRow {
     contact_name: String,
     property_title: Option<String>,
     contact_members: Vec<Uuid>,
+    contact_has_left: bool,
     assignee_is_in_deal: bool,
 }
 
@@ -77,6 +80,7 @@ impl From<FollowUpRow> for FollowUpRecord {
             contact_name: row.contact_name,
             property_title: row.property_title,
             contact_members: row.contact_members,
+            contact_has_left: row.contact_has_left,
             assignee_is_in_deal: row.assignee_is_in_deal,
         }
     }

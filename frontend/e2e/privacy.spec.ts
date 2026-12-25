@@ -122,8 +122,8 @@ async function serve(context: BrowserContext, { retained = false, limited = fals
     }
     if (action === "anonymize" && method === "GET") {
       const deals_with_other_people = [
-        { id: deal.id, property_title: deal.property_title, is_removed: false },
-        { id: "removido", property_title: "Casa Exemplo Removida", is_removed: true },
+        { id: deal.id, property_title: deal.property_title, is_removed: false, has_left: false },
+        { id: "removido", property_title: "Casa Exemplo Removida", is_removed: true, has_left: false },
       ];
       return route.fulfill({ json: { data: { rentals: [], erased_rental_files: [], deals_with_other_people, properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [{ departure_id: "saida", contact_id: "la" }] } } });
     }
@@ -434,7 +434,7 @@ async function serveCommissions(context: BrowserContext) {
     const commission: components["schemas"]["CommissionDto"] = {
       id: "comissao",
       status: "to_review",
-      deal: { id: deal.id, property_title: deal.property_title, buyer_name },
+      deal: { id: deal.id, property_title: deal.property_title, buyer_name, can_open: true },
       closed_on: "2026-12-20",
       sale_value: 50_000_000,
       fee: 2_500_000,

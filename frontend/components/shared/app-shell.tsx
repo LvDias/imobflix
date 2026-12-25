@@ -11,6 +11,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { newAccountsFor } from "./account-kind";
 import { AccountSwitcher } from "./account-switcher";
 import { canOpen, isActive, navItems, phoneItems, type NavItem } from "./nav-items";
+import { OfflineNotice } from "./offline-notice";
 
 type Counters = Partial<Record<string, React.ReactNode>>;
 type Help = Record<"sidebar" | "bar" | "more", React.ReactNode>;
@@ -76,6 +77,7 @@ export function AppShell({
           hasMenu && "pb-24 in-data-account-changed:pb-68 has-data-full-width:max-w-none md:px-6 lg:px-8 lg:pb-6",
         )}
       >
+        <OfflineNotice />
         {children}
       </main>
       {hasMenu && (

@@ -166,6 +166,21 @@ impl Entry {
         }))
     }
 
+    /// Still to be received, and settled in Lançamentos: one linked to a transfer is refused there.
+    pub fn is_awaited_commission(&self) -> bool {
+        self.0.data.status == EntryStatus::Pending
+            && !self.is_linked()
+            && matches!(self.0.data.origin, EntryOrigin::Commission(_))
+    }
+
+    /// Money that came in without the commission it may be of: neither a transfer nor another commission.
+    pub fn may_be_a_commission(&self) -> bool {
+        self.0.group == EntryGroup::Income
+            && self.0.data.status != EntryStatus::Cancelled
+            && self.0.data.transfer_id.is_none()
+            && !matches!(self.0.data.origin, EntryOrigin::Commission(_))
+    }
+
     pub fn is_linked(&self) -> bool {
         self.0.data.transfer_id.is_some()
             || self.0.data.invoice_payment_id.is_some()

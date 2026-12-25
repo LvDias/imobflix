@@ -10,14 +10,15 @@ pub use application::ports::{
     SiteFormLimits, StuckBy, StuckProperty, WaitingEmail, WaitingMailer,
 };
 pub use application::repositories::traits::{
-    ArrivedAs, ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, Departed,
-    DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
-    ExportedLandlordMonth, ExportedLandlordTerms, ExportedProperty, ExportedPropertyDocument,
-    ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental, ExportedRentalMonth,
-    ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt, KeptPropertyFile,
-    KeptPropertyPhotos, OwnedProperty, PendingRental, PersonRental, PersonRentalFile,
-    PropertiesOnTheWay, PropertiesPreview, PropertyAuthorizations, PropertyFile,
-    PropertyFileArriving, PropertyToCopy, RentalLink,
+    ArrivedAs, ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, CopyOutside,
+    Departed, DepartedProperty, DepartureProperty, ErasedProperties, Exported,
+    ExportedAuthorization, ExportedLandlordMonth, ExportedLandlordTerms, ExportedProperty,
+    ExportedPropertyDocument, ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental,
+    ExportedRentalFile, ExportedRentalMonth, ExportedRentalTransfer, ExportedTenantMonth,
+    ExportedTenantReceipt, FileOutside, KeptOriginals, KeptPropertyFile, KeptPropertyPhotos,
+    OwnedProperty, PendingRental, PersonRental, PersonRentalFile, PropertiesOnTheWay,
+    PropertiesPreview, PropertyAuthorizations, PropertyFile, PropertyFileArriving, PropertyToCopy,
+    RentalLink, StoredFile,
 };
 pub use application::repositories::traits::{
     DevelopmentCopied, FilesOfProperty, LostPropertyFileRepository, LostReason, PropertyLoss,
