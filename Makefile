@@ -64,10 +64,12 @@ e2e-stack-%: export MAILPIT_SMTP_PORT := $(shell expr $(E2E_STACK_PORT) + 4)
 e2e-stack-%: export MAILPIT_UI_PORT := $(shell expr $(E2E_STACK_PORT) + 5)
 e2e-stack-%: export AGENCY_API_PORT := $(shell expr $(E2E_STACK_PORT) + 6)
 e2e-stack-%: export LISTED_API_PORT := $(shell expr $(E2E_STACK_PORT) + 7)
-# The departure of a broker is off in the site and on here. E2E_DEPARTURES=false, on both `up` and `run`, proves it off.
+# The departure of a broker and the properties of an agency are off in the site and on here. E2E_DEPARTURES=false, on both
+# `up` and `run`, proves both off.
 E2E_DEPARTURES ?= true
 e2e-stack-%: export DEPARTURES_ENABLED := $(E2E_DEPARTURES)
 e2e-stack-%: export DEPARTURE_PACKAGES_ENABLED := $(E2E_DEPARTURES)
+e2e-stack-%: export AGENCY_PROPERTIES_ENABLED := $(E2E_DEPARTURES)
 E2E_COMPOSE := docker compose --env-file .env.example -f deploy/compose.dev.yml -f deploy/compose.e2e.yml -f deploy/compose.e2e-agency.yml
 
 e2e-stack:

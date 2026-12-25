@@ -110,6 +110,37 @@ export const expirePreview = (id: string) =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
     `UPDATE finance.statement_imports SET expires_at = now() - interval '1 minute' WHERE id = '${id}'`);
 
+const literal = (text: string) => `'${text.replaceAll("'", "''")}'`;
+
+/** A house of an agency, whose API does not register one yet. Its owner is the customer. */
+export function storeAgencyProperty(
+  workspaceId: string,
+  number: number,
+  { belongs_to, captor, owner, title, street, notes }: Record<"belongs_to" | "captor" | "owner" | "title" | "street" | "notes", string>,
+) {
+  const id = randomUUID();
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `BEGIN;
+     INSERT INTO properties.code_counters VALUES ('${workspaceId}', ${number})
+       ON CONFLICT (workspace_id) DO UPDATE SET last_number = EXCLUDED.last_number;
+     INSERT INTO properties.properties (id, workspace_id, action_id, code_number, registered_by_member_id, purpose, category, status, title,
+       title_is_manual, sale_price_cents, guarantees, state, city, district, street, street_number, reference_points, private_notes,
+       version, created_at, updated_at, belongs_to, captor_member_id)
+     VALUES ('${id}', '${workspaceId}', '${randomUUID()}', ${number}, '${captor}', 'sale', 'house', 'available', ${literal(title)},
+       true, 50000000, '{}', 'GO', 'Goiânia', 'Centro', ${literal(street)}, '10', '{}', ${literal(notes)},
+       1, now(), now(), '${belongs_to}', '${captor}');
+     INSERT INTO properties.owners VALUES ('${workspaceId}', '${id}', '${owner}', '${captor}', now());
+     INSERT INTO properties.history (id, workspace_id, property_id, kind, sections, changed_by_member_id, changed_at)
+     VALUES ('${randomUUID()}', '${workspaceId}', '${id}', 'registered', '{}', '${captor}', now());
+     COMMIT`);
+  return id;
+}
+
+/** Somebody else looks after the property now, which no route does yet. */
+export const changeCaptor = (propertyId: string, memberId: string) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `UPDATE properties.properties SET captor_member_id = '${memberId}', version = version + 1 WHERE id = '${propertyId}'`);
+
 /** As if the availability of the floor plan had been checked 30 days ago. */
 export const checkedLongAgo = (floorPlanId: string) =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
