@@ -18,7 +18,7 @@ pub struct CopyPropertiesUseCase {
 }
 
 impl CopyPropertiesUseCase {
-    /// The ones that wait for a file.
+    /// The ones that were not copied, by an error.
     pub async fn handle(&self, now: OffsetDateTime) -> Result<Vec<StuckProperty>, UseCaseError> {
         let mut stuck = Vec::new();
         let waiting = self.properties.waiting().await?;
@@ -36,12 +36,11 @@ impl CopyPropertiesUseCase {
             if let Err(error) = self.copy(&property, now).await {
                 let departure_id = property.departure_id;
                 tracing::error!(%departure_id, property_id = %property.property_id, %error, "a property of who left was not copied, will run again");
-                if let UseCaseError::ExternalService(_) = error {
-                    stuck.push(StuckProperty {
-                        departure_id,
-                        property_id: property.property_id,
-                    });
-                }
+                stuck.push(StuckProperty::new(
+                    departure_id,
+                    property.property_id,
+                    &error,
+                ));
             }
         }
         Ok(stuck)

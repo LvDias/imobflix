@@ -16,5 +16,5 @@ pub use property_directory::{
     RegisteredFloorPlan, RegisteredProperty,
 };
 pub use waiting_mailer::{
-    LossEmail, LostBy, RequestEmail, StuckProperty, WaitingEmail, WaitingMailer,
+    LossEmail, LostBy, RequestEmail, StuckBy, StuckProperty, WaitingEmail, WaitingMailer,
 };
