@@ -149,6 +149,7 @@ impl ListPropertiesUseCase {
 
 #[cfg(test)]
 pub(super) mod tests {
+    use super::super::WRITE;
     use super::super::changes::PropertyChanges;
     use super::super::scene::{Scene, status};
     use super::*;
@@ -234,7 +235,7 @@ pub(super) mod tests {
             let lines = lines.into_iter().map(|line| {
                 let listing = line.listing.unwrap();
                 let code = line.stored.property.record().code_number;
-                assert!(!listing.can_edit);
+                assert_eq!(listing.can_edit, listing.sees_everything);
                 assert_eq!(listing.sees_everything, listing.is_captor);
                 (code, listing.captor.unwrap(), listing.is_captor)
             });

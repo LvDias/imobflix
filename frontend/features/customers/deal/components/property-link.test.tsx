@@ -26,6 +26,7 @@ const flat: FoundProperty = {
 };
 const linked = { id: flat.id, code: flat.code, is_removed: false, lacks_owner_in_deal: true };
 const rui = { contact_id: "0193e0a0-0000-7000-8000-0000000000c1", name: "Rui Inventado" };
+const toAsk = "O proprietário do imóvel não está neste negócio. Peça ao titular ou a um administrador para incluir.";
 const buyer = { contact_id: bia.contact_id, role: "buyer" };
 
 const slots: PropertySlots = {
@@ -44,7 +45,7 @@ const slots: PropertySlots = {
 
 let deal: Schemas["DealDto"];
 let changes: Record<string, unknown>[];
-let owners: { contact_id: string; name: string }[];
+let owners: { contact_id: string | null; name: string }[];
 
 const permissions = ["customer:read", "customer:write", "deal:close", "property:read", "property:write"];
 const open = (enabled = true) =>
@@ -318,6 +319,45 @@ describe("a linked property", () => {
       left.remove();
       Reflect.deleteProperty(HTMLElement.prototype, "checkVisibility");
     }
+  });
+
+  it("says who may include it when every owner is a customer of somebody else", async () => {
+    owners = [{ contact_id: null, name: "Lia Inventada" }];
+    open();
+    const parties = within(await section("Participantes"));
+    expect(await parties.findByText(toAsk)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Incluir proprietário" })).not.toBeInTheDocument();
+  });
+
+  it("says that the owner was removed from the customers, and asks nobody for it", async () => {
+    server.use(
+      http.get("*/api/properties/:id/owners", () =>
+        HttpResponse.json({ data: { property_version: 1, owners: [{ ...rui, whatsapp: null, is_removed: true }] } }),
+      ),
+    );
+    open();
+    const parties = within(await section("Participantes"));
+    const text = "O proprietário do imóvel não está neste negócio. O cadastro do proprietário foi removido de Clientes.";
+    expect(await parties.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(/Peça ao titular/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Incluir proprietário" })).not.toBeInTheDocument();
+  });
+
+  it("says it in the sheet when the owners were only read there", async () => {
+    owners = [{ contact_id: null, name: "Lia Inventada" }];
+    server.use(http.get("*/api/properties/:id/owners", () => HttpResponse.json({}, { status: 500 })));
+    open();
+    await press("Incluir proprietário");
+    const sheet = within(await screen.findByRole("dialog"));
+    const retry = await sheet.findByRole("button", { name: "Tentar novamente" });
+    server.use(
+      http.get("*/api/properties/:id/owners", () =>
+        HttpResponse.json({ data: { property_version: 1, owners: [{ ...owners[0], whatsapp: null, is_removed: false }] } }),
+      ),
+    );
+    await userEvent.click(retry);
+    expect(await sheet.findByText(toAsk)).toBeInTheDocument();
+    expect(sheet.queryByRole("button", { name: "Incluir" })).not.toBeInTheDocument();
   });
 
   it("does not offer the owner when somebody already sells", async () => {

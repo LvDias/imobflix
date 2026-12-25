@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, clock, outbox};
+use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError, clock, outbox};
 use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -8,12 +8,13 @@ use super::ownership;
 use super::postgres_rental_repository::has_rental_in_force;
 use super::property_row::{DATA_COLUMNS, PropertyRow, bind_data, columns, placeholders, stored};
 use super::seen_by::{bind_seen, seen as seen_by};
+use super::write_door::{WriteDoor, lock_in_agency};
 use crate::application::repositories::traits::{
     AddressMatch, AuthorizationFilter, HistoryEvent, HistoryLine, PricedLine, PropertyAddress,
     PropertyChange, PropertyFilter, PropertyRepository, PropertySort, RemovedProperty, StatePlaces,
     StoredProperty,
 };
-use crate::application::scope::SeenBy;
+use crate::application::scope::{SeenBy, Writer};
 use crate::enterprise::entities::{
     NOT_REMOVED_NOW, PriceChange, Property, PropertyRecord, RENTAL_IN_FORCE, noticed_until,
     property_code,
@@ -35,11 +36,16 @@ const HISTORY: &str = "SELECT id, kind, from_status, to_status, sections, NULL::
 
 pub struct PostgresPropertyRepository {
     pool: PgPool,
+    door: WriteDoor,
 }
 
 impl PostgresPropertyRepository {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(door: impl Into<WriteDoor>) -> Self {
+        let door = door.into();
+        Self {
+            pool: door.pool.clone(),
+            door,
+        }
     }
 
     async fn find_one(
@@ -237,22 +243,33 @@ fn authorization_filter(filter: AuthorizationFilter) -> &'static str {
     }
 }
 
-/// Whether the property `p` has the address of these: a number, a complement, a block and a unit. A block or
-/// a unit that only one of them has does not tell them apart.
-fn same_address([number, complement, block, unit]: [&str; 4]) -> String {
+/// Whether the property `p` has the address of these: a number, a complement, a street, a block and a unit. A
+/// street, a block or a unit that only one of them has does not tell them apart.
+fn same_address([number, complement, street, block, unit]: [&str; 5]) -> String {
     let same_when_both_have = |column: &str, other: &str| {
         format!(
             "coalesce(properties.search_key(p.{column}) = properties.search_key({other}), TRUE)"
         )
     };
+    // Elsewhere the postal code already is of one street, which two people write in two ways.
     format!(
         "properties.search_key(p.street_number) = properties.search_key({number}) \
          AND properties.search_key(coalesce(p.complement, '')) \
-             = properties.search_key(coalesce({complement}, '')) AND {} AND {}",
+             = properties.search_key(coalesce({complement}, '')) \
+         AND (p.zip_code NOT LIKE '%000' OR {}) AND {} AND {}",
+        same_when_both_have("street", street),
         same_when_both_have("block", block),
         same_when_both_have("unit", unit),
     )
 }
+
+const OF_ANOTHER: [&str; 5] = [
+    "o.street_number",
+    "o.complement",
+    "o.street",
+    "o.block",
+    "o.unit",
+];
 
 /// Another property `o` that may be the same as `p`, among the seen ones, whose reach is `${first}`.
 fn repeated(first: usize) -> String {
@@ -261,7 +278,23 @@ fn repeated(first: usize) -> String {
          AND o.deleted_at IS NULL AND o.id <> p.id AND ({}) \
          AND (o.registry_number_hash = p.registry_number_hash OR o.zip_code = p.zip_code AND {})",
         seen_by("o", first),
-        same_address(["o.street_number", "o.complement", "o.block", "o.unit"])
+        same_address(OF_ANOTHER)
+    )
+}
+
+/// The ids of all the ones that have another, for the whole account at once: a town may have a single postal
+/// code, and each property would read all the others. In two queries, because an OR takes no hash.
+fn all_repeated(first: usize) -> String {
+    let seen = seen_by("o", first);
+    let pairs = format!(
+        "SELECT p.id FROM properties.properties p JOIN properties.properties o \
+         ON o.workspace_id = p.workspace_id AND o.id <> p.id \
+         WHERE p.workspace_id = $1 AND p.deleted_at IS NULL AND o.deleted_at IS NULL AND ({seen})"
+    );
+    format!(
+        "{pairs} AND o.registry_number_hash = p.registry_number_hash \
+         UNION {pairs} AND o.zip_code = p.zip_code AND {}",
+        same_address(OF_ANOTHER)
     )
 }
 
@@ -287,8 +320,8 @@ fn filtered() -> String {
          AND NOT ($16 AND p.anonymized_at IS NOT NULL) \
          AND ($19::text IS NULL OR p.belongs_to = $19) \
          AND p.captor_member_id = ALL ($20::uuid[]) \
-         AND (NOT $21 OR EXISTS (SELECT 1 {})) AND {}",
-        repeated(17),
+         AND (NOT $21 OR p.id IN ({})) AND {}",
+        all_repeated(17),
         seen_by("p", 17)
     )
 }
@@ -449,9 +482,11 @@ impl PropertyRepository for PostgresPropertyRepository {
         ownership::has_pending_money(&mut conn, workspace_id, id).await
     }
 
-    async fn save(&self, change: PropertyChange) -> Result<(), UseCaseError> {
+    async fn save(&self, actor: &Actor, change: PropertyChange) -> Result<(), UseCaseError> {
         let after = change.after.record();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.door.open(actor).await?;
+        let writer = Writer::of(actor, change.before.record());
+        lock_in_agency(&mut tx, &writer, after.id).await?;
         let sql = format!(
             "UPDATE properties.properties SET version = $4, status = $5, updated_at = now(), \
              deleted_at = CASE WHEN $6 THEN now() END, \
@@ -623,9 +658,9 @@ impl PropertyRepository for PostgresPropertyRepository {
             "SELECT id, code_number, title, district FROM properties.properties p \
              WHERE workspace_id = $1 AND deleted_at IS NULL AND zip_code = $2 \
              AND id IS DISTINCT FROM $3 AND {} AND {} \
-             ORDER BY updated_at DESC, id DESC LIMIT $8",
-            same_address(["$4", "$5::text", "$6::text", "$7::text"]),
-            seen_by("p", 9)
+             ORDER BY updated_at DESC, id DESC LIMIT $9",
+            same_address(["$4", "$5::text", "$6::text", "$7::text", "$8::text"]),
+            seen_by("p", 10)
         );
         let rows = sqlx::query_as(AssertSqlSafe(sql))
             .bind(seen.workspace_id)
@@ -633,6 +668,7 @@ impl PropertyRepository for PostgresPropertyRepository {
             .bind(except_id)
             .bind(&address.number)
             .bind(&address.complement)
+            .bind(&address.street)
             .bind(&address.block)
             .bind(&address.unit)
             .bind(MATCH_LIMIT);

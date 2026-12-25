@@ -48,11 +48,11 @@ struct RegistryNumberState {
 }
 
 pub fn router(context: &PropertiesContext) -> Router {
-    let (pool, encryption) = (context.pool.clone(), context.encryption.clone());
+    let (door, encryption) = (context.write_door(), context.encryption.clone());
     let desk = RegistryNumberDesk {
         property_desk: desk(context),
         registry_number_repository: Arc::new(PostgresRegistryNumberRepository::new(
-            pool, encryption,
+            door, encryption,
         )),
     };
     let limit = context.reveal_limit.clone();
@@ -111,9 +111,9 @@ async fn get_property_registry_number(
     responses(
         (status = 200, description = "Saved, with the new version of the property", body = RegistryNumberResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:read or customer:document, or without property:write", body = ErrorBody),
+        (status = 403, description = "Without property:read, customer:document or property:write, or a property of the agency of which the person only sees the overview", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "Someone else saved the property first", body = ErrorBody),
+        (status = 409, description = "Someone else saved the property first. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed", body = ErrorBody),
         (status = 422, description = "Field registry_number: longer than 40 characters or without a digit", body = ErrorBody),
     )
 )]

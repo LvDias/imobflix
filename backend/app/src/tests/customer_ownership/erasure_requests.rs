@@ -505,7 +505,11 @@ async fn who_brought_the_customer_erases_at_once_and_the_open_request_ends(pool:
 }
 
 /// Properties are closed to agencies until P3, so what is stored here comes by SQL.
-pub(super) async fn property_of(pool: &PgPool, workspace_id: Uuid, owners: &[Uuid]) -> Uuid {
+pub(in crate::tests) async fn property_of(
+    pool: &PgPool,
+    workspace_id: Uuid,
+    owners: &[Uuid],
+) -> Uuid {
     let id = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO properties.properties (id, workspace_id, action_id, code_number, \

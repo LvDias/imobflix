@@ -60,10 +60,11 @@ export const locationSchema = z.custom<LocationValues>().superRefine((values, co
 
 export const typed = (text: string) => text.trim() || null;
 
-type AddressValues = Pick<LocationValues, "zip_code" | "number" | "complement" | "block" | "unit">;
+type AddressValues = Pick<LocationValues, "zip_code" | "street" | "number" | "complement" | "block" | "unit">;
 
-export const toAddress = ({ zip_code, number, complement, block, unit }: AddressValues): Address => ({
+export const toAddress = ({ zip_code, street, number, complement, block, unit }: AddressValues): Address => ({
   zip_code: typed(zip_code),
+  street: typed(street),
   number: typed(number),
   complement: typed(complement),
   block: typed(block),
@@ -73,10 +74,9 @@ export const toAddress = ({ zip_code, number, complement, block, unit }: Address
 export const toPoints = (values: LocationValues) => pointFields.map((field) => values[field].trim()).filter(Boolean);
 
 export function toLocationChange(values: LocationValues, category: Category): PropertyChange {
-  const { city, condominium_name, district, state, street } = values;
+  const { city, condominium_name, district, state } = values;
   return {
     ...toAddress(values),
-    street: typed(street),
     district: district.trim(),
     city: city.trim(),
     state,

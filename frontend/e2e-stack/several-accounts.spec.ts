@@ -537,7 +537,7 @@ async function fillAccount(context: BrowserContext, mark: string): Promise<Accou
     }),
     invitations: await create("/invitations", { email: guest, role: "broker" }),
     members: member.id,
-    // An agency has no properties yet: its routes answer 404.
+    // An agency cannot register one yet, so only its lists are read: `agency-properties.spec.ts` reads the rest.
     ...(kind === "individual" && {
       properties: await create("/properties", {
         action_id: randomUUID(), purpose: "sale_and_rent", category: "apartment", state: "GO", city: "Goiânia", district: `Setor ${mark}`,
@@ -618,8 +618,14 @@ const ofADeparture = ["/api/departure-preview", "/api/departure-preview/customer
 /** Without the key, the chat does not exist: `assistant-conversations.spec.ts` keeps its accounts apart. */
 const ofTheChat = ["/api/assistant", "/api/assistant/conversations"];
 
+/** Still closed to the agencies, which already read their properties. */
+const closedToAgencies = /^\/api\/(developers|developments|properties\/rental-month)/;
+/** What the team of an agency reads of a property. An individual account has no team. */
+const ofTheTeam = "/api/properties/{id}/overview";
+
 function statusOf(template: string, { kind }: Account) {
-  if (ofTheChat.includes(template) || (kind === "agency" && /^\/api\/(developers|developments|properties)/.test(template))) return 404;
+  if (ofTheChat.includes(template)) return 404;
+  if (kind === "agency" ? closedToAgencies.test(template) : template === ofTheTeam) return 404;
   return ofADeparture.includes(template) || (kind === "individual" && ofAnAgency.includes(template)) ? 403 : 200;
 }
 
@@ -840,7 +846,7 @@ test("nothing of one account shows or changes in another of the same person", as
   }
 });
 
-// An agency has no properties, so only two individual accounts can tell whose authorization, rental or development it is.
+// An agency cannot register a property yet, so only two individual accounts can tell whose authorization, rental or development it is.
 test("nobody changes or opens the authorization, the rental and the development of another account", async ({ context, newContext }) => {
   await signUpOwner(context, "Ana");
   const elsewhere = await newContext();

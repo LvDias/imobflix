@@ -165,7 +165,7 @@ async fn list_members(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission, the owner's or the caller's own membership, or finance access changed by someone other than the owner", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "Changed by someone else meanwhile", body = ErrorBody),
+        (status = 409, description = "Changed by someone else meanwhile, or, in an agency, the person was saving something for more than 5 seconds. Nothing changes", body = ErrorBody),
         (status = 422, description = "Invalid role or finance_granted", body = ErrorBody),
     )
 )]

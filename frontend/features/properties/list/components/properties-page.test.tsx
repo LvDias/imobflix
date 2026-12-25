@@ -1,11 +1,13 @@
 import { Activity } from "react";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
+import type { components } from "@/lib/api/schema";
+import { currentUserKey } from "@/lib/session";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
 import { broker, flat, list, refuse, renderSignedIn, servePlaces, summary, teamListing } from "../../shared/test-support";
@@ -253,6 +255,18 @@ describe("in an agency", () => {
     const sides = within(filters.getByLabelText("De quem")).getAllByRole("option");
     expect(sides.map(({ textContent }) => textContent)).toEqual(["Todos", "Da imobiliária", "Meus"]);
     expect(filters.queryByLabelText("Pode ser repetido")).not.toBeInTheDocument();
+  });
+
+  it("ignores whose it is in the address of an assistant, who sees only one side", async () => {
+    const { client } = openIn("?de_quem=meus");
+    await waitFor(() => expect(lastAsked()).toMatchObject({ belongs_to: "mine" }));
+    act(() => {
+      client.setQueryData(currentUserKey, (user: components["schemas"]["CurrentUserDto"]) => ({
+        ...user,
+        workspace: { ...user.workspace, role: "assistant" },
+      }));
+    });
+    await waitFor(() => expect(lastAsked()).toEqual({ page: "1", per_page: "20" }));
   });
 
   it("asks nothing of it in an individual account", async () => {

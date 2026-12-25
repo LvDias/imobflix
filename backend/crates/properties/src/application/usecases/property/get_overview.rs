@@ -58,7 +58,10 @@ mod tests {
             .in_agency("Colega", &[READ, WRITE, READ_DOCUMENTS])
             .await;
         let assistant = scene.in_agency("Assistente", &[READ, WRITE]).await;
-        for (side, overview) in [(BelongsTo::Agency, None), (BelongsTo::Captor, Some(404))] {
+        for (side, overview, written) in [
+            (BelongsTo::Agency, None, 403),
+            (BelongsTo::Captor, Some(404), 404),
+        ] {
             let created = scene.register_for(&captor, Some(side)).await.unwrap();
             let id = created.stored.property.record().id;
             for (reader, is_captor) in [(&captor, true), (&owner, false)] {
@@ -68,8 +71,8 @@ mod tests {
                     captor: Some("Captadora".into()),
                     is_captor,
                     sees_everything: true,
-                    // Until the routes that write open.
-                    can_edit: false,
+                    can_edit: true,
+                    // Until the route that changes it opens.
                     can_change_captor: false,
                 };
                 assert_eq!(listing, expected);
@@ -78,8 +81,8 @@ mod tests {
             for reader in [&colleague, &assistant] {
                 assert_eq!(status(scene.get(reader, id).await), 404);
                 let changed = scene.update(reader, id, 1, PropertyChanges::default());
-                assert_eq!(status(changed.await), 404);
-                assert_eq!(status(scene.remove(reader, id, 1).await), 404);
+                assert_eq!(status(changed.await), written);
+                assert_eq!(status(scene.remove(reader, id, 1).await), written);
                 let read = scene.overview(reader, id).await;
                 match overview {
                     Some(refused) => assert_eq!(status(read), refused),

@@ -27,14 +27,16 @@ impl RemoveDocumentUseCase {
         require_documents(actor)?;
         actor.require(WRITE)?;
 
+        let (property_id, workspace_id) = (request.property_id, actor.workspace_id());
+        let writer = self.desk.property_desk.writer(actor, property_id).await?;
         let document = self
             .desk
-            .document(actor, request.property_id, request.id)
+            .find(workspace_id, property_id, request.id)
             .await?;
         let audit = document_event(actor, AuditAction::Deleted, &document)?;
         self.desk
             .document_repository
-            .remove(&document, audit)
+            .remove(&writer, &document, audit)
             .await?;
         let record = document.record();
         let storage = self.desk.storage.as_ref();

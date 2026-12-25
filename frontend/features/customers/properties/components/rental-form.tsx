@@ -19,6 +19,7 @@ import { useRentalWrites, type Rental, type RentalProperty } from "../api/use-re
 import type { PropertyOwners } from "../api/use-property";
 import { hasGuarantee, hasTerm, newRental, rentalSchema, savedRental, toRentalTerms, type RentalValues } from "../schemas/rental";
 import { ConfirmTick } from "./confirm-tick";
+import { useNewPersonOrigin, type NewPersonOrigin } from "./new-person-origin";
 import { PeopleField } from "./people-field";
 import { PropertyForm, type PropertyFormProps } from "./property-form";
 import { guaranteeTexts, kindTexts, receiverTexts, rentText } from "./rental-texts";
@@ -37,6 +38,7 @@ export function RentalForm({
   const { correct, register: registerRental } = useRentalWrites(property.id);
   const actionIdOf = useActionId();
   const hasMonths = useHasRentalMonths();
+  const origin = useNewPersonOrigin(property);
   const saved = rental?.landlords ?? [];
   // Who is already in the rental may stay after leaving the property.
   const landlords = [
@@ -136,6 +138,7 @@ export function RentalForm({
           <People
             name="tenant_ids"
             draft="new_tenant"
+            origin={origin}
             takenIds={landlord_ids}
             texts={{
               legend: "Inquilinos",
@@ -188,6 +191,7 @@ export function RentalForm({
             <People
               name="guarantor_ids"
               draft="new_guarantor"
+              origin={origin}
               texts={{
                 legend: "Fiadores",
                 help: "O fiador entra em Clientes. Isso não cria um negócio.",
@@ -463,11 +467,13 @@ function DayOfMonth({ name, label }: { name: "due_day" | "transfer_day"; label: 
 function People({
   name,
   draft,
+  origin,
   takenIds,
   texts,
 }: {
   name: "tenant_ids" | "guarantor_ids";
   draft: "new_tenant" | "new_guarantor";
+  origin: NewPersonOrigin;
   takenIds?: string[];
   texts: React.ComponentProps<typeof PeopleField>["texts"];
 }) {
@@ -484,6 +490,7 @@ function People({
           people={field.value}
           onChange={(update) => field.onChange(update(getValues(name)))}
           draft={person}
+          origin={origin}
           onDraft={(next) => {
             setValue(draft, next, { shouldDirty: true });
             if (next.isOpen !== person.isOpen) clearErrors(name);

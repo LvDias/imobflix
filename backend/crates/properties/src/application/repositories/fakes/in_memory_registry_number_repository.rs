@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, UseCaseError};
+use shared_kernel::{Actor, OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
 use super::InMemoryPropertyRepository;
@@ -24,7 +24,7 @@ impl RegistryNumberRepository for InMemoryPropertyRepository {
         Ok(self.read(workspace_id, false, number).pop())
     }
 
-    async fn save(&self, update: RegistryNumberUpdate) -> Result<(), UseCaseError> {
+    async fn save(&self, _: &Actor, update: RegistryNumberUpdate) -> Result<(), UseCaseError> {
         let event = HistoryEvent::Updated(vec![Section::RegistryNumber]);
         self.change(
             &update.before,

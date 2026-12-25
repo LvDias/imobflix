@@ -673,7 +673,7 @@ mod tests {
             .remove(
                 Scope::everything_in(ana),
                 full.id(),
-                true,
+                RefusalDetail::Whole,
                 audit(&full, AuditAction::Deleted),
             )
             .await
@@ -742,7 +742,7 @@ mod tests {
             .remove(
                 Scope::everything_in(ana),
                 removed.id(),
-                true,
+                RefusalDetail::Whole,
                 audit(&removed, AuditAction::Deleted),
             )
             .await
@@ -794,7 +794,7 @@ mod tests {
                 .remove(
                     Scope::everything_in(workspace_id),
                     contact.id(),
-                    true,
+                    RefusalDetail::Whole,
                     audit,
                 )
                 .await
@@ -838,7 +838,7 @@ mod tests {
         let id = contact.id();
         let removal = tokio::spawn(async move {
             repository
-                .remove(Scope::everything_in(ana), id, true, event)
+                .remove(Scope::everything_in(ana), id, RefusalDetail::Whole, event)
                 .await
         });
         tokio::time::sleep(Duration::from_millis(200)).await;

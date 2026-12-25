@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { invalidWhatsapp, isValidInternationalPhone } from "@/components/shared/international-phone";
 import type { LeadSource } from "@/features/customers/shared/components/lead-sources";
+import { missingOwnership, ownership } from "@/features/customers/shared/schemas/ownership";
 import { text } from "@/features/customers/shared/schemas/text";
 
 export type Customer = { id: string; name: string };
@@ -12,9 +13,10 @@ export const newOwnerSchema = (ownerIds: string[]) =>
       registering: z.boolean(),
       name: text(120),
       whatsapp: z.string(),
+      ownership,
       source: z.custom<LeadSource | "">(),
     })
-    .superRefine(({ contact, registering, name, whatsapp }, context) => {
+    .superRefine(({ contact, registering, name, whatsapp, ownership }, context) => {
       const refuse = (path: string, message: string) => context.addIssue({ code: "custom", path: [path], message });
       if (contact) {
         if (ownerIds.includes(contact.id)) refuse("contact", "Esta pessoa já é proprietária deste imóvel.");
@@ -26,6 +28,7 @@ export const newOwnerSchema = (ownerIds: string[]) =>
       }
       if (!name) refuse("name", "Informe o nome.");
       if (!isValidInternationalPhone(whatsapp)) refuse("whatsapp", invalidWhatsapp);
+      if (ownership === "") refuse("ownership", missingOwnership);
     });
 
 export const registryNumberSchema = z.object({ registry_number: text(40) });

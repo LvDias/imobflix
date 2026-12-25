@@ -121,14 +121,14 @@ beforeEach(() => {
   );
 });
 
-const open = (permissions = everything) =>
+const open = (permissions = everything, listing?: RentalProperty["listing"]) =>
   renderSignedIn(
     <main tabIndex={-1}>
-      <RentalSection id="locacao" title="Locação" property={property} />
+      <RentalSection id="locacao" title="Locação" property={{ ...property, listing }} />
       <Toaster />
     </main>,
     permissions,
-    "individual",
+    listing ? "agency" : "individual",
     true,
   );
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
@@ -534,6 +534,51 @@ describe("the rental of a property", () => {
     expect(sent).toEqual([]);
   });
 
+  it.each([
+    ["asks who brought the tenant and the guarantor of a property of the agency", "agency" as const, true],
+    ["registers them as brought by the captor in a property of their own", "captor" as const, false],
+  ])("%s", async (_, belongs_to, isAsked) => {
+    const people: unknown[] = [];
+    server.use(
+      http.post("*/api/contacts/matches", () => HttpResponse.json({ data: [] })),
+      http.post("*/api/contacts", async ({ request }) => {
+        people.push(await request.json());
+        return HttpResponse.json({ data: { id: `nova-${people.length}` } }, { status: 201 });
+      }),
+    );
+    open(everything, { belongs_to, is_captor: true, sees_everything: true, can_edit: true, can_change_captor: false });
+    const sheet = await openSheet();
+    await userEvent.click(sheet.getByRole("button", { name: /^Garantia/ }));
+    await userEvent.selectOptions(sheet.getByLabelText("Tipo de garantia"), "guarantor");
+    const register = async (list: string, name: string, whatsapp: string) => {
+      const group = within(sheet.getByRole("group", { name: list }));
+      await userEvent.click(group.getByRole("button", { name: "Cadastrar novo cliente" }));
+      await userEvent.type(group.getByLabelText("Nome"), name);
+      await userEvent.type(group.getByLabelText("WhatsApp"), whatsapp);
+      if (isAsked) {
+        await userEvent.click(group.getByRole("button", { name: "Cadastrar e incluir" }));
+        expect(await group.findByText("Diga quem trouxe este cliente.")).toBeInTheDocument();
+        await userEvent.click(group.getByRole("radio", { name: "A imobiliária entregou" }));
+        // Kept with the name through the search.
+        await userEvent.click(group.getByRole("button", { name: "Buscar cliente cadastrado" }));
+        await userEvent.click(group.getByRole("button", { name: "Cadastrar novo cliente" }));
+        expect(group.getByRole("radio", { name: "A imobiliária entregou" })).toBeChecked();
+      } else {
+        expect(group.getByText("Este cliente entra como trazido por você.")).toBeInTheDocument();
+        expect(group.queryByRole("radio")).not.toBeInTheDocument();
+      }
+      await userEvent.click(group.getByRole("button", { name: "Cadastrar e incluir" }));
+      expect(await group.findByRole("button", { name: `Tirar: ${name}` })).toBeInTheDocument();
+    };
+    await register("Inquilinos", "Davi Modelo", "62999990002");
+    await register("Fiadores", "Lia Modelo", "62999990003");
+    const ownership = isAsked ? "agency" : "me";
+    expect(people).toEqual([
+      { name: "Davi Modelo", whatsapp: "+5562999990002", ownership, source: null },
+      { name: "Lia Modelo", whatsapp: "+5562999990003", ownership, source: null },
+    ]);
+  });
+
   it("keeps the person half registered through the search and through closing the group", async () => {
     open();
     const sheet = await openSheet();
@@ -694,6 +739,28 @@ describe("the adjustment of a rental", () => {
     await userEvent.type(sheet.getByLabelText("Reajuste (%)"), "4,82");
     await waitFor(() => expect(sheet.queryByText("O aluguel vai diminuir.")).not.toBeInTheDocument());
     expect(sheet.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
+  // What the page of the property reads then may close the sheet, and only one that is not sending says what was lost.
+  it("reads the property again after a refusal only when the form knows of it", async () => {
+    rentals = [rental];
+    answerToWrite = () =>
+      HttpResponse.json({ error: { code: "forbidden", field: null, message: "Sem permissão." } }, { status: 403 });
+    const { client } = open();
+    const wasSending: boolean[] = [];
+    client.setQueryData(["properties", "record", "imovel", "overview"], {});
+    client.getQueryCache().subscribe((event) => {
+      if (event.type !== "updated" || event.action.type !== "invalidate" || event.query.queryKey[0] !== "properties") return;
+      wasSending.push(document.querySelector("[data-slot=form-sheet-footer][data-pending]") !== null);
+    });
+    await press(/^Reajustar/);
+    const sheet = within(await screen.findByRole("dialog"));
+    await choose(sheet, "Porcentagem");
+    await userEvent.type(sheet.getByLabelText("Reajuste (%)"), "4,82");
+    day("Vale a partir de", "2027-01-01");
+    await saveIt(sheet);
+    await waitFor(() => expect(wasSending).not.toHaveLength(0));
+    expect(wasSending).not.toContain(true);
   });
 
   it("brings the tick that only the API asked for, with the focus", async () => {

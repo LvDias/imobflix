@@ -6,17 +6,24 @@ use uuid::Uuid;
 
 use super::postgres_document_repository::hold_property;
 use super::property_row::stored;
+use super::write_door::{WriteDoor, lock_in_agency};
 use crate::application::repositories::traits::{MAX_RENTAL_FILES, RentalFileRepository};
+use crate::application::scope::Writer;
 use crate::enterprise::entities::{RentalFile, RentalFileRecord};
 use crate::enterprise::value_objects::RentalFileKind;
 
 pub struct PostgresRentalFileRepository {
     pool: PgPool,
+    door: WriteDoor,
 }
 
 impl PostgresRentalFileRepository {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(door: impl Into<WriteDoor>) -> Self {
+        let door = door.into();
+        Self {
+            pool: door.pool.clone(),
+            door,
+        }
     }
 }
 
@@ -57,9 +64,13 @@ impl TryFrom<RentalFileRow> for RentalFile {
 }
 
 /// The property first: the anonymization of a party and the removal of the rental wait there too.
-async fn hold_room(conn: &mut PgConnection, file: &RentalFile) -> Result<(), UseCaseError> {
+async fn hold_room(
+    conn: &mut PgConnection,
+    writer: &Writer<'_>,
+    file: &RentalFile,
+) -> Result<(), UseCaseError> {
     let record = file.record();
-    hold_property(conn, record.workspace_id, record.property_id).await?;
+    hold_property(conn, writer, record.property_id).await?;
     let is_closed: Option<bool> = sqlx::query_scalar(
         "SELECT anonymized_parties > 0 FROM properties.rentals \
          WHERE workspace_id = $1 AND property_id = $2 AND id = $3",
@@ -116,17 +127,22 @@ impl RentalFileRepository for PostgresRentalFileRepository {
         rows.into_iter().map(TryInto::try_into).collect()
     }
 
-    async fn check_room(&self, file: &RentalFile) -> Result<(), UseCaseError> {
-        let mut tx = self.pool.begin().await?;
-        hold_room(&mut tx, file).await?;
+    async fn check_room(&self, writer: &Writer<'_>, file: &RentalFile) -> Result<(), UseCaseError> {
+        let mut tx = self.door.open(writer.actor).await?;
+        hold_room(&mut tx, writer, file).await?;
         tx.rollback().await?;
         Ok(())
     }
 
-    async fn register(&self, file: &RentalFile, audit: OutboxEvent) -> Result<(), UseCaseError> {
+    async fn register(
+        &self,
+        writer: &Writer<'_>,
+        file: &RentalFile,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         let record = file.record();
-        let mut tx = self.pool.begin().await?;
-        hold_room(&mut tx, file).await?;
+        let mut tx = self.door.open(writer.actor).await?;
+        hold_room(&mut tx, writer, file).await?;
         sqlx::query(
             "INSERT INTO properties.rental_files (id, workspace_id, rental_id, kind, file_name, \
              storage_key, content_type, size_bytes, sent_by_member_id, created_at) \
@@ -149,9 +165,15 @@ impl RentalFileRepository for PostgresRentalFileRepository {
         Ok(())
     }
 
-    async fn remove(&self, file: &RentalFile, audit: OutboxEvent) -> Result<(), UseCaseError> {
+    async fn remove(
+        &self,
+        writer: &Writer<'_>,
+        file: &RentalFile,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         let record = file.record();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.door.open(writer.actor).await?;
+        lock_in_agency(&mut tx, writer, record.property_id).await?;
         let removed =
             sqlx::query("DELETE FROM properties.rental_files WHERE workspace_id = $1 AND id = $2")
                 .bind(record.workspace_id)

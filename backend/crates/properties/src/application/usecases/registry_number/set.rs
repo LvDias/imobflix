@@ -35,7 +35,7 @@ impl SetRegistryNumberUseCase {
         actor.require(WRITE)?;
 
         let desk = &self.desk.property_desk;
-        let before = desk.find(actor, request.id).await?.property;
+        let before = desk.find_to_write(actor, request.id).await?.property;
         let after = before.touched(request.version)?;
         let registry_number = RegistryNumber::parse(request.registry_number)?;
         let repository = &self.desk.registry_number_repository;
@@ -49,7 +49,7 @@ impl SetRegistryNumberUseCase {
                 registry_number,
                 audit,
             };
-            repository.save(update).await?;
+            repository.save(actor, update).await?;
         }
         let data = self.desk.masked(actor, request.id).await?;
         Ok(SetRegistryNumberResponse { data })

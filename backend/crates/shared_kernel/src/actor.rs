@@ -64,6 +64,12 @@ impl Actor {
         Ok(())
     }
 
+    /// Whether nothing that this one may do was lost since. A new permission changes nothing.
+    pub fn still_holds(&self, now: &Actor) -> bool {
+        let is_kept = |permission: &String| now.permissions.contains(permission);
+        self.permissions.iter().all(is_kept)
+    }
+
     pub fn require(&self, permission: &str) -> Result<(), UseCaseError> {
         if self.permissions.iter().any(|granted| granted == permission) {
             Ok(())
@@ -142,6 +148,18 @@ mod tests {
             actor.require("finance:read"),
             Err(UseCaseError::Forbidden)
         ));
+    }
+
+    #[test]
+    fn only_a_lost_permission_is_told_apart() {
+        let with = |permissions: &[&str]| {
+            let permissions = permissions.iter().map(|one| one.to_string()).collect();
+            Actor::new(Uuid::now_v7(), Uuid::now_v7(), permissions, Channel::Web)
+        };
+        let before = with(&["property:read", "property:write"]);
+        assert!(before.still_holds(&with(&["property:write", "property:read"])));
+        assert!(before.still_holds(&with(&["property:read", "property:write", "audit:read"])));
+        assert!(!before.still_holds(&with(&["property:read", "audit:read"])));
     }
 
     #[test]

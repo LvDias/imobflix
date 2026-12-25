@@ -1,9 +1,9 @@
 use async_trait::async_trait;
-use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError};
+use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::application::scope::SeenBy;
+use crate::application::scope::{SeenBy, Writer};
 use crate::enterprise::entities::Authorization;
 use crate::enterprise::value_objects::{AuthorizationEventKind, AuthorizationField, PriceKind};
 
@@ -31,7 +31,7 @@ pub struct AuthorizationNotice {
 }
 
 pub struct AuthorizationUpdate<'a> {
-    pub actor: &'a Actor,
+    pub writer: &'a Writer<'a>,
     pub authorization: &'a Authorization,
     /// The ones that have to own the property now.
     pub added_signers: &'a [Uuid],

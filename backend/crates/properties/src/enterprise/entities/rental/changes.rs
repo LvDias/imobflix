@@ -400,7 +400,7 @@ impl Rental {
         }
         if next.terms.has_both_sides() {
             return refused(
-                "A mesma pessoa é proprietário e inquilino desta locação. Corrija as pessoas antes de desfazer o encerramento.",
+                "A mesma pessoa está como proprietário e inquilino nesta locação. Corrija as pessoas antes de desfazer o encerramento.",
             );
         }
         Ok(Self(RentalRecord {

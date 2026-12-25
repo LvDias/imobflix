@@ -96,7 +96,7 @@ struct PropertyState {
 
 pub fn desk(context: &PropertiesContext) -> PropertyDesk {
     PropertyDesk::new(
-        Arc::new(PostgresPropertyRepository::new(context.pool.clone())),
+        Arc::new(PostgresPropertyRepository::new(context.write_door())),
         context.members.clone(),
     )
 }
@@ -378,9 +378,9 @@ async fn get_property_overview(
     responses(
         (status = 200, description = "Saved", body = PropertyResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet, or a property of the agency of which the person only sees the overview", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "conflict: someone else saved it first. refused, with the message to show: it has a rental in force and would not be for rent any more", body = ErrorBody),
+        (status = 409, description = "conflict: someone else saved it first. refused, with the message to show: it has a rental in force and would not be for rent any more. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed", body = ErrorBody),
         (status = 422, description = "Invalid field; on accepts_loss, the change drops data; on purpose, the status has to change first", body = ErrorBody),
     )
 )]
@@ -413,7 +413,7 @@ async fn update_property(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission, or registered by someone else", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "conflict: someone else saved it first. refused, with the message to show: it has a rental in force, or money of a rental to transfer or to return", body = ErrorBody),
+        (status = 409, description = "conflict: someone else saved it first. refused, with the message to show: it has a rental in force, or money of a rental to transfer or to return. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed", body = ErrorBody),
         (status = 422, description = "Without version", body = ErrorBody),
     )
 )]
@@ -443,9 +443,9 @@ async fn remove_property(
     responses(
         (status = 200, description = "Saved", body = PropertyResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet, or a property of the agency of which the person only sees the overview", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "conflict: someone else saved it first. refused, with the message to show: with a rental in force it is only rented or sold", body = ErrorBody),
+        (status = 409, description = "conflict: someone else saved it first. refused, with the message to show: with a rental in force it is only rented or sold. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed", body = ErrorBody),
         (status = 422, description = "The status does not fit the purpose", body = ErrorBody),
     )
 )]
@@ -541,7 +541,7 @@ async fn list_property_history(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "Someone else restored it first", body = ErrorBody),
+        (status = 409, description = "Someone else restored it first. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed", body = ErrorBody),
     )
 )]
 async fn restore_property(
