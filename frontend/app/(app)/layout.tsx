@@ -3,6 +3,7 @@ import { PagePermission } from "@/components/shared/page-permission";
 import { TermsPageNotice, TermsWatch } from "@/components/shared/terms-watch";
 import { AssistantEntry, AssistantProvider } from "@/features/assistant/components/assistant-entry";
 import { ErasureWatch } from "@/features/customers/privacy/components/erasure-watch";
+import { LateRentsCount } from "@/features/customers/properties/components/late-rents-count";
 import { CustomersWatch } from "@/features/customers/shared/components/customers-watch";
 import { FinanceMenuCount } from "@/features/finance/shared/components/finance-menu-count";
 import { FinanceWatch } from "@/features/finance/shared/components/finance-watch";
@@ -15,7 +16,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     <TermsWatch>
       <AssistantProvider>
         <AppShell
-          counters={{ "/financeiro": <FinanceMenuCount /> }}
+          counters={{ "/financeiro": <FinanceMenuCount />, "/imoveis": <LateRentsCount /> }}
           help={{
             sidebar: <AssistantEntry place="sidebar" />,
             bar: <AssistantEntry place="bar" />,

@@ -63,13 +63,14 @@ Replaces the placeholder. `h1` "Início", with today's date as the description (
 | Order | Block | Items | Link | Empty |
 |---|---|---|---|---|
 | 1 | "Para hoje" | the reader's follow-ups: up to 5 of today, then up to 3 of the days before, the oldest first, as `FollowUpItem`. The number is of all of them | "Ver agenda" → `/agenda`, or "Ver agenda (mais 4)" † with how many are not there | "Tudo em dia. Nada para hoje.", or, for a reader without any open follow-up, "Nenhum follow-up marcado. Anote a próxima conversa e ela aparece aqui no dia." † with "Novo follow-up", which opens the form right there |
-| 2 | "Aniversários de hoje" | name (link to the customer), WhatsApp, "faz 42 anos" | "Ver próximos" → `/agenda?ver=aniversarios` | "Ninguém faz aniversário hoje." |
-| 3 | "Negócios parados" | customer, property, stage, "Parado há 9 dias", longest first; link to the card | "Mostrar mais" (5 at a time) | "Nenhum negócio parado." |
+| 2 | "Aniversários de hoje" | name (link to the customer), WhatsApp, "faz 42 anos" | "Ver próximos" → `/agenda?ver=aniversarios` | not there |
+| 3 | "Negócios parados" | customer, property, stage, "Parado há 9 dias", longest first; link to the card | "Mostrar mais" (5 at a time) | not there |
 
 - Follow-ups can be completed right here.
 - **Today before late.** A visit of today never leaves the block because of old ones. "Of today" is by the day: one at 10:00 stays among them after 10:00, with "Atrasado". The block reads all the late ones and today's, 100 at a time, because the API gives the oldest first.
 - **"Clientes que chegaram ({N})"**, above the blocks, only in an individual account and only while there is one (`arrival=pending`): "Avise cada um e confira o cadastro." and "Ver clientes" → `/clientes?chegada=pendentes`.
 - **Layout.** 360 px: one column. ≥ lg: two columns, "Para hoje" on the left at full height, the others stacked on the right.
+- **Only "Para hoje" says that it is empty.** Birthdays, stopped deals and charges are there only with something to say, or when their reading failed, as the blocks of properties. The next birthdays stay in Agenda. A block that leaves gives the focus to the title of the page only when the focus was in it.
 - **Nothing jumps.** A block that shows only when it has something may arrive late. Until its first answer, the blocks after it wait; a failure does not hold them.
 - **How many are not there.** The link to the whole list says it: "Ver imóveis (mais 4)" †.
 - **Loading:** 3 rows per block. **Error in a block:** "Não foi possível carregar." + "Tentar novamente", small, inside the card.

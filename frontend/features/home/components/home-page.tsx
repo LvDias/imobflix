@@ -37,8 +37,8 @@ export function HomePage({
           <div className="hidden peer-empty:block lg:col-span-2">
             <EmptyState
               icon={House}
-              title="Nada para mostrar no Início ainda."
-              description="As cobranças a vencer aparecem aqui quando você tiver acesso a um livro."
+              title="Nada para mostrar no Início agora."
+              description="As cobranças a vencer dos livros que você acessa aparecem aqui."
             />
           </div>
         )}

@@ -488,19 +488,18 @@ for (const width of [320, 1280]) {
       route.fulfill({ json: { data: [], meta: { page: 1, per_page: 1, total: 1 } } }),
     );
     const authorizations = page.getByRole("region", { name: "Autorizações vencendo ou vencidas (9)" });
-    const stopped = page.getByRole("heading", { name: /^Negócios parados/ });
     const read = page.waitForResponse("**/api/properties/authorization-notices?*");
     await open(page, "/", width);
     await read;
     await expect(page.getByRole("heading", { name: /^Para hoje/ })).toBeVisible();
-    // They wait for the notice that comes before them.
-    await expect(stopped).toBeHidden();
+    // It waits for the notice that comes before it.
     await expect(authorizations).toBeHidden();
     answer();
     await expect(authorizations).toBeVisible();
-    await expect(stopped).toBeVisible();
+    // With nothing to say, they do not come in between.
+    await expect(page.getByRole("heading", { name: /^(Negócios parados|Aniversários)/ })).toHaveCount(0);
     const titles = await page.getByRole("heading", { level: 2 }).allTextContents();
-    const places = ["Para hoje", "Aluguéis em atraso", "Aniversários de hoje", "Negócios parados", "Autorizações vencendo"].map((name) =>
+    const places = ["Para hoje", "Aluguéis em atraso", "Autorizações vencendo"].map((name) =>
       titles.findIndex((text) => text.startsWith(name)),
     );
     expect(places).not.toContain(-1);
@@ -515,6 +514,8 @@ test("a late month goes from Início to paid and transferred, and a record is re
   await open(page, "/", 360);
   const notices = page.getByRole("region", { name: "Aluguéis em atraso (1)" });
   await expect(notices).not.toContainText("R$");
+  const area = page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: /^Imóveis/ });
+  await expect(area).toHaveAccessibleName("Imóveis, 1 para ver");
   await notices.getByRole("link", { name: title }).press("Enter");
   await expect(row(page)).toBeFocused();
 
@@ -530,6 +531,7 @@ test("a late month goes from Início to paid and transferred, and a record is re
     if (left) await expect(row(page)).toContainText(`Faltam ${left}`);
   }
   await expect(row(page)).toContainText("Pago");
+  await expect(area).toHaveAccessibleName("Imóveis");
   await expect(row(page)).toContainText("A repassar: R$ 2.250,00 em 15/12/2026");
 
   await month(page).getByRole("button", { name: /^Registrar repasse/ }).press("Enter");

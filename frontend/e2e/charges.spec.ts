@@ -198,7 +198,7 @@ test("Início is not left with only its title for who has no book", async ({ pag
   );
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/");
-  await expect(page.getByText("Nada para mostrar no Início ainda.")).toBeVisible();
+  await expect(page.getByText("Nada para mostrar no Início agora.")).toBeVisible();
   await expectAccessible(page, 360);
 });
 

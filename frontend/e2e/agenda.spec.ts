@@ -298,7 +298,7 @@ for (const width of [360, 1280]) {
       await expectAccessible(page, width);
     });
 
-    test(`empty and failed blocks have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+    test(`failed blocks, without the empty ones, have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await page.route("**/api/follow-ups?*", (route) => route.fulfill({ status: 404, json: {} }));
       // Without any customer Início shows no block at all.
       await page.route("**/api/contacts?*", (route) => {
@@ -307,7 +307,7 @@ for (const width of [360, 1280]) {
       });
       await open(page, "/", width, colorScheme);
       await expect(page.getByText("Não foi possível carregar.")).toBeVisible();
-      await expect(page.getByText("Nenhum negócio parado.")).toBeVisible();
+      await expect(page.getByRole("heading", { name: /^(Negócios parados|Aniversários)/ })).toHaveCount(0);
       await expectAccessible(page, width);
       await page.goto("/agenda");
       await expect(page.getByText("Não foi possível carregar sua agenda.")).toBeVisible();

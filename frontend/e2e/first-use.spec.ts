@@ -222,7 +222,6 @@ for (const width of [360, 1280]) {
       await expect(page.getByText("Nenhum follow-up marcado. Anote a próxima conversa e ela aparece aqui no dia.")).toBeVisible();
       await expect(steps).toHaveCount(0);
       release();
-      await expect(page.getByText("Nenhum negócio parado.")).toBeVisible();
       await expect(steps.getByRole("link")).toHaveText(["Criar livro"]);
     });
 

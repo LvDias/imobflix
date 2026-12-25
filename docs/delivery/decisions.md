@@ -823,8 +823,8 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 
 ### Charges screen (3W5), all reversible. frontend-dev.
 
-- The block of Início uses the shared `HomeBlock`, with its texts for error and its number in the title, and comes after "Para hoje". Empty, it has no link.
-- Who has `finance:access` but no book does not see the block. If that person has no other block either, Início says "Nada para mostrar no Início ainda."
+- The block of Início uses the shared `HomeBlock`, with its texts for error and its number in the title, and comes after "Para hoje". Empty, it is not there.
+- Who has `finance:access` but no book does not see the block. If that person has no other block either, Início says "Nada para mostrar no Início agora."
 - While the form of a charge has unsaved changes, the actions on it (pay, undo, deactivate, end) give way to a sentence asking to save or cancel first: each of them closes the sheet and would drop what was typed.
 - When this due date was already paid by someone else, the payment sheet keeps the due date it was opened with and shows the last payments. A second click asks for the same due date and is refused again.
 - A category, subcategory or card that was removed, and a person who lost the book, come empty in the form with the reason, because the API does not take them back.

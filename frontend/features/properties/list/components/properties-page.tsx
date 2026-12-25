@@ -31,7 +31,7 @@ import { AllFilters, PurposeFilter, SortChoice, StatusFilter } from "./property-
 import { PropertyList } from "./property-list";
 import { usePropertyAddress } from "./use-property-address";
 
-export function PropertiesPage() {
+export function PropertiesPage({ lateRents }: { lateRents?: React.ReactNode }) {
   const router = useRouter();
   const address = usePropertyAddress();
   const { chosen, filters, page, refused, search } = address;
@@ -80,7 +80,7 @@ export function PropertiesPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Imóveis" actions={canWrite && <NewButton ref={newRef} onClick={openNew} />} />
-      <PropertyAreas active="properties" />
+      <PropertyAreas active="properties" lateRents={lateRents} />
       <div className="space-y-2">
         <div className="grid items-end gap-3 lg:grid-cols-[2fr_1fr_1fr_1fr]">
           <SearchField

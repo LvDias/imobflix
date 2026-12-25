@@ -30,7 +30,7 @@ import { AllFilters, SortChoice, WorksFilter } from "./development-filters";
 import { NewDevelopmentForm } from "./new-development-form";
 import { useDevelopmentAddress } from "./use-development-address";
 
-export function DevelopmentsPage() {
+export function DevelopmentsPage({ lateRents }: { lateRents?: React.ReactNode }) {
   const router = useRouter();
   const address = useDevelopmentAddress();
   const { chosen, filters, page, refused, search, values } = address;
@@ -70,7 +70,7 @@ export function DevelopmentsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Imóveis" actions={canWrite && <NewButton ref={newRef} onClick={openNew} />} />
-      <PropertyAreas active="developments" />
+      <PropertyAreas active="developments" lateRents={lateRents} />
       <div className="space-y-2">
         <div className="grid items-end gap-3 lg:grid-cols-[2fr_1fr_1fr]">
           <SearchField

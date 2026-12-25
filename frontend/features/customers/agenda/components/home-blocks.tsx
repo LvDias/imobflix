@@ -4,7 +4,7 @@ import { Hourglass, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useId, useRef } from "react";
 import { businessDate } from "@/components/shared/business-date";
-import { HomeBlock, withMore } from "@/components/shared/home-block";
+import { hasFailed, HomeBlock, NoticeWait, withMore } from "@/components/shared/home-block";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -276,13 +276,12 @@ export function StoppedDealsBlock() {
   const listRef = useRef<HTMLUListElement>(null);
   const deals = useStoppedDeals();
   const stages = useStageNames();
-  const { count, hidden } = useRoutine(stages.data && deals.data?.total);
-  if (hidden) return null;
+  if (!deals.data?.total && !hasFailed(deals)) return <NoticeWait query={deals} />;
   return (
     <HomeBlock
       title="Negócios parados"
-      count={count}
-      empty="Nenhum negócio parado."
+      count={stages.data && deals.data?.total}
+      empty=""
       query={{
         isLoadingError: deals.isLoadingError || stages.isLoadingError,
         refetch: () => Promise.all([deals, stages].filter(({ isError }) => isError).map(({ refetch }) => refetch())),
@@ -321,13 +320,12 @@ export function BirthdaysBlock() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useBirthdays();
   const today = query.data?.filter(({ birthday_on }) => birthday_on === businessDate());
-  const { count, hidden } = useRoutine(today?.length);
-  if (hidden) return null;
+  if (!today?.length && !hasFailed(query)) return <NoticeWait query={query} />;
   return (
     <HomeBlock
       title="Aniversários de hoje"
-      count={count}
-      empty="Ninguém faz aniversário hoje."
+      count={today?.length}
+      empty=""
       query={query}
       headingRef={headingRef}
       action={<BlockLink href="/agenda?ver=aniversarios">Ver próximos</BlockLink>}
