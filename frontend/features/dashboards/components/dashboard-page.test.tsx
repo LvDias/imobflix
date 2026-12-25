@@ -611,6 +611,15 @@ describe("the editing", () => {
     expect(titles()).toHaveLength(8);
   });
 
+  it("goes back to the ready panel in one try", async () => {
+    panels = [panelOf([])];
+    await edit();
+    await press("Voltar ao painel pronto");
+    await press("Apagar o meu e voltar");
+    expect(await card("Receitas")).toBeInTheDocument();
+    expect(titles()).toHaveLength(8);
+  });
+
   it("has no way back while the ready panel is the one being changed", async () => {
     await edit();
     expect(screen.queryByRole("button", { name: "Voltar ao painel pronto" })).not.toBeInTheDocument();

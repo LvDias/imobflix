@@ -60,12 +60,9 @@ export function useSavePanel() {
 }
 
 async function remove(id: string) {
-  try {
-    await answer(api.DELETE("/api/dashboards/{id}", { params: { path: { id } } }));
-  } catch (error) {
-    // Already gone, perhaps by a first try whose answer was lost.
-    if (!(error instanceof ApiError && error.status === 404)) throw error;
-  }
+  const { error, response } = await api.DELETE("/api/dashboards/{id}", { params: { path: { id } } });
+  // Already gone, perhaps by a first try whose answer was lost.
+  if (!response.ok && response.status !== 404) throw new ApiError(response, error);
 }
 
 export function useRemovePanel() {
