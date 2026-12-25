@@ -1,3 +1,5 @@
+use shared_kernel::Storage;
+
 use super::commissions::business_book;
 use super::deal_properties::{change, deal, read};
 use super::property_owners::{anonymize, contact, property, set_owners};
@@ -127,8 +129,16 @@ async fn old_data_stays_as_it_was_and_keeps_working_without_the_old_index(pool: 
 #[sqlx::test(migrations = false)]
 async fn turning_properties_on_and_off_loses_nothing_of_before_nor_of_the_properties(pool: PgPool) {
     let app = app_role_pool(&pool).await;
-    let (off, on) = (properties::turned_off(&app), router(app.clone()));
-    let session = Person::ana(&pool).await.sign_in(&off).await;
+    let storage = Arc::new(InMemoryStorage::default());
+    let [off, on] = [false, true].map(|properties_enabled| {
+        let config = AuthConfig {
+            properties_enabled,
+            ..auth_config()
+        };
+        properties::configured_with(&app, config, storage.clone())
+    });
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&off).await;
     let person = |name: &str| json!({ "name": name, "whatsapp": "62900000008" });
     let rui = contact(&off, &session, person("Rui Inventado")).await;
     let lia = contact(&off, &session, person("Lia Inventada")).await;
@@ -171,14 +181,29 @@ async fn turning_properties_on_and_off_loses_nothing_of_before_nor_of_the_proper
         lia: lia.clone(),
     };
     let (rental, _) = registered(&on, &session, &ready, json!({})).await;
-    let key = Uuid::now_v7();
-    for uri in [
-        format!("{rental}/files?kind=contract"),
-        format!("/api/properties/{flat}/photos?action_id={key}&batch_id={key}&place=1"),
-    ] {
+    let files = async || {
+        let mut files = Vec::new();
+        for folder in ["property-documents", "property-photos", "property-rentals"] {
+            files.extend(storage.list(ana.workspace_id, folder).await.unwrap());
+        }
+        files.sort();
+        files
+    };
+    let send = async |uri: String| {
         let sent = upload(&on, &session, ("POST", &uri), JPG.to_vec()).await;
         assert_eq!(sent.0, 201, "{uri} {}", sent.1);
-    }
+    };
+    let photo = |property: &str| {
+        let key = Uuid::now_v7();
+        format!("/api/properties/{property}/photos?action_id={key}&batch_id={key}&place=1")
+    };
+    send(format!("{rental}/files?kind=contract")).await;
+    send(photo(&flat)).await;
+    let of_flat_only = files().await;
+    assert_eq!(of_flat_only.len(), 2);
+    send(format!("/api/properties/{of_sol}/documents?kind=other")).await;
+    send(photo(&of_sol)).await;
+    assert_eq!(files().await.len(), 4);
     let link = json!({ "version": 1, "property_id": flat });
     let (status, answer) = change(&on, &session, &linked, link).await;
     assert_eq!(status, 200, "{answer}");
@@ -221,6 +246,7 @@ async fn turning_properties_on_and_off_loses_nothing_of_before_nor_of_the_proper
             "{name}"
         );
     }
+    assert_eq!(files().await, of_flat_only, "only the ones of Sol went");
 
     // On again: all of it is there, except what went with who was erased.
     assert_eq!(snapshot(&on, &new).await, registered);
