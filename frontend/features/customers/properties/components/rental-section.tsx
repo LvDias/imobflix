@@ -178,7 +178,8 @@ function NoOwner({ property }: { property: RentalProperty }) {
       <p className="text-sm text-muted-foreground">Para registrar uma locação, é preciso carregar os proprietários.</p>
     );
   }
-  if (!data || data.owners.some(({ is_removed }) => !is_removed)) return null;
+  // Only for rent: the header of the record already says it, with the button (RentalStep).
+  if (!data || property.purpose === "rent" || data.owners.some(({ is_removed }) => !is_removed)) return null;
   return <OwnerFirst />;
 }
 

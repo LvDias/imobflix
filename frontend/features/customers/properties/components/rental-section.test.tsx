@@ -122,10 +122,10 @@ beforeEach(() => {
   );
 });
 
-const open = (permissions = everything, listing?: RentalProperty["listing"]) =>
+const open = (permissions = everything, listing?: RentalProperty["listing"], purpose = property.purpose) =>
   renderSignedIn(
     <main tabIndex={-1}>
-      <RentalSection id="locacao" title="Locação" property={{ ...property, listing }} />
+      <RentalSection id="locacao" title="Locação" property={{ ...property, listing, purpose }} />
       <Toaster />
     </main>,
     permissions,
@@ -296,12 +296,28 @@ describe("the rental of a property", () => {
     expect(screen.getByText("Corrigido: dia do vencimento, fim")).toBeInTheDocument();
   });
 
-  it("asks for an owner first", async () => {
+  it("asks for an owner first when it is also for sale: the header offers a deal", async () => {
     owners = [];
-    open();
+    open(everything, undefined, "sale_and_rent");
     expect(await screen.findByText("Nenhuma locação registrada.")).toBeInTheDocument();
     expect(await screen.findByText("Para registrar uma locação, adicione antes um proprietário ao imóvel.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Registrar locação" })).not.toBeInTheDocument();
+  });
+
+  it("leaves it to the header when it is only for rent", async () => {
+    owners = [];
+    renderSignedIn(
+      <>
+        <RegisterRental property={property} otherwise={<RentalStep property={property} />} />
+        <RentalSection id="locacao" title="Locação" property={property} />
+      </>,
+      everything,
+      "individual",
+      true,
+    );
+    expect(await screen.findByText("Nenhuma locação registrada.")).toBeInTheDocument();
+    expect(await screen.findAllByText(/adicione antes um proprietário/)).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Ir para Proprietários" })).toHaveLength(1);
   });
 
   it("offers to register with the first owner, and stops with the last one", async () => {
@@ -315,7 +331,7 @@ describe("the rental of a property", () => {
     renderSignedIn(
       <>
         <OwnersSection id="proprietarios" title="Proprietários" property={property} />
-        <RentalSection id="locacao" title="Locação" property={property} />
+        <RentalSection id="locacao" title="Locação" property={{ ...property, purpose: "sale_and_rent" }} />
       </>,
       everything,
       "individual",
