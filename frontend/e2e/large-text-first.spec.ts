@@ -960,6 +960,20 @@ test("large text loses nothing while a statement is imported", async ({ page }) 
   await expectNothingLost(page);
 });
 
+test("large text loses nothing while the cell phone is changed", async ({ page }) => {
+  await open(page, "/configuracoes/seguranca");
+  // 0 is the widest digit: no number has less room.
+  const pending: Schemas["PendingContactChangeDto"] = { address: "+5560900000000", resend_available_at: occurred_at };
+  await page.route("**/api/contact-changes/phone", (route) => route.fulfill({ json: { data: pending } }));
+  await button(page, "Alterar celular").click();
+  await page.getByLabel("Novo celular com DDD").fill("62900000009");
+  await page.getByLabel("Senha atual").fill("senha");
+  await expectNothingLost(page, button(page, "Enviar código"));
+  await button(page, "Enviar código").click();
+  await expect(page.getByText("(60) 90000-0000")).toBeVisible();
+  await expectNothingLost(page, button(page, "Confirmar"));
+});
+
 test("large text loses nothing while the second step is turned on", async ({ page }) => {
   await open(page, "/configuracoes/seguranca");
   const secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
