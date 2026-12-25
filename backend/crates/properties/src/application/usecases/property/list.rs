@@ -113,6 +113,13 @@ impl ListPropertiesUseCase {
 
         let scope = Scope::from(actor);
         let mut filter = checked(request.filter)?;
+        // Who is not told of the repeated ones finds none, whether or not there is one.
+        if filter.may_be_repeated && !scope.sees_repeated() {
+            return Ok(ListPropertiesResponse {
+                data: Vec::new(),
+                meta: request.page.meta(0),
+            });
+        }
         match request.side {
             Some(SideFilter::Agency) => filter.belongs_to = Some(BelongsTo::Agency),
             Some(SideFilter::Captors) => filter.belongs_to = Some(BelongsTo::Captor),
@@ -141,13 +148,13 @@ impl ListPropertiesUseCase {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::changes::PropertyChanges;
     use super::super::scene::{Scene, status};
     use super::*;
     use crate::enterprise::value_objects::{PriceKind, Status};
 
-    fn filter() -> PropertyFilter {
+    pub fn filter() -> PropertyFilter {
         PropertyFilter {
             text: None,
             code_number: None,
@@ -164,6 +171,7 @@ mod tests {
             authorization: None,
             belongs_to: None,
             captor_member_ids: vec![],
+            may_be_repeated: false,
             sort: PropertySort::Updated,
         }
     }

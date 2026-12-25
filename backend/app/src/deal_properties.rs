@@ -31,7 +31,7 @@ impl PropertyDirectory for PropertiesOfDeals {
         if !self.is_enabled {
             return Ok(None);
         }
-        let found = properties::deal_copy(&self.pool, actor.workspace_id(), id).await?;
+        let found = properties::deal_copy(&self.pool, actor, id).await?;
         Ok(found.map(|property| RegisteredProperty {
             id: property.id,
             version: property.version,

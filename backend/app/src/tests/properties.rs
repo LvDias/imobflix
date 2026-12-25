@@ -508,10 +508,31 @@ async fn who_captures_reads_the_customer_of_a_colleague_by_a_reference_of_that_p
         }
     }
 
+    // Another reader, who does not see Rui either, has another one of the same property.
+    let ana = customer_ownership::member_of(&pool, &owner).await;
+    for change in [
+        "UPDATE auth.members SET role = 'broker' WHERE id = $1 AND $2 <> $1",
+        "INSERT INTO auth.rule_acceptances (id, workspace_id, member_id, workspace_name, text_version, \
+         hold_days, accepted_at) SELECT $1, workspace_id, id, 'Imobiliária Inventada', 1, 90, \
+         '2026-01-01' FROM auth.members WHERE id = $1 AND $2 <> $1",
+        "UPDATE properties.properties SET captor_member_id = $1 WHERE id = $2",
+    ] {
+        let changed = sqlx::query(change)
+            .bind(ana)
+            .bind(first)
+            .execute(&pool)
+            .await;
+        assert_eq!(changed.unwrap().rows_affected(), 1, "{change}");
+    }
+    let [owner, ..] = people(&of_the_owner, first).await;
+    assert_eq!(owner["contact_id"], Value::Null);
+    assert!(owner["reference"].is_string());
+    assert_ne!(owner["reference"], json!(references[0]));
+
     // Who left with their broker is no customer of the agency.
     let left = "UPDATE customers.contacts SET transferred_at = now() WHERE id = $1";
     sqlx::query(left).bind(rui).execute(&pool).await.unwrap();
-    let owners = read(&of_caio, format!("{first}/owners")).await;
+    let owners = read(&of_caio, format!("{second}/owners")).await;
     assert_eq!(owners["owners"], json!([]));
     app.close().await;
 }

@@ -19,8 +19,39 @@ pub struct RegisteredProperty {
     pub property_use: Option<PropertyUse>,
     pub property_type: String,
     pub sale_price_cents: Option<i64>,
-    /// Only to say whether one of them is in the deal.
-    pub owner_ids: Vec<Uuid>,
+    /// Only to say whether one of them is in the deal. `None` for a reader who does not see them.
+    pub owner_ids: Option<Vec<Uuid>>,
+}
+
+impl RegisteredProperty {
+    /// By what the reader is to the property, and never by an owner hidden from them, which would tell that there is one.
+    pub fn lacks_owner_in(&self, contacts: &[Uuid]) -> Option<bool> {
+        let owners = self.owner_ids.as_ref()?;
+        Some(!owners.is_empty() && !owners.iter().any(|owner| contacts.contains(owner)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::registered_property;
+
+    #[test]
+    fn who_does_not_see_the_owners_is_told_nothing_of_them() {
+        let [rui, lia] = [Uuid::now_v7(), Uuid::now_v7()];
+        for (owner_ids, expected) in [
+            (None, None),
+            (Some(vec![]), Some(false)),
+            (Some(vec![rui]), Some(true)),
+            (Some(vec![rui, lia]), Some(false)),
+        ] {
+            let property = RegisteredProperty {
+                owner_ids,
+                ..registered_property()
+            };
+            assert_eq!(property.lacks_owner_in(&[lia]), expected);
+        }
+    }
 }
 
 /// What a deal copies from a development, and how the deal shows the link.

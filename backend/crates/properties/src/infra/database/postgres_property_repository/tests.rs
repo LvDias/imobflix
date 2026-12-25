@@ -125,6 +125,7 @@ fn everything() -> PropertyFilter {
         authorization: None,
         belongs_to: None,
         captor_member_ids: vec![],
+        may_be_repeated: false,
         sort: PropertySort::Updated,
     }
 }
@@ -781,4 +782,87 @@ async fn the_outbox_has_no_address_nor_text_of_the_property(pool: PgPool) {
             "location": changed, "description": changed, "private_notes": changed,
         })
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn another_one_with_the_same_whole_address_or_registry_number_may_be_the_same(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let at = |number: &str, complement: &str, block: &str, unit: &str| PropertyData {
+        zip_code: text("74000000"),
+        number: text(number),
+        complement: text(complement).filter(|value| !value.is_empty()),
+        block: text(block).filter(|value| !value.is_empty()),
+        unit: text(unit).filter(|value| !value.is_empty()),
+        ..flat()
+    };
+    let mut ids = Vec::new();
+    for data in [
+        at("10", "Fundos", "B", "1201"),
+        at("10", " fúndos ", "", "1201"),
+        at("10", "Fundos", "B", "1202"),
+        at("10", "", "B", "1201"),
+        at("11", "Fundos", "B", "1201"),
+        // Without a number no address is whole.
+        PropertyData {
+            number: None,
+            ..at("", "Fundos", "B", "1201")
+        },
+        PropertyData {
+            number: None,
+            ..at("", "Fundos", "B", "1201")
+        },
+        flat(),
+        flat(),
+    ] {
+        ids.push(scene.register(data).await.record().id);
+    }
+    let numbered = "UPDATE properties.properties SET registry_number = '\\x01', \
+                    registry_number_hash = '\\x02' WHERE id = ANY ($1)";
+    let numbered = sqlx::query(numbered).bind(vec![ids[4], ids[7]]);
+    numbered.execute(&pool).await.unwrap();
+    let bia = scene.of_another_account();
+    let theirs = bia.register(at("10", "Fundos", "B", "1201")).await;
+
+    let pairs = async |scene: &Scene, ids: &[Uuid]| {
+        let found = scene.repository.list_repeated(scene.seen(), ids).await;
+        let pairs = found.unwrap().into_iter().map(|(of, other)| (of, other.id));
+        let mut pairs: Vec<_> = pairs.collect();
+        pairs.sort_unstable();
+        pairs
+    };
+    let both = |one: usize, other: usize| [(ids[one], ids[other]), (ids[other], ids[one])];
+    let mut expected = [both(0, 1), both(4, 7)].concat();
+    expected.sort_unstable();
+    assert_eq!(pairs(&scene, &ids).await, expected);
+    assert_eq!(pairs(&scene, &ids[..1]).await, [(ids[0], ids[1])]);
+    assert!(pairs(&bia, &[theirs.record().id]).await.is_empty());
+    assert!(pairs(&bia, &ids).await.is_empty());
+
+    let marked = async || {
+        let only = PropertyFilter {
+            may_be_repeated: true,
+            ..everything()
+        };
+        let page = PageRequest::default();
+        let (rows, total) = scene
+            .repository
+            .list(scene.seen(), &only, page)
+            .await
+            .unwrap();
+        let mut found: Vec<_> = rows.iter().map(|row| row.property.record().id).collect();
+        assert_eq!(found.len() as u64, total);
+        found.sort_unstable();
+        found
+    };
+    let mut every = [0, 1, 4, 7].map(|index: usize| ids[index]);
+    every.sort_unstable();
+    assert_eq!(marked().await, every);
+
+    // A removed one is not another one.
+    let removed = scene.find(ids[1]).await.unwrap().property;
+    scene.touch(HistoryKind::Removed, &removed).await;
+    let mut left = [ids[4], ids[7]];
+    left.sort_unstable();
+    assert_eq!(marked().await, left);
+    assert!(pairs(&scene, &ids[..1]).await.is_empty());
 }

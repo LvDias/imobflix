@@ -371,6 +371,8 @@ pub struct ListPropertiesQuery {
     belongs_to: Option<PropertySideFilterDto>,
     /// Only in an agency: a member_id of /properties/captors. Another one finds nothing.
     captor: Option<Uuid>,
+    /// Only for the owner and the admins of an agency. Another person finds nothing with true.
+    may_be_repeated: Option<bool>,
     #[param(inline)]
     sort: Option<PropertySortDto>,
 }
@@ -400,6 +402,7 @@ impl ListPropertiesQuery {
             authorization: self.authorization.map(Into::into),
             belongs_to: None,
             captor_member_ids: self.captor.into_iter().collect(),
+            may_be_repeated: self.may_be_repeated.unwrap_or(false),
             sort: self.sort.map_or(PropertySort::Updated, Into::into),
         }
     }
@@ -468,6 +471,9 @@ struct PropertyDto {
     /// Left out in an individual account.
     #[serde(skip_serializing_if = "Option::is_none")]
     listing: Option<PropertyListingDto>,
+    /// Up to 5 others with the same whole address or registry number. Only for the owner and the admins of an agency, and only when the property is read: the answer to who saves it says nothing of them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    may_be_repeated_of: Option<Vec<RepeatedPropertyDto>>,
     has_price_history: bool,
     #[serde(with = "time::serde::rfc3339::option")]
     anonymized_at: Option<OffsetDateTime>,
@@ -497,6 +503,9 @@ impl From<PropertyDetails> for PropertyDto {
             anonymized_at: record.anonymized_at,
             can_manage: details.can_manage,
             listing: details.listing.map(Into::into),
+            may_be_repeated_of: details
+                .repeated
+                .map(|others| others.into_iter().map(Into::into).collect()),
             has_price_history: stored.has_price_history,
             created_at: stored.created_at,
             updated_at: stored.updated_at,
@@ -705,6 +714,9 @@ struct PropertySummaryDto {
     /// Left out in an individual account.
     #[serde(skip_serializing_if = "Option::is_none")]
     listing: Option<PropertyListingDto>,
+    /// Another property has the same whole address or registry number. Only for the owner and the admins of an agency.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    may_be_repeated: Option<bool>,
 }
 
 pub type WithCover = (ListedProperty, Option<PhotoView>);
@@ -717,6 +729,7 @@ impl From<WithCover> for PropertySummaryDto {
         Self {
             cover: cover.map(Into::into),
             listing: line.listing.map(Into::into),
+            may_be_repeated: line.may_be_repeated,
             id: record.id,
             code: stored.property.code(),
             status: record.status.into(),
@@ -965,6 +978,26 @@ impl From<Vec<Captor>> for PropertyCaptorListResponse {
 #[serde(rename_all = "snake_case")]
 enum PropertyMatchReasonDto {
     Address,
+}
+
+#[derive(Serialize, ToSchema)]
+struct RepeatedPropertyDto {
+    id: Uuid,
+    #[schema(example = "IM-0017")]
+    code: String,
+    title: String,
+    district: String,
+}
+
+impl From<AddressMatch> for RepeatedPropertyDto {
+    fn from(found: AddressMatch) -> Self {
+        Self {
+            id: found.id,
+            code: found.code,
+            title: found.title,
+            district: found.district,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
