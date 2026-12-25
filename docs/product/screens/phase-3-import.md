@@ -51,13 +51,21 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
 |---|---|---|---|
 | Nova | `Plus` | yes | |
 | Já importada | `CircleCheck` | cannot be ticked | "Importada antes nesta conta bancária." |
-| Parece repetida | `Copy` | no | "Parecida com {descrição}, {data}, {valor}." For a commission still Aguardando (`similar.kind` `awaited_commission`) the label is "Confira" †, with `TriangleAlert`, because that money is not in the book as received; the line stays in the count and in the filter "Parecem repetidas": "Pode ser a comissão que você espera: {descrição}, prevista para {data}. Se for, não importe esta linha: em Lançamentos, toque em Marcar como efetivado na comissão, com a data do extrato." † For an invoice (`invoice`, whose id is the one of the payment, so it opens no entry): "Parece o pagamento da fatura de {cartão}, já registrado em {data}. Se for, não importe esta linha." † For a charge or a loan (`charge`, `loan`): "Parece {descrição}, já registrada em {data}. Se for, não importe esta linha." † |
+| Parece repetida | `Copy` | no | "Parecida com {descrição}, {data}, {valor}." For a commission still Aguardando (`similar.kind` `awaited_commission`) the label is "Confira" †, with `TriangleAlert`, because that money is not in the book as received; the line stays in the count and in the filter "Parecem repetidas": "Pode ser a comissão que você espera: {descrição}, prevista para {data}." †, and the three answers below. For an invoice (`invoice`, whose id is the one of the payment, so it opens no entry): "Parece o pagamento da fatura de {cartão}, já registrado em {data}. Se for, não importe esta linha." † For a charge or a loan (`charge`, `loan`): "Parece {descrição}, já registrada em {data}. Se for, não importe esta linha." † |
 | Com erro | `CircleAlert` | cannot be ticked | the reason: "Data inválida: 31/02/2026", "Valor com duas leituras: 1.234" |
 
 - **Row:** checkbox, date, description, signed amount, situation and a "Categoria" select. Money in offers Receita, Resgate and Aporte categories; money out offers Gasto, Investimento and Retirada. Nothing is guessed: it starts empty.
+- **A line that may be the awaited commission** has no checkbox. It asks, with "Deixar de fora" † already marked, because the system only knows that the amount is the same:
+  - "Deixar de fora": nothing happens.
+  - "É esta comissão" †: "{descrição}, prevista para {data}, passa a Efetivado em {data do extrato}, em {conta}. Nenhuma receita nova é criada." † It asks for no category, because the one of the installment stays. The line is sent with `settles_entry_id`, the installment that the person saw.
+  - "É outro dinheiro" †: it goes in as any other line, and asks for the category.
+
+  Answered line by line: "Selecionar as {N} linhas" and "Definir categoria" never touch it. Above the list: "Uma linha pode ser a comissão que você espera e começa de fora. Escolha o que fazer na própria linha, marcada com Confira." † An answer is forgotten when the installment beside the line is another one.
+- **The same commission in two lines:** "A mesma comissão está em mais de uma linha. Deixe em uma só." † and "Mostrar essas linhas", on the last button, before anything is sent.
 - **How to choose,** above the list, with two lines or more that can go in: "Escolha a categoria das linhas diferentes. Para as outras, toque em Definir categoria: ela preenche de uma vez as selecionadas que estão sem." †
 - **In bulk:** "Selecionar as {N} linhas deste filtro" and, for the ticked ones, "Definir categoria": sheet with a category for "Entradas ({N})" and another for "Saídas ({N})". "Só nas linhas sem categoria" starts ticked.
 - **Fixed footer:** "98 selecionadas · entradas R$ 12.000,00 · saídas R$ 8.400,00" and the button "Importar 98 lançamentos". When a ticked row has no category, the button takes the person there instead of failing: "Falta a categoria de 12 linhas." + "Mostrar essas linhas" (`?situacao=sem-categoria`).
+- **Commissions are counted apart in the footer:** "1 comissão a efetivar: R$ 8.000,00" †, out of the selected and of "entradas", because it is no new money. The button says "Importar 98 lançamentos e efetivar 1 comissão" †, or only "Efetivar 1 comissão" †.
 - The entries go in as Efetivado: said above the list.
 - 50 rows per page; ticks and categories survive changing page or filter. They live only in the open page: a reload brings the lines back but not the choices, so leaving asks "Sair sem importar?", "O arquivo fica disponível por 24 horas, mas as linhas e categorias escolhidas se perdem.", "Continuar aqui" / "Sair".
 - 360 px: each row is a block, the checkbox beside date, description and amount; the select under it, full width. ≥ md: table.
@@ -65,7 +73,8 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
 ## 4. Result
 
 - `h2` "Importação concluída", focused. "98 lançamentos importados em {conta bancária}." and, when it applies, "20 linhas ficaram de fora: 15 já importadas, 3 não selecionadas, 2 com erro."
-- **A line that may be an awaited commission stayed out:** "Uma linha parecida com a sua comissão ficou de fora. Se o dinheiro caiu, em Lançamentos, toque em Marcar como efetivado na comissão." † or "2 linhas parecidas com as suas comissões ficaram de fora. Se o dinheiro caiu, em Lançamentos, toque em Marcar como efetivado em cada uma." †, never saying that it is the same money. Link "Ver lançamentos aguardando" † to the income in Aguardando of the month they were planned for, or of the whole year when there is more than one month. Planned for more than one year, one link for each: "Ver lançamentos aguardando de 2026" †. It has its own name because the button below opens another month.
+- **With commissions:** "98 lançamentos importados e 1 comissão efetivada em {conta bancária}." †, or only "1 comissão efetivada em {conta bancária}." † Then "Data prevista antes:" † with each one, and "Se efetivou por engano, abra a comissão em Lançamentos, volte para Aguardando e use a data prevista." †, because the date in the book is now the one of the statement. The dates are not there after a try without an answer: the answer may be of that first request, with other choices.
+- **A line that may be an awaited commission stayed out,** and that commission was not settled by another line: "Uma linha parecida com a sua comissão ficou de fora. Se o dinheiro caiu, em Lançamentos, toque em Marcar como efetivado na comissão." † or "2 linhas parecidas com as suas comissões ficaram de fora. Se o dinheiro caiu, em Lançamentos, toque em Marcar como efetivado em cada uma." †, never saying that it is the same money. Link "Ver lançamentos aguardando" † to the income in Aguardando of the month they were planned for, or of the whole year when there is more than one month. Planned for more than one year, one link for each: "Ver lançamentos aguardando de 2026" †. It has its own name because the button below opens another month.
 - Buttons "Ver lançamentos" (the month of the newest entry) and "Importar outro arquivo". In a PJ book with a contribution or withdrawal: link "Conciliar com o livro pessoal", with the year of the newest entry.
 
 ## States
@@ -73,7 +82,7 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
 - **Loading a large file:** "Lendo o arquivo…" with `aria-busy`; the page can be left without recording anything.
 - **Every row already imported:** "Tudo deste arquivo já está no livro." and no import button.
 - **Preview expired, or created by someone else:** "Esta prévia não está mais disponível. Envie o arquivo de novo." → step 1.
-- **Something changed since the preview** (criterion 76): nothing is recorded; "{N} linhas mudaram de situação. Confira e importe de novo.", with the filter on those lines and the counts updated.
+- **Something changed since the preview** (criterion 76): nothing is recorded; "{N} linhas mudaram de situação. Confira e importe de novo.", with the filter on those lines and the counts updated. A line whose commission is now another one counts as changed.
 - **Network or 5xx on the last button:** shared copy; trying again never records twice. All rows go in or none.
 - **Error:** shared error state.
 

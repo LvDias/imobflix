@@ -989,7 +989,7 @@ test("large text loses nothing while a statement is imported", async ({ page }) 
   const statement = { id: id(110), format: "ofx", account, expires_at: "2099-12-24T12:00:00Z", lines };
   await page.route(/\/statement-imports(\/.*)?(\?.*)?$/, (route) => {
     if (route.request().url().includes("/confirmation")) {
-      return route.fulfill({ json: { data: { entries: 1, newest_on: "2026-12-10" } } });
+      return route.fulfill({ json: { data: { entries: 1, settled_entries: 0, newest_on: "2026-12-10" } } });
     }
     if (route.request().method() === "GET") return route.fulfill({ json: { data: statement } });
     return route.fulfill({ status: 201, json: { data: { import: statement } } });
@@ -1001,7 +1001,10 @@ test("large text loses nothing while a statement is imported", async ({ page }) 
   await button(page, "Continuar").click();
   await expect(step(page, "Confira o que vai entrar")).toBeVisible();
   await expect(page.getByText(/^Desmarque os aluguéis de imóveis de outras pessoas/)).toBeVisible();
-  await expectNothingLost(page, button(page, "Importar 1 lançamento"));
+  await page.getByRole("radio", { name: "É esta comissão" }).click();
+  await expect(page.getByText(/passa a Efetivado em/)).toBeVisible();
+  await expectNothingLost(page, button(page, "Importar 1 lançamento e efetivar 1 comissão"));
+  await page.getByRole("radio", { name: "Deixar de fora" }).click();
   await button(page, "Importar 1 lançamento").click();
   await button(page, "Definir categoria").click();
   const sheet = page.getByRole("dialog", { name: "Definir categoria" });
