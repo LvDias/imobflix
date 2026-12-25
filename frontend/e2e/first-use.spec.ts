@@ -155,6 +155,27 @@ for (const width of [360, 1280]) {
       await shot(page, `novo-negocio-${at}`);
     });
 
+    test(`with the properties turned on, a new account finds them below the first customer, at ${at}`, async ({ page }) => {
+      const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write"];
+      const user = { ...owner, properties_enabled: true, can_register_properties: true, workspace: { ...owner.workspace, permissions } };
+      await page.route("**/api/me", (route) => route.fulfill({ json: { data: user } }));
+      await page.route(/\/api\/properties(\/[a-z-]*notices)?\?/, (route) =>
+        route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 } } }),
+      );
+      await open(page, "/", width, colorScheme);
+      const start = page.getByRole("region", { name: "Comece pelo primeiro cliente" });
+      await expect(start.getByRole("link")).toHaveText([
+        "Cadastrar cliente e negócio",
+        "Cadastrar imóvel",
+        "Criar livro",
+        "Complete seu perfil quando puder",
+      ]);
+      await expect(page.getByRole("region", { name: "Próximos passos" })).toHaveCount(0);
+      await expectAccessible(page, width);
+      await start.getByRole("link", { name: "Cadastrar imóvel" }).click();
+      await expect(page.getByRole("dialog", { name: "Cadastrar imóvel" })).toBeVisible();
+    });
+
     test(`after the first customer it goes on with what is missing, at ${at}`, async ({ page }) => {
       const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write"];
       const user = { ...owner, properties_enabled: true, can_register_properties: true, developments_enabled: true, workspace: { ...owner.workspace, permissions } };
