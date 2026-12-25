@@ -88,6 +88,17 @@ pub fn monthly_fee(base_cents: i64, percentage: Decimal) -> Option<i64> {
     percent_of(base_cents, percentage)
 }
 
+/// `cents` × `part` ÷ `whole`, rounded once to the cent, half up. Zero of nothing.
+pub fn proportion(cents: i64, part: i64, whole: i64) -> i64 {
+    if whole == 0 {
+        return 0;
+    }
+    (Decimal::from(cents) * Decimal::from(part) / Decimal::from(whole))
+        .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
+        .to_i64()
+        .unwrap_or_default()
+}
+
 fn whole_months(from: Date, to: Date) -> i32 {
     let index = |date: Date| date.year() * 12 + i32::from(u8::from(date.month()));
     let months = index(to) - index(from);

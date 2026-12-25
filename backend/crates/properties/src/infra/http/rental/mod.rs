@@ -183,14 +183,14 @@ pub fn router(context: &PropertiesContext) -> Router {
         .with_state(state)
 }
 
-fn rental_ids(
+pub fn rental_ids(
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
 ) -> Result<(Uuid, Uuid), UseCaseError> {
     ids.map(|Path(ids)| ids)
         .map_err(|_| UseCaseError::NotFound("property rental"))
 }
 
-fn may_change(actor: &Actor) -> Result<(), UseCaseError> {
+pub fn may_change(actor: &Actor) -> Result<(), UseCaseError> {
     require_documents(actor)?;
     actor.require(WRITE)
 }

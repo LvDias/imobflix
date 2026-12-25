@@ -2,11 +2,14 @@ use serde::{Deserialize, Deserializer, Serialize};
 use utoipa::ToSchema;
 
 use crate::application::repositories::traits::{AuthorizationFilter, PropertySort};
-use crate::enterprise::entities::{Missing, RentalNoticeKind, RentalState, Standing};
+use crate::enterprise::entities::{
+    Missing, MonthSituation, RentalNoticeKind, RentalState, Standing,
+};
 use crate::enterprise::value_objects::{
-    AreaUnit, AuthorizationEventKind, AuthorizationField, Category, DocumentKind, Guarantee,
-    PhotoStatus, PriceKind, Purpose, RentReceiver, RentalEventKind, RentalFeeBase, RentalField,
-    RentalFileKind, RentalGuarantee, RentalKind, RentalRole, Section, Status, TaxPeriod,
+    AreaUnit, AuthorizationEventKind, AuthorizationField, Category, ChargePayer, ChargedMonth,
+    DeductionReason, DocumentKind, Guarantee, MonthFeeKind, MonthRecordKind, PhotoStatus,
+    PriceKind, Purpose, RentReceiver, RentalEventKind, RentalFeeBase, RentalField, RentalFileKind,
+    RentalGuarantee, RentalKind, RentalRole, Section, Status, TaxPeriod,
 };
 
 macro_rules! option_dtos {
@@ -74,6 +77,14 @@ option_dtos! {
     impl shown PropertyRentalNoticeKindDto = RentalNoticeKind { Adjustment, GuaranteeEnd, End, Renewal }
     impl shown PropertyRentalEventKindDto = RentalEventKind { Registered, Corrected, Adjusted, AdjustmentUndone, Renewed, WentOnWithoutEnd, Ended, EndingUndone }
     impl shown PropertyRentalFieldDto = RentalField { Kind, Landlords, Tenants, Guarantors, Start, End, Rent, CondominiumFee, PropertyTax, DueDay, Guarantee, GuaranteeEnd, AdjustmentIndex, NextAdjustment, Management, Brokerage, EndedOn }
+    /// Which month each due date charges: the one that ended, due in the next one, or the one that is running.
+    impl both PropertyRentalChargedMonthDto = ChargedMonth { Previous, Current }
+    /// `tenant`: paid directly, and out of the month. `with_rent`: part of what the tenant owes for the month.
+    impl both PropertyRentalChargePayerDto = ChargePayer { Tenant, WithRent }
+    impl shown PropertyRentalMonthSituationDto = MonthSituation { Due, Late, Paid, Dismissed }
+    impl shown PropertyRentalMonthRecordKindDto = MonthRecordKind { Receipt, Return, Deduction, Transfer, Fee }
+    impl both PropertyRentalDeductionReasonDto = DeductionReason { CondominiumFee, PropertyTax, Repair, Brokerage, Other }
+    impl both PropertyRentalMonthFeeKindDto = MonthFeeKind { Administration, Brokerage }
     impl shown PropertyPhotoStatusDto = PhotoStatus { Preparing, Ready, Failed }
     impl chosen PropertyAuthorizationFilterDto = AuthorizationFilter { InForce, Expiring, Missing }
     impl chosen PropertySortDto = PropertySort { Updated, PriceAsc, PriceDesc, AreaAsc, AreaDesc }
