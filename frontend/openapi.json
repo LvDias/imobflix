@@ -6630,8 +6630,15 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "Recorded, once. The agency is told only of a contest about a held customer. done erases what waits for this person when the request is to erase; it cannot be undone"
+          "200": {
+            "description": "Recorded, once. The agency is told only of a contest about a held customer. done erases what waits for this person when the request is to erase, also from the properties that wait, now or on kept_until; it cannot be undone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnsweredCustomerRequestResponse"
+                }
+              }
+            }
           },
           "401": {
             "description": "Not logged in",
@@ -31623,6 +31630,7 @@
           "kept_property_photos",
           "kept_property_authorizations",
           "erased_property_authorizations",
+          "erases_waiting_files",
           "arrived_from"
         ],
         "properties": {
@@ -31660,6 +31668,10 @@
               "$ref": "#/components/schemas/ErasedRentalFileDto"
             },
             "description": "The signed contracts and the inspections of rentals that ended 5 years ago or more: they have the documents of every party, so the first one to be erased takes them, also when they had left the contract after receiving a transfer."
+          },
+          "erases_waiting_files": {
+            "type": "boolean",
+            "description": "Photos or files of a property that only the person owns are still on the way from the agency this person left, and are erased too."
           },
           "kept_property_authorizations": {
             "type": "array",
@@ -32078,6 +32090,30 @@
           "charges",
           "budgets"
         ]
+      },
+      "AnsweredCustomerRequestDto": {
+        "type": "object",
+        "properties": {
+          "kept_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day when what waits is erased: a rental that ended less than 5 years ago still keeps it. Null when it was erased now, or when the answer erases nothing."
+          }
+        }
+      },
+      "AnsweredCustomerRequestResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AnsweredCustomerRequestDto"
+          }
+        }
       },
       "ArrivalChangeDto": {
         "type": "object",
@@ -36854,6 +36890,14 @@
           "is_held": {
             "type": "boolean",
             "description": "The customer is still held in the agency: the agency reads this answer, and done also erases there."
+          },
+          "kept_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "done or expired, and not erased yet: a rental that ended less than 5 years ago keeps the customer, who is erased on this day and does not arrive. Null in every other case."
           },
           "kind": {
             "$ref": "#/components/schemas/CustomerRequestKindDto"
@@ -43742,7 +43786,8 @@
           "properties_total",
           "properties_arrived",
           "is_late",
-          "documents_until_customers"
+          "documents_until_customers",
+          "documents_erased_customers"
         ],
         "properties": {
           "agency_name": {
@@ -43763,6 +43808,11 @@
             "type": "integer",
             "format": "int64",
             "description": "They left the agency, and are not in the individual account."
+          },
+          "documents_erased_customers": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The customers that still wait and will arrive without their documents: the term ended before there was an individual account."
           },
           "documents_until": {
             "type": [
@@ -45787,6 +45837,7 @@
           "reviewed_at",
           "authorization",
           "missing_files_count",
+          "missing_files",
           "has_rental_without_party"
         ],
         "properties": {
@@ -45809,10 +45860,17 @@
             "type": "boolean",
             "description": "A rental came without the data of one of its people, whatever the reason."
           },
+          "missing_files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The kind of each one: authorization, or the kind of a file of a rental."
+          },
           "missing_files_count": {
             "type": "integer",
-            "format": "int64",
-            "description": "The files that did not come, without their names."
+            "description": "The files that did not come, without their names.",
+            "minimum": 0
           },
           "reviewed_at": {
             "type": [

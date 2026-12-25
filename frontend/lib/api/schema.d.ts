@@ -4932,6 +4932,8 @@ export interface components {
             erased_property_authorizations: components["schemas"]["ErasedPropertyAuthorizationsDto"][];
             /** @description The signed contracts and the inspections of rentals that ended 5 years ago or more: they have the documents of every party, so the first one to be erased takes them, also when they had left the contract after receiving a transfer. */
             erased_rental_files: components["schemas"]["ErasedRentalFileDto"][];
+            /** @description Photos or files of a property that only the person owns are still on the way from the agency this person left, and are erased too. */
+            erases_waiting_files: boolean;
             /** @description The authorizations that the person gave with somebody else, by property. They stay, without the person. Never one of erased_property_authorizations. */
             kept_property_authorizations: components["schemas"]["PropertyAuthorizationCountDto"][];
             /** @description Every file that stays, of their properties and of the ones they gave an authorization for. They have to be reviewed by hand. An authorization that nobody else gave is erased with its file. */
@@ -5052,6 +5054,16 @@ export interface components {
         };
         /** @enum {string} */
         AnswerSubjectDto: "contacts" | "deals" | "follow_ups" | "finance" | "charges" | "budgets";
+        AnsweredCustomerRequestDto: {
+            /**
+             * Format: date
+             * @description The day when what waits is erased: a rental that ended less than 5 years ago still keeps it. Null when it was erased now, or when the answer erases nothing.
+             */
+            kept_until?: string | null;
+        };
+        AnsweredCustomerRequestResponse: {
+            data: components["schemas"]["AnsweredCustomerRequestDto"];
+        };
         /** @description The agency changed the block on this day. The customer has the value of the broker */
         ArrivalChangeDto: {
             block: components["schemas"]["DataBlockDto"];
@@ -6328,6 +6340,11 @@ export interface components {
             is_attached: boolean;
             /** @description The customer is still held in the agency: the agency reads this answer, and done also erases there. */
             is_held: boolean;
+            /**
+             * Format: date
+             * @description done or expired, and not erased yet: a rental that ended less than 5 years ago keeps the customer, who is erased on this day and does not arrive. Null in every other case.
+             */
+            kept_until?: string | null;
             kind: components["schemas"]["CustomerRequestKindDto"];
             /** @description What to correct. Null after the answer. */
             note?: string | null;
@@ -8219,6 +8236,11 @@ export interface components {
              */
             customers_waiting: number;
             /**
+             * Format: int64
+             * @description The customers that still wait and will arrive without their documents: the term ended before there was an individual account.
+             */
+            documents_erased_customers: number;
+            /**
              * Format: date
              * @description The nearest day until which the documents of a customer wait for an individual account. Null when no term runs. It is never of a property.
              */
@@ -8815,10 +8837,9 @@ export interface components {
             authorization: components["schemas"]["ArrivedAuthorizationDto"] | null;
             /** @description A rental came without the data of one of its people, whatever the reason. */
             has_rental_without_party: boolean;
-            /**
-             * Format: int64
-             * @description The files that did not come, without their names.
-             */
+            /** @description The kind of each one: authorization, or the kind of a file of a rental. */
+            missing_files: string[];
+            /** @description The files that did not come, without their names. */
             missing_files_count: number;
             /** Format: date-time */
             reviewed_at: string | null;
@@ -16584,12 +16605,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Recorded, once. The agency is told only of a contest about a held customer. done erases what waits for this person when the request is to erase; it cannot be undone */
-            204: {
+            /** @description Recorded, once. The agency is told only of a contest about a held customer. done erases what waits for this person when the request is to erase, also from the properties that wait, now or on kept_until; it cannot be undone */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AnsweredCustomerRequestResponse"];
+                };
             };
             /** @description Not logged in */
             401: {
