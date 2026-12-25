@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { newAccountsFor } from "@/components/shared/account-kind";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
 import { retryAdvice } from "@/components/shared/failure-text";
@@ -48,7 +49,15 @@ export function SessionGuard({ children }: { children: React.ReactNode }) {
       </>
     );
   }
-  if (user?.suspended && !signedOut) return <SuspendedAccount account={user.suspended} accounts={accounts} />;
+  if (user?.suspended && !signedOut) {
+    return (
+      <SuspendedAccount
+        account={user.suspended}
+        accounts={accounts}
+        createsIndividual={newAccountsFor(user).includes("individual")}
+      />
+    );
+  }
   if (user && choosing && !signedOut) return <AccountChoice personId={user.id} accounts={accounts} />;
   if (!signedOut && (user ? entry.error : error)) {
     return (

@@ -268,6 +268,38 @@ test("a deal is lost and another reopened from the open card", async ({ page }) 
   ]);
 });
 
+for (const width of [360, 1280]) {
+  test(`a deal reopened by mistake closes again with the date that it had, at ${width}px`, async ({ page }) => {
+    const { sent } = await serve(page, {
+      stage_id: closed,
+      closed_on: "2026-12-20",
+      fee: { amount_cents: 910_000, percentage: "2.6", typed: "percentage" },
+      missing: null,
+    });
+    await open(page, `/negocios/${id}`, width);
+    await button(page, "Reabrir").click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet).toContainText("Ao fechar, confira a data: ela pode vir com o dia de hoje.");
+    await expect(sheet.getByText("Se a comissão já entrou, ela continua no livro. Confira em Comissões antes de confirmar a nova.")).toBeVisible();
+    await expectAccessible(page, width);
+    await expectNothingCut(page);
+    await sheet.getByLabel("Motivo").fill("Valor errado");
+    await sheet.getByRole("button", { name: "Reabrir negócio" }).click();
+    await expect(page.getByText("Negócio reaberto.")).toBeVisible();
+    await expect(sheet).toHaveCount(0);
+
+    await button(page, "Fechar negócio").click();
+    await expect(sheet.getByLabel("Honorários em %")).toHaveValue("2,6");
+    await expect(sheet.getByLabel("Data de fechamento")).toHaveValue("2026-12-20");
+    await expect(sheet.getByText("Esta data veio do fechamento anterior. Troque se mudou.")).toBeVisible();
+    await expectAccessible(page, width);
+    await expectNothingCut(page);
+    await sheet.getByRole("button", { name: "Fechar negócio" }).click();
+    await expect(page.getByText(/^Negócio fechado em 20\/12\/2026/)).toBeVisible();
+    expect(sent.map(({ path, body }) => [path, body.closed_on])).toEqual([["reopen", undefined], ["close", "2026-12-20"]]);
+  });
+}
+
 test("a fee typed as soon as the deal is loaded is the one that is saved", async ({ page }) => {
   const { sent } = await serve(page, {
     fee: { amount_cents: 910_000, percentage: "2.6", typed: "percentage" },

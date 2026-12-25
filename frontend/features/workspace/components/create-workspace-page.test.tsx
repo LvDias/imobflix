@@ -491,6 +491,24 @@ describe("another account", () => {
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/"));
   });
 
+  it.each([
+    ["creates one of their own when only taking part in a suspended account", "broker", true],
+    ["leaves when owning the suspended account", "owner", false],
+  ] as const)("%s", async (_, role, stays) => {
+    const suspended = { ...agency, role, is_suspended: true };
+    me = { ...me, workspace: { id: agency.id, role, permissions: [] }, workspaces: [suspended] };
+    server.use(create(() => HttpResponse.json({ data: { id: own.id, name: own.name } }, { status: 201 })));
+    renderPage(<CreateWorkspacePage kind="individual" />);
+    if (!stays) return waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/"));
+    await waitFor(() => expect(screen.getByLabelText("CPF")).toBeEnabled());
+    await userEvent.type(screen.getByLabelText("CPF"), "52998224725{Enter}");
+    expect(await screen.findByRole("heading", { level: 1, name: "A conta está pronta" })).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Ficar na conta atual" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Abrir a conta" }));
+    await waitFor(() => expect(switchAccount).toHaveBeenLastCalledWith(own.id, undefined));
+    expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
   it("ignores the kind in the address for who has no account", async () => {
     me = { ...me, workspace: null, workspaces: [], agency_creation_enabled: false };
     renderPage(<CreateWorkspacePage kind="agency" />);

@@ -16,8 +16,9 @@ export const newAccounts: Record<AccountKind, { label: string; path: string }> =
   individual: { label: "Criar conta individual", path: "/criar-conta?tipo=individual" },
 };
 
-// Each person owns one individual account at most.
+// Each person owns one individual account at most, and the API refuses any other to the owner of a suspended one.
 export function newAccountsFor({ workspaces = [], agency_creation_enabled }: User): AccountKind[] {
+  if (workspaces.some(({ role, is_suspended }) => role === "owner" && is_suspended)) return [];
   const ownsIndividual = workspaces.some(({ kind, role }) => kind === "individual" && role === "owner");
   return [...(agency_creation_enabled ? (["agency"] as const) : []), ...(ownsIndividual ? [] : (["individual"] as const))];
 }

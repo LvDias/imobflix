@@ -52,6 +52,7 @@ pub trait CommissionRepository: Send + Sync {
         book_ids: &[Uuid],
     ) -> Result<Vec<(CommissionStatus, u64)>, UseCaseError>;
 
+    /// Also after the issue was marked as resolved, while money of that commission stays in the book.
     async fn deals_with_issue(
         &self,
         workspace_id: Uuid,

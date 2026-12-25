@@ -120,6 +120,52 @@ test("a commission is born with the deal, is confirmed in 3, received, and survi
   });
 });
 
+test("a value corrected after the payment closes again on the same day, with one more commission and its warning", async ({ page, context }) => {
+  test.setTimeout(180_000);
+  await signUpOwner(context, "Ana");
+  const company = await createBook(context, "Empresa", "business");
+  const id = await closedDeal(context, 1_000_000);
+  const [{ id: first }] = await commissions(context, "to_review");
+  await send(context, "POST", `/finance/commissions/${first}/confirmation`, {
+    book: company.id,
+    category: company.category("Vendas diretas"),
+    amount: 1_000_000,
+    date: "2026-11-30",
+    installments: 1,
+  });
+  await page.goto(place("/lancamentos", company, { comissao: first }));
+  await button(page, /^Marcar como efetivado/).click();
+  await dialog(page, "Marcar como efetivado").getByRole("button", { name: "Marcar como efetivado" }).click();
+  await expect(page.getByText("Lançamento efetivado.")).toBeVisible();
+
+  // The same visit: no other address is opened between the two sheets.
+  await reopenOnScreen(page, id);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await button(page, "Fechar negócio").click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByLabel("Data de fechamento")).toHaveValue("2026-11-20");
+  await expect(sheet.getByText("Esta data veio do fechamento anterior. Troque se mudou.")).toBeVisible();
+  await sheet.getByLabel("Honorários em reais").fill("12.000,00");
+  await sheet.getByRole("button", { name: "Fechar negócio" }).click();
+  await expect(page.getByText(/^Negócio fechado em 20\/11\/2026/)).toBeVisible();
+
+  const again = /^Este negócio foi reaberto, e a comissão de antes/;
+  await openList(page, "a-revisar", again);
+  const waiting = await commissions(context, "to_review");
+  expect(waiting).toMatchObject([{ fee: 1_200_000, closed_on: "2026-11-20", has_other_issue: true, deal: { id } }]);
+  expect(await commissions(context, "issues")).toMatchObject([{ id: first, issue_reason: "received", deal: { id } }]);
+  expect(await commissions(context, "confirmed")).toEqual([]);
+  const entries = await get<Entry[]>(context, `/finance/books/${company.id}/entries?year=2026&text=Casa&per_page=100`);
+  expect(entries.map(({ status, amount }) => `${status} ${amount}`)).toEqual(["settled 1000000"]);
+
+  // The money is still in the book, so the warning is too.
+  await send(context, "POST", `/finance/commissions/${first}/resolution`, {});
+  expect(await commissions(context, "issues")).toEqual([]);
+  await openList(page, "a-revisar", again);
+  await button(page, `Revisar ${deal}`).click();
+  await expect(dialog(page, "Revisar comissão").getByText(again)).toBeVisible();
+});
+
 test("an installment linked to another book keeps everything as it is when the deal is reopened", async ({ page, context }) => {
   await signUpOwner(context, "Ana");
   const company = await createBook(context, "Empresa", "business");
