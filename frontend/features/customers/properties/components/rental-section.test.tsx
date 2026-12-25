@@ -882,6 +882,36 @@ describe("a rental registered by mistake", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Locação" })).toHaveFocus());
   });
 
+  it("shows the files that go too, read when the question opens, or that they could not be read", async () => {
+    rentals = [rental];
+    const contract = {
+      id: "contrato",
+      kind: "contract",
+      file_name: "contrato-inventado.pdf",
+      content_type: "application/pdf",
+      size_bytes: 1000,
+      created_at: "2026-12-20T12:00:00Z",
+      sent_by: null,
+    };
+    let answer = (): Response => HttpResponse.json({ data: [], can_send: true, can_remove: true });
+    server.use(http.get(`${path}/locacao/files`, () => answer()));
+    open([...everything, "property:manage"]);
+    expect(await screen.findByText("Falta o contrato assinado.")).toBeInTheDocument();
+    // Sent in another tab.
+    answer = () => HttpResponse.json({ data: [contract], can_send: true, can_remove: true });
+    await press(/^Excluir registro/);
+    const dialog = within(await screen.findByRole("alertdialog"));
+    expect(await dialog.findByText("Contrato: contrato-inventado.pdf")).toBeInTheDocument();
+    expect(dialog.getByText("Arquivos que serão apagados (1):")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Cancelar" }));
+    answer = () => new HttpResponse(null, { status: 400 });
+    await press(/^Excluir registro/);
+    const again = within(await screen.findByRole("alertdialog"));
+    expect(await again.findByText(/^Não foi possível conferir os arquivos\./)).toBeInTheDocument();
+    expect(again.queryByText("Contrato: contrato-inventado.pdf")).not.toBeInTheDocument();
+    expect(written).toEqual([]);
+  });
+
   it("is not offered without the permission to manage", async () => {
     rentals = [rental];
     open();

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
@@ -12,6 +12,35 @@ import { ApiError } from "@/lib/api/client";
 import { useRentalFiles, type RentalFileKind } from "../api/use-rental-files";
 
 const kinds: Record<RentalFileKind, string> = { contract: "Contrato", inspection: "Vistoria" };
+
+// Read again when the question opens: one sent in another tab would be erased without being seen.
+export function FilesThatLeave({ propertyId, rentalId }: { propertyId: string; rentalId: string }) {
+  const { data, isError, isFetching, refetch } = useRentalFiles(propertyId, rentalId).query;
+  useEffect(() => void refetch({ cancelRefetch: false }), [refetch]);
+  const files = data?.data ?? [];
+  return (
+    <div role="status" className="space-y-2 text-sm">
+      {isFetching ? (
+        <p>Conferindo os arquivos…</p>
+      ) : isError ? (
+        <p>Não foi possível conferir os arquivos. Se houver algum, ele também é apagado.</p>
+      ) : files.length === 0 ? (
+        <p>Nenhum arquivo enviado.</p>
+      ) : (
+        <>
+          <p className="font-semibold">Arquivos que serão apagados ({files.length}):</p>
+          <ul tabIndex={0} aria-label="Arquivos que serão apagados" className="max-h-40 list-disc overflow-y-auto pl-5">
+            {files.map(({ id, kind, file_name }) => (
+              <li key={id} className="wrap-anywhere">
+                {kinds[kind]}: {file_name}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
 
 // Not from who went on to something else while the file was being sent.
 function focusRefusal(node: HTMLElement | null) {

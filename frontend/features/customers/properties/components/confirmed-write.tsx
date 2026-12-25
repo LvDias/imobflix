@@ -67,6 +67,7 @@ export function ConfirmedWrite({
   // Where the focus goes after it is saved, looked for while the button is still there.
   landing: (button: HTMLElement) => HTMLElement | null;
   headingRef: React.RefObject<HTMLElement | null>;
+  children?: React.ReactNode;
 }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   // Refused because it was already done elsewhere, the button leaves too, and only when the list is drawn again.

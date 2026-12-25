@@ -5,6 +5,7 @@ import { formatDay } from "@/features/customers/shared/components/dates";
 import { useCurrentUser } from "@/lib/session";
 import { useRentalWrites, type Rental, type RentalProperty } from "../api/use-rentals";
 import { ConfirmedWrite, useReportedWrite, WriteButton } from "./confirmed-write";
+import { FilesThatLeave } from "./rental-files";
 import { endedRentalId, rentalSection } from "./rental-places";
 
 type Heading = React.RefObject<HTMLElement | null>;
@@ -46,7 +47,9 @@ export function RemoveRental({ propertyId, rental, about, headingRef }: Props) {
       notice="Registro da locação excluído."
       landing={rentalSection}
       headingRef={headingRef}
-    />
+    >
+      <FilesThatLeave propertyId={propertyId} rentalId={rental.id} />
+    </ConfirmedWrite>
   );
 }
 
