@@ -8,7 +8,7 @@ use super::request::{authorize, note_of, searched};
 use crate::application::ports::{AccountPeople, Limit, Limits, MemberDirectory, PasswordCheck};
 use crate::application::repositories::traits::{
     BrokerRequest, BrokerRequestAnswer, BrokerRequestRepository, CustomerRequestKind, DueRequest,
-    KnownCustomer, NewBrokerRequest, OwnDeparture, UnconfirmedErasure,
+    KnownCustomer, NewBrokerRequest, OwnDeparture, WaitingErasure,
 };
 use crate::application::usecases::contact_document::delete_file;
 use crate::enterprise::value_objects::text;
@@ -31,6 +31,12 @@ const REQUESTS_PER_PERSON: Limit = Limit {
     max: 30,
     window: Duration::DAY,
 };
+
+/// Of who left, with the name of who brought them.
+pub struct WaitingErasures {
+    pub to_confirm: Vec<(WaitingErasure, Option<String>)>,
+    pub for_property_copy: Vec<(WaitingErasure, Option<String>)>,
+}
 
 pub struct ListedBrokerRequest {
     pub request: BrokerRequest,
@@ -111,19 +117,24 @@ impl BrokerRequestUseCase {
         Ok(listed.collect())
     }
 
-    /// With the name of who left.
-    pub async fn list_to_confirm(
-        &self,
-        actor: &Actor,
-    ) -> Result<Vec<(UnconfirmedErasure, Option<String>)>, UseCaseError> {
+    pub async fn list_waiting(&self, actor: &Actor) -> Result<WaitingErasures, UseCaseError> {
         authorize(actor)?;
-        let waiting = self.requests.list_to_confirm(actor.workspace_id()).await?;
-        let members = self.members.list(actor.workspace_id()).await?;
-        let named = waiting.into_iter().map(|one| {
-            let broker = members.iter().find(|member| member.user_id == one.user_id);
-            (one, broker.map(|broker| broker.name.clone()))
-        });
-        Ok(named.collect())
+        let workspace_id = actor.workspace_id();
+        let to_confirm = self.requests.list_to_confirm(workspace_id).await?;
+        let for_a_copy = self.requests.list_waiting_for_property_copy(workspace_id);
+        let for_a_copy = for_a_copy.await?;
+        let members = self.members.list(workspace_id).await?;
+        let named = |waiting: Vec<WaitingErasure>| {
+            let waiting = waiting.into_iter().map(|one| {
+                let broker = members.iter().find(|member| member.user_id == one.user_id);
+                (one, broker.map(|broker| broker.name.clone()))
+            });
+            waiting.collect()
+        };
+        Ok(WaitingErasures {
+            to_confirm: named(to_confirm),
+            for_property_copy: named(for_a_copy),
+        })
     }
 
     pub async fn answer(

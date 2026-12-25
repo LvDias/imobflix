@@ -199,7 +199,7 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - **The cleanup** of the files also visits an account that has no property yet: `open_account` gives it a counter of codes before the first file is copied.
 - **What the person reads:** `GET /departures` and its page count the customers and the properties on the way, with `is_late` and the nearest day of the documents. The agency reads none of it: these fields exist only in the `My…` DTOs. `GET /properties/{id}/arrival` says what to check, without the name of a file, of a person or of the agency; `POST …/arrival/reviewed` ends the notice, and the first time stays. The list of photos has `photos_waiting`, with the reason the person can act on first: too many photos, then the space of the account.
 - **Late** needs an individual account with more than a day and something that has waited for more than a day.
-- **What the agency reads:** `waits_for_property_copy`, only in a request to erase that it holds and only for who manages the customers. It turns false once the copy is made, and never because the property arrived.
+- **What the agency reads:** one recorded after they left is in `waits_for_property_copy` of `GET /member-departures/erasures-to-confirm`, a list of its own, with nothing to confirm. In the other lists it is a field, `waits_for_property_copy`, only in a request to erase that it holds and only for who manages the customers. It turns false once the copy is made, and never because the property arrived.
 - **After a restore** that lost the arrival of a customer, their property waits.
 
 ### Who is erased while a property is on the way
