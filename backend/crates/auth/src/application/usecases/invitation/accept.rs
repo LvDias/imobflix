@@ -58,6 +58,10 @@ impl AcceptInvitationUseCase {
             })
             .await?
             .data;
+        // One that only opens the sign-up answers as a link that never existed, whoever asks.
+        let Some(role) = opened.invitation.role() else {
+            return Err(UseCaseError::NotFound("invitation"));
+        };
         if opened.viewer != InvitationViewer::Recipient {
             return Err(UseCaseError::Forbidden);
         }
@@ -83,7 +87,7 @@ impl AcceptInvitationUseCase {
             workspace_id: invitation.workspace_id(),
             workspace_kind: opened.workspace.kind(),
             user_id: user.user_id,
-            role: invitation.role(),
+            role,
             finance_granted: false,
         })?;
         let now = clock::now();
@@ -187,6 +191,23 @@ mod tests {
         let audit = &state.events.last().unwrap().payload;
         assert_eq!(audit["actor_id"], recipient.to_string());
         assert_eq!(audit["entity"], "member");
+    }
+
+    #[tokio::test]
+    async fn an_invitation_to_create_an_account_is_accepted_by_nobody() {
+        let fixture = InvitationFixture::new();
+        fixture.invite_to_create("nova@example.com").await;
+        let recipient = fixture.add_user("nova@example.com", true);
+        let other = fixture.add_user("outra@example.com", true);
+        let members = fixture.store.state().members.len();
+
+        for user_id in [recipient, other] {
+            let error = accept(&fixture, user_id).await.unwrap_err();
+            assert!(matches!(error, UseCaseError::NotFound("invitation")));
+        }
+        let state = fixture.store.state();
+        assert_eq!(state.members.len(), members);
+        assert_eq!(state.invitations.len(), 1);
     }
 
     #[tokio::test]

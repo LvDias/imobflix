@@ -118,7 +118,7 @@ What the script copies from the current database:
 |---|---|
 | E-mail, phone, password, two-step verification, consent, bank data | as they are now |
 | Links and codes in progress, sessions | cancelled; everyone signs in again |
-| Roles, who left, invitations, deadline and rules accepted | as they are now |
+| Roles, who left, invitations, deadline and rules accepted | as they are now. An invitation sent after the backup is lost: its link stops working, and it has to be sent again. A version from before `20261229140000` cannot send the ones only to create an account |
 | Accounts closed at the request of the owner | as they are now, with the same day to be erased. The data of one already erased comes back with the backup, until `erase` runs again. A version from before `auth.account_closures` keeps them closed and has no place for the rest: it is only in the list kept outside the database |
 | Versions of the terms: accepted, notices seen, e-mails | as they are now, and no e-mail already sent goes out again. A version from before `auth.terms_acceptances` has no place for them: the proof is only in the copy of step 4 |
 | Copies of the own data in the record of the person, and the previous e-mails that hear about them | as they are now. A version from before `auth.previous_emails` has no place for them, and they are lost |

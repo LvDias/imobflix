@@ -26,7 +26,7 @@ struct InvitationRow {
     workspace_id: Uuid,
     email: String,
     email_normalized: String,
-    role: String,
+    role: Option<String>,
     token_hash: String,
     invited_by: Uuid,
     created_at: OffsetDateTime,
@@ -42,7 +42,7 @@ impl TryFrom<InvitationRow> for Invitation {
             InvitationData {
                 workspace_id: row.workspace_id,
                 email: Email::restore(row.email, row.email_normalized),
-                role: Role::parse(&row.role)?,
+                role: row.role.as_deref().map(Role::parse).transpose()?,
                 token_hash: row.token_hash,
                 invited_by: row.invited_by,
                 created_at: row.created_at,
@@ -110,7 +110,7 @@ impl InvitationRepository for PostgresInvitationRepository {
         .bind(invitation.workspace_id())
         .bind(invitation.email().address())
         .bind(invitation.email().normalized())
-        .bind(invitation.role().as_str())
+        .bind(invitation.role().map(Role::as_str))
         .bind(invitation.token_hash())
         .bind(invitation.invited_by())
         .bind(invitation.expires_at())
@@ -322,7 +322,7 @@ mod tests {
                 InvitationData {
                     workspace_id,
                     email: Email::parse("nova@example.com").unwrap(),
-                    role: Role::Broker,
+                    role: Some(Role::Broker),
                     token_hash: token_hash.into(),
                     invited_by: bia,
                     created_at: now,
@@ -379,7 +379,7 @@ mod tests {
             InvitationData {
                 workspace_id,
                 email: Email::parse("nova@example.com").unwrap(),
-                role: Role::Admin,
+                role: Some(Role::Admin),
                 token_hash: "current".into(),
                 invited_by: ana,
                 created_at: now,
