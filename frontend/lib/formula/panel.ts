@@ -14,6 +14,7 @@ import {
   zero,
   type Fraction,
 } from "./number";
+import { refuseLoosePercent } from "./percent";
 import { plain, tokensOf, treeOf, withoutInvisible, type Comparison, type Node, type Reference, type Writing } from "./read";
 
 export const MAX_ROWS = 1_000;
@@ -160,50 +161,6 @@ function loopFrom(id: string, cited: Map<string, string[]>, names: Map<string, s
     }
   }
   return undefined;
-}
-
-type ById = Map<string, Card>;
-
-/** Money or how many: not a part of something, as a percentage or one card divided by another. */
-function isAmount(node: Node, byId: ById): boolean {
-  switch (node.type) {
-    case "reference": {
-      const card = byId.get(node.id);
-      const read = card && "source" in card ? card.source : card;
-      return !(read && "unit" in read && read.unit === "percent");
-    }
-    case "negate":
-      return isAmount(node.of, byId);
-    case "math":
-      if (node.sign === "/") return isAmount(node.left, byId) && !isAmount(node.right, byId);
-      return isAmount(node.left, byId) || isAmount(node.right, byId);
-    case "call": {
-      const from = node.name === "SE" ? 1 : node.name === "SOMASE" ? 2 : 0;
-      return node.items.slice(from).some((item) => isAmount(item, byId));
-    }
-    default:
-      return false;
-  }
-}
-
-/** "[Receitas]-10%" takes ten cents, as in a spreadsheet, and who types it means a tenth. */
-function refuseLoosePercent(node: Node, byId: ById, names: Map<string, string>): void {
-  const check = (one: Node) => refuseLoosePercent(one, byId, names);
-  if (node.type === "call") return node.items.forEach(check);
-  if (node.type === "negate" || node.type === "percent") return check(node.of);
-  if (node.type !== "math" && node.type !== "compare") return;
-  check(node.left);
-  check(node.right);
-  if (node.sign !== "+" && node.sign !== "-") return;
-  for (const [side, amount] of [[node.right, node.left], [node.left, node.right]]) {
-    let [rate, sign]: [Node, string] = [side, node.sign];
-    for (; rate.type === "negate"; rate = rate.of) sign = sign === "+" ? "-" : "+";
-    if (rate.type !== "percent" || rate.of.type !== "number" || !isAmount(amount, byId)) continue;
-    const { top, bottom } = rate.of.value;
-    const percent = (Number(top) / Number(bottom)).toLocaleString("pt-BR", { useGrouping: false, maximumFractionDigits: 10 });
-    const whose = amount.type === "reference" && !amount.column ? `[${names.get(amount.id)}]` : "(a conta)";
-    throw new FormulaError(`Para ${sign === "-" ? "tirar" : "somar"} ${percent}%, escreva ${whose}*(1${sign}${percent}%).`);
-  }
 }
 
 export const isList = (source: Source): source is List => "rows" in source;
