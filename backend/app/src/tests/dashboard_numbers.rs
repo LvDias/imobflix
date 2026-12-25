@@ -141,12 +141,16 @@ async fn the_cards_of_finance_show_the_numbers_of_its_screens(pool: PgPool) {
         .collect();
     let months = read_now[4]["rows"].as_array().unwrap();
     let values: Vec<Value> = months.iter().map(|row| row["values"].clone()).collect();
-    let (shown, to_come) = shown.split_at(usize::from(u8::from(today.month())));
-    assert_eq!(&values[..shown.len()], shown);
-    // The screen shows zero in a month that has not come.
-    assert!(to_come.iter().all(|values| values == &json!([0, 0])));
-    let mut empty = values[shown.len()..].iter();
-    assert!(empty.all(|values| values == &json!([null, null])));
+    let current = usize::from(u8::from(today.month()));
+    for (place, (value, shown)) in values.iter().zip(&shown).enumerate() {
+        // The book starts in the month before this one. In the others the screen shows zero.
+        if place + 2 < current || place + 1 > current {
+            assert_eq!((value, shown), (&json!([null, null]), &json!([0, 0])));
+        } else {
+            assert_eq!(value, shown);
+        }
+    }
+    assert_eq!(values.len(), shown.len());
     assert_eq!(months[0]["label"], format!("Janeiro de {}", today.year()));
     assert_eq!(read_now[4]["columns"][0]["previous_total"], Value::Null);
     assert_eq!(read_now[5]["group_label"], "Categoria");
@@ -405,10 +409,11 @@ async fn the_cards_of_deals_and_customers_show_the_numbers_of_their_screens(pool
     let today = clock::business_date(clock::now());
     let current = usize::from(u8::from(today.month())) - 1;
     for (place, row) in months["rows"].as_array().unwrap().iter().enumerate() {
-        let expected = match place.cmp(&current) {
-            std::cmp::Ordering::Less => json!([0]),
-            std::cmp::Ordering::Equal => json!([2]),
-            std::cmp::Ordering::Greater => json!([null]),
+        // The first customer is of today.
+        let expected = if place == current {
+            json!([2])
+        } else {
+            json!([null])
         };
         assert_eq!(row["values"], expected, "{}", row["key"]);
     }

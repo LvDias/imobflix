@@ -117,16 +117,15 @@ impl NumberQuery for PostgresNumberQuery {
         const LOST: &str = "d.loss_reason IS NOT NULL";
         let rows = match measure {
             Measure::OpenDealsByStage => self.open_deals(scope).await?,
-            Measure::ClosedDealsByMonth(period) => {
-                let period = Some(("d.closed_on", period));
+            // By month without the period: the same rows are read, and the first month of all is known.
+            Measure::ClosedDealsByMonth(_) => {
                 let key = "to_char(d.closed_on, 'YYYY-MM')";
-                self.ended_deals(scope, key, "d.closed_on IS NOT NULL", period)
+                self.ended_deals(scope, key, "d.closed_on IS NOT NULL", None)
                     .await?
             }
-            Measure::LostDealsByMonth(period) => {
-                let period = Some(("d.lost_on", period));
+            Measure::LostDealsByMonth(_) => {
                 let key = "to_char(d.lost_on, 'YYYY-MM')";
-                self.ended_deals(scope, key, LOST, period).await?
+                self.ended_deals(scope, key, LOST, None).await?
             }
             Measure::LostDealsByReason(period) => {
                 let period = period.map(|period| ("d.lost_on", period));
@@ -137,13 +136,9 @@ impl NumberQuery for PostgresNumberQuery {
                 self.contacts(scope, "coalesce(c.source, 'none')", period)
                     .await?
             }
-            Measure::ContactsByMonth(period) => {
-                self.contacts(
-                    scope,
-                    "to_char(c.first_contact_on, 'YYYY-MM')",
-                    Some(period),
-                )
-                .await?
+            Measure::ContactsByMonth(_) => {
+                self.contacts(scope, "to_char(c.first_contact_on, 'YYYY-MM')", None)
+                    .await?
             }
         };
         let mut numbers = Numbers::default();

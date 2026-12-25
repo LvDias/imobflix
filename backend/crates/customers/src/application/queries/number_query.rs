@@ -85,12 +85,14 @@ pub struct Numbers {
     pub groups: Vec<Group>,
     /// Lost before the day was kept. Only when a period is asked: without one they are in the groups.
     pub undated: Total,
+    /// Only by month: the first one with anything that the person sees, also when it is out of the period.
+    pub first_month: Option<String>,
 }
 
 /// The sums of the dashboards, over what the person sees in the lists.
 #[async_trait]
 pub trait NumberQuery: Send + Sync {
-    /// Months without anything do not come.
+    /// By month, all of them come, whatever the period, except the ones without anything.
     async fn numbers(&self, scope: Scope, measure: Measure) -> Result<Numbers, UseCaseError>;
 }
 
