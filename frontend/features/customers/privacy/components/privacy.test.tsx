@@ -539,14 +539,23 @@ describe("exporting", () => {
     const { unmount } = open();
     await press("Exportar dados");
     expect(await screen.findByText(/^O arquivo reúne os dados desta pessoa/)).toBeInTheDocument();
-    expect(
-      screen.getByText("Não entram, nem como lista: o contrato e as vistorias de locações e, quando há outra pessoa no negócio, os arquivos dele que não estão no nome desta."),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/imóveis/)).not.toBeInTheDocument();
+    expect(screen.getByText(/os arquivos dele que não estão no nome desta não entram, nem como lista\.$/)).toBeInTheDocument();
+    expect(screen.queryByText(/imóveis|locações/)).not.toBeInTheDocument();
     unmount();
     open(undefined, "individual", true);
     await press("Exportar dados");
+    expect(await screen.findByText("O contrato e as vistorias das locações não entram no arquivo, nem como lista.")).toBeInTheDocument();
     expect(await screen.findByText(/^Vão também os imóveis .*, inclusive os removidos, com endereço, matrícula.* As fotos e os arquivos dos imóveis entram só como lista.*cubra os dados de outras pessoas antes de entregar\. Os de um imóvel removido só abrem depois de restaurar o imóvel\..*revise antes de entregar\.$/)).toBeInTheDocument();
+  });
+
+  it("says after the download that the files of a rental are not there, with the area off", async () => {
+    const rentals = [{ property_code: "IM-0001", has_ending_reason: false, has_adjustment_index: false, is_removed: false }];
+    server.use(http.post("*/api/contacts/:id/exports", () => HttpResponse.json({ data: { files_of_removed_deals: 0, rentals } })));
+    open();
+    await press("Exportar dados");
+    await press("Baixar arquivo");
+    const notice = await screen.findByText("O contrato e as vistorias das locações não entram no arquivo, nem como lista.");
+    expect(notice.closest("[tabindex='-1']")).toHaveFocus();
   });
 
   it("downloads a file without the name, revokes it and keeps nothing in the cache", async () => {
@@ -912,7 +921,7 @@ describe("anonymizing", () => {
     await press("Anonimizar");
     expect(await screen.findByRole("list", { name: "Arquivos que ficam" })).toHaveTextContent("planta.pdf");
     expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(
-      /Estes arquivos continuam guardados e podem ter dados desta pessoa\./,
+      /Os arquivos dos imóveis continuam guardados e podem ter dados desta pessoa\.[^]*Imóveis que já foram desta pessoa/,
     );
     expect(screen.queryByText(/troque antes|Confira antes|restaurar o imóvel/)).not.toBeInTheDocument();
   });
@@ -922,18 +931,25 @@ describe("anonymizing", () => {
     open();
     await press("Anonimizar");
     expect(await screen.findByRole("heading", { name: "Fotos que ficam" })).toBeInTheDocument();
-    expect(screen.getByText("Estas fotos continuam guardadas e podem ter dados desta pessoa.")).toBeInTheDocument();
+    expect(screen.getByText("As fotos dos imóveis continuam guardadas e podem ter dados desta pessoa.")).toBeInTheDocument();
     expect(screen.queryByText(/troque antes/)).not.toBeInTheDocument();
   });
 
-  it.each([true, false])("only tells who has no property here that a former one is not listed, with the area %s", async (isOn) => {
-    open(undefined, "individual", isOn);
+  it("only tells who has no property here that a former one is not listed", async () => {
+    open(undefined, "individual", true);
     await press("Anonimizar");
     await screen.findByLabelText(/^Digite Bia/);
     expect(screen.getAllByText(/imóveis/i).map(({ textContent }) => textContent)).toEqual([
       "Imóveis que já foram desta pessoa e que ela não autorizou anunciar não aparecem aqui, e os textos e arquivos deles podem ainda citar o nome dela.",
     ]);
     expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Imóveis que já foram desta pessoa/);
+  });
+
+  it("does not speak of properties while they are off", async () => {
+    open();
+    await press("Anonimizar");
+    await screen.findByLabelText(/^Digite Bia/);
+    expect(screen.queryByText(/imóveis/i)).not.toBeInTheDocument();
   });
 
   it("offers no confirmation while the preview has not come", async () => {
