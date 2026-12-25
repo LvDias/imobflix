@@ -127,9 +127,9 @@ docker exec <evolution container> sh -c 'wget -q -O - --header "apikey: $AUTHENT
 
 **Checks 1 to 3 are a button on GitHub, with no command:** **Actions > Is the site closed where it should be > Run workflow**, on `main`. Green is nine lines with `ok`. It needs two secrets, once, both without a final slash (**Settings > Secrets and variables > Actions > New repository secret**): `SITE_ORIGIN`, the same of `site-watch.md`, and `FILES_ORIGIN`, equal to `S3_PUBLIC_ENDPOINT`. Without one of them the run fails and says so. The button only exists after this file is on `main`.
 
-**The log is public.** It never shows an address, only what passed and, in what did not, the code of the answer. A line `NOT ok` about the webhook, the files or their administration tells everybody that something is open: fix it before anything else. With `no answer`, look first at the two secrets and at the domains.
+**The log is public.** It only says what passed and what did not, never an address nor what came: for that, use the commands below. A line `NOT ok` about the webhook, the files or their administration tells everybody that something is open: fix it before anything else. With almost every line `NOT ok`, look first at the two secrets and at the domains.
 
-The same, by command:
+The same, by command, and what came:
 
 ```
 curl -sI https://app.example.com/entrar

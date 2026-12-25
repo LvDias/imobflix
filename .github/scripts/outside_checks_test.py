@@ -63,23 +63,23 @@ assert run(f"{SITE}/", f"{FILES}/\n") == (9, []), "a final slash or an empty lin
 
 seen = set()
 for path, code, headers, line in [
-    ("GET /entrar", 503, {}, "The sign-in page answers 200. It came: 503"),
-    ("GET /entrar", 200, {HTTPS: None}, "The sign-in page asks for https. It came: no header"),
-    ("GET /entrar", 200, {POLICY: PAGE.replace("{call}", "same")}, "Its policy has a nonce, another one on each call. It came: none, or repeated"),
-    ("GET /entrar", 200, {POLICY: PAGE.replace("'nonce-{call}'", "")}, "Its policy has a nonce, another one on each call. It came: none, or repeated"),
-    ("GET /entrar", 200, {POLICY: PAGE.replace("{files}", "{files}.invented")}, "Its policy has the address of the files. It came: another one, or none"),
-    ("GET /api/health", 503, {}, "The API answers 200. It came: 503"),
-    ("GET /api/health", 200, {POLICY: "default-src 'self'"}, "The policy of the API allows nothing. It came: another one, or none"),
-    ("POST /api/webhooks/evolution", 401, {}, "The webhook is closed, 404. It came: 401"),
-    ("GET /imobflix-private/", 200, {}, "The files are closed, 403. It came: 200"),
-    ("GET /imobflix-private/", 307, {"Location": "{site}/invented"}, "The files are closed, 403. It came: 307"),
-    ("GET /rustfs/admin/v3/info", 403, {}, "The administration of the files is closed, 404. It came: 403"),
+    ("GET /entrar", 503, {}, "The sign-in page answers 200"),
+    ("GET /entrar", 200, {HTTPS: None}, "The sign-in page asks for https"),
+    ("GET /entrar", 200, {POLICY: PAGE.replace("{call}", "same")}, "Its policy has a nonce, another one on each call"),
+    ("GET /entrar", 200, {POLICY: PAGE.replace("'nonce-{call}'", "")}, "Its policy has a nonce, another one on each call"),
+    ("GET /entrar", 200, {POLICY: PAGE.replace("{files}", "{files}.invented")}, "Its policy has the address of the files"),
+    ("GET /api/health", 503, {}, "The API answers 200"),
+    ("GET /api/health", 200, {POLICY: "default-src 'self'"}, "The policy of the API allows nothing"),
+    ("POST /api/webhooks/evolution", 401, {}, "The webhook is closed, 404"),
+    ("GET /imobflix-private/", 200, {}, "The files are closed, 403"),
+    ("GET /imobflix-private/", 307, {"Location": "{site}/invented"}, "The files are closed, 403"),
+    ("GET /rustfs/admin/v3/info", 403, {}, "The administration of the files is closed, 404"),
 ]:
     sent = {name: value for name, value in {**RIGHT[path][1], **headers}.items() if value is not None}
     answers[path] = (code, sent)
     assert run(SITE, FILES) == (8, [f"::error::NOT ok: {line}"]), (line, run(SITE, FILES))
     answers[path] = RIGHT[path]
-    seen.add(line.split(". It came")[0])
+    seen.add(line)
 assert len(seen) == 9, "a line without a case that fails"
 
 # The text of these errors has the address, or a part of it.

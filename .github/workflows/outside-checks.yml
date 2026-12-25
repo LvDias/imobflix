@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The log is public: the script prints no address and nothing that the site sent, only the code of the answer.
+      # The log is public: the script only says what passed and what did not.
       - run: python3 .github/scripts/outside_checks.py
         env:
           SITE: ${{ secrets.SITE_ORIGIN }}
