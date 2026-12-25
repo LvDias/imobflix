@@ -1,5 +1,5 @@
 """Restores a backup by the two guides, on a machine that is thrown away:
-restore_rehearsal.py <commit> agency|packages, as root. Each one starts from nothing, so they run at the same time.
+restore_rehearsal.py <commit> agency|packages|account, as root. Each one starts from nothing, so they run at the same time.
 
 Every command of a restore comes out of the guides when this runs, so a wrong guide fails here. A command that the
 guides gain or change in a way that this does not know fails too. `--check` only looks for them, without running any.
@@ -20,6 +20,14 @@ The developments, and the months of the rentals, enter when this version has the
 no copy has, and two whose only owner asked to be erased and got no answer, one in each way back. The 24 hours of a
 decision and the days to answer end because the database is told so. The end of the 30 days of the agency is only the
 mark that it leaves, because no production has that switch yet. No photo leaves with a broker here.
+
+`account`: Ana, with an account of her own, asks to leave after the copy and is erased, and both ways back bring her data
+back and erase it again. Caio takes part in her account, where his photo stays, and she in the one of Caio. The 30 days
+are only the day written in the list, and the files have the age that the cleanup waits for. The Financeiro has no files.
+In the complete restore the files prove nothing, because they had already left: the first `erase` and the plain restore do.
+The first `erase` is interrupted while the database works, and what the guide says to do next finds out what was done.
+NOT PROVED here: the first `close` with `asked_at=now`, 30 days that really pass, how long a large account takes and its
+four indexes.
 """
 import glob
 import hashlib
@@ -30,6 +38,7 @@ import random
 import re
 import secrets
 import shutil
+import signal
 import struct
 import subprocess
 import sys
@@ -39,9 +48,11 @@ import urllib.parse
 import uuid
 import zlib
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PLAIN, AFTER, DEPLOY = "docs/ops/backup.md", "docs/ops/restore-after-changes.md", "docs/ops/deploy.md"
+ACCOUNT = "docs/ops/erase-account.md"
 SITE = "http://localhost:3400"
 FILES = "http://localhost:9000"
 BACKUPS = "/opt/imobflix-backup"
@@ -59,6 +70,9 @@ BESIDE, KEEP, OPEN = "5. Restore next to the current one", "6. Keep what cannot 
 CHECK = "4. Check"
 TEST = "Test a backup"
 AGENCIES = "Before turning on the properties of agencies"
+FIND, SEE, APPLY, ERASE = "2. Find the person", "3. See what would change", "4. Close", "Erase"
+INTERRUPTED = "If it was interrupted"
+ID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 
 MIGRATIONS = f"{ROOT}/backend/crates/properties/migrations"
 HAS_DEVELOPMENTS = bool(glob.glob(f"{MIGRATIONS}/*_developments.sql"))
@@ -80,6 +94,11 @@ NOT_NEEDED = {
         "DELETE FROM properties.authorizations",
     ],
     (AFTER, OPEN): [],
+    (ACCOUNT, FIND): [],
+    (ACCOUNT, SEE): [],
+    (ACCOUNT, APPLY): [],
+    (ACCOUNT, INTERRUPTED): [],
+    (ACCOUNT, ERASE): [],
 }
 USED = {
     (PLAIN, ON): ["curl -fsSL -o backup.sh", "RESTIC_REPOSITORY=", "./backup.sh init"],
@@ -121,6 +140,11 @@ USED = {
     (PLAIN, TEST): ["--name restore-pg", "docker rm -fv restore-pg"],
     (DEPLOY, CHECK): ["AS rewrites_audit"],
     (DEPLOY, AGENCIES): ["(p.belongs_to IS NOT NULL)"],
+    (ACCOUNT, FIND): ["FROM auth.users"],
+    (ACCOUNT, SEE): ["ROLLBACK;"],
+    (ACCOUNT, APPLY): ["echo APPLIED"],
+    (ACCOUNT, INTERRUPTED): ["FROM pg_stat_activity", "FROM auth.account_closures"],
+    (ACCOUNT, ERASE): ["-name xl.meta"],
 }
 # Written inside a sentence of the guide.
 INLINE = {
@@ -148,7 +172,7 @@ def sections(guide):
     return found
 
 
-GUIDES = {guide: sections(guide) for guide in (PLAIN, AFTER, DEPLOY)}
+GUIDES = {guide: sections(guide) for guide in (PLAIN, AFTER, DEPLOY, ACCOUNT)}
 
 
 def one(candidates, part, where):
@@ -192,8 +216,12 @@ class Terminal:
 
     folder = WORK
 
-    def run(self, guide, title, part, refused=False, **values):
+    def written(self, guide, title, part, instead=None, **values):
+        """The command with its values. `instead` is what the text of the guide says to write in place of something of it."""
         command = command_of(guide, title, part)
+        for written, wanted in (instead or {}).items():
+            expect(command.count(written), 1, f"the command has `{written}` once")
+            command = command.replace(written, wanted)
         names = {
             "postgres container": "imobflix-postgres", "postgres": "imobflix-postgres", "caddy": "imobflix-caddy",
             "api container": "imobflix-api", "api": "imobflix-api", "rustfs container": "imobflix-rustfs",
@@ -205,6 +233,14 @@ class Terminal:
                 sys.exit(f"{guide}, {title}: no value for <{name}>")
             command = command.replace(f"<{name}>", value)
         print(f"\n--- {guide}, {title}\n{command[:400]}{' […]' if len(command) > 400 else ''}", flush=True)
+        return command
+
+    def start(self, guide, title, part, **options):
+        """In a group of its own, so that it can be interrupted whole, as by Ctrl-C."""
+        return subprocess.Popen(["bash", "-c", self.written(guide, title, part, **options)], cwd=self.folder, start_new_session=True)
+
+    def run(self, guide, title, part, refused=False, **options):
+        command = self.written(guide, title, part, **options)
         # `-e` alone does not stop at `one && other` when the first one fails.
         script = f"{command}\n[ $? -eq 0 ]\npwd > {WORK}/folder"
         path = REAL_PATH if "curl" in part else os.environ["PATH"]
@@ -277,11 +313,11 @@ class Person:
         headers = {"X-File-Name": urllib.parse.quote(name), "Content-Type": "application/octet-stream"}
         return self.ok("POST", path, raw=content, headers=headers)
 
-    def sign_up(self, name, email=None):
+    def sign_up(self, name, email=None, phone=None):
         number = random.randrange(10**7, 10**8)
         self.name, self.email = f"{name} Inventada", email or f"{name.lower()}.{number}@example.com"
         self.password = f"Senha-longa-{number}!"
-        phone = f"119{number}"
+        self.phone = phone = phone or f"119{number}"
         self.ok("POST", "/sign-ups", {"name": self.name, "email": self.email, "phone": phone, "password": self.password,
                                       "terms": True, "terms_version": self.ok("GET", "/terms")["version"]})
         self.ok("POST", "/sign-ups/current/email/confirm", {"code": code_sent(self.email, "Código para confirmar seu")})
@@ -305,6 +341,17 @@ class Person:
         if owner:
             self.ok("PUT", f"/properties/{saved['id']}/owners", {"version": saved["version"], "contact_ids": [owner]})
         return f"/properties/{saved['id']}"
+
+
+def invite(owner, guest):
+    """And the guest accepts."""
+    owner.ok("POST", "/invitations", {"email": guest.email, "role": "broker"})
+    link = mail_sent(guest.email, "Você recebeu um convite no Imobflix", r"#token=\S+")
+    opened = guest.ok("POST", "/opened-invitation", {"token": link.removeprefix("#token=")})
+    rule = opened.get("rule")
+    accepted = {"invitation_id": opened["id"], "rule": rule and {"accepted": True, **rule}}
+    guest.ok("POST", "/opened-invitation/accept", accepted)
+    guest.sign_in()
 
 
 def form(*fields):
@@ -386,6 +433,31 @@ def psql(sql, database="imobflix"):
     return shell("docker", "exec", postgres, "psql", "-U", "imobflix", "-d", database, "-v", "ON_ERROR_STOP=1", "-Atc", sql).strip()
 
 
+def expect_soon(sql, wanted, what):
+    for _ in range(50):
+        if psql(sql) == wanted:
+            break
+        time.sleep(0.1)
+    expect(psql(sql), wanted, what)
+
+
+class Holding:
+    """Another session that holds a table, under a name of its own: the guide only counts `psql`."""
+
+    def __init__(self, table):
+        self.session = subprocess.Popen(
+            ["docker", "exec", "-i", "-e", "PGAPPNAME=rehearsal", container("imobflix-postgres"), "psql", "-U", "imobflix",
+             "-d", "imobflix", "-v", "ON_ERROR_STOP=1", "-q"], stdin=subprocess.PIPE, text=True)
+        self.session.stdin.write(f"BEGIN;\nLOCK TABLE {table} IN SHARE MODE;\n")
+        self.session.stdin.flush()
+        expect_soon("SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE a.application_name = 'rehearsal' "
+                    f"AND l.relation = '{table}'::regclass AND l.granted", "1", f"another session holds {table}")
+
+    def release(self):
+        self.session.communicate("ROLLBACK;\n")
+        expect(self.session.returncode, 0, "the other session let it go")
+
+
 def bucket():
     """The files that are really in the storage."""
     listed = shell("docker", "run", "--rm", "--network", "none", "--volumes-from", f"{container('imobflix-rustfs')}:ro",
@@ -402,13 +474,16 @@ def in_storage(name, *command):
     return subprocess.run(["docker", "exec", name, "sh", "-c", script, "sh", *command], check=True, stdout=subprocess.PIPE).stdout
 
 
+def id_of_a_day_ago():
+    moment = int((time.time() - 25 * 3600) * 1000)
+    return uuid.UUID(int=moment << 80 | 7 << 76 | random.getrandbits(12) << 64 | 2 << 62 | random.getrandbits(62))
+
+
 def sent_a_day_ago(table, id):
     """The cleanup reads the age of a file in its name, so the file gets an older one. The answer is where it is."""
     workspace, key_now = psql(f"SELECT workspace_id, storage_key FROM {table} WHERE id = '{id}'").split("|")
     folder, name = key_now.rsplit("/", 1)
-    moment = int((time.time() - 25 * 3600) * 1000)
-    older = uuid.UUID(int=moment << 80 | 7 << 76 | random.getrandbits(12) << 64 | 2 << 62 | random.getrandbits(62))
-    key_then = f"{folder}/{older}.{name.split('.')[1]}"
+    key_then = f"{folder}/{id_of_a_day_ago()}.{name.split('.')[1]}"
     at = f"r/imobflix-private/{workspace}"
     in_storage(container("imobflix-rustfs"), "object", "copy", f"{at}/{key_now}", f"{at}/{key_then}")
     psql(f"UPDATE {table} SET storage_key = '{key_then}' WHERE id = '{id}'")
@@ -713,14 +788,7 @@ class Agency:
         self.ask_to_erase_zilda()
 
     def enter(self, broker):
-        """Dora invites them, and they accept."""
-        self.dora.ok("POST", "/invitations", {"email": broker.email, "role": "broker"})
-        link = mail_sent(broker.email, "Você recebeu um convite no Imobflix", r"#token=\S+")
-        opened = broker.ok("POST", "/opened-invitation", {"token": link.removeprefix("#token=")})
-        rule = opened.get("rule")
-        accepted = {"invitation_id": opened["id"], "rule": rule and {"accepted": True, **rule}}
-        broker.ok("POST", "/opened-invitation/accept", accepted)
-        broker.sign_in()
+        invite(self.dora, broker)
         self.ids = {member["name"]: member["id"] for member in self.dora.ok("GET", "/members?per_page=100")}
 
     def set_owners(self, address, owners):
@@ -952,6 +1020,282 @@ class Delivery:
 
         terminal.run(AFTER, LOST_FILE, "lost-property-files undo", decision_id=accept())
         psql(f"UPDATE properties.departure_losses SET decided_at = decided_at - interval '25 hours' WHERE id = '{accept()}'")
+
+
+class Closed(Account):
+    """Ana asks to leave after the copy, and is erased. Every command is of the guide, and what they need is of the list."""
+
+    def __init__(self):
+        number = random.randrange(10**7, 10**8)
+        self.mark, self.of_a_customer, self.cpf = f"Marca{number}", f"Cliente{number}", new_cpf()
+        self.ana, self.caio = Person(), Person()
+        for person, name, document in ((self.ana, f"Ana {self.mark}", self.cpf), (self.caio, "Caio", new_cpf())):
+            person.sign_up(name, email=f"pessoa.{random.randrange(10**7, 10**8)}@example.com")
+            person.ok("POST", "/workspaces", {"name": f"Conta de {name}", "document_type": "cpf", "document": document})
+            person.sign_in()
+        self.of_ana, self.of_caio = self.ana.workspace, self.caio.workspace
+        self.caio_id = self.caio.ok("GET", "/me")["id"]
+        invite(self.ana, self.caio)
+        # Who takes part in two accounts chooses one after each sign-in.
+        self.enter(self.caio, self.of_caio)
+        invite(self.caio, self.ana)
+
+        # Ana in the account of Caio, and Caio in hers.
+        self.enter(self.ana, self.of_caio)
+        self.ana.customer("Rosa Inventada")
+        self.enter(self.ana, self.of_ana)
+        self.enter(self.caio, self.of_ana)
+        for person, shade in ((self.caio, 120), (self.ana, 160)):
+            sent = {"Content-Type": "application/octet-stream"}
+            person.ok("PUT", "/profile/photo", raw=picture(shade), headers=sent)
+        self.enter(self.caio, self.of_caio)
+        self.removed_later = self.caio.customer("Hugo Inventado")
+
+        ana, name = self.ana, self.of_a_customer
+        customer = ana.customer(f"Rita {name}")
+        house = ana.property(customer, street=f"Rua {name}", private_notes=f"Nota {name}")
+        paper = ana.upload(f"/contact-documents?kind=identity&contact_id={customer}", f"rg-{name}.pdf", pdf("rg"))
+        record = ana.upload(f"{house}/documents?kind=registry_record", f"matricula-{name}.pdf", pdf("matricula"))
+        self.send_photo(f"{house}/photos", 80)
+        book = ana.ok("POST", "/finance/books", {"action_id": key(), "name": f"Livro {name}", "kind": "personal"})["id"]
+        category = ana.ok("GET", f"/finance/books/{book}/catalog")["categories"][0]["id"]
+        ana.ok("POST", f"/finance/books/{book}/entries", {
+            "action_id": key(), "payment_method": "pix", "status": "settled", "frequency": "once", "amount": 1_000,
+            "date": today(), "description": f"Pago a {name}", "category": category})
+        # The two have the same late bill, and while both accounts are open the system writes to each about it.
+        self.late_bill(self.ana, book)
+        its_book = self.caio.ok("POST", "/finance/books", {"action_id": key(), "name": "Livro", "kind": "personal"})["id"]
+        self.late_bill(self.caio, its_book)
+        self.age_the_files(paper["id"], record["id"])
+        shell("docker", "restart", container("imobflix-api"))
+        deploy()
+        if self.bills_are_told("before the copy"):
+            for person in (self.ana, self.caio):
+                expect_that(self.told_of_the_bill(person), f"before the copy, {person.name} gets the e-mail about a late bill")
+        self.files_sent = self.files()
+        self.photo_of_caio = self.photo()
+        expect_that(isinstance(self.photo_of_caio, str), "the photo of Caio opens, and is in the folder of Ana")
+        self.wait_for_the_events()
+        # In the way that the database writes them.
+        self.known = [self.mark, self.of_a_customer, ana.email, ana.phone, self.cpf]
+        expect(self.left(), self.known, "the database has the data of Ana and of her customer")
+
+        self.terminal = Terminal()
+        self.terminal.folder = f"{WORK}/erase-account"
+        os.mkdir(self.terminal.folder, 0o700)
+        shutil.copy(f"{ROOT}/docs/ops/erase-account.sql", self.terminal.folder)
+
+    def enter(self, person, workspace):
+        person.ok("PUT", "/active-workspace", {"workspace_id": workspace})
+        person.workspace = workspace
+
+    def late_bill(self, person, book):
+        categories = person.ok("GET", f"/finance/books/{book}/catalog")["categories"]
+        [category] = [one["id"] for one in categories if one["name"] == "Essencial"]
+        [member] = [one["id"] for one in person.ok("GET", "/members?per_page=100") if one["name"] == person.name]
+        person.ok("POST", f"/finance/books/{book}/charges", {
+            "action_id": key(), "name": "Conta de luz", "payment_method": "pix", "amount": 1_000, "frequency": "monthly",
+            "due_day": 10, "notice_day": 5, "category": category, "responsible": member, "notify": True,
+            "paid_until": "2026-01-10"})
+
+    def age_the_files(self, document, record):
+        """Every file in the folder of Ana, also the photo of Caio: it stays for being in use, and not for being new."""
+        before = self.files()
+        sent_a_day_ago("customers.contact_documents", document)
+        sent_a_day_ago("properties.documents", record)
+        names = {}
+        for file in before:
+            old_key = file.split(f"/{self.of_ana}/")[1]
+            if not old_key.startswith(("property-photos/", "profiles/")):
+                continue
+            [old] = re.findall(ID, old_key.removeprefix("profiles/")[36 * old_key.startswith("profiles/"):])
+            new = names.setdefault(old, str(id_of_a_day_ago()))
+            at = f"r/imobflix-private/{self.of_ana}"
+            in_storage(container("imobflix-rustfs"), "object", "copy", f"{at}/{old_key}", f"{at}/{old_key.replace(old, new)}")
+        for old, new in names.items():
+            psql(f"UPDATE properties.photos SET file_id = '{new}' WHERE file_id = '{old}'; "
+                 f"UPDATE auth.broker_profiles SET photo_key = replace(photo_key, '{old}', '{new}')")
+        for file in before:
+            lose(file)
+        expect(len(self.files()), len(before), "every file of the account has the age that the cleanup waits for")
+        expect(len(names), 3, "the photo of the property and the ones of the two people are among them")
+
+    def files(self):
+        return {file for file in bucket() if file.startswith(f"/data/imobflix-private/{self.of_ana}/")}
+
+    def photo(self):
+        return digest(self.caio.ok("GET", "/profile")["public"]["photo_url"])
+
+    def left(self):
+        dump = self.dump()
+        return [known for known in self.known if known in dump]
+
+    def wait_for_the_events(self):
+        waiting = "SELECT count(*) FROM kernel.outbox WHERE processed_at IS NULL"
+        for _ in range(60):
+            if psql(waiting) == "0":
+                break
+            time.sleep(1)
+        expect(psql(waiting), "0", "every event was delivered")
+
+    def account_of_caio(self):
+        """Every row, but the place of Ana in it and the invitations, which change on purpose."""
+        tables = psql("SELECT format('%I.%I', c.table_schema, c.table_name) FROM information_schema.columns c "
+                      "JOIN information_schema.tables t USING (table_schema, table_name) WHERE c.column_name = 'workspace_id' "
+                      "AND t.table_type = 'BASE TABLE' ORDER BY 1").split()
+        rows = [f"SELECT '{table} ' || to_jsonb(t)::text FROM {table} t WHERE t.workspace_id = '{self.of_caio}'"
+                for table in tables if table != "auth.invitations"]
+        rows += [f"SELECT 'auth.workspaces ' || to_jsonb(t)::text FROM auth.workspaces t WHERE t.id = '{self.of_caio}'",
+                 f"SELECT 'auth.users ' || to_jsonb(t)::text FROM auth.users t WHERE t.id = '{self.caio_id}'",
+                 f"SELECT 'auth.broker_profiles ' || to_jsonb(t)::text FROM auth.broker_profiles t WHERE t.user_id = '{self.caio_id}'"]
+        found = sorted(psql(" UNION ALL ".join(rows)).split("\n"))
+        kept = [row for row in found if not (row.startswith("auth.members ") and self.person in row)]
+        expect_that(len(kept) > 5 and len(kept) == len(found) - 1, "the account of Caio has rows, and one is the place of Ana")
+        return kept
+
+    def values(self, step):
+        instead = {"asked_at=now": f"asked_at='{self.asked_at}'"}
+        if step != "close":
+            instead["step=close"] = f"step={step}"
+        return {"instead": instead, "id": self.person}
+
+    def step(self, step, title=APPLY, refused=False):
+        [part] = USED[ACCOUNT, title]
+        answer = self.terminal.run(ACCOUNT, title, part, refused=refused, **self.values(step))
+        if title == APPLY and not refused:
+            expect(answer.strip().split("\n")[-1], "APPLIED", f"`{step}` ended with `APPLIED`")
+        return answer
+
+    def at_work(self):
+        return self.terminal.run(ACCOUNT, INTERRUPTED, "FROM pg_stat_activity").strip()
+
+    def interrupted(self):
+        """An `erase` cut while the database works, followed by the guide until the truth is known. Says whether it was applied."""
+        waits = ("SELECT count(*) FROM pg_stat_activity WHERE application_name = 'psql' AND wait_event_type = 'Lock' "
+                 "AND query LIKE '%{}%'")
+        # The first table stops the script before anything is read or written, and the second one when almost all is erased.
+        first, last = Holding("auth.members"), Holding("auth.broker_profiles")
+        [part] = USED[ACCOUNT, APPLY]
+        running = self.terminal.start(ACCOUNT, APPLY, part, **self.values("erase"))
+        expect_soon(waits.format("LOCK TABLE auth.invitations"), "1", "the script waits for its lock")
+        expect(self.at_work(), "1", "the guide sees it while it waits for the lock")
+        first.release()
+        expect_soon(waits.format("DO $$"), "1", "the script is in the middle of the `erase`")
+        expect(self.at_work(), "1", "the guide sees it while it erases")
+        os.killpg(running.pid, signal.SIGINT)
+        try:
+            running.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            print("Ctrl-C did not end the command: the connection falls", flush=True)
+            os.killpg(running.pid, signal.SIGKILL)
+            running.wait()
+        expect(self.at_work(), "1", "interrupted, the database goes on, and the guide still sees it")
+        last.release()
+        for _ in range(60):
+            if self.at_work() == "0":
+                break
+            time.sleep(1)
+        expect(self.at_work(), "0", "nothing is at work any more")
+        shown = self.terminal.run(ACCOUNT, INTERRUPTED, "FROM auth.account_closures", id=self.person)
+        header, _, latest = [[cell.strip() for cell in line.split("|")] for line in shown.strip().split("\n")[:3]]
+        latest = dict(zip(header, latest))
+        expect(latest["user_id"], self.person, "the guide shows the request of Ana")
+        was_applied = latest["erased_at"] != ""
+        print(f"the interrupted `erase` was {'applied' if was_applied else 'undone'}", flush=True)
+        expect(self.left() == [], was_applied, "what the guide shows is what happened")
+        return was_applied
+
+    def erase(self, interrupt=False):
+        """The preview, and then the step, which touches nothing of Caio."""
+        before, there = self.left(), self.account_of_caio()
+        self.step("erase", title=SEE)
+        expect(self.left(), before, "the preview erases nothing")
+        if not (interrupt and self.interrupted()):
+            self.step("erase")
+        expect(self.account_of_caio(), there, "every row of the account of Caio is as it was")
+        expect(self.left(), [], "nothing of Ana nor of her customer is in the whole database")
+
+    def leave(self):
+        print("\n=== Ana closes her account and is erased", flush=True)
+        found = self.terminal.run(ACCOUNT, FIND, "FROM auth.users", instead={"pessoa@example.com": self.ana.email})
+        # From here on, the list of closed accounts: outside the database.
+        [self.person] = re.findall(ID, found)
+        self.asked_at = (datetime.now(timezone.utc) - timedelta(days=31)).isoformat(timespec="seconds")
+        expect(self.ana.call("POST", "/sessions/refresh")[0], 204, "the session of Ana is renewed while the account is open")
+        self.old_session = dict(self.ana.cookies)
+        self.step("close", title=SEE)
+        expect(self.ana.call("GET", "/me")[0], 200, "the preview closes nothing")
+        self.forget_the_messages()
+        [self.account, person] = re.findall(ID, self.step("close"))
+        expect((self.account, person), (self.of_ana, self.person), "the last lines have what the list needs")
+        self.ana.cookies = dict(self.old_session)
+        expect(self.ana.call("POST", "/sessions/refresh")[0], 401, "after `close`, the old session is not renewed")
+        self.expect_out("after `close`")
+        self.wait_for_the_events()
+        expect(self.count(), len(self.files_sent), "the guide counts every file of the account")
+        self.erase(interrupt=True)
+        shell("docker", "restart", container("imobflix-api"))
+        deploy()
+        self.expect_nothing_left("after `erase`")
+        expect(self.caio.call("DELETE", f"/contacts/{self.removed_later}")[0], 200, "Caio changes something after the copy")
+
+    def bills_are_told(self, when):
+        """The e-mail about bills only goes out from 8 h on, in Brasília."""
+        is_time = datetime.now(timezone(timedelta(hours=-3))).hour >= 8
+        if not is_time:
+            print(f"NOT PROVED: {when}, who gets the e-mail about a late bill, because it is not 8 h in Brasília yet", flush=True)
+        return is_time
+
+    def told_of_the_bill(self, person):
+        return mail_sent(person.email, "Lembrete do Imobflix", "Conta de luz")
+
+    def forget_the_messages(self):
+        for to in (self.ana.email, f"55{self.ana.phone}@whatsapp.localhost", self.caio.email):
+            query = urllib.parse.urlencode({"query": f'to:"{to}"'})
+            expect(send(f"http://localhost:8025/api/v1/search?{query}", "DELETE")[0], 200, "the messages of before are forgotten")
+
+    def messages(self):
+        query = urllib.parse.urlencode({"query": f'to:"{self.ana.email}"'})
+        return json.loads(send(f"http://localhost:8025/api/v1/search?{query}")[2])["messages"]
+
+    def count(self):
+        return int(self.terminal.run(ACCOUNT, ERASE, "-name xl.meta", account=self.account).split()[-1])
+
+    def expect_out(self, when):
+        # An answer of 401 may take the cookies away.
+        self.ana.cookies = dict(self.old_session)
+        expect(self.ana.call("GET", "/me")[0], 401, f"{when}, the old session of Ana does not open")
+        status, _ = self.ana.call("POST", "/sign-in", {"email": self.ana.email, "password": self.ana.password})
+        expect(status, 401, f"{when}, Ana does not sign in")
+
+    def expect_nothing_left(self, when):
+        """With the site open, and once more after the routines of the API started again."""
+        for _ in range(30):
+            if len(self.files()) == 1:
+                break
+            time.sleep(1)
+        preview = self.step("erase", title=SEE)
+        [of_others] = re.findall(r"profile files of other people in the folder, which stay\s*\|\s*(\d+)", preview)
+        expect((self.count(), int(of_others)), (1, 1), f"{when}, the folder has exactly the files that the script says")
+        self.caio.sign_in()
+        expect(self.photo(), self.photo_of_caio, f"{when}, Caio signs in, and that file is the photo of Caio, which opens")
+        shell("docker", "restart", container("imobflix-api"))
+        deploy()
+        time.sleep(20)
+        expect(self.left(), [], f"{when}, with the routines running, nothing of Ana is in the whole database")
+        expect(len(self.files()), 1, f"{when}, and no file came back")
+        expect(self.messages(), [], f"{when}, no e-mail went to Ana")
+
+    def sign_up_again(self, when):
+        """The last thing of each way back: from here on the database has the e-mail, the phone and the CPF again."""
+        self.forget_the_messages()
+        again = Person()
+        again.sign_up("Ana", email=self.ana.email, phone=self.ana.phone)
+        again.ok("POST", "/workspaces", {"name": "Conta Nova", "document_type": "cpf", "document": self.cpf})
+        again.sign_in()
+        expect_that(again.workspace not in (None, self.of_ana), f"{when}, the same e-mail, phone and CPF open another account")
+        expect([again.ok("GET", path) for path in ("/contacts", "/properties", "/deals")], [[], [], []], "and it is born empty")
+        self.forget_the_messages()
 
 
 def the_site_is_closed():
@@ -1357,6 +1701,82 @@ def go_back_before_the_arrival(terminal, account, delivery, copy, outside):
     terminal.run(AFTER, OPEN, "DROP DATABASE <name>", name="imobflix_before")
 
 
+def go_back_after_changes_with_ana_erased(terminal, closed, copy):
+    print("\n=== Go back after people used the new version, with an account erased since the copy", flush=True)
+    restore_beside(terminal, copy, "step-4-account")
+    keep(terminal)
+    terminal.run(AFTER, KEEP, "REVOKE CONNECT ON DATABASE imobflix_before")
+
+    is_erased = f"SELECT erased_at IS NOT NULL FROM auth.account_closures WHERE user_id = '{closed.person}'"
+    expect(psql(is_erased), "t", "the database says that Ana was already erased")
+    # The script keeps the person as they are now, already emptied. The rest comes from the copy.
+    came_back = closed.left()
+    expect({closed.of_a_customer, closed.cpf} - set(came_back), set(), "the copy brought back the customer and the CPF of the account")
+    answer = closed.step("close", refused=True)
+    expect_that("the account is already closed" in answer, "`close` says that there is nothing to repeat")
+    psql("UPDATE kernel.outbox SET processed_at = NULL WHERE id = "
+         f"(SELECT id FROM kernel.outbox WHERE workspace_id = '{closed.account}' ORDER BY occurred_at DESC LIMIT 1)")
+    whole = [line for line in closed.dump().split("\n") if not line.startswith("\\")]
+    answer = closed.step("erase", refused=True)
+    expect_that("an event of the account was not delivered yet" in answer, "`erase` says what holds the data")
+    expect_that([line for line in closed.dump().split("\n") if not line.startswith("\\")] == whole, "and nothing changed")
+
+    # The guide lets the site open, because the account is closed. As on another day, nobody was told of the bills yet.
+    when = "after going back"
+    bills = f"SELECT count(*) FROM finance.recurring_charges WHERE workspace_id = '{closed.account}' AND notify AND is_active"
+    expect(psql(bills), "1", f"{when}, the late bill of Ana is back, active and with its notice")
+    psql("DELETE FROM finance.charge_emails")
+    closed.forget_the_messages()
+    open_again(terminal, SimpleNamespace(ana=closed.caio))
+    if closed.bills_are_told(when):
+        expect_that(closed.told_of_the_bill(closed.caio), f"{when}, Caio gets the e-mail about the late bill")
+        # The accounts are read one after the other, in no order that matters here.
+        time.sleep(20)
+        expect(closed.messages(), [], f"{when}, with the data back and the site open, no e-mail went to Ana")
+    closed.expect_out(when)
+    closed.wait_for_the_events()
+    expect(closed.left(), came_back, f"{when}, the data is still there until `erase`")
+    expect(closed.caio.call("GET", f"/contacts/{closed.removed_later}")[0], 404, f"{when}, what Caio removed after the copy stays removed")
+    closed.erase()
+    closed.expect_nothing_left(when)
+    closed.sign_up_again(when)
+
+    terminal.folder = WORK
+    terminal.run(AFTER, OPEN, "rm -r /opt/imobflix-backup/restored")
+    terminal.run(AFTER, OPEN, "DROP DATABASE <name>", name="imobflix_before")
+
+
+def restore_with_ana_erased(terminal, closed, copy):
+    print("\n=== Restore, with the files lost too, and an account erased since the copy", flush=True)
+    storage = container("imobflix-rustfs")
+    shell("docker", "run", "--rm", "--network", "none", "--volumes-from", storage, "postgres:18.7", "find", "/data/imobflix-private", "-mindepth", "1", "-delete")
+    expect(bucket(), set(), "the files are lost")
+    expect(put_the_copy_in_place(terminal, copy)[-1], "CHECKED", "step 4 ended with `CHECKED`")
+    expect(terminal.run(PLAIN, RESTORE, "> departures.sql").split(), ["CHECKED"], "nobody left an agency")
+    terminal.run(PLAIN, RESTORE, "UPDATE auth.sessions")
+    expect(terminal.run(PLAIN, REQUESTS, "DO $$ BEGIN").split(), ["DO"], "the requests to erase and the chat answered `DO`")
+
+    expect(closed.left(), closed.known, "the copy brought all the data of Ana back")
+    login = (f"SELECT (SELECT deleted_at IS NULL FROM auth.users WHERE id = '{closed.person}'), "
+             f"(SELECT count(*) FROM auth.account_closures WHERE user_id = '{closed.person}')")
+    expect(psql(login), "t|0", "with the login open, and nothing says that the account was closed")
+    [account, _] = re.findall(ID, closed.step("close"))
+    expect(account, closed.account, "`close` finds the account, which step 4 left without its owner")
+    closed.erase()
+    terminal.run(PLAIN, RESTORE, "docker stop <rustfs container>")
+    expect(closed.files(), closed.files_sent, "the copy brought every file of the account back")
+
+    when = "after the plain restore"
+    open_again(terminal, SimpleNamespace(ana=closed.caio))
+    closed.expect_out(when)
+    closed.expect_nothing_left(when)
+    closed.sign_up_again(when)
+
+    terminal.folder = WORK
+    terminal.run(PLAIN, RESTORE, "rm -r /opt/imobflix-backup/restored")
+    terminal.run(PLAIN, RESTORE, "DROP DATABASE imobflix_before")
+
+
 def main():
     check_guides()
     if sys.argv[1:] == ["--check"]:
@@ -1367,6 +1787,8 @@ def main():
              "DEPARTURES_ENABLED", "AGENCY_PROPERTIES_ENABLED"])
     terminal = Terminal()
     deploy()
+    if scenes == "account":
+        return rehearse_the_account(terminal, commit)
     account, agency = Account(), Agency()
     {"agency": rehearse_the_agency, "packages": rehearse_the_packages}[scenes](terminal, commit, account, agency)
 
@@ -1397,6 +1819,17 @@ def rehearse_the_packages(terminal, commit, account, agency):
     copy, outside = deliver_the_properties(terminal, delivery)
     go_back_before_the_arrival(terminal, account, delivery, copy, outside)
     print("\nBoth guides brought back what they say, before and after the properties of who left arrived.")
+
+
+def rehearse_the_account(terminal, commit):
+    closed = Closed()
+    turn_the_backup_on(terminal, commit)
+    copy, _ = newest_copy()
+    use_this_copy(copy)
+    closed.leave()
+    go_back_after_changes_with_ana_erased(terminal, closed, copy)
+    restore_with_ana_erased(terminal, closed, copy)
+    print("\nBoth guides brought the data of Ana back, and `erase` took it out again. Nothing of Caio changed.")
 
 
 if __name__ == "__main__":
