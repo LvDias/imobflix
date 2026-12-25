@@ -15,6 +15,21 @@ export function SupportContact({ inSentence = false }: { inSentence?: boolean })
   );
 }
 
+// For who is signed out: a mailto may open nothing, so the address is in sight.
+export function SupportAddress() {
+  const email = process.env.NEXT_PUBLIC_SUPPORT_EMAIL;
+  if (!email) return <SupportContact />;
+  return (
+    <>
+      Escreva para{" "}
+      <a href={`mailto:${email}`} className="wrap-anywhere text-primary underline">
+        {email}
+      </a>
+      .
+    </>
+  );
+}
+
 const supportText = "Fale com o suporte.";
 
 // A message of the API, with its last sentence as the link.

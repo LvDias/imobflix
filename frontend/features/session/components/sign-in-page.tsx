@@ -13,10 +13,12 @@ import { requiredField, serverFailed, submitFailed, tooManyAttempts } from "@/co
 import { PageHeader } from "@/components/shared/page-header";
 import { PasswordField } from "@/components/shared/password-field";
 import { SubmitButton } from "@/components/shared/submit-button";
+import { SupportAddress } from "@/components/shared/support-contact";
 import { useSignUpAccess } from "@/components/shared/use-sign-up-access";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
+import { brandName } from "@/lib/brand";
 import { replaceDocument, returnPath, signInNotices, useCurrentUser } from "@/lib/session";
 import { useSignIn } from "../api/use-sign-in";
 
@@ -72,7 +74,7 @@ export function SignInPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Entrar" />
+      <PageHeader title="Entrar" description={`${brandName}: clientes, negócios e finanças do corretor de imóveis.`} />
       <Suspense>
         <Notice />
       </Suspense>
@@ -113,6 +115,11 @@ export function SignInPage() {
           Fazer cadastro
         </Link>
       </p>
+      {process.env.NEXT_PUBLIC_SUPPORT_EMAIL && (
+        <p className="text-sm">
+          Dúvidas? <SupportAddress />
+        </p>
+      )}
     </div>
   );
 }

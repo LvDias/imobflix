@@ -43,9 +43,19 @@ beforeEach(() =>
     http.get("*/api/sign-ups", () => HttpResponse.json({ data: { open: true } })),
   ),
 );
-afterEach(() => vi.mocked(replaceDocument).mockReset());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.mocked(replaceDocument).mockReset();
+});
 
 describe("SignInPage", () => {
+  it("says what the site is, and shows the address of the support", () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPPORT_EMAIL", "suporte@exemplo.com");
+    renderPage();
+    expect(screen.getByText("Imobflix: clientes, negócios e finanças do corretor de imóveis.")).toBeInTheDocument();
+    expect(screen.getByText(/^Dúvidas\?/)).toHaveTextContent("Dúvidas? Escreva para suporte@exemplo.com.");
+  });
+
   it.each([
     ["", "/"],
     ["?voltar=/clientes", "/clientes"],
