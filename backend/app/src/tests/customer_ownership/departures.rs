@@ -2249,7 +2249,8 @@ async fn who_left_is_told_of_every_customer_who_waits_and_again_when_a_held_one_
     assert_eq!(
         sent[0].text,
         "Você saiu de uma imobiliária, e 1 cliente que você trouxe espera por você no Imobflix.\n\n\
-         Para receber, crie a sua conta individual. É grátis:\nhttps://imobflix.example/criar-conta?tipo=individual\n"
+         Para receber, crie a sua conta individual. É grátis:\nhttps://imobflix.example/criar-conta?tipo=individual\n\n\
+         O Imobflix nunca pede sua senha ou código por e-mail.\n"
     );
 
     // Accepted by the provider, and the answer was lost.

@@ -18,6 +18,7 @@ pub struct EmailWaitingMailer {
     pub alert_email: Option<String>,
 }
 
+const NEVER_ASKS: &str = "\nO Imobflix nunca pede sua senha ou código por e-mail.\n";
 /// With the kind: without it, who has another account goes to Início.
 const NEW_ACCOUNT: &str = "/criar-conta?tipo=individual";
 const SUBJECT: &str = "Clientes esperam por você no Imobflix";
@@ -74,7 +75,7 @@ impl WaitingMailer for EmailWaitingMailer {
         let to = self.address_of(user_id).await?;
         let text = format!(
             "Você saiu de uma imobiliária, e {} por você no Imobflix.\n\n\
-             {}Para receber, crie a sua conta individual. É grátis:\n{}{NEW_ACCOUNT}\n",
+             {}Para receber, crie a sua conta individual. É grátis:\n{}{NEW_ACCOUNT}\n{NEVER_ASKS}",
             who_waits(customers),
             properties_too(has_properties),
             self.web_url
@@ -105,7 +106,7 @@ impl WaitingMailer for EmailWaitingMailer {
             subject: "Um cliente pediu para corrigir ou apagar dados".into(),
             text: format!(
                 "Na sua saída de {agency}, há um pedido de um cliente. {answer}:\n\
-                 {}/configuracoes/seguranca/saidas/{}\n{again}",
+                 {}/configuracoes/seguranca/saidas/{}\n{again}{NEVER_ASKS}",
                 self.web_url, email.departure_id
             ),
         };
@@ -121,7 +122,7 @@ impl WaitingMailer for EmailWaitingMailer {
                  CPF ou CNPJ, RG, endereço, data de nascimento, estado civil, profissão e arquivos \
                  ficam guardados até o fim do dia {day}. Depois são apagados, e não dá para desfazer. \
                  Nome, contato, negócios e histórico continuam guardados.\n\n\
-                 {}Para receber tudo, crie a sua conta individual até essa data. É grátis:\n{}{NEW_ACCOUNT}\n",
+                 {}Para receber tudo, crie a sua conta individual até essa data. É grátis:\n{}{NEW_ACCOUNT}\n{NEVER_ASKS}",
             properties_too(email.has_properties),
             self.web_url
         );

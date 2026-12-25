@@ -44,7 +44,7 @@ impl AnnounceTermsUseCase {
         EmailMessage {
             id: claimed.id,
             to: claimed.to,
-            subject: format!("Os Termos de uso do Imobflix mudam em {day}"),
+            subject: format!("Novos Termos a partir de {day}"),
             text: format!(
                 "Os Termos de uso e a Política de privacidade do Imobflix têm uma versão nova, \
                  que vale a partir de {day}.\n\n\
@@ -103,10 +103,7 @@ mod tests {
             (sent[0].id, sent[0].to.as_str()),
             (claimed.id, "ana@example.com")
         );
-        assert_eq!(
-            sent[0].subject,
-            "Os Termos de uso do Imobflix mudam em 15/01/2999"
-        );
+        assert_eq!(sent[0].subject, "Novos Termos a partir de 15/01/2999");
         assert!(sent[0].text.contains("https://imobflix.example/termos\n"));
         assert_eq!(*repository.sent.lock().unwrap(), [claimed.id]);
     }

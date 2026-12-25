@@ -232,6 +232,8 @@ mod tests {
         assert_eq!(sent.len(), 4);
         for message in sent {
             assert!(message.text.contains("/convite#token="));
+            assert!(message.text.contains("não diz quem convidou"));
+            assert!(message.text.contains("use o mais recente"));
             for hidden in ["Conta Inventada", "papel", "Corretor"] {
                 assert!(!message.text.contains(hidden), "{hidden}");
             }

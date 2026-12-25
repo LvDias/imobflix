@@ -38,7 +38,10 @@ impl EmailOwnerNoticeMailer {
             id: email.id,
             to,
             subject: subject.into(),
-            text: text(&account, &link),
+            text: format!(
+                "{}\nO Imobflix nunca pede sua senha ou código por e-mail.\n",
+                text(&account, &link)
+            ),
         };
         self.email_gateway.send(&message).await
     }

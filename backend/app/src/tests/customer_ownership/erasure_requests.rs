@@ -364,6 +364,7 @@ async fn the_broker_hears_at_once_and_a_second_request_on_that_day_sends_nothing
     );
     let link = format!("https://imobflix.example/clientes/apagamentos?conta={workspace_id}");
     assert!(sent[0].text.contains(&link), "{}", sent[0].text);
+    assert!(sent[0].text.contains("nunca pede sua senha"));
     let until: String = sqlx::query_scalar(
         "SELECT to_char(contest_until, 'DD/MM/YYYY') FROM customers.erasure_requests",
     )

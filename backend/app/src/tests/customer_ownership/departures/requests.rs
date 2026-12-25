@@ -341,6 +341,7 @@ async fn an_erasure_waits_for_the_copy_and_applies_on_the_eleventh_day(pool: PgP
     let told = &sent[0].text;
     assert!(told.contains("Responda até o fim do dia"), "{told}");
     assert!(!told.contains("Cliente"), "{told}");
+    assert!(told.contains("nunca pede sua senha"), "{told}");
 
     asked.settle(11).await;
     assert_eq!(asked.copies().await, "agency false, waits 0");

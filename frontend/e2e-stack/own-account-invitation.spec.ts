@@ -24,7 +24,7 @@ type Contact = Schemas["ContactDto"];
 type Invitation = Schemas["InvitationDto"];
 
 const title = "Convite para criar a sua conta";
-const linkTo = (email: string) => emailLink(email, "Crie sua conta no Imobflix");
+const linkTo = (email: string) => emailLink(email, "Convite para criar sua conta no Imobflix");
 const me = (of: BrowserContext) => get<Schemas["CurrentUserDto"]>(of, "/me");
 const members = async (of: BrowserContext) => (await get<Schemas["MemberDto"][]>(of, "/members")).map(({ name }) => name);
 const customers = async (of: BrowserContext) => (await get<Contact[]>(of, "/contacts?per_page=100")).map(({ name }) => name);
@@ -57,7 +57,7 @@ test("closed, who is invited only to create an account ends in their own, apart 
     await invite.getByLabel("E-mail").fill(bia.email);
     await invite.getByRole("radio", { name: /^Criar a própria conta/ }).check();
     await invite.getByRole("button", { name: "Enviar convite" }).click();
-    await expect(page.getByText(`Convite enviado para ${bia.email}.`)).toBeVisible();
+    await expect(page.getByText(`Convite enviado para ${bia.email}. Avise a pessoa: o e-mail não diz quem convidou.`)).toBeVisible();
     await expect(page.getByText("Para criar conta", { exact: true }).filter({ visible: true })).toBeVisible();
   });
   const link = await linkTo(bia.email);
