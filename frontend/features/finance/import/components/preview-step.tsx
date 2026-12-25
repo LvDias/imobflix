@@ -100,7 +100,8 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
   const filtered = rows.filter(({ line }) =>
     special ? special.numbers.has(line.number) : !known || fitsFilter(line, known),
   );
-  const selectable = filtered.filter((row) => row.selectable && !row.asks && !row.other);
+  // After a refused commission, one touch would tick its line as new money.
+  const selectable = special?.isRefused ? [] : filtered.filter((row) => row.selectable && !row.asks && !row.other);
   const pages = Math.max(1, Math.ceil(filtered.length / linesPerPage));
   const page = Math.min(flow.page, pages);
   const canImport = rows.some((row) => row.selectable);
@@ -143,6 +144,12 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
                 As Novas começam marcadas. Entre elas pode haver um valor que você já lançou, o pagamento da fatura do cartão ou
                 um movimento entre as suas contas.
               </p>
+              {hasCommissions && (
+                <p className="mt-1 leading-5!">
+                  Comissão que caiu com outro valor também vem como Nova: na própria linha, toque em “É uma comissão, com
+                  outro valor”. Se duas caíram juntas, deixe a linha de fora e veja abaixo.
+                </p>
+              )}
               {hasRentalMonths && (
                 <p className="mt-1 leading-5!">
                   Desmarque os aluguéis de imóveis de outras pessoas e os repasses aos proprietários: esse dinheiro não é
@@ -186,9 +193,7 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
                   está lá. Se a linha está marcada com Confira, responda nela.
                   {/* Marcar como efetivado asks only for the date. */}
                   <p className="leading-5!">
-                    {hasCommissions
-                      ? "Comissão que caiu com outro valor (imposto, divisão): na própria linha, toque em “É uma comissão, com outro valor”. Nos outros casos, abra"
-                      : "Se o valor caiu diferente (imposto, divisão), abra"}{" "}
+                    {hasCommissions ? "Se não é comissão e o valor caiu diferente" : "Se o valor caiu diferente (imposto, divisão)"}, abra
                     o lançamento, corrija o valor e a data e mude para Efetivado. Se duas parcelas caíram juntas, marque cada uma.
                   </p>
                 </li>

@@ -327,6 +327,11 @@ test("says what to leave out and how to choose the categories", async () => {
   const note = screen.getByRole("note");
   expect(note.textContent?.match(/duas vezes/g)).toHaveLength(1);
   expect(within(note).getByText(/^As Novas começam marcadas\./)).toBeVisible();
+  expect(
+    within(note).getByText(
+      "Comissão que caiu com outro valor também vem como Nova: na própria linha, toque em “É uma comissão, com outro valor”. Se duas caíram juntas, deixe a linha de fora e veja abaixo.",
+    ),
+  ).toBeVisible();
   expect(within(note).getByText("Movimentos entre contas do mesmo livro.")).not.toBeVisible();
   await userEvent.click(within(note).getByText("Ver o que deixar de fora"));
   expect(within(note).getByText("Movimentos entre contas do mesmo livro.")).toBeVisible();
@@ -334,7 +339,7 @@ test("says what to leave out and how to choose the categories", async () => {
   expect(items).toHaveLength(3);
   expect(within(note).getByText(/^Deixe de fora também os resgates/)).toBeInTheDocument();
   expect(items[0]).toHaveTextContent(
-    /^Valores que já estão no livro como Aguardando\. Em Lançamentos, toque em Marcar como efetivado no que já está lá\. Se a linha está marcada com Confira, responda nela\. ?Comissão que caiu com outro valor \(imposto, divisão\): na própria linha, toque em “É uma comissão, com outro valor”\. Nos outros casos, abra o lançamento, corrija o valor e a data e mude para Efetivado\. Se duas parcelas caíram juntas, marque cada uma\.$/,
+    /^Valores que já estão no livro como Aguardando\. Em Lançamentos, toque em Marcar como efetivado no que já está lá\. Se a linha está marcada com Confira, responda nela\. ?Se não é comissão e o valor caiu diferente, abra o lançamento, corrija o valor e a data e mude para Efetivado\. Se duas parcelas caíram juntas, marque cada uma\.$/,
   );
   expect(items[1]).toHaveTextContent(
     "Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe a linha como Gasto.",
@@ -639,7 +644,9 @@ test.each([
   expect(screen.getByRole("radio", { name: `Mudaram ${gone}` })).toBeChecked();
   // Out, though its category was chosen before: it must not go in as new money.
   expect(await row(3)).not.toBeChecked();
+  expect(screen.queryByRole("checkbox", { name: /^Selecionar/ })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("radio", { name: "Todas 4" }));
+  expect(screen.getByRole("checkbox", { name: /^Selecionar/ })).toBeInTheDocument();
   expect(await row(1)).toBeChecked();
   expect(within(await ask(7)).getByRole("radio", { name: "É esta comissão" })).toBeChecked();
   expect(screen.queryAllByRole("button", { name: /^Trocar a comissão/ })).toHaveLength(2 - gone);
