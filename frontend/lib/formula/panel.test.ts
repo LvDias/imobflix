@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { calculate, MAX_FORMULAS, MAX_ROWS, MAX_STEPS, toSaved, toTyped, type Card, type Result, type Source, type SourceValue, type Unit } from "./panel";
+import { refuseLoosePercent } from "./percent";
+import { tokensOf, treeOf } from "./read";
 
 const ready = { state: "ready", isPartial: false } as const;
 const money = (value: SourceValue): Source => ({ ...ready, unit: "money", value });
@@ -449,6 +451,19 @@ describe("the time of the worst panels", () => {
     "every formula in a way back": thirty((index) => `=${Array.from({ length: 30 }, (_, other) => `{f${(index + other) % 30}}`).join("+")}`),
     "pasted names": thirty(() => `={${"a".repeat(9_000)}}`),
   };
+
+  it("asks once for the unit of each card, however long the sum", () => {
+    let reads = 0;
+    class Counted extends Map<string, Card> {
+      get(id: string) {
+        reads++;
+        return super.get(id);
+      }
+    }
+    const cards = new Counted([["n", { id: "n", title: "n", source: count(1) }]]);
+    refuseLoosePercent(treeOf(tokensOf(`={n}${"+{n}".repeat(29)}${"+1/7-1/7".repeat(100)}`, "saved")), cards, new Map());
+    expect(reads).toBe(30);
+  });
 
   it.each(Object.keys(panels))("%s", (name) => {
     calculate(panels[name]);
