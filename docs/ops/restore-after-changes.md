@@ -235,7 +235,9 @@ It only gives a property to the same e-mail, in the same account, and only when 
    docker start <rustfs container>
    ```
 
-   Go on only if it said `SAVED`. **Never put this copy back on the server:** it has files of customers erased later. To give a file back to its account, open the copy in a storage of its own, on another machine: "Test a backup", in `backup.md`, with `files-<date>.tar` in the place of `rustfs.tar` and the dump of step 4 in the place of `imobflix.dump`, which says whose each file is. It holds personal data, and is deleted on the day of step 4.
+   Go on only if it said `SAVED`. Without it, delete that `files-<date>.tar`, which is cut short and already has personal data, and do this again. **Never put this copy back on the server:** it has files of customers erased later. To give a file back to its account, open the copy in a storage of its own, on another machine: "Test a backup", in `backup.md`, with `files-<date>.tar` in the place of `rustfs.tar` and the dump of step 4 in the place of `imobflix.dump`, which says whose each file is. It holds personal data, and is deleted on the day of step 4.
+
+   Only after `SAVED`: an account created after the backup is lost, and nothing cleans its files. Erase its folders by hand, as in item 6 of "Restore", in `backup.md`.
 2. If the chat with Claude is on, keep it off first: "The chat with Claude after a restore", in `backup.md`. Its key only goes back after the Anthropic Console was read. Leave `DEPARTURE_WAIT_TERM_ENABLED` off until whoever left an agency and lost their individual account in this restore has created it again. Leave `DEPARTURE_PACKAGES_ENABLED` and `DEPARTURE_ORIGINALS_TERM_ENABLED` off until every file that step 6 listed is back. Then, in EasyPanel, choose as the Git ref the commit that was on the air before the deploy (`next-deploy.md` has you write it down), **never one from before `343ee25b`**, and press **Deploy**. It starts the site. **If `SIGN_UP_OPEN=false` closed the sign-ups, a version that does not know the variable, such as `07fa991c`, opens them again,** and nothing closes them until a newer version is on the air.
 3. Do the checks of `deploy.md`, section 4.
 4. Work through the list, and tell the people affected what was lost.
@@ -349,6 +351,8 @@ UPDATE auth.users
 COMMIT;
 SQL
 ```
+
+Before that deploy, save the files too: item 1 of step 7, in the folder where `old.dump` is. `files-<date>.tar` is deleted on the day written down above, for `imobflix_broken`. There is no dump of step 4 to say whose each file is.
 
 Before giving anyone access back, ask the owner of each account [confirm with legal]:
 
