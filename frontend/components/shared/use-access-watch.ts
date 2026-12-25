@@ -1,6 +1,7 @@
 import { useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useCurrentUser } from "@/lib/session";
+import { dropNoticesWithData } from "./lasting-notice";
 import { refusalOf } from "./use-refused-record";
 
 // `drop` takes away what the pages left behind read of the area, and `readAgain`, only after a change of access, asks again
@@ -37,6 +38,7 @@ export function useAccessWatch({ isOfArea, drop, readAgain }: Area) {
     if (before?.id !== workspace.id) return;
     const hasLost = before.permissions.some((permission) => !workspace.permissions.includes(permission));
     if (!hasLost && before.role === workspace.role) return;
+    dropNoticesWithData();
     drop(queryClient);
     readAgain?.(queryClient);
   }, [drop, queryClient, readAgain, workspace]);

@@ -1,12 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
-import { act, screen, waitFor } from "@testing-library/react";
+import { QueryClientProvider, useQuery, type QueryClient } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { FormSheet, SheetPage } from "@/components/shared/form-sheet";
+import { useAccessWatch } from "@/components/shared/use-access-watch";
 import { useErasedRecord } from "@/components/shared/use-refused-record";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { ApiError } from "@/lib/api/client";
+import { currentUserKey } from "@/lib/session";
 import type { ControlStart, MonthDetail, RecordKind } from "../schemas/month";
 import { MonthAmountsForm, MonthRecordForm, RentalControlForm } from "./month-forms";
 import { january, paid } from "./month-test-support";
@@ -26,7 +28,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const show = (form: React.ReactNode) =>
+const show = (form: React.ReactNode, permissions?: string[]) =>
   renderSignedIn(
     <>
       <FormSheet title="Mês" open onOpenChange={() => {}}>
@@ -34,9 +36,20 @@ const show = (form: React.ReactNode) =>
       </FormSheet>
       <Toaster />
     </>,
+    permissions,
   );
-const record = (kind: RecordKind, month: MonthDetail) =>
-  show(<MonthRecordForm {...shared} start={month} kind={kind} code="IM-0042" readAgain={readAgain} save={save} />);
+const record = (kind: RecordKind, month: MonthDetail, permissions?: string[]) =>
+  show(<MonthRecordForm {...shared} start={month} kind={kind} code="IM-0042" readAgain={readAgain} save={save} />, permissions);
+const area = { isOfArea: () => false, drop: () => {} };
+function Watch() {
+  useAccessWatch(area);
+  return null;
+}
+const loseAccess = (client: QueryClient) =>
+  void client.setQueryData<{ workspace: object }>(
+    currentUserKey,
+    (user) => user && { ...user, workspace: { ...user.workspace, permissions: [] } },
+  );
 const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
 const amount = () => screen.getByLabelText("Valor");
 // The first field of its sheet has the focus from the start: a click in it only moves the caret.
@@ -199,6 +212,66 @@ describe("recording", () => {
     expect(screen.queryByText(/Financeiro|Comissões/)).not.toBeInTheDocument();
     await userEvent.selectOptions(reason, "Comissão da locação");
     expect(amount()).toHaveAccessibleDescription(expect.stringContaining(deal));
+  });
+
+  describe("the fee that nothing takes to Financeiro", () => {
+    const finances = ["finance:access"];
+    const direct = paid({ way: "direct", feeToReceive: 25_000, brokerage: { missing: 250_000, fits: 0 } });
+    const ofFee = "Ela não vai sozinha para o Financeiro. Se não veio pelo extrato, lance lá.";
+    const ofTransfer = "A taxa do mês, R$ 250,00, ficou com você e não vai sozinha para o Financeiro: lance lá à mão.";
+
+    it.each([
+      { kind: "fee" as const, month: direct, submit: "Salvar taxa", notice: "Taxa registrada.", text: ofFee },
+      { kind: "transfer" as const, month: paid(), submit: "Salvar repasse", notice: "Repasse registrado.", text: ofTransfer },
+    ])("is said after the $kind, until the notice is closed", async ({ kind, month, submit, notice, text }) => {
+      record(kind, month, finances);
+      await press(submit);
+      expect((await screen.findByText(notice)).closest("[data-sonner-toast]")).toHaveTextContent(text);
+      // The sheet of this test never closes, and jsdom has no style that gives the pointer back to the notice.
+      fireEvent.click(within(screen.getByText(text).closest("li")!).getByRole("button", { name: "Fechar" }));
+      await waitFor(() => expect(screen.queryByText(text)).not.toBeInTheDocument());
+    });
+
+    it.each([
+      { why: "the person has no Financeiro", month: paid(), permissions: [] },
+      { why: "there is more to transfer", month: paid(), permissions: finances, typed: "1.000" },
+      { why: "the tenant still owes a part", month: january({ received: 150_000, missing: 100_000, earnedFee: 15_000, toTransfer: 135_000 }), permissions: finances },
+      { why: "the amount of the month is still to be chosen", month: paid({ isToCheck: true }), permissions: finances },
+      { why: "there is no fee", month: paid({ earnedFee: 0, toTransfer: 250_000 }), permissions: finances },
+    ])("is not said after a transfer when $why", async ({ month, permissions, typed }) => {
+      record("transfer", month, permissions);
+      if (typed) {
+        await userEvent.click(amount());
+        await userEvent.keyboard(typed);
+      }
+      await press("Salvar repasse");
+      expect(await screen.findByText("Repasse registrado.")).toBeInTheDocument();
+      expect(screen.queryByText(/Financeiro/)).not.toBeInTheDocument();
+    });
+
+    it("leaves with the access, and is not said when it was lost while the month was sent", async () => {
+      const { client, unmount } = record("transfer", paid(), finances);
+      render(<Watch />, { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+      await press("Salvar repasse");
+      expect(await screen.findByText(ofTransfer)).toBeInTheDocument();
+      act(() => loseAccess(client));
+      await waitFor(() => expect(screen.queryByText(ofTransfer)).not.toBeInTheDocument());
+      unmount();
+
+      const again = record("transfer", paid(), finances);
+      save.mockImplementationOnce(async () => loseAccess(again.client));
+      await press("Salvar repasse");
+      expect(await screen.findByText("Repasse registrado.")).toBeInTheDocument();
+      expect(screen.queryByText(ofTransfer)).not.toBeInTheDocument();
+    });
+
+    it("is not said of the brokerage, which may already be in Comissões", async () => {
+      record("fee", direct, finances);
+      await userEvent.click(screen.getByRole("radio", { name: "Comissão da locação" }));
+      await press("Salvar taxa");
+      expect(await screen.findByText("Taxa registrada.")).toBeInTheDocument();
+      expect(screen.queryByText(/não vai sozinha/)).not.toBeInTheDocument();
+    });
   });
 
   it("starts with the brokerage when it is all that is missing", () => {

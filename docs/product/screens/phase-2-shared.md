@@ -55,7 +55,7 @@ Items the person cannot open are not rendered: Clientes and Negócios need `cust
 | `InternationalPhoneField` | `native-select` "País" (Brasil +55 first and default, then alphabetical) + number. Brasil formats as `PhoneField`; other countries take digits only. A pasted number starting with "+" picks its country. Labels: "País" and "WhatsApp" |
 | `ContactSearch` | Search input, label "Buscar cliente", with results in a list of buttons **below** it, not an ARIA combobox. Starts at 2 characters, waits 300 ms, at most 5 results. Each: name, WhatsApp, main profile. Polite message: "3 clientes encontrados." / "Nenhum cliente encontrado." "Cadastrar novo cliente", where the form can create one, is always below the field: before typing, with no result, when the search fails and when the text is refused as a CPF. What was typed goes along: a name to "Nome", a mobile number to "WhatsApp"; a CPF, CNPJ or e-mail goes nowhere |
 | `PossibleMatches` | See below |
-| `LabelBadge` | Name on the label's color. Always with the name, never a colored bar alone. Up to 40 characters, cut with an ellipsis |
+| `LabelBadge` | Name on the label's color. Always with the name, never a colored bar alone. Up to 40 characters, cut with an ellipsis; with large text it wraps, and is whole |
 | `LabelPicker` | List of checkboxes with `LabelBadge`, a search input from 8 labels on, and the link "Gerenciar etiquetas" → `/configuracoes/funil#etiquetas`. Empty: "Nenhuma etiqueta criada." with the same link |
 | `MemberPicker` | List of checkboxes (several) or radios (one) with member names, the person first as "{nome} (você)" |
 | `DocumentUpload` | See "Documents" in `phase-2-contacts.md` |

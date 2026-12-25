@@ -4,18 +4,18 @@ Uses `access-shared.md`. Criteria 6, 14, 15, 18, 25, 32, 37.
 
 ## Password step (`/entrar`)
 
-- `h1`: "Entrar"
+- `h1`: "Entrar". Below it: "Imobflix: clientes, negócios e finanças do corretor de imóveis." †
 - "E-mail": `type="email"`, `autocomplete="username"`.
 - "Senha": `PasswordField`, `autocomplete="current-password"`, no password rules.
 - Link after the password: "Esqueci minha senha" → `/recuperar-senha`.
 - Button: "Entrar" / "Entrando…"
-- Below: "Ainda não tem cadastro? **Fazer cadastro**".
+- Below: "Ainda não tem cadastro? **Fazer cadastro**". Then, when there is a support e-mail, "Dúvidas? Escreva para {suporte}." †
 
 ### States
 
 - **Notice above the form** when arriving from another flow: session ended (shared copy); password reset: "Senha alterada. Entre com a nova senha."
 - **401:** form alert "E-mail ou senha incorretos." The same text for a wrong password, an unknown e-mail and an e-mail not yet confirmed. The password is cleared and focus goes to it.
-- **Help for whoever stopped halfway**, shown under the alert on every 401: "Não terminou o cadastro? Faça o cadastro de novo com o mesmo e-mail." With the sign-up closed and no invitation open in this browser: "Não terminou o cadastro? Ele está fechado no momento: peça um convite a quem já usa o sistema." † Whether it is closed is asked with the first attempt, whatever its answer, and if that is not known the first text stays. It reveals nothing about any e-mail, because it always appears and is the same for all of them.
+- **Help for whoever stopped halfway**, shown under the alert on every 401: "Não terminou o cadastro? Faça o cadastro de novo com o mesmo e-mail." With the sign-up closed and no invitation open in this browser: "Não terminou o cadastro? Abra de novo o link do convite, neste navegador. Se ele não vale mais, peça outro a quem convidou você." † The invitation may still hold, and only not have been opened in this browser. Whether it is closed is asked with the first attempt, whatever its answer, and if that is not known the first text stays. It reveals nothing about any e-mail, because it always appears and is the same for all of them.
 - **429:** shared copy, the same for any e-mail.
 - **Success, by priority:** phone still to confirm → `/cadastro/verificacao`; two-step on → `/entrar/verificacao`; no workspace → `/criar-conta`, or `/convite` if the person came from it; otherwise the page they wanted, or `/`.
 - The return address (`?voltar=`) accepts only an internal path; anything else goes to `/`.
@@ -34,7 +34,7 @@ Uses `access-shared.md`. Criteria 6, 14, 15, 18, 25, 32, 37.
 - Text: "Digite um dos códigos que você guardou ao ativar a verificação. Cada um funciona uma vez."
 - Text input, label "Código de recuperação", `autocomplete="off"`, `autocapitalize="none"`, `spellcheck="false"`. Case, spaces and hyphens are ignored.
 - Button-link: "Usar o aplicativo autenticador".
-- Help: "Perdeu o celular e os códigos? Fale com o suporte."
+- Help: "Perdeu o celular e os códigos? Escreva para {suporte}." †
 
 ### States
 

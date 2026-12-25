@@ -296,6 +296,7 @@ impl AuthContext {
             limits: self.config.limits.clone(),
             budget: self.config.phone_code_budget.clone(),
             web_url: self.config.web_url.clone(),
+            support_email: self.config.support_email.clone(),
         }
     }
 

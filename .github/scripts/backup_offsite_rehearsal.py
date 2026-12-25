@@ -303,7 +303,7 @@ def rehearse_the_storage_away(password):
     with open(EMAILS, encoding="utf-8") as file:
         sent = file.read()
     expect(sent.count("https://api.resend.com/emails"), 1, "one e-mail goes out")
-    expect_that('"to":"operation@example.com"' in sent and '"subject":"Imobflix: o backup falhou"' in sent,
+    expect_that('"to":"operation@example.com"' in sent and '"subject":"O backup falhou"' in sent,
                 "to the operation, saying that it failed")
     expect([name for name in os.listdir(BACKUPS) if name.startswith("copy.")], [], "no open copy stays on the server")
 

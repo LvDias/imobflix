@@ -336,6 +336,7 @@ impl InvitationFixture {
             emails_per_workspace: AuthLimits::default().invitation_emails_per_workspace,
             emails_per_user: AuthLimits::default().invitation_emails_per_user,
             web_url: WEB_URL.into(),
+            support_email: Some(Email::parse("suporte@example.com").unwrap()),
         }
     }
 
@@ -350,6 +351,7 @@ impl InvitationFixture {
             emails_per_workspace: AuthLimits::default().invitation_emails_per_workspace,
             emails_per_user: AuthLimits::default().invitation_emails_per_user,
             web_url: WEB_URL.into(),
+            support_email: Some(Email::parse("suporte@example.com").unwrap()),
         }
     }
 

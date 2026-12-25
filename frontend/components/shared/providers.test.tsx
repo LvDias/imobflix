@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { confirmPerson } from "@/lib/api/send";
+import { dropNoticesWithData } from "./lasting-notice";
 import { Providers } from "./providers";
 
 vi.mock("nuqs/adapters/next/app", () => ({ NuqsAdapter: ({ children }: React.PropsWithChildren) => children }));
@@ -40,6 +41,25 @@ it("keeps a warning until the person closes it", async () => {
   act(() => screen.getByRole("button", { name: "Fechar" }).click());
   await wait(1_000);
   expect(screen.queryByText("Último código.")).not.toBeInTheDocument();
+});
+
+it.each([
+  { what: "a plain notice", notice: "Negócio liberado. Caio Teste foi entregue ao corretor.", stays: false },
+  {
+    what: "one with a link",
+    notice: { text: "Negócio fechado. Caio Teste foi entregue ao corretor.", link: { label: "Ver imóvel", href: "/imoveis/casa" } },
+    stays: false,
+  },
+  { what: "a warning", notice: { warning: "O que você digitou não foi salvo." }, stays: true },
+])("with a change of access, $what that came with the document stays: $stays", async ({ notice, stays }) => {
+  await arriveWith(notice);
+  const text = /foi entregue|não foi salvo/;
+  expect(screen.getByText(text)).toBeInTheDocument();
+  act(() => dropNoticesWithData());
+  // The library marks it in the next frame, and only then lets it go.
+  await wait(100);
+  await wait(1_000);
+  expect(screen.queryAllByText(text)).toHaveLength(stays ? 1 : 0);
 });
 
 it("shows no notice on a page that stopped because the account changed", async () => {

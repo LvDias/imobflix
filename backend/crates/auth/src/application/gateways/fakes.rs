@@ -108,6 +108,7 @@ mod tests {
         let phone = Phone::parse("62900000000").unwrap();
         let message = EmailMessage {
             id: Uuid::now_v7(),
+            takes_replies: false,
             to: "ana@example.com".into(),
             subject: "Seu código".into(),
             text: "123456".into(),

@@ -28,7 +28,7 @@ export function DealDetails({ deal, stage }: { deal: Deal; stage: Stage | undefi
         {stage && (
           <Badge variant="outline" className="max-w-full shrink">
             <span className="sr-only">Etapa: </span>
-            <span className="truncate">{stage.name}</span>
+            <span className="truncate large-text:whitespace-normal">{stage.name}</span>
           </Badge>
         )}
         {is_late && (

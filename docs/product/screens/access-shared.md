@@ -27,6 +27,13 @@ Used by every route outside the app shell: `/cadastro`, `/cadastro/verificacao`,
 - **≥ md:** same column, `max-w-md`, inside a `Card` (`p-6`), centered horizontally, 64 px from the top.
 - One `h1` per screen. `<title>`: "{h1} · {brand}". Landmarks: `<header>`, `<main>`. No nav and no skip link, since only the brand comes before the content.
 
+## Outside the site
+
+- **A link pasted in a chat** shows, for every page, the title "Imobflix", "Clientes, negócios e finanças do corretor de imóveis em um só lugar." † and `opengraph-image.png`. It is the same for all, so that a link does not tell which page the person was in. The robots of the chats run no script and have no session: it has to be in the first HTML.
+- **Icon:** a gold "i" on black, provisional. The icon of the tab, of the home screen and the picture of the link come from `frontend/scripts/brand-images.mjs`.
+- **Home screen:** the manifest asks for `display: browser`, so the icon opens the site in the browser. As an app of its own it would have no way back in the iPhone, and nobody tested it.
+- **Search engines:** every page answers `X-Robots-Tag: noindex`. It leaves when the sign-up is open, the final Terms are published and there is a page that presents the system; even then, only for that page, the Terms and the Privacy. It is not a protection: who has the address still gets in.
+
 ## Form behavior
 
 - Label always visible above the field. Placeholders never replace a label. Optional fields carry "(opcional)" in the label; required ones have no mark.
@@ -50,7 +57,7 @@ Used by every route outside the app shell: `/cadastro`, `/cadastro/verificacao`,
 | 403 on an action | "Você não tem permissão para fazer isso." |
 | 409 stale version | "Estes dados foram alterados em outro lugar. Recarregue para ver a versão atual." + button "Recarregar" |
 | Required field empty | "Preencha este campo." |
-| Session ended | on `/entrar`: "Sua sessão terminou. Entre de novo." |
+| Session ended | on `/entrar`: "Sua sessão terminou. Entre de novo." With something typed on the page that closed, also the lasting notice "O que você digitou não foi salvo." †; of a sending without an answer, that it may have been saved. Signing out in another tab says neither: the person did it |
 
 A 429 shows in the form alert. The main button stays enabled (the server decides), and the values stay.
 
@@ -58,7 +65,7 @@ A 429 shows in the form alert. The main button stays enabled (the server decides
 
 ## Support contact
 
-Where a text says "Fale com o suporte", the word "suporte" is a `mailto:` link to the support e-mail read from configuration, in one place, never written in a screen. While the value is empty, the sentence shows as plain text, with no broken link.
+Where a text says "Fale com o suporte", the word "suporte" is a `mailto:` link to the support e-mail read from configuration, in one place, never written in a screen. While the value is empty, the sentence shows as plain text, with no broken link. For who is signed out the address itself is in sight, "Escreva para {suporte}." †, because a `mailto:` may open nothing; with no e-mail configured, the text is the one above.
 
 ## New components
 

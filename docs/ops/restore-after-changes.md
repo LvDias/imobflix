@@ -14,6 +14,8 @@ For Luan, with help. Use it when a deploy has to be undone and people changed th
 docker stop <caddy> <api>
 ```
 
+**If the backup service is on, stop it now too:** item 2 of "With a copy of the backup service", in `backup.md`. It would hold step 5, or copy half a database.
+
 Keep it closed until step 7. The API applies the requests to erase a person every hour: started before step 6, it would erase a customer whose request was contested or cancelled after the backup. A check made with the site open is only true for the moment it ran.
 
 ## 2. Is a restore needed?
@@ -39,7 +41,7 @@ It holds personal data: encrypt it, keep it off the repository and write down th
 
 ## 5. Restore next to the current one
 
-Only the database. **Do not restore the files**: that would bring back the files of erased customers. Only the ones that step 6 lists go back, one by one, so keep the `rustfs.tar` that came with the same copy.
+Only the database. **Do not restore the files**: that would bring back the files of erased customers. Only the ones that step 6 lists go back, one by one, so keep the `rustfs.tar`, or the `files.tar`, that came with the same copy.
 
 The backup must come from a version that already has `auth.person_events` and `auth.rule_acceptances`. With an older one, step 6 fails and applies nothing.
 
@@ -49,6 +51,12 @@ Get the copy made before the deploy, by its ID in `./backup.sh snapshots`, and l
 cd /opt/imobflix-backup
 ./backup.sh restore <id> --target /work/restored
 cp restored/imobflix.dump <folder of step 4>/old.dump
+```
+
+With a copy of the backup service, get it with item 3 of "With a copy of the backup service", in `backup.md`, and then, in the folder of step 4:
+
+```
+cp /opt/imobflix-backup/restored/imobflix.dump old.dump
 ```
 
 Go back to the folder of step 4 and check, in `Archive created at`, that it is the day you want and not today's copy:
@@ -293,7 +301,7 @@ To go on, always with the site closed:
 
    Only after `SAVED`: an account created after the backup is lost, and nothing cleans its files. Erase its folders by hand, as in item 6 of "Restore", in `backup.md`.
 2. If the chat with Claude is on, keep it off first: "The chat with Claude after a restore", in `backup.md`. Its key only goes back after the Anthropic Console was read. Leave `DEPARTURE_WAIT_TERM_ENABLED` off until whoever left an agency and lost their individual account in this restore has created it again. Leave `DEPARTURE_PACKAGES_ENABLED` and `DEPARTURE_ORIGINALS_TERM_ENABLED` off until every file that step 6 listed is back. Then, in EasyPanel, choose as the Git ref the commit that was on the air before the deploy (`next-deploy.md` has you write it down), **never one from before `343ee25b`**, and press **Deploy**. It starts the site. **If `SIGN_UP_OPEN=false` closed the sign-ups, a version that does not know the variable, such as `07fa991c`, opens them again,** and nothing closes them until a newer version is on the air.
-3. Do the checks of `deploy.md`, section 4.
+3. Do the checks of `deploy.md`, section 4. If the backup service was stopped, turn it on again after them: item 5 of "With a copy of the backup service", in `backup.md`.
 4. Work through the list, and tell the people affected what was lost.
 5. On the day written down, and never before the site was checked, Luan deletes by hand the folder of step 4, with every dump and `files-<date>.tar` in it, the open copy (`rm -r /opt/imobflix-backup/restored`), which also has the files, and every database put aside. List the databases: the site uses `imobflix`, which stays. For each of the others (`imobflix_before`, `imobflix_failed_…`, `imobflix_broken`), `docker exec <postgres> psql -U imobflix -d postgres -c 'DROP DATABASE <name>'`.
 
@@ -370,7 +378,7 @@ SELECT DISTINCT u.email, r.answer_until AS until FROM customers.departure_reques
 SQL
 ```
 
-> Voltamos o sistema para uma cópia. Se você já respondeu a um pedido, responda de novo até {data}; sem resposta, os dados são apagados.
+> Voltamos o sistema para uma cópia. Se você já respondeu a um pedido, responda de novo até {data}; sem resposta, os dados são apagados quando nada mais obrigar a guardá-los.
 
 **What a person who left recorded for a customer after the backup is lost, and a yes about a held customer no longer erases:** ask the agency to answer again, and the person who left to record it again. The command lists what the agency had agreed to erase and is still stored; one kept by a closed deal, and one the agency agreed to and cancelled later, are on it too. Before a version with `customers.broker_requests`, skip it.
 
@@ -510,7 +518,7 @@ Each line has the id of a file, its kind and its two states, as above. `outside 
 docker exec <api> /usr/local/bin/app lost-property-files undo <decision_id>
 ```
 
-**The e-mail `dados de quem saiu com o corretor não foram apagados` also goes out when erasing fails,** with no file missing. The log then says `the copy of the agency was kept:` and what was not erased: `the property`, `the customer`, `the files of who left`, or `the run ended before its end`, with the error. What failed is still in the agency: it is an error of the system to fix, and there is nothing to decide with these commands.
+**The e-mail `Não apagado: dados de quem saiu` also goes out when erasing fails,** with no file missing. The log then says `the copy of the agency was kept:` and what was not erased: `the property`, `the customer`, `the files of who left`, or `the run ended before its end`, with the error. What failed is still in the agency: it is an error of the system to fix, and there is nothing to decide with these commands.
 
 **Do not leave it for later.** After three customers in a row that fail, the routine leaves the other customers for the next hour, and the same goes for the properties. It always starts from the same ones, so three that always fail at the start of the queue stop the term of **everybody after them** until somebody solves it: the data of who left stays in the agency after the 30 days. The e-mail comes every day while it lasts.
 

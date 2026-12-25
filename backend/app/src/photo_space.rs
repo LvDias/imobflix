@@ -38,7 +38,7 @@ impl SpaceAlert for OperatorAlert {
                 total_bytes,
             } => (
                 "app.photo_space_alerts",
-                "Imobflix: o espaço das fotos e imagens está acabando",
+                "Espaço das fotos e imagens acabando",
                 format!(
                     "As fotos de imóveis e as imagens de empreendimentos e plantas ocupam {} GB dos {} GB \
                      reservados para elas.\n\n\
@@ -50,7 +50,7 @@ impl SpaceAlert for OperatorAlert {
             ),
             SpaceWarning::Disk(disk) => (
                 "app.disk_space_alerts",
-                "Imobflix: o disco do servidor está enchendo",
+                "Disco do servidor enchendo",
                 format!(
                     "O disco do servidor tem {} GB livres de {} GB.\n\n\
                      Com menos de 20% livres, ninguém envia arquivo. O arquivo de um pedido de \
@@ -69,7 +69,7 @@ impl SpaceAlert for OperatorAlert {
 impl OperatorAlert {
     /// Never which file or whose.
     pub async fn files_not_erased(&self) -> Result<(), UseCaseError> {
-        let subject = "Imobflix: arquivos que deviam sair não foram apagados";
+        let subject = "Não apagados: arquivos que deviam sair";
         let text = "A limpeza não conseguiu apagar arquivos que já saíram do sistema, ou nem conseguiu ver o que há \
              na pasta. Ela tentou duas vezes, em horas diferentes.\n\n\
              Enquanto isso, o sistema diz que esses dados foram apagados, mas o arquivo continua no servidor.\n\n\
@@ -81,7 +81,7 @@ impl OperatorAlert {
 
     /// Only the name: what a routine was doing may be about a customer.
     pub async fn routine_stopped(&self, name: &str) -> Result<(), UseCaseError> {
-        let subject = "Imobflix: uma rotina do sistema parou";
+        let subject = "Uma rotina do sistema parou";
         let text = format!(
             "A rotina \"{name}\" parou por um defeito do sistema. Ela recomeça sozinha, e espera mais \
              a cada vez que para, até uma hora.\n\n\
@@ -114,6 +114,7 @@ impl OperatorAlert {
         };
         let message = EmailMessage {
             id: Uuid::now_v7(),
+            takes_replies: false,
             to: to.address().to_string(),
             subject: subject.into(),
             text,

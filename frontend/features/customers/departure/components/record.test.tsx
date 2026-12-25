@@ -597,7 +597,7 @@ it("counts the requests of customers in Suas saídas, and says the nearest last 
   renderSignedIn(<MyDeparturesPage />, []);
   expect(await screen.findByText("3 coisas esperando você")).toBeInTheDocument();
   expect(
-    screen.getByText("Há pedido de cliente para responder até o fim do dia 02/01/2027. Sem resposta, os dados são apagados."),
+    screen.getByText("Há pedido de cliente para responder até o fim do dia 02/01/2027. Sem resposta, os dados são apagados quando nada mais obrigar a guardá-los."),
   ).toBeInTheDocument();
 });
 

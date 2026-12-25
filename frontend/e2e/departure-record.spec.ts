@@ -194,7 +194,7 @@ for (const width of [320, 360, 1280]) {
         await page.goto(`/configuracoes/seguranca/saidas/${id}`);
         await expect(
           page.getByText(
-            "A entrega está parada no momento. Se um cliente pedir para apagar os dados dele, o prazo para você responder continua valendo: sem resposta, os dados desse cliente são apagados.",
+            "A entrega está parada no momento. Se um cliente pedir para apagar os dados dele, o prazo para você responder continua valendo: sem resposta, os dados desse cliente são apagados quando nada mais obrigar a guardá-los.",
           ),
         ).toBeVisible();
         await expect(page.getByText("Chegaram 4 de 12 clientes. Você pode sair desta página.")).toBeVisible();

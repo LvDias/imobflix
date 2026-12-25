@@ -1,6 +1,8 @@
+import { globSync } from "node:fs";
+import { unstable_doesMiddlewareMatch as doesMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { afterEach, expect, it, vi } from "vitest";
-import { proxy } from "./proxy";
+import { config, proxy } from "./proxy";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -35,4 +37,16 @@ it.each([
 ])("with the site at %s, upgrade-insecure-requests is %s", (url, upgrades) => {
   vi.stubEnv("WEB_URL", url);
   expect(policy().value.includes("upgrade-insecure-requests")).toBe(upgrades);
+});
+
+it("keeps every page out of the search engines", () => {
+  const pages = globSync("app/**/page.tsx").map(
+    (file) => file.replace(/^app|\/page\.tsx$|\/\([^)]+\)/g, "").replace(/\[+[^\]]+\]+/g, "1") || "/",
+  );
+  expect(pages).toEqual(expect.arrayContaining(["/", "/entrar", "/cadastro", "/termos", "/clientes/1"]));
+  for (const path of pages) {
+    expect(doesMatch({ config, nextConfig: {}, url: path }), path).toBe(true);
+    const answer = proxy(new NextRequest(`https://app.example.com${path}`));
+    expect(answer.headers.get("X-Robots-Tag"), path).toBe("noindex");
+  }
 });

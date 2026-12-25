@@ -189,6 +189,21 @@ it.each(["read", "write"] as const)(
   },
 );
 
+it("says that what was typed was not saved when the session ended elsewhere", async () => {
+  window.history.replaceState(null, "", "/clientes");
+  server.use(http.post("*/api/sessions/refresh", () => new HttpResponse(null, { status: 401 })));
+  const { api } = await openPage();
+  await screen.findByText("Ana Exemplo");
+  await userEvent.type(field()!, "texto digitado");
+  current = null;
+  await api.DELETE("/api/sessions").catch(() => {});
+  await waitFor(() =>
+    expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/entrar?aviso=sessao-encerrada&voltar=%2Fclientes", {
+      warning: "O que você digitou não foi salvo.",
+    }),
+  );
+});
+
 it.each([true, false])(
   "without an active account, another tab that opens one drops what was typed and sends nothing (heard: %s)",
   async (heard) => {

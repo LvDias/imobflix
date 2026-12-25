@@ -358,12 +358,15 @@ async fn the_broker_hears_at_once_and_a_second_request_on_that_day_sends_nothing
     assert!(send(1).await.is_empty(), "waits before trying again");
     let sent = send(6).await;
     assert_eq!(sent.len(), 1);
-    assert_eq!(
-        (sent[0].to.as_str(), sent[0].subject.as_str()),
-        (bia.email, "Pedido para apagar dados de um cliente")
-    );
+    assert_eq!(sent[0].to, bia.email);
     let link = format!("https://imobflix.example/clientes/apagamentos?conta={workspace_id}");
     assert!(sent[0].text.contains(&link), "{}", sent[0].text);
+    assert!(sent[0].text.contains("nunca pede sua senha"));
+    assert!(
+        sent[0].text.contains("não vale como contestação"),
+        "{}",
+        sent[0].text
+    );
     let until: String = sqlx::query_scalar(
         "SELECT to_char(contest_until, 'DD/MM/YYYY') FROM customers.erasure_requests",
     )
@@ -371,6 +374,8 @@ async fn the_broker_hears_at_once_and_a_second_request_on_that_day_sends_nothing
     .await
     .unwrap();
     assert!(sent[0].text.contains(&format!("até o fim do dia {until}.")));
+    let subject = format!("Conteste até {}: dados de um cliente", &until[..5]);
+    assert_eq!(sent[0].subject, subject);
     assert!(!sent[0].text.contains("Reservado"), "{}", sent[0].text);
     let waiting: i64 =
         sqlx::query_scalar("SELECT count(*) FROM customers.owner_notices WHERE emailed_on IS NULL")

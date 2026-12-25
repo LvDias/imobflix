@@ -68,7 +68,7 @@ export function MyDeparturePage({ id }: { id: string }) {
           <p className="text-sm">
             A entrega está parada no momento.
             {hasTerm(departure) &&
-              " Se um cliente pedir para apagar os dados dele, o prazo para você responder continua valendo: sem resposta, os dados desse cliente são apagados."}
+              " Se um cliente pedir para apagar os dados dele, o prazo para você responder continua valendo: sem resposta, os dados desse cliente são apagados quando nada mais obrigar a guardá-los."}
           </p>
         )}
       {departure && <CustomerRequests departureId={id} hasProperties={Boolean(data?.properties.length)} />}

@@ -18,9 +18,9 @@ pub struct EmailWaitingMailer {
     pub alert_email: Option<String>,
 }
 
+const NEVER_ASKS: &str = "\nO Imobflix nunca pede sua senha ou código por e-mail.\n";
 /// With the kind: without it, who has another account goes to Início.
 const NEW_ACCOUNT: &str = "/criar-conta?tipo=individual";
-const SUBJECT: &str = "Clientes esperam por você no Imobflix";
 
 const MOST_PROPERTIES: usize = 20;
 
@@ -74,15 +74,16 @@ impl WaitingMailer for EmailWaitingMailer {
         let to = self.address_of(user_id).await?;
         let text = format!(
             "Você saiu de uma imobiliária, e {} por você no Imobflix.\n\n\
-             {}Para receber, crie a sua conta individual. É grátis:\n{}{NEW_ACCOUNT}\n",
+             {}Para receber, crie a sua conta individual. É grátis:\n{}{NEW_ACCOUNT}\n{NEVER_ASKS}",
             who_waits(customers),
             properties_too(has_properties),
             self.web_url
         );
         let message = EmailMessage {
             id: id_of(&format!("{id} {to} {text}")),
+            takes_replies: true,
             to,
-            subject: SUBJECT.into(),
+            subject: "Sua saída da imobiliária: falta um passo".into(),
             text,
         };
         self.email_gateway.send(&message).await
@@ -90,9 +91,24 @@ impl WaitingMailer for EmailWaitingMailer {
 
     async fn tell_of_request(&self, email: &RequestEmail) -> Result<(), UseCaseError> {
         let agency = email.agency_name.as_deref().unwrap_or("uma imobiliária");
-        let answer = match email.answer_until {
-            Some(day) => format!("Responda até o fim do dia {} em", written(day)),
-            None => "Veja em".into(),
+        // A closed deal or a rental may still keep the data after that day.
+        let (subject, answer) = match email.answer_until {
+            Some(day) => (
+                format!(
+                    "Responda até {:02}/{:02}: pedido de um cliente",
+                    day.day(),
+                    u8::from(day.month())
+                ),
+                format!(
+                    "Responda até o fim do dia {}. Sem resposta até lá, os dados do pedido são apagados \
+                     quando nada mais obrigar a guardá-los, e não dá para desfazer.\n\nResponda em",
+                    written(day)
+                ),
+            ),
+            None => (
+                "Pedido de um cliente que você trouxe".into(),
+                "Veja em".into(),
+            ),
         };
         let again = if email.contested_before {
             "\nA contestação que você fez antes de sair não vale para a sua cópia. Responda de novo.\n"
@@ -101,11 +117,13 @@ impl WaitingMailer for EmailWaitingMailer {
         };
         let message = EmailMessage {
             id: email.id,
+            takes_replies: true,
             to: self.address_of(email.user_id).await?,
-            subject: "Um cliente pediu para corrigir ou apagar dados".into(),
+            subject,
             text: format!(
                 "Na sua saída de {agency}, há um pedido de um cliente. {answer}:\n\
-                 {}/configuracoes/seguranca/saidas/{}\n{again}",
+                 {}/configuracoes/seguranca/saidas/{}\n\n\
+                 Responder a este e-mail não vale como resposta ao pedido. Responda só pelo link.\n{again}{NEVER_ASKS}",
                 self.web_url, email.departure_id
             ),
         };
@@ -121,14 +139,15 @@ impl WaitingMailer for EmailWaitingMailer {
                  CPF ou CNPJ, RG, endereço, data de nascimento, estado civil, profissão e arquivos \
                  ficam guardados até o fim do dia {day}. Depois são apagados, e não dá para desfazer. \
                  Nome, contato, negócios e histórico continuam guardados.\n\n\
-                 {}Para receber tudo, crie a sua conta individual até essa data. É grátis:\n{}{NEW_ACCOUNT}\n",
+                 {}Para receber tudo, crie a sua conta individual até essa data. É grátis:\n{}{NEW_ACCOUNT}\n{NEVER_ASKS}",
             properties_too(email.has_properties),
             self.web_url
         );
         let message = EmailMessage {
             id: id_of(&format!("{} {to} {text}", email.id)),
+            takes_replies: true,
             to,
-            subject: SUBJECT.into(),
+            subject: format!("Sua saída: receba tudo até {day}"),
             text,
         };
         self.email_gateway.send(&message).await
@@ -140,8 +159,9 @@ impl WaitingMailer for EmailWaitingMailer {
         })?;
         let message = EmailMessage {
             id: Uuid::now_v7(),
+            takes_replies: false,
             to,
-            subject: "Imobflix: aviso sobre clientes que esperam não foi enviado".into(),
+            subject: "Não enviado: aviso de clientes à espera".into(),
             text: format!(
                 "O aviso de que há clientes esperando não saiu hoje. Pessoas sem aviso: {people}.\n\n\
                  Os documentos desses clientes têm prazo e são apagados mesmo sem o aviso, no máximo \
@@ -161,8 +181,9 @@ impl WaitingMailer for EmailWaitingMailer {
         id[12..].copy_from_slice(&day.to_julian_day().to_be_bytes());
         let message = EmailMessage {
             id: Uuid::from_bytes(id),
+            takes_replies: false,
             to,
-            subject: "Imobflix: aviso de pedido de cliente não foi enviado".into(),
+            subject: "Não enviado: aviso de pedido de cliente".into(),
             text: "Há pedidos de clientes para corrigir ou apagar dados, e o corretor que saiu da \
                    imobiliária está sem aviso há 3 dias ou mais.\n\n\
                    Um pedido para apagar vale mesmo sem o aviso, depois do 15º dia. Procure \
@@ -180,8 +201,9 @@ impl WaitingMailer for EmailWaitingMailer {
         id[12..].copy_from_slice(&day.to_julian_day().to_be_bytes());
         let message = EmailMessage {
             id: Uuid::from_bytes(id),
+            takes_replies: false,
             to,
-            subject: "Imobflix: dados de quem saiu com o corretor não foram apagados".into(),
+            subject: "Não apagado: dados de quem saiu".into(),
             text: "O prazo acabou, mas dados de um cliente ou de um imóvel que saiu com o corretor não foram \
                    apagados da imobiliária. Falta um arquivo da cópia, um arquivo não pôde ser lido ou houve um erro.\n\n\
                    O que falhou continua na imobiliária. O sistema tenta de novo sozinho, mas não deixe para depois: \
@@ -237,12 +259,13 @@ impl WaitingMailer for EmailWaitingMailer {
         }
         text += "Nada foi apagado na imobiliária, e o corretor não recebe o que falta enquanto isso não for resolvido.\n";
         let subject = if shown.iter().any(|one| one.by == StuckBy::File) {
-            "Imobflix: falta arquivo de imóvel que saiu com o corretor"
+            "Falta arquivo de imóvel que saiu"
         } else {
-            "Imobflix: imóvel que saiu com o corretor parou por um erro do sistema"
+            "Erro do sistema: imóvel que saiu parou"
         };
         let message = EmailMessage {
             id: id_of(&format!("departed-prp {day} {subject} {text}")),
+            takes_replies: false,
             to,
             subject: subject.into(),
             text,
@@ -264,8 +287,9 @@ impl WaitingMailer for EmailWaitingMailer {
         };
         let message = EmailMessage {
             id: email.loss_ids.first().copied().unwrap_or_else(Uuid::now_v7),
+            takes_replies: false,
             to,
-            subject: "Imobflix: decisão de seguir sem arquivo de quem saiu".into(),
+            subject: "Decisão: seguir sem arquivo de quem saiu".into(),
             text: format!(
                 "Alguém da operação decidiu seguir sem arquivos de {what} com o corretor.\n\n\
                  Saída: {}\n{label}: {id}\nDecisões: {}\n\n\

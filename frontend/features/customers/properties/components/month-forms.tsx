@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { businessDate } from "@/components/shared/business-date";
@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ApiError } from "@/lib/api/client";
+import { currentUserKey, type useCurrentUser } from "@/lib/session";
 import type { ControlChoices, ControlStart, MonthAmounts, MonthDetail, RecordKind } from "../schemas/month";
 import {
   amountsSchema,
@@ -200,6 +201,17 @@ function onlyLandlord(month: MonthDetail) {
   return first && others.length === 0 ? first.id : "";
 }
 
+// Nothing of the month goes to Financeiro by itself. Of a transfer, only of the last one, or the fee would be counted at each.
+function feeLeft({ amount, kind, reason }: NewRecord, { earnedFee, isToCheck, missing, toTransfer, way }: MonthDetail) {
+  if (kind === "fee" && reason === "administration") {
+    return "Ela não vai sozinha para o Financeiro. Se não veio pelo extrato, lance lá.";
+  }
+  const isLast = way === "account" && missing === 0 && !isToCheck && amount >= toTransfer;
+  if (kind === "transfer" && isLast && earnedFee > 0) {
+    return `A taxa do mês, ${reais(earnedFee)}, ficou com você e não vai sozinha para o Financeiro: lance lá à mão.`;
+  }
+}
+
 export function MonthRecordForm({
   start,
   kind,
@@ -227,6 +239,12 @@ export function MonthRecordForm({
   };
   const { month, explain } = useMonth(start, readAgain, unconfirmed, follow);
   const texts = recordTexts(kind, month.way);
+  const queryClient = useQueryClient();
+  // Asked after the answer: the permission may be lost while the month is sent.
+  const seesFinances = () =>
+    queryClient
+      .getQueryData<ReturnType<typeof useCurrentUser>["data"]>(currentUserKey)
+      ?.workspace?.permissions.includes("finance:access");
   const landlords = landlordsNow(month);
   const form = useForm<RecordValues>({ resolver: zodResolver(recordSchema(kind, month)), defaultValues });
   const { clearErrors, control, formState, getValues, register, setValue } = form;
@@ -271,6 +289,7 @@ export function MonthRecordForm({
       {...props}
       form={form}
       notice={texts.notice}
+      whatIsLeft={(values) => (seesFinances() ? feeLeft(toRecord(kind, month, values), month) : undefined)}
       submitLabel={texts.submit}
       unconfirmed={() => unconfirmed}
       explain={explain}

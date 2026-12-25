@@ -35,5 +35,8 @@ fn secret_header(value: &str) -> Result<HeaderValue, String> {
 }
 
 fn code_text(code: &str) -> String {
-    format!("Seu código do Imobflix é {code}. Ele vale por 10 minutos. Não passe para ninguém.")
+    format!(
+        "Seu código do Imobflix é {code}. Ele vale por 10 minutos. Não passe para ninguém. \
+         Se não foi você que pediu, ignore."
+    )
 }

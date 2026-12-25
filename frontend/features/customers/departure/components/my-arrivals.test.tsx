@@ -75,7 +75,7 @@ const region = async (name: string) => within(await screen.findByRole("region", 
 describe("while the delivery is paused", () => {
   const promises = /algumas horas|estão chegando|tentando de novo|demorando|continua guardado|chegam? na sua conta|chegam? depois|para receber/;
   const paused =
-    "A entrega está parada no momento. Se um cliente pedir para apagar os dados dele, o prazo para você responder continua valendo: sem resposta, os dados desse cliente são apagados.";
+    "A entrega está parada no momento. Se um cliente pedir para apagar os dados dele, o prazo para você responder continua valendo: sem resposta, os dados desse cliente são apagados quando nada mais obrigar a guardá-los.";
 
   it("Início says how many arrived, without promising the others", async () => {
     departure = { ...nothing, customers_waiting: 1, customers_arrived: 4, is_delivery_paused: true };

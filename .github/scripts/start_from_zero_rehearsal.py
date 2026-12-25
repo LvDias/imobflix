@@ -32,17 +32,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import restore_rehearsal as rehearsal
 from restore_rehearsal import CHECK, DEPLOY, ROOT, WORK, Person, Terminal, bucket, container, expect, expect_that, new_cpf, pdf, psql, shell
 
-NEXT, RESEARCH = "docs/ops/next-deploy.md", "docs/product/research/phase-1-evolution-resend.md"
-ZERO, INSTANCE, BODY = "2. Before real data", "3. Deploy and create the WhatsApp instance", "1.4 Creating the instance"
-rehearsal.GUIDES |= {guide: rehearsal.sections(guide) for guide in (NEXT, RESEARCH)}
+NEXT, INSTANCE_SERVICE = "docs/ops/next-deploy.md", "imobflix-evolution-instance"
+ZERO, INSTANCE = "2. Before real data", "3. Deploy and create the WhatsApp instance"
+rehearsal.GUIDES[NEXT] = rehearsal.sections(NEXT)
 rehearsal.INLINE[NEXT, ZERO] = ["docker volume rm <name>", "docker stop <name>", "docker rm <name>"]
 BACKUP_OFF, CONTAINERS = "mv /opt/imobflix-backup", "docker ps -a --filter"
 VOLUMES, WHO = "docker volume ls --filter", "SELECT email, created_at"
 USED = {
     (NEXT, ZERO): [BACKUP_OFF, CONTAINERS, VOLUMES, WHO],
-    (DEPLOY, INSTANCE): ["/instance/create", "settings in force"],
+    (DEPLOY, INSTANCE): ["settings in force"],
     (DEPLOY, CHECK): ["AS rewrites_audit", "evolution-instances-2 postgres-data"],
-    (RESEARCH, BODY): ["otp-cloud"],
 }
 
 SITE, FILES = "https://app.example.com", "https://files.example.com"
@@ -129,7 +128,11 @@ def start_the_outside():
     openssl("x509", "-req", "-days", "2", "-in", "resend.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial",
             "-extfile", "resend.ext", "-out", "resend.pem")
     os.chmod(f"{WORK}/ca.pem", 0o644)
-    resend, meta = (ThreadingHTTPServer(("0.0.0.0", port), Outside) for port in (443, 8081))
+    # Some runners already have something on 443 or 8081: each server takes a free port, and what the containers send is taken to it.
+    resend, meta = (ThreadingHTTPServer(("0.0.0.0", 0), Outside) for _ in range(2))
+    for port, server in ((443, resend), (8081, meta)):
+        shell("iptables", "-w", "-t", "nat", "-I", "PREROUTING", "-p", "tcp", "-m", "addrtype", "--dst-type", "LOCAL", "--dport", str(port),
+              "-j", "REDIRECT", "--to-ports", str(server.server_port))
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(f"{WORK}/resend.pem", f"{WORK}/resend.key")
     resend.socket = context.wrap_socket(resend.socket, server_side=True)
@@ -161,6 +164,7 @@ class Panel:
             "WEB_URL": SITE, "S3_PUBLIC_ENDPOINT": FILES, "WHATSAPP_GATEWAY": "cloud_api", "EVOLUTION_INSTANCE": "otp-cloud",
             "EMAIL_FROM": "Imobflix <no-reply@mail.example.com>", "ALERT_EMAIL": "operation@example.com",
             "NEXT_PUBLIC_SUPPORT_EMAIL": "support@example.com", "SIGN_UP_OPEN": "true",
+            "EVOLUTION_META_PHONE_NUMBER_ID": "100000000000001", "EVOLUTION_META_BUSINESS_ID": "200000000000002",
         }
         self.has_domains = False
         self.secrets = {name: secrets.token_hex(8 if name.endswith("ACCESS_KEY") else 32) for name in required - set(self.fixed)}
@@ -213,28 +217,23 @@ def turn_the_backup_of_the_test_on():
             file.write("# of the test\n")
 
 
+def expect_the_instance(panel, says):
+    """Nothing waits for this service, so `--wait` does not start it: in EasyPanel every service starts."""
+    compose(panel, "up", "-d", "--no-build", "--no-deps", INSTANCE_SERVICE)
+    shell("docker", "wait", container(INSTANCE_SERVICE))
+    log = shell("docker", "logs", container(INSTANCE_SERVICE)).strip()
+    expect(log.split("\n")[-1], says, f"the log of `{INSTANCE_SERVICE}` says how it ended")
+    expect_that(not any(secret in log for secret in panel.secrets.values()), "and wrote no key")
+
+
 def put_on_the_air(terminal, panel):
     """Section 3 of deploy.md, with the domains only after the WhatsApp instance."""
     deploy(panel)
     for service in ("imobflix-migrate", "imobflix-rustfs-key"):
         state = shell("docker", "inspect", "-f", "{{.State.Status}} {{.State.ExitCode}}", container(service)).strip()
         expect(state, "exited 0", f"`{service}` stopped with 0")
-    evolution = container("imobflix-evolution")
-    for _ in range(90):
-        if not subprocess.run(["docker", "exec", evolution, "wget", "-q", "-O", "/dev/null", "http://localhost:8080/"],
-                              capture_output=True).returncode:
-            break
-        time.sleep(1)
-    body = json.loads(rehearsal.command_of(RESEARCH, BODY, "otp-cloud"))
-    body |= {"instanceName": "otp-cloud", "token": panel.secrets["EVOLUTION_API_KEY"], "number": "100000000000001",
-             "businessId": "200000000000002"}
-    body["webhook"] |= {"url": "http://imobflix-api:8080/api/webhooks/evolution",
-                        "headers": {"jwt_key": panel.secrets["EVOLUTION_WEBHOOK_KEY"]}}
-    with open(f"{WORK}/instance.json", "w", encoding="utf-8") as file:
-        json.dump(body, file)
-    answer = terminal.run(DEPLOY, INSTANCE, "/instance/create", evolution_container=evolution)
-    os.remove(f"{WORK}/instance.json")
-    expect_that("otp-cloud" in answer, "Evolution created the instance")
+    expect_the_instance(panel, "WhatsApp instance ready: created now")
+    expect_the_instance(panel, "WhatsApp instance ready: it was there")
 
     for address in (SITE, FILES):
         try:
@@ -294,18 +293,22 @@ def misspell_the_sign_ups(panel):
     panel.save()
 
 
-def expect_what_counts(terminal, sign_up):
+def expect_what_counts(terminal, sign_up, people):
     line = json.loads(terminal.run(DEPLOY, INSTANCE, "settings in force", api_container=container("imobflix-api")))
     fields = line["fields"]
     expect([fields[name] for name in ("sign_up", "terms", "properties", "chat")], [sign_up, "none", "off", "off"],
            "the log says what counts")
+    names = ("database_role", "database_role_is_superuser", "database_role_rewrites_audit", "database_log")
+    expect([fields[name] for name in names], ["imobflix_app", False, False, "terse"], "and what the API may do in the database")
+    expect_that(int(fields["open_files"]) > 0 and fields["visitor_addresses"] >= 0, "with the limit of files and the count of addresses")
+    expect((fields["people_ready"], fields["people_unfinished"]), people, "and how many people signed up, and how many did not finish")
 
 
-def close_the_sign_ups(terminal, panel, owner):
-    expect_what_counts(terminal, "open")
+def close_the_sign_ups(terminal, panel, owner, people):
+    expect_what_counts(terminal, "open", (0, 0))
     panel.save(SIGN_UP_OPEN="false")
     deploy(panel)
-    expect_what_counts(terminal, "closed")
+    expect_what_counts(terminal, "closed", people)
     owner.sign_in()
     _, status, answer = register("Nina")
     expect((status, answer["error"]["code"]), (403, "sign_up_closed"), "nobody else signs up, and the owner still enters")
@@ -391,7 +394,7 @@ def main():
     early = open_an_account("Dora", panel)
     stranger, status, _ = register("Rui")
     expect(status, 201, "somebody else signs up in the meantime")
-    close_the_sign_ups(terminal, panel, early)
+    close_the_sign_ups(terminal, panel, early, (1, 1))
     expect(who_signed_up(terminal), [(early.email, "t"), (stranger, "f")], "the guide shows who is not the owner")
 
     print("\n=== From zero again", flush=True)
@@ -399,7 +402,7 @@ def main():
     put_on_the_air(terminal, panel)
     owner = open_an_account("Dora", panel)
     misspell_the_sign_ups(panel)
-    close_the_sign_ups(terminal, panel, owner)
+    close_the_sign_ups(terminal, panel, owner, (1, 0))
     expect(who_signed_up(terminal), [(owner.email, "t")], "only the owner is in")
     expect_production(terminal)
 

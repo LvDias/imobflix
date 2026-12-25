@@ -9,6 +9,7 @@ import { ErrorState } from "@/components/shared/error-state";
 import { failureText } from "@/components/shared/failure-text";
 import { focusNext, useLandingAfterRow } from "@/components/shared/focus-next";
 import { FormSheet } from "@/components/shared/form-sheet";
+import { leavesWithAccess } from "@/components/shared/lasting-notice";
 import { StatusBadge, type Status } from "@/components/shared/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -107,9 +108,11 @@ function LeadForms() {
     const confirming = document.querySelector("[role=alertdialog][data-state=open]");
     if (button && !shown.current && !confirming) open(button, { kind: "code", form, notice });
     else if (notice) {
-      toast.warning(
-        `A chave de ${form.name} foi trocada e o código antigo parou de funcionar. Abra "Ver código" e cole o novo no seu site.`,
-        { duration: Infinity, action: { label: "Entendi", onClick: () => {} } },
+      leavesWithAccess(
+        toast.warning(
+          `A chave de ${form.name} foi trocada e o código antigo parou de funcionar. Abra "Ver código" e cole o novo no seu site.`,
+          { duration: Infinity, action: { label: "Entendi", onClick: () => {} } },
+        ),
       );
     }
   }

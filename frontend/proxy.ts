@@ -22,6 +22,8 @@ export function proxy(request: NextRequest) {
   headers.set("Content-Security-Policy", policy);
   const response = NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", policy);
+  // Out of the search engines until the sign-up opens. Not by robots.txt: they would not read the page, nor this.
+  response.headers.set("X-Robots-Tag", "noindex");
   return response;
 }
 

@@ -4,7 +4,17 @@ For somebody who asks to leave Imobflix, with an individual account or only taki
 
 ## 1. Confirm who is asking
 
-As in step 1 of `two-factor-reset.md`: the mailbox alone is not enough. Say what is about to happen: everybody loses this account at once, the invitations are cancelled, the forms stop, and nothing changes in the accounts of others where the person takes part, which they can no longer open. A link to a file that is already open works until it ends: 2 minutes for documents, 10 for photos of properties and 15 for the photo of the profile.
+The request comes from the e-mail of the login, and that alone is not enough: call the person as in step 1 of `two-factor-reset.md`. Then see the phone of the login, and whether the password, the e-mail or the phone changed in the last 7 days:
+
+```
+docker exec <postgres> psql -U imobflix -d imobflix -c "SELECT u.phone, e.event, e.occurred_at FROM auth.users u LEFT JOIN auth.person_events e ON e.user_id = u.id AND e.occurred_at > now() - interval '7 days' AND e.event IN ('password_changed', 'password_recovered', 'email_changed', 'phone_changed') WHERE lower(u.email) = lower('pessoa@example.com') AND u.email_verified_at IS NOT NULL AND u.deleted_at IS NULL ORDER BY e.occurred_at"
+```
+
+- **One line, with `event` empty, and `phone` is the number that was called:** go on.
+- **A line with an `event`:** stop. Nothing is closed until 7 days after the last one. Then start this step again, with another call.
+- **Another number in `phone`, or no line:** stop and ask for help.
+
+Ask for the "yes" in writing, from the same e-mail, after saying what is about to happen: everybody loses this account at once, the invitations are cancelled, the forms stop, and nothing changes in the accounts of others where the person takes part, which they can no longer open. A link to a file that is already open works until it ends: 2 minutes for documents, 10 for photos of properties and 15 for the photo of the profile.
 
 ## 2. Find the person
 
@@ -65,7 +75,7 @@ At once, in the list of closed accounts, kept where the key of the copies is: `a
 
 ## If the person changes their mind
 
-Before the data is erased, confirm who is asking again, see the preview of step 3 and run step 4, both with `step=reopen` in place of `step=close`. Then update the list. The account comes back with the same people and the forms that were on. The old sessions and the invitations do not. It refuses when the e-mail or the phone is already confirmed in another sign-up.
+Before the data is erased, confirm who is asking again, with the e-mail and a call to the same number (the command of step 1 does not show a closed login), see the preview of step 3 and run step 4, both with `step=reopen` in place of `step=close`. Then update the list. The account comes back with the same people and the forms that were on. The old sessions and the invitations do not. It refuses when the e-mail or the phone is already confirmed in another sign-up.
 
 ## Erase
 

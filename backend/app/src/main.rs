@@ -149,6 +149,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         config.departures,
         &config.photo_space,
         chat.is_some(),
+        &settings::Server::read(&pool).await,
     );
     let encryption = config.auth.keys.encryption();
     let charge_mailer = Arc::new(EmailChargeMailer {

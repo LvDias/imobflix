@@ -213,6 +213,9 @@ test("the script to see everything works step by step, on the computer and on th
     await form.getByRole("button", { name: "Salvar repasse" }).click();
     await said("Repasse registrado.");
     await expect(form).toBeHidden();
+    const notice = page.locator("[data-sonner-toast]").filter({ hasText: "A taxa do mês, R$ 250,00, ficou com você" });
+    await notice.getByRole("button", { name: "Fechar" }).click();
+    await expect(notice).toHaveCount(0);
     await expect(paid).not.toContainText("A repassar");
   });
 

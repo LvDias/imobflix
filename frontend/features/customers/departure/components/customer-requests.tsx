@@ -183,7 +183,8 @@ function OpenErasure({ request, onAct }: { request: CustomerRequest; onAct: Act 
         {answer_until && (
           <p>
             <strong className="font-semibold">
-              Responda até o fim do dia {formatDay(answer_until)}. Sem resposta, os dados são apagados.
+              Responda até o fim do dia {formatDay(answer_until)}. Sem resposta, os dados são apagados quando nada
+              mais obrigar a guardá-los.
             </strong>
           </p>
         )}

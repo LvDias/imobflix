@@ -203,8 +203,8 @@ Both reasons are null when the reader does not see the customer: the line is not
 
 ## 9. E-mail to the broker
 
-- **Subject:** "Pedido para apagar dados de um cliente"
-- **Body:** "Na conta {conta}, pediram para apagar dados de um cliente que você trouxe." / "Você pode contestar até o fim do dia {contest_until}. Se não contestar, os dados são apagados depois dessa data, e não dá para desfazer." / "Veja em:" {site}/clientes/apagamentos?conta={id}
+- **Subject:** "Conteste até {dd/mm}: dados de um cliente" †
+- **Body:** "Na conta {conta}, pediram para apagar dados de um cliente que você trouxe." / "Você pode contestar até o fim do dia {contest_until}. Se não contestar, os dados são apagados depois dessa data, quando nada mais obrigar a guardá-los, e não dá para desfazer." † / "Veja em:" {site}/clientes/apagamentos?conta={id} / "Responder a este e-mail não vale como contestação. Responda só pelo link." †, because an answer reaches the support / "O Imobflix nunca pede sua senha ou código por e-mail."
 - **With the date.** It is fixed when the request is made, and two requests for the same customer on the same day have the same one, so one e-mail is right for both.
 - **Straight to the page of requests,** not to the notices: a term is running. The question of the account before opening is the one that `/clientes/avisos` already has; the path enters the same list.
 - Not sent when there is no request of that customer still open.

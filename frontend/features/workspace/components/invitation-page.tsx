@@ -34,7 +34,8 @@ function reloadOnNewLink() {
   if (window.location.hash) window.location.reload();
 }
 
-export function InvitationPage() {
+// continueSignUp: for who left the sign-up to read the code in the e-mail, and came back by the link of the invitation.
+export function InvitationPage({ continueSignUp }: { continueSignUp?: React.ReactNode }) {
   const user = useCurrentUser();
   const signedOut = user.error instanceof ApiError && user.error.status === 401;
   const invitation = useOpenedInvitation(signedOut ? null : user.data?.id);
@@ -72,6 +73,14 @@ export function InvitationPage() {
             Ir para o Início
           </Button>
         )}
+        {signedOut && (
+          <div className="space-y-3">
+            <p className="text-sm">Já fez seu cadastro? Entre com seu e-mail e senha.</p>
+            <Button asChild className="h-11 w-full">
+              <Link href="/entrar">Entrar</Link>
+            </Button>
+          </div>
+        )}
       </div>
     );
   }
@@ -89,10 +98,13 @@ export function InvitationPage() {
   if (invitation.data) {
     const opened = invitation.data;
     if (opened.viewer !== "recipient") {
-      const Content = opened.viewer === "signed_out" ? SignedOut : OtherEmail;
       return (
         <div key={opened.viewer} className="space-y-6">
-          <Content invitation={opened} />
+          {opened.viewer === "signed_out" ? (
+            <SignedOut invitation={opened} continueSignUp={continueSignUp} />
+          ) : (
+            <OtherEmail invitation={opened} />
+          )}
         </div>
       );
     }
@@ -151,7 +163,7 @@ const conflictCode = (error: unknown) =>
 
 const apartText = "A conta é só sua: quem convidou não vê o que você cadastra, e você não vê nada da conta de quem convidou.";
 
-function SignedOut({ invitation }: { invitation: OpenedInvitation }) {
+function SignedOut({ invitation, continueSignUp }: { invitation: OpenedInvitation; continueSignUp: React.ReactNode }) {
   if (!isToJoin(invitation)) {
     return (
       <>
@@ -165,6 +177,7 @@ function SignedOut({ invitation }: { invitation: OpenedInvitation }) {
             <Link href={signInPath({ returnTo: invitationPath })}>Entrar</Link>
           </Button>
         </div>
+        {continueSignUp}
       </>
     );
   }
@@ -182,6 +195,7 @@ function SignedOut({ invitation }: { invitation: OpenedInvitation }) {
           <Link href="/cadastro">Fazer cadastro</Link>
         </Button>
       </div>
+      {continueSignUp}
     </>
   );
 }

@@ -12,6 +12,7 @@ use crate::application::phone_code_budget::PhoneCodeBudget;
 use crate::application::ports::{HashPurpose, Secrets};
 use crate::application::rate_limiter::{RateLimiter, Reservation};
 use crate::application::repositories::traits::{SignUpRepository, UserRepository};
+use crate::application::usecases::questions_to;
 use crate::enterprise::entities::{CodeState, ResendBlock, VerificationCode};
 use crate::enterprise::value_objects::{ContactAddress, ContactChannel, Email, Phone, RateLimit};
 
@@ -37,6 +38,7 @@ pub struct CodeDelivery {
     pub limits: AuthLimits,
     pub budget: PhoneCodeBudget,
     pub web_url: String,
+    pub support_email: Option<Email>,
 }
 
 pub struct IssuedCode {
@@ -279,9 +281,10 @@ impl CodeDelivery {
         self.email_gateway
             .send(&EmailMessage {
                 id: Uuid::now_v7(),
+                takes_replies: false,
                 to: email.address().to_string(),
                 subject: subject.to_string(),
-                text,
+                text: text + &questions_to(self.support_email.as_ref()),
             })
             .await
     }
@@ -328,8 +331,9 @@ impl CodeDelivery {
         let cents = self.budget.daily_ceiling_cents;
         let message = EmailMessage {
             id: Uuid::now_v7(),
+            takes_replies: false,
             to: to.address().to_string(),
-            subject: "Imobflix: envio de códigos por WhatsApp parado até a meia-noite".to_string(),
+            subject: "Códigos por WhatsApp parados até 0h".to_string(),
             text: format!(
                 "O envio de códigos por WhatsApp chegou ao teto de R$ {},{:02} de hoje e está parado até a meia-noite. \
                  Até lá, ninguém novo termina o cadastro nem troca de celular.\n\n\

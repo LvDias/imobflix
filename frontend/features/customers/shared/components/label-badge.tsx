@@ -18,7 +18,7 @@ export type CustomerLabel = { id: string; name: string; color: LabelColor };
 export function LabelBadge({ label }: { label: Pick<CustomerLabel, "name" | "color"> }) {
   return (
     <Badge className={cn("max-w-full shrink text-label-foreground", labelColors[label.color].className)}>
-      <span className="truncate">{label.name}</span>
+      <span className="truncate large-text:whitespace-normal">{label.name}</span>
     </Badge>
   );
 }
