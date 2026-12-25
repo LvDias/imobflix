@@ -231,7 +231,7 @@ async fn the_operator_gets_one_email_a_day_with_the_name_of_a_routine_that_stopp
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    assert!(!routine.is_finished(), "it starts again a minute later");
+    assert!(!routine.is_finished(), "it starts again later");
     routine.abort();
     for name in ["invented routine", "another routine"] {
         alert.routine_stopped(name).await.unwrap();

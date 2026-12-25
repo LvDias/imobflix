@@ -170,7 +170,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         email_gateway: email_gateway.clone(),
         rate_limiter: auth.rate_limiter(),
     });
-    routines::start("events", &operator_alert, pool.clone(), |pool| {
+    routines::start_always_in_a_minute("events", &operator_alert, pool.clone(), |pool| {
         let consumers = dispatcher::Consumers::new(&pool);
         dispatcher::run(pool, consumers)
     });
