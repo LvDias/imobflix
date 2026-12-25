@@ -26,6 +26,7 @@ impl CustomerNumbersUseCase {
             | Measure::LostDealsByReason(_)
             | Measure::ContactsBySource(_) => return Ok(numbers),
         };
+        let first_month = numbers.groups.iter().map(|group| group.key.clone()).min();
         let mut found: HashMap<String, Total> = numbers
             .groups
             .into_iter()
@@ -39,6 +40,7 @@ impl CustomerNumbersUseCase {
         Ok(Numbers {
             groups: groups.collect(),
             undated: numbers.undated,
+            first_month,
         })
     }
 }

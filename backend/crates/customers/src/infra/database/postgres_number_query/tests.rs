@@ -303,6 +303,19 @@ async fn the_deals_of_the_numbers_are_the_ones_of_the_list(pool: PgPool) {
         );
     }
 
+    // Of what each person sees, also before the period.
+    for (who, measure, first) in [
+        (owner, closed, Some("2025-12")),
+        (ana, closed, Some("2026-01")),
+        (owner, lost, Some("2025-03")),
+        (ana, lost, Some("2026-12")),
+        (stranger, closed, None),
+        (owner, reasons, None),
+    ] {
+        let numbers = scene.numbers(who, measure).await;
+        assert_eq!(numbers.first_month.as_deref(), first, "{measure:?}");
+    }
+
     let months = [2025, 2026, 2027].map(|year| {
         let of = |month, day| Date::from_calendar_date(year, month, day).unwrap();
         period((of(time::Month::January, 1), of(time::Month::December, 31)))
@@ -416,6 +429,10 @@ async fn the_customers_of_the_numbers_are_the_ones_of_the_list(pool: PgPool) {
         ]
     );
     assert_eq!(scene.found(caio, months).await, [row("2026-12", 1, 0, 0)]);
+    for (who, first) in [(owner, "2025-12"), (ana, "2026-01"), (stranger, "2026-12")] {
+        let numbers = scene.numbers(who, months).await;
+        assert_eq!(numbers.first_month.as_deref(), Some(first));
+    }
     assert_eq!(
         scene.found(stranger, months).await,
         [row("2026-12", 1, 0, 0)]

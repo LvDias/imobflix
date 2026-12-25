@@ -111,16 +111,17 @@ impl NumbersOfScreens {
         let totals = ask.measures.iter().map(total).collect();
         let is_dated = ask.source == Source::LostDeals && period.is_some();
         let undated = is_dated.then_some(numbers.undated.count);
+        let first_month = numbers.first_month.take();
         let rows = ask.group_by.map(|_| {
             let row = |group: customers::NumberGroup| ReadingRow {
                 values: ask
                     .measures
                     .iter()
                     .map(|measure| {
-                        let is_to_come = is_by_month
+                        let has_no_value = is_by_month
                             && group.total.count == 0
-                            && is_after(&group.key, ask.today);
-                        value_of(measure, &group.total).filter(|_| !is_to_come)
+                            && !is_in_use(&group.key, first_month.as_deref(), ask.today);
+                        value_of(measure, &group.total).filter(|_| !has_no_value)
                     })
                     .collect(),
                 name: group
@@ -280,10 +281,11 @@ fn from_book(numbers: BookNumbers) -> Reading {
     }
 }
 
-/// Of a month as 2026-12.
-fn is_after(month: &str, today: Date) -> bool {
+/// Months as 2026-12: from the first one with anything until the one of today, which always counts.
+fn is_in_use(month: &str, first: Option<&str>, today: Date) -> bool {
     let current = format!("{:04}-{:02}", today.year(), u8::from(today.month()));
-    month > current.as_str()
+    let current = current.as_str();
+    month <= current && first.is_none_or(|first| month >= first.min(current))
 }
 
 fn count(total: u64) -> i64 {
@@ -349,14 +351,22 @@ impl ReadingLimit for ReadingsPerPerson {
 mod tests {
     use time::macros::date;
 
-    use super::is_after;
+    use super::is_in_use;
 
     #[test]
-    fn only_a_month_after_the_one_of_today_is_to_come() {
+    fn a_month_counts_from_the_first_record_until_the_one_of_today() {
         let last_day = date!(2026 - 12 - 31);
-        assert!(!is_after("2026-11", last_day));
-        assert!(!is_after("2026-12", last_day));
-        assert!(is_after("2027-01", last_day));
-        assert!(!is_after("2027-01", date!(2027 - 01 - 01)));
+        assert!(is_in_use("2026-11", None, last_day));
+        assert!(is_in_use("2026-12", None, last_day));
+        assert!(!is_in_use("2027-01", None, last_day));
+        assert!(is_in_use("2027-01", None, date!(2027 - 01 - 01)));
+
+        assert!(!is_in_use("2026-06", Some("2026-07"), last_day));
+        assert!(is_in_use("2026-07", Some("2026-07"), last_day));
+        assert!(is_in_use("2026-09", Some("2026-07"), last_day));
+        assert!(is_in_use("2026-01", Some("2025-11"), last_day));
+        // Only what is to come: it starts today.
+        assert!(!is_in_use("2026-11", Some("2027-03"), last_day));
+        assert!(is_in_use("2026-12", Some("2027-03"), last_day));
     }
 }

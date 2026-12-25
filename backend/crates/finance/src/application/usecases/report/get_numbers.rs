@@ -43,7 +43,8 @@ pub struct BookRow {
     pub key: String,
     /// Only a category has one.
     pub name: Option<String>,
-    /// None in a month after the one of today, where nothing that the measure counts is recorded: it is not zero yet.
+    /// None, and not zero, in a month before the first record of the whole book, and in one after the month of today
+    /// where nothing that the measure counts is recorded.
     pub values: Vec<Option<i64>>,
 }
 
@@ -124,19 +125,26 @@ fn numbers(results: &BookResults, ask: &BookAsk) -> BookNumbers {
             .map(|measure| value(statement, *measure, ask))
             .collect()
     };
+    let today = Month::of(ask.today);
+    let recorded = results
+        .totals
+        .iter()
+        .filter(|total| total.totals.counted != 0);
+    // A book that only has what is to come starts today.
+    let start = recorded.map(|total| total.month.min(today)).min();
     let rows = ask.group_by.map(|grouping| match grouping {
         BookGrouping::Month => (0..=first.months_until(last))
             .map(|index| {
                 let month = first.plus(index);
                 let statement = results.month(month);
-                let is_to_come = month > Month::of(ask.today);
+                let is_in_use = month <= today && start.is_none_or(|start| month >= start);
                 let measures = ask.measures.iter();
                 BookRow {
                     key: format!("{:04}-{:02}", month.year(), month.number()),
                     name: None,
                     values: measures
                         .map(|measure| {
-                            (!is_to_come || has_any(&statement, *measure, ask))
+                            (is_in_use || has_any(&statement, *measure, ask))
                                 .then(|| value(&statement, *measure, ask))
                         })
                         .collect(),
@@ -393,5 +401,53 @@ mod tests {
         assert_eq!(before, [Some(0), None, Some(900)]);
         let after = of_income(turn(date!(2027 - 01 - 01)));
         assert_eq!(after, [Some(0), Some(0), Some(900)]);
+    }
+
+    #[test]
+    fn a_month_before_the_first_record_of_the_book_has_no_value() {
+        use BookMeasure::{Expense, Income};
+        let book = |totals| BookResults {
+            totals,
+            ..BookResults::default()
+        };
+        let income = |year, month| total(year, month, EntryGroup::Income, 1_000, 1_000);
+        let read = |results: &BookResults| -> Vec<Vec<Option<i64>>> {
+            let ask = BookAsk {
+                today: date!(2026 - 10 - 15),
+                ..ask(&[Income, Expense], Some(BookGrouping::Month))
+            };
+            let rows = numbers(results, &ask).rows.unwrap();
+            rows.into_iter().map(|row| row.values).collect()
+        };
+        let (nothing, zeros) = (vec![None; 2], vec![Some(0); 2]);
+        let earned = vec![Some(1_000), Some(0)];
+
+        // It starts in July, with an expense still pending, and August has nothing.
+        let started = read(&book(vec![
+            total(2026, 7, EntryGroup::Expense, 50, 0),
+            income(2026, 9),
+            income(2026, 10),
+        ]));
+        assert_eq!(started[..6], vec![nothing.clone(); 6]);
+        assert_eq!(started[6..8], [zeros.clone(), zeros.clone()]);
+        assert_eq!(started[8..10], [earned.clone(), earned.clone()]);
+        assert_eq!(started[10..], [nothing.clone(), nothing.clone()]);
+
+        // Another book has its own start.
+        let other = read(&book(vec![income(2026, 3)]));
+        assert_eq!(other[..2], [nothing.clone(), nothing.clone()]);
+        assert_eq!((&other[2], &other[3]), (&earned, &zeros));
+
+        let of_before = read(&book(vec![income(2025, 11), income(2026, 2)]));
+        assert_eq!((&of_before[0], &of_before[1]), (&zeros, &earned));
+        // What is cancelled counts nothing, and is no start.
+        let cancelled = total(2026, 1, EntryGroup::Income, 0, 0);
+        let only_to_come = read(&book(vec![cancelled, income(2026, 12)]));
+        assert_eq!(only_to_come[8], nothing);
+        assert_eq!(only_to_come[9], zeros, "the month of today");
+        assert_eq!(only_to_come[11], [Some(1_000), None]);
+        let empty = read(&book(Vec::new()));
+        assert_eq!(empty[..10], vec![zeros; 10]);
+        assert_eq!(empty[10..], vec![nothing; 2]);
     }
 }
