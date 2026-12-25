@@ -1,6 +1,8 @@
 # Data conventions
 
 - IDs are UUID v7. Timestamps are `TIMESTAMPTZ`. Business dates are computed in `America/Sao_Paulo`.
+- Tests and dates: a scene that keeps "today" when its file loads may fail in a run that crosses midnight in São Paulo; run it again.
+- Tests and dates: `current_date` in the SQL of a test is the UTC day, which from 21:00 to midnight in São Paulo is already tomorrow. When a test fails only at night, look there first.
 - Money in cents (`i64`), never float. Percentages and rates as decimal (`rust_decimal`).
 - `remove` is a soft delete (`deleted_at`). Uniqueness uses partial indexes `WHERE deleted_at IS NULL`.
 - Every list is paginated with deterministic ordering (always end the `ORDER BY` with `id`).

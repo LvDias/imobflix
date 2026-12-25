@@ -9,6 +9,7 @@ use serde::Serialize;
 use shared_kernel::UseCaseError;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinError;
+use tracing::Instrument;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -127,7 +128,8 @@ pub async fn answer_lines(
     stopping: watch::Receiver<bool>,
 ) -> Result<Response, UseCaseError> {
     let (events, mut receiver) = mpsc::unbounded_channel();
-    let task = tokio::spawn(async move { ask.handle(&*session, request, &events).await });
+    let answer = async move { ask.handle(&*session, request, &events).await };
+    let task = tokio::spawn(answer.in_current_span());
     let Some(started) = receiver.recv().await else {
         return Err(match task.await {
             Ok(Err(error)) => error,

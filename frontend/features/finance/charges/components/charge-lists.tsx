@@ -15,7 +15,7 @@ type RowsProps = { title: string; charges: Charge[]; show: Show };
 const groups = [
   { title: "Atrasado", has: (charge: Charge) => !isDeactivated(charge) && charge.status === "late", payable: true },
   { title: "Avisar", has: (charge: Charge) => !isDeactivated(charge) && charge.status === "due", payable: true },
-  { title: "Em dia", has: (charge: Charge) => !isDeactivated(charge) && charge.status === "up_to_date" },
+  { title: "Em dia", has: (charge: Charge) => !isDeactivated(charge) && charge.status === "up_to_date", payable: true },
   {
     title: "Desativadas",
     has: isDeactivated,

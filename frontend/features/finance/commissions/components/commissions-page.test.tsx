@@ -319,6 +319,24 @@ describe("the lists", () => {
     expect(sent).toEqual([{ path: "a/restore", body: null }]);
   });
 
+  it("shows what came in only when it is not what was confirmed", async () => {
+    const book = { id: "empresa", name: "Empresa Exemplo" };
+    const of = (id: string, received: number, pending: number, settled_count: number) =>
+      commission(id, {
+        status: "confirmed",
+        amount: 266_668,
+        book,
+        entries: { received, pending, settled_count, pending_count: pending > 0 ? 1 : 0 },
+      });
+    lists.confirmed = [of("menos", 250_000, 0, 1), of("igual", 266_668, 0, 1), of("parte", 133_334, 133_334, 1), of("nada", 0, 200_000, 0)];
+    open("?ver=confirmadas");
+    const links = await screen.findAllByRole("link", { name: /^Ver lançamentos de/ });
+    const cards = links.map((link) => link.closest("li")!);
+    const received = cards.map((card) => /Recebido: R\$\s?[\d.,]+/.exec(card.textContent ?? "")?.[0].replace(/\s/g, " "));
+    expect(received).toEqual(["Recebido: R$ 2.500,00", undefined, undefined, undefined]);
+    expect(cards[0]).toHaveTextContent(/2\.666,68/);
+  });
+
   it("shows the empty texts and the error", async () => {
     lists.to_review = [];
     const client = open();

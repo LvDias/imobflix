@@ -129,6 +129,7 @@ pub struct ListEntriesQuery {
     account: Option<Uuid>,
     card: Option<Uuid>,
     commission: Option<Uuid>,
+    awaited_in: Option<Uuid>,
     #[param(max_length = 200)]
     text: Option<String>,
 }
@@ -156,6 +157,7 @@ impl ListEntriesQuery {
             account_id: self.account,
             card_id: self.card,
             commission_id: self.commission,
+            awaited_in: self.awaited_in,
             text: self.text,
         })
     }

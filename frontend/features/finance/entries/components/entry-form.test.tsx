@@ -46,6 +46,33 @@ const fillQuick = async () => {
   await choose("Categoria", "Marketing");
 };
 
+describe("an expense of every month", () => {
+  const link = () => screen.findByRole("link", { name: "Cobranças" });
+  const unfold = () => press(/^Hoje · /);
+
+  it("leads to Cobranças", async () => {
+    openEntries(newEntry);
+    await unfold();
+    expect(await link()).toHaveAttribute("href", "/financeiro/avisos?livro=empresa&ano=2026&mes=12");
+    await userEvent.click(await link());
+    await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/financeiro/avisos?livro=empresa&ano=2026&mes=12"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("asks first when something was typed", async () => {
+    openEntries(newEntry);
+    await type("Descrição", "Aluguel");
+    await unfold();
+    await userEvent.click(await link());
+    await press("Continuar editando");
+    expect(screen.getByLabelText("Descrição")).toHaveValue("Aluguel");
+    expect(push).not.toHaveBeenCalled();
+    await userEvent.click(await link());
+    await press("Descartar");
+    await waitFor(() => expect(push).toHaveBeenCalledOnce());
+  });
+});
+
 describe("quick entry", () => {
   it("asks only for amount, description and category, with the rest filled", async () => {
     localStorage.setItem("finance:last-account:empresa", account);
@@ -235,7 +262,7 @@ describe("editing", () => {
     expect(screen.getByLabelText("Data")).toHaveValue("");
     expect(screen.getByLabelText("Conta ou cartão")).toHaveDisplayValue("Sem conta");
     expect(
-      screen.getByText("Informe em Data quando você espera receber. Em Conta ou cartão, deixe Sem conta até o dinheiro cair."),
+      screen.getByText("Informe em Data quando você espera receber. Em Conta ou cartão, deixe Sem conta até o dinheiro cair. Se entrou com outro valor, volte o Valor para o que você espera receber."),
     ).toBeInTheDocument();
     await press("Salvar");
     expect(await screen.findByText("Preencha este campo.")).toBeInTheDocument();

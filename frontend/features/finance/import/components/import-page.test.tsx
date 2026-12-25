@@ -1,10 +1,10 @@
 import { File as NodeFile } from "node:buffer";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
-import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
@@ -39,7 +39,8 @@ const someLines = [
   line(1),
   line(2),
   line(3, { situation: "similar", similar }),
-  line(4, { situation: "already_imported" }),
+  // Before the others: a new line among the days that went in starts unticked.
+  line(4, { situation: "already_imported", date: "2026-12-01" }),
   line(5, { situation: "error", amount: null, direction: null, reason: "Valor com duas leituras: 1.234" }),
 ];
 
@@ -47,6 +48,8 @@ const scene = {
   accounts: [] as Schemas["AccountDto"][],
   categories: [] as Schemas["CategoryDto"][],
   lines: [] as Line[],
+  awaited: [] as { id: string; description: string; date: string; amount: number }[],
+  lists: [] as string[],
   hasRentalMonths: false,
   gone: false,
   reading: undefined as Promise<void> | undefined,
@@ -69,6 +72,8 @@ beforeEach(() => {
       { id: marketing, name: "Marketing", group: "expense", version: 1 },
     ],
     lines: someLines,
+    awaited: [],
+    lists: [],
     hasRentalMonths: false,
     gone: false,
     reading: undefined,
@@ -90,8 +95,15 @@ const problem = (status: number, code: string, message = "Recusado", field?: str
   HttpResponse.json({ error: { code, message, field } }, { status });
 const uploaded = (format: "ofx" | "csv" = "ofx") => HttpResponse.json({ data: { import: preview(format) } }, { status: 201 });
 const confirmed = ({ lines }: Schemas["ConfirmStatementImportBody"]) => {
-  const settled_entries = lines.filter(({ settles_entry_id }) => settles_entry_id).length;
-  return HttpResponse.json({ data: { entries: lines.length - settled_entries, settled_entries, newest_on: "2026-11-30" } });
+  const settled_entries = lines.filter((sent) => sent.settles_entry_id ?? sent.settles_with_other_amount).length;
+  const other_amounts = lines.flatMap(({ number, settles_with_other_amount: seen }) => {
+    const { amount } = scene.lines.find((one) => one.number === number)!;
+    if (!seen || seen.expected_amount === amount) return [];
+    return [{ ...seen, description: scene.awaited.find(({ id }) => id === seen.entry_id)!.description, amount: amount! }];
+  });
+  return HttpResponse.json({
+    data: { entries: lines.length - settled_entries, settled_entries, newest_on: "2026-11-30", other_amounts },
+  });
 };
 const columns = () =>
   HttpResponse.json({
@@ -132,6 +144,14 @@ function open(search = "?livro=empresa") {
         data: { accounts: scene.accounts, cards: [], categories: scene.categories, subcategories: [], ids_with_entries: [] },
       });
     }),
+    http.get(`${base}/books/:book/entries`, ({ request }) => {
+      const { search, searchParams } = new URL(request.url);
+      scene.lists.push(search);
+      const [text, page] = [searchParams.get("text") ?? "", Number(searchParams.get("page"))];
+      const found = scene.awaited.filter(({ description }) => description.includes(text));
+      const data = found.slice((page - 1) * 20, page * 20);
+      return HttpResponse.json({ data, meta: { page, per_page: 20, total: found.length }, totals: {} });
+    }),
     http.post(`${base}/books/:book/statement-imports`, ({ request }) => {
       const { searchParams } = new URL(request.url);
       scene.uploads.push(searchParams);
@@ -157,7 +177,7 @@ function open(search = "?livro=empresa") {
   );
   return container;
 }
-const openPreview = () => open(`?livro=empresa&importacao=${importId}`);
+const openPreview = (search = "") => open(`?livro=empresa&importacao=${importId}${search}`);
 
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 const choose = async (label: string | RegExp, option: string) =>
@@ -301,22 +321,117 @@ test("only new lines start ticked, and the missing categories are pointed out", 
   expect(screen.queryByRole("link", { name: "Conciliar com o livro pessoal" })).not.toBeInTheDocument();
 });
 
+const lost = /^Se você já tinha começado a conferir, as escolhas não ficaram guardadas\. Confira de novo antes de importar\.$/;
+
+describe("a file that went in before, in part", () => {
+  const before = (number: number, date: string) => line(number, { situation: "already_imported", date });
+  const secondFile = [before(11, "2026-12-05"), line(1, { date: "2026-12-05" }), line(2), before(12, "2026-12-15"), line(3, { date: "2026-12-16" })];
+
+  test("starts unticked what is among its days, says how many, and the filter still ticks them", async () => {
+    scene.lines = secondFile;
+    openPreview();
+    expect(await row(1)).not.toBeChecked();
+    expect(await row(2)).not.toBeChecked();
+    expect(await row(3)).toBeChecked();
+    const note = screen.getByRole("note");
+    expect(
+      within(note).getByText(
+        "Parte deste arquivo já está no livro. As 2 Novas de 05/12/2026 a 15/12/2026 começam desmarcadas: marque só o que falta.",
+      ),
+    ).toBeVisible();
+    expect(within(note).getByText(/^As outras Novas começam marcadas\. Entre elas pode haver/)).toBeVisible();
+    await userEvent.click(screen.getByRole("radio", { name: "Novas 3" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Selecionar as 3 linhas deste filtro" }));
+    expect(screen.getByRole("button", { name: "Importar 3 lançamentos" })).toBeInTheDocument();
+  });
+
+  test("leaves the awaited commission as it was, and speaks of a single line", async () => {
+    scene.lines = [before(11, "2026-12-10"), line(1), awaits(3)];
+    openPreview();
+    expect(within(await ask(3)).getByRole("radio", { name: "Deixar de fora" })).toBeChecked();
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent(
+      "Parte deste arquivo já está no livro. A Nova do dia 10/12/2026 começa desmarcada: marque só se ela falta no livro.Entre as Novas pode haver",
+    );
+  });
+
+  test("does not untick what the person sent when other lines went in meanwhile", async () => {
+    scene.lines = [line(1, { date: "2026-12-05" }), line(2), line(3, { date: "2026-12-15" })];
+    openPreview();
+    await categorize();
+    await choose(/^Categoria de Linha 3,/, "Vendas");
+    scene.lines = [before(1, "2026-12-05"), line(2), before(3, "2026-12-15")];
+    scene.confirm = () => problem(409, "refused");
+    await press("Importar 3 lançamentos");
+    expect(await screen.findByText("2 linhas mudaram de situação. Confira e importe de novo.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Importar 1 lançamento" })).toBeInTheDocument();
+  });
+});
+
+test("only a preview opened by its address says that earlier choices are not there", async () => {
+  openPreview();
+  await row(1);
+  expect(within(screen.getByRole("note")).getByText(lost)).toBeVisible();
+  cleanup();
+  const container = open();
+  await choose("Conta bancária", "Banco Exemplo");
+  await attach(container);
+  await press("Continuar");
+  await row(1);
+  expect(screen.queryByText(lost)).not.toBeInTheDocument();
+});
+
 test("says what to leave out and how to choose the categories", async () => {
   openPreview();
   await row(1);
   expect(screen.getByText(/^Escolha a categoria das linhas diferentes\./)).toBeInTheDocument();
   const note = screen.getByRole("note");
   expect(note.textContent?.match(/duas vezes/g)).toHaveLength(1);
+  expect(within(note).getByText(/^As Novas começam marcadas\./)).toBeVisible();
+  expect(
+    within(note).getByText(
+      "Comissão que caiu com outro valor também vem como Nova: na própria linha, toque em “É uma comissão, com outro valor”.",
+    ),
+  ).toBeVisible();
+  expect(within(note).getByText("Movimentos entre contas do mesmo livro.")).not.toBeVisible();
+  await userEvent.click(within(note).getByText("Ver o que deixar de fora"));
+  expect(within(note).getByText("Movimentos entre contas do mesmo livro.")).toBeVisible();
   const items = within(note).getAllByRole("listitem");
   expect(items).toHaveLength(3);
   expect(within(note).getByText(/^Deixe de fora também os resgates/)).toBeInTheDocument();
   expect(items[0]).toHaveTextContent(
-    /^Valores que já estão no livro como Aguardando\. Em Lançamentos, toque em Marcar como efetivado no que já está lá\. Se a linha está marcada com Confira, responda nela\. ?Se o valor caiu diferente \(imposto, divisão\), abra o lançamento, corrija o valor e a data e mude para Efetivado\. Se duas parcelas caíram juntas, marque cada uma\.$/,
+    /^Valores que já estão no livro como Aguardando\. Em Lançamentos, toque em Marcar como efetivado no que já está lá\. Se a linha está marcada com Confira, responda nela\. ?Se não é comissão e o valor caiu diferente, abra o lançamento, corrija o valor e a data e mude para Efetivado\. Se duas parcelas caíram juntas, deixe a linha de fora e marque cada uma\.$/,
   );
   expect(items[1]).toHaveTextContent(
     "Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe a linha como Gasto.",
   );
   expect(within(note).queryByText(/aluguéis/)).not.toBeInTheDocument();
+  expect(within(note).queryByText(/taxa/)).not.toBeInTheDocument();
+  expect(within(note).getByText(/^Uma linha parece repetida e começa desmarcada\. A marca pode errar\. Se o lançamento do livro ainda está Aguardando, veja abaixo\.$/)).toBeVisible();
+});
+
+test("the lines to answer have a filter of their own, which the notice opens", async () => {
+  const commission = { ...similar, kind: "awaited_commission" as const };
+  scene.lines = [...someLines.filter(({ number }) => number !== 6), line(6, { situation: "similar", similar: commission }), line(7, { situation: "similar", similar: { ...commission, id: "f" } })];
+  openPreview();
+  await ask(6);
+  const count = (name: string) => screen.getByRole("radio", { name });
+  expect(count("Parecem repetidas 1")).toBeInTheDocument();
+  expect(count("Confira 2")).not.toBeChecked();
+  await userEvent.click(screen.getByRole("button", { name: "Mostrar só Confira" }));
+  expect(count("Confira 2")).toBeChecked();
+  expect(screen.getAllByRole("radiogroup", { name: /^O que fazer com/ })).toHaveLength(2);
+  expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Linhas do arquivo" })).toHaveFocus());
+  await userEvent.click(count("Parecem repetidas 1"));
+  expect(screen.queryByRole("radiogroup", { name: /^O que fazer com/ })).not.toBeInTheDocument();
+});
+
+test("has no filter Confira without a line to answer, and shows every line to an address that asks for it", async () => {
+  openPreview("&situacao=confira");
+  await row(1);
+  expect(screen.queryByRole("radio", { name: /^Confira/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "Todas 5" })).toBeChecked();
 });
 
 test("says that the rents of others are not of the person, only with the control of the months", async () => {
@@ -324,9 +439,15 @@ test("says that the rents of others are not of the person, only with the control
   openPreview();
   expect(
     await screen.findByText(
-      "Desmarque os aluguéis de imóveis de outras pessoas e os repasses aos proprietários: esse dinheiro não é seu. Desses aluguéis, entram no livro só a sua taxa e a comissão da locação.",
+      "Desmarque os aluguéis de imóveis de outras pessoas e os repasses aos proprietários: esse dinheiro não é seu.",
     ),
-  ).toBeInTheDocument();
+  ).toBeVisible();
+  const folded = screen.getByText(
+    "Desses aluguéis, entram no livro só a sua taxa e a comissão da locação. Se a taxa foi descontada do aluguel, ela não tem linha própria no extrato: lance à mão.",
+  );
+  expect(folded).not.toBeVisible();
+  await userEvent.click(screen.getByText("Ver o que deixar de fora"));
+  expect(folded).toBeVisible();
 });
 
 test.each([
@@ -441,6 +562,189 @@ test("an answer that may be of an earlier request says no planned date", async (
   expect(screen.queryByText("Data prevista antes:")).not.toBeInTheDocument();
 });
 
+const [first, second, far] = [
+  { id: "p1", description: "Comissão do Ipê, 1 de 2", date: "2026-12-05", amount: 1_200 },
+  { id: "p2", description: "Comissão do Ipê, 2 de 2", date: "2026-11-05", amount: 1_500 },
+  { id: "p3", description: "Comissão do Jatobá", date: "2026-05-05", amount: 1_000 },
+];
+const other = "É uma comissão, com outro valor";
+const starting = ({ description }: { description: string }) => new RegExp(`^${description}`);
+const openList = async (number: number, name = other) => {
+  await press(new RegExp(`^${name}: Linha ${number},`));
+  return screen.findByRole("dialog", { name: "Escolher a comissão" });
+};
+const pick = async (number: number, { description }: { description: string }, name = other) => {
+  const sheet = await openList(number, name);
+  await userEvent.click(await within(sheet).findByRole("radio", { name: starting({ description }) }));
+  await userEvent.click(within(sheet).getByRole("button", { name: "Usar esta comissão" }));
+  await waitFor(() => expect(sheet).not.toBeInTheDocument());
+};
+
+test("a line settles a commission of another amount, which only the person chooses", async () => {
+  scene.lines = [line(1), line(2)];
+  scene.awaited = [first, second];
+  openPreview();
+  await choose(/^Categoria de Linha 2,/, "Marketing");
+  expect(screen.queryByRole("button", { name: /outro valor: Linha 2,/ })).not.toBeInTheDocument();
+  expect(scene.lists).toEqual([]);
+  const sheet = await openList(1);
+  expect(await within(sheet).findByText("Prevista para 05/12/2026, R$ 12,00")).toBeInTheDocument();
+  expect(scene.lists).toEqual([`?awaited_in=${bank}&page=1&per_page=20`]);
+  await userEvent.click(within(sheet).getByRole("button", { name: "Usar esta comissão" }));
+  expect(within(sheet).getByText("Escolha uma comissão.")).toBeInTheDocument();
+  expect(within(sheet).getByRole("radio", { name: starting(first) })).toHaveFocus();
+  await userEvent.click(within(sheet).getByRole("radio", { name: starting(first) }));
+  const difference = "Esperado R$ 12,00. Entrou R$ 10,00. Diferença de R$ 2,00 a menos.";
+  expect(within(sheet).getByRole("button", { name: "Usar esta comissão" })).toHaveAccessibleDescription(
+    `${first.description}, prevista para 05/12/2026. ${difference}`.replaceAll("R$ ", "R$\u00a0"),
+  );
+  await userEvent.click(within(sheet).getByRole("button", { name: "Usar esta comissão" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: /^Trocar a comissão: Linha 1,/ })).toHaveFocus());
+  expect(
+    screen.getByText(
+      `${first.description}, prevista para 05/12/2026, passa a Efetivado em 10/12/2026, em Banco Exemplo. ${difference} Nenhuma receita nova é criada.`,
+    ),
+  ).toBeInTheDocument();
+  expect(screen.queryByLabelText(/^Categoria de Linha 1,/)).not.toBeInTheDocument();
+  await press("Importar 1 lançamento e efetivar 1 comissão");
+  await heading("Importação concluída");
+  expect(scene.confirmations.at(-1)?.lines).toEqual([
+    { number: 1, situation: "new", settles_with_other_amount: { entry_id: "p1", expected_amount: 1_200 } },
+    { number: 2, situation: "new", category: marketing },
+  ]);
+  expect(screen.getByText("Entrou com outro valor:")).toBeInTheDocument();
+  expect(screen.getByText(`${first.description}: ${difference}`)).toBeInTheDocument();
+  expect(screen.getByText(`${first.description}: 05/12/2026`)).toBeInTheDocument();
+});
+
+test("the same amount has no difference, and is not said to have come in another", async () => {
+  scene.lines = [line(1)];
+  scene.awaited = [far];
+  openPreview();
+  await pick(1, far);
+  expect(screen.getByText(/Esperado R\$ 10,00\. Entrou R\$ 10,00\. Sem diferença\./)).toBeInTheDocument();
+  await press("Efetivar 1 comissão");
+  await heading("Importação concluída");
+  expect(screen.queryByText("Entrou com outro valor:")).not.toBeInTheDocument();
+});
+
+test("a commission of one line is not free for another, however it was chosen", async () => {
+  scene.lines = [line(1), awaits(3, "p2"), line(5)];
+  scene.awaited = [first, second, far];
+  openPreview();
+  await answer(3, "É esta comissão");
+  await pick(1, first);
+  const sheet = await openList(5);
+  expect(await within(sheet).findByRole("radio", { name: starting(far) })).toBeInTheDocument();
+  expect(within(sheet).getAllByRole("radio")).toHaveLength(1);
+  expect(within(sheet).getByText("Já em outra linha deste extrato: Comissão do Ipê, 1 de 2; Comissão do Ipê, 2 de 2.")).toBeInTheDocument();
+});
+
+test("the same commission chosen first by its amount and then beside its line stops both", async () => {
+  scene.lines = [line(1), awaits(3, "p2")];
+  scene.awaited = [second];
+  openPreview();
+  await pick(1, second);
+  await answer(3, "É esta comissão");
+  await press("Efetivar 2 comissões");
+  expect(await screen.findByText("A mesma comissão está em mais de uma linha. Deixe em uma só.")).toBeInTheDocument();
+  expect(scene.confirmations).toEqual([]);
+});
+
+test("undoing the choice gives the line back as it came, with the focus on the way to choose again", async () => {
+  scene.lines = [line(1), awaits(3)];
+  scene.awaited = [first, second];
+  openPreview();
+  await pick(1, first);
+  await userEvent.click(screen.getByRole("checkbox", { name: /^Selecionar a linha|^Linha 1,/ }));
+  expect(screen.queryByText(/^Comissão do Ipê/)).not.toBeInTheDocument();
+  await pick(3, first);
+  expect(screen.queryByRole("radiogroup", { name: /^O que fazer com Linha 3,/ })).not.toBeInTheDocument();
+  await press(/^Desfazer a escolha: Linha 3,/);
+  expect(screen.getByRole("button", { name: /^É uma comissão, com outro valor: Linha 3,/ })).toHaveFocus();
+  expect(within(await ask(3)).getByRole("radio", { name: "Deixar de fora" })).toBeChecked();
+});
+
+test("choosing all the lines spares the ones of a commission", async () => {
+  scene.lines = [line(1), line(3), line(5)];
+  scene.awaited = [first];
+  openPreview();
+  await pick(1, first);
+  await userEvent.click(screen.getByRole("checkbox", { name: "Selecionar as 2 linhas deste filtro" }));
+  expect(screen.getByRole("button", { name: "Efetivar 1 comissão" })).toBeInTheDocument();
+});
+
+test("searches, and turns the pages", async () => {
+  scene.lines = [line(1)];
+  scene.awaited = [...Array.from({ length: 21 }, (_, index) => ({ ...first, id: `m${index}`, description: `Parcela ${index + 1}` })), far];
+  openPreview();
+  const sheet = await openList(1);
+  await userEvent.click(await within(sheet).findByRole("button", { name: "Próxima" }));
+  expect(await within(sheet).findByRole("radio", { name: /^Parcela 21/ })).toBeInTheDocument();
+  await userEvent.type(within(sheet).getByRole("searchbox"), "Jatobá");
+  await waitFor(() => expect(within(sheet).getAllByRole("radio")).toHaveLength(1));
+  await userEvent.type(within(sheet).getByRole("searchbox"), " x");
+  expect(await within(sheet).findByText("Nenhuma comissão aguardando com esta busca.")).toBeInTheDocument();
+});
+
+const commissionChanged = "Nada foi importado: uma comissão que você escolheu mudou no livro. Escolha a comissão de novo e importe.";
+
+test.each([
+  ["changed: every one chosen in the list goes, because the API does not say which", () => problem(409, "commission_changed", commissionChanged), commissionChanged, 2],
+  [
+    "cannot be of its line: only that one goes",
+    () => problem(422, "invalid", "A mesma comissão está escolhida em duas linhas. Deixe em uma só.", "lines[1].settles_with_other_amount"),
+    "A mesma comissão está escolhida em duas linhas. Deixe em uma só.",
+    1,
+  ],
+])("a commission that %s", async (_, refusal, text, gone) => {
+  scene.lines = [line(1), line(3), line(5), awaits(7, "p3")];
+  scene.awaited = [first, second];
+  openPreview();
+  await choose(/^Categoria de Linha 1,/, "Vendas");
+  await choose(/^Categoria de Linha 5,/, "Vendas");
+  await answer(7, "É esta comissão");
+  await pick(3, first);
+  await pick(5, second);
+  scene.confirm = refusal;
+  const before = scene.lists.length;
+  await press("Importar 1 lançamento e efetivar 3 comissões");
+  expect(await screen.findByText(text)).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: `Mudaram ${gone}` })).toBeChecked();
+  // Out, though its category was chosen before: it must not go in as new money.
+  expect(await row(3)).not.toBeChecked();
+  expect(screen.queryByRole("checkbox", { name: /^Selecionar/ })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("radio", { name: "Todas 4" }));
+  expect(screen.getByRole("checkbox", { name: /^Selecionar/ })).toBeInTheDocument();
+  expect(await row(1)).toBeChecked();
+  expect(within(await ask(7)).getByRole("radio", { name: "É esta comissão" })).toBeChecked();
+  expect(screen.queryAllByRole("button", { name: /^Trocar a comissão/ })).toHaveLength(2 - gone);
+  await openList(3);
+  await waitFor(() => expect(scene.lists.length).toBeGreaterThan(before));
+});
+
+test("a lost answer is asked again with the same body, and still tells the amounts", async () => {
+  scene.lines = [line(1)];
+  scene.awaited = [first];
+  openPreview();
+  await pick(1, first);
+  scene.confirm = () => HttpResponse.error();
+  await press("Efetivar 1 comissão");
+  expect(await screen.findByText(/Verifique sua conexão/)).toBeInTheDocument();
+  scene.confirm = undefined;
+  await press("Efetivar 1 comissão");
+  expect(await screen.findByText("Entrou com outro valor:")).toBeInTheDocument();
+  expect(scene.confirmations[1]).toEqual(scene.confirmations[0]);
+});
+
+test("a personal book has no commission to choose", async () => {
+  scene.lines = [line(1)];
+  open(`?livro=pessoal&importacao=${importId}`);
+  await row(1);
+  expect(screen.queryByRole("button", { name: /outro valor/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("note")).toHaveTextContent("Se o valor caiu diferente (imposto, divisão), abra o lançamento");
+});
+
 const twoLeftOut =
   "2 linhas parecidas com as suas comissões ficaram de fora. Se o dinheiro caiu, em Lançamentos, toque em Marcar como efetivado em cada uma.";
 
@@ -486,7 +790,7 @@ test.each([
 });
 
 test("a single line has no shortcut to explain", async () => {
-  scene.lines = [line(1), line(4, { situation: "already_imported" })];
+  scene.lines = [line(1), line(4, { situation: "already_imported", date: "2026-12-01" })];
   openPreview();
   await row(1);
   expect(screen.queryByText(/^Escolha a categoria das linhas diferentes\./)).not.toBeInTheDocument();
@@ -509,7 +813,7 @@ test("a category for many lines spares the ones that already have it", async () 
 
 test("both links of the result open the date of the newest entry, not the one of the address", async () => {
   scene.lines = [line(1, { date: "2024-12-30" }), line(3, { date: "2025-01-02" })];
-  scene.confirm = () => HttpResponse.json({ data: { entries: 2, settled_entries: 0, newest_on: "2025-01-02" } });
+  scene.confirm = () => HttpResponse.json({ data: { entries: 2, settled_entries: 0, other_amounts: [], newest_on: "2025-01-02" } });
   open(`?livro=empresa&ano=2026&mes=12&importacao=${importId}`);
   await row(1);
   await press("Definir categoria");
@@ -554,7 +858,7 @@ test("trying again after a lost answer shows the first one", async () => {
   await press("Importar 2 lançamentos");
   expect(await screen.findByText(/Verifique sua conexão/)).toBeInTheDocument();
   await userEvent.click(await row(1));
-  scene.confirm = () => HttpResponse.json({ data: { entries: 2, settled_entries: 0, newest_on: "2026-12-10" } });
+  scene.confirm = () => HttpResponse.json({ data: { entries: 2, settled_entries: 0, other_amounts: [], newest_on: "2026-12-10" } });
   await press("Importar 1 lançamento");
   expect(await screen.findByText("2 lançamentos importados em Banco Exemplo.")).toBeInTheDocument();
 });
@@ -567,7 +871,7 @@ test("a confirmation that ends late becomes a notice and does not hold the next 
   await categorize();
   let answer = () => {};
   scene.confirm = () =>
-    new Promise((resolve) => (answer = () => resolve(HttpResponse.json({ data: { entries: 2, settled_entries: 0, newest_on: "2026-12-10" } }))));
+    new Promise((resolve) => (answer = () => resolve(HttpResponse.json({ data: { entries: 2, settled_entries: 0, other_amounts: [], newest_on: "2026-12-10" } }))));
   const back = screen.getByRole("button", { name: "Voltar" });
   await press("Importar 2 lançamentos");
   await waitFor(() => expect(scene.confirmations).toHaveLength(1));

@@ -2,7 +2,8 @@ import type { Page } from "@playwright/test";
 import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
-import { expect, test } from "./test";
+import { expectInReach, expectNothingLost, largeText } from "./large-text";
+import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
 type Line = Schemas["StatementLineDto"];
@@ -41,7 +42,7 @@ const lines = [
     situation: "similar",
     similar: { id: "e", date: "2026-12-09", description: longText, amount: most, kind: "other" },
   }),
-  line(4, { situation: "already_imported" }),
+  line(4, { situation: "already_imported", date: "2026-12-01" }),
   line(5, { situation: "error", date: null, amount: null, direction: null, reason: "Data inválida: 31/02/2026" }),
   line(6, { description: `<img src=x onerror="document.title='injected'">` }),
 ];
@@ -78,8 +79,9 @@ async function visit(
     if (pathname.endsWith("/confirmation")) {
       const chosen: Schemas["ChosenLineBody"][] = request.postDataJSON().lines;
       const { length } = chosen;
-      const settled = chosen.filter(({ settles_entry_id }) => settles_entry_id).length;
-      return route.fulfill({ json: { data: { entries: length - settled, settled_entries: settled, newest_on: "2026-12-10" } } });
+      const settled = chosen.filter((sent) => sent.settles_entry_id ?? sent.settles_with_other_amount).length;
+      const other_amounts = chosen.flatMap(({ settles_with_other_amount: seen }) => (seen ? [{ ...seen, description: longText, amount: most }] : []));
+      return route.fulfill({ json: { data: { entries: length - settled, settled_entries: settled, newest_on: "2026-12-10", other_amounts } } });
     }
     if (request.method() === "GET") return route.fulfill({ json: { data: { ...preview("csv"), id: pathname.split("/").at(-1) } } });
     if (request.postData()?.startsWith("Data") && !searchParams.has("date_column")) {
@@ -163,6 +165,132 @@ for (const width of [320, 768, 1280]) {
     await expectAccessible(page, width);
   });
 }
+
+test("the notice opens the lines to answer and the folded rules, at 320 px with large text", async ({ page }) => {
+  const similar = { id: id(80), date: "2026-11-10", description: longText, amount: most, kind: "awaited_commission" as const };
+  await largeText(page);
+  await visit(page, { width: 320, search: inPreview, shown: [line(1, { situation: "similar", similar }), line(3)] });
+  const note = page.getByRole("note");
+  await expect(note.getByText("Movimentos entre contas do mesmo livro.")).toBeHidden();
+  await note.getByText("Ver o que deixar de fora").click();
+  await expect(note.getByText("Movimentos entre contas do mesmo livro.")).toBeVisible();
+  await expectNothingLost(page);
+  await expectAccessible(page, 320);
+  await button(page, "Mostrar só Confira").press("Enter");
+  await expect(page.getByRole("radio", { name: "Confira 1" })).toBeChecked();
+  await expect(page.getByRole("heading", { name: "Linhas do arquivo" })).toBeFocused();
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+});
+
+test("a file imported before, in part, says what starts unticked, at 320 px with large text", async ({ page }) => {
+  await largeText(page);
+  const before = (number: number, date: string) => line(number, { situation: "already_imported", date });
+  const shown = [before(11, "2026-12-05"), line(1), line(2), before(12, "2026-12-15"), line(3, { date: "2026-12-16" })];
+  await visit(page, { width: 320, search: inPreview, shown });
+  await expect(page.getByText(/^Se você já tinha começado a conferir/)).toBeVisible();
+  await expect(page.getByText(/^Parte deste arquivo já está no livro\. As 2 Novas de 05\/12\/2026 a 15\/12\/2026/)).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /^Linha 1,/ })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /^Linha 3,/ })).toBeChecked();
+  await expectNothingLost(page);
+  await expectAccessible(page, 320);
+});
+
+// Everything the notice can say at once. Its height goes to the log of the run, and from there to the screen spec.
+for (const isLarge of [false, true]) {
+  test(`the longest notice loses nothing ${isLarge ? "at 320 px with large text" : "at 360px"}`, async ({ page }) => {
+    const width = isLarge ? 320 : 360;
+    if (isLarge) await largeText(page);
+    await page.route("**/api/me", (route) => route.fulfill({ json: { data: { ...owner, rental_months_enabled: true } } }));
+    const before = (number: number, date: string) => line(number, { situation: "already_imported", date });
+    const similar = { id: id(80), date: "2026-12-09", description: longText, amount: most };
+    const shown = [
+      before(11, "2026-12-05"),
+      line(1),
+      line(2),
+      before(12, "2026-12-15"),
+      line(3, { date: "2026-12-16" }),
+      line(4, { situation: "similar", similar: { ...similar, kind: "other" } }),
+      line(5, { situation: "similar", similar: { ...similar, kind: "awaited_commission" } }),
+    ];
+    await visit(page, { width, search: inPreview, shown });
+    const note = page.getByRole("note");
+    const inSight = [
+      /^Se você já tinha começado a conferir/,
+      /^Parte deste arquivo já está no livro/,
+      /^As outras Novas começam marcadas/,
+      /^Comissão que caiu com outro valor/,
+      /^Desmarque os aluguéis/,
+      /^Uma linha pode ser a comissão/,
+      /^Uma linha parece repetida/,
+    ];
+    for (const text of inSight) await expect(note.getByText(text)).toBeVisible();
+    console.log(`Height of the longest notice, ${isLarge ? "320 px and large text" : "360 px"}: ${Math.round((await note.boundingBox())!.height)} px`);
+    if (isLarge) await expectNothingLost(page);
+    await note.getByText("Ver o que deixar de fora").click();
+    await expect(note.getByText(/^Desses aluguéis, entram no livro/)).toBeVisible();
+    if (isLarge) await expectNothingLost(page);
+    await expectAccessible(page, width);
+  });
+}
+
+const awaited = Array.from({ length: 21 }, (_, index) => ({
+  id: id(100 + index),
+  description: index === 0 ? longText : `Comissão ${index + 1}`,
+  date: "2026-11-10",
+  amount: most - 100_000,
+}));
+
+for (const width of [320, 768, 1280]) {
+  test(`a line settles a commission that came with another amount, only with the keyboard, at ${width}px`, async ({ page }) => {
+    await page.route(/\/finance\/books\/[^/]+\/entries\?/, (route) => {
+      const { searchParams } = new URL(route.request().url());
+      expect(searchParams.get("awaited_in")).toBe(bank);
+      const number = Number(searchParams.get("page"));
+      const data = awaited.slice((number - 1) * 20, number * 20);
+      return route.fulfill({ json: { data, meta: { page: number, per_page: 20, total: awaited.length }, totals: {} } });
+    });
+    await visit(page, { width, search: inPreview, shown: [line(1), line(2)] });
+    await page.getByLabel(/^Categoria de Linha 2,/).selectOption(marketing);
+    const trigger = button(page, /^É uma comissão, com outro valor: Linha 1,/);
+    await expect(button(page, /outro valor: Linha 2,/)).toHaveCount(0);
+    await trigger.press("Enter");
+    const sheet = page.getByRole("dialog", { name: "Escolher a comissão" });
+    await expect(sheet.getByRole("searchbox")).toBeFocused();
+    const chosen = sheet.getByRole("radio", { name: /^PIX RECEBIDO/ });
+    await chosen.press("Space");
+    await expect(chosen).toBeChecked();
+    await expect(sheet.getByText(/Diferença de R\$\s1\.000,00 a mais\./)).toHaveCount(1);
+    await expectAccessible(page, width);
+    await sheet.getByRole("button", { name: "Próxima" }).press("Enter");
+    await expect(sheet.getByRole("radio", { name: /^Comissão 21/ })).toBeVisible();
+    await sheet.getByRole("button", { name: "Usar esta comissão" }).press("Enter");
+    await expect(sheet).toHaveCount(0);
+    await expect(button(page, /^Trocar a comissão: Linha 1,/)).toBeFocused();
+    await expect(page.getByLabel(/^Categoria de Linha 1,/)).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await expectAccessible(page, width);
+    await button(page, "Importar 1 lançamento e efetivar 1 comissão").press("Enter");
+    await expect(step(page, "Importação concluída")).toBeFocused();
+    await expect(page.getByText("Entrou com outro valor:")).toBeVisible();
+    await expectAccessible(page, width);
+  });
+}
+
+test("large text loses nothing while a commission is chosen for a line", async ({ page }) => {
+  await largeText(page);
+  await page.route(/\/finance\/books\/[^/]+\/entries\?/, (route) =>
+    route.fulfill({ json: { data: awaited.slice(0, 20), meta: { page: 1, per_page: 20, total: awaited.length }, totals: {} } }),
+  );
+  await visit(page, { width: 320, search: inPreview, shown: [line(1)] });
+  await button(page, /^É uma comissão, com outro valor: Linha 1,/).click();
+  const sheet = page.getByRole("dialog", { name: "Escolher a comissão" });
+  await sheet.getByRole("radio", { name: /^PIX RECEBIDO/ }).click();
+  const use = sheet.getByRole("button", { name: "Usar esta comissão" });
+  await expectNothingLost(page, use);
+  await use.click();
+  await expect(sheet).toHaveCount(0);
+  await expectInReach(button(page, /^Desfazer a escolha: Linha 1,/));
+});
 
 for (const width of [360, 768, 1024, 1280]) {
   test(`the largest amounts fit at ${width}px`, async ({ page }) => {

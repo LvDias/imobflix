@@ -1006,13 +1006,13 @@ test("large text loses nothing while a statement is imported", async ({ page }) 
   const lines = [
     line(1),
     line(2, { situation: "similar", similar: { id: id(80), date: "2026-12-09", description: longText, amount: most, kind: "awaited_commission" } }),
-    line(3, { situation: "already_imported" }),
+    line(3, { situation: "already_imported", date: "2026-12-01" }),
     line(4, { situation: "error", date: null, amount: null, direction: null, reason: "Data inválida: 31/02/2026" }),
   ];
   const statement = { id: id(110), format: "ofx", account, expires_at: "2099-12-24T12:00:00Z", lines };
   await page.route(/\/statement-imports(\/.*)?(\?.*)?$/, (route) => {
     if (route.request().url().includes("/confirmation")) {
-      return route.fulfill({ json: { data: { entries: 1, settled_entries: 0, newest_on: "2026-12-10" } } });
+      return route.fulfill({ json: { data: { entries: 1, settled_entries: 0, newest_on: "2026-12-10", other_amounts: [] } } });
     }
     if (route.request().method() === "GET") return route.fulfill({ json: { data: statement } });
     return route.fulfill({ status: 201, json: { data: { import: statement } } });
