@@ -16,6 +16,16 @@ pub struct HeldCustomer {
     pub is_asked_to_be_erased: bool,
 }
 
+/// Somebody whom a property names, whoever sees them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NamedCustomer {
+    pub id: Uuid,
+    /// The member, when it was a broker and not the agency.
+    pub brought_by: Option<Uuid>,
+    /// Somebody asked to erase their data, or a held deal keeps them after their broker left.
+    pub is_held: bool,
+}
+
 /// Until the transaction ends, none of the answered customers can be removed, merged or anonymized, nor
 /// change who brought them (ADR 0004). Who already was, or is of another account, is left out. All of them
 /// in one statement, by id.
@@ -36,6 +46,16 @@ pub trait OwnerLock: Send + Sync {
         actor: &Actor,
         entering: &Entering,
     ) -> Result<Vec<HeldCustomer>, UseCaseError>;
+
+    /// All of these, also the removed ones and the ones that the actor does not see: the caller tells nobody what it
+    /// finds. Holds them as `hold` does, or only reads them when the property is already locked.
+    async fn read_named(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        ids: &[Uuid],
+        is_held: bool,
+    ) -> Result<Vec<NamedCustomer>, UseCaseError>;
 }
 
 pub fn has_all(held: &[HeldCustomer], ids: &[Uuid]) -> bool {

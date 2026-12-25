@@ -41,7 +41,7 @@ pub(crate) struct Api {
     pub pool: PgPool,
     pub router: Router,
     pub context: PropertiesContext,
-    members: Arc<InMemoryMemberDirectory>,
+    pub members: Arc<InMemoryMemberDirectory>,
     pub storage: Arc<InMemoryStorage>,
     pub owners: Arc<InMemoryOwnerDirectory>,
     pub ana: Actor,

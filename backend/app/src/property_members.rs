@@ -77,4 +77,13 @@ impl MemberDirectory for AuthPropertyMembers {
         });
         Ok(members.collect())
     }
+
+    async fn list_with(
+        &self,
+        workspace_id: Uuid,
+        permission: &str,
+    ) -> Result<Vec<Uuid>, UseCaseError> {
+        let members = self.0.members_with(workspace_id, permission).await?;
+        Ok(members.into_iter().map(|member| member.id).collect())
+    }
 }

@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use super::ownership;
 use super::postgres_rental_repository::has_rental_in_force;
+use super::postgres_side_request_repository::cancel_open;
 use super::property_row::{DATA_COLUMNS, PropertyRow, bind_data, columns, placeholders, stored};
 use super::seen_by::{bind_seen, seen as seen_by};
 use super::write_door::{WriteDoor, lock_in_agency, lock_property};
@@ -524,6 +525,10 @@ impl PropertyRepository for PostgresPropertyRepository {
         {
             return Err(UseCaseError::Refused(NOT_REMOVED_NOW.into()));
         }
+        if change.kind == HistoryKind::Removed {
+            let member_id = Some(change.member_id);
+            cancel_open(&mut tx, after.workspace_id, &[after.id], member_id).await?;
+        }
         let (before, after) = (&change.before, &change.after);
         record_event(&mut tx, change.kind, before, after, change.member_id).await?;
         let prices = before.data().price_changes(after.data());
@@ -559,6 +564,7 @@ impl PropertyRepository for PostgresPropertyRepository {
         .await?;
         let (kind, sections) = (HistoryKind::Updated, [Section::Captor]);
         let member_id = Some(change.member_id);
+        cancel_open(&mut tx, after.workspace_id, &[after.id], member_id).await?;
         insert_event(&mut tx, kind, None, &sections, after, member_id).await?;
         outbox::publish(&mut tx, &change.audit).await?;
         tx.commit().await?;

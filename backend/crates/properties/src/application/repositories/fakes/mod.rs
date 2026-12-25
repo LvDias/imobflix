@@ -2,6 +2,8 @@ mod in_memory_development_repository;
 mod in_memory_owner_repository;
 mod in_memory_property_repository;
 mod in_memory_registry_number_repository;
+mod in_memory_side_request_repository;
 
 pub use in_memory_development_repository::InMemoryDevelopmentRepository;
 pub use in_memory_property_repository::InMemoryPropertyRepository;
+pub use in_memory_side_request_repository::InMemorySideRequestRepository;

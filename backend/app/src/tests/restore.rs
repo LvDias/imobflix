@@ -362,6 +362,14 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
     .await
     .unwrap();
     assert_eq!(version, 5);
+    let requests: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT status, answered_at IS NULL FROM properties.side_requests ORDER BY created_at",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    let expected = [("accepted".to_string(), false), ("open".to_string(), true)];
+    assert_eq!(requests, expected);
     // Whose it is follows what was agreed after the backup.
     let listing: Option<String> = sqlx::query_scalar(
         "SELECT belongs_to FROM properties.properties \
@@ -394,7 +402,8 @@ async fn a_version_without_developments_or_sides_goes_on_only_without_agencies(p
          DELETE FROM properties.photos WHERE property_id IS NULL; \
          ALTER TABLE properties.photos DROP COLUMN development_id CASCADE, DROP COLUMN floor_plan_id CASCADE; \
          DROP TABLE properties.development_history, properties.price_list_changes, properties.price_list_prices, \
-         properties.price_lists, properties.floor_plans, properties.developments, properties.developers",
+         properties.price_lists, properties.floor_plans, properties.developments, properties.developers, \
+         properties.side_requests",
     )
     .await;
     // Every property is of an individual account: there is no side to lose.

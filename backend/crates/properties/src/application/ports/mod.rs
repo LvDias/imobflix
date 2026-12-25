@@ -20,6 +20,13 @@ pub struct Member {
 #[async_trait]
 pub trait MemberDirectory: Send + Sync {
     async fn list_active(&self, workspace_id: Uuid) -> Result<Vec<Member>, UseCaseError>;
+
+    /// The ids of the ones whose role has the permission.
+    async fn list_with(
+        &self,
+        workspace_id: Uuid,
+        permission: &str,
+    ) -> Result<Vec<Uuid>, UseCaseError>;
 }
 
 /// What the property shows of an owner. Everything else is in the customer's record.

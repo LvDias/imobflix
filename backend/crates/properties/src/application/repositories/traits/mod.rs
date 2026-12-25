@@ -9,6 +9,7 @@ mod registry_number_repository;
 mod rental_file_repository;
 mod rental_month_repository;
 mod rental_repository;
+mod side_request_repository;
 
 pub use authorization_repository::{
     AuthorizationChange, AuthorizationEvent, AuthorizationNotice, AuthorizationRepository,
@@ -39,4 +40,7 @@ pub use rental_month_repository::{
 pub use rental_repository::{
     AdjustmentChange, PropertyMove, RentalChange, RentalEvent, RentalRepository, RentalUpdate,
     RentedProperty,
+};
+pub use side_request_repository::{
+    ListedSideRequest, NO_LONGER_OPEN, NOT_THIS_SIDE_NOW, SideRequestFilter, SideRequestRepository,
 };
