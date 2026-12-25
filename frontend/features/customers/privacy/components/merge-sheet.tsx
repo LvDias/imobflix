@@ -351,7 +351,10 @@ function ResultStep({
                 <AlertDialogAction
                   variant="destructive"
                   className="h-11 md:h-9"
-                  onClick={() => merge(asked.kept.contact, asked.discarded.contact)}
+                  onClick={() => {
+                    // Still on the screen while it leaves.
+                    if (asking) merge(asked.kept.contact, asked.discarded.contact);
+                  }}
                 >
                   Unir cadastros
                 </AlertDialogAction>
