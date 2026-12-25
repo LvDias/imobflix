@@ -66,6 +66,18 @@ impl SpaceAlert for OperatorAlert {
 }
 
 impl OperatorAlert {
+    /// Never which file or whose.
+    pub async fn files_not_erased(&self) -> Result<(), UseCaseError> {
+        let subject = "Imobflix: arquivos que deviam sair não foram apagados";
+        let text = "A limpeza não conseguiu apagar arquivos que já saíram do sistema, ou nem conseguiu ver o que há \
+             na pasta. Ela tentou duas vezes, em horas diferentes.\n\n\
+             Enquanto isso, o sistema diz que esses dados foram apagados, mas o arquivo continua no servidor.\n\n\
+             Procure \"the cleanup could not erase a file\" nos registros da API para ver o motivo, e veja o que \
+             fazer no guia gateways.md. A limpeza tenta de novo sozinha.\n";
+        self.send_once_a_day("app.cleanup_alerts", subject, text.into())
+            .await
+    }
+
     pub async fn send_once_a_day(
         &self,
         limit: &'static str,

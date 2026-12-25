@@ -105,6 +105,12 @@ impl AuthContext {
         self
     }
 
+    /// The same context, with the files read and erased by another storage.
+    pub fn with_storage(mut self, storage: Arc<dyn Storage>) -> Self {
+        self.storage = storage;
+        self
+    }
+
     pub fn rate_limiter(&self) -> Arc<RateLimiter> {
         self.rate_limiter.clone()
     }

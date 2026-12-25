@@ -77,6 +77,16 @@ To switch modes, change `WHATSAPP_GATEWAY`, `EVOLUTION_INSTANCE` and `EVOLUTION_
    It must answer `UPDATE 1`. `UPDATE 0` means that the id is wrong, or that the event was already delivered: nothing changed.
 4. **Run step 2 again after a minute.** The event must not be there. If it comes back after some hours, the cause is still there. An event that can never be delivered keeps the e-mail coming every day: ask for help, and do not delete it or mark it as delivered by hand.
 
+## Files that should have gone were not erased
+
+`ALERT_EMAIL` receives "arquivos que deviam sair não foram apagados", at most once a day, when the cleanup fails on the same file or folder in two rounds in a row, an hour apart (6 hours for the files of the profiles). The first time is not told, because the backup of each day pauses the storage for some minutes. Until it is fixed, the database says that the data was erased and the file is still on the server.
+
+1. **Find the cause.** Search the log of the API for `the cleanup could not erase a file`: each line has the folder, which is the id of an account or of a departure, and the error of the storage.
+2. **Fix the storage:** the container of the files stopped, its disk is full or read only, or its key changed (`S3_ACCESS_KEY`, `S3_SECRET_KEY`).
+3. **Erase nothing by hand.** The cleanup tries again every hour, and every 6 hours for the photos and cards of the profiles. After that the line must not come back. If it does, ask for help.
+
+What was failing is kept in memory: after the API starts again, two more rounds must fail before the next e-mail.
+
 ## What to watch in the logs
 
 No line has an address, phone, code or key. A Meta message id contains the phone number, so the log shows a hash of it (`message`), the same in the send and in its status.
