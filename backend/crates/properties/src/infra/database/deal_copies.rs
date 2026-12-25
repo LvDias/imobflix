@@ -41,25 +41,29 @@ struct DealCopyRow {
     owner_ids: Vec<Uuid>,
 }
 
-/// Removed ones too, but not one that left with its broker. The caller has checked that the account has properties and that the reader may see them.
+/// Removed ones too, but not one that left with its broker. `None` also for who does not see even the overview. The
+/// caller has checked that the account has properties and that the reader may see them.
 pub async fn deal_copy(
     pool: &PgPool,
     actor: &Actor,
     id: Uuid,
 ) -> Result<Option<DealCopy>, UseCaseError> {
-    let seen = Scope::from(actor).seen(Access::Everything);
+    let scope = Scope::from(actor);
+    let (seen, whole) = (scope.seen(Access::Overview), scope.seen(Access::Everything));
     let row = format!(
         "SELECT version, code_number, deleted_at IS NOT NULL AS is_removed, \
          anonymized_at IS NOT NULL AS is_anonymized, purpose, category, title, \
          sale_price_cents, coalesce({}, FALSE) AS shows_owners, ARRAY(SELECT contact_id FROM properties.owners \
          WHERE workspace_id = $1 AND property_id = $2) AS owner_ids \
-         FROM properties.properties p WHERE workspace_id = $1 AND id = $2 AND transferred_at IS NULL",
+         FROM properties.properties p WHERE workspace_id = $1 AND id = $2 AND transferred_at IS NULL AND {}",
+        seen_by("p", 5),
         seen_by("p", 3)
     );
     let row = sqlx::query_as(AssertSqlSafe(row))
         .bind(seen.workspace_id)
         .bind(id);
-    let row: Option<DealCopyRow> = bind_seen!(row, seen).fetch_optional(pool).await?;
+    let row = bind_seen!(bind_seen!(row, seen), whole);
+    let row: Option<DealCopyRow> = row.fetch_optional(pool).await?;
     row.map(|row| {
         let category = stored("properties.category", Category::parse(&row.category))?;
         let purpose = stored("properties.purpose", Purpose::parse(&row.purpose))?;

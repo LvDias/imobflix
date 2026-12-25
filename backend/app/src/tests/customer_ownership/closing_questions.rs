@@ -19,7 +19,7 @@ pub(super) async fn sale_of(router: &Router, session: &str, contact: Uuid) -> Uu
     create(router, session, "/api/deals", sale).await
 }
 
-async fn shown_in(router: &Router, session: &str, sale: Uuid) -> Value {
+pub(super) async fn shown_in(router: &Router, session: &str, sale: Uuid) -> Value {
     let (_, deal) = get_as(router, session, &format!("/api/deals/{sale}")).await;
     deal["data"]["erasure_request_ids"].clone()
 }
@@ -39,7 +39,7 @@ async fn close_showing(router: &Router, session: &str, sale: Uuid, shown: Value)
     on_deal(router, session, sale, "close", body).await;
 }
 
-async fn reopen(router: &Router, session: &str, sale: Uuid) {
+pub(super) async fn reopen(router: &Router, session: &str, sale: Uuid) {
     let [stage, _] = stages_of(router, session).await;
     let body = json!({ "stage_id": stage, "reason": "Voltou atrás" });
     on_deal(router, session, sale, "reopen", body).await;
@@ -77,7 +77,7 @@ pub(super) async fn answer(
     call(router, session, "POST", &uri, body).await
 }
 
-async fn is_erased(pool: &PgPool, contact: Uuid) -> bool {
+pub(super) async fn is_erased(pool: &PgPool, contact: Uuid) -> bool {
     sqlx::query_scalar("SELECT anonymized_at IS NOT NULL FROM customers.contacts WHERE id = $1")
         .bind(contact)
         .fetch_one(pool)

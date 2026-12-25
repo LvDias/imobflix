@@ -395,6 +395,8 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
         ),
         ("labels", json!({ "color": "red", "name": "Vip" })),
         ("owners", json!({ "contact_ids": [id], "version": 1 })),
+        ("captor", json!({ "member_id": id, "version": 1 })),
+        ("side-requests", json!({ "belongs_to": "captor" })),
         ("ending", json!({ "last_day": "2026-01-10", "version": 1 })),
         (
             "authorizations",

@@ -18,6 +18,7 @@ const deal: Schemas["DealDto"] = {
   fee: null,
   assignees: [],
   labels: [],
+  is_link_unavailable: false,
   leads: [],
   erasure_request_ids: [],
   missing: null,

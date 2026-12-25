@@ -1,5 +1,7 @@
+import type { SeenProperty } from "../api/use-linked-owners";
+
 // What customers need of properties. The route in app/ gives the pieces, since a feature never imports another.
-export type FoundProperty = {
+export type FoundProperty = SeenProperty & {
   id: string;
   code: string;
   title: string;

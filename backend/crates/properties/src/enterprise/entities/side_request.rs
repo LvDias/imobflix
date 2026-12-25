@@ -7,7 +7,8 @@ use crate::enterprise::value_objects::{BelongsTo, SideRequestStatus};
 
 const NO_CAPTOR: &str = "Escolha um captador para este imóvel antes de pedir.";
 const NEEDS_ANOTHER_ADMIN: &str = "Precisa de outro administrador para responder.";
-const CAPTOR_LEFT: &str = "Quem precisa responder não participa mais da conta.";
+const CAPTOR_CANNOT_ANSWER: &str =
+    "Quem cuida deste imóvel não pode mais responder. Escolha outro captador.";
 
 /// Somebody of the agency who may answer for it or capture properties.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,7 +51,7 @@ impl SideChange {
         if !team.iter().any(|member| change.can_answer(*member)) {
             let message = match is_captor {
                 true => NEEDS_ANOTHER_ADMIN,
-                false => CAPTOR_LEFT,
+                false => CAPTOR_CANNOT_ANSWER,
             };
             return Err(UseCaseError::Refused(message.into()));
         }
@@ -161,7 +162,10 @@ mod tests {
         assert_eq!(by_colleague.status().as_u16(), 403);
         assert_eq!(refused(ask(ana, None, &team)), NO_CAPTOR);
         assert_eq!(refused(ask(ana, Some(ana.id), &team)), NEEDS_ANOTHER_ADMIN);
-        assert_eq!(refused(ask(ana, Some(bia.id), &[ana, caio])), CAPTOR_LEFT);
+        assert_eq!(
+            refused(ask(ana, Some(bia.id), &[ana, caio])),
+            CAPTOR_CANNOT_ANSWER
+        );
         let same = SideChange::ask(ana, &of(Some(bia.id)), BelongsTo::Agency, &team);
         assert!(matches!(same, Err(UseCaseError::Conflict(_))));
     }

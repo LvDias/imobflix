@@ -36,7 +36,7 @@ type Listed = (Uuid, Vec<String>, Vec<Uuid>, Vec<Uuid>);
 pub struct Held<'a> {
     /// The ones in the deal, held or not: a closing or a reopening reads their requests to be erased.
     pub parties: bool,
-    /// The owners of its property, who may not be in the deal.
+    /// The owners of its property, who may not be in the deal. On reopening, the ones its closing recorded.
     pub owner_ids: &'a [Uuid],
 }
 

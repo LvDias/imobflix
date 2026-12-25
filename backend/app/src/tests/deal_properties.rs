@@ -7,7 +7,7 @@ pub(super) async fn deal(router: &Router, session: &str, body: Value) -> (u16, V
     call(router, session, "POST", "/api/deals", body).await
 }
 
-async fn change(router: &Router, session: &str, uri: &str, body: Value) -> (u16, Value) {
+pub(super) async fn change(router: &Router, session: &str, uri: &str, body: Value) -> (u16, Value) {
     call(router, session, "PATCH", uri, body).await
 }
 

@@ -638,7 +638,9 @@ for (const width of [320, 1280]) {
       await expect(page.getByRole("heading", { level: 1, name: record.title })).toBeFocused();
       await expect(page.getByRole("region", { name: "Localização" })).toContainText(`fale com ${other}.`);
       for (const secret of secrets) await expect(main(page)).not.toContainText(secret);
-      await expect(page.getByRole("button", { name: /^Editar|Mudar situação|Criar negócio/ })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: /^Editar|Mudar situação/ })).toHaveCount(0);
+      // Whoever sees the property may still sell it.
+      await expect(page.getByRole("button", { name: "Criar negócio" }).first()).toBeVisible();
       await expectAccessible(page, width);
     });
   }

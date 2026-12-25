@@ -4,6 +4,7 @@ use shared_kernel::Storage;
 use super::*;
 use crate::property_members::properties_context;
 use crate::tests::customer_ownership::erasure_requests::{property_of, rental_of};
+use crate::tests::deal_properties;
 use crate::tests::properties::{body, configured_with};
 use crate::tests::property_authorizations::try_to_give;
 use crate::tests::property_files::PDF;
@@ -28,6 +29,15 @@ const FATES: &str = "SELECT string_agg(concat_ws(' ', code_number, leaving_since
 async fn run(pool: &PgPool, sql: &'static str, id: Uuid) {
     let done = sqlx::query(sql).bind(id).execute(pool).await.unwrap();
     assert_eq!(done.rows_affected(), 1, "{sql}");
+}
+
+/// Of the agency, with all that a closing asks for.
+async fn buyer(router: &Router, session: &str, cpf: &str) -> Uuid {
+    let mut buyer = deal_properties::buyer();
+    buyer["name"] = json!("Lia Inventada");
+    buyer["ownership"] = json!("agency");
+    buyer["document"]["value"] = json!(cpf);
+    create(router, session, "/api/contacts", buyer).await
 }
 
 async fn captured(pool: &PgPool, property: Uuid, belongs_to: &str, captor: Uuid) {
@@ -188,7 +198,7 @@ async fn both_orders(pool: &PgPool, write: Write, side: &str, expected: &str) {
     let router = router(app.clone());
     let (workspace_id, [ana, bia, caio]) = agency(pool).await;
     let of_ana = ana.sign_in(&router).await;
-    for (leaver, leaves_first) in [(bia, true), (caio, false)] {
+    for (leaver, leaves_first, cpf) in [(bia, true, "39053344705"), (caio, false, "52998224725")] {
         let case = format!("{write:?}, {side}, departure first: {leaves_first}");
         let is_gone = leaves_first && side == "captor";
         let session = leaver.sign_in(&router).await;
@@ -201,7 +211,7 @@ async fn both_orders(pool: &PgPool, write: Write, side: &str, expected: &str) {
         let kept = register(&router, author, "Rui Repetido", Some(brought)).await;
         let property = property_of(pool, workspace_id, &[rui]).await;
         captured(pool, property, side, leaver_id).await;
-        let buyer = register(&router, &of_ana, "Lia Inventada", Some("agency")).await;
+        let buyer = buyer(&router, &of_ana, cpf).await;
         let sale = closing_questions::sale_of(&router, &of_ana, buyer).await;
         sqlx::query("UPDATE customers.deals SET property_id = $1 WHERE id = $2")
             .bind(property)
@@ -1171,7 +1181,7 @@ async fn a_sale_of_the_property_that_waits_records_its_owners_and_then_it_leaves
     assert_eq!(waiting.recorded().await, "2");
 
     let Waiting { router, of_ana, .. } = &waiting;
-    let buyer = register(router, of_ana, "Lia Inventada", Some("agency")).await;
+    let buyer = buyer(router, of_ana, "39053344705").await;
     let later = closing_questions::sale_of(router, of_ana, buyer).await;
     waiting.sells(later, waiting.property).await;
     closing_questions::close(router, of_ana, later).await;

@@ -155,8 +155,22 @@ it("fails alone", async () => {
   expect(screen.getByText("0 abertos, 0 fechados, 0 no total")).toBeInTheDocument();
 });
 
-it("lists the deals in an agency, without creating one before the API takes it", async () => {
-  open({}, true, "agency");
-  expect(await screen.findByText("Nenhum negócio com este imóvel.")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Criar negócio" })).not.toBeInTheDocument();
+it("creates a deal of a property of the agency, without asking for the owners that the person does not see", async () => {
+  const asked = vi.fn();
+  server.use(
+    http.get("*/api/properties/:id/owners", () => {
+      asked();
+      return HttpResponse.json({ error: { code: "not_found" } }, { status: 404 });
+    }),
+  );
+  open({ listing: { sees_everything: false } }, true, "agency");
+  const region = await screen.findByRole("region", { name: "Negócios" });
+  expect(await within(region).findByText("Nenhum negócio seu com este imóvel.")).toBeInTheDocument();
+  await userEvent.click(within(region).getByRole("button", { name: "Criar negócio" }));
+  const dialog = await screen.findByRole("dialog", { name: "Novo negócio" });
+  await userEvent.type(within(dialog).getByRole("searchbox"), "Bia");
+  await userEvent.click(await within(dialog).findByRole("button", { name: /Bia Inventada/ }));
+  await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+  await waitFor(() => expect(created).toEqual([expect.objectContaining({ contact_id: "bia", property_id: flat.id })]));
+  expect(asked).not.toHaveBeenCalled();
 });

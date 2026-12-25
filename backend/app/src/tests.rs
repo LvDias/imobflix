@@ -39,6 +39,7 @@ use crate::uploads::UploadLimits;
 use crate::waiting_mailer::EmailWaitingMailer;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
+mod agency_deal_links;
 mod agency_property_people;
 mod assistant_chat;
 mod assistant_conversations;
@@ -268,6 +269,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
     let properties = Arc::new(PropertiesOfDeals {
         pool: pool.clone(),
         is_enabled: auth.properties_enabled(),
+        is_open_to_agencies: auth.agency_properties_enabled(),
         has_developments: auth.developments_enabled(),
     });
     let encryption = Encryption::from_hex(&"01".repeat(32)).unwrap();

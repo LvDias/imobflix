@@ -38,7 +38,7 @@ export function DevelopmentLink({
   // Only the floor plan is missing: the search is skipped.
   const [start, setStart] = useState<FoundDevelopment | null>(null);
   const { closed_on, linked_development: linked } = deal;
-  if (!linked && (closed_on || deal.linked_property)) return null;
+  if (!linked && (closed_on || deal.linked_property || deal.is_link_unavailable)) return null;
   const plan = linked?.floor_plan;
   const lacksPlan = linked && !linked.is_removed && (!plan || plan.is_removed);
 
