@@ -8,7 +8,7 @@ use super::{MAX_REASON, authorize_manager, store};
 use crate::application::audit::erasure_request_event;
 use crate::application::ports::{MemberDirectory, PasswordCheck};
 use crate::application::repositories::traits::{
-    ErasureRequestRepository, KeptFrom, NewErasureRequest, OpenErasure,
+    ErasureRequestRepository, KeptFrom, NewErasureRequest, OpenErasure, ShownToErase,
 };
 use crate::enterprise::entities::{ErasureStatus, ErasureTarget};
 use crate::enterprise::value_objects::{retention, text};
@@ -16,6 +16,7 @@ use crate::enterprise::value_objects::{retention, text};
 pub struct RequestErasureRequest {
     pub contact_id: Uuid,
     pub target: ErasureTarget,
+    pub shown: ShownToErase,
     pub reason: String,
     pub current_password: String,
     pub ip_subject: String,
@@ -71,9 +72,13 @@ impl RequestErasureUseCase {
         let attachment = match request.file {
             Some(bytes) => {
                 let (contact_id, target) = (request.contact_id, request.target);
-                let checked =
-                    self.requests
-                        .check_opening(actor.into(), contact_id, target, clock::now());
+                let checked = self.requests.check_opening(
+                    actor.into(),
+                    contact_id,
+                    target,
+                    &request.shown,
+                    clock::now(),
+                );
                 if let Some(from) = checked.await? {
                     return Ok(retained(from));
                 }
@@ -88,6 +93,7 @@ impl RequestErasureUseCase {
             contact_id: request.contact_id,
             target: request.target,
             reason: &reason,
+            shown: &request.shown,
             attachment,
             people: &people,
         };

@@ -623,6 +623,11 @@ async fn a_lost_contest_of_who_left_is_asked_again(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(live, 0, "one undone since the backup would hold again");
+    let confirmed: i64 = sqlx::query_scalar("SELECT count(*) FROM customers.confirmed_erasures")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(confirmed, 0);
 }
 
 #[test]
@@ -922,7 +927,7 @@ async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
         let tables = "DROP TABLE customers.hold_facts, customers.ownership_requests, \
                       customers.owner_notices, customers.owner_notice_emails, \
                       customers.erasure_closings, customers.erasure_requests, \
-                      customers.erasure_request_emails";
+                      customers.erasure_request_emails, customers.confirmed_erasures";
         run(&restored, tables).await;
     }
     run(&restored, include_str!("restore/backup.sql")).await;

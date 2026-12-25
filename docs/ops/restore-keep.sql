@@ -442,6 +442,10 @@ DO $$ BEGIN
         DELETE FROM customers.erasure_request_emails;
         INSERT INTO customers.erasure_request_emails SELECT * FROM was_customers.erasure_request_emails;
     END IF;
+    -- The properties are the ones of the backup: what leaves with the person is confirmed again.
+    IF to_regclass('customers.confirmed_erasures') IS NOT NULL THEN
+        DELETE FROM customers.confirmed_erasures;
+    END IF;
 END $$;
 CALL pg_temp.copy_rows('customers.follow_ups', '{workspace_id,contact_id,deal_id,action_id,action_user_id}', $$w.action = '' OR w.deleted_at IS NOT NULL$$);
 -- Who left, before the API runs: these rows say who still takes part, and what goes with each one.

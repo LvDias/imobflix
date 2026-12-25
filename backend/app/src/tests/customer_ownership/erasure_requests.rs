@@ -28,6 +28,7 @@ pub(in crate::tests) async fn send_bytes(
     )
 }
 
+/// As the screen does: about the whole customer, with what the page said that leaves of the properties.
 pub async fn ask_to_erase(
     router: &Router,
     session: &str,
@@ -35,10 +36,46 @@ pub async fn ask_to_erase(
     fields: &[(&str, &[u8])],
 ) -> (u16, Value) {
     let uri = format!("/api/contacts/{contact}/erasure-requests");
-    send_form(router, session, &uri, fields).await
+    let is_one_item = |field: &(&str, &[u8])| ["block", "document_id"].contains(&field.0);
+    if fields.iter().any(is_one_item) {
+        return send_form(router, session, &uri, fields).await;
+    }
+    let shown = shown_to_go(router, session, contact).await;
+    let mut fields = fields.to_vec();
+    for (name, ids) in &shown {
+        fields.extend(ids.iter().map(|id| (*name, id.as_bytes())));
+    }
+    send_form(router, session, &uri, &fields).await
 }
 
-async fn send_form(
+/// The three lists that the screen sends back. Empty for who does not read them.
+async fn shown_to_go(
+    router: &Router,
+    session: &str,
+    contact: Uuid,
+) -> [(&'static str, Vec<String>); 3] {
+    let uri = format!("/api/contacts/{contact}/erasure-items");
+    let (_, read) = get_as(router, session, &uri).await;
+    let rows = |list: &str| read["data"][list].as_array().cloned().unwrap_or_default();
+    let id = |row: &Value| row["id"].as_str().unwrap().to_owned();
+    let alone = rows("properties").into_iter();
+    let alone = alone.filter(|one| one["has_other_owners"] == json!(false));
+    let given = rows("erased_property_authorizations").into_iter();
+    let given = given.flat_map(|one| one["ids"].as_array().unwrap().clone());
+    [
+        ("erased_property_ids", alone.map(|one| id(&one)).collect()),
+        (
+            "erased_authorization_ids",
+            given.map(|id| id.as_str().unwrap().to_owned()).collect(),
+        ),
+        (
+            "erased_rental_file_ids",
+            rows("erased_rental_files").iter().map(id).collect(),
+        ),
+    ]
+}
+
+pub(super) async fn send_form(
     router: &Router,
     session: &str,
     uri: &str,

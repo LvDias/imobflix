@@ -54,6 +54,7 @@ const TREATED: &[(&str, &str)] = &[
         "closing_owners",
         "closing_id contact_id deal_id recorded_at workspace_id",
     ),
+    ("confirmed_erasures", "contact_id item_id kind workspace_id"),
     (
         "contact_data_facts",
         "block contact_id kept_value member_id recorded_at replaced_at workspace_id",

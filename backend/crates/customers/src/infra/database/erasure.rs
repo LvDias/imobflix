@@ -6,6 +6,7 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::closing_owners;
+use super::confirmed_erasures;
 use super::departure_package::finish_deals;
 use super::hold_facts;
 use super::owned_properties::OwnedProperties;
@@ -243,6 +244,7 @@ pub async fn erase(
     .await?;
     let erasure_request_ids = match cause {
         Cause::Request { knows_already, .. } => {
+            confirmed_erasures::delete(conn, workspace_id, id).await?;
             cancel_requests(conn, workspace_id, id, knows_already, now).await?
         }
         Cause::Term => Vec::new(),

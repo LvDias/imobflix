@@ -34,6 +34,7 @@ customers.activities: action_id action_user_id amount_cents author_id body conta
 customers.arrivals: arrived_at changes contact_id documents_erased_on files_may_name_others missing_files package_id repeated_document_of reviewed_at told_at workspace_id
 customers.broker_requests: answer answered_at answered_by_member_id answered_by_user_id contact_id created_at customer_name departure_id id kind note refuse_reason told_on waits_for_copy workspace_id
 customers.closing_owners: closing_id contact_id deal_id recorded_at workspace_id
+customers.confirmed_erasures: contact_id item_id kind workspace_id
 customers.contact_data_facts: block contact_id kept_value member_id recorded_at replaced_at workspace_id
 customers.contact_documents: contact_id content_type created_at deal_id deleted_at file_name id kind sender_member_id size_bytes storage_key updated_at workspace_id
 customers.contact_labels: contact_id label_id workspace_id

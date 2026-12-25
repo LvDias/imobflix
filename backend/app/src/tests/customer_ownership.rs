@@ -1,6 +1,7 @@
 mod closing_owner_questions;
 mod closing_questions;
 mod departures;
+mod erasure_items;
 pub(super) mod erasure_requests;
 mod owner_notices;
 mod ownership_requests;
@@ -270,6 +271,18 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
             "/api/contacts/{id}/erasure-requests",
             at("/api/contacts/{id}/erasure-requests", contact),
             json!({}),
+        ),
+        (
+            "GET",
+            "/api/contacts/{id}/erasure-items",
+            at("/api/contacts/{id}/erasure-items", contact),
+            none.clone(),
+        ),
+        (
+            "POST",
+            "/api/contacts/{id}/erasure-items",
+            at("/api/contacts/{id}/erasure-items", contact),
+            json!({ "current_password": "x" }),
         ),
         (
             "POST",
@@ -776,6 +789,7 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
                 let ends = ["/anonymize", "/exports", "/assignee", "/ownership-review"];
                 let manager_only = [
                     "/erasure-requests",
+                    "/erasure-items",
                     "/attachment",
                     "/reveals",
                     "/closing-answer",
@@ -942,11 +956,16 @@ async fn an_individual_account_keeps_everything_open_and_records_no_ownership(po
                 assert_eq!(status, StatusCode::FORBIDDEN, "{role} {route}");
                 continue;
             }
-            let is_restricted = route.ends_with("/anonymize") || *route == "/api/contact-documents";
+            let is_restricted = ["/anonymize", "/erasure-items", "/contact-documents"]
+                .iter()
+                .any(|end| route.ends_with(end));
             assert!(
                 status == StatusCode::OK || (is_restricted && status == StatusCode::FORBIDDEN),
                 "{role} {route} {status}"
             );
+            if route.ends_with("/erasure-items") {
+                assert_eq!(status, StatusCode::FORBIDDEN, "{role} {route}");
+            }
             assert!(
                 shown["data"] != json!([])
                     || route.ends_with("/consents")
