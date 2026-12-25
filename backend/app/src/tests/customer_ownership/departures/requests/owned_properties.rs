@@ -2,7 +2,9 @@ mod confirmed;
 
 use super::by_the_broker::{SENT, arrived, arrived_from, erasure, yes};
 use super::on_leaving::{Before, Left};
+use super::property_copies::EXPIRED;
 use super::*;
+use crate::tests::customer_ownership::erasure_requests::{rental_ended, rental_of};
 use crate::tests::property_authorizations::give;
 use crate::tests::property_owners::{contact, property, set_owners};
 
@@ -777,6 +779,118 @@ async fn who_a_closed_deal_keeps_is_never_said_to_wait_for_a_copy(pool: PgPool) 
     asked.settle(0).await;
     assert_eq!(both_lists(&asked).await, before);
     assert_eq!(asked.copies().await, "agency false, waits 0");
+}
+
+/// By a rental of what stays with the agency. Of the property on the way, it keeps both sides, and the copy comes.
+#[sqlx::test(migrations = false)]
+async fn who_a_rental_of_the_agency_keeps_is_never_said_to_wait_for_a_copy(pool: PgPool) {
+    let asked = with_the_only_copy(pool, false).await;
+    let owner = asked.who_left().await;
+    rental_of(&asked.pool, asked.agency().await, owner).await;
+    for (years_ago, waits) in [(None, 0), (Some(5), 1), (Some(4), 0)] {
+        rental_ended(&asked.pool, years_ago).await;
+        assert_eq!(who_waits(&asked).await.len(), waits, "{years_ago:?}");
+    }
+    let before = both_lists(&asked).await;
+    asked.is_erased_by_who_left().await;
+    assert_eq!(both_lists(&asked).await, before);
+    asked.settle(0).await;
+    assert_eq!(both_lists(&asked).await, before);
+    assert_eq!(asked.copies().await, "agency true, waits 0");
+    rental_ended(&asked.pool, None).await;
+    assert_eq!(who_waits(&asked).await.len(), 0);
+
+    rental_ended(&asked.pool, Some(5)).await;
+    asked.settle(0).await;
+    assert_eq!(asked.copies().await, "agency false, waits 0");
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_a_rental_on_the_way_keeps_still_waits_for_the_copy(pool: PgPool) {
+    let asked = with_the_only_copy(pool, false).await;
+    let owner = asked.who_left().await;
+    rental_of(&asked.pool, asked.agency().await, owner).await;
+    asked
+        .run("UPDATE properties.rentals SET property_id = (SELECT property_id FROM properties.departure_properties)")
+        .await;
+    rental_ended(&asked.pool, Some(4)).await;
+    let before = both_lists(&asked).await;
+    assert_eq!(who_waits(&asked).await.len(), 1);
+    asked.is_erased_by_who_left().await;
+    assert_eq!(both_lists(&asked).await, before);
+    asked.settle(0).await;
+    assert_eq!(both_lists(&asked).await, before);
+    asked.copy_properties().await;
+    assert_eq!(who_waits(&asked).await.len(), 0);
+}
+
+/// Lia left with Bia too, and only signed the authorization. A deal keeps the only owner, whom Bia erased: the
+/// property is never copied.
+async fn signed_with_an_owner_who_never_goes(
+    pool: PgPool,
+    meanwhile: impl AsyncFn(&Asked, Uuid),
+) -> (Asked, Uuid) {
+    let asked = with_the_only_copy(pool, false).await;
+    asked
+        .run("UPDATE customers.activities SET occurred_at = now() - interval '4 years' WHERE kind = 'deal_closed'")
+        .await;
+    let name = "Lia Inventada";
+    let lia = register(&asked.router, &asked.of_ana, name, Some("agency")).await;
+    for sql in [
+        "UPDATE customers.contacts SET ownership = 'broker', owner_member_id = e.member_id, transferred_at = now() \
+         FROM customers.departures e WHERE customers.contacts.id = $1",
+        "INSERT INTO customers.departure_contacts (workspace_id, departure_id, contact_id, left_at) \
+         SELECT workspace_id, id, $1, now() FROM customers.departures",
+        "INSERT INTO properties.authorization_signers SELECT workspace_id, id, $1 FROM properties.authorizations",
+    ] {
+        let added = sqlx::query(sql).bind(lia).execute(&asked.pool).await;
+        assert_eq!(added.unwrap().rows_affected(), 1);
+    }
+    asked.copy().await;
+    meanwhile(&asked, lia).await;
+    asked.is_erased_by_who_left().await;
+    (asked, lia)
+}
+
+/// Only the signer went, and the property stays with its owner.
+async fn only_the_signer_was_erased(asked: &Asked, lia: Uuid) {
+    let left = "SELECT concat_ws(' ', (SELECT string_agg(id::text, ' ') FROM customers.contacts WHERE anonymized_at IS NOT NULL), \
+                (SELECT count(*) FROM properties.owners), (SELECT count(*) FROM properties.authorization_signers), \
+                (SELECT count(*) FROM properties.properties WHERE anonymized_at IS NULL))";
+    assert_eq!(text(&asked.pool, left).await, format!("{lia} 1 1 1"));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_property_that_is_never_copied_holds_no_request_of_the_agency(pool: PgPool) {
+    let (asked, lia) =
+        signed_with_an_owner_who_never_goes(pool, async |_: &Asked, _: Uuid| ()).await;
+    let expired = sqlx::query(EXPIRED).bind(lia).execute(&asked.pool).await;
+    assert_eq!(expired.unwrap().rows_affected(), 1);
+    assert_eq!(
+        who_waits(&asked).await,
+        vec![json!(lia)],
+        "until the routine"
+    );
+    asked.settle(0).await;
+    assert_eq!(who_waits(&asked).await, Vec::<Value>::new());
+    only_the_signer_was_erased(&asked, lia).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_property_that_is_never_copied_holds_no_request_passed_on(pool: PgPool) {
+    let passed_on = async |asked: &Asked, lia: Uuid| {
+        let contact = lia.to_string();
+        let sent = asked.passes_on(&asked.people[1], &contact, erasure());
+        assert_eq!(sent.await, SENT);
+        assert_eq!(says_it_waits(asked, "/api/broker-requests").await, true);
+    };
+    let (asked, lia) = signed_with_an_owner_who_never_goes(pool, passed_on).await;
+    assert_eq!(says_it_waits(&asked, "/api/broker-requests").await, true);
+    // The answer of the agency erases nobody at once either: it would tell what Bia answered about the owner.
+    assert_eq!(asked.decides(yes()).await, SENT);
+    assert_eq!(asked.copies().await, "agency true true, waits 1");
+    asked.broker_requests(0).await;
+    only_the_signer_was_erased(&asked, lia).await;
 }
 
 /// Once with the package already checked, when the answer itself would erase, and once by the routine.

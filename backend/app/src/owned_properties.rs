@@ -76,6 +76,15 @@ fn arriving_photo(photo: ArrivingPropertyPhoto) -> properties::ArrivingPhoto {
     }
 }
 
+fn waits_to_be_copied(property: properties::PropertyToCopy) -> PropertyToCopy {
+    PropertyToCopy {
+        workspace_id: property.workspace_id,
+        departure_id: property.departure_id,
+        property_id: property.property_id,
+        has_rental_in_force: property.has_rental_in_force,
+    }
+}
+
 fn to_copy(property: &PropertyToCopy) -> properties::PropertyToCopy {
     properties::PropertyToCopy {
         workspace_id: property.workspace_id,
@@ -248,13 +257,14 @@ impl OwnedProperties for PropertiesOfCustomers {
         properties::wait_for_who_left(conn, departure_ids).await
     }
 
-    async fn is_in_the_only_copy(
+    async fn list_only_copies(
         &self,
         conn: &mut PgConnection,
         workspace_id: Uuid,
         contact_id: Uuid,
-    ) -> Result<bool, UseCaseError> {
-        properties::is_in_the_only_copy(conn, workspace_id, contact_id).await
+    ) -> Result<Vec<PropertyToCopy>, UseCaseError> {
+        let copies = properties::list_only_copies(conn, workspace_id, contact_id).await?;
+        Ok(copies.into_iter().map(waits_to_be_copied).collect())
     }
 
     async fn list_to_copy(
@@ -262,13 +272,7 @@ impl OwnedProperties for PropertiesOfCustomers {
         conn: &mut PgConnection,
     ) -> Result<Vec<PropertyToCopy>, UseCaseError> {
         let waiting = properties::list_to_copy(conn).await?;
-        let waiting = waiting.into_iter().map(|property| PropertyToCopy {
-            workspace_id: property.workspace_id,
-            departure_id: property.departure_id,
-            property_id: property.property_id,
-            has_rental_in_force: property.has_rental_in_force,
-        });
-        Ok(waiting.collect())
+        Ok(waiting.into_iter().map(waits_to_be_copied).collect())
     }
 
     async fn people_to_copy(

@@ -8,8 +8,8 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::departure_package::request::{
-    Taken, ask_to_confirm_again, confirm_items, hold, is_kept_by_a_deal, take_copy,
-    waits_for_a_property,
+    Taken, ask_to_confirm_again, confirm_items, hold, is_kept_by_a_deal,
+    is_kept_by_a_rental_that_stays, take_copy, waits_for_a_property,
 };
 use super::departure_requests::name_for_the_broker;
 use super::erasure::{deals_of, end_erasure_passed_on};
@@ -509,15 +509,21 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
         let mut for_a_copy = Vec::new();
         for one in rows.into_iter().map(waiting_from) {
             let contact_id = one.contact_id;
-            if !properties
-                .is_in_the_only_copy(&mut conn, workspace_id, contact_id)
-                .await?
-            {
+            let copies = properties.list_only_copies(&mut conn, workspace_id, contact_id);
+            if copies.await?.is_empty() {
                 continue;
             }
             // Once who left erases them too, the copy may never be made, and this one stays for years.
             let deal_ids = deals_of(&mut conn, workspace_id, contact_id).await?;
-            if !is_kept_by_a_deal(&mut conn, workspace_id, contact_id, &deal_ids, now).await? {
+            let departed = Departed {
+                workspace_id,
+                departure_id: one.departure_id,
+                contact_id,
+            };
+            let is_kept = is_kept_by_a_deal(&mut conn, workspace_id, contact_id, &deal_ids, now)
+                .await?
+                || is_kept_by_a_rental_that_stays(&mut conn, properties, departed, now).await?;
+            if !is_kept {
                 for_a_copy.push(one);
             }
         }
@@ -622,14 +628,15 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
                 };
                 erase_held(&mut tx, departed, open, by, now).await?;
             } else if !is_on_the_way(&mut tx, departed).await? {
-                let taken = take_copy(
-                    &mut tx,
-                    self.properties.as_ref(),
-                    departed,
-                    actor.user_id(),
-                    now,
-                )
-                .await?;
+                let properties = self.properties.as_ref();
+                // As the list says: erased at once, it would tell what who left answered about another person.
+                let waits =
+                    waits_for_a_property(&mut tx, properties, workspace_id, contact_id).await?;
+                let taken = if waits {
+                    Taken::Kept
+                } else {
+                    take_copy(&mut tx, properties, departed, actor.user_id(), now).await?
+                };
                 match taken {
                     Taken::Erased(keys) => storage_keys = keys,
                     Taken::Kept | Taken::NotConfirmed => waits_for_copy = true,

@@ -11,7 +11,9 @@ use uuid::Uuid;
 
 use super::confirmed_erasures;
 use super::contacts::{self, STILL_STORED};
-use super::departure_package::request::{forget_that_it_was_told, hold, waits_for_a_property};
+use super::departure_package::request::{
+    forget_that_it_was_told, hold, is_waiting_for_a_copy, waits_for_a_property,
+};
 use super::departure_requests::{
     OpenRequest, ask_who_left, end_with_the_request, last_day, reply_to,
 };
@@ -1212,7 +1214,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
                 Kept::No | Kept::WhileRented => None,
             };
         }
-        // As `settle` decides.
+        // As `settle` decides, but for what who left answered about another person of the property.
         let left = |erasure: &&mut ListedErasure| {
             erasure.status == ErasureStatus::Open
                 && erasure.is_only_agency_copy
@@ -1403,7 +1405,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
             }
             let properties = self.properties.as_ref();
             if target == ErasureTarget::Contact
-                && waits_for_a_property(&mut tx, properties, workspace_id, contact_id).await?
+                && is_waiting_for_a_copy(&mut tx, properties, workspace_id, contact_id).await?
             {
                 return Ok(None);
             }

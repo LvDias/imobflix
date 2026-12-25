@@ -7,18 +7,19 @@ use super::hold_people;
 use crate::application::audit::contact_anonymized;
 use crate::application::ports::AccountPeople;
 use crate::application::repositories::traits::{
-    CustomerRequestAnswer, Departed, Erased, KeptByRental, ShownToErase,
+    CustomerRequestAnswer, Departed, Erased, KeptByRental, PropertyToCopy, ShownToErase,
 };
 use crate::enterprise::entities::{ErasureTarget, OwnerNoticeKind, reminds_questions_told_until};
 use crate::enterprise::value_objects::retention;
 use crate::infra::database::OwnedProperties;
 use crate::infra::database::confirmed_erasures;
 use crate::infra::database::erasure::{
-    Cause, Closings, Reach, deals_of, erase, erase_package, erase_what_may_be_of, last_closing,
-    lock_deals, lock_deals_of_person, rented,
+    Cause, Closings, Reach, Rented, deals_of, erase, erase_package, erase_what_may_be_of,
+    last_closing, lock_deals, lock_deals_of_person, rented,
 };
 use crate::infra::database::owner_notices::tell_member;
 use crate::infra::database::postgres_erasure_request_repository::seen_items;
+use crate::infra::database::postgres_property_copy_repository::who_goes;
 
 /// What became of the copy of the agency.
 pub enum Taken<T> {
@@ -181,14 +182,15 @@ pub async fn take_copy(
     .fetch_one(&mut *conn)
     .await?;
     let is_there = is_there(conn, workspace_id, contact_id).await?;
-    let taken =
-        if !is_checked || waits_for_a_property(conn, properties, workspace_id, contact_id).await? {
-            Taken::Kept
-        } else if is_there {
-            erase_original(conn, properties, departed, now).await?
-        } else {
-            erase_what_the_term_left(conn, properties, departed, now).await?
-        };
+    let taken = if !is_checked
+        || is_waiting_for_a_copy(conn, properties, workspace_id, contact_id).await?
+    {
+        Taken::Kept
+    } else if is_there {
+        erase_original(conn, properties, departed, now).await?
+    } else {
+        erase_what_the_term_left(conn, properties, departed, now).await?
+    };
     if let Taken::NotConfirmed = taken {
         return Ok(Taken::NotConfirmed);
     }
@@ -207,6 +209,7 @@ pub async fn take_copy(
     Ok(Taken::Erased(erased.storage_keys))
 }
 
+/// What the agency reads: only the routine changes it, and not an answer about another person of the property.
 /// A property of the broker names the person, and the one of the agency is its only copy: erasing them now would
 /// destroy what is not of the agency. Unless who left said that they erase the person too. It is safe only because a
 /// property of the broker has nobody but customers they brought: with one of the agency in it, the broker would keep
@@ -217,6 +220,33 @@ pub async fn waits_for_a_property(
     workspace_id: Uuid,
     contact_id: Uuid,
 ) -> Result<bool, UseCaseError> {
+    let copies = copies_that_hold(conn, properties, workspace_id, contact_id).await?;
+    Ok(!copies.is_empty())
+}
+
+/// What the routine decides by: a property whose owners were all erased by who left is never copied, so it holds
+/// nobody else in it.
+pub async fn is_waiting_for_a_copy(
+    conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<bool, UseCaseError> {
+    for property in copies_that_hold(conn, properties, workspace_id, contact_id).await? {
+        let people = properties.people_to_copy(conn, &property).await?;
+        if who_goes(conn, &property, &people).await?.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+async fn copies_that_hold(
+    conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<Vec<PropertyToCopy>, UseCaseError> {
     let is_erased_by_both: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT FROM customers.departure_requests WHERE workspace_id = $1 AND contact_id = $2 \
          AND kind = 'erasure' AND block IS NULL AND document_id IS NULL AND answer = 'done')",
@@ -225,10 +255,12 @@ pub async fn waits_for_a_property(
     .bind(contact_id)
     .fetch_one(&mut *conn)
     .await?;
-    Ok(!is_erased_by_both
-        && properties
-            .is_in_the_only_copy(conn, workspace_id, contact_id)
-            .await?)
+    if is_erased_by_both {
+        return Ok(Vec::new());
+    }
+    properties
+        .list_only_copies(conn, workspace_id, contact_id)
+        .await
 }
 
 /// The term erased the copy, and left what may be of them with the other customers of their deals, and
@@ -288,11 +320,29 @@ pub async fn is_kept(
     } = departed;
     properties.lock(conn, workspace_id, contact_id).await?;
     let rented = rented(conn, properties, workspace_id, contact_id, now).await?;
-    if rented.refusal.is_some() {
-        return Ok(true);
-    }
-    Ok(is_within_the_term(rented.ended_on, now)
+    Ok(keeps(&rented, now)
         || is_kept_by_a_deal(conn, workspace_id, contact_id, deal_ids, now).await?)
+}
+
+fn keeps(rented: &Rented, now: OffsetDateTime) -> bool {
+    rented.refusal.is_some() || is_within_the_term(rented.ended_on, now)
+}
+
+/// By a rental of a property that stays, or that already arrived there: one of what is on the way also keeps what
+/// waits, and the copy is still made. Only to show: it holds no property.
+pub async fn is_kept_by_a_rental_that_stays(
+    conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
+    departed: Departed,
+    now: OffsetDateTime,
+) -> Result<bool, UseCaseError> {
+    let on_the_way = kept_by_rental(conn, properties, departed, now).await?;
+    if on_the_way.is_some() {
+        return Ok(false);
+    }
+    let (workspace_id, contact_id) = (departed.workspace_id, departed.contact_id);
+    let rented = rented(conn, properties, workspace_id, contact_id, now).await?;
+    Ok(keeps(&rented, now))
 }
 
 /// Closed in the last 5 years, also one that only sold a property of theirs. `deal_ids` are from `deals_of`.

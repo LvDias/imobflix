@@ -58,7 +58,7 @@ const WAITS: &str = "p.workspace_id = d.workspace_id AND p.id = d.property_id AN
      AND NOT EXISTS (SELECT FROM properties.photos f \
      WHERE f.workspace_id = p.workspace_id AND f.property_id = p.id AND f.status = 'preparing')";
 
-const RENTAL_IN_FORCE: &str = "EXISTS (SELECT FROM properties.rentals r \
+pub(super) const RENTAL_IN_FORCE: &str = "EXISTS (SELECT FROM properties.rentals r \
      WHERE r.workspace_id = p.workspace_id AND r.property_id = p.id AND r.ended_on IS NULL)";
 
 /// Everyone in the property $2, by what they are in it. An account that arrives finds them here, never in the content.

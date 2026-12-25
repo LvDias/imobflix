@@ -3,6 +3,7 @@ use sqlx::{AssertSqlSafe, PgConnection};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::copy::{PropertyToCopy, RENTAL_IN_FORCE};
 use super::linked_to;
 use crate::application::audit::{captor_left, property_departed};
 use crate::enterprise::entities::property_code;
@@ -364,23 +365,25 @@ pub async fn wait_for_who_left(
     .await?)
 }
 
-/// Whether the only copy of a property of a broker who left names this person: nothing of it was stored outside
-/// yet, so erasing them would destroy what is of the broker.
-pub async fn is_in_the_only_copy(
+/// The properties of a broker who left that name this person and have nothing stored outside yet: erasing them would
+/// destroy what is of the broker.
+pub async fn list_only_copies(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     contact_id: Uuid,
-) -> Result<bool, UseCaseError> {
+) -> Result<Vec<PropertyToCopy>, UseCaseError> {
     let named = format!(
-        "SELECT EXISTS (SELECT FROM properties.departure_properties d JOIN properties.properties p \
+        "SELECT d.workspace_id, d.departure_id, d.property_id, {RENTAL_IN_FORCE} AS has_rental_in_force \
+         FROM properties.departure_properties d JOIN properties.properties p \
          ON p.workspace_id = d.workspace_id AND p.id = d.property_id \
          WHERE d.workspace_id = $1 AND p.anonymized_at IS NULL AND ({}) AND NOT EXISTS ( \
-         SELECT FROM properties.departure_packages k WHERE k.workspace_id = d.workspace_id AND k.property_id = d.property_id))",
+         SELECT FROM properties.departure_packages k WHERE k.workspace_id = d.workspace_id AND k.property_id = d.property_id) \
+         ORDER BY d.property_id",
         linked_to("$2")
     );
-    Ok(sqlx::query_scalar(AssertSqlSafe(named))
+    Ok(sqlx::query_as(AssertSqlSafe(named))
         .bind(workspace_id)
         .bind([contact_id].as_slice())
-        .fetch_one(conn)
+        .fetch_all(conn)
         .await?)
 }

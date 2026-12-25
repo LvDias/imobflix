@@ -139,7 +139,7 @@ const DECIDED: [(&str, &[Decision]); 23] = [
                 "says whether one that waits would leave, and not which",
             ),
             ("waiting_leave", 2, "is what makes one that waits leave"),
-            ("is_in_the_only_copy", 1, REACHES),
+            ("list_only_copies", 1, REACHES),
         ],
     ),
     (

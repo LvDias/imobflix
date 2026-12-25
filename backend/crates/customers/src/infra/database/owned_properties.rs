@@ -144,13 +144,13 @@ pub trait OwnedProperties: Send + Sync {
         departure_ids: &[Uuid],
     ) -> Result<bool, UseCaseError>;
 
-    /// Whether the person is in a property of a broker who left, which has no copy outside yet.
-    async fn is_in_the_only_copy(
+    /// The properties of a broker who left that name the person and have no copy outside yet.
+    async fn list_only_copies(
         &self,
         conn: &mut PgConnection,
         workspace_id: Uuid,
         contact_id: Uuid,
-    ) -> Result<bool, UseCaseError>;
+    ) -> Result<Vec<PropertyToCopy>, UseCaseError>;
 
     /// What left with a broker, was not emptied and has no copy outside yet, by when it left.
     async fn list_to_copy(
