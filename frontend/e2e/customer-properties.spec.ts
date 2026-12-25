@@ -326,6 +326,8 @@ for (const width of [320, 360, 768, 1024, 1280]) {
       await expectAccessible(page, width);
       await page.keyboard.press("Escape");
       await expect(replacing).toBeHidden();
+      // The sheet gives the focus back a step after it leaves, and would take the key.
+      await expect(section.getByRole("button", { name: /^Trocar arquivo/ }).first()).toBeFocused();
       await section.getByRole("button", { name: /^Encerrar/ }).press("Enter");
       await expect(page.getByLabel("Último dia")).toBeVisible();
       await expectAccessible(page, width);
