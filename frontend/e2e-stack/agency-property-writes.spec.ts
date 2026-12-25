@@ -1,7 +1,8 @@
+import { randomUUID } from "node:crypto";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { businessDate } from "../components/shared/business-date";
 import { choose, photosOf, picture } from "./files";
-import { button, call, expect, get, heading, joinAccount, newPhone, region, signUpAgency, test, type Schemas } from "./test";
+import { button, call, expect, get, heading, joinAccount, newPhone, region, send, signUpAgency, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 240_000 });
 
@@ -28,6 +29,19 @@ async function registerNew(form: Locator, person: { name: string; whatsapp: stri
   const question = form.getByRole("group", { name: "Quem trouxe este cliente?" });
   await expect(question.getByRole("radio", { name: "Eu trouxe" })).not.toBeChecked();
   await question.getByRole("radio", { name: "Eu trouxe" }).click();
+}
+
+/** The only photo of the property that is open, after the server prepared it. */
+async function sendPhoto(page: Page, color: string) {
+  const photos = region(page, "Fotos");
+  const files = await photosOf(page.context(), color);
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    photos.getByRole("button", { name: "Adicionar fotos" }).click(),
+  ]);
+  await chooser.setFiles(files);
+  await expect(photos.getByText("Envio terminado.", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(photos.getByRole("img", { name: "Foto 1", exact: true })).toBeVisible({ timeout: 60_000 });
 }
 
 /** Everything that the API answers to this page, for what may never leave the server. */
@@ -81,17 +95,7 @@ test("a broker registers a property of the agency with its owner, photo, authori
     await expect(owners.getByRole("link", { name: owner.name })).toBeVisible();
   });
 
-  await test.step("sends a photo, which the server prepares", async () => {
-    const photos = region(page, "Fotos");
-    const files = await photosOf(bruno, "tomato");
-    const [chooser] = await Promise.all([
-      page.waitForEvent("filechooser"),
-      photos.getByRole("button", { name: "Adicionar fotos" }).click(),
-    ]);
-    await chooser.setFiles(files);
-    await expect(photos.getByText("Envio terminado.", { exact: true })).toBeVisible({ timeout: 30_000 });
-    await expect(photos.getByRole("img", { name: "Foto 1", exact: true })).toBeVisible({ timeout: 60_000 });
-  });
+  await test.step("sends a photo, which the server prepares", () => sendPhoto(page, "tomato"));
 
   await test.step("registers the authorization with its file", async () => {
     const section = region(page, "Autorização para anunciar");
@@ -169,5 +173,82 @@ test("a broker registers a property of the agency with its owner, photo, authori
     const refused = await call(caio, "PUT", `/properties/${id}/owners`, { version, contact_ids: [] });
     expect([403, 404]).toContain(refused.status);
     expect(JSON.stringify((await call(bruno, "GET", `/properties/${id}/owners`)).body)).toContain(owner.name);
+  });
+});
+
+test("the captor is told once which parts of their own property the owner of the agency changed, and never a value", async ({
+  context,
+  newContext,
+}) => {
+  const [bruno, caio] = [await newContext(), await newContext()];
+  const ana = await signUpAgency(context, "Ana");
+  await joinAccount(context, bruno, "Bruno", "broker");
+  await joinAccount(context, caio, "Caio", "broker");
+  const actor_id = (await get<Schemas["MemberDto"][]>(context, "/members?per_page=100")).find(({ name }) => name === ana.name)!.id;
+  const register = (belongs_to: Schemas["PropertyBelongsToDto"], title: string) =>
+    send<Property>(bruno, "POST", "/properties", {
+      action_id: randomUUID(),
+      belongs_to,
+      title,
+      purpose: "sale",
+      category: "house",
+      state: "GO",
+      city: "Goiânia",
+      district: "Setor Inventado",
+      sale_price_cents: 50_000_000,
+    });
+  const own = await register("captor", "Casa do captador");
+  const ofAgency = await register("agency", "Casa da imobiliária");
+  const changePrice = async (by: BrowserContext, id: string, sale_price_cents: number) => {
+    const { version } = await get<Property>(by, `/properties/${id}`);
+    await send(by, "PATCH", `/properties/${id}`, { version, sale_price_cents });
+  };
+  // The contract does not have the notices of a property yet.
+  const notices = (by: BrowserContext) => get<Record<string, unknown>[]>(by, "/owner-notices?per_page=100");
+
+  // Neither of these tells anybody. They come first: when the notice below arrives, their turn is over.
+  await test.step("the captor changes their own property, and the owner of the agency changes one of the agency", async () => {
+    const page = await bruno.newPage();
+    await page.goto(`/imoveis/${own.id}`);
+    await sendPhoto(page, "tomato");
+    await changePrice(bruno, own.id, 51_000_000);
+    await changePrice(context, ofAgency.id, 47_000_000);
+  });
+
+  await test.step("the owner of the agency changes the price and the photo of the property of the captor", async () => {
+    await changePrice(context, own.id, 48_765_400);
+    const page = await context.newPage();
+    await page.goto(`/imoveis/${own.id}`);
+    const photos = region(page, "Fotos");
+    await photos.getByRole("button", { name: "Remover foto 1" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Remover foto" }).click();
+    await expect(page.getByText("Foto removida.")).toBeVisible();
+    await expect(photos.getByRole("img")).toHaveCount(0);
+    await sendPhoto(page, "royalblue");
+  });
+
+  await test.step("the captor reads one notice, with the parts and nothing else", async () => {
+    // The whole answer: a value would be one more field.
+    const expected = {
+      id: expect.any(String),
+      kind: "property_edited",
+      actor_id,
+      left_deal: false,
+      occurred_at: expect.any(String),
+      is_seen: false,
+      about: null,
+      property: {
+        property_id: own.id,
+        code: own.code,
+        title: "Casa do captador",
+        is_property_removed: false,
+        sections: ["price", "photos"],
+      },
+    };
+    await expect.poll(() => notices(bruno), { timeout: 30_000 }).toEqual([expected]);
+  });
+
+  await test.step("nobody else is told", async () => {
+    for (const by of [context, caio]) expect(await notices(by)).toEqual([]);
   });
 });
