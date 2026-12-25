@@ -23485,7 +23485,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Nothing was saved: read the preview again. refused: lines changed their situation, or settles_entry_id is not the commission suggested now for its line, whatever the reason, or the installment of settles_with_other_amount is not as the person saw it. conflict: the book changed during the confirmation */
+            /** @description Nothing was saved: read the preview again. refused: lines changed their situation, or settles_entry_id is not the commission suggested now for its line, whatever the reason. commission_changed: an installment of settles_with_other_amount is not as the person saw it; choose it again. conflict: the book changed during the confirmation */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23494,7 +23494,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Nothing was saved. account: it was removed after the preview. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, or sent with an installment, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen. lines[i].settles_with_other_amount: money that went out, or sent with settles_entry_id */
+            /** @description Nothing was saved. account: it was removed after the preview. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, or sent with an installment, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen. lines[i].settles_with_other_amount: money that went out, sent with settles_entry_id, or an installment that another line has too */
             422: {
                 headers: {
                     [name: string]: unknown;
