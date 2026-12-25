@@ -132,7 +132,7 @@ describe("the properties of who left", () => {
 
   it("say the new code only where the link opens", async () => {
     const { unmount } = open(page);
-    expect(await lines()).toEqual(["IM-0042: chegou", "IM-0043: ainda não chegou", "IM-0044: espera o fim de uma retenção"]);
+    expect(await lines()).toEqual(["IM-0042: chegou", "IM-0043: ainda não chegou", "IM-0044: espera um negócio retido terminar"]);
     expect(screen.queryByRole("link", { name: "IM-0007" })).not.toBeInTheDocument();
     unmount();
     open(page, own);

@@ -30,8 +30,8 @@ export function ErasuresToConfirm() {
   return (
     <Section title="Esperam a sua conferência" ref={headingRef}>
       <p className="text-sm">
-        Estes clientes pediram para apagar os dados, e mudou o que sai dos imóveis junto com eles. Enquanto ninguém
-        conferir, nada é apagado.
+        Estes clientes pediram para apagar os dados. Depois do pedido, mudou a lista do que será apagado nos imóveis.
+        Enquanto ninguém conferir, nada é apagado.
       </p>
       {query.isError && (
         <LoadFailure
@@ -52,7 +52,7 @@ export function ErasuresToConfirm() {
                 <div className="space-y-1">
                   <h3 className="font-semibold">Apagar os dados de {nameOf(one)}</h3>
                   <p className="first-letter:uppercase">{whenLeft(one)}.</p>
-                  {!one.customer_name && <p>A cópia dele já foi apagada pelo prazo.</p>}
+                  {!one.customer_name && <p>O cadastro dele já foi apagado, porque o prazo acabou.</p>}
                 </div>
                 <Button
                   className="h-11 w-full md:h-9 md:w-auto"
@@ -92,12 +92,12 @@ function ConfirmForm({ erasure, isOver, onDone }: { erasure: ErasureToConfirm; i
   return (
     <ConfirmItems
       contactId={contact_id}
-      intro={`Pedido para apagar os dados de ${nameOf(erasure)}, que ${whenLeft(erasure)}. Desde a última confirmação, mudou o que sai dos imóveis junto com ele.`}
+      intro={`Pedido para apagar os dados de ${nameOf(erasure)}, que ${whenLeft(erasure)}. Desde a última confirmação, mudou a lista do que será apagado nos imóveis.`}
       effect={
         <>
           {customer_name
-            ? "Ao confirmar, a cópia que ficou na imobiliária é apagada em seguida, menos o que um negócio fechado exige."
-            : "A cópia deste cliente já foi apagada pelo prazo. Ao confirmar, a pessoa sai também dos imóveis e das autorizações em seguida."}{" "}
+            ? "Ao confirmar, a cópia que ficou na imobiliária é apagada em seguida, menos os dados que ficam guardados por causa de um negócio fechado."
+            : "O cadastro deste cliente já foi apagado, porque o prazo acabou. Ao confirmar, os dados dele são apagados também nos imóveis e nas autorizações para anunciar. O imóvel que é só dele perde os dados, as fotos e os arquivos."}{" "}
           Os dados que foram com {broker_name ?? "o corretor"} não mudam.{" "}
           <strong className="font-semibold">Não dá para desfazer.</strong>
         </>

@@ -191,7 +191,7 @@ export function MyProperties({ departure, rows }: { departure: MyDeparture; rows
           <li key={code}>
             {code}:{" "}
             {/* "Ainda não chegou" is also for one that never will: another word would tell what the agency answered. */}
-            {arrived_as ? "chegou" : has_left ? "ainda não chegou" : "espera o fim de uma retenção"}
+            {arrived_as ? "chegou" : has_left ? "ainda não chegou" : "espera um negócio retido terminar"}
             {arrived_as && isOpen && (
               <>
                 {" "}

@@ -98,7 +98,7 @@ test("a broker leaves with their properties: one goes, one waits for a held deal
     const own = region(page, "Seus imóveis");
     await expect(own.getByRole("listitem")).toHaveText([
       `${going.code}: saiu com você`,
-      `${waiting.code}: espera o fim de uma retenção`,
+      `${waiting.code}: espera um negócio retido terminar`,
     ]);
     for (const { title } of [going, staying, waiting]) await expect(page.getByRole("main")).not.toContainText(title);
   });
@@ -133,7 +133,7 @@ test("a broker leaves with their properties: one goes, one waits for a held deal
     await ofAna.goto(`/configuracoes/membros/saidas/${departure}`);
     await expect(record.getByRole("listitem")).toHaveText([
       `${going.code}: saiu da imobiliária`,
-      `${waiting.code}: espera o fim de uma retenção`,
+      `${waiting.code}: espera um negócio retido terminar`,
     ]);
   });
 

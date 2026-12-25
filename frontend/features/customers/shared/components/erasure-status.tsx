@@ -67,8 +67,8 @@ function WaitsForCopy({ request }: Pick<Props, "request">) {
   const asksSomething = waits_for_answer || items_waiting_since || (contested_at && !attached_at);
   return (
     <p>
-      Este pedido espera. A imobiliária guarda a única cópia de um imóvel que saiu com um corretor. Os dados são apagados
-      depois que a cópia para o corretor for feita. {copyMayTake}
+      Este pedido espera. Um imóvel que saiu com um corretor ainda não foi copiado para ele. Os dados são apagados depois
+      disso. {copyMayTake}
       {!asksSomething && " Você não precisa fazer nada."}
     </p>
   );

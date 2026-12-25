@@ -104,7 +104,7 @@ describe("what who left recorded for a customer", () => {
     const form = await sheet("Apagar os dados de Bia I.?");
     const send = await form.findByRole("button", { name: "Apagar dados" });
     expect(send).toHaveAccessibleDescription(
-      `${erased} O imóvel que é só dela perde os dados, as fotos e os arquivos, e a autorização que só ela deu é apagada. Se um negócio fechado ainda exige os dados, isso acontece no fim do prazo dele. Os dados que foram com Caio Teste não mudam. Não dá para desfazer.`,
+      `${erased} O imóvel que é só dela perde os dados, as fotos e os arquivos, e a autorização que só ela deu é apagada. Se um negócio fechado ainda guarda os dados, isso acontece no fim do prazo dele. Os dados que foram com Caio Teste não mudam. Não dá para desfazer.`,
     );
     await userEvent.type(await form.findByLabelText("Senha atual"), "certa");
     await userEvent.click(send);
@@ -126,8 +126,8 @@ describe("what who left recorded for a customer", () => {
     "O cliente sai também dos imóveis e das autorizações. O imóvel que é só dele perde os dados, as fotos e os arquivos, e a autorização que só ele deu é apagada.";
 
   it.each([
-    ["left", `A cópia que ficou na imobiliária é apagada, menos o que um negócio fechado exige. ${properties} Os dados que foram com Caio Teste não mudam. Não dá para desfazer.`],
-    ["held", `Todos os dados do cliente são apagados, menos o que um negócio fechado exige, e não vão para Caio Teste no fim da retenção. ${properties} Não há prazo para contestar. Até o pedido ser aplicado, dá para cancelar em Pedidos para apagar dados. Depois, não dá para desfazer.`],
+    ["left", `A cópia que ficou na imobiliária é apagada, menos os dados que ficam guardados por causa de um negócio fechado. ${properties} Os dados que foram com Caio Teste não mudam. Não dá para desfazer.`],
+    ["held", `Todos os dados do cliente são apagados, menos os dados que ficam guardados por causa de um negócio fechado, e não vão para Caio Teste no fim da retenção. ${properties} Não há prazo para contestar. Até o pedido ser aplicado, dá para cancelar em Pedidos para apagar dados. Depois, não dá para desfazer.`],
   ] as const)("says what a yes does to the properties only where the account has them (%s)", async (place, effect) => {
     rows = [{ ...waiting, place }];
     open(undefined, undefined, true);
@@ -149,7 +149,7 @@ describe("what who left recorded for a customer", () => {
     await press("Apagar dados: pedido de Bia I.");
     const form = await sheet("Apagar os dados de Bia I.?");
     expect(await form.findByRole("button", { name: "Apagar dados" })).toHaveAccessibleDescription(
-      /Se você concordar, o pedido espera: a imobiliária guarda a única cópia de um imóvel que saiu com um corretor, e os dados só são apagados depois que a cópia para o corretor for feita\. Pode demorar se o imóvel tiver uma locação em vigor\./,
+      /Se você concordar, os dados não são apagados na hora: antes, um imóvel que saiu com um corretor precisa ser copiado para ele\. Pode demorar se o imóvel tiver uma locação em vigor\./,
     );
     await userEvent.type(form.getByLabelText("Senha atual"), "certa");
     await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
@@ -193,8 +193,8 @@ describe("what who left recorded for a customer", () => {
   });
 
   it.each([
-    ["left", "A cópia que ficou na imobiliária é apagada, menos o que um negócio fechado exige. Os dados que foram com Caio Teste não mudam. Não dá para desfazer."],
-    ["held", "Todos os dados do cliente são apagados, menos o que um negócio fechado exige, e não vão para Caio Teste no fim da retenção. Não há prazo para contestar. Até o pedido ser aplicado, dá para cancelar em Pedidos para apagar dados. Depois, não dá para desfazer."],
+    ["left", "A cópia que ficou na imobiliária é apagada, menos os dados que ficam guardados por causa de um negócio fechado. Os dados que foram com Caio Teste não mudam. Não dá para desfazer."],
+    ["held", "Todos os dados do cliente são apagados, menos os dados que ficam guardados por causa de um negócio fechado, e não vão para Caio Teste no fim da retenção. Não há prazo para contestar. Até o pedido ser aplicado, dá para cancelar em Pedidos para apagar dados. Depois, não dá para desfazer."],
   ] as const)("erases with the password, says what goes (%s) and lands on the page after the last one", async (place, effect) => {
     rows = [{ ...waiting, place }];
     open();
