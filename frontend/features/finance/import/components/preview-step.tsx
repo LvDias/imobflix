@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { SearchX, TriangleAlert } from "lucide-react";
+import { ChevronDown, SearchX, TriangleAlert } from "lucide-react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { focusOnMount } from "@/components/shared/failure-text";
@@ -22,6 +22,8 @@ import type { HeadingRef } from "../../shared/components/record-sheet";
 import { RowsSkeleton } from "../../shared/components/rows";
 import { importQuery, type StatementImport } from "../api/imports";
 import {
+  askedFilter,
+  fitsFilter,
   formatCount,
   linesPerPage,
   rowsOf,
@@ -85,20 +87,23 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
   const summary = useMemo(() => summaryOf(rows), [rows]);
   const pending = flow.confirming.includes(preview.id);
 
-  const known = situationFilters.find(({ value }) => value === flow.filter);
+  const countOf = (value: string) => {
+    const wanted = situationFilters.find((option) => option.value === value)!;
+    return lines.filter((line) => fitsFilter(line, wanted)).length;
+  };
+  const awaited = countOf(askedFilter);
+  const similar = countOf("repetidas");
+  const filters = situationFilters.filter(({ value }) => value !== askedFilter || awaited > 0);
+  const known = filters.find(({ value }) => value === flow.filter);
   const special = picked && picked.filter === flow.filter ? picked : undefined;
   const filter = special?.filter ?? known?.value ?? "todas";
-  const countOf = (situation?: string) =>
-    situation ? lines.filter((line) => line.situation === situation).length : lines.length;
   const filtered = rows.filter(({ line }) =>
-    special ? special.numbers.has(line.number) : !known?.situation || line.situation === known.situation,
+    special ? special.numbers.has(line.number) : !known || fitsFilter(line, known),
   );
   const selectable = filtered.filter((row) => row.selectable && !row.asks && !row.other);
   const pages = Math.max(1, Math.ceil(filtered.length / linesPerPage));
   const page = Math.min(flow.page, pages);
   const canImport = rows.some((row) => row.selectable);
-  const awaited = rows.filter(({ asks }) => asks).length;
-  const similar = countOf("similar") - awaited;
   // Only the switch of the account: nothing here looks at any rental.
   const hasRentalMonths = useCurrentUser().data?.rental_months_enabled === true;
 
@@ -132,8 +137,49 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
         {canImport ? (
           <Alert role="note">
             <TriangleAlert className="text-warning!" aria-hidden />
-            <AlertTitle>Deixe de fora, para não contar duas vezes:</AlertTitle>
+            <AlertTitle>Deixe de fora o que contaria duas vezes</AlertTitle>
             <AlertDescription>
+              <p className="leading-5!">
+                As Novas começam marcadas. Entre elas pode haver um valor que você já lançou, o pagamento da fatura do cartão ou
+                um movimento entre as suas contas.
+              </p>
+              {hasRentalMonths && (
+                <p className="mt-1 leading-5!">
+                  Desmarque os aluguéis de imóveis de outras pessoas e os repasses aos proprietários: esse dinheiro não é
+                  seu. Desses aluguéis, entram no livro só a sua taxa e a comissão da locação.
+                </p>
+              )}
+              {awaited > 0 && (
+                <p className="mt-1 leading-5!">
+                  {awaited === 1
+                    ? "Uma linha pode ser a comissão que você espera e começa de fora. Escolha o que fazer na própria linha, marcada com Confira."
+                    : `${formatCount(awaited)} linhas podem ser as comissões que você espera e começam de fora. Escolha o que fazer em cada linha marcada com Confira.`}{" "}
+                  <Button
+                    type="button"
+                    variant="link"
+                    className="h-auto min-h-11 px-0 md:min-h-6"
+                    onClick={() => {
+                      flow.show(askedFilter);
+                      focusList();
+                    }}
+                  >
+                    Mostrar só Confira
+                  </Button>
+                </p>
+              )}
+              {similar > 0 && (
+                <p className="mt-1 leading-5!">
+                  {similar === 1 ? "Uma linha parece repetida" : `${formatCount(similar)} linhas parecem repetidas`} e
+                  {similar === 1 ? " começa desmarcada" : " começam desmarcadas"}. Com valores iguais em datas próximas, a
+                  marca pode errar: confira também as Novas antes de importar.
+                </p>
+              )}
+            </AlertDescription>
+            <details className="group col-start-2 text-muted-foreground">
+              <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1 rounded-md font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:min-h-9 [&::-webkit-details-marker]:hidden">
+                Ver o que deixar de fora
+                <ChevronDown aria-hidden className="size-4 group-open:rotate-180" />
+              </summary>
               <ul className="list-disc space-y-1 pl-4">
                 <li>
                   Valores que já estão no livro como Aguardando. Em Lançamentos, toque em Marcar como efetivado no que já
@@ -156,32 +202,12 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
                 Deixe de fora também os resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido
                 como Resgate e o que rendeu como Receita. Se enviar este arquivo de novo, deixe a linha de fora outra vez.
               </p>
-              {hasRentalMonths && (
-                <p className="mt-1 leading-5!">
-                  Desmarque os aluguéis de imóveis de outras pessoas e os repasses aos proprietários: esse dinheiro não é
-                  seu. Desses aluguéis, entram no livro só a sua taxa e a comissão da locação.
-                </p>
-              )}
-              {awaited > 0 && (
-                <p className="mt-1 leading-5!">
-                  {awaited === 1
-                    ? "Uma linha pode ser a comissão que você espera e começa de fora. Escolha o que fazer na própria linha, marcada com Confira."
-                    : `${formatCount(awaited)} linhas podem ser as comissões que você espera e começam de fora. Escolha o que fazer em cada linha marcada com Confira.`}
-                </p>
-              )}
-              {similar > 0 && (
-                <p className="mt-1 leading-5!">
-                  {similar === 1 ? "Uma linha parece repetida" : `${formatCount(similar)} linhas parecem repetidas`} e
-                  {similar === 1 ? " começa desmarcada" : " começam desmarcadas"}. Com valores iguais em datas próximas, a
-                  marca pode errar: confira também as Novas antes de importar.
-                </p>
-              )}
-            </AlertDescription>
+            </details>
           </Alert>
         ) : (
           <Alert role="note">
             <AlertDescription className="text-foreground">
-              {countOf("already_imported") === lines.length
+              {countOf("ja-importadas") === lines.length
                 ? "Tudo deste arquivo já está no livro."
                 : "Nenhuma linha deste arquivo pode ser importada."}
             </AlertDescription>
@@ -197,10 +223,7 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
           onValueChange={flow.show}
           className="grid-cols-1 gap-x-6 gap-y-0 min-[480px]:grid-cols-2 md:flex md:flex-wrap"
           options={[
-            ...situationFilters.map(({ value, label, situation }) => ({
-              value,
-              label: `${label} ${formatCount(countOf(situation))}`,
-            })),
+            ...filters.map(({ value, label }) => ({ value, label: `${label} ${formatCount(countOf(value))}` })),
             ...(picked ? [{ value: picked.filter, label: `${picked.label} ${formatCount(picked.numbers.size)}` }] : []),
           ]}
         />

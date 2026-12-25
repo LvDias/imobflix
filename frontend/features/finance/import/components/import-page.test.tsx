@@ -176,7 +176,7 @@ function open(search = "?livro=empresa") {
   );
   return container;
 }
-const openPreview = () => open(`?livro=empresa&importacao=${importId}`);
+const openPreview = (search = "") => open(`?livro=empresa&importacao=${importId}${search}`);
 
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 const choose = async (label: string | RegExp, option: string) =>
@@ -326,6 +326,10 @@ test("says what to leave out and how to choose the categories", async () => {
   expect(screen.getByText(/^Escolha a categoria das linhas diferentes\./)).toBeInTheDocument();
   const note = screen.getByRole("note");
   expect(note.textContent?.match(/duas vezes/g)).toHaveLength(1);
+  expect(within(note).getByText(/^As Novas começam marcadas\./)).toBeVisible();
+  expect(within(note).getByText("Movimentos entre contas do mesmo livro.")).not.toBeVisible();
+  await userEvent.click(within(note).getByText("Ver o que deixar de fora"));
+  expect(within(note).getByText("Movimentos entre contas do mesmo livro.")).toBeVisible();
   const items = within(note).getAllByRole("listitem");
   expect(items).toHaveLength(3);
   expect(within(note).getByText(/^Deixe de fora também os resgates/)).toBeInTheDocument();
@@ -336,6 +340,30 @@ test("says what to leave out and how to choose the categories", async () => {
     "Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe a linha como Gasto.",
   );
   expect(within(note).queryByText(/aluguéis/)).not.toBeInTheDocument();
+});
+
+test("the lines to answer have a filter of their own, which the notice opens", async () => {
+  const commission = { ...similar, kind: "awaited_commission" as const };
+  scene.lines = [...someLines.filter(({ number }) => number !== 6), line(6, { situation: "similar", similar: commission }), line(7, { situation: "similar", similar: { ...commission, id: "f" } })];
+  openPreview();
+  await ask(6);
+  const count = (name: string) => screen.getByRole("radio", { name });
+  expect(count("Parecem repetidas 1")).toBeInTheDocument();
+  expect(count("Confira 2")).not.toBeChecked();
+  await userEvent.click(screen.getByRole("button", { name: "Mostrar só Confira" }));
+  expect(count("Confira 2")).toBeChecked();
+  expect(screen.getAllByRole("radiogroup", { name: /^O que fazer com/ })).toHaveLength(2);
+  expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Linhas do arquivo" })).toHaveFocus());
+  await userEvent.click(count("Parecem repetidas 1"));
+  expect(screen.queryByRole("radiogroup", { name: /^O que fazer com/ })).not.toBeInTheDocument();
+});
+
+test("has no filter Confira without a line to answer, and shows every line to an address that asks for it", async () => {
+  openPreview("&situacao=confira");
+  await row(1);
+  expect(screen.queryByRole("radio", { name: /^Confira/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "Todas 5" })).toBeChecked();
 });
 
 test("says that the rents of others are not of the person, only with the control of the months", async () => {

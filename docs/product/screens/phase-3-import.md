@@ -34,24 +34,24 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
 
 ## 3. Preview
 
-- **Warning** (`Alert`) above everything, "Deixe de fora, para não contar duas vezes:" † and a list of three:
+- **Warning** (`Alert`) above everything, "Deixe de fora o que contaria duas vezes" †. In sight, what is about this file: "As Novas começam marcadas. Entre elas pode haver um valor que você já lançou, o pagamento da fatura do cartão ou um movimento entre as suas contas." †, the rents of others, the lines to answer and the ones that look repeated. The rules that are always the same are folded behind "Ver o que deixar de fora" †, a list of three:
   - "Valores que já estão no livro como Aguardando. Em Lançamentos, toque em Marcar como efetivado no que já está lá. Se a linha está marcada com Confira, responda nela." † and, below it, "Se o valor caiu diferente (imposto, divisão), abra o lançamento, corrija o valor e a data e mude para Efetivado. Se duas parcelas caíram juntas, marque cada uma." † "Marcar como efetivado" asks only for the date, so it would keep the expected amount. In a PJ book, the only one with commissions, the second part is "Comissão que caiu com outro valor (imposto, divisão): na própria linha, toque em É uma comissão, com outro valor. Nos outros casos, abra o lançamento, corrija o valor e a data e mude para Efetivado. Se duas parcelas caíram juntas, marque cada uma." †
   - "Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe a linha como Gasto." †
   - "Movimentos entre contas do mesmo livro."
 
   After the list, for another reason: "Deixe de fora também os resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido como Resgate e o que rendeu como Receita. Se enviar este arquivo de novo, deixe a linha de fora outra vez." †
 
-  Then, only with `rental_months_enabled`: "Desmarque os aluguéis de imóveis de outras pessoas e os repasses aos proprietários: esse dinheiro não é seu. Desses aluguéis, entram no livro só a sua taxa e a comissão da locação." † It is the same for everybody and looks at no rental: these lines come as Nova, already ticked.
+  In sight, only with `rental_months_enabled`: "Desmarque os aluguéis de imóveis de outras pessoas e os repasses aos proprietários: esse dinheiro não é seu. Desses aluguéis, entram no livro só a sua taxa e a comissão da locação." † It is the same for everybody and looks at no rental: these lines come as Nova, already ticked.
 
   The system recognizes only some of these lines, so the person unticks the others. An entry in Aguardando already counts in the totals. The line of the bank becomes "Parece repetida" only with the same amount and up to 3 days apart, 10 for the payment of a charge or of a loan and 60 for a commission. The payment of an invoice is recognized only when it is already recorded in Cartões. A commission that arrives with another amount still comes as Nova, already ticked. A redemption left out comes back as Nova, already ticked, because no entry has its amount.
 
-- **Counts**, which are also the filter (radio group "Mostrar", `?situacao=`): "Todas 120", "Novas 98", "Já importadas 15", "Parecem repetidas 5", "Com erro 2".
+- **Counts**, which are also the filter (radio group "Mostrar", `?situacao=`): "Todas 120", "Novas 98", "Já importadas 15", "Parecem repetidas 5", "Com erro 2". Between "Todas" and "Novas", only when there is any: "Confira 5" †, the lines that may be the awaited commission. They are not in "Parecem repetidas", nor in the "parecem repetidas" of the footer.
 
 | Situation | Icon | Starts ticked | Text on the row |
 |---|---|---|---|
 | Nova | `Plus` | yes | |
 | Já importada | `CircleCheck` | cannot be ticked | "Importada antes nesta conta bancária." |
-| Parece repetida | `Copy` | no | "Parecida com {descrição}, {data}, {valor}." For a commission still Aguardando (`similar.kind` `awaited_commission`) the label is "Confira" †, with `TriangleAlert`, because that money is not in the book as received; the line stays in the count and in the filter "Parecem repetidas": "Pode ser a comissão que você espera: {descrição}, prevista para {data}." †, and the three answers below. For an invoice (`invoice`, whose id is the one of the payment, so it opens no entry): "Parece o pagamento da fatura de {cartão}, já registrado em {data}. Se for, não importe esta linha." † For a charge or a loan (`charge`, `loan`): "Parece {descrição}, já registrada em {data}. Se for, não importe esta linha." † |
+| Parece repetida | `Copy` | no | "Parecida com {descrição}, {data}, {valor}." For a commission still Aguardando (`similar.kind` `awaited_commission`) the label is "Confira" †, with `TriangleAlert`, because that money is not in the book as received; the line has its own count and filter, "Confira" †: "Pode ser a comissão que você espera: {descrição}, prevista para {data}." †, and the three answers below. For an invoice (`invoice`, whose id is the one of the payment, so it opens no entry): "Parece o pagamento da fatura de {cartão}, já registrado em {data}. Se for, não importe esta linha." † For a charge or a loan (`charge`, `loan`): "Parece {descrição}, já registrada em {data}. Se for, não importe esta linha." † |
 | Com erro | `CircleAlert` | cannot be ticked | the reason: "Data inválida: 31/02/2026", "Valor com duas leituras: 1.234" |
 
 - **Row:** checkbox, date, description, signed amount, situation and a "Categoria" select. Money in offers Receita, Resgate and Aporte categories; money out offers Gasto, Investimento and Retirada. Nothing is guessed: it starts empty.
@@ -60,7 +60,7 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
   - "É esta comissão" †: "{descrição}, prevista para {data}, passa a Efetivado em {data do extrato}, em {conta}. Nenhuma receita nova é criada." † It asks for no category, because the one of the installment stays. The line is sent with `settles_entry_id`, the installment that the person saw.
   - "É outro dinheiro" †: it goes in as any other line, and asks for the category.
 
-  Answered line by line: "Selecionar as {N} linhas" and "Definir categoria" never touch it. Above the list: "Uma linha pode ser a comissão que você espera e começa de fora. Escolha o que fazer na própria linha, marcada com Confira." † An answer is forgotten when the installment beside the line is another one.
+  Answered line by line: "Selecionar as {N} linhas" and "Definir categoria" never touch it. Above the list: "Uma linha pode ser a comissão que você espera e começa de fora. Escolha o que fazer na própria linha, marcada com Confira." † with "Mostrar só Confira" †, which opens that filter with the focus on the list. An answer is forgotten when the installment beside the line is another one.
 - **A commission that came with another amount:** every line of money in that can be chosen, Nova or Parece repetida, of a PJ book, has the button "É uma comissão, com outro valor" †. The system never suggests it. It opens the sheet "Escolher a comissão" †:
   - "{descrição}, {data}. Entrou {valor}.", "Buscar pela descrição" † and the installments Aguardando of this bank account or of none, 20 a page, the newest date first: "Prevista para {data}, {valor}" † under each one. They are read each time the sheet opens.
   - One that is already of another line, by its amount or chosen here, is not among the options: "Já em outra linha deste extrato: {descrições}." †
