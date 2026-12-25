@@ -190,6 +190,16 @@ Both reasons are null when the reader does not see the customer: the line is not
 - `actor_id: null`: "Sistema". `erasure_applied` with `about: null`: no line of customer, because the record may no longer exist.
 - Owner and admin now receive notices of customers they did not bring. The description of the page becomes "O que outras pessoas fizeram em clientes que você trouxe e em pedidos de que você participa."
 
+## 8.1 What leaves changed after the request (agency only)
+
+- **When:** at the end of the term more would leave of the properties than what was confirmed, so nothing was erased (`items_waiting_since`). The API sends it only to who can answer; the others read nothing about it.
+- **In the request** (record and page), `h3`: "O que será apagado de {cliente} mudou. Confira para continuar.", without the name when it does not come. Below: "Enquanto ninguém conferir, nada é apagado. Espera desde {data}, há {n} dias." and "Conferir". "Atrasado" with `is_late`, except while a closed deal waits for its answer too: one of the two is late, and the API does not say which. "Os dados serão apagados em breve." never shows while it waits.
+- **Início:** with the questions, before any term, with "Conferir".
+- **Notice `erasure_items`:** "O que será apagado mudou. Confira para continuar.", "Enquanto ninguém conferir, nada é apagado." † and "Ver pedido". No code nor address of a property.
+- **Sheet "Conferir o que será apagado"** †: "Pedido para apagar todos os dados do cliente, {cliente}, feito em {data}. Desde então, mudou o que sai dos imóveis junto com ele." †, the same lists about properties as in "Pedir para apagar" (none: "Hoje, nenhum imóvel, autorização ou arquivo de locação sai junto." †) and "Senha atual". Effect, read by the button: "Ao confirmar, todos os dados do cliente são apagados em seguida. Não dá para desfazer." †, and the button is "Confirmar e apagar". With a closed deal to answer: "Falta também responder sobre o negócio fechado. Até lá, nada é apagado." †, and "Confirmar".
+- **Sending** takes the ids that are on the screen. 409 `conflict`, or another list read meanwhile: the same notice, focus and new click as when asking. 409 `refused`: the message of the API and "Fechar". 403: "Você não pode mais responder a este pedido." 404: "Não encontramos este cliente." Lost answer: "Não deu para confirmar se a conferência foi registrada. Confira no pedido antes de tentar de novo." †
+- **Success:** "Confirmado. Os dados são apagados em seguida." † or "Confirmado. Nada foi apagado ainda." †; focus on the heading of the request.
+
 ## 9. E-mail to the broker
 
 - **Subject:** "Pedido para apagar dados de um cliente"

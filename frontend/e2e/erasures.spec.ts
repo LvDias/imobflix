@@ -120,7 +120,7 @@ async function serve(page: Page, { reader = ana as typeof ana | typeof caio, ope
     }
     if (path.endsWith("/arrival")) return reply(null);
     if (path.endsWith("/anonymize")) return reply({ contest_until: until.contest_until, rentals: [], erased_rental_files: [], deals_with_other_people: [], properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [] });
-    if (path.endsWith("/erasure-items")) {
+    if (path.endsWith("/erasure-items") && call.method() === "GET") {
       return reply({
         properties: [{ id: "so-dela", code: "IM-0001", title: "Casa Exemplo", is_removed: false, has_other_owners: false }],
         erased_property_authorizations: [{ ids: ["a", "b"], property_id: "so-dela", code: "IM-0001", is_removed: false, count: 2, signed_files: 1 }],
@@ -161,6 +161,7 @@ async function serve(page: Page, { reader = ana as typeof ana | typeof caio, ope
       requests = [{ ...request("waiting", false), is_contact_removed: isRemoved }];
       return reply({ id: "waiting" }, 201);
     }
+    if (path.endsWith("/erasure-items")) requests = requests.map((one) => ({ ...one, items_waiting_since: null }));
     if (path.endsWith("/contest")) requests = requests.map((one) => ({ ...one, ...contested, can_contest: false }));
     if (path.endsWith("/cancel")) requests = [];
     if (path.endsWith("/closing-answer")) requests = requests.map((one) => ({ ...one, can_answer_closing: false, waits_for_answer: false, closings: [] }));
@@ -276,6 +277,35 @@ for (const width of [360, 1280]) {
         await expect(page.getByText("Resposta registrada. Os dados ficam guardados.")).toBeVisible();
         await expect(page.getByRole("heading", { name: "Pedido para apagar todos os dados do cliente" })).toBeFocused();
         expect(sent).toEqual(['closing-answer {"keeps_data":true,"closing_ids":["1","2"]}']);
+      });
+
+      test("the owner confirms again what leaves with the customer", async ({ page }) => {
+        const asks = { ...question, can_answer_closing: false, closings: [], waits_for_answer: false, waiting_since: null, items_waiting_since: "2026-12-20T15:00:00Z" };
+        const { sent } = await serve(page, { open: ["waiting"], asks });
+        await open(page, "/");
+        await expect(page.getByRole("link", { name: /^Conferir o pedido/ })).toBeVisible();
+        await expectAccessible(page, width);
+        await open(page, record);
+        await expect(page.getByRole("heading", { name: `O que será apagado de ${bia.name} mudou. Confira para continuar.` })).toBeVisible();
+        await expectAccessible(page, width);
+        await shot(page, `mudou-${at}`);
+        await page.getByRole("button", { name: "Conferir" }).click();
+        const sheet = page.getByRole("dialog", { name: "Conferir o que será apagado" });
+        await expect(sheet.getByText("IM-0001, Casa Exemplo")).toBeVisible();
+        await expectAccessible(page, width);
+        await shot(page, `conferir-${at}`);
+        await sheet.getByLabel("Senha atual").fill("senha inventada");
+        await sheet.getByRole("button", { name: "Confirmar e apagar" }).click();
+        await expect(page.getByText("Confirmado. Os dados são apagados em seguida.")).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Pedido para apagar todos os dados do cliente" })).toBeFocused();
+        await expect(page.getByRole("button", { name: "Conferir" })).toHaveCount(0);
+        expect(sent).toHaveLength(1);
+        expect(JSON.parse(sent[0].slice(sent[0].indexOf("{")))).toEqual({
+          current_password: "senha inventada",
+          erased_property_ids: ["so-dela"],
+          erased_authorization_ids: ["a", "b"],
+          erased_rental_file_ids: ["f"],
+        });
       });
 
       test("Início leads the broker to the list, where they contest", async ({ page }) => {

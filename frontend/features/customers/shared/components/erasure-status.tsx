@@ -51,7 +51,7 @@ export function ErasureStatus(props: Props) {
 }
 
 function Term({ request, isBroker }: Props) {
-  const { contested_at, attached_at, attached_by_id, attach_until, contest_until, retained_until, can_contest, waits_for_answer } =
+  const { contested_at, attached_at, attached_by_id, attach_until, contest_until, retained_until, can_contest, waits_for_answer, items_waiting_since } =
     request;
   const today = businessDate();
   const broker = <MemberName id={request.broker_id} />;
@@ -102,7 +102,7 @@ function Term({ request, isBroker }: Props) {
     );
   }
   if (contest_until < today && !can_contest) {
-    if (waits_for_answer || rented) return null;
+    if (waits_for_answer || items_waiting_since || rented) return null;
     return (
       <p>
         O prazo terminou. Os dados{" "}

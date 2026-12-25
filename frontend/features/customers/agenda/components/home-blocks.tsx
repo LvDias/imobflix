@@ -103,7 +103,8 @@ export function ErasuresBlock() {
   const rows = query.data.data
     .map((request) => ({
       request,
-      isQuestion: request.waits_for_answer && !request.can_contest,
+      isQuestion: (request.waits_for_answer || Boolean(request.items_waiting_since)) && !request.can_contest,
+      since: request.waiting_since ?? request.items_waiting_since ?? "",
       until: (request.can_contest ? request.contest_until : request.attach_until) ?? "",
     }))
     // A question waits forever, so it is the one that only ends with an answer: the oldest first.
@@ -111,7 +112,7 @@ export function ErasuresBlock() {
       (a, b) =>
         Number(b.isQuestion) - Number(a.isQuestion) ||
         (a.isQuestion
-          ? (a.request.waiting_since ?? "").localeCompare(b.request.waiting_since ?? "")
+          ? a.since.localeCompare(b.since)
           : a.until.localeCompare(b.until)),
     )
     .slice(0, 5);
@@ -149,7 +150,10 @@ export function ErasuresBlock() {
                     href={request.is_contact_removed ? "/clientes/apagamentos" : `/clientes/${request.contact_id}`}
                     className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
                   >
-                    Responder <span className="sr-only">ao pedido para apagar {erasedItem(request)}</span>
+                    {request.waits_for_answer ? "Responder" : "Conferir"}{" "}
+                    <span className="sr-only">
+                      {request.waits_for_answer ? "ao" : "o"} pedido para apagar {erasedItem(request)}
+                    </span>
                   </Link>
                   {request.is_late && (
                     <StatusBadge status={{ label: "Atrasado", icon: TriangleAlert, tone: "warning" }} />

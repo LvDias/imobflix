@@ -217,6 +217,7 @@ function Notice({ notice, isNew }: { notice: OwnerNotice; isNew: boolean }) {
       {kind === "erasure_question" && (
         <p>Um negócio foi fechado depois do pedido. Enquanto ninguém responder, nada é apagado.</p>
       )}
+      {kind === "erasure_items" && <p>Enquanto ninguém conferir, nada é apagado.</p>}
       {left_deal && <p>Você não é mais responsável por este negócio.</p>}
       {previous.length > 0 && (
         <dl className="space-y-1">

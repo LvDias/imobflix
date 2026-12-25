@@ -21,11 +21,11 @@ import { formatDay } from "@/features/customers/shared/components/dates";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
+import { WhatHappensToProperties } from "@/features/customers/shared/components/what-happens-to-properties";
 import { ApiError } from "@/lib/api/client";
 import { anonymizeContact, askAgencyToErase, type AnonymizationPreview, type ArrivedFrom, type Retention } from "../api/use-privacy";
 import { customers, useFinalWrite, type CustomerList } from "./use-final-write";
 import { useFreshOnReturn } from "./use-fresh-on-return";
-import { WhatHappensToProperties } from "./what-happens-to-properties";
 import { WhatIsErased } from "./what-is-erased";
 
 const otherName = "O nome não confere.";

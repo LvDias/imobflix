@@ -4,7 +4,16 @@ import { usePropertyAccess } from "@/features/customers/shared/api/use-property-
 import { propertyFileKinds } from "@/features/customers/shared/components/property-file-kinds";
 import type { components } from "@/lib/api/schema";
 
-type Preview = components["schemas"]["AnonymizationPreviewDto"];
+type Preview = Pick<
+  components["schemas"]["AnonymizationPreviewDto"],
+  | "properties"
+  | "erased_property_authorizations"
+  | "erased_rental_files"
+  | "kept_property_authorizations"
+  | "kept_property_files"
+  | "kept_property_photos"
+  | "rentals_with_money"
+>;
 type AuthorizationCount = Preview["kept_property_authorizations"][number];
 type OwnedProperty = Preview["properties"][number];
 
