@@ -246,6 +246,11 @@ for (const width of [320, 360, 1280]) {
         await expect(card.getByRole("listitem")).toHaveCount(8);
         const files = card.getByRole("listitem").filter({ hasText: /^2 arquivos não vieram\./ });
         await expect(files.getByRole("listitem")).toHaveText(["Autorização assinada", "Contrato de locação"]);
+        // The closed row says that they are missing, and the open one, what to do.
+        const photosRow = page.getByRole("button", { name: /^Fotos Faltam 3 fotos/ });
+        await expect(photosRow).toBeVisible();
+        await expectAccessible(page, width);
+        await photosRow.press("Enter");
         await expect(page.getByText("Faltam 3 fotos deste imóvel. Libere espaço para recebê-las.")).toBeVisible();
         await expectAccessible(page, width);
         for (const name of ["Proprietários", "Autorização", "Locação"]) {

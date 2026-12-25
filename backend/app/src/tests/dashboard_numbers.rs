@@ -141,7 +141,12 @@ async fn the_cards_of_finance_show_the_numbers_of_its_screens(pool: PgPool) {
         .collect();
     let months = read_now[4]["rows"].as_array().unwrap();
     let values: Vec<Value> = months.iter().map(|row| row["values"].clone()).collect();
-    assert_eq!(values, shown);
+    let (shown, to_come) = shown.split_at(usize::from(u8::from(today.month())));
+    assert_eq!(&values[..shown.len()], shown);
+    // The screen shows zero in a month that has not come.
+    assert!(to_come.iter().all(|values| values == &json!([0, 0])));
+    let mut empty = values[shown.len()..].iter();
+    assert!(empty.all(|values| values == &json!([null, null])));
     assert_eq!(months[0]["label"], format!("Janeiro de {}", today.year()));
     assert_eq!(read_now[4]["columns"][0]["previous_total"], Value::Null);
     assert_eq!(read_now[5]["group_label"], "Categoria");
@@ -364,9 +369,13 @@ async fn the_cards_of_deals_and_customers_show_the_numbers_of_their_screens(pool
         with(in_stage(&json!(Uuid::now_v7())), "id", json!("invented")),
         grouped(counted("origins", "customers"), "origin"),
         this_month(counted("new", "customers")),
+        grouped(
+            with(counted("months", "customers"), "period", json!("this_year")),
+            "month"
+        ),
     ]);
     let read_now = numbers(&router, &session, cards).await;
-    let [stages, one, closed, reasons, invented, origins, new] = &read_now[..] else {
+    let [stages, one, closed, reasons, invented, origins, new, months] = &read_now[..] else {
         panic!("{read_now:?}");
     };
     assert_eq!(total(stages), 51_000_000);
@@ -393,6 +402,16 @@ async fn the_cards_of_deals_and_customers_show_the_numbers_of_their_screens(pool
         .collect();
     assert_eq!(labels, ["Anúncio", "Não informada"]);
     assert_eq!(total(new), 2);
+    let today = clock::business_date(clock::now());
+    let current = usize::from(u8::from(today.month())) - 1;
+    for (place, row) in months["rows"].as_array().unwrap().iter().enumerate() {
+        let expected = match place.cmp(&current) {
+            std::cmp::Ordering::Less => json!([0]),
+            std::cmp::Ordering::Equal => json!([2]),
+            std::cmp::Ordering::Greater => json!([null]),
+        };
+        assert_eq!(row["values"], expected, "{}", row["key"]);
+    }
     app.close().await;
 }
 

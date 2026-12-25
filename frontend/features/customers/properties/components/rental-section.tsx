@@ -408,7 +408,7 @@ function RentalItem({
           wanted={wantedMonth}
         />
       )}
-      {hasFiles && <RentalFiles propertyId={propertyId} rentalId={rental.id} hidden={!showsFiles} />}
+      {hasFiles && <RentalFiles propertyId={propertyId} rentalId={rental.id} hidden={!showsFiles} hasEnded={state === "ended"} />}
       {showsChanges && (
         <Changes propertyId={propertyId} rental={rental} canChange={canChange} headingRef={headingRef} />
       )}

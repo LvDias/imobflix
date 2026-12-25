@@ -191,7 +191,10 @@ export function FormulaForm({
               </li>
             ))}
           </ul>
-          <p className="pb-3 text-xs text-muted-foreground">Separe os itens com ponto e vírgula, e escreva os centavos com vírgula: 1234,56.</p>
+          <p className="pb-3 text-xs text-muted-foreground">
+            Separe os itens com ponto e vírgula, e escreva os centavos com vírgula: 1234,56. SOMA(10,20) soma só 10,20; para 10 mais 20, escreva
+            SOMA(10;20). Não some dinheiro com quantidade: o resultado não quer dizer nada.
+          </p>
         </details>
       </div>
       <FormField label="Título" help="Não escreva nome de pessoa.">

@@ -97,6 +97,37 @@ describe("the calculation", () => {
     });
   });
 
+  it("says it too when the text is the one left out, and only then", () => {
+    const but = (text: string) => one(`=SOMASE({l}.Categoria;"<>${text}";{l}.Valor)`, "money");
+    expect(but("Alugel")).toMatchObject({ value: { units: 100_000 }, notes: ['Nenhuma linha é "Alugel".'] });
+    expect(but(" aluguel")).toMatchObject({ value: { units: 30_050 }, notes: [] });
+  });
+
+  it.each(["\u200b", "\u2060", "\ufeff"])("does not tell apart a text with %j, typed or in the list", (unseen) => {
+    const saved = toSaved(`=SOMASE([Por categoria].Categoria;“Alu${unseen}guel”;[Por categoria].Valor)+1`, "f", [...sources, formula("f", "=1")]);
+    expect(saved).toEqual({ saved: '=SOMASE({l}.Categoria;"Aluguel";{l}.Valor)+1' });
+    const pasted: Card[] = [{ id: "l", title: "l", source: expenses([[`Alu${unseen}guel`, 100, "1", ""], ["Outros", 200, "1", ""]]) }];
+    for (const [text, expected] of [["Aluguel", 100], ["<>Aluguel", 200], [`<>Alu${unseen}guel`, 200]] as const)
+      expect(one(`=SOMASE({l}.Categoria;"${text}";{l}.Valor)`, "money", pasted)).toMatchObject({ value: { units: expected }, notes: [] });
+  });
+
+  it.each([
+    ["=40,000", 4_000, "Lemos 40,000 como 40. Para 40.000, escreva 40000."],
+    ["=12,500*2", 2_500, "Lemos 12,500 como 12,5. Para 12.500, escreva 12500."],
+    ["=100,000", 10_000, "Lemos 100,000 como 100. Para 100.000, escreva 100000."],
+    ["=1,234", 123, "Lemos 1,234 com três casas decimais. Para 1.234, escreva 1234."],
+    ["=SE(1=1;1;40,000)", 100, "Lemos 40,000 como 40. Para 40.000, escreva 40000."],
+    ['=SOMASE({l}.Valor;">40,000";{l}.Valor)', 100_000, "Lemos 40,000 como 40. Para 40.000, escreva 40000."],
+  ])("says how it read a comma that may be of thousands: %s", (text, expected, note) => {
+    const result = one(text, text.includes("{l}") ? "money" : "number");
+    expect(result).toMatchObject({ value: { units: expected }, notes: [note] });
+  });
+
+  it.each(["=0,125", "=12,125%", "=1234,567", "=40,00", "=1,2345", "=40000", '=SE("40,000"="a";1;2)', '=SOMASE({l}.Parte;">12,125%";{l}.Valor)'])(
+    "says nothing of a decimal: %s",
+    (text) => expect(one(text)).toMatchObject({ notes: [] }),
+  );
+
   it("calculates only the part of SE that is used", () => {
     expect(units(one("=SE({z}=0;0;{r}/{z})"))).toBe(0);
   });
@@ -153,6 +184,33 @@ describe("what the person reads when it is wrong", () => {
     ["=SOMASE([Receitas];1;[Receitas])", "SOMASE precisa de duas colunas do mesmo cartão."],
     ["=[f]", "Esta fórmula depende dela mesma: f → f."],
   ])("%s", (text, expected) => expect(typed(text)).toBe(expected));
+
+  it.each([
+    ["=[Receitas]-10%", "Para tirar 10%, escreva [Receitas]*(1-10%)."],
+    ["=[Receitas] + 12,5 %", "Para somar 12,5%, escreva [Receitas]*(1+12,5%)."],
+    ["=10%+[Receitas]", "Para somar 10%, escreva [Receitas]*(1+10%)."],
+    ["=[Receitas]-(10%)", "Para tirar 10%, escreva [Receitas]*(1-10%)."],
+    ["=10%+-[Receitas]", "Para somar 10%, escreva (a conta)*(1+10%)."],
+    ["=[Receitas]+-10%", "Para tirar 10%, escreva [Receitas]*(1-10%)."],
+    ["=[Receitas]-[Despesas]-10%", "Para tirar 10%, escreva (a conta)*(1-10%)."],
+    ["=[Receitas]/2-10%", "Para tirar 10%, escreva (a conta)*(1-10%)."],
+    ["=SE(1=1; 0; [Receitas]-5%)", "Para tirar 5%, escreva [Receitas]*(1-5%)."],
+    ["=SOMA([Por categoria])-10%", "Para tirar 10%, escreva (a conta)*(1-10%)."],
+  ])("a percentage alone beside money: %s", (text, expected) => expect(typed(text)).toBe(expected));
+
+  it("takes a percentage from another one, and from a number that is typed", () => {
+    const cards = [...sources, formula("Margem", "={d}/{r}", "percent")];
+    expect(toSaved("=[Margem]-10%", "f", [...cards, formula("f", "=1")])).toEqual({ saved: "={Margem}-10%" });
+    expect(units(one("={Margem}-10%", "percent", cards))).toBe(3_000);
+    expect(units(one("={d}/{r}-10%", "percent"))).toBe(3_000);
+    expect(units(one("={r}*(1-10%)", "money"))).toBe(900_000);
+    expect(units(one("={r}-{r}*10%", "money"))).toBe(900_000);
+  });
+
+  it("says it in the card too, when a percentage that was cited is now money", () => {
+    expect(units(one("={x}-10%", "money", [formula("x", "=1", "percent")]))).toBe(90);
+    expect(message(one("={x}-10%", "money", [formula("x", "=1", "money")]))).toBe("Para tirar 10%, escreva [x]*(1-10%).");
+  });
 
   it("does not take an empty list for zero, except to add or count", () => {
     const empty: Card[] = [{ id: "l", title: "l", source: expenses([]) }];
