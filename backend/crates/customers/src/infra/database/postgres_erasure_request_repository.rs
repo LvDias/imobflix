@@ -988,20 +988,6 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
                 erasure.closings.push(closing.into());
             }
         }
-        let seen = |erasure: &&mut ListedErasure| {
-            erasure.status == ErasureStatus::Open && erasure.contact_name.is_some()
-        };
-        for erasure in listed.iter_mut().filter(seen) {
-            let (workspace_id, contact_id) = (scope.workspace_id(), erasure.contact_id);
-            let properties = self.properties.as_ref();
-            let rented = rented(&mut conn, properties, workspace_id, contact_id, now).await?;
-            let of_rental = rented.ended_on.map(retention::may_erase_from);
-            erasure.kept_by = match erasure.retained_until {
-                _ if rented.refusal.is_some() => Some(KeptBy::RentalInForce),
-                Some(until) if of_rental == Some(until) => Some(KeptBy::EndedRental),
-                until => until.map(|_| KeptBy::Deal),
-            };
-        }
         let waits = |erasure: &&mut ListedErasure| {
             erasure.status == ErasureStatus::Open && erasure.question_since.is_some()
         };
@@ -1021,6 +1007,20 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
             erasure.kept_anyway_until = match kept.await? {
                 Kept::Until(from) => Some(from),
                 Kept::No | Kept::WhileRented => None,
+            };
+        }
+        let seen = |erasure: &&mut ListedErasure| {
+            erasure.status == ErasureStatus::Open && erasure.contact_name.is_some()
+        };
+        for erasure in listed.iter_mut().filter(seen) {
+            let (workspace_id, contact_id) = (scope.workspace_id(), erasure.contact_id);
+            let properties = self.properties.as_ref();
+            let rented = rented(&mut conn, properties, workspace_id, contact_id, now).await?;
+            let of_rental = rented.ended_on.map(retention::may_erase_from);
+            erasure.kept_by = match erasure.retained_until.or(erasure.kept_anyway_until) {
+                _ if rented.refusal.is_some() => Some(KeptBy::RentalInForce),
+                Some(until) if of_rental == Some(until) => Some(KeptBy::EndedRental),
+                until => until.map(|_| KeptBy::Deal),
             };
         }
         Ok((listed, total as u64))

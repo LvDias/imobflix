@@ -220,7 +220,7 @@ struct ErasureDto {
     #[serde(serialize_with = "iso_date::option::serialize")]
     #[schema(value_type = Option<String>, format = Date)]
     retained_until: Option<Date>,
-    /// Only while open. rental_in_force comes also before the term is over: nothing is erased while the rental lasts, and there is no date. The other two explain retained_until.
+    /// Only while open. rental_in_force comes also before the term is over: nothing is erased while the rental lasts, and there is no date. The other two explain retained_until or, before it exists, kept_anyway_until, and then only for who can answer.
     kept_by: Option<KeptByDto>,
     #[serde(with = "time::serde::rfc3339::option")]
     closed_at: Option<OffsetDateTime>,

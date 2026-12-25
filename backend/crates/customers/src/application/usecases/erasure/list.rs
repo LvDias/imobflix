@@ -59,7 +59,11 @@ impl ListErasuresUseCase {
                 if !is_manager {
                     listed.closings.clear();
                     listed.question_since = None;
-                    listed.kept_anyway_until = None;
+                    let kept_anyway = listed.kept_anyway_until.take();
+                    // It would only explain the date that they do not get.
+                    if listed.retained_until.is_none() && kept_anyway.is_some() {
+                        listed.kept_by = None;
+                    }
                     listed.refused_at = None;
                     listed.refused_by = None;
                 }
