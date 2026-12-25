@@ -1,0 +1,39 @@
+# Throwaway branch: measures the whole departure of a broker, with properties, on invented data. Never joined.
+name: Measure departure
+on:
+  workflow_dispatch:
+  push:
+    branches: ["local/measure-departure-properties"]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start the API built as in production, with its limits
+        run: |
+          cp .env.example .env
+          cat > "$RUNNER_TEMP/limits.yml" <<'YAML'
+          services:
+            api:
+              mem_limit: 1536m
+              cpus: 2
+              environment:
+                MALLOC_ARENA_MAX: "2"
+                AGENCY_CREATION_ENABLED: "true"
+                DEPARTURES_ENABLED: "true"
+                PROPERTIES_ENABLED: "true"
+                AGENCY_PROPERTIES_ENABLED: "true"
+                RENTAL_MONTHS_ENABLED: "true"
+          YAML
+          docker compose --env-file .env -f deploy/compose.dev.yml -f "$RUNNER_TEMP/limits.yml" \
+            up -d --build --wait --wait-timeout 300 api mailpit
+      - name: Measure
+        run: python3 .github/workflows/measure_departure.py
+      - name: Say what failed
+        if: failure()
+        run: docker logs --tail 50 imobflix-api
