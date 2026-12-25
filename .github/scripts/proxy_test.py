@@ -1,0 +1,94 @@
+"""Run from the root of the repository, with Docker and port 8080 free: python3 -B .github/scripts/proxy_test.py
+
+The Caddy and the Caddyfile of production, in front of an API that closes a connection as soon as it is used again.
+The real one does it only in the instant after an answer that did not read the whole body.
+"""
+import json
+import os
+import re
+import socket
+import subprocess
+import threading
+import time
+from http.client import HTTPConnection
+
+LOST = "/api/lost"
+SECRET = "Pessoa-Inventada"
+received = []
+
+
+def docker(*args):
+    done = subprocess.run(["docker", *args], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    return done.stdout + done.stderr
+
+
+def answer(connection):
+    with connection, connection.makefile("rb") as sent:
+        line = sent.readline().decode()
+        if not line:
+            return
+        headers = {}
+        while (header := sent.readline().decode().strip()):
+            name, value = header.split(":", 1)
+            headers[name.lower()] = value.strip()
+        sent.read(int(headers.get("content-length", 0)))
+        received.append(line)
+        if LOST in line:
+            return
+        connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+        if headers.get("connection", "").lower() != "close":
+            sent.read(1)  # what comes next on this connection is never answered
+
+
+def serve(listener):
+    while True:
+        connection, _ = listener.accept()
+        threading.Thread(target=answer, args=(connection,), daemon=True).start()
+
+
+def ask(port, method, path):
+    connection = HTTPConnection("127.0.0.1", port, timeout=10)
+    try:
+        connection.request(method, path, body=b"{}" if method == "POST" else None)
+        return connection.getresponse().status
+    finally:
+        connection.close()
+
+
+def wait_for(port):
+    for _ in range(100):
+        try:
+            return ask(port, "GET", "/api/health")
+        except OSError:
+            time.sleep(0.1)
+    raise AssertionError("Caddy did not start")
+
+
+with open("deploy/compose.prod.yml", encoding="utf-8") as compose:
+    image = re.search(r"image: (caddy:\S+)", compose.read()).group(1)
+threading.Thread(target=serve, args=(socket.create_server(("0.0.0.0", 8080)),), daemon=True).start()
+caddy = docker(
+    "run", "--detach", "--publish", "127.0.0.1::80", "--add-host", "imobflix-api:host-gateway",
+    "--volume", f"{os.path.abspath('deploy/Caddyfile')}:/etc/caddy/Caddyfile:ro", image,
+).split()[-1]
+try:
+    port = int(docker("port", caddy, "80/tcp").split()[0].rsplit(":", 1)[1])
+    assert wait_for(port) == 200
+    received.clear()
+
+    statuses = [ask(port, "POST", "/api/sign-ups") for _ in range(5)]
+    assert statuses == [200] * 5, statuses
+    assert len(received) == 5, received
+
+    received.clear()
+    assert ask(port, "POST", f"{LOST}?text={SECRET}") == 502
+    assert len(received) == 1, "a POST that may have been saved was sent again"
+
+    log = docker("logs", caddy)
+    lines = [json.loads(line) for line in log.splitlines() if '"http.log.error' in line]
+    assert [line["status"] for line in lines] == [502], log
+    assert "request" not in lines[0] and SECRET not in log, log
+finally:
+    docker("rm", "--force", caddy)
+print("Caddy: no POST meets a closed connection, none is sent twice, and a 502 says why")
