@@ -5,8 +5,6 @@ mod photo;
 mod property;
 mod rental;
 mod rental_file;
-// shortcut: only its tests use it, until the rules of the months come
-#[allow(dead_code)]
 mod rental_month;
 
 pub use authorization::{
@@ -24,4 +22,8 @@ pub use rental::{
     RentalFee, RentalNotice, RentalNoticeKind, RentalRecord, RentalState, RentalSteps, RentalTerms,
 };
 pub use rental_file::{RentalFile, RentalFileRecord};
-pub use rental_month::{MonthSituation, RentalMonth};
+pub use rental_month::{
+    MonthAccount, MonthAmounts, MonthControl, MonthLedger, MonthPart, MonthRecords, MonthRefusal,
+    MonthSheet, MonthSituation, Receipt, RentalMonth, check_control, days_late, due_on,
+    first_month_bounds,
+};

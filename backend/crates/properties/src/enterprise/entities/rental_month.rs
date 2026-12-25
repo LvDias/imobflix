@@ -2,14 +2,14 @@
 
 use std::{fmt, iter};
 
+use shared_kernel::UseCaseError;
 use time::macros::format_description;
 use time::{Date, Duration, Weekday};
+use uuid::Uuid;
 
 use super::rental::{Rental, RentalFee, RentalTerms};
 use crate::enterprise::value_objects::rental_math::{monthly_fee, plus_months, proportion};
-use crate::enterprise::value_objects::{
-    ChargePayer, ChargedMonth, RentReceiver, RentalFeeBase, RentalKind,
-};
+use crate::enterprise::value_objects::{ChargePayer, ChargedMonth, RentReceiver, RentalFeeBase};
 
 /// The calendar month in which the property was used, kept as its first day.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -28,8 +28,16 @@ impl RentalMonth {
         (value.len() == 7).then_some(Self(first_day))
     }
 
+    pub fn first_day(self) -> Date {
+        self.0
+    }
+
     fn following(self) -> Self {
         Self(plus_months(self.0, 1))
+    }
+
+    pub fn days_count(self) -> i64 {
+        self.length().into()
     }
 
     fn length(self) -> u8 {
@@ -47,14 +55,14 @@ impl RentalMonth {
     }
 }
 
+/// `{}` as the API writes it, and `{:#}` as a person reads it.
 impl fmt::Display for RentalMonth {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "{:04}-{:02}",
-            self.0.year(),
-            u8::from(self.0.month())
-        )
+        let (year, month) = (self.0.year(), u8::from(self.0.month()));
+        match formatter.alternate() {
+            true => write!(formatter, "{month:02}/{year:04}"),
+            false => write!(formatter, "{year:04}-{month:02}"),
+        }
     }
 }
 
@@ -68,6 +76,109 @@ pub struct MonthControl {
     pub property_tax: Option<ChargePayer>,
 }
 
+/// Before the current one. Further back, each reading would calculate hundreds of months.
+const MONTHS_BACK: i32 = 120;
+
+impl MonthControl {
+    /// Names, for the audit.
+    pub fn changed_fields(&self, after: &Self) -> Vec<&'static str> {
+        [
+            ("first_month", self.first_month != after.first_month),
+            ("charged_month", self.charged_month != after.charged_month),
+            (
+                "condominium_fee",
+                self.condominium_fee != after.condominium_fee,
+            ),
+            ("property_tax", self.property_tax != after.property_tax),
+        ]
+        .into_iter()
+        .filter_map(|(field, is_changed)| is_changed.then_some(field))
+        .collect()
+    }
+}
+
+/// Why a month does not take a change. Each one has a name for the screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MonthRefusal {
+    MonthChanged,
+    PersonErased,
+    HasRecords,
+}
+
+/// The first and the last month that may be chosen to start from. The one already chosen stays valid.
+pub fn first_month_bounds(
+    rental: &Rental,
+    ledger: Option<&MonthLedger>,
+    today: Date,
+) -> [RentalMonth; 2] {
+    let record = rental.record();
+    let start = RentalMonth::of(record.terms.starts_on);
+    let current = RentalMonth::of(today);
+    let limit = RentalMonth(plus_months(current.0, -MONTHS_BACK));
+    let chosen = ledger.map_or(limit, |ledger| ledger.control.first_month);
+    let earliest = start.max(limit.min(chosen));
+    let coming = current.following().max(start);
+    let last = record.ending.as_ref().map_or(coming, |ending| {
+        coming.min(RentalMonth::of(ending.ended_on))
+    });
+    // After it, the history of a stored month would be hidden.
+    let stored = ledger.and_then(|ledger| ledger.stored.first());
+    let latest = stored.map_or(last, |sheet| last.min(sheet.month));
+    [earliest, latest.max(earliest)]
+}
+
+/// The caller holds the property.
+pub fn check_control(
+    rental: &Rental,
+    before: Option<&MonthLedger>,
+    after: &MonthControl,
+    today: Date,
+) -> Result<Option<MonthRefusal>, UseCaseError> {
+    let terms = &rental.record().terms;
+    if !rental.has_new_months() {
+        return Err(UseCaseError::Refused(
+            "O controle mês a mês é só para locação que você administra e que não é temporada."
+                .into(),
+        ));
+    }
+    let is_moved = |ledger: &&MonthLedger| ledger.control.charged_month != after.charged_month;
+    if before
+        .filter(is_moved)
+        .is_some_and(|ledger| ledger.has_records)
+    {
+        return Ok(Some(MonthRefusal::HasRecords));
+    }
+    let [earliest, latest] = first_month_bounds(rental, before, today);
+    if !(earliest..=latest).contains(&after.first_month) {
+        let message = format!("Escolha um mês de {earliest:#} a {latest:#}.");
+        return Err(UseCaseError::validation("first_month", &message));
+    }
+    for (field, agreed, payer, missing) in [
+        (
+            "condominium_fee",
+            terms.condominium_fee_cents,
+            after.condominium_fee,
+            "Escolha quem paga o condomínio.",
+        ),
+        (
+            "property_tax",
+            terms.property_tax_cents,
+            after.property_tax,
+            "Escolha quem paga o IPTU.",
+        ),
+    ] {
+        match (agreed, payer) {
+            (Some(_), None) => return Err(UseCaseError::validation(field, missing)),
+            (None, Some(_)) => {
+                let message = "O contrato não tem este valor.";
+                return Err(UseCaseError::validation(field, message));
+            }
+            _ => {}
+        }
+    }
+    Ok(None)
+}
+
 /// From the first month of the control to the next one, or to the one of the ending, and the stored ones
 /// wherever they are. The oldest first.
 pub fn rental_months(
@@ -78,7 +189,7 @@ pub fn rental_months(
 ) -> Vec<RentalMonth> {
     let record = rental.record();
     let mut months = stored.to_vec();
-    if record.terms.management.is_some() && record.terms.kind != RentalKind::Vacation {
+    if rental.has_new_months() {
         let coming = RentalMonth::of(today).following();
         let last = record.ending.as_ref().map_or(coming, |ending| {
             coming.min(RentalMonth::of(ending.ended_on))
@@ -135,7 +246,7 @@ pub struct MonthAmounts {
 fn of_the_days(rental: &Rental, month: RentalMonth, cents: Option<i64>) -> Option<i64> {
     let parts = month_parts(rental, month);
     let days: i64 = parts.iter().map(|part| part.days).sum();
-    cents.map(|cents| proportion(cents, days, month.length().into()))
+    cents.map(|cents| proportion(cents, days, month.days_count()))
 }
 
 impl MonthAmounts {
@@ -149,7 +260,7 @@ impl MonthAmounts {
             of_the_days(rental, month, cents)
         };
         let without_fee = Self {
-            rent_cents: proportion(of_each_day, 1, month.length().into()),
+            rent_cents: proportion(of_each_day, 1, month.days_count()),
             condominium_fee_cents: with_rent(terms.condominium_fee_cents, control.condominium_fee),
             property_tax_cents: with_rent(terms.property_tax_cents, control.property_tax),
             fee_cents: 0,
@@ -243,6 +354,8 @@ pub struct MonthRecords {
     pub returned_cents: i64,
     pub deducted_cents: i64,
     pub transferred_cents: i64,
+    /// One by one, without the ones to somebody who was anonymized.
+    pub transfers: Vec<(Uuid, i64)>,
     /// Without the brokerage, which has a total of its own.
     pub administration_fee_cents: i64,
 }
@@ -360,6 +473,101 @@ impl MonthAccount {
             self.for_the_landlord(paid, late_charges) > passed_on
         })?;
         Some(transfer_on(due_on, oldest.received_on, transfer_day))
+    }
+}
+
+/// A month as it is read, stored or not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MonthSheet {
+    pub month: RentalMonth,
+    /// 0 while nothing was recorded in it.
+    pub version: i64,
+    pub account: MonthAccount,
+    pub due_on: Date,
+    pub transfer_day: Option<i16>,
+    /// What the contract gave when somebody last recorded or changed the month: an amount agreed only for it
+    /// is not a change of the contract.
+    pub seen: MonthAmounts,
+}
+
+impl MonthSheet {
+    /// None in a rental that the person does not manage any more, which has only the stored ones.
+    fn not_stored(rental: &Rental, control: &MonthControl, month: RentalMonth) -> Option<Self> {
+        let terms = &rental.record().terms;
+        let management = terms.management.as_ref()?;
+        let amounts = MonthAmounts::by_contract(rental, control, month);
+        Some(Self {
+            month,
+            version: 0,
+            account: MonthAccount {
+                amounts,
+                rent_receiver: management.rent_receiver,
+                is_dismissed: false,
+                records: MonthRecords::default(),
+            },
+            due_on: due_on(terms, control.charged_month, month),
+            transfer_day: management.transfer_day,
+            seen: amounts,
+        })
+    }
+
+    /// What the month would be, only when the contract changed after it was recorded.
+    pub fn by_contract(&self, rental: &Rental, control: &MonthControl) -> Option<MonthAmounts> {
+        let is_open = rental.record().terms.management.is_some() && !self.account.is_dismissed;
+        let now = MonthAmounts::by_contract(rental, control, self.month);
+        (is_open && now != self.seen && now != self.account.amounts).then_some(now)
+    }
+
+    /// How the rent was made, while it is the one of the contract. Empty for a whole month with one rent.
+    pub fn parts(&self, rental: &Rental, control: &MonthControl) -> Vec<MonthPart> {
+        let by_contract = MonthAmounts::by_contract(rental, control, self.month);
+        let parts = month_parts(rental, self.month);
+        let is_whole = matches!(parts.as_slice(), [part] if part.days == self.month.days_count());
+        match is_whole || by_contract.rent_cents != self.account.amounts.rent_cents {
+            true => vec![],
+            false => parts,
+        }
+    }
+}
+
+/// The control of a rental, and everything that was recorded in its months.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MonthLedger {
+    pub control: MonthControl,
+    /// The oldest first.
+    pub stored: Vec<MonthSheet>,
+    /// In every month and in both ways of the money.
+    pub brokerage_paid_cents: i64,
+    /// Without the removed ones.
+    pub has_records: bool,
+}
+
+impl MonthLedger {
+    /// Every month of the rental, the oldest first. One worth nothing exists only when it was stored.
+    pub fn sheets(&self, rental: &Rental, today: Date) -> Vec<MonthSheet> {
+        let stored: Vec<_> = self.stored.iter().map(|sheet| sheet.month).collect();
+        let sheet = |month: RentalMonth| {
+            let ours = self.stored.iter().find(|sheet| sheet.month == month);
+            ours.cloned().or_else(|| {
+                MonthSheet::not_stored(rental, &self.control, month)
+                    .filter(|sheet| sheet.account.amounts.total_cents() > 0)
+            })
+        };
+        rental_months(rental, &self.control, &stored, today)
+            .into_iter()
+            .filter_map(sheet)
+            .collect()
+    }
+
+    /// What is missing in the whole rental, and how much of it may be recorded in this month. None without
+    /// one in the contract.
+    pub fn brokerage(&self, rental: &Rental, account: &MonthAccount) -> Option<[i64; 2]> {
+        let total = rental.record().terms.brokerage_cents?;
+        let fits = match account.rent_receiver {
+            RentReceiver::Broker => account.balance().to_transfer_cents,
+            RentReceiver::Landlord => i64::MAX,
+        };
+        Some(brokerage_left(total, self.brokerage_paid_cents, fits))
     }
 }
 

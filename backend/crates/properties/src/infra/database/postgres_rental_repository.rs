@@ -68,7 +68,7 @@ fn is_undoing_ending(update: &RentalUpdate<'_>) -> bool {
 
 /// Every write of a rental waits here, and so does everything that needs to know whether one is in
 /// force.
-async fn lock_property(
+pub(super) async fn lock_property(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     property_id: Uuid,

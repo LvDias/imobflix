@@ -7,14 +7,14 @@ use super::uploads::{JPG, upload};
 use super::*;
 
 /// A property of Rui, and the body that rents it to Lia.
-struct Ready {
+pub(super) struct Ready {
     rui: String,
     lia: String,
-    rentals: String,
-    registration: Value,
+    pub rentals: String,
+    pub registration: Value,
 }
 
-async fn ready(router: &Router, session: &str) -> Ready {
+pub(super) async fn ready(router: &Router, session: &str) -> Ready {
     let person = |name: &str| json!({ "name": name, "whatsapp": "62900000008" });
     let rui = contact(router, session, person("Rui Inventado")).await;
     let lia = contact(router, session, person("Lia Inventada")).await;

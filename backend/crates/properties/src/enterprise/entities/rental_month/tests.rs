@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use super::*;
 use crate::enterprise::entities::{Adjustment, Ending, Management, RentalRecord};
+use crate::enterprise::value_objects::RentalKind;
 
 /// The one of the table of the spec: R$ 2.500,00, due on day 10, 10% over the rent, transfer on day 15.
 fn rental(starts_on: Date, change: impl FnOnce(&mut RentalRecord)) -> Rental {
@@ -558,4 +559,151 @@ fn no_cent_is_lost_nor_created() {
         let day = account.next_transfer_on(DUE, Some(15));
         assert_eq!(day.is_some(), balance.to_transfer_cents > 0, "{account:?}");
     }
+}
+
+fn ledger(control: MonthControl, stored: Vec<MonthSheet>) -> MonthLedger {
+    MonthLedger {
+        control,
+        stored,
+        brokerage_paid_cents: 0,
+        has_records: false,
+    }
+}
+
+fn stored(rental: &Rental, control: &MonthControl, value: &str) -> MonthSheet {
+    MonthSheet {
+        version: 1,
+        ..MonthSheet::not_stored(rental, control, month(value)).unwrap()
+    }
+}
+
+#[test]
+fn the_first_month_goes_from_the_start_to_the_oldest_one_stored() {
+    let today = date!(2027 - 06 - 20);
+    let one = rental(ENTRY, |_| {});
+    let bounds = |rental: &Rental, ledger: Option<&MonthLedger>| {
+        first_month_bounds(rental, ledger, today).map(|month| month.to_string())
+    };
+    assert_eq!(bounds(&one, None), ["2027-01", "2027-07"]);
+    let chosen = control("2027-03");
+    let with_history = ledger(chosen, vec![stored(&one, &chosen, "2027-04")]);
+    assert_eq!(bounds(&one, Some(&with_history)), ["2027-01", "2027-04"]);
+
+    let over = rental(ENTRY, |record| record.ending = ended(date!(2027 - 05 - 31)));
+    assert_eq!(bounds(&over, None), ["2027-01", "2027-05"]);
+    let later = rental(date!(2027 - 11 - 01), |_| {});
+    assert_eq!(bounds(&later, None), ["2027-11", "2027-11"]);
+
+    // Ten years, and one already chosen before them stays valid.
+    let old = rental(date!(1950 - 01 - 01), |_| {});
+    assert_eq!(bounds(&old, None), ["2017-06", "2027-07"]);
+    let long_ago = ledger(control("2016-02"), vec![]);
+    assert_eq!(bounds(&old, Some(&long_ago)), ["2016-02", "2027-07"]);
+}
+
+#[test]
+fn a_control_is_refused_for_each_reason_of_its_own() {
+    let today = date!(2027 - 06 - 20);
+    let one = rental(ENTRY, |record| {
+        record.terms.condominium_fee_cents = Some(48_000);
+    });
+    let good = MonthControl {
+        condominium_fee: Some(ChargePayer::Tenant),
+        property_tax: None,
+        ..control("2027-01")
+    };
+    let field = |rental: &Rental, after: MonthControl| {
+        let refused = check_control(rental, None, &after, today).unwrap_err();
+        refused.body().error.field
+    };
+    assert_eq!(check_control(&one, None, &good, today).unwrap(), None);
+    for value in ["2026-12", "2027-08"] {
+        let after = MonthControl {
+            first_month: month(value),
+            ..good
+        };
+        assert_eq!(
+            field(&one, after).as_deref(),
+            Some("first_month"),
+            "{value}"
+        );
+    }
+    let nobody_pays = MonthControl {
+        condominium_fee: None,
+        ..good
+    };
+    assert_eq!(field(&one, nobody_pays).as_deref(), Some("condominium_fee"));
+    let without_the_amount = MonthControl {
+        property_tax: Some(ChargePayer::WithRent),
+        ..good
+    };
+    assert_eq!(
+        field(&one, without_the_amount).as_deref(),
+        Some("property_tax")
+    );
+    for change in [
+        |record: &mut RentalRecord| record.terms.management = None,
+        |record: &mut RentalRecord| record.terms.kind = RentalKind::Vacation,
+    ] {
+        assert_eq!(field(&rental(ENTRY, change), good), None);
+    }
+
+    let charged_month = match good.charged_month {
+        ChargedMonth::Previous => ChargedMonth::Current,
+        ChargedMonth::Current => ChargedMonth::Previous,
+    };
+    let moved = MonthControl {
+        charged_month,
+        ..good
+    };
+    let mut before = ledger(good, vec![]);
+    assert_eq!(
+        check_control(&one, Some(&before), &moved, today).unwrap(),
+        None
+    );
+    before.has_records = true;
+    let refused = check_control(&one, Some(&before), &moved, today).unwrap();
+    assert_eq!(refused, Some(MonthRefusal::HasRecords));
+    assert_eq!(
+        check_control(&one, Some(&before), &good, today).unwrap(),
+        None
+    );
+}
+
+#[test]
+fn only_a_contract_that_changed_after_the_record_says_another_amount() {
+    let one = rental(ENTRY, |_| {});
+    let control = control("2027-01");
+    let agreed = MonthAmounts {
+        rent_cents: 200_000,
+        ..amounts(&one, "2027-02")
+    };
+    let mut sheet = stored(&one, &control, "2027-02");
+    sheet.account.amounts = agreed;
+    assert_eq!(sheet.by_contract(&one, &control), None);
+
+    let adjusted = rental(ENTRY, |record| {
+        record.adjustments = vec![adjustment(date!(2027 - 02 - 01), [250_000, 262_050])];
+    });
+    let now = sheet.by_contract(&adjusted, &control).unwrap();
+    assert_eq!(now.rent_cents, 262_050);
+    sheet.account.is_dismissed = true;
+    assert_eq!(sheet.by_contract(&adjusted, &control), None);
+}
+
+#[test]
+fn a_month_worth_nothing_exists_only_when_it_was_stored() {
+    let one = rental(ENTRY, |_| {});
+    let control = control("2027-01");
+    let kept = stored(&one, &control, "2027-03");
+    let over = rental(ENTRY, |record| record.ending = ended(date!(2027 - 02 - 10)));
+    let months = |ledger: &MonthLedger| -> Vec<String> {
+        let sheets = ledger.sheets(&over, date!(2027 - 06 - 20));
+        sheets.iter().map(|sheet| sheet.month.to_string()).collect()
+    };
+    assert_eq!(months(&ledger(control, vec![])), ["2027-01", "2027-02"]);
+    assert_eq!(
+        months(&ledger(control, vec![kept])),
+        ["2027-01", "2027-02", "2027-03"]
+    );
 }

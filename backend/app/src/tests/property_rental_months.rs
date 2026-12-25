@@ -1,4 +1,5 @@
 use super::property_owners::takes_the_role;
+use super::property_rentals::ready;
 use super::*;
 
 /// Every route of the months, with what it takes.
@@ -112,4 +113,129 @@ async fn a_month_that_is_none_and_a_field_of_another_kind_are_refused(pool: PgPo
     let valid = recorded(&json!({ "kind": "return" }));
     let uri = format!("{rental}/2027-13/records");
     assert_eq!(call(&router, &session, "POST", &uri, valid).await.0, 404);
+}
+
+/// With the role that the API has in production.
+#[sqlx::test(migrations = false)]
+async fn what_was_recorded_is_never_rewritten_nor_lost_with_the_rental(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let ready = ready(&router, &session).await;
+    let mut body = ready.registration.clone();
+    body["terms"]["management"] = json!({ "rent_receiver": "broker", "fee_cents": 25_000,
+        "fee_percentage": null, "fee_base": null, "transfer_day": 5 });
+    let uri = format!("{}?action_id={}", ready.rentals, Uuid::now_v7());
+    let (status, saved) = call(&router, &session, "POST", &uri, body).await;
+    assert_eq!(status, 201, "{saved}");
+    let one = format!(
+        "{}/{}",
+        ready.rentals,
+        saved["data"]["id"].as_str().unwrap()
+    );
+    for (version, charged) in [(1, "previous"), (2, "current")] {
+        let control = json!({ "rental_version": version, "first_month": "2026-01",
+            "charged_month": charged });
+        let uri = format!("{one}/month-control");
+        let (status, saved) = call(&router, &session, "PUT", &uri, control).await;
+        assert_eq!(status, 200, "{saved}");
+    }
+
+    let run = async |sql: &'static str| sqlx::query(sql).execute(&app).await;
+    let month = "INSERT INTO properties.rental_months (workspace_id, rental_id, month, rent_cents, fee_cents, \
+         contract_rent_cents, contract_fee_cents, rent_receiver, due_on, created_at) \
+         SELECT workspace_id, id, '2026-01-01', 250000, 25000, 250000, 25000, 'broker', '2026-01-05', now() \
+         FROM properties.rentals";
+    run(month).await.unwrap();
+    let transfer = "INSERT INTO properties.rental_month_records (id, workspace_id, rental_id, month, action_id, kind, \
+         happened_on, amount_cents, contact_id, recorded_by_member_id, created_at) \
+         SELECT id, workspace_id, id, '2026-01-01', id, 'transfer', '2026-01-05', 1, id, id, now() \
+         FROM properties.rentals";
+    run(transfer).await.unwrap();
+    let event = "INSERT INTO properties.rental_month_events (id, workspace_id, rental_id, month, kind, member_id, occurred_at) \
+         SELECT id, workspace_id, id, '2026-01-01', 'dismissed', id, now() FROM properties.rentals";
+    run(event).await.unwrap();
+
+    for (sql, code) in [
+        (
+            "UPDATE properties.rental_month_records SET amount_cents = 2",
+            "42501",
+        ),
+        (
+            "UPDATE properties.rental_month_records SET happened_on = now()",
+            "42501",
+        ),
+        (
+            "UPDATE properties.rental_month_events SET kind = 'dismissal_undone'",
+            "42501",
+        ),
+        // Above the rent.
+        (
+            "UPDATE properties.rental_months SET fee_cents = 250001",
+            "23514",
+        ),
+        // The one of a removed transfer goes at once.
+        (
+            "UPDATE properties.rental_month_records SET removed_at = now(), removed_by_member_id = id",
+            "23514",
+        ),
+        ("DELETE FROM properties.rentals", "23503"),
+        ("DELETE FROM properties.rental_months", "23503"),
+    ] {
+        let refused = run(sql).await.unwrap_err();
+        let refused = refused
+            .as_database_error()
+            .unwrap()
+            .code()
+            .unwrap()
+            .into_owned();
+        assert_eq!(refused, code, "{sql}");
+    }
+    for (kind, reason, late_charges, contact) in [
+        ("return", "NULL", 0, "id"),
+        ("deduction", "NULL", 0, "NULL"),
+        ("deduction", "'administration'", 0, "NULL"),
+        ("receipt", "'other'", 0, "NULL"),
+        ("fee", "'brokerage'", 1, "NULL"),
+    ] {
+        let sql = format!(
+            "INSERT INTO properties.rental_month_records (id, workspace_id, rental_id, month, action_id, kind, reason, \
+             happened_on, amount_cents, late_charges_cents, contact_id, recorded_by_member_id, created_at) \
+             SELECT gen_random_uuid(), workspace_id, id, '2026-01-01', gen_random_uuid(), '{kind}', {reason}, \
+             '2026-01-05', 1, {late_charges}, {contact}, id, now() FROM properties.rentals"
+        );
+        let refused = sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&app).await;
+        let refused = refused.unwrap_err();
+        let refused = refused
+            .as_database_error()
+            .unwrap()
+            .code()
+            .unwrap()
+            .into_owned();
+        assert_eq!(refused, "23514", "{kind} {reason}");
+    }
+
+    for sql in [
+        "DELETE FROM properties.rental_month_events",
+        "DELETE FROM properties.rental_month_records",
+        "DELETE FROM properties.rental_months",
+    ] {
+        run(sql).await.unwrap();
+    }
+    // With nothing recorded, its control goes with it.
+    let removed = call(
+        &router,
+        &session,
+        "DELETE",
+        &format!("{one}?version=3"),
+        Value::Null,
+    )
+    .await;
+    assert_eq!(removed.0, 204, "{}", removed.1);
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM properties.rental_controls")
+        .fetch_one(&app)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+    app.close().await;
 }
