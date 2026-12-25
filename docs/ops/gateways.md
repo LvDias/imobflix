@@ -118,9 +118,9 @@ What was failing is kept in memory: after the API starts again, two more rounds 
 
 **An error of the database sends no e-mail.** When a cleanup stops before it reaches the files, only the log says so, in a line that ends in `will run again`: `contact documents were not cleaned`, `files of departures were not cleaned`, `photo files were not cleaned`, `files of properties were not cleaned` or, for the profiles, `cleanup failed`. The files stay on the server until a round works.
 
-**When a defect of the code ends a routine,** the cleanups and every other one of the API, it starts again after a minute. The log has two lines: `the code panicked`, with the `file` and the `line` of the code, and `a routine stopped, will start again in a minute`, with its name in `routine`. Send both to whoever fixes the code. A message of the defect is never written, because it may repeat what a person typed.
+**When a defect of the code ends a routine,** the cleanups and every other one of the API, it starts again after a minute. The log has two lines: `the code panicked`, with the `file` and the `line` of the code, and `a routine stopped, will start again in a minute`, with its name in `routine`. `ALERT_EMAIL` receives "uma rotina do sistema parou" with that name, at most once a day. Send both lines to whoever fixes the code. A message of the defect is never written, because it may repeat what a person typed.
 
-**Known limit:** no e-mail tells of it. If the same file or customer ends the routine every time, the two lines repeat every minute and what comes after it waits. An event does not: the defect counts as a failure of that event alone, `outbox delivery failed` with `the consumer panicked`, and the queue goes on.
+**Known limit:** if the same file or customer ends the routine every time, the two lines repeat every minute and what comes after it waits for the fix. The e-mail of the day names only the first routine that stopped: look in the log for others. An event does not: the defect counts as a failure of that event alone, `outbox delivery failed` with `the consumer panicked`, and the queue goes on.
 
 ## What to watch in the logs
 

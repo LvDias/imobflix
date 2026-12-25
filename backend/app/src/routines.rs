@@ -1,14 +1,18 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::sleep;
 
+use crate::photo_space::OperatorAlert;
+
 const WAIT: Duration = Duration::from_secs(60);
 
 /// Runs `routine` with a copy of `context`, and again a minute after each time that a panic ends it. One that ends by
-/// itself is done.
+/// itself is done. The operation is told of the panic.
 pub fn start<C, F>(
     name: &'static str,
+    alert: &Arc<OperatorAlert>,
     context: C,
     routine: impl Fn(C) -> F + Send + 'static,
 ) -> JoinHandle<()>
@@ -16,12 +20,23 @@ where
     C: Clone + Send + 'static,
     F: Future<Output = ()> + Send + 'static,
 {
-    start_after(WAIT, name, context, routine)
+    let alert = alert.clone();
+    let tell = move || {
+        let alert = alert.clone();
+        // Apart, so that an e-mail that is late or a defect in it does not hold the routine.
+        tokio::spawn(async move {
+            if let Err(error) = alert.routine_stopped(name).await {
+                tracing::error!(%error, routine = name, "the operation was not told of a routine that stopped");
+            }
+        });
+    };
+    start_after(WAIT, name, tell, context, routine)
 }
 
 fn start_after<C, F>(
     wait: Duration,
     name: &'static str,
+    tell: impl Fn() + Send + 'static,
     context: C,
     routine: impl Fn(C) -> F + Send + 'static,
 ) -> JoinHandle<()>
@@ -41,6 +56,7 @@ where
                         routine = name,
                         "a routine stopped, will start again in a minute"
                     );
+                    tell();
                 }
                 _ => return,
             }
@@ -51,7 +67,6 @@ where
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicU32, Ordering};
 
     use tokio::sync::mpsc;
@@ -66,12 +81,18 @@ mod tests {
         let wait = Duration::from_millis(100);
         let (sender, mut rounds) = mpsc::unbounded_channel();
         let context = (Arc::new(AtomicU32::new(1)), sender);
-        let routine = start_after(wait, "invented", context, |(count, sender)| async move {
-            let round = count.fetch_add(1, Ordering::SeqCst);
-            sender.send(round).unwrap();
-            assert_ne!(round, 1, "the first round falls");
-            std::future::pending().await
-        });
+        let routine = start_after(
+            wait,
+            "invented",
+            || {},
+            context,
+            |(count, sender)| async move {
+                let round = count.fetch_add(1, Ordering::SeqCst);
+                sender.send(round).unwrap();
+                assert_ne!(round, 1, "the first round falls");
+                std::future::pending().await
+            },
+        );
 
         assert_eq!(timeout(LONG, rounds.recv()).await.unwrap(), Some(1));
         let fell_at = Instant::now();
@@ -93,6 +114,7 @@ mod tests {
         let routine = start_after(
             Duration::ZERO,
             "invented",
+            || panic!("it did not fall"),
             count.clone(),
             |count| async move {
                 count.fetch_add(1, Ordering::SeqCst);

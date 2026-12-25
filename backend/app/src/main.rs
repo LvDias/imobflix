@@ -141,11 +141,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
-    routines::start("events", pool.clone(), |pool| {
-        let consumers = dispatcher::Consumers::new(&pool);
-        dispatcher::run(pool, consumers)
-    });
-
     let listener = tokio::net::TcpListener::bind(&config.addr).await?;
     tracing::info!(addr = %config.addr, "api listening");
     let encryption = config.auth.keys.encryption();
@@ -160,20 +155,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
         web_url: config.auth.web_url.clone(),
         has_properties: config.auth.properties_enabled && config.auth.agency_properties_enabled,
     });
-    if let Some(chat) = &chat {
-        let mailer = chat.alert_email.as_ref().map(|to| {
-            Arc::new(EmailSpendMailer {
-                to: to.address().into(),
-                email_gateway: config.gateways.email.clone(),
-            }) as Arc<dyn SpendMailer>
-        });
-        let ceilings = chat.config.ceilings;
-        routines::start(
-            "spend of the chat",
-            (pool.clone(), mailer),
-            move |(pool, mailer)| assistant::warn_of_spend(pool, ceilings, mailer),
-        );
-    }
     let email_gateway = config.gateways.email.clone();
     let alert_email = config.auth.phone_code_budget.alert_email.clone();
     let auth = AuthContext::new(
@@ -184,6 +165,30 @@ async fn main() -> Result<(), Box<dyn Error>> {
         storage.clone(),
     )
     .with_manager_guard(Arc::new(ManagersOfAccount));
+    let operator_alert = Arc::new(OperatorAlert {
+        to: alert_email,
+        email_gateway: email_gateway.clone(),
+        rate_limiter: auth.rate_limiter(),
+    });
+    routines::start("events", &operator_alert, pool.clone(), |pool| {
+        let consumers = dispatcher::Consumers::new(&pool);
+        dispatcher::run(pool, consumers)
+    });
+    if let Some(chat) = &chat {
+        let mailer = chat.alert_email.as_ref().map(|to| {
+            Arc::new(EmailSpendMailer {
+                to: to.address().into(),
+                email_gateway: email_gateway.clone(),
+            }) as Arc<dyn SpendMailer>
+        });
+        let ceilings = chat.config.ceilings;
+        routines::start(
+            "spend of the chat",
+            &operator_alert,
+            (pool.clone(), mailer),
+            move |(pool, mailer)| assistant::warn_of_spend(pool, ceilings, mailer),
+        );
+    }
     let properties = Arc::new(PropertiesOfDeals {
         pool: pool.clone(),
         is_enabled: auth.properties_enabled(),
@@ -208,47 +213,68 @@ async fn main() -> Result<(), Box<dyn Error>> {
         site_form_limits: SiteFormLimits::default(),
         departures: config.departures,
     };
-    routines::start("security notices", auth.clone(), auth::send_notices);
-    routines::start("notices of the terms", auth.clone(), auth::announce_terms);
+    routines::start(
+        "security notices",
+        &operator_alert,
+        auth.clone(),
+        auth::send_notices,
+    );
+    routines::start(
+        "notices of the terms",
+        &operator_alert,
+        auth.clone(),
+        auth::announce_terms,
+    );
     routines::start(
         "erasure requests",
+        &operator_alert,
         customers.clone(),
         customers::apply_erasures,
     );
     routines::start(
         "e-mails of customers",
+        &operator_alert,
         (customers.clone(), owner_notice_mailer),
         |(customers, mailer)| customers::send_owner_notices(customers, mailer),
     );
     routines::start(
         "packages of who left",
+        &operator_alert,
         (customers.clone(), waiting_mailer.clone()),
         |(customers, mailer)| customers::deliver_packages(customers, mailer),
     );
     routines::start(
         "departures",
+        &operator_alert,
         (customers.clone(), waiting_mailer),
         |(customers, mailer)| customers::follow_departures(customers, mailer),
     );
     let finance = FinanceContext::new(pool.clone(), Arc::new(AuthFinanceMembers(auth.clone())));
-    routines::start("statement previews", finance.clone(), finance::clean_up);
+    routines::start(
+        "statement previews",
+        &operator_alert,
+        finance.clone(),
+        finance::clean_up,
+    );
     routines::start(
         "charge notices",
+        &operator_alert,
         (finance, charge_mailer),
         |(finance, mailer)| finance::send_charge_notices(finance, mailer),
     );
-    routines::start("logins of the chat", pool.clone(), assistant::clean_up);
+    routines::start(
+        "logins of the chat",
+        &operator_alert,
+        pool.clone(),
+        assistant::clean_up,
+    );
     let properties =
         properties_context(pool.clone(), &auth, &customers, config.photo_space.clone());
-    let operator_alert = Arc::new(OperatorAlert {
-        to: alert_email,
-        email_gateway,
-        rate_limiter: auth.rate_limiter(),
-    });
     let storage = CleanupStorage::new(customers.storage.clone(), operator_alert.clone());
     cleanup::start(Arc::new(storage), &auth, &customers, &properties);
     routines::start(
         "watch of the events",
+        &operator_alert,
         (pool.clone(), operator_alert.clone()),
         |(pool, alert)| {
             let event_types = dispatcher::Consumers::new(&pool).event_types();
@@ -257,11 +283,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
     );
     routines::start(
         "space of the photos",
-        (properties.clone(), operator_alert),
+        &operator_alert,
+        (properties.clone(), operator_alert.clone()),
         |(properties, alert)| properties::watch_photo_space(properties, alert),
     );
     if auth.properties_enabled() {
-        routines::start("photos", properties, properties::prepare_photos);
+        routines::start(
+            "photos",
+            &operator_alert,
+            properties,
+            properties::prepare_photos,
+        );
     }
     let router = http::router(
         pool,
