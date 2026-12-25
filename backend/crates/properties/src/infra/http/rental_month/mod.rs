@@ -20,7 +20,7 @@ use self::dto::{
     AccountRentalMonthListResponse, AccountRentalMonthSummaryQuery,
     AccountRentalMonthSummaryResponse, ChangePropertyRentalMonthAmountsBody,
     DismissPropertyRentalMonthBody, ListAccountRentalMonthsQuery,
-    ListPropertyRentalMonthNoticesQuery, PropertyRentalMonthChangeListResponse,
+    ListPropertyRentalMonthNoticesQuery, MonthIds, PropertyRentalMonthChangeListResponse,
     PropertyRentalMonthControlResponse, PropertyRentalMonthErrorBody,
     PropertyRentalMonthListResponse, PropertyRentalMonthResponse, PropertyRentalMonthVersionsQuery,
     RecordPropertyRentalMonthBody, SetPropertyRentalMonthControlBody,
@@ -31,14 +31,18 @@ use super::property::page;
 use super::rental::{may_change, rental_desk, rental_ids};
 use crate::application::usecases::property::require_documents;
 use crate::application::usecases::rental_month::MonthDesk;
+use crate::application::usecases::rental_month::change::{ChangeMonthRequest, ChangeMonthUseCase};
 use crate::application::usecases::rental_month::get::{GetMonthRequest, GetMonthUseCase};
 use crate::application::usecases::rental_month::get_control::{
     GetMonthControlRequest, GetMonthControlUseCase,
 };
 use crate::application::usecases::rental_month::list::{ListMonthsRequest, ListMonthsUseCase};
+use crate::application::usecases::rental_month::list_changes::{
+    ListMonthChangesRequest, ListMonthChangesUseCase,
+};
 use crate::application::usecases::rental_month::set_control::SetMonthControlUseCase;
 use crate::context::PropertiesContext;
-use crate::enterprise::entities::RentalMonth;
+use crate::enterprise::entities::{MonthChange, RentalMonth};
 use crate::infra::database::PostgresRentalMonthRepository;
 
 #[derive(OpenApi)]
@@ -66,6 +70,29 @@ struct MonthRoutes {
     set_control: Arc<SetMonthControlUseCase>,
     list: Arc<ListMonthsUseCase>,
     get: Arc<GetMonthUseCase>,
+    change: Arc<ChangeMonthUseCase>,
+    list_changes: Arc<ListMonthChangesUseCase>,
+}
+
+impl MonthRoutes {
+    /// The month after it, or why it was refused.
+    async fn change(
+        &self,
+        actor: &Actor,
+        request: ChangeMonthRequest,
+    ) -> Result<Response, UseCaseError> {
+        let again = GetMonthRequest {
+            property_id: request.property_id,
+            rental_id: request.rental_id,
+            month: request.month,
+        };
+        if let Some(refusal) = self.change.handle(actor, request).await? {
+            let body = PropertyRentalMonthErrorBody::from(refusal);
+            return Ok((StatusCode::CONFLICT, Json(body)).into_response());
+        }
+        let view = self.get.handle(actor, again).await?;
+        Ok(Json(PropertyRentalMonthResponse::from(view)).into_response())
+    }
 }
 
 pub fn router(context: &PropertiesContext) -> Router {
@@ -77,7 +104,9 @@ pub fn router(context: &PropertiesContext) -> Router {
         get_control: Arc::new(GetMonthControlUseCase::new(desk.clone())),
         set_control: Arc::new(SetMonthControlUseCase::new(desk.clone())),
         list: Arc::new(ListMonthsUseCase::new(desk.clone())),
-        get: Arc::new(GetMonthUseCase::new(desk)),
+        get: Arc::new(GetMonthUseCase::new(desk.clone())),
+        change: Arc::new(ChangeMonthUseCase::new(desk.clone())),
+        list_changes: Arc::new(ListMonthChangesUseCase::new(desk)),
     };
     Router::new()
         .route(
@@ -136,9 +165,7 @@ fn known_month(value: &str) -> Result<RentalMonth, UseCaseError> {
     RentalMonth::parse(value).ok_or_else(no_month)
 }
 
-fn month(
-    ids: Result<Path<(Uuid, Uuid, String)>, PathRejection>,
-) -> Result<(Uuid, Uuid, RentalMonth), UseCaseError> {
+fn month(ids: Result<Path<(Uuid, Uuid, String)>, PathRejection>) -> Result<MonthIds, UseCaseError> {
     let Path((property_id, rental_id, value)) = ids.map_err(|_| no_month())?;
     Ok((property_id, rental_id, known_month(&value)?))
 }
@@ -293,13 +320,20 @@ async fn get_property_rental_month(
 )]
 async fn list_property_rental_month_changes(
     actor: Actor,
+    State(state): State<MonthRoutes>,
     ids: Result<Path<(Uuid, Uuid, String)>, PathRejection>,
     query: Result<Query<PropertyPageQuery>, QueryRejection>,
 ) -> Result<Json<PropertyRentalMonthChangeListResponse>, UseCaseError> {
     require_documents(&actor)?;
-    month(ids)?;
-    page(query)?;
-    Err(no_month())
+    let (property_id, rental_id, month) = month(ids)?;
+    let request = ListMonthChangesRequest {
+        property_id,
+        rental_id,
+        month,
+        page: page(query)?,
+    };
+    let listed = state.list_changes.handle(&actor, request).await?;
+    Ok(Json(listed.into()))
 }
 
 #[utoipa::path(
@@ -320,13 +354,14 @@ async fn list_property_rental_month_changes(
 )]
 async fn record_property_rental_month(
     actor: Actor,
+    State(state): State<MonthRoutes>,
     ids: Result<Path<(Uuid, Uuid, String)>, PathRejection>,
     body: Result<Json<RecordPropertyRentalMonthBody>, JsonRejection>,
-) -> Result<Json<PropertyRentalMonthResponse>, UseCaseError> {
+) -> Result<Response, UseCaseError> {
     may_change(&actor)?;
-    month(ids)?;
-    let _ = body?;
-    Err(no_month())
+    let ids = month(ids)?;
+    let Json(body) = body?;
+    state.change(&actor, body.into_request(ids)?).await
 }
 
 #[utoipa::path(
@@ -346,14 +381,16 @@ async fn record_property_rental_month(
 )]
 async fn remove_property_rental_month_record(
     actor: Actor,
+    State(state): State<MonthRoutes>,
     ids: Result<Path<(Uuid, Uuid, String, Uuid)>, PathRejection>,
     query: Result<Query<PropertyRentalMonthVersionsQuery>, QueryRejection>,
-) -> Result<Json<PropertyRentalMonthResponse>, UseCaseError> {
+) -> Result<Response, UseCaseError> {
     may_change(&actor)?;
-    let Path((_, _, value, _)) = ids.map_err(|_| no_month())?;
-    known_month(&value)?;
-    let _ = query?;
-    Err(no_month())
+    let Path((property_id, rental_id, value, record_id)) = ids.map_err(|_| no_month())?;
+    let ids = (property_id, rental_id, known_month(&value)?);
+    let Query(versions) = query?;
+    let request = versions.into_request(ids, MonthChange::Removal(record_id));
+    state.change(&actor, request).await
 }
 
 #[utoipa::path(
@@ -374,13 +411,14 @@ async fn remove_property_rental_month_record(
 )]
 async fn change_property_rental_month_amounts(
     actor: Actor,
+    State(state): State<MonthRoutes>,
     ids: Result<Path<(Uuid, Uuid, String)>, PathRejection>,
     body: Result<Json<ChangePropertyRentalMonthAmountsBody>, JsonRejection>,
-) -> Result<Json<PropertyRentalMonthResponse>, UseCaseError> {
+) -> Result<Response, UseCaseError> {
     may_change(&actor)?;
-    month(ids)?;
-    let _ = body?;
-    Err(no_month())
+    let ids = month(ids)?;
+    let Json(body) = body?;
+    state.change(&actor, body.into_request(ids)).await
 }
 
 #[utoipa::path(
@@ -401,13 +439,14 @@ async fn change_property_rental_month_amounts(
 )]
 async fn use_property_rental_contract_amounts(
     actor: Actor,
+    State(state): State<MonthRoutes>,
     ids: Result<Path<(Uuid, Uuid, String)>, PathRejection>,
     body: Result<Json<UsePropertyRentalContractAmountsBody>, JsonRejection>,
-) -> Result<Json<PropertyRentalMonthResponse>, UseCaseError> {
+) -> Result<Response, UseCaseError> {
     may_change(&actor)?;
-    month(ids)?;
-    let _ = body?;
-    Err(no_month())
+    let ids = month(ids)?;
+    let Json(body) = body?;
+    state.change(&actor, body.into_request(ids)).await
 }
 
 #[utoipa::path(
@@ -428,13 +467,14 @@ async fn use_property_rental_contract_amounts(
 )]
 async fn dismiss_property_rental_month(
     actor: Actor,
+    State(state): State<MonthRoutes>,
     ids: Result<Path<(Uuid, Uuid, String)>, PathRejection>,
     body: Result<Json<DismissPropertyRentalMonthBody>, JsonRejection>,
-) -> Result<Json<PropertyRentalMonthResponse>, UseCaseError> {
+) -> Result<Response, UseCaseError> {
     may_change(&actor)?;
-    month(ids)?;
-    let _ = body?;
-    Err(no_month())
+    let ids = month(ids)?;
+    let Json(body) = body?;
+    state.change(&actor, body.into_request(ids)).await
 }
 
 #[utoipa::path(
@@ -454,13 +494,15 @@ async fn dismiss_property_rental_month(
 )]
 async fn undo_property_rental_month_dismissal(
     actor: Actor,
+    State(state): State<MonthRoutes>,
     ids: Result<Path<(Uuid, Uuid, String)>, PathRejection>,
     query: Result<Query<PropertyRentalMonthVersionsQuery>, QueryRejection>,
-) -> Result<Json<PropertyRentalMonthResponse>, UseCaseError> {
+) -> Result<Response, UseCaseError> {
     may_change(&actor)?;
-    month(ids)?;
-    let _ = query?;
-    Err(no_month())
+    let ids = month(ids)?;
+    let Query(versions) = query?;
+    let request = versions.into_request(ids, MonthChange::DismissalUndone);
+    state.change(&actor, request).await
 }
 
 #[utoipa::path(

@@ -300,3 +300,326 @@ async fn a_rental_that_the_person_does_not_manage_has_no_months(pool: PgPool) {
     let refused = months.set(1, 0, "current").await;
     assert_eq!(why(&refused), (409, Some("refused"), None));
 }
+
+impl Months {
+    async fn on(pool: &PgPool) -> Self {
+        let months = Self::new(pool, json!({})).await;
+        assert_eq!(months.set(1, -2, "current").await.0, 200);
+        months
+    }
+
+    /// Two is the version of the rental after the control.
+    async fn send(
+        &self,
+        (method, path): (&str, &str),
+        month_version: i64,
+        body: Value,
+    ) -> (u16, Value) {
+        let mut all = json!({ "action_id": Uuid::now_v7(), "rental_version": 2,
+            "month_version": month_version });
+        let body = body.as_object().unwrap().clone();
+        all.as_object_mut().unwrap().extend(body);
+        let uri = format!("{}/months/{path}", self.uri);
+        self.scene.call(method, &uri, all).await
+    }
+
+    async fn add(&self, month: RentalMonth, version: i64, record: Value) -> (u16, Value) {
+        let mut record = record;
+        record["on"] = clock::business_date(clock::now()).to_string().into();
+        let path = format!("{month}/records");
+        self.send(("POST", &path), version, json!({ "record": record }))
+            .await
+    }
+
+    async fn count(&self, sql: &'static str) -> i64 {
+        sqlx::query_scalar(sql)
+            .fetch_one(&self.scene.api.pool)
+            .await
+            .unwrap()
+    }
+}
+
+const RECORDS: &str = "SELECT count(*) FROM properties.rental_month_records";
+
+#[sqlx::test(migrations = false)]
+async fn a_month_goes_from_open_to_paid_in_excess_and_back(pool: PgPool) {
+    let months = Months::on(&pool).await;
+    let month = month_in(-1);
+    let paid = months
+        .add(
+            month,
+            0,
+            json!({ "kind": "receipt", "amount_cents": 250_000 }),
+        )
+        .await;
+    assert_eq!(paid.0, 200, "{}", paid.1);
+    let shown = &paid.1["data"];
+    assert_eq!(
+        (&shown["situation"], &shown["version"]),
+        (&json!("paid"), &json!(1))
+    );
+    assert_eq!(shown["rental_version"], 2);
+    assert_eq!(
+        shown["actions"],
+        json!(["receipt", "transfer", "change_amounts", "remove_record"])
+    );
+
+    let amounts = json!({ "rent_cents": 240_000, "condominium_fee_cents": null,
+        "property_tax_cents": null, "fee_cents": 24_000 });
+    let path = format!("{month}/amounts");
+    let asked = months.send(("PUT", &path), 1, amounts.clone()).await;
+    assert_eq!(why(&asked), (422, Some("confirms_excess"), None));
+    let mut confirmed = amounts;
+    confirmed["confirms_excess"] = true.into();
+    let changed = months.send(("PUT", &path), 1, confirmed).await;
+    assert_eq!(changed.1["data"]["excess_cents"], 10_000, "{}", changed.1);
+    let back = json!({ "kind": "return", "amount_cents": 10_000 });
+    let returned = months.add(month, 2, back).await;
+    assert_eq!(returned.1["data"]["excess_cents"], 0, "{}", returned.1);
+
+    let changes = format!("months/{month}/changes");
+    let lines = months.get(&changes).await;
+    let kinds: Vec<_> = lines
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|line| {
+            (
+                line["content"]["type"].as_str(),
+                line["content"]["kind"].as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (Some("record"), Some("return")),
+            (Some("amounts_changed"), None),
+            (Some("record"), Some("receipt")),
+        ]
+    );
+    assert_eq!(lines[1]["content"]["before"]["rent_cents"], 250_000);
+    assert_eq!(lines[1]["content"]["after"]["rent_cents"], 240_000);
+    assert!(lines[0]["changed_by"]["name"].is_string());
+    let page = months.get(&format!("{changes}?page=2&per_page=2")).await;
+    assert_eq!(page, json!([lines[2]]));
+
+    let removal = |line: &Value, version: i64| {
+        let id = line["id"].as_str().unwrap();
+        format!(
+            "{}/months/{month}/records/{id}?rental_version=2&month_version={version}",
+            months.uri
+        )
+    };
+    let refused = months
+        .scene
+        .call("DELETE", &removal(&lines[2], 3), Value::Null)
+        .await;
+    assert_eq!(
+        why(&refused),
+        (409, Some("refused"), Some("receipt_returned"))
+    );
+    // The second time from a page that is old by now.
+    for _ in 0..2 {
+        let removed = months
+            .scene
+            .call("DELETE", &removal(&lines[0], 3), Value::Null)
+            .await;
+        assert_eq!(removed.0, 200, "{}", removed.1);
+        assert_eq!(removed.1["data"]["version"], 4);
+        assert_eq!(removed.1["data"]["excess_cents"], 10_000);
+    }
+    assert_eq!(months.get(&changes).await[0]["content"]["is_removed"], true);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_same_action_is_recorded_once_and_two_receipts_never_pass_the_month(pool: PgPool) {
+    let months = Months::on(&pool).await;
+    let month = month_in(-1);
+    let record = json!({ "kind": "receipt", "amount_cents": 150_000,
+        "on": month.first_day().to_string() });
+    let action = json!({ "action_id": Uuid::now_v7(), "record": record });
+    let path = format!("{month}/records");
+    let send = || months.send(("POST", &path), 0, action.clone());
+    let (one, other, late) = tokio::join!(send(), send(), send());
+    for answer in [one, other, late, send().await] {
+        assert_eq!(answer.0, 200, "{}", answer.1);
+        assert_eq!(answer.1["data"]["received_cents"], 150_000);
+    }
+    assert_eq!(months.count(RECORDS).await, 1);
+    // It is of that month and kind only.
+    let elsewhere = format!("{}/records", month_in(0));
+    let refused = months.send(("POST", &elsewhere), 0, action.clone()).await;
+    assert_eq!(refused.0, 404);
+    let mut other_kind = action;
+    other_kind["record"]["kind"] = "return".into();
+    let refused = months.send(("POST", &path), 1, other_kind).await;
+    assert_eq!(refused.0, 404);
+
+    let rest = || {
+        months.add(
+            month,
+            1,
+            json!({ "kind": "receipt", "amount_cents": 100_000 }),
+        )
+    };
+    let (one, other) = tokio::join!(rest(), rest());
+    let mut answers = [why(&one), why(&other)];
+    answers.sort_unstable();
+    assert_eq!(answers[0].0, 200);
+    assert_eq!(answers[1], (409, Some("conflict"), Some("month_changed")));
+    assert_eq!(months.count(RECORDS).await, 2);
+}
+
+#[sqlx::test(migrations = false)]
+async fn only_a_month_that_exists_of_a_rental_that_takes_records_is_stored(pool: PgPool) {
+    let months = Months::new(&pool, json!({})).await;
+    let receipt = json!({ "kind": "receipt", "amount_cents": 1 });
+    let path = format!("{}/records", month_in(0));
+    let body = json!({ "rental_version": 1, "record": { "kind": "receipt", "amount_cents": 1,
+        "on": month_in(0).first_day().to_string() } });
+    let off = months.send(("POST", &path), 0, body).await;
+    assert_eq!(why(&off), (409, Some("refused"), None));
+    assert_eq!(months.set(1, -2, "current").await.0, 200);
+
+    for month in [month_in(-3), month_in(2), month_in(900)] {
+        let refused = months.add(month, 0, receipt.clone()).await;
+        assert_eq!(refused.0, 404, "{month}");
+        let path = format!("{month}/dismissal");
+        let refused = months.send(("POST", &path), 0, json!({})).await;
+        assert_eq!(refused.0, 404, "{month}");
+    }
+    let old_page = months.add(month_in(0), 1, receipt.clone()).await;
+    assert_eq!(
+        why(&old_page),
+        (409, Some("conflict"), Some("month_changed"))
+    );
+
+    let stranger = months.scene.api.person(Uuid::now_v7(), &WHOLE);
+    let uri = format!("{}/months/{path}", months.uri);
+    let body = json!({ "action_id": Uuid::now_v7(), "rental_version": 2, "month_version": 0,
+        "record": { "kind": "receipt", "amount_cents": 1, "on": "2026-01-01" } });
+    let refused = months.scene.api.json(&stranger, "POST", &uri, body).await;
+    assert_eq!(refused.0, 404);
+
+    months
+        .run(
+            "UPDATE properties.rentals SET anonymized_parties = 1 \
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .await;
+    let refused = months.add(month_in(0), 0, receipt).await;
+    assert_eq!(why(&refused), (409, Some("refused"), Some("person_erased")));
+    let month = months.get(&format!("months/{}", month_in(0))).await;
+    assert_eq!(month["actions"], json!([]));
+    let stored = "SELECT count(*) FROM properties.rental_months";
+    assert_eq!(months.count(stored).await, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_month_is_dismissed_once_and_owed_again(pool: PgPool) {
+    let months = Months::on(&pool).await;
+    let path = format!("{}/dismissal", month_in(-1));
+    for _ in 0..2 {
+        let dismissed = months.send(("POST", &path), 0, json!({})).await;
+        let shown = &dismissed.1["data"];
+        assert_eq!(shown["situation"], "dismissed", "{}", dismissed.1);
+        assert_eq!(
+            (&shown["version"], &shown["missing_cents"]),
+            (&json!(1), &json!(0))
+        );
+    }
+    let receipt = json!({ "kind": "receipt", "amount_cents": 1 });
+    let refused = months.add(month_in(-1), 1, receipt).await;
+    assert_eq!(why(&refused), (409, Some("refused"), None));
+    let undo = format!("{path}?rental_version=2&month_version=1");
+    for _ in 0..2 {
+        let undone = months.send(("DELETE", &undo), 1, json!({})).await;
+        assert_eq!(undone.1["data"]["situation"], "late", "{}", undone.1);
+        assert_eq!(undone.1["data"]["version"], 2);
+    }
+    let changes = "SELECT count(*) FROM properties.rental_month_events";
+    assert_eq!(months.count(changes).await, 2);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_transfer_has_a_landlord_of_now_who_never_changes(pool: PgPool) {
+    let months = Months::on(&pool).await;
+    let month = month_in(-1);
+    let paid = json!({ "kind": "receipt", "amount_cents": 250_000 });
+    assert_eq!(months.add(month, 0, paid).await.0, 200);
+    let transfer = json!({ "kind": "transfer", "amount_cents": 225_000 });
+    let to_nobody = months.add(month, 1, transfer).await;
+    assert_eq!(to_nobody.0, 422);
+    let workspace_id = months.scene.owner.workspace_id();
+    let stranger = months.scene.api.owners.add(workspace_id, "Caio Alheio");
+    let to = |id: String| {
+        json!({ "kind": "transfer", "amount_cents": 225_000, "contact_id": id,
+            "on": month.first_day().to_string() })
+    };
+    let refused = months.add(month, 1, to(stranger.to_string())).await;
+    assert_eq!(why(&refused), (422, Some("contact_id"), None));
+
+    let action_id = Uuid::now_v7();
+    let path = format!("{month}/records");
+    // Repeating it with another person changes nothing.
+    for id in [months.landlord.clone(), stranger.to_string()] {
+        let body = json!({ "action_id": action_id, "record": to(id) });
+        let answer = months.send(("POST", &path), 1, body).await;
+        assert_eq!(answer.0, 200, "{}", answer.1);
+        assert_eq!(answer.1["data"]["transferred_cents"], 225_000);
+    }
+    let kept: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT contact_id FROM properties.rental_month_records WHERE contact_id IS NOT NULL",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(kept, [months.landlord.parse::<Uuid>().unwrap()]);
+
+    let changes = format!("months/{month}/changes");
+    let line = months.get(&changes).await[0].clone();
+    assert!(line["content"]["landlord_name"].is_string());
+    let id = line["id"].as_str().unwrap();
+    let path = format!("{month}/records/{id}?rental_version=2&month_version=2");
+    let removed = months.send(("DELETE", &path), 2, json!({})).await;
+    assert_eq!(
+        removed.1["data"]["to_transfer_cents"], 225_000,
+        "{}",
+        removed.1
+    );
+    let line = months.get(&changes).await[0].clone();
+    assert_eq!(line["content"]["landlord_name"], Value::Null);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_rental_with_a_payment_is_not_removed_and_one_without_takes_its_months(pool: PgPool) {
+    let months = Months::on(&pool).await;
+    let month = month_in(-1);
+    let paid = json!({ "kind": "receipt", "amount_cents": 250_000 });
+    assert_eq!(months.add(month, 0, paid).await.0, 200);
+    let uri = format!("{}?version=2", months.uri);
+    let refused = months.scene.call("DELETE", &uri, Value::Null).await;
+    assert_eq!(why(&refused), (409, Some("refused"), None));
+    let message = refused.1["error"]["message"].as_str().unwrap();
+    assert_eq!(
+        message,
+        "Esta locação tem pagamentos registrados. Remova os registros antes."
+    );
+    assert_eq!(months.count(RECORDS).await, 1);
+
+    let line = months.get(&format!("months/{month}/changes")).await[0].clone();
+    let id = line["id"].as_str().unwrap();
+    let path = format!("{month}/records/{id}?rental_version=2&month_version=1");
+    assert_eq!(months.send(("DELETE", &path), 1, json!({})).await.0, 200);
+    let dismissal = format!("{month}/dismissal");
+    assert_eq!(months.send(("POST", &dismissal), 2, json!({})).await.0, 200);
+    let removed = months.scene.call("DELETE", &uri, Value::Null).await;
+    assert_eq!(removed.0, 204, "{}", removed.1);
+    let left = "SELECT (SELECT count(*) FROM properties.rental_months) \
+         + (SELECT count(*) FROM properties.rental_month_records) \
+         + (SELECT count(*) FROM properties.rental_month_events) \
+         + (SELECT count(*) FROM properties.rental_controls) \
+         + (SELECT count(*) FROM properties.rentals)";
+    assert_eq!(months.count(left).await, 0);
+}

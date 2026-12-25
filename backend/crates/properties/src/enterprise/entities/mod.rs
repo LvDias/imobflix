@@ -23,7 +23,7 @@ pub use rental::{
 };
 pub use rental_file::{RentalFile, RentalFileRecord};
 pub use rental_month::{
-    MonthAccount, MonthAmounts, MonthControl, MonthLedger, MonthPart, MonthRecords, MonthRefusal,
-    MonthSheet, MonthSituation, Receipt, RentalMonth, check_control, days_late, due_on,
-    first_month_bounds,
+    MonthAccount, MonthAction, MonthAmounts, MonthChange, MonthControl, MonthLedger, MonthPart,
+    MonthRecords, MonthRefusal, MonthSheet, MonthSituation, Receipt, RentalMonth, check_control,
+    days_late, due_on, first_month_bounds,
 };

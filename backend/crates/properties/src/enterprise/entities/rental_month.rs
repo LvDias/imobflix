@@ -1,11 +1,15 @@
 //! One month of a rental: what it is worth by the contract, and what was paid, earned and passed on.
 
+mod changes;
+
 use std::{fmt, iter};
 
 use shared_kernel::UseCaseError;
 use time::macros::format_description;
 use time::{Date, Duration, Weekday};
 use uuid::Uuid;
+
+pub use changes::{MonthAction, MonthChange};
 
 use super::rental::{Rental, RentalFee, RentalTerms};
 use crate::enterprise::value_objects::rental_math::{monthly_fee, plus_months, proportion};
@@ -102,7 +106,11 @@ impl MonthControl {
 pub enum MonthRefusal {
     MonthChanged,
     PersonErased,
+    ReceiptReturned,
+    /// In the rental, which fixes the month that the due date charges.
     HasRecords,
+    /// In the month, which cannot be dismissed.
+    MonthHasRecords,
 }
 
 /// The first and the last month that may be chosen to start from. The one already chosen stays valid.
@@ -342,6 +350,7 @@ fn transfer_on(due_on: Date, received_on: Date, transfer_day: i16) -> Date {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Receipt {
+    pub id: Uuid,
     pub received_on: Date,
     pub amount_cents: i64,
     pub late_charges_cents: i64,
@@ -358,6 +367,7 @@ pub struct MonthRecords {
     pub transfers: Vec<(Uuid, i64)>,
     /// Without the brokerage, which has a total of its own.
     pub administration_fee_cents: i64,
+    pub brokerage_fee_cents: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -485,8 +495,8 @@ pub struct MonthSheet {
     pub account: MonthAccount,
     pub due_on: Date,
     pub transfer_day: Option<i16>,
-    /// What the contract gave when somebody last recorded or changed the month: an amount agreed only for it
-    /// is not a change of the contract.
+    /// What the contract gave when the month was stored, or when somebody last chose its amounts: one agreed
+    /// only for it is not a change of the contract.
     pub seen: MonthAmounts,
 }
 
