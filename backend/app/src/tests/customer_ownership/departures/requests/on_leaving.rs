@@ -26,10 +26,11 @@ pub(super) struct Before {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+/// When it is in force or ended, against the term of the request.
 pub(super) enum Rental {
-    InForceBeforeTheTerm,
-    InForceAfterTheTerm,
-    EndedAfterTheTerm,
+    InForceBefore,
+    InForceAfter,
+    EndedAfter,
 }
 
 pub(super) fn fields(block: Option<&'static str>) -> Vec<(&'static str, &'static [u8])> {
@@ -103,10 +104,10 @@ impl Left {
         }
         if let Some(rental) = before.rental {
             erasure_requests::rental_of(&pool, workspace_id, contact).await;
-            if rental == Rental::EndedAfterTheTerm {
+            if rental == Rental::EndedAfter {
                 erasure_requests::rental_ended(&pool, Some(4)).await;
             }
-            if rental != Rental::InForceBeforeTheTerm {
+            if rental != Rental::InForceBefore {
                 let late =
                     "UPDATE customers.erasure_requests SET contest_until = contest_until - 10";
                 sqlx::query(late).execute(&pool).await.unwrap();
@@ -344,25 +345,22 @@ async fn days_to_answer(pool: PgPool, rental: Rental, is_held: bool) -> i32 {
 
 #[sqlx::test(migrations = false)]
 async fn a_request_that_a_rental_in_force_keeps_gets_no_new_term_when_held(pool: PgPool) {
-    assert!(days_to_answer(pool, Rental::InForceAfterTheTerm, true).await < 0);
+    assert!(days_to_answer(pool, Rental::InForceAfter, true).await < 0);
 }
 
 #[sqlx::test(migrations = false)]
 async fn a_request_that_a_rental_in_force_keeps_gets_no_new_term_when_gone(pool: PgPool) {
-    assert!(days_to_answer(pool, Rental::InForceAfterTheTerm, false).await < 0);
+    assert!(days_to_answer(pool, Rental::InForceAfter, false).await < 0);
 }
 
 #[sqlx::test(migrations = false)]
 async fn a_request_that_an_ended_rental_keeps_gets_no_new_term(pool: PgPool) {
-    assert!(days_to_answer(pool, Rental::EndedAfterTheTerm, true).await < 0);
+    assert!(days_to_answer(pool, Rental::EndedAfter, true).await < 0);
 }
 
 #[sqlx::test(migrations = false)]
 async fn a_request_still_in_its_term_gets_the_new_one_also_with_a_rental(pool: PgPool) {
-    assert_eq!(
-        days_to_answer(pool, Rental::InForceBeforeTheTerm, true).await,
-        10
-    );
+    assert_eq!(days_to_answer(pool, Rental::InForceBefore, true).await, 10);
 }
 
 #[sqlx::test(migrations = false)]
