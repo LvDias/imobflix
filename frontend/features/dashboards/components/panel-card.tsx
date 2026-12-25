@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { csvName, csvOf, downloadCsv } from "@/lib/formula/csv";
 import type { Result } from "@/lib/formula/panel";
 import type { Numbers } from "../api/use-dashboard";
+import { leastOf, type Size } from "../arrange";
 import { engineCards } from "../calculation";
 import { entryOf, type Card } from "../catalog";
 import { failed, highest, inPeriod, monthBefore, nameOf, noAccess, partial, periodText } from "../texts";
@@ -15,12 +16,15 @@ import { MonthChart } from "./month-chart";
 import { NumbersTable } from "./numbers-table";
 import { Donut, PartBars } from "./parts";
 
-export const panelGrid = "grid gap-4 md:grid-cols-2 xl:grid-cols-4";
-const spans: Record<number, string> = {
-  2: "md:col-span-2",
-  3: "md:col-span-2 xl:col-span-3",
-  4: "md:col-span-2 xl:col-span-4",
-};
+// Twelve columns, and lines of 1.5rem that with the gap make the step of `arrange.ts`. They grow with what is in a card, so
+// that nothing is cut. The phone has one column: twelve gaps alone would be wider than it.
+export const panelGrid = "relative grid auto-rows-[minmax(1.5rem,auto)] gap-4 md:grid-cols-12";
+export const placeClass = "[grid-row:span_var(--steps)] md:[grid-column:span_var(--half)] xl:[grid-column:span_var(--columns)]";
+export const cardPlace = ({ width, height }: Size) =>
+  ({ "--columns": width, "--half": width > 6 ? 12 : 6, "--steps": height }) as React.CSSProperties;
+// While the hand has it: out of the grid, where a shadow keeps its place.
+const liftedClass =
+  "data-lifted:absolute data-lifted:z-20 data-lifted:min-h-min data-lifted:border-ring data-lifted:shadow-xl data-lifted:[grid-area:auto]";
 
 export function PanelCardBox({
   card,
@@ -29,8 +33,7 @@ export function PanelCardBox({
   result,
   isReading,
   tools,
-  lifted = false,
-  target = false,
+  onPointerDown,
   children,
 }: {
   card: Card;
@@ -41,13 +44,13 @@ export function PanelCardBox({
   isReading: boolean;
   // While the person edits. The card then takes the focus of what was done to it.
   tools?: React.ReactNode;
-  lifted?: boolean;
-  target?: boolean;
+  onPointerDown?: (event: React.PointerEvent<HTMLElement>) => void;
   // In place of the numbers.
   children?: React.ReactNode;
 }) {
   const id = useId();
   const book = books.length > 1 && books.find((each) => each.id === card.filter?.book_id)?.name;
+  const least = leastOf(card);
   const period = numbers?.state === "ok" && periodText(numbers, card);
   // Resumo, in Financeiro, has numbers with these names that also add what is still pending.
   const settled = period && card.source === "finance_results" && "efetivado";
@@ -62,11 +65,12 @@ export function PanelCardBox({
     <section
       aria-labelledby={id}
       {...(tools && { "data-card": card.id, tabIndex: -1 })}
+      style={cardPlace({ width: Math.max(card.width, least.width), height: Math.max(card.height, least.height) })}
+      onPointerDown={onPointerDown}
       className={cn(
-        "flex min-w-0 scroll-mt-40 flex-col gap-3 rounded-xl border bg-card p-4 text-card-foreground",
-        spans[card.width],
-        lifted && "opacity-50",
-        target && "outline-2 outline-offset-2 outline-ring",
+        "relative flex min-w-0 scroll-mt-40 flex-col gap-3 rounded-xl border bg-card p-4 text-card-foreground",
+        placeClass,
+        tools && cn("gap-2 md:cursor-grab", liftedClass),
       )}
     >
       {tools}
@@ -75,7 +79,8 @@ export function PanelCardBox({
           <h2 id={id} className="text-sm font-semibold wrap-anywhere">
             {nameOf(card)}
           </h2>
-          {(period || book) && (
+          {/* The buttons take the line of the period while the person edits: the card keeps its size. */}
+          {((!tools && period) || book) && (
             <p className="text-xs wrap-anywhere text-muted-foreground first-letter:uppercase">{[period, settled, book].filter(Boolean).join(" · ")}</p>
           )}
         </div>
@@ -91,9 +96,9 @@ export function PanelCardBox({
         ) : card.kind === "formula" ? (
           result && <FormulaResult result={result} />
         ) : isReading ? (
-          <Waiting className={card.chart === "number" ? "h-9 w-32" : "h-[220px] w-full"} />
+          <Waiting className={card.chart === "number" ? "h-9 w-32" : "min-h-28 w-full flex-1"} />
         ) : (
-          <CardNumbers card={card} numbers={numbers} />
+          <CardNumbers card={card} numbers={numbers} isBrief={Boolean(tools)} />
         ))}
     </section>
   );
@@ -119,7 +124,7 @@ const bigNumber = "text-2xl font-semibold tabular-nums";
 // Of an individual account there is nothing to tell apart.
 const countedText = { account: undefined, agency: "Todos os imóveis da imobiliária.", captured: "Só os imóveis em que você é o captador." };
 
-function CardNumbers({ card, numbers }: { card: Card; numbers?: Numbers }) {
+function CardNumbers({ card, numbers, isBrief }: { card: Card; numbers?: Numbers; isBrief: boolean }) {
   if (numbers?.state === "no_access") return <Unread icon={Lock}>{noAccess}</Unread>;
   const main = numbers?.columns[0];
   if (numbers?.state !== "ok" || !main || !numbers.unit) return <Unread icon={CircleAlert}>{failed}</Unread>;
@@ -142,7 +147,7 @@ function CardNumbers({ card, numbers }: { card: Card; numbers?: Numbers }) {
         <p className={bigNumber}>
           <Amount value={main.total} unit={unit} />
         </p>
-        {from && typeof main.previous_total === "number" && (
+        {!isBrief && from && typeof main.previous_total === "number" && (
           <p className="text-xs text-muted-foreground">
             Em {monthBefore(from)}: <Amount value={main.previous_total} unit={unit} />
           </p>
@@ -173,7 +178,6 @@ function CardNumbers({ card, numbers }: { card: Card; numbers?: Numbers }) {
         <MonthChart
           title={nameOf(card)}
           chart={card.chart ?? "bar"}
-          tall={card.height > 2}
           rows={rows}
           columns={columns}
           colors={colors}

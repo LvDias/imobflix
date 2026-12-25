@@ -93,8 +93,9 @@ export function withChart(card: Card, entry: Entry, chart: Chart): Card {
   const group_by = chart === "number" ? undefined : ("month" as const);
   const periods = periodsOf({ source: card.source, group_by });
   const period = periods.includes(card.period ?? "") ? card.period : periods[0] || undefined;
-  // Twelve months do not fit in a quarter of the page.
-  return { ...card, chart, group_by, period, width: group_by ? Math.max(card.width, 2) : card.width };
+  // Twelve months do not fit in a quarter of the page, nor a chart in the height of a number.
+  const size = group_by ? { width: Math.max(card.width, 6), height: Math.max(card.height, 8) } : { height: card.group_by ? 4 : card.height };
+  return { ...card, chart, group_by, period, ...size };
 }
 
 export function cardOf(entry: Entry, id: string, bookId?: string): Card {
@@ -103,8 +104,8 @@ export function cardOf(entry: Entry, id: string, bookId?: string): Card {
     id,
     kind: "numbers",
     title: entry.title,
-    width: group_by ? 2 : 1,
-    height: group_by ? 2 : 1,
+    width: group_by ? 6 : 3,
+    height: group_by ? 8 : 4,
     chart: entry.chart,
     source: entry.source,
     measures: entry.measures,

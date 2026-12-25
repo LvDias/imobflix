@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 import type { components, paths } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expectNothingLost, largeText } from "./large-text";
@@ -76,9 +76,10 @@ for (const width of [360, 768, 1280]) {
       await expect(chartOf(page)).toBeVisible();
       await expectAccessible(page, width);
       const widths = await cardsOf(page).evaluateAll((cards) => cards.map((card) => Math.round(card.getBoundingClientRect().width)));
-      // One column on the phone, two from the tablet and four on a computer: a wide card takes two.
+      // One column on the phone, two cards in a line from the tablet and four on a computer.
       if (width === 360) expect(new Set(widths).size).toBe(1);
-      else expect(widths[4]).toBeGreaterThan(widths[0] * 1.9);
+      if (width === 768) expect(widths[4]).toBe(widths[0]);
+      if (width === 1280) expect(widths[4]).toBeGreaterThan(widths[0] * 1.9);
       await page.getByRole("button", { name: /^Ver em tabela ?: Receitas e gastos por mês$/ }).click();
       await expect(page.getByRole("table", { name: "Receitas e gastos por mês" }).getByRole("row")).toHaveCount(13);
       await expectAccessible(page, width);
@@ -116,6 +117,16 @@ test("the menu leads to the panel on a phone", async ({ page }) => {
 const titlesOf = (page: Page) => cardsOf(page).getByRole("heading", { level: 2 });
 const handleOf = (page: Page, name: string) => page.getByRole("region", { name, exact: true }).locator('[title="Arraste para mover"]');
 
+// The shadow that shows where the card in the hand will land.
+const placeOf = (page: Page) => page.locator("[data-place]");
+const cardOf = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+
+async function boxOf(place: Locator) {
+  const box = await place.boundingBox();
+  if (!box) throw new Error("It is not on the screen");
+  return { ...box, middle: { x: box.x + box.width / 2, y: box.y + box.height / 2 } };
+}
+
 async function edit(page: Page) {
   await open(page);
   await expect(cardsOf(page)).toHaveCount(8);
@@ -139,6 +150,13 @@ for (const width of [360, 768, 1280]) {
     await expectAccessible(page, width);
     await page.getByRole("dialog", { name: "Pôr cartão" }).getByRole("button", { name: /^Pôr ?: Receitas por categoria$/ }).click();
     const added = page.getByRole("region", { name: "Receitas por categoria" });
+    if (width >= 768) {
+      // With the mouse it comes along, until a click puts it.
+      await expect(placeOf(page)).toBeVisible();
+      await page.mouse.down();
+      await page.mouse.up();
+      await expect(placeOf(page)).toHaveCount(0);
+    }
     await expect(added).toBeFocused();
     await expect(added).toBeInViewport();
     // The bar of the editing goes along: saving is at hand from the last card too.
@@ -150,19 +168,78 @@ for (const width of [360, 768, 1280]) {
   });
 }
 
-test("a card is dragged to the place of another one", async ({ page }) => {
+test("a card goes with the mouse, and Escape gives everything back", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await edit(page);
-  const start = await handleOf(page, "Resultado").boundingBox();
-  const target = await page.getByRole("region", { name: "Receitas", exact: true }).boundingBox();
-  if (!start || !target) throw new Error("The cards are not on the screen");
-  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 8 });
-  await expect(page.getByRole("region", { name: "Receitas", exact: true })).toHaveCSS("outline-style", "solid");
+  const start = await boxOf(handleOf(page, "Resultado"));
+  const before = await boxOf(cardOf(page, "Resultado"));
+  const target = await boxOf(cardOf(page, "Receitas"));
+  const drag = async () => {
+    await page.mouse.move(start.middle.x, start.middle.y);
+    await page.mouse.down();
+    await page.mouse.move(start.middle.x - 37, start.middle.y + 23, { steps: 4 });
+    await expect(placeOf(page)).toBeVisible();
+    // It is where the hand is, and not in a place of the grid.
+    await expect.poll(async () => Math.round((await boxOf(cardOf(page, "Resultado"))).x - before.x)).toBe(-37);
+    await page.mouse.move(target.middle.x, target.middle.y, { steps: 8 });
+    await expect(placeOf(page)).toHaveCSS("order", "0");
+  };
+  await drag();
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(placeOf(page)).toHaveCount(0);
+  await expect(titlesOf(page).nth(0)).toHaveText("Receitas");
+  await expect(page.getByRole("heading", { name: "Editar painel" })).toBeVisible();
+  await expect.poll(async () => Math.round((await boxOf(cardOf(page, "Resultado"))).x - before.x)).toBe(0);
+  await drag();
   await page.mouse.up();
   await expect(titlesOf(page).nth(0)).toHaveText("Resultado");
   await expect(titlesOf(page).nth(1)).toHaveText("Receitas");
+});
+
+test("a card is pulled by its corner, and no card is laid over another", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await edit(page);
+  const card = cardOf(page, "Receitas");
+  const before = await boxOf(card);
+  await page.mouse.move(before.x + before.width, before.y + before.height);
+  await page.mouse.down();
+  await page.mouse.move(before.x + before.width + 150, before.y + before.height + 90, { steps: 6 });
+  await expect(placeOf(page)).toBeVisible();
+  await expect.poll(async () => Math.round((await boxOf(card)).width - before.width)).toBe(150);
+  await page.mouse.up();
+  await expect(placeOf(page)).toHaveCount(0);
+  await expect(page.getByText(/^Receitas: posição 1 de 8, largura \d+ de 12, altura \d+ de 12\.$/)).toBeAttached();
+  const boxes = await cardsOf(page).evaluateAll((cards) => cards.map((each) => each.getBoundingClientRect()).map(({ left, right, top, bottom }) => ({ left, right, top, bottom })));
+  for (const [index, a] of boxes.entries())
+    for (const b of boxes.slice(index + 1)) expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top).toBe(true);
+});
+
+test("a new card is born under the mouse, and one press gives its place and its size", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await edit(page);
+  const first = await boxOf(cardOf(page, "Receitas"));
+  const put = async () => {
+    await page.getByRole("button", { name: "Pôr cartão" }).click();
+    await page.getByRole("dialog", { name: "Pôr cartão" }).getByRole("button", { name: /^Pôr ?: Receitas por categoria$/ }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(placeOf(page)).toBeVisible();
+  };
+  await put();
+  await page.keyboard.press("Escape");
+  await expect(cardsOf(page)).toHaveCount(8);
+  await expect(page.getByRole("heading", { name: "Editar painel" })).toBeFocused();
+  await put();
+  await page.mouse.move(first.x + 28, first.y + 22, { steps: 6 });
+  await expect(placeOf(page)).toHaveCSS("order", "0");
+  await page.mouse.down();
+  await page.mouse.move(first.x + 500, first.y + 330, { steps: 8 });
+  await page.mouse.up();
+  await expect(titlesOf(page).nth(0)).toHaveText("Receitas por categoria");
+  await expect(cardOf(page, "Receitas por categoria")).toBeFocused();
+  expect((await boxOf(cardOf(page, "Receitas por categoria"))).width).toBeGreaterThan(first.width * 1.5);
 });
 
 test("nothing of the editing is lost at 320px with large text", async ({ page }) => {
@@ -226,10 +303,17 @@ test("a card is dragged with the finger on a phone, and the page does not scroll
   const scrolled = await page.evaluate(() => window.scrollY);
   await touch("start", x, from);
   for (const share of [0.3, 0.6, 1]) await touch("move", x, from + (to - from) * share);
-  await expect(page.getByRole("region", { name: "Receitas", exact: true })).toHaveCSS("outline-style", "solid");
+  await expect(placeOf(page)).toHaveCSS("order", "0");
   expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
   await touch("end", x, to);
   await expect(titlesOf(page).nth(0)).toHaveText("Gastos");
+  // The bottom of the card gives its height, the only side that a phone has.
+  const card = await boxOf(cardOf(page, "Gastos"));
+  await touch("start", card.middle.x, card.y + card.height - 2);
+  for (const share of [0.5, 1]) await touch("move", card.middle.x, card.y + card.height - 2 + 120 * share);
+  await expect(placeOf(page)).toBeVisible();
+  await touch("end", card.middle.x, card.y + card.height + 118);
+  await expect.poll(async () => Math.round((await boxOf(cardOf(page, "Gastos"))).height - card.height)).toBeGreaterThan(100);
   await context.close();
 });
 

@@ -44,6 +44,8 @@ let status: number;
 let answered: Promise<void> | undefined;
 
 beforeEach(() => {
+  // Without a mouse.
+  vi.spyOn(window, "matchMedia").mockImplementation(() => Object.assign(new EventTarget(), { matches: false }) as unknown as MediaQueryList);
   permissions = ["finance:access", "customer:read"];
   books = [{ id: "empresa", name: "Empresa Exemplo" }];
   asked = [];
@@ -273,11 +275,30 @@ describe("the editing", () => {
     expect(method).toBe("POST");
     expect(body.cards.map(({ id }) => id)).toEqual(["expense", "income", "result", "margin", "months", "categories", "stages", "closed", "c9"]);
     expect(body.cards[2]).toEqual({
-      id: "result", kind: "numbers", title: "Meu resultado", width: 2, height: 1, chart: "bar", source: "finance_results",
+      id: "result", kind: "numbers", title: "Meu resultado", width: 6, height: 8, chart: "bar", source: "finance_results",
       measures: ["result"], group_by: "month", period: "last_12_months", filter: { book_id: "empresa" },
     });
-    expect(body.cards[8]).toEqual({ id: "c9", kind: "numbers", title: "Perdidos por motivo", width: 2, height: 2, chart: "bar", source: "lost_deals", measures: ["count"], group_by: "reason" });
+    expect(body.cards[8]).toEqual({ id: "c9", kind: "numbers", title: "Perdidos por motivo", width: 6, height: 8, chart: "bar", source: "lost_deals", measures: ["count"], group_by: "reason" });
     await waitFor(() => expect(asked).toHaveLength(2));
+  });
+
+  it("brings a new card with the mouse: Escape gives it up, and nothing is sent before it is put", async () => {
+    vi.mocked(window.matchMedia).mockImplementation((query) => ({ matches: query.includes("hover") }) as MediaQueryList);
+    await edit();
+    const take = async () => {
+      await press("Pôr cartão");
+      await press("Pôr: Perdidos por motivo");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    };
+    await take();
+    expect(titles()).toHaveLength(9);
+    await userEvent.keyboard("{Escape}");
+    expect(titles()).toHaveLength(8);
+    expect(screen.getByRole("heading", { name: "Editar painel" })).toHaveFocus();
+    await take();
+    await press("Pronto");
+    expect(await screen.findByRole("button", { name: "Editar painel" })).toBeInTheDocument();
+    expect(saved[0].body.cards.map(({ title }) => title)).toContain("Perdidos por motivo");
   });
 
   it("takes out with a card the formulas that calculate with it, after asking", async () => {
@@ -433,7 +454,7 @@ describe("the editing", () => {
   });
 
   it("does not forget a lost answer when the person puts everything back", async () => {
-    panels = [panelOf([{ id: "a", kind: "numbers", title: "Clientes novos", width: 1, height: 1, chart: "number", source: "customers", measures: ["count"] }])];
+    panels = [panelOf([{ id: "a", kind: "numbers", title: "Clientes novos", width: 3, height: 4, chart: "number", source: "customers", measures: ["count"] }])];
     const [before] = panels;
     await edit();
     await press("Ajustar Clientes novos");
@@ -553,7 +574,7 @@ describe("the editing", () => {
       expect(await card("Minha conta")).toHaveTextContent("=[Receitas]-[Gastos]");
       await press("Pronto");
       await waitFor(() => expect(saved).toHaveLength(1));
-      expect(saved[0].body.cards.at(-1)).toEqual({ id: "c9", kind: "formula", title: "Minha conta", width: 1, height: 1, text: "={income}-{expense}", format: "money" });
+      expect(saved[0].body.cards.at(-1)).toEqual({ id: "c9", kind: "formula", title: "Minha conta", width: 3, height: 4, text: "={income}-{expense}", format: "money" });
     });
 
     it("says what is wrong below the field, and does not enter the panel until it is right", async () => {

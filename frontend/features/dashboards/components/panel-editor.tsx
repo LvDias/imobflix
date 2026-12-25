@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { LayoutDashboard } from "lucide-react";
 import { toast } from "sonner";
@@ -16,14 +17,33 @@ import { toTyped } from "@/lib/formula/panel";
 import type { Asked, Numbers } from "../api/use-dashboard";
 import { useRemovePanel, useSavePanel, type Panel } from "../api/use-saved-panel";
 import { engineCards } from "../calculation";
+import { columns, tallest } from "../arrange";
 import { askedOf, cardOf, freeId, leavingWith, written, type Card, type Entry } from "../catalog";
 import { nameOf } from "../texts";
 import { CardForm, type Book } from "./card-form";
 import { CardGallery } from "./card-gallery";
 import { CardTools } from "./card-tools";
 import { FormulaForm } from "./formula-form";
+import { edges, holdCard, type Edge, type Point } from "./hold-card";
 import { panelGrid, PanelCardBox } from "./panel-card";
-import { useCardDrag } from "./use-card-drag";
+
+const hints = {
+  none: "Arraste o cartão para mover. Puxe qualquer borda para mudar o tamanho.",
+  loose: "Clique onde quer pôr, ou aperte e puxe para já dar o tamanho. Esc desiste.",
+  pressed: "Solte onde quer pôr. Esc desiste.",
+};
+
+// Over the border, half out of the card. The bottom is wider: it is the only one on a phone.
+const edgeClasses: Record<Edge, string> = {
+  n: "inset-x-3 -top-2 h-4 cursor-ns-resize max-md:hidden",
+  s: "inset-x-3 -bottom-2 h-4 cursor-ns-resize max-md:-bottom-3 max-md:h-6",
+  e: "inset-y-3 -right-2 w-4 cursor-ew-resize max-md:hidden",
+  w: "inset-y-3 -left-2 w-4 cursor-ew-resize max-md:hidden",
+  ne: "-top-2 -right-2 size-5 cursor-nesw-resize max-md:hidden",
+  nw: "-top-2 -left-2 size-5 cursor-nwse-resize max-md:hidden",
+  se: "-right-2 -bottom-2 size-6 cursor-nwse-resize max-md:hidden",
+  sw: "-bottom-2 -left-2 size-6 cursor-nesw-resize max-md:hidden",
+};
 
 export function PanelEditor({
   start: startNow,
@@ -75,13 +95,60 @@ export function PanelEditor({
   useLeaveGuard(dirty, setExit);
   useEffect(() => focusOnMount(headingRef.current), []);
 
-  const { drag, onPointerDown } = useCardDrag((id, over) => move(id, cards.findIndex((card) => card.id === over)));
+  // Ends the gesture that is going on, if there is one.
+  const giveUp = useRef<ReturnType<typeof holdCard>>(undefined);
+  const [carrying, setCarrying] = useState<"loose" | "pressed">();
+  useEffect(() => () => giveUp.current?.(true), []);
 
-  const focusCard = (id?: string) => () =>
-    (listRef.current?.querySelector<HTMLElement>(`[data-card="${id}"]`) ?? headingRef.current)?.focus();
+  function hold(held: Card[], card: Card, from: Point, how: { edge?: Edge; carried?: "loose" | "pressed" }) {
+    giveUp.current?.();
+    const grid = listRef.current;
+    if (!grid || isBusy) return;
+    giveUp.current = holdCard({
+      grid,
+      cards: held,
+      id: card.id,
+      from,
+      ...how,
+      end: (dropped) => {
+        giveUp.current = undefined;
+        // The cards slide from where they were to where this drawing puts them.
+        flushSync(() => {
+          setCarrying(undefined);
+          if (!dropped) {
+            if (!how.carried) return;
+            setCards((now) => now.filter(({ id }) => id !== card.id));
+            return setSaid(`${nameOf(card)} não entrou.`);
+          }
+          const { order, size } = dropped;
+          const isResized = size.width !== card.width || size.height !== card.height;
+          if (!how.carried && !isResized && order.every((id, index) => held[index].id === id)) return;
+          const next = order.flatMap((id) => held.find((each) => each.id === id) ?? []).map((each) => (each.id === card.id ? { ...each, ...size } : each));
+          const place = `posição ${order.indexOf(card.id) + 1} de ${order.length}`;
+          change(next, `${nameOf(card)}: ${place}${isResized ? `, largura ${size.width} de ${columns}, altura ${size.height} de ${tallest}` : ""}.`);
+        });
+        if (how.carried) (dropped ? cardBox(card.id) : headingRef.current)?.focus({ preventScroll: true });
+      },
+    });
+  }
+
+  function onPointerDown(event: React.PointerEvent<HTMLElement>, card: Card) {
+    const target = event.target as Element;
+    // The sheet of a card is of the card for React, and not in the page.
+    if (event.button !== 0 || !event.isPrimary || !event.currentTarget.contains(target)) return;
+    const edge = target.closest<HTMLElement>("[data-edge]")?.dataset.edge as Edge | undefined;
+    if (!edge && target.closest("a, button, [role=group]")) return;
+    // A finger on the card scrolls the page.
+    if (!edge && event.pointerType !== "mouse" && !target.closest("[data-grip]")) return;
+    hold(cards, card, { x: event.clientX, y: event.clientY }, { edge });
+  }
+
+  const cardBox = (id?: string) => listRef.current?.querySelector<HTMLElement>(`[data-card="${id}"]`);
+  const focusCard = (id?: string) => () => (cardBox(id) ?? headingRef.current)?.focus();
 
   function change(next: Card[], text: string) {
     if (isBusy) return;
+    giveUp.current?.();
     setCards(next);
     setSaid(text);
     // What failed was another arrangement.
@@ -106,10 +173,22 @@ export function PanelEditor({
     afterRedraw(focusCard(after?.id));
   }
 
-  function add(entry: Entry) {
+  function newCard(entry: Entry) {
     // The book that the panel already uses: the person did not choose another one.
     const used = cards.map(({ filter }) => filter?.book_id).find((id) => books.some((book) => book.id === id));
-    return put(cardOf(entry, freeId(cards), used ?? bookId));
+    return cardOf(entry, freeId(cards), used ?? bookId);
+  }
+
+  function carry(entry: Entry, from: Point, by: "loose" | "pressed") {
+    const card = newCard(entry);
+    const next = [...cards, card];
+    flushSync(() => {
+      change(next, `${nameOf(card)} está com o mouse. Clique onde quer pôr, ou Esc para desistir.`);
+      setCarrying(by);
+    });
+    hold(next, card, from, { carried: by });
+    // The sheet that closes gives the focus. If the card was already given up, the title has it.
+    return () => (cardBox(card.id) ?? headingRef.current)?.focus({ preventScroll: true });
   }
 
   function put(card: Card) {
@@ -118,7 +197,8 @@ export function PanelEditor({
   }
 
   async function save() {
-    if (isBusy) return;
+    // With a card in the hand, what is on the screen is not yet what would be sent.
+    if (isBusy || giveUp.current) return;
     // With a lost answer, what is saved may not be how it began.
     if (!dirty && lost.current.length === 0) return onEnd();
     // Not the callbacks of the mutation: they do not run on a page left behind.
@@ -156,21 +236,24 @@ export function PanelEditor({
       <TermsChanged dirty={dirty} />
       <div className="sticky top-14 z-30 -mx-1 space-y-3 border-b bg-background px-1 py-3 large-text:static lg:top-0">
         <div className="flex flex-wrap items-center gap-2">
-          <h2
-            ref={headingRef}
-            tabIndex={-1}
-            className="flex-[1_1_100%] text-base font-semibold md:flex-1"
-          >
-            Editar painel
-          </h2>
+          <div className="flex-[1_1_100%] md:flex-1">
+            <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold">
+              Editar painel
+            </h2>
+            {/* Always of two lines: another sentence in the middle of a gesture would push the cards. */}
+            <p aria-hidden className="line-clamp-2 min-h-10 max-w-prose text-sm text-muted-foreground max-md:hidden">
+              {hints[carrying ?? "none"]}
+            </p>
+          </div>
           <div inert={isBusy} className="flex flex-wrap items-center gap-2 inert:opacity-60">
             <CardGallery
               entries={entries}
               cards={cards}
-              onAdd={add}
+              onAdd={(entry) => put(newCard(entry))}
+              onCarry={carry}
               formula={(done) => (
                 <FormulaForm
-                  start={{ id: freeId(cards), kind: "formula", title: "Minha conta", width: 1, height: 1 }}
+                  start={{ id: freeId(cards), kind: "formula", title: "Minha conta", width: 3, height: 4 }}
                   isNew
                   cards={cards}
                   engine={engine}
@@ -208,7 +291,7 @@ export function PanelEditor({
       {cards.length === 0 && (
         <EmptyState icon={LayoutDashboard} title="O painel está vazio." description="Toque em Pôr cartão para escolher o que ele mostra." />
       )}
-      <div ref={listRef} inert={isBusy} className={cn(panelGrid, "inert:opacity-60")}>
+      <div ref={listRef} inert={isBusy} className={cn(panelGrid, "data-held:*:pointer-events-none inert:opacity-60")}>
         {cards.map((card, place) => {
           const isKnown = isRead(card);
           return (
@@ -218,9 +301,17 @@ export function PanelEditor({
               books={books}
               numbers={isKnown ? numbers?.find(({ id }) => id === card.id) : undefined}
               isReading={isKnown && isReading}
-              lifted={drag?.id === card.id}
-              target={drag !== null && drag.over === card.id && drag.id !== card.id}
+              onPointerDown={(event) => onPointerDown(event, card)}
               tools={
+                <>
+                {edges.map((edge) => (
+                  <span key={edge} aria-hidden data-edge={edge} className={cn("absolute touch-none", edgeClasses[edge])} />
+                ))}
+                {/* Where the hand may pull: a line on a phone, a corner on a computer. */}
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute bottom-1 left-1/2 h-1 w-10 -translate-x-1/2 rounded-full bg-input md:right-1.5 md:bottom-1.5 md:left-auto md:size-2.5 md:translate-x-0 md:rounded-none md:rounded-br-md md:border-r-2 md:border-b-2 md:border-input md:bg-transparent"
+                />
                 <CardTools
                   card={card}
                   place={place}
@@ -238,7 +329,6 @@ export function PanelEditor({
                     );
                   }}
                   headingRef={headingRef}
-                  onPointerDown={(event) => onPointerDown(event, card.id)}
                   onMove={(to, button) => {
                     move(card.id, to);
                     // The browser takes the focus from what changes place in the page.
@@ -246,10 +336,11 @@ export function PanelEditor({
                   }}
                   onRemove={() => remove(card)}
                 />
+                </>
               }
             >
               {card.kind === "formula" ? (
-                <code className="text-sm wrap-anywhere">{toTyped(card.text ?? "", engine)}</code>
+                <code className="line-clamp-2 text-sm wrap-anywhere large-text:line-clamp-none">{toTyped(card.text ?? "", engine)}</code>
               ) : (
                 card.kind === "numbers" && !isKnown && <p className="text-sm text-muted-foreground">O número aparece quando você tocar em Pronto.</p>
               )}

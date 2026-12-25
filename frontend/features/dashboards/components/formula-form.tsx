@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { calculate, namesOf, toSaved, toTyped, type Card as EngineCard, type Unit } from "@/lib/formula/panel";
 import type { Card } from "../catalog";
 import { examplesFor, formatOf, functionNames, insertAt, suggestionsFor } from "../formula-writing";
-import { WidthField } from "./card-form";
+import { SizeFields } from "./card-form";
 import { FormulaResult } from "./panel-card";
 
 // Each letter would calculate the whole panel.
@@ -49,7 +49,7 @@ export function FormulaForm({
   const [typed, setTyped] = useState(first);
   const [settled, setSettled] = useState(first);
   const [title, setTitle] = useState(start.title ?? "");
-  const [width, setWidth] = useState(start.width);
+  const [size, setSize] = useState({ width: start.width, height: start.height });
   const [chosen, setChosen] = useState<Unit | undefined>(start.format ?? undefined);
   const [isTried, setTried] = useState(false);
   const [suggested, setSuggested] = useState<ReturnType<typeof suggestionsFor>>();
@@ -102,7 +102,7 @@ export function FormulaForm({
     onApply({
       ...start,
       title: title.replace(/\s+/g, " ").trim() || "Minha conta",
-      width,
+      ...size,
       text: now.saved,
       format: chosen ?? formatOf(now.saved, cards),
     });
@@ -209,9 +209,9 @@ export function FormulaForm({
           { value: "percent", label: "Porcentagem (%)" },
         ]}
       />
-      <WidthField value={width} onChange={setWidth} />
+      <SizeFields card={{ ...start, ...size }} onChange={(part) => setSize({ ...size, ...part })} />
       <FormSheetFooter
-        dirty={typed !== first || title !== (start.title ?? "") || width !== start.width || chosen !== (start.format ?? undefined)}
+        dirty={typed !== first || title !== (start.title ?? "") || size.width !== start.width || size.height !== start.height || chosen !== (start.format ?? undefined)}
         pending={false}
       >
         {submitLabel}

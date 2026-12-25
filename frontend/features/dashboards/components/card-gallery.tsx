@@ -1,23 +1,28 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Plus, SquareFunction } from "lucide-react";
 import { FormSheet } from "@/components/shared/form-sheet";
 import { Button } from "@/components/ui/button";
 import { MAX_FORMULAS } from "@/lib/formula/panel";
 import { entryOf, type Card, type Entry } from "../catalog";
+import type { Point } from "./hold-card";
 
 export const maxNumbers = 24;
+const hasMouse = () => window.matchMedia("(min-width: 768px) and (hover: hover) and (pointer: fine)").matches;
 
 export function CardGallery({
   entries,
   cards,
   formula,
   onAdd,
+  onCarry,
 }: {
   entries: Entry[];
   cards: Card[];
   // `done` closes the sheet, and says who gets the focus then.
   formula: (done: (landing: () => void) => void) => React.ReactNode;
   onAdd: (entry: Entry) => () => void;
+  // With the mouse the card is born under it, and the person puts it where they want.
+  onCarry: (entry: Entry, from: Point, by: "loose" | "pressed") => () => void;
 }) {
   const [isFormula, setFormula] = useState(false);
   const [open, setOpen] = useState(false);
@@ -27,10 +32,17 @@ export function CardGallery({
   const there = new Set(cards.map(entryOf));
   const formulas = cards.filter(({ kind }) => kind === "formula").length;
   const isFull = cards.length - formulas >= maxNumbers;
+  const pull = useRef<Point & { entry: Entry }>(undefined);
   const close = (land: () => void) => {
     setLanding({ land });
     setOpen(false);
   };
+  function onPointerMove({ clientX: x, clientY: y, buttons }: React.PointerEvent) {
+    const from = pull.current;
+    if (!from || Math.hypot(x - from.x, y - from.y) < 8) return;
+    pull.current = undefined;
+    if (buttons === 1) close(onCarry(from.entry, { x, y }, "pressed"));
+  }
   return (
     <FormSheet
       title={isFormula ? "Criar com fórmula" : "Pôr cartão"}
@@ -70,11 +82,17 @@ export function CardGallery({
       {!isFormula && !isFull && areas.map((area) => (
         <section key={area} aria-label={area} className="space-y-1">
           <h3 className="text-sm font-semibold">{area}</h3>
-          <ul className="divide-y">
+          <ul className="divide-y" onPointerMove={onPointerMove} onPointerUp={() => (pull.current = undefined)}>
             {entries
               .filter((entry) => entry.area === area)
               .map((entry) => (
-                <li key={entry.title} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+                <li
+                  key={entry.title}
+                  onPointerDown={(event) => {
+                    if (hasMouse() && event.button === 0) pull.current = { entry, x: event.clientX, y: event.clientY };
+                  }}
+                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 md:cursor-grab md:select-none"
+                >
                   <div className="min-w-0 flex-[1_1_12rem] text-sm">
                     <p className="wrap-anywhere">{entry.title}</p>
                     <p className="text-muted-foreground">
@@ -85,7 +103,10 @@ export function CardGallery({
                   <Button
                     variant="outline"
                     className="h-11 md:h-9"
-                    onClick={() => close(onAdd(entry))}
+                    onClick={(event) =>
+                      // A click of the keyboard has no place on the screen.
+                      close(event.detail > 0 && hasMouse() ? onCarry(entry, { x: event.clientX, y: event.clientY }, "loose") : onAdd(entry))
+                    }
                   >
                     Pôr<span className="sr-only">: {entry.title}</span>
                   </Button>

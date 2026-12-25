@@ -8,16 +8,16 @@ The numbers of the work of a person on one page. Who never assembled one gets th
 
 ## Cards of the ready panel
 
-| Card | Reads | Period | Drawn as | Width |
+| Card | Reads | Period | Drawn as | Width × height |
 |---|---|---|---|---|
-| "Receitas" † | income of the book | this month | number | 1 |
-| "Gastos" † | expenses of the book | this month | number | 1 |
-| "Resultado" † | income less expenses | this month | number | 1 |
-| "Quanto sobra de cada receita" † | the formula `=SE([Receitas]=0; 0; [Resultado]/[Receitas])` | | percentage | 1 |
-| "Receitas e gastos por mês" † | both | this year | columns | 2 |
-| "Gastos por categoria" † | expenses | this month | ring | 2 |
-| "Negócios abertos por etapa" † | how many | now | bars | 2 |
-| "Negócios fechados por mês" † | how many | this year | columns | 2 |
+| "Receitas" † | income of the book | this month | number | 3 × 4 |
+| "Gastos" † | expenses of the book | this month | number | 3 × 4 |
+| "Resultado" † | income less expenses | this month | number | 3 × 4 |
+| "Quanto sobra de cada receita" † | the formula `=SE([Receitas]=0; 0; [Resultado]/[Receitas])` | | percentage | 3 × 4 |
+| "Receitas e gastos por mês" † | both | this year | columns | 6 × 8 |
+| "Gastos por categoria" † | expenses | this month | ring | 6 × 8 |
+| "Negócios abertos por etapa" † | how many | now | bars | 6 × 8 |
+| "Negócios fechados por mês" † | how many | this year | columns | 6 × 8 |
 
 - Who does not open Financeiro (`finance:access`) or Negócios (`customer:read`) gets the panel **without** those cards, and nothing is asked about them. With neither: "Nada para mostrar no painel." †
 - Money of Financeiro is only what was settled, and the line of the period says so in each card: "Dezembro de 2026 · efetivado" †. "Resumo" has numbers with the same names that also add what is pending.
@@ -56,13 +56,23 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 
 "Editar painel" † puts a bar at the top, which goes along with the page: "Pôr cartão" †, "Cancelar" and "Pronto" †. Nothing is saved before "Pronto", and "Cancelar" or another page asks first: "Descartar as mudanças do painel?" †
 
-- **On each card:** drag it by the handle, or "Mover para antes" and "Mover para depois" †, which do the same for the keyboard and for who hears the page; "Ajustar" † and "Tirar" †.
-- **"Ajustar cartão":** the title, how to show it, the period, the book when there is more than one, the width on a computer (a quarter, half, three quarters or the whole line) and, for the columns by month, the height. Only what changes something for that card is there.
-- **"Pôr cartão":** what the person opens, by area. The card goes to the end, with the book that the panel already uses. At most 24 cards of numbers.
+- **On each card:** "Mover para antes" and "Mover para depois" †, which do for the keyboard and for who hears the page what dragging does; "Ajustar" † and "Tirar" †.
+- **"Ajustar cartão":** the title, how to show it, the period, the book when there is more than one, the width on a computer (a quarter, a third, half, two thirds, three quarters or the whole line) and the height ("Baixo", "Normal", "Alto" †). Only what fits that card is there; a size that the hand left between two of them is "Como está agora" †.
+- **"Pôr cartão":** what the person opens, by area. The card goes to the end (with the mouse, where the person puts it: "By hand"), with the book that the panel already uses. At most 24 cards of numbers.
 - **Numbers while editing:** the ones already read stay. A card that is new, or that asks for something else, says "O número aparece quando você tocar em Pronto." †: each reading counts for the limit of a minute, and an arrangement half done would spend them.
 - **A formula is written, not calculated**, so that a heavy one can always be changed. A card that a formula uses leaves with the formula, after a question that names it: the server refuses a formula that cites a card that is not there.
 - Without a change, "Pronto" sends nothing.
 - **"Voltar ao painel pronto"** †, below the cards and only for who already saved one, erases the panel of the person after a question. It does not wait for "Pronto". A second try after a lost answer finds nothing to erase, and that is a success.
+
+### By hand
+
+- **Moving:** with the mouse, by any place of the card; with a finger, by the handle, because a finger on the card scrolls the page. **Size:** any side or corner on a computer; only the bottom on a phone, where every card has the whole width.
+- The card follows the hand all the time. A shadow shows where it will land, the others slide to make room, and on letting go it slides to its place. Near the top or the bottom of the screen the page goes along.
+- **Nothing is changed before the hand lets go**, and nothing is saved before "Pronto". Escape, a touch that the browser takes, another window, or a phone that turns give everything back.
+- **A new card, with the mouse:** "Pôr" closes the sheet and the card is born under the mouse. A click puts it; to press and pull also gives its size. It may be dragged from the list too. Escape gives it up; any button or Enter puts it where the shadow is, so that "Pronto" does not lose it. With the keyboard or a finger it goes to the end.
+- The bar says what the hand may do: "Arraste o cartão para mover. Puxe qualquer borda para mudar o tamanho." †; with a new card, "Clique onde quer pôr, ou aperte e puxe para já dar o tamanho. Esc desiste." † or "Solte onde quer pôr. Esc desiste." † It always has the height of two lines, so that the cards do not jump, and is not there on a phone.
+- Who hears the page gets the place and the size at the end: "Receitas: posição 1 de 8, largura 5 de 12, altura 6 de 12." †
+- Who asks for less motion sees no sliding. No formula is calculated and no chart is drawn again during the gesture, except by the size of the card itself.
 
 ### The formula
 
@@ -76,7 +86,7 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 - **A comma before exactly three digits** is read as a decimal, and the result says it: "Lemos 40,000 como 40. Para 40.000, escreva 40000." † Not for `0,125`, nor before `%`, nor with four digits or more before the comma: nobody writes thousands like that.
 - Limits, as in a spreadsheet: `SOMA(10,20)` adds only 10,20, because the comma is of the decimals; and money added to a count gives a number, without a word. "Funções" says both.
 - **"Mostrar como"** †: money, number or percentage. Until the person chooses, it follows the formula: money divided by money is a percentage, also between parentheses, and so is a count divided by a count. What cannot be told is a number, and never money.
-- "Título", with "Não escreva nome de pessoa." †, and the width.
+- "Título", with "Não escreva nome de pessoa." †, the width and the height.
 - It is saved with the codes of the cards and shown with their names of now: a card that changes its title breaks nothing.
 
 ### Saving
@@ -104,7 +114,13 @@ A month or a part may come without a value, which is not zero: it says "Ainda se
 
 ## Layout
 
-One column on the phone, two from 768 px and four from 1280 px. At 320 px with the text at 200% nothing is cut. The axis of the amounts takes the room that its text needs, and with large text the months are written every second or third, never one over the other.
+A grid of twelve columns and steps of 40 px (2.5rem, with the gap). A card has from 3 to 12 of each. From 1280 px the width is the chosen one; from 768 px a card has half of the line, or the whole when it has more than 6; on the phone, the whole. What was chosen for a computer is kept.
+
+- **Smallest:** a number, 3 × 4; a formula, 3 × 3; a chart by month, 4 × 7; bars, ring and table, 4 × 5. A smaller size that was saved is shown with the smallest one.
+- **What is in a card may make it taller** than what was chosen, as a long list of parts or large text: nothing is cut. A table is as tall as the card, and its rows scroll.
+- **The place is the order.** Each card goes after the one before, in the same line or below, and never back to fill a hole: what is seen is in the order in which it is heard, and no card is alone in the middle of nothing.
+
+At 320 px with the text at 200% nothing is cut. The axis of the amounts takes the room that its text needs, and with large text the months are written every second or third, never one over the other.
 
 ## Limits
 

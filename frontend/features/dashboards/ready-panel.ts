@@ -13,8 +13,8 @@ export function readyPanel({ bookId, seesDeals }: { bookId?: string; seesDeals: 
       id: "margin",
       kind: "formula",
       title: "Quanto sobra de cada receita",
-      width: 1,
-      height: 1,
+      width: 3,
+      height: 4,
       text: "=SE({income}=0; 0; {result}/{income})",
       format: "percent",
     },
@@ -23,7 +23,7 @@ export function readyPanel({ bookId, seesDeals }: { bookId?: string; seesDeals: 
   ];
   const ofDeals: Card[] = [
     cardOf(entry("Negócios abertos por etapa"), "stages"),
-    { ...withChart(cardOf(closed, "closed"), closed, "bar"), title: "Negócios fechados por mês", height: 2 },
+    { ...withChart(cardOf(closed, "closed"), closed, "bar"), title: "Negócios fechados por mês" },
   ];
   return [...(bookId ? ofFinance : []), ...(seesDeals ? ofDeals : [])];
 }
