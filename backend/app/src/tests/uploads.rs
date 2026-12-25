@@ -415,7 +415,7 @@ async fn the_api_checks_the_disk_before_a_file_and_does_not_count_the_refused_on
             BodyLimits::default(),
         ))
     };
-    let full = with_disk(Arc::new(FullDisk(20)));
+    let full = with_disk(Arc::new(FullDisk(19)));
     let ana = Person::ana(&pool).await.sign_in(&full).await;
     for route in [("PUT", PHOTO), ("POST", DOCUMENTS)] {
         let refused = upload(&full, &ana, route, JPG.to_vec()).await;

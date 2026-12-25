@@ -19,7 +19,7 @@ function fileProblem(file: File) {
 }
 
 function uploadFailure(error: Error) {
-  const known = error instanceof ApiError && [403, 422, 429].includes(error.status);
+  const known = error instanceof ApiError && ([403, 422, 429].includes(error.status) || error.detail?.code === "server_full");
   return known ? failureText(error) : "O envio falhou. Tente de novo.";
 }
 
