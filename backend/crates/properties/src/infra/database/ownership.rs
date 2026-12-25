@@ -243,8 +243,8 @@ pub async fn lock_owned(
     lock_linked(conn, workspace_id, &[contact_id], None).await
 }
 
-/// All that a departure may change: the ones of the customers it holds, and the ones that `leaver` captures, of
-/// both sides and also removed.
+/// All that a departure may change: the ones of the customers it holds, the ones that `leaver` captures, of both
+/// sides and also removed, and the ones of others that they asked to change side.
 pub async fn lock_for_departure(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -282,7 +282,9 @@ async fn lock_linked(
 ) -> Result<(), UseCaseError> {
     let lock = format!(
         "SELECT 1 FROM properties.properties p WHERE p.workspace_id = $1 \
-         AND (p.captor_member_id = $3 OR {}) ORDER BY p.id FOR UPDATE",
+         AND (p.captor_member_id = $3 OR p.id IN (SELECT s.property_id FROM properties.side_requests s \
+         WHERE s.workspace_id = $1 AND s.requested_by_member_id = $3 AND s.status = 'open') OR {}) \
+         ORDER BY p.id FOR UPDATE",
         linked_to("$2")
     );
     sqlx::query(AssertSqlSafe(lock))
