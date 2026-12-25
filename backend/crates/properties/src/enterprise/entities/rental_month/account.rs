@@ -91,10 +91,8 @@ impl MonthSums {
                 sums.due_count += 1;
                 sums.to_receive_cents += sheet.to_receive_cents();
             }
-            if sheet.is_late(today) {
-                sums.late_count += 1;
-                sums.late_cents += sheet.to_receive_cents();
-            }
+            sums.late_count += i64::from(sheet.is_late(today));
+            sums.late_cents += sheet.late_cents(today);
             sums.to_check_count += i64::from(sheet.is_to_check());
             match sheet.account.rent_receiver {
                 RentReceiver::Broker => {
@@ -118,6 +116,14 @@ impl MonthSums {
 impl MonthSheet {
     pub fn is_late(&self, today: Date) -> bool {
         self.situation(today) == MonthSituation::Late
+    }
+
+    /// What this month puts in the sum of the late ones, and 0 while it is not late.
+    pub fn late_cents(&self, today: Date) -> i64 {
+        match self.is_late(today) {
+            true => self.to_receive_cents(),
+            false => 0,
+        }
     }
 
     /// Only the fee when the tenant pays the landlord: the rent never reaches the broker.

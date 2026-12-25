@@ -225,39 +225,45 @@ describe("editing", () => {
     });
   });
 
-  it("asks when a commission is expected again, once it goes back to waiting", async () => {
-    scene.entries = [entryOf("a", { origin: "commission", group: "income", category: { id: sales, name: "Vendas diretas" } })];
+  it("asks when a commission is expected again, without the account, once it goes back to waiting", async () => {
+    const account = { id: "conta", name: "Conta errada" };
+    scene.entries = [entryOf("a", { origin: "commission", group: "income", category: { id: sales, name: "Vendas diretas" }, account })];
     openEntries();
     await press("Lançamento a");
     const pick = async (name: string) => userEvent.click(await screen.findByRole("radio", { name }));
     await pick("Aguardando");
     expect(screen.getByLabelText("Data")).toHaveValue("");
-    expect(screen.getByText("Informe em Data quando você espera receber.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Conta ou cartão")).toHaveDisplayValue("Sem conta");
+    expect(
+      screen.getByText("Informe em Data quando você espera receber. Em Conta ou cartão, deixe Sem conta até o dinheiro cair."),
+    ).toBeInTheDocument();
     await press("Salvar");
     expect(await screen.findByText("Preencha este campo.")).toBeInTheDocument();
     expect(scene.sent).toEqual([]);
 
-    // Changing their mind gives the date back.
+    // Changing their mind gives both back.
     await pick("Efetivado");
     expect(screen.getByLabelText("Data")).toHaveValue("2026-12-10");
     expect(screen.queryByText("Preencha este campo.")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Conta ou cartão")).toHaveDisplayValue("Conta errada");
 
     await pick("Aguardando");
     await type("Data", "2026-12-30");
     await press("Salvar");
     await waitFor(() => expect(scene.sent).toHaveLength(1));
-    expect(scene.sent[0].body).toMatchObject({ status: "pending", date: "2026-12-30" });
+    expect(scene.sent[0].body).toMatchObject({ status: "pending", date: "2026-12-30", account: null });
   });
 
   it.each([
     ["an entry that is no commission", { origin: "statement" as const }, "Aguardando"],
     ["a cancelled commission", { origin: "commission" as const }, "Cancelado"],
-  ])("keeps the date of %s", async (_, more, status) => {
-    scene.entries = [entryOf("a", more)];
+  ])("keeps the date and the account of %s", async (_, more, status) => {
+    scene.entries = [entryOf("a", { ...more, account: { id: "conta", name: "Conta Exemplo" } })];
     openEntries();
     await press("Lançamento a");
     await userEvent.click(await screen.findByRole("radio", { name: status }));
     expect(screen.getByLabelText("Data")).toHaveValue("2026-12-10");
+    expect(screen.getByLabelText("Conta ou cartão")).toHaveDisplayValue("Conta Exemplo");
   });
 
   it("keeps a category, a subcategory and an account that left the settings", async () => {

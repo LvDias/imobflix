@@ -797,6 +797,63 @@ async fn the_same_deal_at_the_same_time_is_registered_once(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn a_deal_that_waits_for_a_customer_who_leaves_registers_nothing(pool: PgPool) {
+    shared_kernel::migrate(&pool).await.unwrap();
+    let app = app(&pool, InMemoryMemberDirectory::default());
+    let broker = actor(Uuid::now_v7(), BROKER);
+    let post = async |body: Value| send(&app, &broker, "POST", "/deals", body).await;
+    let stays = insert_contact(&pool, broker.workspace_id(), "Bia Inventada").await;
+    // The stages of a new account are written by the first reading.
+    send(&app, &broker, "GET", "/stages", json!({})).await;
+
+    for merged_into in [None, Some(stays.id())] {
+        let leaves = insert_contact(&pool, broker.workspace_id(), "Ana Inventada").await;
+        let code = Uuid::now_v7();
+        let of = |id: Uuid| json!({ "action_id": code, "contact_id": id, "intent": "buy" });
+        let before = stored(&pool).await;
+
+        let mut leaving = pool.begin().await.unwrap();
+        sqlx::query(
+            "UPDATE customers.contacts SET deleted_at = now(), merged_into_id = $2 WHERE id = $1",
+        )
+        .bind(leaves.id())
+        .bind(merged_into)
+        .execute(&mut *leaving)
+        .await
+        .unwrap();
+        let release = async {
+            let mut is_waiting = false;
+            for _ in 0..500 {
+                is_waiting = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
+                     WHERE datname = current_database() AND wait_event_type = 'Lock')",
+                )
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+                if is_waiting {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            leaving.commit().await.unwrap();
+            is_waiting
+        };
+        let (sent, is_waiting) = tokio::join!(post(of(leaves.id())), release);
+        assert!(is_waiting);
+        for (status, answer) in [sent, post(of(leaves.id())).await] {
+            assert_eq!(status, 422, "{answer}");
+            assert_eq!(answer["error"]["field"], "contact_id");
+        }
+        assert_eq!(stored(&pool).await, before);
+
+        // The code was not spent: it registers the deal of who stays.
+        let (status, answer) = post(of(stays.id())).await;
+        assert_eq!(status, 201, "{answer}");
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn neither_the_code_nor_the_content_of_an_attempt_is_kept(pool: PgPool) {
     shared_kernel::migrate(&pool).await.unwrap();
     let app = app(&pool, InMemoryMemberDirectory::default());

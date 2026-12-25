@@ -145,7 +145,7 @@ impl SetPropertyRentalMonthControlBody {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "month is the calendar month in which the property was used. version is 0 while nothing was recorded in it. total_cents is what the tenant owes. missing_cents is 0 in a dismissed month. days_late counts from the due date and is 0 until it is late: one due on a weekend waits for the Monday. to_transfer_cents, transfer_on and advanced_cents only with the receiver broker, and transfer_on only with something to transfer and a day in the contract. fee_to_receive_cents only with the receiver landlord: the part already earned and not received yet. excess_cents is what was paid above the month and not returned yet. is_to_check: the rental ended and the contract asks less than the amounts of this month, until somebody uses the ones of the contract or changes them; it is then late only while something is missing also by the contract, and the other amounts here are still the ones of the month"
+    description = "month is the calendar month in which the property was used. version is 0 while nothing was recorded in it. total_cents is what the tenant owes. missing_cents is 0 in a dismissed month. days_late counts from the due date and is 0 until it is late: one due on a weekend waits for the Monday. late_cents is what this month puts in the late_cents of the summary, and 0 until it is late: with the receiver landlord only the fee not received yet, and while is_to_check only what the contract still asks. to_transfer_cents, transfer_on and advanced_cents only with the receiver broker, and transfer_on only with something to transfer and a day in the contract. fee_to_receive_cents only with the receiver landlord: the part already earned and not received yet. excess_cents is what was paid above the month and not returned yet. is_to_check: the rental ended and the contract asks less than the amounts of this month, until somebody uses the ones of the contract or changes them; it is then late only while something is missing also by the contract, and the other amounts here are still the ones of the month"
 )]
 struct PropertyRentalMonthDto {
     #[schema(example = "2027-01")]
@@ -157,6 +157,7 @@ struct PropertyRentalMonthDto {
     #[schema(format = Date)]
     due_on: String,
     days_late: i64,
+    late_cents: i64,
     missing_cents: i64,
     excess_cents: i64,
     to_transfer_cents: i64,
@@ -185,6 +186,7 @@ impl PropertyRentalMonthDto {
             } else {
                 0
             },
+            late_cents: sheet.late_cents(today),
             missing_cents: balance.missing_cents,
             excess_cents: balance.excess_cents,
             to_transfer_cents: balance.to_transfer_cents,

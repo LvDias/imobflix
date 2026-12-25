@@ -277,11 +277,12 @@ impl ContactDocumentRepository for PostgresContactDocumentRepository {
     }
 
     async fn workspace_ids(&self) -> Result<Vec<Uuid>, UseCaseError> {
-        Ok(
-            sqlx::query_scalar("SELECT DISTINCT workspace_id FROM customers.contacts")
-                .fetch_all(&self.pool)
-                .await?,
+        Ok(sqlx::query_scalar(
+            "SELECT workspace_id FROM customers.contacts \
+                 UNION SELECT workspace_id FROM customers.erased_accounts",
         )
+        .fetch_all(&self.pool)
+        .await?)
     }
 
     async fn departed_user_ids(&self) -> Result<Vec<Uuid>, UseCaseError> {
@@ -621,12 +622,28 @@ mod tests {
         .await
         .unwrap();
         let members = InMemoryMemberDirectory::default().with(without_customers, owner);
+        // Erased whole: nothing but its id says that there was an account.
+        let erased = Uuid::now_v7();
+        put(erased, &never_saved).await;
+        put(erased, &of_nobody).await;
+        put(erased, &sending_now).await;
+        sqlx::query("INSERT INTO customers.erased_accounts (workspace_id) VALUES ($1)")
+            .bind(erased)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let unknown = Uuid::now_v7();
+        put(unknown, &never_saved).await;
 
         CleanUpContactDocumentsUseCase::new(repository, Arc::new(members), storage.clone())
             .handle()
             .await
             .unwrap();
 
+        assert!(storage.get(erased, &never_saved).is_none());
+        assert!(storage.get(erased, &of_nobody).is_none());
+        assert!(storage.get(erased, &sending_now).is_some());
+        assert!(storage.get(unknown, &never_saved).is_some());
         assert!(storage.get(without_customers, &never_saved).is_none());
         assert!(storage.get(without_customers, &sending_now).is_some());
 
