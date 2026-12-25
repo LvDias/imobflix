@@ -2,15 +2,17 @@ use serde::{Deserialize, Deserializer, Serialize};
 use utoipa::ToSchema;
 
 use crate::application::repositories::traits::{AuthorizationFilter, PropertySort};
-use crate::enterprise::entities::{Missing, Standing};
+use crate::enterprise::entities::{Missing, RentalNoticeKind, RentalState, Standing};
 use crate::enterprise::value_objects::{
     AreaUnit, AuthorizationEventKind, AuthorizationField, Category, DocumentKind, Guarantee,
-    PhotoStatus, PriceKind, Purpose, Section, Status, TaxPeriod,
+    PhotoStatus, PriceKind, Purpose, RentReceiver, RentalFeeBase, RentalGuarantee, RentalKind,
+    RentalRole, Section, Status, TaxPeriod,
 };
 
 macro_rules! option_dtos {
-    ($(impl $convert:ident $dto:ident = $option:ident { $($variant:ident),+ $(,)? })+) => {
+    ($($(#[$meta:meta])* impl $convert:ident $dto:ident = $option:ident { $($variant:ident),+ $(,)? })+) => {
         $(
+            $(#[$meta])*
             #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
             #[serde(rename_all = "snake_case")]
             pub enum $dto {
@@ -59,6 +61,16 @@ option_dtos! {
     impl shown PropertyAuthorizationStandingDto = Standing { Scheduled, InForce, Expiring, Expired, Ended, Replaced }
     impl shown PropertyAuthorizationFieldDto = AuthorizationField { Signers, GivenTo, Purpose, Exclusivity, Start, End, Fee }
     impl shown PropertyAuthorizationEventKindDto = AuthorizationEventKind { Registered, Corrected, FileSent, FileReplaced, Ended }
+    impl both PropertyRentalKindDto = RentalKind { Residential, Commercial, Vacation }
+    /// `none`: the parties agreed on no guarantee. One that was not informed is null.
+    impl both PropertyRentalGuaranteeDto = RentalGuarantee { None, Deposit, Guarantor, RentInsurance, CapitalizationBond, InvestmentFundShares }
+    /// By calendar days in `America/Sao_Paulo`. With `end_passed` the rental is still in force, until somebody answers.
+    impl shown PropertyRentalStateDto = RentalState { StartsLater, InForce, EndPassed, Ended }
+    impl shown PropertyRentalRoleDto = RentalRole { Landlord, Tenant, Guarantor }
+    /// Who receives the rent from the tenant: the broker, who passes it on, or the landlord, directly.
+    impl both PropertyRentReceiverDto = RentReceiver { Broker, Landlord }
+    impl both PropertyRentalFeeBaseDto = RentalFeeBase { Rent, RentAndCharges }
+    impl shown PropertyRentalNoticeKindDto = RentalNoticeKind { Adjustment, GuaranteeEnd, End, Renewal }
     impl shown PropertyPhotoStatusDto = PhotoStatus { Preparing, Ready, Failed }
     impl chosen PropertyAuthorizationFilterDto = AuthorizationFilter { InForce, Expiring, Missing }
     impl chosen PropertySortDto = PropertySort { Updated, PriceAsc, PriceDesc, AreaAsc, AreaDesc }

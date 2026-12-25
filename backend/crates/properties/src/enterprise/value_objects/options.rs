@@ -14,6 +14,8 @@ macro_rules! options {
                 }
             }
 
+            /// Not every option is read back from its text.
+            #[allow(dead_code)]
             pub fn parse(value: &str) -> Option<Self> {
                 Self::ALL.iter().copied().find(|option| option.as_str() == value)
             }
@@ -103,6 +105,27 @@ options!(AuthorizationEventKind {
     FileReplaced = "file_replaced",
     Ended = "ended",
 });
+options!(RentalKind {
+    Residential = "residential",
+    Commercial = "commercial",
+    Vacation = "vacation",
+});
+options!(RentalGuarantee {
+    None = "none",
+    Deposit = "deposit",
+    Guarantor = "guarantor",
+    RentInsurance = "rent_insurance",
+    CapitalizationBond = "capitalization_bond",
+    InvestmentFundShares = "investment_fund_shares",
+});
+options!(RentalRole {
+    Landlord = "landlord",
+    Tenant = "tenant",
+    Guarantor = "guarantor",
+});
+options!(RentReceiver { Broker = "broker", Landlord = "landlord" });
+options!(RentalFeeBase { Rent = "rent", RentAndCharges = "rent_and_charges" });
+options!(RentalEventKind { Registered = "registered" });
 options!(PhotoStatus { Preparing = "preparing", Ready = "ready", Failed = "failed" });
 
 impl Purpose {
