@@ -20,7 +20,6 @@ import { SubmitButton } from "@/components/shared/submit-button";
 import { SupportText } from "@/components/shared/support-contact";
 import { TermsRefusal } from "@/components/shared/terms-watch";
 import { useNewTermsFirst } from "@/components/shared/use-new-terms-first";
-import { useSignUpAccess } from "@/components/shared/use-sign-up-access";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
@@ -106,10 +105,6 @@ export function CreateWorkspacePage({
   const hasWorkspace = user ? hasAccount(user) : false;
   const leaving = entry === "leave" || (entry === "first" && hasWorkspace);
   const another = entry === "first" ? undefined : kind;
-  // Whoever signed up in another browser than the one of the invitation arrives here, one click from an account of their own.
-  // With sign-up closed only the browser of the invitation signs up, and it goes to the invitation.
-  const signUp = useSignUpAccess(entry === "first" && !leaving && !invited);
-  const warnsInvited = !another && !leaving && !invited && signUp.data === "open";
 
   useEffect(() => {
     if (signedOut) {
@@ -134,10 +129,11 @@ export function CreateWorkspacePage({
         }
       />
       {user && !leaving && another !== "agency" && waiting}
-      {/* In its place while the answer is on the way: arriving later, it would push the form under the finger. */}
-      {(warnsInvited || (!another && !leaving && !invited && signUp.isPending)) && (
-        <p className={cn("rounded-md border p-3 text-sm", !warnsInvited && "invisible")}>
-          Recebeu um convite? Não crie outra conta: abra de novo o link do e-mail, neste navegador.
+      {/* The page does not know whether there is an invitation, nor of which kind: it has to be true for both.
+          In its place until the person is known: arriving later, it would push the form under the finger. */}
+      {!another && !leaving && !invited && (
+        <p className={cn("rounded-md border p-3 text-sm", !user && "invisible")}>
+          Recebeu um convite? Antes de criar a conta, abra de novo o link do e-mail, neste navegador.
         </p>
       )}
       {error && !signedOut && !user ? (
@@ -163,11 +159,6 @@ export function CreateWorkspacePage({
       )}
       {!another && (
         <div className="space-y-3 border-t pt-6">
-          {!warnsInvited && !invited && (
-            <p className="text-sm">
-              Recebeu um convite? Abra o link do e-mail para entrar na conta de quem convidou você.
-            </p>
-          )}
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <SecurityLink />
             <SignOutButton onSignOut={signOut} />

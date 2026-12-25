@@ -87,6 +87,8 @@ test("closed, who is invited only to create an account ends in their own, apart 
     await fillSignUp(biaPage, bia);
     await confirmBothChannels(biaPage, bia);
     await expect(biaPage).toHaveURL("/criar-conta?convite=conta");
+    // Forgotten: nothing of it is left in this browser to join an account with.
+    expect((await call(biaContext, "GET", "/opened-invitation")).status).toBe(404);
     expect(await me(biaContext)).toMatchObject({ workspace: null });
     await biaPage.getByLabel("CPF", { exact: true }).fill(bia.cpf);
     await button(biaPage, "Criar conta").click();

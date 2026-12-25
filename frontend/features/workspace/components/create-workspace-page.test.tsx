@@ -51,49 +51,30 @@ describe("CreateWorkspacePage", () => {
     expect(screen.getByRole("button", { name: "Criando…" })).toHaveAttribute("aria-disabled", "true");
   });
 
-  describe("who was invited and signed up in another browser", () => {
-    const warning = /^Recebeu um convite\? Não crie outra conta/;
-    const below = /^Recebeu um convite\? Abra o link/;
-    const serveSignUp = (open: boolean) =>
-      server.use(
-        http.get("*/api/sign-ups", () => HttpResponse.json({ data: { open } })),
-        http.get("*/api/opened-invitation", () => fail(404)),
-      );
+  describe("who was invited and arrives without the invitation", () => {
+    const warning = "Recebeu um convite? Antes de criar a conta, abra de novo o link do e-mail, neste navegador.";
 
-    it("is warned before the form, only once", async () => {
-      serveSignUp(true);
+    it("reads before the form, once, what serves both kinds of invitation", async () => {
       await openForm();
-      const notice = await screen.findByText(warning);
-      await waitFor(() => expect(notice).not.toHaveClass("invisible"));
+      const notice = screen.getByText(/^Recebeu um convite/);
+      expect(notice).toHaveTextContent(warning);
+      expect(notice).not.toHaveClass("invisible");
       expect(notice.compareDocumentPosition(screen.getByLabelText("Nome da conta"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(screen.queryByText(below)).not.toBeInTheDocument();
     });
 
-    it("is not warned while sign-up is closed", async () => {
-      serveSignUp(false);
-      await openForm();
-      await waitFor(() => expect(screen.queryByText(warning)).not.toBeInTheDocument());
-      expect(screen.getByText(below)).toBeInTheDocument();
-    });
-
-    it("reads nothing about joining an account when invited only to create one", async () => {
-      const asked = vi.fn(() => HttpResponse.json({ data: { open: true } }));
-      server.use(http.get("*/api/sign-ups", asked));
+    it("reads nothing of it when coming from an invitation to create an account", async () => {
       renderPage(<CreateWorkspacePage invited />);
       await waitFor(() => expect(screen.getByLabelText("Nome da conta")).toBeEnabled());
       expect(screen.queryByText(/^Recebeu um convite/)).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Sair" })).toBeInTheDocument();
-      expect(asked).not.toHaveBeenCalled();
     });
 
-    it("is not warned with an account already, and sign-up is not asked about", async () => {
-      const asked = vi.fn(() => HttpResponse.json({ data: { open: true } }));
+    it("reads nothing of it with an account already", async () => {
       const account = { id: "conta", role: "owner", permissions: [] };
-      server.use(signedIn(account, [{ id: "conta", name: "Conta", role: "owner", kind: "agency", is_suspended: false }]), http.get("*/api/sign-ups", asked));
+      server.use(signedIn(account, [{ id: "conta", name: "Conta", role: "owner", kind: "agency", is_suspended: false }]));
       renderPage(<CreateWorkspacePage kind="individual" />);
       await waitFor(() => expect(screen.getByLabelText("Nome da conta")).toBeEnabled());
-      expect(screen.queryByText(warning)).not.toBeInTheDocument();
-      expect(asked).not.toHaveBeenCalled();
+      expect(screen.queryByText(/^Recebeu um convite/)).not.toBeInTheDocument();
     });
   });
 
