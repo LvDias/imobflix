@@ -5,7 +5,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    BrokerRequestAnswer, CustomerPlace, KnownCustomer, ShownToErase,
+    BrokerRequestAnswer, CustomerPlace, KnownCustomer, ShownToErase, UnconfirmedErasure,
 };
 use crate::application::usecases::departure::broker_request::ListedBrokerRequest;
 use crate::infra::http::options::{CustomerRequestKindDto, iso_date};
@@ -113,6 +113,41 @@ impl From<Vec<ListedBrokerRequest>> for BrokerRequestListResponse {
         });
         Self {
             data: listed.collect(),
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ErasureToConfirmListResponse {
+    data: Vec<ErasureToConfirmDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ErasureToConfirmDto {
+    /// For getErasureItems and confirmErasureItems, which take it out of this list.
+    contact_id: Uuid,
+    /// null: the agency has no copy of the customer any more.
+    customer_name: Option<String>,
+    departure_id: Uuid,
+    /// Who left.
+    broker_name: Option<String>,
+    #[serde(with = "iso_date")]
+    left_on: Date,
+}
+
+impl From<Vec<(UnconfirmedErasure, Option<String>)>> for ErasureToConfirmListResponse {
+    fn from(waiting: Vec<(UnconfirmedErasure, Option<String>)>) -> Self {
+        let waiting = waiting
+            .into_iter()
+            .map(|(one, broker_name)| ErasureToConfirmDto {
+                contact_id: one.contact_id,
+                customer_name: one.customer_name,
+                departure_id: one.departure_id,
+                broker_name,
+                left_on: clock::business_date(one.left_at),
+            });
+        Self {
+            data: waiting.collect(),
         }
     }
 }
