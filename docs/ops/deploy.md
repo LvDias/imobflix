@@ -268,9 +268,9 @@ The API also has a limit of processor cores, `API_CPUS`, and leaving it out give
 
 Required before `PROPERTIES_ENABLED`, which also turns on Locação, in this order:
 
-1. **The memory of the API is measured again,** with the version about to be deployed and on a machine that is not the server: photos, files, copies of the own data and other requests at the same time. `3g` must be at least 25% above the peak. It is a development task: ask for it. With only test data, the sum of step 2 is enough. The new measure is required before the first real customer.
+1. **The memory of the API was measured with everything at the same time,** on 2026-12-25, outside the server, with this Compose, `3g` and 2 cores: the photo that takes the most, files, statements, copies of the own data, passwords and reading. The peak was 1,182 MB, and it did not grow in the last 13 of the 22 rounds. The small requests that the limits allow add 131 MB: 1,313 MB. `3g` must be at least 25% above the peak, so up to 2,457 MB fits. **Ask for a new measure** if a later version changes how files or photos are received, prepared or copied, before raising `API_CPUS`, and before each of these, which were not in it: `DEVELOPMENTS_ENABLED`, because of the drawings of floor plans, the chat, and `DEPARTURE_PACKAGES_ENABLED`.
 2. Do "Memory of the server", above. With `3g` for the API, the sum is 7,680 MB. If it does not fit, do not turn it on: ask for help.
-3. In EasyPanel, set `API_MEMORY_LIMIT=3g` in the same change as `PROPERTIES_ENABLED=true`, and press **Deploy**. Preparing one photo takes up to 551 MB in the worst case found, and one is prepared at a time.
+3. In EasyPanel, set `API_MEMORY_LIMIT=3g` in the same change as `PROPERTIES_ENABLED=true`, and press **Deploy**. One photo is prepared at a time.
 4. See that the limit is in use. It must answer `3221225472 3221225472`:
 
    ```
