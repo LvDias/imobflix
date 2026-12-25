@@ -35,7 +35,7 @@ In "Locação", after the contract and before "Arquivos", only in one managed by
 - Required: "Informe o mês.", "Escolha qual mês o vencimento cobra.", "Escolha quem paga o condomínio.", "Escolha quem paga o IPTU." A month before the start or after the end: the message of the API, in the field.
 - Turned on in another tab (409): the shared pattern, and the sheet closes to the months that exist.
 
-**"Ajustar controle"** (`ghost`, with both, beside the `h3`): the same sheet, filled, "Salvar". Toast "Controle ajustado." Under the title: "Vale para os meses sem registro. Os que já têm registro não mudam." With something recorded, 2 is only text, "O vencimento cobra o mês que terminou. Já há registros, então isso não muda mais.", and a first month that would hide a record is refused in the field, with the message of the API (gap 3).
+**"Ajustar controle"** (`ghost`, with both, beside the `h3`): the same sheet, filled, "Salvar". Toast "Controle ajustado." Under the title: "Vale para os meses sem registro. Os que já têm registro não mudam." With something recorded, 2 is only text, "O vencimento cobra o mês que terminou. Já há registros, então isso não muda mais.", and a first month that would hide a record is refused in the field, with the message of the API. There is no button to turn it off: "Você administra este aluguel?" at no stops it.
 
 ## 2. "Meses", in the rental
 
@@ -85,7 +85,7 @@ Late and to pass on at once: both, late first. In a due date on a weekend: "venc
 
 - Loading: three rows of skeleton. The contract is already on the screen.
 - Failed: "Não foi possível carregar os meses." + "Tentar novamente", only in this block.
-- On, with no month yet: "O primeiro mês é fevereiro de 2027. Ele aparece aqui quando fevereiro começar." (gap 4)
+- On, with no month yet, which is only when the first one is two months ahead or more: "O primeiro mês é março de 2027. Ele aparece aqui um mês antes."
 - No longer managed: "Você não administra mais este aluguel. Dá para completar os meses que já têm registro."
 - A party was anonymized: "Os dados de uma pessoa desta locação foram apagados. Os meses ficam só para leitura." No button.
 - Refused, 403 or 404: what was read leaves the screen and the memory, as in the rest of the property.
@@ -136,7 +136,7 @@ Repeating after a lost answer sends the same action, so nothing is recorded twic
 **"Mudar valores do mês",** `FormSheet`, filled: "Aluguel deste mês", "Condomínio" and "IPTU" when they come with the rent [Q1], "Taxa de administração", in reais. "Muda só janeiro de 2027. O contrato continua igual." "Use para um desconto combinado, um conserto pago pelo inquilino ou para dar o resto por perdoado." "Salvar valores". Toast "Valores do mês alterados."
 
 - Zero rent: "Para não cobrar nada, use Dispensar o mês." Fee above the rent: "A taxa não pode passar do aluguel do mês."
-- Below what was already received, under the field, after the API answers: "R$ 100,00 vão ficar como pago a mais." with the tick "Confirmo o novo valor" (gap 5).
+- Below what was already received, under the field, after the API answers: "R$ 100,00 vão ficar como pago a mais." with the tick "Confirmo o novo valor".
 
 **"Dispensar o mês",** `ConfirmDialog`: "Dispensar o aluguel de janeiro de 2027?", "O inquilino não deve nada neste mês, e ele sai dos avisos. Você pode desfazer.", "Dispensar". Toast "Mês dispensado." With a transfer already recorded: the message of the API. **"Desfazer dispensa"** saves at once: toast "O mês voltou a valer." In both, the focus stays on the row.
 
@@ -145,7 +145,7 @@ Repeating after a lost answer sends the same action, so nothing is recorded twic
 Third link at the top of Imóveis, after "Empreendimentos", only for who may read it. `/imoveis/alugueis`; tab "Aluguéis do mês · {brand}". No new item in the menu.
 
 - `h1` "Aluguéis do mês". "Só os aluguéis com o controle mês a mês ligado."
-- **Month:** "Mês anterior", the name of the month, "Próximo mês", as in Financeiro, with "Voltar para este mês" in another one. It goes by the **due date** (gap 1): "Vencem em fevereiro de 2027". `?mes=2027-02`.
+- **Month:** "Mês anterior", the name of the month, "Próximo mês", as in Financeiro, with "Voltar para este mês" in another one. It goes by the **due date** (R 24): "Vencem em fevereiro de 2027". `?mes=2027-02`.
 - **Sums,** a `dl`, not cards to press:
 
 | Name | Under it |
@@ -156,8 +156,8 @@ Third link at the top of Imóveis, after "Empreendimentos", only for who may rea
 | "Adiantado por você" | only above zero: "Já repassado antes de receber." |
 | "Pago a mais por inquilinos" | only above zero: "Precisa ser devolvido ou combinado." |
 
-  "De proprietários com você" leaves when no rental goes through the account. In the second way, "A receber" has only the fee, with "sua taxa" in its line (gap 6).
-- **Filters,** `RadioGroup` as in the lists: "Todos", at first; "Em atraso (2)"; "A repassar (3)". The last two are of every month, not only of the chosen one (gap 2), and say so: "De todos os meses". `?mostrar=atraso`, `?mostrar=repassar`.
+  "De proprietários com você" leaves when no rental goes through the account. In the second way, "A receber" has only the fee, with "sua taxa" in its line.
+- **Filters,** `RadioGroup` as in the lists: "Todos", at first; "Em atraso (2)"; "A repassar (3)". The last two are of every month, not only of the chosen one, and say so: "De todos os meses". `?mostrar=atraso`, `?mostrar=repassar`.
 - **Row:** title of the property, code, "Janeiro de 2027", badge, amount and the second line of section 2. The whole row is one link, to that month open in the property (`/imoveis/{id}?mes=2027-01#meses`), with the focus on its row. Recording is done there. Late ones first, then by due date. 20 per page, `Pagination`.
 
 | Case | Text |
@@ -186,7 +186,7 @@ No amount and no name in the rows. The row opens the month in the property. Load
 
 - **"Excluir registro"** with something recorded (409): "Esta locação tem pagamentos registrados. Remova os registros antes.", inside the dialog, with "Fechar".
 - **"Corrigir",** when who receives, the due day or the management changes, and there is a control: "Os meses que já têm registro não mudam."
-- **"Reajustar" and "Encerrar",** with a month already recorded that the date reaches: "Já há registro em janeiro de 2027. Confira o valor desse mês em Meses." (gap 7)
+- **"Reajustar" and "Encerrar"** give no notice of months already recorded: the month itself says "Pelo contrato, este mês seria…" (R 7).
 - **"Encerrar",** after it: "Os meses até 12/02/2027 continuam aqui para você completar."
 - **Removing the property** with money to transfer, or paid in excess and not returned (409): the message of the API.
 - **Anonymizing,** in the preview: "Ainda há dinheiro a repassar nesta locação. Depois de anonimizar, nada mais pode ser registrado nela.", or, with an excess, "Ainda há dinheiro a devolver ao inquilino nesta locação. Depois de anonimizar, nada mais pode ser registrado nela." With both, both.
@@ -208,20 +208,6 @@ A request to the backend; the names are its own.
 3. For the page: the five sums, the number of each filter, and rows with id, title and code only.
 4. A reason, apart from the text, for each 409: month changed, person anonymized, receipt already returned.
 5. A 422 in the confirmation of advanced, separate from the one of the amount.
-
-## Gaps, for the Maestro
-
-The text follows the recommendation in each one.
-
-| | Question | Recommendation |
-|---|---|---|
-| 1 | "Aluguéis do mês" by the month of use or of the due date? With both choices of R 4 in one account, January is due in January in one rental and in February in another | by the due date: it is what comes in this month. The row says which month it is |
-| 2 | R 24 filters inside one month; a late rent of two months ago would be hidden | "Em atraso" and "A repassar" are of every month |
-| 3 | May "qual mês o vencimento cobra" change after a record? It would move due dates of months already recorded | no; and no button to turn the control off: "Você administra" at no stops it |
-| 4 | R 7 shows the months until today and the next one; when does the first one appear in a control that starts later? | the next one appears too, so the text is only for two months or more ahead |
-| 5 | Lowering a month below what was received creates an excess without anybody noticing | the API asks for a confirmation of its own |
-| 6 | "A receber" in the second way: the rent does not go to the broker | only the fee enters the sum |
-| 7 | The warning in "Reajustar" and "Encerrar" needs the API to say which recorded months are reached | if it is not cheap, leave it out: the month already says it |
 
 ## If Luan answers something else
 
