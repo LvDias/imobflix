@@ -13,7 +13,7 @@ pub struct RegistryNumber(String);
 
 impl RegistryNumber {
     pub fn parse(value: Option<String>) -> Result<Option<Self>, UseCaseError> {
-        let Some(value) = text::line("registry_number", value, MAX_LENGTH)? else {
+        let Some(value) = text::key("registry_number", value, MAX_LENGTH)? else {
             return Ok(None);
         };
         if !value.contains(|character: char| character.is_ascii_digit()) {

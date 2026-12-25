@@ -31,7 +31,7 @@ impl SiteAddress {
         if origin(page).as_deref() != Some(self.origin()) {
             return Err(refused());
         }
-        text::line("page_url", Some(page.to_string()), LONG)?.ok_or_else(refused)
+        text::key("page_url", Some(page.to_string()), LONG)?.ok_or_else(refused)
     }
 }
 
