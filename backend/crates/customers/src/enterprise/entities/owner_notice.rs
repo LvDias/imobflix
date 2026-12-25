@@ -45,6 +45,7 @@ notice_kinds! {
     ErasureTermEnding = "erasure_term_ending",
     ErasureQuestion = "erasure_question",
     ErasureRetained = "erasure_retained",
+    ErasureItems = "erasure_items",
     CustomerRequest = "customer_request",
     PropertyEdited = "property_edited",
     PropertyStatusChanged = "property_status_changed",

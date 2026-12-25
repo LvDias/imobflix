@@ -313,6 +313,9 @@ struct ErasureDto {
     waits_for_answer: bool,
     #[serde(with = "time::serde::rfc3339::option")]
     waiting_since: Option<OffsetDateTime>,
+    /// What leaves of the properties is no longer what was confirmed: nothing is erased before confirmErasureItems. Only for who can answer.
+    #[serde(with = "time::serde::rfc3339::option")]
+    items_waiting_since: Option<OffsetDateTime>,
     /// While it waits for an answer: another closed deal keeps the data until this day even if the answer is no. The latest day, when there are several.
     #[serde(serialize_with = "iso_date::option::serialize")]
     #[schema(value_type = Option<String>, format = Date)]
@@ -407,6 +410,7 @@ impl ErasureListResponse {
                     can_open_document: view.can_open_document,
                     waits_for_answer: view.waits_for_answer,
                     waiting_since: listed.question_since,
+                    items_waiting_since: listed.items_since,
                     kept_anyway_until: listed.kept_anyway_until,
                     is_late: view.is_late,
                     nobody_can_answer: view.nobody_can_answer,

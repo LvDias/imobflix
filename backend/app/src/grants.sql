@@ -57,7 +57,7 @@ GRANT SELECT, INSERT, UPDATE (contact_id, previous_value, fields, occurred_at, s
     ON customers.owner_notices TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (contact_id, reason, status, contest_until, contested_at, contested_by_member_id, contest_reason,
     attach_until, term_told_at, attachment_key, attachment_sha256, attached_at, attached_by_member_id,
-    retained_until, closed_at, cancelled_by_member_id, question_since, question_told_on,
+    retained_until, closed_at, cancelled_by_member_id, question_since, question_told_on, items_since, items_told_on,
     closing_refused_at, closing_refused_by_member_id, departed_at, agreed_at)
     ON customers.erasure_requests TO imobflix_app;
 GRANT SELECT, INSERT, DELETE ON customers.confirmed_erasures TO imobflix_app;

@@ -181,7 +181,8 @@ pub async fn needs_answer_of(
 ) -> Result<bool, UseCaseError> {
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (SELECT FROM customers.erasure_requests r WHERE r.workspace_id = $1 \
-         AND r.status = 'open' AND r.question_since IS NOT NULL AND r.broker_member_id <> $2 \
+         AND r.status = 'open' AND (r.question_since IS NOT NULL OR r.items_since IS NOT NULL) \
+         AND r.broker_member_id <> $2 \
          AND NOT EXISTS (SELECT FROM unnest($3::uuid[]) AS other(id) WHERE other.id <> r.broker_member_id))",
     )
     .bind(workspace_id)
