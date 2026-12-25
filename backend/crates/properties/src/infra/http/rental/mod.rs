@@ -235,7 +235,7 @@ async fn list_property_rentals(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "refused, with the message to show: it already has a rental in force, was removed, is only for sale, or lost the data of its owner. conflict: the property changed after the page was read", body = ErrorBody),
+        (status = 409, description = "refused, with the message to show: it already has a rental in force, was removed, is only for sale, lost the data of its owner, or there is an open request to erase the data of one of the people, and only an owner or an admin who did not bring the customer registers it. conflict: the property changed after the page was read", body = ErrorBody),
         (status = 422, description = "The name of the field of terms, fee, fee_base, transfer_day or rent_receiver. landlord_ids also when somebody is no longer an owner, and the lists of people when a customer is not available any more", body = ErrorBody),
     )
 )]
@@ -298,7 +298,7 @@ async fn get_property_rental_situation(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "conflict: the rental changed after the page was read. refused: somebody of the rental was anonymized, and then it does not change any more, not even without them, or the property was removed or lost the data of its owner", body = ErrorBody),
+        (status = 409, description = "conflict: the rental changed after the page was read. refused: somebody of the rental was anonymized, and then it does not change any more, not even without them, the property was removed or lost the data of its owner, or there is an open request to erase the data of somebody who was added, as when registering", body = ErrorBody),
         (status = 422, description = "The fields of the registration, ended_on or confirms_new_ended_on. Who is already in the rental may stay after leaving the property", body = ErrorBody),
     )
 )]

@@ -90,6 +90,15 @@ impl OwnerLock for NoCustomers {
     ) -> Result<(), UseCaseError> {
         Err(UseCaseError::NotFound("contact"))
     }
+
+    async fn hold_for_rental(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        actor: &Actor,
+        ids: &[Uuid],
+    ) -> Result<(), UseCaseError> {
+        self.hold(conn, actor, ids).await
+    }
 }
 
 /// Holds nothing, and refuses who is not in the directory.
@@ -107,5 +116,14 @@ impl OwnerLock for CustomersOf {
             true => Ok(()),
             false => Err(UseCaseError::NotFound("contact")),
         }
+    }
+
+    async fn hold_for_rental(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        actor: &Actor,
+        ids: &[Uuid],
+    ) -> Result<(), UseCaseError> {
+        self.hold(conn, actor, ids).await
     }
 }
