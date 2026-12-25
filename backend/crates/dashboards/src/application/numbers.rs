@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use shared_kernel::{Actor, UseCaseError};
+use time::Date;
 use uuid::Uuid;
 
 use crate::enterprise::value_objects::{Grouping, Measure, Source, Span};
@@ -15,6 +16,8 @@ pub struct Ask {
     pub category_id: Option<Uuid>,
     pub stage_id: Option<Uuid>,
     pub with_pending: bool,
+    /// In São Paulo. A month after this one, with nothing recorded, has no value yet.
+    pub today: Date,
 }
 
 /// Which properties are in the numbers: not always the ones of the list.

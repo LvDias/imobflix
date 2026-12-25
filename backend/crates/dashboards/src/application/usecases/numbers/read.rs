@@ -186,6 +186,7 @@ fn asked(place: usize, card: &CardData, today: time::Date) -> Option<Asked> {
         category_id: card.category_id,
         stage_id: card.stage_id,
         with_pending: card.with_pending,
+        today,
     };
     let before = card.period.and_then(|period| period.month_before(today));
     Some(Asked {
