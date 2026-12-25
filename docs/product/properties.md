@@ -72,7 +72,7 @@ Only P1 to P3 are detailed enough to plan. P4 to P6 and P8 fix the rules that P1
 
 - **P1a has no owner, no registry number and no deal,** in the API or on screen.
 - **If P1c comes first,** `PROPERTIES_ENABLED` still waits for P1b, and P1b proves that closing a deal records the owners.
-- **`PROPERTIES_ENABLED`,** missing or invalid is off: the routes answer 404 and the menu entry does not appear. It is only turned on in production with P1b delivered. Before that, people would write the owner in free text, which an anonymization does not reach. [M]
+- **`PROPERTIES_ENABLED`,** missing or empty is off, and a value that is not `true` or `false` stops the API at startup. Off: the routes answer 404 and the menu entry does not appear. It is only turned on in production with P1b delivered. Before that, people would write the owner in free text, which an anonymization does not reach. [M]
 - Journey of P1a: register a flat with only what is required, complete it, change the price twice, find it by filter, mark it as sold, remove and restore it.
 
 ### Fields by category

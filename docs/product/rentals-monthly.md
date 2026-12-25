@@ -67,7 +67,7 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
 ### Access
 
 1. Same module and schema, `properties`, only in an individual account until P3. **Reading a month needs `customer:document`; recording needs `customer:document` and `property:write`,** as P 64. So the assistant and Finance see and change nothing here. Whoever has only `property:read` gets nothing of it, not even that the control is on: **the history of the property gets no line of it,** and so nothing of 3 to 22. Account B gets 404 by id and nothing in lists, sums and notices.
-2. **`RENTAL_MONTHS_ENABLED`** [M], missing or invalid is off, and only counts with `PROPERTIES_ENABLED`. Off: the routes answer 404, and the rental is the one of P4a. What was stored is still erased, exported and restored by the rules below.
+2. **`RENTAL_MONTHS_ENABLED`** [M], missing or empty is off, and a value that is not `true` or `false` stops the API at startup. It only counts with `PROPERTIES_ENABLED`. Off: the routes answer 404, and the rental is the one of P4a. What was stored is still erased, exported and restored by the rules below.
 
 ### Turning it on
 

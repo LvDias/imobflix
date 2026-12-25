@@ -36,7 +36,7 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
 | Site forms | `POST /api/public/lead-forms/<key>/leads` is public, on the same domain. CORS is answered by the API, only to the sites listed in each form: do not add CORS in EasyPanel |
 | Forms that already exist | **From `07fa991c`:** they go on receiving, but **without the privacy notice**, until someone includes it and pastes the code in the site again: step 9 of part 1 |
 | Upload | **From `07fa991c`:** Caddy now accepts 21 MB, for files of up to 20 MB, and gives 150 seconds for one to arrive. If another proxy in front has a limit, it must be at least that |
-| Free disk | From this version on, no file can be sent while the disk has less than 20% free: photos of the profile, files of customers and statements too. **Check it before pressing Deploy:** step 6 of part 1. Everything else goes on, and the file of a request to erase a customer still enters until 10% are free. `ALERT_EMAIL` is told once a day from 25% free down |
+| Free disk | From this version on, no file can be sent while the disk has less than 20% free: photos of the profile, files of customers and statements too. Everything else goes on, and the file of a request to erase a customer still enters until 10% are free. `ALERT_EMAIL` is told once a day from 25% free down |
 | Site | **From `07fa991c`:** the pages answer only GET and HEAD. A form sent before its page was ready opens the same page again, and any other method gets 405; the API stays as it was |
 
 **Turn the chat on (`ANTHROPIC_API_KEY` and the five `ASSISTANT_…`) only in a deploy after this one**, once the new version is on the air and checked.
@@ -72,7 +72,7 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
    ```
 
    The second column, the name of the service, must start with `imobflix-` on every line, as in `<project>-imobflix-api-1  imobflix-api`. The first one starts with `<project>`: that is normal. If a service does not, it is from before #42. **If the container is on one of the four former volumes, the ones without `-2`, leave it and ask for help. With two containers on a volume of Postgres, stop nothing and ask for help.** Never stop a Postgres here. Any other one: stop it with `docker stop <name>`, and repeat the command until every service starts with `imobflix-`, except the ones you left. Two Postgres on the same volume can corrupt the database.
-6. **The memory and the disk of the server.** Do "Memory of the server", in `deploy.md`, `nproc` included. If `room` is below the sum, do not press Deploy: ask for help. Then run `df -h /`: `Use%` must be below 75%, because near 80% nobody can send a file in the new version. If it is not, ask for help before pressing Deploy. Never remove a volume to make room.
+6. **The memory of the server.** Do "Memory of the server", in `deploy.md`. If `room` is below the sum, do not press Deploy: ask for help.
 7. **Right before Deploy, one question to the database.** Copy and paste, with only the name of the container changed:
 
    ```
