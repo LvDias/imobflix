@@ -54,7 +54,8 @@ export function PanelCardBox({
   const hasFile = !tools && (card.kind === "formula" ? result?.state === "ready" : card.kind === "numbers" && !isReading && numbers?.state === "ok");
   // Written at the click, from what is on the screen, and kept nowhere.
   function download() {
-    const file = csvOf(engineCards([card], numbers && [numbers])[0], result);
+    const said = [period && `Período: ${period}.`, settled && "Só o efetivado."].filter((note) => typeof note === "string");
+    const file = csvOf(engineCards([card], numbers && [numbers])[0], result, said);
     if (file) downloadCsv(csvName(nameOf(card)), file);
   }
   return (

@@ -82,6 +82,20 @@ test("a file that has not everything says it, out of the table", () => {
   ]);
 });
 
+test("what the screen says of the card goes at the end, first, and does not run either", () => {
+  const card = list([column("Valor", "money")], [[100]], { isPartial: true });
+  const file = csvOf(card, undefined, ["Período: dezembro de 2026.", "=1+1"])!;
+  expect(file.slice(1).split("\r\n")).toEqual([
+    '"Valor"',
+    "1,00",
+    "",
+    '"Período: dezembro de 2026."',
+    `"'=1+1"`,
+    '"Este cartão não cobre todos os livros."',
+    "",
+  ]);
+});
+
 test("a formula goes with its result, and what cannot be read has no file", () => {
   const source = { state: "ready" as const, isPartial: false, unit: "money" as const, value: -1050 };
   const base: Card = { id: "a", title: "Base", source };

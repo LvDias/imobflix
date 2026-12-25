@@ -607,9 +607,9 @@ describe("the editing", () => {
     ];
     open();
     await userEvent.click(await screen.findByRole("button", { name: "Baixar em planilha: Gastos por categoria" }));
-    expect(vi.mocked(downloadCsv).mock.lastCall).toEqual(["imobflix-gastos-por-categoria.csv", '\ufeff"Categoria";"Gastos"\r\n"Marketing";6,00\r\n"Equipe";\r\n']);
+    expect(vi.mocked(downloadCsv).mock.lastCall).toEqual(["imobflix-gastos-por-categoria.csv", '\ufeff"Categoria";"Gastos"\r\n"Marketing";6,00\r\n"Equipe";\r\n\r\n"Período: dezembro de 2026."\r\n"Só o efetivado."\r\n']);
     await press("Baixar em planilha: Receitas");
-    expect(vi.mocked(downloadCsv).mock.lastCall).toEqual(["imobflix-receitas.csv", '\ufeff"Cartão";"Valor"\r\n"Receitas";1000,00\r\n']);
+    expect(vi.mocked(downloadCsv).mock.lastCall).toEqual(["imobflix-receitas.csv", '\ufeff"Cartão";"Valor"\r\n"Receitas";1000,00\r\n\r\n"Período: dezembro de 2026."\r\n"Só o efetivado."\r\n']);
     // Without access, failed, and the formula that calculates with them.
     expect(screen.getAllByRole("button", { name: /^Baixar/ })).toHaveLength(2);
     await press("Editar painel");

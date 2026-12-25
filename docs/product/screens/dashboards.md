@@ -96,7 +96,7 @@ One panel for each person, although the server keeps up to ten; and the ready ar
 
 ## "Baixar em planilha" †
 
-A button in the corner of each card that has numbers, also with a formula, and not while editing. The file is a CSV for Excel in Portuguese, written at the click from what is on the screen and kept nowhere. A part without a value is an empty cell. **Limit:** the file does not say the period, nor that Financeiro only sums what was settled.
+A button in the corner of each card that has numbers, also with a formula, and not while editing. The file is a CSV for Excel in Portuguese, written at the click from what is on the screen and kept nowhere. A part without a value is an empty cell. After an empty line, out of the table, it says "Período: dezembro de 2026." † and, for Financeiro, "Só o efetivado." † **Limit:** a card with a formula has no period of its own, and its file says none.
 
 ## A part without a value
 
