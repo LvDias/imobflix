@@ -324,6 +324,20 @@ describe("in an agency", () => {
     expect(client.getQueryData(of("caio"))).toBeDefined();
   });
 
+  it.each([
+    ["lists it", flat.id, true],
+    ["lists only others", "outro", false],
+  ])("forgets the deals followed on Início once somebody else is the captor, when it %s", async (_, property_id, isForgotten) => {
+    const { client } = openIn(captor);
+    await section("Anotações internas");
+    const followed = ["properties", "followed-deals"];
+    client.setQueryData(followed, [{ property_id, customer_name: "Rui I." }]);
+    listing = teamListing;
+    await act(() => client.refetchQueries({ queryKey: overviewKey(flat.id), exact: true }));
+    await waitFor(() => expect(others("Remover imóvel")).toBeNull());
+    await waitFor(() => expect(client.getQueryData(followed) === undefined).toBe(isForgotten));
+  });
+
   it("links the ones that may be the same, also after a change that does not speak of them", async () => {
     const other = { id: "outro", code: "IM-0017", title: "Apartamento igual", district: "Setor Bueno" };
     openIn(captor, captors, true);
