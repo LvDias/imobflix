@@ -42,7 +42,8 @@ const region = () => screen.getByRole("region", { name: "Janeiro de 2027" });
 const buttons = () =>
   within(region())
     .queryAllByRole("button")
-    .map(({ textContent }) => textContent?.replace(" de janeiro de 2027", "").trim());
+    .map(({ textContent }) => textContent?.replace(" de janeiro de 2027", "").trim())
+    .filter((text) => !text?.startsWith("Como este valor foi feito"));
 const value = (label: string) => screen.queryByText(label, { selector: "dt" })?.nextElementSibling?.textContent;
 
 it("says the situation in the name of the row", () => {
@@ -142,6 +143,41 @@ it.each([
 ])("asks only for what is missing by the contract in a month to check: %s", (_, month, text) => {
   open({ ...month, isToCheck: true });
   expect(value(month.way === "direct" ? "Falta pagar" : "Falta receber")).toBe(text);
+});
+
+it("keeps on sight what asks for something, and closes what explains it", async () => {
+  open(
+    paid({
+      amounts: { rent: 200_000, condominium: 30_000, propertyTax: 20_000, fee: 25_000 },
+      deducted: 10_000,
+      returned: 5_000,
+      paidInExcess: 7_000,
+      lateCharges: 2_000,
+    }),
+  );
+  const shown = () => within(region()).getAllByRole("term").map(({ textContent }) => textContent);
+  const onSight = ["Valor do mês", "Vencimento", "Recebido", "Multa e juros", "A repassar", "Pago a mais"];
+  expect(shown()).toEqual(onSight);
+  const fold = within(region()).getByRole("button", { name: /^Como este valor foi feito/ });
+  const inside = ["Aluguel", "Condomínio", "IPTU", "Taxa de administração", "Descontos do repasse", "Devolvido ao inquilino"];
+  expect(fold).toHaveTextContent(`Como este valor foi feito em janeiro de 2027 ${inside.join(" · ")}`);
+  await userEvent.click(fold);
+  expect(shown()).toEqual([...onSight, ...inside]);
+  expect(fold).toHaveFocus();
+});
+
+it("says that the contract changed after what is missing and before the button that records", () => {
+  const byContract = { rent: 107_143, condominium: null, propertyTax: null, fee: 10_714, total: 107_143 };
+  open(january({ situation: "late", daysLate: 12, missing: 240_000, received: 10_000, late: 97_143, isToCheck: true, byContract }));
+  const inOrder = [
+    screen.getByText("Falta receber", { selector: "dt" }),
+    screen.getByText(/^Pelo contrato, este mês seria/),
+    screen.getByRole("button", { name: /^Registrar recebimento/ }),
+    screen.getByRole("button", { name: /^Como este valor foi feito/, expanded: false }),
+  ];
+  for (const [index, element] of inOrder.slice(1).entries()) {
+    expect(inOrder[index]!.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
 });
 
 it("says what somebody who left the rental received", () => {

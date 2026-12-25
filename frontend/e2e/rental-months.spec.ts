@@ -436,7 +436,16 @@ for (const width of [320, 1280]) {
     await link.press("Enter");
     await expect(row(page)).toBeFocused();
     await expect(row(page)).toContainText("A conferir");
-    await expect(month(page).getByText("Pelo contrato, este mês seria R$ 1.071,43. Aqui está R$ 2.500,00.")).toBeVisible();
+    const changed = month(page).getByText("Pelo contrato, este mês seria R$ 1.071,43. Aqui está R$ 2.500,00.");
+    await expect(changed).toBeVisible();
+    // What changes how the amount reads comes before the button that records it.
+    const receipt = month(page).getByRole("button", { name: /^Registrar recebimento/ });
+    expect((await changed.boundingBox())!.y).toBeLessThan((await receipt.boundingBox())!.y);
+    const made = month(page).getByRole("button", { name: /^Como este valor foi feito/ });
+    await expect(made).toHaveAttribute("aria-expanded", "false");
+    await expectAccessible(page, width);
+    await made.press("Enter");
+    await expect(month(page).getByText("Taxa de administração", { exact: true })).toBeVisible();
     await expectAccessible(page, width);
   });
 }
@@ -729,6 +738,8 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await serve(page, { month: { late_tenants: lateTenants, amounts } });
     await open(page, address, 320);
     await expect(month(page).getByText(/^A conversa abre com o texto pronto/)).toBeVisible();
+    await expectNothingLost(page);
+    await month(page).getByRole("button", { name: /^Como este valor foi feito/ }).press("Enter");
     await month(page).getByRole("button", { name: /^Mais ações/ }).press("Enter");
     await expectNothingLost(page);
     for (const [action, submit] of [

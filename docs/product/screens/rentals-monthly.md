@@ -61,6 +61,8 @@ Late and to pass on at once: both, late first. In a due date on a weekend: "venc
 
 A month to check whose day is over says "venceu em", also when it is not late. Open, "Pelo contrato, este mês seria…" says how much it would be, and "Usar este valor" settles it; so does "Mudar valores do mês".
 
+**Order, in an open month:** the amounts, the notice that the contract changed, the buttons, who to write to, and "Como este valor foi feito" †, closed, whose line names what is inside, without amounts: "Aluguel · Condomínio · IPTU · Taxa de administração". Only what explains an amount goes there: "Aluguel" with its parts, "Condomínio", "IPTU", "Taxa de administração", "Descontos do repasse" and "Devolvido ao inquilino". What asks for something, and the sentence that changes how it reads, stay on sight.
+
 **Open month,** in `Values`, only what exists, in this order:
 
 - "Aluguel", and in a partial month, under it, "16 de 31 dias de R$ 2.500,00"; in the month of an adjustment, one line for each part, as the API sends them. "Condomínio", "IPTU"; "Valor do mês"; "Vencimento".
