@@ -1,6 +1,6 @@
 use time::Duration as Days;
 
-use super::on_leaving::fields;
+use super::on_leaving::{Before, Left, fields};
 use super::*;
 use crate::tests::terms::{IN_FORCE, assert_the_rest_is_closed, router_asking_for};
 
@@ -318,4 +318,28 @@ async fn who_arrived_and_a_correction_have_no_term_and_are_answered_before_accep
         }
         assert!(waiting(&router, &session).await.is_empty(), "{kind}");
     }
+}
+
+/// The agency erases and answers in one step, so nothing already erased waits here.
+#[sqlx::test(migrations = false)]
+async fn what_the_agency_erased_leaves_the_list(pool: PgPool) {
+    let before = Before {
+        is_held: true,
+        ..Before::default()
+    };
+    let left = Left::begin(pool, before).await;
+    let router = router_asking_for(&left.asked.app, IN_FORCE);
+    let session = left.bia().sign_in(&router).await;
+    let rows = waiting(&router, &session).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["departure"]["is_held"], true);
+    // Past the latest day to answer, which is the fifteenth.
+    left.agency_settles(16).await;
+    assert_eq!(left.status().await, "applied");
+    let read = left.asked.read(left.bia()).await;
+    assert_eq!(
+        [&read["answer"], &read["was_applied"]],
+        [&json!("expired"), &json!(true)]
+    );
+    assert!(waiting(&router, &session).await.is_empty());
 }
