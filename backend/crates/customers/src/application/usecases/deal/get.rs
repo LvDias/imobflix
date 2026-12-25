@@ -90,6 +90,7 @@ impl GetDealUseCase {
         let linked_property = linked_property(properties, actor, link.id).await?;
         let linked_development = linked_development(properties, actor, link).await?;
         let is_in_agency = actor.agency_member_id().is_some();
+        let is_link_unavailable = is_in_agency && link.id.is_some() && linked_property.is_none();
 
         Ok(GetDealResponse {
             data: DealView {
@@ -100,7 +101,7 @@ impl GetDealUseCase {
                 detail,
                 card,
                 missing,
-                is_link_unavailable: is_in_agency && link.id.is_some() && linked_property.is_none(),
+                is_link_unavailable,
                 linked_property,
                 linked_development,
                 shows_fee,
